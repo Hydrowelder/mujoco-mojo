@@ -54,7 +54,11 @@ classifiers = [
 ]
 authors = [{ name = "David Gable", email = "dave.a.gable@gmail.com" }]
 maintainers = [{ name = "David Gable", email = "dave.a.gable@gmail.com" }]
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = [
+    "LICENSE",
+    "src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES.md",
+]
 
 keywords = [
     "mujoco",

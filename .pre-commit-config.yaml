@@ -115,7 +115,7 @@ repos:
         # SensAI and `mujoco-mojo docs path` read the guides from this bundle
         entry: python scripts/gen_docs_source.py
         language: python
-        files: ^(docs/.*\.(md|py|js|css|svg)|src/mujoco_mojo/examples/.*\.py|mkdocs\.yml|CHANGELOG\.md|scripts/(generated/implemented_mjcf_tags\.md|gen_docs_source\.py|fix_smart_quotes\.py)|src/mujoco_mojo/utils/layers/cli\.py)$
+        files: ^(docs/.*\.(md|py|js|css|svg)|src/mujoco_mojo/examples/.*\.py|mkdocs\.yml|CHANGELOG\.md|scripts/(generated/implemented_mjcf_tags\.md|gen_docs_source\.py|fix_smart_quotes\.py)|src/mujoco_mojo/utils/layers/cli\.py|src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES\.md)$
         pass_filenames: false
         stages: [pre-commit]
   - repo: https://github.com/astral-sh/ruff-pre-commit

@@ -12,12 +12,13 @@ remote_name: origin
 # 15,000 files), and listing it made a build of a few seconds take over 30. It is not
 # needed for the API pages, since Zensical already watches the Python modules under
 # mkdocstrings' `paths` (`src`). What pages include from outside `docs` is listed
-# instead: the examples, the MJCF tags checklist and the changelog
+# instead: the examples, the MJCF tags checklist, the changelog and the Dojo's third-party licenses
 watch:
   - docs
   - src/mujoco_mojo/examples
   - scripts/generated
   - CHANGELOG.md
+  - src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES.md
 
 nav:
   - Home: index.md

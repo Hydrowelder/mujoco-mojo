@@ -46,7 +46,8 @@ def stage_file(file_path: Path) -> None:
     subprocess.run(["git", "add", str(file_path)], check=True)
 
 
-SKIP_DIRS = {"node_modules", "__pycache__", ".venv", ".git"}
+# dist is the Dojo's build output, which CI checks is byte-for-byte a fresh build, and its license texts are copied as written
+SKIP_DIRS = {"node_modules", "__pycache__", ".venv", ".git", "dist"}
 
 
 def main() -> None:
