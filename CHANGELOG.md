@@ -14,6 +14,15 @@
     - Updated pydantic-ai to 2.75.0, and added pydantic-ai-harness to the `sensai` extra
     - Fixed the Dojo chat losing its routing rules after the first message
 - Added a Reloaded window to Reloaded's Studio viewer, with the terminal's commands and settings, speeds faster than real time, and pausing at a time or step
+- Added an Args pane to Reloaded to add, edit, and remove `--arg` and `--kwarg` values without a restart
+    - Shows the type each value is read as, and colors its parts by type
+    - Added the `arg`, `kwarg`, and `args` commands
+- Fixed requirements never being checked in Reloaded; each run's results now show in the log and are recorded with the trial
+- Added a Requirements pane to Reloaded that follows each requirement live and shows its verdict once the run ends
+- Added a Values pane to Reloaded, a table per category, with `pin` and `unpin` commands, to hold a named value in place of its draw
+- Added `--objective` to `mujoco-mojo reloaded`, which scores every run beside the score before it
+- Fixed Reloaded not saving the named values a runtime adds
+- Reloaded suggests the command meant for a typo, and says under the command line when a command fails, whichever pane shows
 - The docs examples now ship with Mojo in `mujoco_mojo.examples`, and run offline
     - Added `mujoco-mojo examples list` and `examples run`, which opens an example in Reloaded and logs where its source is
     - Added the `examples` extra, which installs `mink` for the berthing example

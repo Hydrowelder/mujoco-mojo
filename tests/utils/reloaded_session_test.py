@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 import sys
@@ -22,7 +23,12 @@ import mujoco_mojo.utils.layers.cli as cli_module
 import mujoco_mojo.utils.layers.reloaded as reloaded_package
 import mujoco_mojo.utils.layers.reloaded.backends.studio as studio_module
 import mujoco_mojo.utils.layers.reloaded.session as session_module
+import mujoco_mojo.runtime as rt
 from mujoco_mojo.runtime import RunTarget, TargetKind
+from mujoco_mojo.stochas import NamedValueDict
+from mujoco_mojo.utils.defaults import NAMED_VALUES_FNAME
+from mujoco_mojo.utils.layers.reloaded.named_values import pinned_value
+from mujoco_mojo.utils.layers.reloaded.session import UNRECORDED_DIR
 from mujoco_mojo.settings import (
     ReloadedKeySettings,
     ReloadedSettings,
@@ -37,6 +43,7 @@ from mujoco_mojo.utils.layers.reloaded.backends import (
     ViewerUnavailableError,
 )
 from mujoco_mojo.utils.layers.reloaded.tui import LogBuffer
+from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, TRIAL_STATUS_FNAME
 from mujoco_mojo.visualization import ArrowConfig, LineConfig
 
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
@@ -809,3 +816,226 @@ def test_a_generation_starts_from_the_session_key_and_records_the_model_keys(
         session.start_key = start_key
         state = session.generate_construct(use_runtime=False, on_reload_callback=None)
         np.testing.assert_allclose(state.data.qpos, (1.2,))
+
+
+_ARGUMENT_GENERATOR = """
+from pathlib import Path
+
+import mujoco_mojo as mojo
+
+
+def generate(mojo_model: mojo.MojoModel, overrides, *args, mode="slow") -> mojo.MojoModel:
+    Path("seen.txt").write_text(repr((args, mode)))
+    mojo_model.us = mojo.UnitSystem.si()
+    return mojo_model
+"""
+
+
+def test_arguments_changed_between_runs_reach_the_generator_and_the_job_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "argument_generator.py").write_text(_ARGUMENT_GENERATOR)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    session = make_session(tmp_path, UserInterface.OPENGL)
+    session.generator = "argument_generator.generate"
+    session.record = True
+    session.args = ["a"]
+    session.kwargs = {"mode": "slow"}
+    session.generate_construct(use_runtime=False, on_reload_callback=None)
+
+    session.args = ["b", 2]
+    session.kwargs = {"mode": "fast"}
+    session.generate_construct(use_runtime=False, on_reload_callback=None)
+
+    assert (tmp_path / "seen.txt").read_text() == repr((("b", 2), "fast"))
+    status = json.loads((session.workdir / JOB_STATUS_FNAME).read_text())
+    assert status["args_used"] == ["b", 2]
+    assert status["kwargs_used"] == {"mode": "fast"}
+
+
+_CHECKED_SIM = """
+import polars as pl
+
+import mujoco_mojo as mojo
+from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
+
+
+def generate(mojo_model, overrides, limit=1.0):
+    mojo_model.us = mojo.UnitSystem.si()
+    mojo_model.sample_dist(
+        mojo.NormalDistribution(
+            name=mojo.DistName("gain"), nominal=2.0, mu=2.0, sigma=0.1
+        )
+    )
+    return mojo_model
+
+
+def ran_long(mojo_model, state, df):
+    assert df is not None
+    end = df[TIME_COLUMN_NAME].max()
+    return end >= 0.1, f"ended at t={end:.3f}"
+
+
+def runtime(mojo_model, rm, state, limit=1.0):
+    rm.add_requirement(ran_long)
+    rm.add_requirement(
+        lambda m, s, df: (s.data.time < limit, f"t={s.data.time:.3f}"),
+        name="under_limit",
+        every=1,
+        terminate_on_fail=True,
+    )
+    with rm:
+        for _ in range(100):
+            rm.step(state)
+    mojo_model.sample_dist(
+        mojo.NormalDistribution(
+            name=mojo.DistName("late"), nominal=1.0, mu=1.0, sigma=0.1
+        )
+    )
+
+
+def score(mojo_model, telemetry, state, limit=1.0):
+    return float(pl.read_parquet(telemetry)[TIME_COLUMN_NAME].max()) * 10
+"""
+
+
+@pytest.fixture
+def checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[MojoReloaded]:
+    """A session whose runtime takes 100 steps of 2 ms and registers an end-of-trial requirement (`ran_long`) and a live one that ends the run on failing (`under_limit`)."""
+    (tmp_path / "checked_sim.py").write_text(_CHECKED_SIM)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    session = make_session(tmp_path, UserInterface.OPENGL)
+    session.generator = "checked_sim.generate"
+    session.runtime = "checked_sim.runtime"
+    yield session
+    sys.modules.pop("checked_sim", None)
+
+
+def run_once(session: MojoReloaded, use_runtime: bool = True) -> None:
+    session.generate_construct(use_runtime=use_runtime, on_reload_callback=None)
+
+
+def trial_status(session: MojoReloaded) -> dict[str, Any]:
+    return json.loads((session.trial_dir_for(0) / TRIAL_STATUS_FNAME).read_text())
+
+
+def test_requirements_are_checked_and_recorded_with_the_trial(
+    checked: MojoReloaded,
+) -> None:
+    checked.record = True
+    run_once(checked)
+
+    assert [(r.name, r.passed) for r in checked.requirement_results] == [
+        ("ran_long", True),
+        ("under_limit", True),
+    ]
+    status = trial_status(checked)
+    assert status["completion"] == "success"
+    assert [r["name"] for r in status["requirements"]] == ["ran_long", "under_limit"]
+
+
+def test_a_failing_live_requirement_ends_the_run_and_the_trial_is_terminated(
+    checked: MojoReloaded,
+) -> None:
+    checked.record = True
+    checked.kwargs = {"limit": 0.05}
+
+    with pytest.raises(rt.RequirementTerminated):
+        run_once(checked)
+
+    failed = {r.name for r in checked.requirement_results if not r.passed}
+    assert "under_limit" in failed
+    status = trial_status(checked)
+    assert status["completion"] == "terminated"
+    assert status["step"] == "done"
+
+
+def test_an_unrecorded_run_still_gives_its_checks_telemetry_and_leaves_the_recorded_trial_alone(
+    checked: MojoReloaded,
+) -> None:
+    telemetry = rt.SignalManager.default_output_name()
+    checked.record = True
+    run_once(checked)
+    recorded = checked.trial_dir_for(0) / telemetry
+    before = recorded.read_bytes()
+
+    checked.record = False
+    run_once(checked)
+
+    assert recorded.read_bytes() == before
+    assert (checked.workdir / UNRECORDED_DIR / telemetry).exists()
+    # `ran_long` asserts it was given the telemetry
+    assert all(r.passed for r in checked.requirement_results)
+
+
+def test_the_objective_scores_each_run_from_its_telemetry(
+    checked: MojoReloaded,
+) -> None:
+    checked.objective = "checked_sim.score"
+
+    run_once(checked)
+    assert checked.objective_score == pytest.approx(2.0, abs=0.05)
+
+    # generating only runs nothing to score
+    run_once(checked, use_runtime=False)
+    assert checked.objective_score is None
+
+
+def test_a_broken_objective_leaves_the_run_unscored_but_finished(
+    checked: MojoReloaded, tmp_path: Path
+) -> None:
+    (tmp_path / "bad_score.py").write_text(
+        "def score(mojo_model, telemetry, state):\n    raise RuntimeError('no score')\n"
+    )
+    checked.objective = "bad_score.score"
+    try:
+        run_once(checked)
+    finally:
+        sys.modules.pop("bad_score", None)
+
+    assert checked.objective_score is None
+    assert len(checked.requirement_results) == 2
+
+
+def test_a_pin_outranks_the_overrides_file_and_what_the_runtime_draws_is_saved(
+    checked: MojoReloaded, tmp_path: Path
+) -> None:
+    run_once(checked)
+    assert list(checked.named_values) == ["gain", "late"]
+    saved = json.loads((checked.trial_dir_for(0) / NAMED_VALUES_FNAME).read_text())
+    assert "late" in saved
+
+    overrides = NamedValueDict[Any]()
+    overrides.update(
+        checked.named_values["gain"].model_copy(
+            update={"stored_value": np.array([3.0])}
+        )
+    )
+    checked.overrides_path = tmp_path / "overrides.json"
+    checked.overrides_path.write_text(overrides.model_dump_json())
+    run_once(checked, use_runtime=False)
+    assert np.asarray(checked.named_values["gain"].stored_value).tolist() == [3.0]
+    assert checked.file_overrides == frozenset({"gain"})
+
+    checked.pins = {"gain": pinned_value("gain", 5, checked.named_values["gain"])}
+    run_once(checked, use_runtime=False)
+    assert np.asarray(checked.named_values["gain"].stored_value).tolist() == [5.0]
+    # the model draws into what it is given, so the pin itself is left as it was
+    assert np.asarray(checked.pins["gain"].stored_value).tolist() == [5.0]
+
+
+def test_requirement_states_follow_the_last_run(checked: MojoReloaded) -> None:
+    assert checked.requirement_states() == []
+
+    run_once(checked)
+
+    states = {s.name: s for s in checked.requirement_states()}
+    assert (states["ran_long"].every, states["ran_long"].checked_at) == (None, None)
+    under = states["under_limit"]
+    assert under.verdict is True
+    assert under.checked_at is not None and under.checked_at > 0.1
+
+    run_once(checked, use_runtime=False)
+    assert checked.requirement_states() == []

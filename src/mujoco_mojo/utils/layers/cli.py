@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import importlib
 import inspect
 import logging
@@ -30,6 +29,7 @@ from mujoco_mojo.meta import home_relative
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.typing import Direction, Sampler, StudioGraphics, UserInterface
+from mujoco_mojo.utils.arguments import smart_parse, split_keyword
 from mujoco_mojo.utils.log import get_logger, setup_logger
 from mujoco_mojo.utils.statusing import ExecutionMode
 from mujoco_mojo.utils.utils import find_free_port, get_local_ip
@@ -200,38 +200,17 @@ def _load_func(
     return obj
 
 
-_BOOL_STRINGS = {"true": True, "false": False}
-
-
-def _smart_parse(value: str) -> Any:
-    """Tries to convert CLI strings to Python types (int, float, bool). `true` and `false` are matched case-insensitively, so `false` is a bool and not a (truthy) string; Python's `True` and `False` work too, and a quoted value such as `'false'` stays a string."""
-    lowered = value.strip().lower()
-    if lowered in _BOOL_STRINGS:
-        return _BOOL_STRINGS[lowered]
-    try:
-        # ast.literal_eval handles 10 -> int, 10.5 -> float, True -> bool
-        return ast.literal_eval(value)
-    except (ValueError, SyntaxError):
-        # Fallback to raw string if it's not a basic literal
-        return value
-
-
 def _process_kwargs(kwargs: list[str]) -> dict[str, Any]:
     """Parses Keyword Args of the format: ["key=val", "name=gable"] into {"key": "val", "name": "gable"}"""
     processed_kwargs = {}
     for kv in kwargs:
-        if "=" not in kv:
-            logger = get_logger(__name__)
-            console.print(
-                f"[bold red]Error:[/bold red] Invalid Key-Value pair '{kv}'. Use `'key=value'`."
-            )
-            logger.error(
-                f"Invalid Key-Value pair '{kv}'. Use `'key=value'`.",
-                extra={"file_only": True},
-            )
+        try:
+            k, v = split_keyword(kv)
+        except ValueError as e:
+            console.print(f"[bold red]Error:[/bold red] {escape(str(e))}")
+            get_logger(__name__).error(str(e), extra={"file_only": True})
             raise typer.Exit(1)
-        k, v = kv.split("=", 1)
-        processed_kwargs[k] = _smart_parse(v)
+        processed_kwargs[k] = v
     return processed_kwargs
 
 
@@ -503,6 +482,14 @@ if True:
             help="File which contains a model config definition. Mutually exclusive with the generator option.",
         ),
     ]
+    ReloadedObjectiveType = Annotated[
+        str | None,
+        typer.Option(
+            "--objective",
+            "-ob",
+            help="Objective function path to score each run of the runtime, as an optimization scores a trial (e.g. 'sim.score'). The score shows after every run, beside the one before it.",
+        ),
+    ]
     ReloadedGeneratorType = Annotated[
         str | None,
         typer.Option(
@@ -698,7 +685,7 @@ def _prepare_runner(
     )
 
     # proccess args and kwargs
-    processed_args = [_smart_parse(a) for a in args]
+    processed_args = [smart_parse(a) for a in args]
     processed_kwargs = _process_kwargs(kwargs)
 
     # resolve code paths
@@ -1670,7 +1657,7 @@ def settings_set_cmd(
 
     from mujoco_mojo.settings import GLOBAL_SETTINGS_FILE, MujocoMojoSettings
 
-    parsed = _smart_parse(value)
+    parsed = smart_parse(value)
 
     if project:
         try:
@@ -1780,6 +1767,7 @@ def settings_reset(
 def run_reloaded(
     generator: ReloadedGeneratorType = None,
     runtime: RuntimeType = DEFAULT_RUNTIME,
+    objective: ReloadedObjectiveType = None,
     workdir: WorkdirType = DEFAULT_WORKDIR,
     ui: UIType = _SETTINGS.reloaded.ui,
     gfx: GfxType = _SETTINGS.reloaded.gfx,
@@ -1821,12 +1809,13 @@ def run_reloaded(
 
     # initialize and resolve
     overrides_path = None if not overrides_path else overrides_path.resolve()
-    processed_args = [_smart_parse(a) for a in args]
+    processed_args = [smart_parse(a) for a in args]
     processed_kwargs = _process_kwargs(kwargs)
 
     MojoReloaded(
         generator=generator,
         runtime=runtime,
+        objective=objective,
         workdir=workdir,
         ui=ui,
         gfx=gfx,

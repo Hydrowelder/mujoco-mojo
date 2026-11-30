@@ -111,6 +111,7 @@ _ICON_CHECK = "\uf058"
 _ICON_WARNING = "\uf071"
 _ICON_STOPPED = "\uf28d"
 _ICON_FAILED = "\uf057"
+_ICON_TROPHY = "\uf091"
 
 _PANEL_COMMANDS = (
     ("gen", _ICON_GEN, "Gen", "Generate the model without running it"),
@@ -153,6 +154,7 @@ _OUTCOME_LOOKS = {
     Outcome.TERMINATED: (_ICON_WARNING, WARNING),
     Outcome.STOPPED: (_ICON_STOPPED, WARNING),
     Outcome.FAILED: (_ICON_FAILED, DANGER),
+    Outcome.UNMET: (_ICON_FAILED, DANGER),
 }
 """The icon and the terminal's color for each way a run can end."""
 
@@ -418,6 +420,8 @@ class MojoStatusSnapshot(messages.Snapshot):
             )
             if status.last_detail:
                 rows.append(PanelRow(_ICON_COMMENT, "Why", status.last_detail, color))
+        if status.last_score is not None:
+            rows.append(PanelRow(_ICON_TROPHY, "Score", f"{status.last_score:.6g}"))
         return tuple(rows)
 
 

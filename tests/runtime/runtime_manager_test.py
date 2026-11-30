@@ -1108,3 +1108,63 @@ def test_missing_parquet_does_not_crash(tmp_path: Path) -> None:
 
     assert len(mgr.requirement_results) == 1
     assert mgr.requirement_results[0].passed is True
+
+
+@pytest.mark.parametrize(
+    ("needs_telemetry", "with_requirement", "captured"),
+    [(False, False, False), (True, False, True), (False, True, True)],
+)
+def test_telemetry_is_captured_while_not_recording_only_when_something_reads_it(
+    mj_setup,
+    tmp_path: Path,
+    needs_telemetry: bool,
+    with_requirement: bool,
+    captured: bool,
+) -> None:
+    """End-of-trial requirements and an objective read the run's telemetry, so Reloaded with `record` off still captures it for them."""
+    model, data = mj_setup
+    sm = SignalManager(export_path=tmp_path / "telemetry.parquet")
+    mgr = RuntimeManager(
+        signal_manager=sm, _skip_recording=True, _needs_telemetry=needs_telemetry
+    )
+    if with_requirement:
+        mgr.add_requirement(lambda m, s, df: (True, ""), name="check")
+
+    with mgr:
+        for _ in range(3):
+            mgr.step(MjState(model, data))
+
+    assert sm.export_path.exists() is captured
+    assert mgr.recording is False
+
+
+def test_states_say_where_each_requirement_stands_partway_through_a_run() -> None:
+    mgr = RuntimeManager()
+    mgr._mojo_model = MagicMock()
+    verdicts = iter([None, True, False])
+    mgr.add_requirement(
+        lambda m, s, df: (next(verdicts), "checked"),
+        name="flaky",
+        every=1,
+        latch_on_fail=False,
+    )
+    mgr.add_requirement(
+        lambda m, s, df: (True, "locked"), name="locks", every=1, latch_on_pass=True
+    )
+    mgr.add_requirement(lambda m, s, df: (True, "late"), name="at_end")
+    mgr.add_requirement(lambda m, s, df: (True, "rare"), name="rare", every=10)
+
+    state = MagicMock()
+    for sim_time in (0.1, 0.2, 0.3):
+        state.data.time = sim_time
+        mgr.requirements.step(state, signal_manager=None, mojo_model=mgr._mojo_model)
+
+    states = {s.name: s for s in mgr.requirements.states()}
+    assert list(states) == ["flaky", "locks", "at_end", "rare"]
+    flaky = states["flaky"]
+    assert (flaky.verdict, flaky.message, flaky.checked_at) == (False, "checked", 0.3)
+    assert (flaky.failed_at, flaky.latched) == (0.3, False)
+    locks = states["locks"]
+    assert (locks.verdict, locks.latched, locks.checked_at) == (True, True, 0.1)
+    assert (states["at_end"].every, states["at_end"].checked_at) == (None, None)
+    assert (states["rare"].every, states["rare"].checked_at) == (10, None)

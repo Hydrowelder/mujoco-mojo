@@ -489,7 +489,7 @@ class TestTheCommand:
             ("sensai compact", "Summarizes the conversation so far."),
             ("log", "Shows the log."),
             ("explain sensai how?", "Prints what that would do."),
-            ("sensai?", "Not a command. Try help."),
+            ("sensai?", "Not a command. Did you mean sensai?"),
             ("sens", "Press Tab to complete sensai."),
         ],
     )

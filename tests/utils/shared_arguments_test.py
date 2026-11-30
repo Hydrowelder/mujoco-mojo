@@ -178,7 +178,8 @@ def test_run_rejects_a_misspelled_keyword_before_doing_anything(
 
 
 def test_shared_argument_flags_round_trip_through_the_cli_parser() -> None:
-    from mujoco_mojo.utils.layers.cli import _process_kwargs, _smart_parse
+    from mujoco_mojo.utils.arguments import smart_parse
+    from mujoco_mojo.utils.layers.cli import _process_kwargs
 
     runner = MojoRunner(
         generator=explicit,
@@ -190,7 +191,7 @@ def test_shared_argument_flags_round_trip_through_the_cli_parser() -> None:
         '--arg "a" --arg "1.5" --kwarg "mode=fast" --kwarg "flag=False"'
     )
     # what the worker's `run single` will parse those back into
-    assert _smart_parse("1.5") == 1.5
+    assert smart_parse("1.5") == 1.5
     assert _process_kwargs(["mode=fast", "flag=False"]) == {
         "mode": "fast",
         "flag": False,

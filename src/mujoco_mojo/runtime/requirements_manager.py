@@ -39,6 +39,7 @@ _RESULT_METADATA = (
 __all__ = [
     "RequirementFn",
     "RequirementSatisfied",
+    "RequirementState",
     "RequirementTerminated",
     "RequirementsManager",
     "SimulationStopped",
@@ -71,6 +72,25 @@ class _RequirementSpec:
     """The telemetry column the live result is posted to (`None` when `post_result` is off). Built when the requirement is registered, so a name that cannot be a column name fails there rather than partway through a run."""
 
 
+@dataclass(frozen=True)
+class RequirementState:
+    """Where a requirement stands partway through a run, for showing it while the run goes on."""
+
+    name: str
+    every: int | None
+    """How many steps apart its live checks are, or `None` for one check at the end of the run."""
+    verdict: bool | None
+    """The last live check's verdict, or `None` while none has decided."""
+    message: str
+    """What the last live check said."""
+    checked_at: float | None
+    """The simulation time of the last live check, or `None` before the first."""
+    latched: bool
+    """Whether its verdict is locked in, so it is not checked again."""
+    failed_at: float | None
+    """When it first failed a live check, which fails it for the run whatever comes after, or `None` if it has not."""
+
+
 @dataclass
 class RequirementsManager:
     """Owns all requirement registration, live-step evaluation, and end-of-trial evaluation for a simulation trial."""
@@ -86,6 +106,10 @@ class RequirementsManager:
     _last_live_result: dict[str, bool] = field(
         default_factory=dict, init=False, repr=False
     )
+    _last_check: dict[str, tuple[bool | None, str, float]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """Maps requirement name to (verdict, message, sim_time) of its latest live check, an undetermined one included, for `states`."""
     _first_live_failure: dict[str, tuple[float, str]] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -202,6 +226,33 @@ class RequirementsManager:
             return latched[0]
         return self._live_cache.get((name, state.data.time))
 
+    def states(self) -> list[RequirementState]:
+        """Where each registered requirement stands, in the order they were registered. Safe to call from another thread while the run goes on."""
+        # copies first, since the run's thread changes these as it steps
+        specs: list[_RequirementSpec] = list(self._requirements.values())
+        last_check = dict(self._last_check)
+        latched = dict(self._latched)
+        failures = dict(self._first_live_failure)
+        states = []
+        for spec in specs:
+            lock = latched.get(spec.name)
+            verdict, message, checked_at = lock or last_check.get(
+                spec.name, (None, "", None)
+            )
+            failure = failures.get(spec.name)
+            states.append(
+                RequirementState(
+                    name=spec.name,
+                    every=spec.every,
+                    verdict=verdict,
+                    message=message,
+                    checked_at=checked_at,
+                    latched=lock is not None,
+                    failed_at=None if failure is None else failure[0],
+                )
+            )
+        return states
+
     def _resolve_name(self, name_or_fn: str | RequirementFn) -> str:
         if isinstance(name_or_fn, str):
             return name_or_fn
@@ -259,6 +310,11 @@ class RequirementsManager:
                     # every subsequent tick would just grow the dict forever
                     # with nothing left to read it.
                     self._live_cache[(spec.name, state.data.time)] = passed
+                    self._last_check[spec.name] = (
+                        passed,
+                        req_msg or "",
+                        state.data.time,
+                    )
                     if passed is not None:
                         self._last_live_result[spec.name] = passed
                         if not passed and spec.name not in self._first_live_failure:

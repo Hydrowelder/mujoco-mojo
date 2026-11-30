@@ -25,7 +25,12 @@ from mujoco_mojo.settings import (
     ReloadedKeySettings,
     ReloadedStudioSettings,
 )
-from mujoco_mojo.stochas import DesignValueDict, DistributionDict, NamedValueDict
+from mujoco_mojo.stochas import (
+    DesignValueDict,
+    DistributionDict,
+    NamedValue,
+    NamedValueDict,
+)
 from mujoco_mojo.typing import KeyName, StudioGraphics, UserInterface
 from mujoco_mojo.utils.defaults import (
     DEFAULT_WORKDIR,
@@ -36,8 +41,10 @@ from mujoco_mojo.utils.defaults import (
 from mujoco_mojo.utils.log import TerminalFilter, get_logger, get_trial_log_handler
 from mujoco_mojo.utils.runner import (
     GENERATOR_FIXED_ARGS,
+    OBJECTIVE_FIXED_ARGS,
     RUNTIME_FIXED_ARGS,
     MojoGenerator,
+    MojoObjective,
     MojoRunner,
     MojoRuntime,
     select_kwargs,
@@ -50,6 +57,7 @@ from mujoco_mojo.utils.statusing import (
     ExecutionMode,
     JobStatus,
     JobType,
+    RequirementResult,
     Step,
     TrialStatus,
     describe_args,
@@ -71,6 +79,18 @@ from .tui import LogBuffer, ReloadedApp, TuiLogHandler
 
 logger = get_logger(__name__)
 console = Console()
+
+UNRECORDED_DIR = ".unrecorded"
+"""The folder in the workdir that a run with `record` off writes its telemetry and requirement results to, for its requirements and objective to read, so a recorded trial's files are left alone."""
+
+
+def completion_of(results: list[RequirementResult]) -> Completion:
+    """How a run that finished went, as the runner decides it: a failure when any requirement failed."""
+    return (
+        Completion.FAILURE
+        if any(not result.passed for result in results)
+        else Completion.SUCCESS
+    )
 
 
 def start_key_argument(start_key: str | None) -> KeyName | int | None:
@@ -189,16 +209,37 @@ class MojoReloaded:
     """File name the generated MJCF is written to in each trial folder."""
 
     args: list[Any]
-    """Positional arguments (`--arg`) passed to the generator and the runtime after the ones Mojo passes itself."""
+    """Positional arguments (`--arg`) passed to the generator and the runtime after the ones Mojo passes itself. The `arg` command and the arguments pane change them during the session."""
 
     kwargs: dict[str, Any]
-    """Keyword arguments (`--kwarg`) passed to the generator and the runtime, each receiving only the ones it accepts."""
+    """Keyword arguments (`--kwarg`) passed to the generator and the runtime, each receiving only the ones it accepts. The `kwarg` command and the arguments pane change them during the session."""
 
     port: int | None
     """The first port to try for the browser viewer, or `None` to start from the viewer's default. Only `web` uses it."""
 
     gfx: StudioGraphics = StudioGraphics.DEFAULT
     """How the native Studio window is drawn. The `web` and `opengl` viewers ignore it."""
+
+    objective: str | None = None
+    """Import path of an objective function that scores every run of the runtime, as optimization scores a trial, or `None` for no score."""
+
+    pins: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
+    """Named values held at a value, by name, used in place of a draw like the overrides file's and ahead of them. The `pin` command and the values pane change them during the session."""
+
+    requirement_results: list[RequirementResult] = field(default_factory=list)
+    """The requirements of the last run and whether each passed. Empty when it registered none or the runtime did not run."""
+
+    objective_score: float | None = None
+    """What the objective gave the last run, or `None` with no objective or no run that finished."""
+
+    named_values: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
+    """The named values of the last model built, by name, with the ones its runtime added."""
+
+    file_overrides: frozenset[str] = frozenset()
+    """The names the overrides file set for the last model built."""
+
+    _runtime_manager: rt.RuntimeManager | None = None
+    """The runtime manager of the run in progress, or of the last run, whose requirements `requirement_states` reads."""
 
     watch: bool = False
     """Whether saving a `*.py` file reloads with the last command. The `watch` command turns it on and off during the session."""
@@ -288,7 +329,10 @@ class MojoReloaded:
         return f"0{max(widths)}d"
 
     def _ensure_job_status(
-        self, gen_func: MojoGenerator | None, run_func: MojoRuntime | None
+        self,
+        gen_func: MojoGenerator | None,
+        run_func: MojoRuntime | None,
+        objective_func: MojoObjective | None,
     ) -> JobStatus:
         """
         Lazily builds the `JobStatus` tracker for this session, the same way `MojoRunner` does for a job.
@@ -313,7 +357,7 @@ class MojoReloaded:
             padding_style=self._trial_padding_style,
             generator=MojoRunner.inspect_protocol(gen_func),
             runtime=MojoRunner.inspect_protocol(run_func),
-            objective=("none defined", None, None),
+            objective=MojoRunner.inspect_protocol(objective_func),
             args_used=describe_args(self.args),
             kwargs_used=describe_kwargs(self.kwargs),
             trial_nums=sorted(on_disk | {self.trial_num}),
@@ -341,6 +385,7 @@ class MojoReloaded:
         paths = {
             "generator": self.generator,
             "runtime": self.runtime,
+            "objective": self.objective,
         }
         non_none = {k: v for k, v in paths.items() if v is not None}
         seen: dict[str, str] = {}
@@ -373,6 +418,9 @@ class MojoReloaded:
         from ..cli import _load_func
 
         project_root = Path.cwd()
+        self.requirement_results = []
+        self.objective_score = None
+        self._runtime_manager = None
 
         def reload_with_check(
             path_str: str, label: str
@@ -421,12 +469,20 @@ class MojoReloaded:
         if self.runtime:
             run_func = cast(MojoRuntime, reload_with_check(self.runtime, "Runtime"))
 
+        objective_func: MojoObjective | None = None
+        if self.objective:
+            objective_func = cast(
+                MojoObjective, reload_with_check(self.objective, "Objective")
+            )
+
         # a misspelled --kwarg is dropped silently by the per-function filtering, so say so
         shared_targets: dict[str, tuple[Callable[..., Any], int]] = {}
         if gen_func is not None:
             shared_targets["generator"] = (gen_func, GENERATOR_FIXED_ARGS)
         if run_func is not None:
             shared_targets["runtime"] = (run_func, RUNTIME_FIXED_ARGS)
+        if objective_func is not None:
+            shared_targets["objective"] = (objective_func, OBJECTIVE_FIXED_ARGS)
         try:
             validate_shared_kwargs(self.kwargs, self.args, shared_targets)
         except ValueError as e:
@@ -450,6 +506,10 @@ class MojoReloaded:
                 logger.info(
                     f"Global NamedValue overrides had {len(global_overrides)} entries."
                 )
+        file_overrides = frozenset(global_overrides.keys())
+        # a pin outranks the file, and is copied because the model draws into the dict it is given
+        for pin in self.pins.values():
+            global_overrides.force_update(pin.model_copy(deep=True), warn=False)
 
         # each trial number gets its own output folder, mirroring the Runner's layout
         trial_dir = self.trial_dir_for(self.trial_num)
@@ -501,11 +561,7 @@ class MojoReloaded:
                         ),
                     )
                     mojo_model._trial_dir = trial_dir
-                    if self.model_config_name:
-                        mojo_model.dump_to_path(trial_dir / self.model_config_name)
-                    (trial_dir / NAMED_VALUES_FNAME).write_text(
-                        mojo_model.named.model_dump_json()
-                    )
+                    self._save_model(mojo_model, trial_dir)
 
                     # clear and rebuild on every reload (rather than write-once like
                     # the Runner) since the user's generator, and therefore which
@@ -552,6 +608,8 @@ class MojoReloaded:
                 self.key_names = tuple(model.key(i).name for i in range(model.nkey))
                 initial = mojo_model.mjcf.initial_key
                 self.initial_key = initial.name if initial else None
+                self.named_values = dict(mojo_model.named.items())
+                self.file_overrides = file_overrides
 
             # sync the viewer
             if on_reload_callback:
@@ -564,75 +622,158 @@ class MojoReloaded:
             # execute runtime
             with self._record_step(trial_status, "solving"):
                 if run_func and use_runtime:
+                    # an unrecorded run's telemetry is only for its requirements and objective, so it goes where it cannot replace a recorded trial's
+                    telemetry_dir = (
+                        trial_dir if self.record else self.workdir / UNRECORDED_DIR
+                    )
                     runtime_manager = rt.RuntimeManager(
                         signal_manager=rt.SignalManager(
-                            export_path=trial_dir
+                            export_path=telemetry_dir
                             / rt.SignalManager.default_output_name(),
                             unit_system=mojo_model.us,
                         ),
                         _sync_hook=self._sync_hook,
                         _viewer_lock=self._viewer_lock,
                         _skip_recording=not self.record,
+                        _needs_telemetry=objective_func is not None,
                         playback_speed=self.playback_speed,
                         _stop_event=self.stop_event,
                         _run_control=self.run_control,
                     )
+                    # requirements are evaluated against the model, and skipped without it
+                    runtime_manager._mojo_model = mojo_model
+                    self._runtime_manager = runtime_manager
                     start = time.time()
-                    run_func(
-                        mojo_model,
-                        runtime_manager,
-                        state,
-                        *self.args,
-                        **select_kwargs(
-                            run_func, RUNTIME_FIXED_ARGS, self.args, self.kwargs
-                        ),
-                    )
+                    try:
+                        run_func(
+                            mojo_model,
+                            runtime_manager,
+                            state,
+                            *self.args,
+                            **select_kwargs(
+                                run_func, RUNTIME_FIXED_ARGS, self.args, self.kwargs
+                            ),
+                        )
+                    except (rt.RequirementSatisfied, rt.RequirementTerminated):
+                        # a requirement that ended the run decided how it went, so it is finished like a run that ran out; a stop the user asked for is not
+                        self._finish_run(
+                            objective_func,
+                            mojo_model,
+                            runtime_manager,
+                            state,
+                            trial_dir,
+                        )
+                        raise
+                    finally:
+                        self.requirement_results = list(
+                            runtime_manager.requirement_results
+                        )
                     self._print(
                         f"[dim white]Runtime completed in [bold]{time.time() - start:.2f}s[/bold].[/dim white]"
                     )
+                    self._finish_run(
+                        objective_func, mojo_model, runtime_manager, state, trial_dir
+                    )
                 else:
                     mujoco.mj_forward(state.model, state.data)
-        except rt.RequirementSatisfied:
-            # a live requirement ended the run early as a success; the outcome
-            # is decided by the requirement results, then the caller prints it
+        except rt.SimulationStopped as stopped:
             if trial_status is not None:
                 trial_status.step = "done"
-                if runtime_manager is not None:
-                    trial_status.requirements = runtime_manager.requirement_results
+                trial_status.requirements = self.requirement_results
+                # a live requirement that ended the run early as a success leaves the outcome to the requirement results, as the runner does
                 trial_status.completion = (
-                    Completion.FAILURE
-                    if trial_status.requirements
-                    and not all(r.passed for r in trial_status.requirements)
-                    else Completion.SUCCESS
+                    completion_of(self.requirement_results)
+                    if isinstance(stopped, rt.RequirementSatisfied)
+                    else Completion.TERMINATED
                 )
             raise
-        except (BdbQuit, KeyboardInterrupt, rt.SimulationStopped):
+        except (BdbQuit, KeyboardInterrupt):
             raise
         except Exception:
             if trial_status is not None:
                 trial_status.step = "done"
+                trial_status.requirements = self.requirement_results
                 trial_status.completion = Completion.ERROR
             raise
         else:
             if trial_status is not None:
                 trial_status.step = "done"
-                trial_status.completion = Completion.SUCCESS
+                trial_status.requirements = self.requirement_results
+                trial_status.completion = completion_of(self.requirement_results)
         finally:
             # persist the final trial status and fold it into the job-level tracker,
             # the same way `MojoRunner` calls `update_trial` after each trial completes
             if trial_status is not None and trial_status_path is not None:
                 trial_status.dump_to_path(trial_status_path)
-                job_status = self._ensure_job_status(gen_func, run_func)
+                job_status = self._ensure_job_status(gen_func, run_func, objective_func)
                 if self.trial_num not in job_status.trial_nums:
                     job_status.trial_nums = sorted(
                         {*job_status.trial_nums, self.trial_num}
                     )
+                # the arguments can change between runs, so the job records the latest
+                job_status.args_used = describe_args(self.args)
+                job_status.kwargs_used = describe_kwargs(self.kwargs)
                 job_status.update_trial(status=trial_status)
 
             root_logger.removeHandler(trial_log_handler)
             trial_log_handler.close()
 
         return state
+
+    def requirement_states(self) -> list[rt.RequirementState]:
+        """Where each requirement of the run in progress, or of the last run, stands. Empty before the runtime registers any. Safe to call from another thread while the run goes on."""
+        manager = self._runtime_manager
+        return [] if manager is None else manager.requirements.states()
+
+    def _save_model(self, mojo_model: MojoModel, trial_dir: Path) -> None:
+        """Writes a generated model's config, when one is kept, and its named values to the trial folder."""
+        if self.model_config_name:
+            mojo_model.dump_to_path(trial_dir / self.model_config_name)
+        (trial_dir / NAMED_VALUES_FNAME).write_text(mojo_model.named.model_dump_json())
+
+    def _finish_run(
+        self,
+        objective_func: MojoObjective | None,
+        mojo_model: MojoModel,
+        runtime_manager: rt.RuntimeManager,
+        state: MjState,
+        trial_dir: Path,
+    ) -> None:
+        """Scores a run that finished, and saves the model again, as the runner does, since the runtime can add named values."""
+        if objective_func is not None:
+            assert runtime_manager.signal_manager is not None
+            self.objective_score = self._score(
+                objective_func,
+                mojo_model,
+                runtime_manager.signal_manager.export_path,
+                state,
+            )
+        if self.generator:
+            self._save_model(mojo_model, trial_dir)
+        self.named_values = dict(mojo_model.named.items())
+
+    def _score(
+        self,
+        objective_func: MojoObjective,
+        mojo_model: MojoModel,
+        telemetry: Path,
+        state: MjState,
+    ) -> float | None:
+        """What the objective gives a run, or `None` after logging why it gave nothing. A broken objective does not fail the run it scores."""
+        try:
+            score = objective_func(
+                mojo_model,
+                telemetry,
+                state,
+                *self.args,
+                **select_kwargs(
+                    objective_func, OBJECTIVE_FIXED_ARGS, self.args, self.kwargs
+                ),
+            )
+            return float(score)
+        except Exception as e:
+            logger.exception(f"The objective failed: {e}")
+            return None
 
     def run(self) -> None:
         self.validate()

@@ -3,6 +3,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
 from reloaded_fakes import (
     EventLog,
@@ -11,17 +12,25 @@ from reloaded_fakes import (
     SteppingRuntime,
     wait_idle,
 )
+from rich.text import Text
 
 import mujoco_mojo.runtime as rt
+from mujoco_mojo.stochas import NamedValue, ValueName
+from mujoco_mojo.utils.statusing import RequirementResult
 import mujoco_mojo.utils.layers.reloaded.watcher as watcher_module
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
 from mujoco_mojo.utils.layers.reloaded.controller import (
     COMMAND_SUGGESTIONS,
+    LogEvent,
+    ArgumentView,
+    RequirementView,
     ExitEvent,
     HelpEvent,
     Outcome,
+    Pane,
     ReloadedController,
     RunState,
+    ShowPaneEvent,
     StatusEvent,
     connection_lines,
     key_options,
@@ -1308,7 +1317,7 @@ def test_a_bare_number_during_a_run_changes_nothing(
 
     assert session.playback_speed == 1.0
     assert session.run_control.take_speed() is None
-    assert any("run is in progress" in m for m in log.messages())
+    assert any("Unknown command" in m for m in log.messages())
 
 
 def test_a_bad_speed_during_a_run_is_refused_and_changes_nothing(
@@ -1411,7 +1420,7 @@ def test_the_new_commands_are_offered_as_completions() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["gen now", "stop please", "quit now", "help me", "dojo x", "seeds 5"],
+    ["gen now", "stop please", "quit now", "help me", "dojo x"],
 )
 def test_extra_words_after_a_command_that_takes_none_are_not_that_command(
     controller: ReloadedController, text: str
@@ -1908,7 +1917,7 @@ def test_describe_while_a_run_is_going(
         ("step x", "Step takes a whole number, 1 or more."),
         ("speed", "Sets the speed, e.g. speed 0.5 for half."),
         ("speed 2", "Sets speed to 2x for this run."),
-        ("0.5", "A run is in progress. Try pause or stop."),
+        ("0.5", "Not a command. Try help."),
         ("speed fast", "Speed must be a number."),
         ("speed -1", "Speed must be 0 or more."),
         ("gen", "A run is in progress. Try pause or stop."),
@@ -1960,3 +1969,547 @@ def test_steps_may_be_written_either_way(controller: ReloadedController) -> None
     assert controller.describe("run until steps 4") == controller.describe(
         "run until step 4"
     )
+
+
+# --- arguments ---
+
+
+def test_arg_and_kwarg_read_their_values_as_the_command_line_flags_do(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("arg 1.5")
+    controller.submit("arg 'gen'")
+    controller.submit("kwarg Mode = 'Fast'")
+    controller.submit("kwarg gains=[1, 2.5]")
+
+    assert session.args == [1.5, "gen"]
+    assert session.kwargs == {"Mode": "Fast", "gains": [1, 2.5]}
+    assert [(a.key, a.value, a.type_name) for a in controller.status().arguments] == [
+        (0, "1.5", "float"),
+        (1, "'gen'", "str"),
+        ("Mode", "'Fast'", "str"),
+        ("gains", "[1, 2.5]", "list[int | float]"),
+    ]
+    assert controller.status().arguments[3] == ArgumentView.of("gains", [1, 2.5])
+    shown = [Text.from_markup(m).plain for m in log.messages()]
+    assert "Added args[0] = 1.5 (float)." in shown
+    assert "Added gains = [1, 2.5] (list[int | float])." in shown
+
+
+def test_a_kwarg_given_again_changes_its_value_where_it_is(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.kwargs = {"a": 1, "b": 2}
+
+    controller.submit("kwarg a=true")
+
+    assert list(session.kwargs.items()) == [("a", True), ("b", 2)]
+    assert any("Changed a = True (bool)" in m for m in log.messages())
+
+
+def test_an_argument_is_edited_in_its_place_and_removed_by_its_key(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.args = ["a", "b", "c"]
+    session.kwargs = {"mode": "slow", "gain": 1}
+
+    controller.edit_argument(1, " 2.5 ")
+    controller.edit_argument("mode", "'fast'")
+    controller.remove_argument(0)
+    controller.remove_argument("gain")
+
+    assert session.args == [2.5, "c"]
+    assert session.kwargs == {"mode": "fast"}
+
+
+def test_an_argument_that_is_gone_is_said_to_be_and_nothing_changes(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.args = ["a"]
+
+    controller.remove_argument(3)
+    controller.edit_argument("mode", "1")
+
+    assert (session.args, session.kwargs) == (["a"], {})
+    assert sum("There is no argument" in m for m in log.messages()) == 2
+
+
+def test_a_kwarg_with_no_name_is_refused(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("kwarg =3")
+    controller.submit("kwarg 3")
+
+    assert session.kwargs == {}
+    assert sum("Invalid keyword argument" in m for m in log.messages()) == 2
+
+
+def test_arguments_cannot_change_while_a_run_is_in_progress(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.args = ["a"]
+    session.kwargs = {"mode": "slow"}
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.add_arg("b")
+    controller.set_kwarg("gain=2")
+    controller.edit_argument(0, "c")
+    controller.remove_argument("mode")
+
+    assert (session.args, session.kwargs) == (["a"], {"mode": "slow"})
+    assert sum("run is in progress" in m for m in log.messages()) == 4
+
+    release.set()
+    wait_idle(controller)
+
+
+def test_the_args_command_shows_the_arguments_even_during_a_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.submit("args")
+
+    assert ShowPaneEvent("args") in log.events
+    release.set()
+    wait_idle(controller)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("arg", "Adds a positional argument, e.g. arg 1.5."),
+        ("arg 1.5", "Adds args[1] = 1.5 (float)."),
+        ("arg none", "Adds args[1] = 'none' (str)."),
+        ("kwarg", "Adds a keyword argument, e.g. kwarg mode='fast'."),
+        ("kwarg gains=[1, 2.5]", "Adds gains = [1, 2.5] (list[int | float])."),
+        ("kwarg mode=true", "Replaces mode with True (bool)."),
+        ("kwarg 3", "Use kwarg name=value."),
+        ("args", "Shows the arguments."),
+    ],
+)
+def test_the_hint_says_the_type_an_argument_is_read_as(
+    controller: ReloadedController, session: FakeSession, text: str, expected: str
+) -> None:
+    session.args = ["a"]
+    session.kwargs = {"mode": "slow"}
+
+    assert controller.describe(text) == expected
+
+
+def test_arg_kwarg_and_args_are_commands_and_take_what_follows_them() -> None:
+    assert ReloadedController.is_command("arg 1")
+    assert ReloadedController.is_command("kwarg mode=1")
+    assert ReloadedController.is_command("args")
+    assert not ReloadedController.is_command("args please")
+
+
+# --- what a run reports ---
+
+
+def shown(log: EventLog) -> list[str]:
+    return [Text.from_markup(m).plain for m in log.messages()]
+
+
+def test_a_failed_requirement_is_reported_and_fails_the_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    def checked(s: FakeSession) -> None:
+        s.requirement_results = [
+            RequirementResult(name="upright", passed=False, message="tilted [40] deg"),
+            RequirementResult(name="arrives", passed=True, message="ok"),
+        ]
+
+    session.behavior = checked
+    controller.submit("run")
+    wait_idle(controller)
+
+    status = controller.status()
+    assert status.last_outcome is Outcome.UNMET
+    assert status.last_detail == "upright failed"
+    assert "✗ 1 of 2 requirements failed:" in shown(log)
+    assert "  upright: tilted [40] deg" in shown(log)
+    assert [(r.name, r.verdict) for r in status.requirements] == [
+        ("upright", "failed"),
+        ("arrives", "passed"),
+    ]
+
+
+def test_requirements_that_all_pass_say_so(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    def checked(s: FakeSession) -> None:
+        s.requirement_results = [RequirementResult(name="a", passed=True, message="")]
+
+    session.behavior = checked
+    controller.submit("run")
+    wait_idle(controller)
+
+    assert controller.status().last_outcome is Outcome.SUCCESS
+    assert "✓ 1 of 1 requirement passed." in shown(log)
+
+
+def test_each_score_is_shown_beside_the_one_before_it(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    scores = iter([1.5, 1.25])
+
+    def scored(s: FakeSession) -> None:
+        s.objective_score = next(scores)
+
+    session.behavior = scored
+    for command in ("run", "gen", "run"):
+        controller.submit(command)
+        wait_idle(controller)
+        if command == "gen":
+            assert controller.status().last_score is None
+
+    assert [line for line in shown(log) if line.startswith("Score")] == [
+        "Score 1.5",
+        "Score 1.25 (was 1.5)",
+    ]
+    assert controller.status().last_score == 1.25
+
+
+@pytest.mark.parametrize(
+    ("state", "verdict", "at"),
+    [
+        (rt.RequirementState("a", None, None, "", None, False, None), "at end", None),
+        (rt.RequirementState("a", 5, None, "", None, False, None), "waiting", None),
+        (rt.RequirementState("a", 1, None, "soon", 0.2, False, None), "undecided", 0.2),
+        (rt.RequirementState("a", 1, True, "ok", 0.3, False, None), "passing", 0.3),
+        # a live failure fails the run, even once it passes again
+        (rt.RequirementState("a", 1, True, "ok", 0.3, False, 0.1), "failed", 0.1),
+        (rt.RequirementState("a", 1, True, "done", 0.2, True, None), "passed", 0.2),
+        (rt.RequirementState("a", 1, False, "no", 0.2, True, 0.2), "failed", 0.2),
+    ],
+)
+def test_a_requirement_partway_through_a_run_reads_as_it_stands(
+    state: rt.RequirementState, verdict: str, at: float | None
+) -> None:
+    view = RequirementView.live(state)
+    assert (view.verdict, view.at) == (verdict, at)
+
+
+def test_the_requirements_are_live_during_a_run_and_final_after_it(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    release = threading.Event()
+
+    def running(s: FakeSession) -> None:
+        s.live_requirements = [
+            rt.RequirementState("upright", 10, True, "ok", 0.5, False, None)
+        ]
+        release.wait(5)
+        s.requirement_results = [
+            RequirementResult(name="upright", passed=True, message="ok", every=10)
+        ]
+
+    session.generation_behavior = running
+    controller.submit("gen")
+    assert session.started.wait(5)
+    time.sleep(0.05)
+    assert [(r.verdict, r.check) for r in controller.status().requirements] == [
+        ("passing", "every 10 steps")
+    ]
+
+    release.set()
+    wait_idle(controller)
+    assert [(r.verdict, r.check) for r in controller.status().requirements] == [
+        ("passed", "every 10 steps")
+    ]
+
+
+# --- pins ---
+
+
+def a_named_value(
+    name: str,
+    *values: float,
+    category: str = "uncategorized",
+    display_name: str | None = None,
+    source: str | None = None,
+    comment: str = "",
+) -> NamedValue[np.ndarray]:
+    return NamedValue[np.ndarray](
+        name=ValueName(name),
+        stored_value=np.array(values),
+        category=category,
+        display_name=display_name,
+        source=source,
+        comment=comment,
+    )
+
+
+def test_a_pin_holds_a_value_and_unpin_lets_it_be_drawn_again(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.named_values = {
+        "gain": a_named_value("gain", 0.5),
+        "mass": a_named_value("mass", 2.0),
+    }
+    session.file_overrides = frozenset({"mass"})
+
+    controller.submit("pin gain=0.3")
+
+    assert np.asarray(session.pins["gain"].stored_value).tolist() == [0.3]
+    assert [(v.name, v.value, v.origin) for v in controller.status().named_values] == [
+        ("gain", "0.3", "pinned"),
+        ("mass", "2.0", "file"),
+    ]
+    assert "Pinned gain to 0.3." in shown(log)
+
+    controller.edit_named_value("gain", "0.4")
+    assert np.asarray(session.pins["gain"].stored_value).tolist() == [0.4]
+
+    controller.submit("unpin gain")
+    assert session.pins == {}
+    assert controller.status().named_values[0].origin == "drawn"
+
+
+def test_a_pin_without_a_value_holds_the_value_it_has(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.named_values = {"v": a_named_value("v", 1.0, 2.0, 3.0)}
+
+    controller.submit("pin v")
+    assert np.asarray(session.pins["v"].stored_value).tolist() == [1.0, 2.0, 3.0]
+    assert "Pinned v to [1.0, 2.0, 3.0]." in shown(log)
+
+    # the pin button toggles: off, then on again at the value the model has
+    controller.toggle_pin("v")
+    assert session.pins == {}
+    controller.toggle_pin("v")
+    assert "v" in session.pins
+
+
+def test_a_pin_that_does_not_fit_or_names_nothing_is_refused(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.named_values = {"v": a_named_value("v", 1.0, 2.0, 3.0)}
+
+    controller.submit("pin v=[1, 2]")
+    controller.submit("pin w")
+    controller.toggle_pin("w")
+    controller.submit("unpin w")
+
+    assert session.pins == {}
+    assert "Not pinned. v has 3 values, so give one number or 3." in shown(log)
+    assert sum("did not draw w" in m for m in log.messages()) == 2
+    assert "w is not pinned." in shown(log)
+
+
+def test_a_value_carries_the_details_its_author_gave_it(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.named_values = {
+        "mass": a_named_value(
+            "mass",
+            2.0,
+            category="Mass Property",
+            display_name="Box mass",
+            source="CAD",
+            comment="dry",
+        ),
+        "plain": a_named_value("plain", 1.0),
+    }
+
+    mass, plain = controller.status().named_values
+
+    assert (mass.category, mass.display_name, mass.source, mass.comment) == (
+        "Mass Property",
+        "Box mass",
+        "CAD",
+        "dry",
+    )
+    assert (plain.category, plain.display_name, plain.source) == (
+        "uncategorized",
+        None,
+        None,
+    )
+
+
+def test_a_value_not_drawn_yet_can_be_pinned_with_a_warning(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("pin later=2")
+
+    assert np.asarray(session.pins["later"].stored_value).tolist() == [2]
+    assert any("did not draw later" in m for m in log.messages())
+    assert controller.status().named_values[0].origin == "pinned"
+
+
+def test_a_saved_config_has_nothing_to_pin(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.generator = None
+
+    controller.submit("pin gain=1")
+
+    assert session.pins == {}
+    assert controller.status().pinnable is False
+    assert (
+        controller.describe("pin gain=1") == "A saved config's values cannot be pinned."
+    )
+
+
+def test_pins_cannot_change_while_a_run_is_in_progress(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.pin("gain=1")
+    controller.edit_named_value("gain", "1")
+
+    assert session.pins == {}
+    assert sum("run is in progress" in m for m in log.messages()) == 2
+    release.set()
+    wait_idle(controller)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("pin", "Pins a named value, e.g. pin friction=0.3."),
+        ("pin gain=0.3", "Pins gain to 0.3."),
+        ("pin v=[1, 2]", "v has 3 values, so give one number or 3."),
+        ("pin gain", "Pins gain at 0.5."),
+        ("pin w", "w was not drawn. Use pin w=value."),
+        ("unpin", "Unpins a named value, e.g. unpin friction."),
+        ("unpin gain", "gain is not pinned."),
+        ("values", "Shows the named values."),
+        ("requirements", "Shows the requirements."),
+    ],
+)
+def test_the_hint_says_what_a_pin_would_do(
+    controller: ReloadedController, session: FakeSession, text: str, expected: str
+) -> None:
+    session.named_values = {
+        "gain": a_named_value("gain", 0.5),
+        "v": a_named_value("v", 1.0, 2.0, 3.0),
+    }
+
+    assert controller.describe(text) == expected
+
+
+@pytest.mark.parametrize("pane", ["values", "requirements"])
+def test_values_and_requirements_show_their_panes(
+    controller: ReloadedController, log: EventLog, pane: Pane
+) -> None:
+    controller.submit(pane)
+
+    assert ShowPaneEvent(pane) in log.events
+
+
+# --- mistyped commands ---
+
+
+@pytest.mark.parametrize(
+    ("text", "meant"),
+    [
+        ("trail 3", "trial 3"),
+        ("Trail 3", "trial 3"),
+        ("sede 4", "seed 4"),
+        ("rnu", "run"),
+        ("stpe 5", "step 5"),
+        ("vlaues", "values"),
+        # a long word may be two letters off
+        ("requirments", "requirements"),
+        ("explian seed", "explain seed"),
+        # the rest of the line keeps its case, which a key's name needs
+        ("kye Tossed", "key Tossed"),
+        ("trial 3", None),
+        ("g", None),
+        ("go", None),
+        ("fast", None),
+        ("xyz", None),
+    ],
+)
+def test_a_typo_of_a_command_is_matched_to_what_was_meant(
+    text: str, meant: str | None
+) -> None:
+    assert ReloadedController.did_you_mean(text) == meant
+
+
+def test_only_a_typo_of_four_letters_or_more_is_sent_on_from_a_pane_of_values() -> None:
+    assert ReloadedController.is_typo("trail 3")
+    # a short word is too likely a value, such as `low` beside `log`
+    assert not ReloadedController.is_typo("low")
+    assert not ReloadedController.is_typo("trial 3")
+
+
+def problems(log: EventLog) -> list[str]:
+    return [
+        Text.from_markup(e.message).plain
+        for e in log.events
+        if isinstance(e, LogEvent) and e.problem
+    ]
+
+
+def test_an_unknown_command_says_what_was_meant_and_is_a_problem(
+    controller: ReloadedController, log: EventLog
+) -> None:
+    controller.submit("trail 3")
+    controller.submit("blorp")
+
+    assert problems(log) == [
+        "Unknown command: 'trail 3'. Did you mean trial 3?",
+        "Unknown command: 'blorp'. Type help for the command list.",
+    ]
+
+
+def test_an_unknown_command_during_a_run_is_called_unknown_and_not_busy(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.submit("pasue")
+    assert controller.describe("pasue") == "Not a command. Did you mean pause?"
+    controller.submit("seed 3")
+
+    found = problems(log)
+    assert found[0] == "Unknown command: 'pasue'. Did you mean pause?"
+    assert "run is in progress" in found[1]
+    release.set()
+    wait_idle(controller)
+
+
+def test_a_command_that_is_refused_is_a_problem_and_one_that_is_done_is_not(
+    controller: ReloadedController, log: EventLog
+) -> None:
+    controller.submit("seed abc")
+    controller.submit("step")
+    controller.submit("seed 4")
+
+    assert problems(log) == [
+        "Invalid seed. Use: seed <integer> or seed none",
+        "Nothing is running to step.",
+    ]
+    assert "Seed set to 4." in [Text.from_markup(m).plain for m in log.messages()]
+
+
+@pytest.mark.parametrize(
+    ("text", "hint"),
+    [
+        ("tri", "Press Tab to complete trial."),
+        ("trail 3", "Not a command. Did you mean trial 3?"),
+        ("seeds 5", "Not a command. Did you mean seed 5?"),
+        ("blorp", "Not a command. Try help."),
+    ],
+)
+def test_the_hint_says_what_a_typo_was_meant_to_be(
+    controller: ReloadedController, text: str, hint: str
+) -> None:
+    assert controller.describe(text) == hint

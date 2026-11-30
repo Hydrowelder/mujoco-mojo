@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar, Literal
 
+from rich.cells import cell_len
 from rich.console import Console, Group, RenderableType
 from rich.errors import MarkupError
 from rich.logging import RichHandler
@@ -47,19 +48,25 @@ from textual.widgets import (
 )
 
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
+from mujoco_mojo.utils.arguments import ValueKind, ValueToken
 from mujoco_mojo.utils.log import TerminalFilter
 
 from .backends.base import ViewerBackend
 from .controller import (
     COMMAND_SUGGESTIONS,
+    ArgumentKey,
+    ArgumentView,
     ControllerEvent,
     ControllerStatus,
     ExitEvent,
     HelpEvent,
     LogEvent,
+    NamedValueView,
     Outcome,
     Pane,
     ReloadedController,
+    RequirementVerdict,
+    RequirementView,
     RunState,
     SensAIClearedEvent,
     SensAIContextEvent,
@@ -68,6 +75,8 @@ from .controller import (
     SensAIStreamEvent,
     ShowPaneEvent,
     StatusEvent,
+    ValueOrigin,
+    argument_label,
     control_states,
     key_options,
     speed_label,
@@ -75,6 +84,10 @@ from .controller import (
 from .rain import RainScreen
 from .theme import (
     ACCENT,
+    CODE_ATOM,
+    CODE_NUMBER,
+    CODE_PUNCT,
+    CODE_STRING,
     DANGER,
     INFO,
     INK_BODY,
@@ -103,6 +116,10 @@ LOG_BACKLOG = 5000
 """How many lines may wait to be shown. When a producer outruns the screen the oldest are skipped, with a notice, rather than growing without bound."""
 VIEWER_CHECK_SECONDS = 0.5
 """How often to check that the viewer is still open, so closing its window ends the session."""
+PROBLEM_SECONDS = 8.0
+"""How long the command box shows that a command was not understood or not carried out, unless the next command clears it first."""
+REQUIREMENTS_SECONDS = 0.25
+"""How often the requirements pane is redrawn while a run goes and it shows, since every live check can change it and no event says so."""
 
 FieldKind = Literal["edit", "toggle", "info"]
 
@@ -119,6 +136,7 @@ _OUTCOME_STYLES = {
     Outcome.TERMINATED: str(WARNING),
     Outcome.STOPPED: str(WARNING),
     Outcome.FAILED: f"bold {DANGER}",
+    Outcome.UNMET: f"bold {DANGER}",
 }
 
 # same meaning as the level colors in `mojo_theme`, which colors the plain terminal logs
@@ -136,13 +154,26 @@ _EXTRA_KEY_HELP = [
     ("Click ?", "Show or hide the hint on what the typed command does"),
     (
         "Tab",
-        "Complete the command being typed, or with nothing to complete, switch between the log and SensAI",
+        "Complete the command being typed, or with nothing to complete, show the next pane",
     ),
     ("Up / Down", "Previous and next command"),
     ("Click seed, trial, speed", "Edit it. Enter applies and Esc cancels"),
     ("Click key", "Pick the key every run starts from"),
     ("Click watch, record", "Switch it on or off"),
-    ("Click Log, SensAI", "Show the log or the conversation with SensAI"),
+    (
+        "Click Log, SensAI, Args, Values, Requirements",
+        "Show the log, the conversation with SensAI, the arguments, the named values, or the requirements",
+    ),
+    (
+        "Click a value in Args or Values",
+        "Edit the argument, or pin the value. Enter applies and Esc cancels",
+    ),
+    ("Click ✕ in Args", "Remove the argument"),
+    (
+        "Click ○ pin or ● pinned in Values",
+        "Hold the value where it is, or let it be drawn again",
+    ),
+    ("Click a category beside Values", "Go to its table"),
 ]
 
 
@@ -244,13 +275,20 @@ def run_summary(status: ControllerStatus) -> Text | None:
     """How the most recent run ended, or `None` before the first one. Shown on the log's bottom border, where it has room."""
     if status.last_duration is None or status.last_outcome is None:
         return None
-    return Text.assemble(
+    summary = Text.assemble(
         (" last run ", INK_SECONDARY),
         (
             f"{status.last_duration:.2f}s {status.last_outcome.value} ",
             _OUTCOME_STYLES[status.last_outcome],
         ),
     )
+    if status.last_score is not None:
+        summary.append_text(
+            Text.assemble(
+                ("· score ", INK_SECONDARY), (f"{status.last_score:.6g} ", INK_STRONG)
+            )
+        )
+    return summary
 
 
 def fit_title(title: str, subtitle: str, available: int) -> Text:
@@ -378,11 +416,44 @@ def format_record(record: logging.LogRecord, width: int | None = None) -> Text:
     return text
 
 
-PANES: tuple[tuple[Pane, str], ...] = (("log", "Log"), ("sensai", "SensAI"))
-"""What the one pane can show, by the name its title gives each."""
+PANES: tuple[tuple[Pane, str], ...] = (
+    ("log", "Log"),
+    ("sensai", "SensAI"),
+    ("args", "Args"),
+    ("values", "Values"),
+    ("requirements", "Requirements"),
+)
+"""What the one pane can show, in the order Tab goes through them, by the name its title gives each."""
 
-PANE_IDS: dict[Pane, str] = {"log": "log", "sensai": "sensai-pane"}
+PANE_IDS: dict[Pane, str] = {
+    "log": "log",
+    "sensai": "sensai-pane",
+    "args": "args-pane",
+    "values": "values-pane",
+    "requirements": "requirements-pane",
+}
 """The widget that shows each pane's content, and carries its title."""
+
+COMMAND_BOX_TITLES: dict[Pane, str] = {
+    "log": "Command",
+    "sensai": "Ask SensAI",
+    "args": "Add argument",
+    "values": "Pin a value",
+    "requirements": "Command",
+}
+"""The command box's title beside each pane, which says what typing there does."""
+
+
+def pane_named(name: str) -> Pane:
+    """The pane called `name`, or the log for a name that is none of them."""
+    return next((pane for pane, _ in PANES if pane == name), "log")
+
+
+def next_pane(shown: Pane) -> Pane:
+    """The pane Tab shows after `shown`, going back to the first after the last."""
+    order = [pane for pane, _ in PANES]
+    return order[(order.index(shown) + 1) % len(order)]
+
 
 SENSAI_LOG = "sensai-log"
 """The conversation with SensAI, inside its pane."""
@@ -399,13 +470,32 @@ def reveal_step(backlog: int) -> int:
     return max(1, math.ceil(backlog / 10))
 
 
-def pane_title(shown: Pane, unread: bool = False) -> str:
-    """The pane's border title, which is how to switch it: each pane's name, the shown one bright and the other a click away, with a dot on SensAI while an answer it gave has not been seen."""
+def requirements_mark(requirements: Iterable[RequirementView]) -> bool | None:
+    """Whether the requirements failed, for the mark on their pane's name: `False` once any has failed, which a live check can decide before the run ends, `True` once every one has passed, and `None` while any is still to be decided or there are none."""
+    verdicts = [requirement.verdict for requirement in requirements]
+    if "failed" in verdicts:
+        return False
+    if verdicts and all(verdict == "passed" for verdict in verdicts):
+        return True
+    return None
+
+
+def pane_title(
+    shown: Pane, unread: bool = False, requirements: bool | None = None
+) -> str:
+    """The pane's border title, which is how to switch it: each pane's name, the shown one bold and bright and the others a click away, with a dot on SensAI while an answer it gave has not been seen, and a check or a cross on the requirements once they passed or failed (`requirements_mark`). A name with a mark takes the mark's color."""
     names = []
     for pane, name in PANES:
-        style = f"bold {INK_STRONG}" if pane == shown else str(INK_MUTED)
-        dot = f" [{ACCENT}]•[/]" if pane == "sensai" and unread else ""
-        names.append(f"[@click=app.show_pane('{pane}')][{style}]{name}[/]{dot}[/]")
+        label, color = name, INK_STRONG if pane == shown else INK_MUTED
+        if pane == "sensai" and unread:
+            label, color = f"{name} •", ACCENT
+        elif pane == "requirements" and requirements is not None:
+            label, color = (
+                (f"{name} ✓", SUCCESS) if requirements else (f"{name} ✗", DANGER)
+            )
+        style = f"bold {color}" if pane == shown else str(color)
+        # one style for the whole name, mark and all: a hover lights up the pieces that share a style, so a mark of its own color would light up apart from its name
+        names.append(f"[@click=app.show_pane('{pane}')][{style}]{label}[/][/]")
     return f" [{INK_MUTED}]·[/] ".join(names)
 
 
@@ -442,6 +532,43 @@ def sensai_intro(enabled: bool) -> Text:
         ),
         (SENSAI_DISCLOSURE, str(INK_MUTED)),
     )
+
+
+ARGS_HELP = (
+    "[dim]What the generator and the runtime are passed from the next gen or run, after what Mojo passes itself. "
+    "Type [bold]name=value[/bold] to add a keyword argument, or a value alone to add a positional one, read as "
+    "[bold]--kwarg[/bold] and [bold]--arg[/bold] read them, so [bold]'true'[/bold] is a string and [bold]true[/bold] a bool. "
+    "Click a value to edit it, or [bold]✕[/bold] to remove it.[/dim]"
+)
+"""What the arguments pane says above its table."""
+
+
+def argument_command(line: str) -> str:
+    """The command a line typed while the arguments pane shows stands for: `name=value` sets a keyword argument, one of Reloaded's commands, or a typo of one (`ReloadedController.is_typo`), runs as it is, and anything else adds a positional argument."""
+    name, equals, _ = line.partition("=")
+    if equals and name.strip().isidentifier():
+        return f"kwarg {line.strip()}"
+    # a typo of a command is answered with what was meant, not kept as a value
+    if ReloadedController.is_command(line) or ReloadedController.is_typo(line):
+        return line
+    return f"arg {line.strip()}"
+
+
+VALUES_HELP = (
+    "[dim]The named values of the last model, in its base units. Click [bold]○ pin[/bold] to hold one where it is, "
+    "or its value to type another: the next gen or run uses a pinned value in place of its draw and of an "
+    "[bold]--overrides[/bold] file. [bold]● pinned[/bold] lets it be drawn again.[/dim]"
+)
+"""What the values pane says above its tables."""
+
+
+def values_command(line: str) -> str:
+    """The command a line typed while the values pane shows stands for: one of Reloaded's commands, or a typo of one without an `=` (`ReloadedController.is_typo`), runs as typed, and anything else pins a value, `name=value` at that value and a `name` alone at the value it has."""
+    if ReloadedController.is_command(line):
+        return line
+    if "=" not in line and ReloadedController.is_typo(line):
+        return line
+    return f"pin {line.strip()}"
 
 
 def render_log_item(item: LogItem, width: int | None = None) -> Text:
@@ -682,11 +809,18 @@ class KeyField(Horizontal):
     chosen: reactive[str] = reactive("none", recompose=True)
     """The value of the choice the session has, `none` for the initial key."""
 
-    locked: reactive[bool] = reactive(False, recompose=True)
+    locked: reactive[bool] = reactive(False)
     """Whether the picker is disabled, which it is during a run."""
 
     def __init__(self) -> None:
         super().__init__(id="field-key")
+
+    def watch_locked(self, locked: bool) -> None:
+        # disabling needs no rebuild, and a rebuild at every run's start and end could close the app under a `Select` that is still mounting
+        try:
+            self.query_one(Select).disabled = locked
+        except NoMatches:
+            pass
 
     def compose(self) -> ComposeResult:
         yield Static(Text("key ", style=INK_SECONDARY), classes="label")
@@ -711,6 +845,546 @@ class KeyField(Horizontal):
             return
         self.post_message(self.Picked(event.value))
         self.app.query_one(CommandInput).focus()
+
+
+VALUE_STYLES: dict[ValueKind, str] = {
+    "string": str(CODE_STRING),
+    "number": str(CODE_NUMBER),
+    "atom": str(CODE_ATOM),
+    "punct": str(CODE_PUNCT),
+    "other": str(INK_STRONG),
+}
+"""The color of each kind of piece of a value, so its parts read by type."""
+
+ORIGIN_LOOKS: dict[ValueOrigin, tuple[str, str]] = {
+    "pinned": ("pinned", f"bold {LINK}"),
+    "file": ("overrides file", str(INK_SECONDARY)),
+    "drawn": ("drawn", str(INK_MUTED)),
+}
+"""How the values pane words and colors where each named value came from."""
+
+UNCATEGORIZED = "uncategorized"
+"""The category a named value has when its author gave it none."""
+
+
+def render_value(value: str, tokens: tuple[ValueToken, ...]) -> Text:
+    """A value, each piece colored by the type it is, or all in one color when it has no pieces."""
+    if not tokens:
+        return Text(value, style=INK_STRONG)
+    return Text.assemble(*((text, VALUE_STYLES[kind]) for text, kind in tokens))
+
+
+def column_width(heading: str, entries: Iterable[str]) -> int:
+    """How wide a table column is, padding included: as wide as its heading or longest entry, so the value column has the rest of the row. The stylesheet caps it at a share of the row, and a tooltip has what is cut short."""
+    return max([cell_len(heading), *(cell_len(entry) for entry in entries)]) + 2
+
+
+def table_cell(
+    text: Text, column: str, width: int | None = None, tooltip: str | None = None
+) -> Static:
+    """A cell of a table pane, `width` wide when given, with a tooltip for what a narrow column cuts short."""
+    cell = Static(text, classes=column)
+    if width is not None:
+        cell.styles.width = width
+    if tooltip:
+        cell.tooltip = tooltip
+    return cell
+
+
+class RemoveButton(Button):
+    """Removes, or unpins, what is on its row. It never takes focus, so typing carries on."""
+
+    can_focus = False
+
+    def __init__(self, tooltip: str) -> None:
+        super().__init__("✕", compact=True, classes="col-remove", tooltip=tooltip)
+
+
+class EditableValue(Horizontal):
+    """A value in a table pane, which a click swaps for an editor. Enter commits the edit through `commit`, and Esc or a click elsewhere drops it."""
+
+    def __init__(self, value: str, tokens: tuple[ValueToken, ...]) -> None:
+        """`value` is what the editor starts from, and `tokens` its pieces, for coloring it."""
+        super().__init__(classes="col-value")
+        self._raw = value
+        self._tokens = tokens
+
+    def compose(self) -> ComposeResult:
+        yield Static(render_value(self._raw, self._tokens), classes="shown")
+        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+
+    def on_mount(self) -> None:
+        self.tooltip = "Click to edit"
+
+    def commit(self, text: str) -> None:
+        """Reports an edit committed with Enter, which each table's value does with a message of its own."""
+        raise NotImplementedError
+
+    def on_click(self) -> None:
+        if self.has_class("-editing"):
+            return
+        editor = self.query_one(FieldEditor)
+        editor.value = self._raw
+        self.add_class("-editing")
+        editor.focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self.commit(event.value)
+        self._finish_edit()
+
+    def on_field_editor_cancelled(self, event: FieldEditor.Cancelled) -> None:
+        event.stop()
+        self._finish_edit()
+
+    def on_descendant_blur(self) -> None:
+        # clicking anywhere else abandons the edit
+        self.remove_class("-editing")
+
+    def _finish_edit(self) -> None:
+        self.remove_class("-editing")
+        self.app.query_one(CommandInput).focus()
+
+
+class ArgumentValue(EditableValue):
+    """An argument's value, which an edit replaces."""
+
+    class Edited(Message):
+        """An edit was committed with Enter."""
+
+        def __init__(self, key: ArgumentKey, text: str) -> None:
+            super().__init__()
+            self.key = key
+            self.text = text
+
+    def __init__(self, argument: ArgumentView) -> None:
+        super().__init__(argument.value, argument.tokens)
+        self.key = argument.key
+
+    def commit(self, text: str) -> None:
+        self.post_message(self.Edited(self.key, text))
+
+
+class PinValue(EditableValue):
+    """A named value, which an edit pins."""
+
+    class Edited(Message):
+        """An edit was committed with Enter."""
+
+        def __init__(self, name: str, text: str) -> None:
+            super().__init__()
+            self.name = name
+            self.text = text
+
+    def __init__(self, named: NamedValueView) -> None:
+        super().__init__(named.value, named.tokens)
+        self.value_name = named.name
+
+    def commit(self, text: str) -> None:
+        self.post_message(self.Edited(self.value_name, text))
+
+
+class TableRow(Horizontal):
+    """A row of a table pane, one cell per column. Like `ParamField`, it only reports what was done to it, and the app passes that on to the controller."""
+
+
+class ArgumentRow(TableRow):
+    """One argument in the arguments pane: the button that removes it, its name, its value, and the type its value was read as."""
+
+    class Removed(Message):
+        """The argument's remove button was clicked."""
+
+        def __init__(self, key: ArgumentKey) -> None:
+            super().__init__()
+            self.key = key
+
+    def __init__(self, argument: ArgumentView, widths: tuple[int, int]) -> None:
+        """`widths` are the name and type columns' widths."""
+        super().__init__()
+        self.argument = argument
+        self.widths = widths
+
+    def compose(self) -> ComposeResult:
+        label = argument_label(self.argument.key)
+        yield RemoveButton(f"Remove {label}")
+        # a positional argument's label is only its place, so it is quieter than a keyword's name
+        style = (
+            str(INK_MUTED)
+            if isinstance(self.argument.key, int)
+            else f"bold {INK_STRONG}"
+        )
+        yield table_cell(Text(label, style=style), "col-name", self.widths[0], label)
+        yield ArgumentValue(self.argument)
+        kind = self.argument.type_name
+        yield table_cell(
+            Text(kind, style=INK_SECONDARY), "col-type", self.widths[1], kind
+        )
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.post_message(self.Removed(self.argument.key))
+
+
+class PinToggle(Button):
+    """A named value's pin, which a click turns on, holding the value where it is, or off. It never takes focus, so typing carries on."""
+
+    can_focus = False
+
+    def __init__(self, named: NamedValueView) -> None:
+        pinned = named.origin == "pinned"
+        super().__init__(
+            "● pinned" if pinned else "○ pin",
+            compact=True,
+            classes="col-pin",
+            tooltip=(
+                f"Unpin {named.name}, so the next run draws it again"
+                if pinned
+                else f"Pin {named.name} at {named.value}"
+            ),
+        )
+        self.set_class(pinned, "-pinned")
+
+
+def value_details(named: NamedValueView) -> Text | None:
+    """The line under a named value: the display name, source, and comment its author gave it, those it has, or `None` for none."""
+    parts: list[Text] = []
+    if named.display_name:
+        parts.append(Text(named.display_name, style=INK_BODY))
+    if named.source:
+        parts.append(
+            Text.assemble(("source ", INK_MUTED), (named.source, INK_SECONDARY))
+        )
+    if named.comment:
+        parts.append(Text(named.comment, style=INK_SECONDARY))
+    return Text(" · ", style=INK_MUTED).join(parts) if parts else None
+
+
+class NamedValueRow(Vertical):
+    """One named value in the values pane: its pin, name, value, unit, and where it came from, with a line under them for the details its author gave it. A pinned row is tinted. Like `ParamField`, it only reports what was done to it."""
+
+    class PinToggled(Message):
+        """The value's pin was clicked."""
+
+        def __init__(self, name: str) -> None:
+            super().__init__()
+            self.name = name
+
+    def __init__(self, named: NamedValueView, widths: tuple[int, int, int]) -> None:
+        """`widths` are the name, unit, and origin columns' widths, the same in every category's table so they line up."""
+        super().__init__(classes="-pinned" if named.origin == "pinned" else None)
+        self.named = named
+        self.widths = widths
+
+    def compose(self) -> ComposeResult:
+        named = self.named
+        with Horizontal(classes="value-cells"):
+            yield PinToggle(named)
+            yield table_cell(
+                Text(named.name, style=f"bold {INK_STRONG}"),
+                "col-name",
+                self.widths[0],
+                named.name,
+            )
+            yield PinValue(named)
+            yield table_cell(
+                Text(named.unit, style=INK_SECONDARY), "col-unit", self.widths[1]
+            )
+            word, style = ORIGIN_LOOKS[named.origin]
+            yield table_cell(Text(word, style=style), "col-origin", self.widths[2])
+        if (details := value_details(named)) is not None:
+            yield table_cell(details, "value-details", tooltip=details.plain)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.post_message(self.PinToggled(self.named.name))
+
+
+def by_category(
+    values: Iterable[NamedValueView],
+) -> list[tuple[str, list[NamedValueView]]]:
+    """The named values grouped by category, in the order each category first appears, with the uncategorized ones last."""
+    groups: dict[str, list[NamedValueView]] = {}
+    for value in values:
+        groups.setdefault(value.category, []).append(value)
+    # a stable sort, so only the uncategorized group moves
+    return sorted(groups.items(), key=lambda group: group[0] == UNCATEGORIZED)
+
+
+def category_title(category: str) -> str:
+    return "Uncategorized" if category == UNCATEGORIZED else category
+
+
+def category_heading(category: str, members: list[NamedValueView]) -> Text:
+    """The heading over a category's table: its name, how many values it has, and how many of them are pinned."""
+    count = len(members)
+    pinned = sum(member.origin == "pinned" for member in members)
+    heading = Text.assemble(
+        (category_title(category), f"bold {ACCENT}"),
+        (f"  {count} value{'s' if count != 1 else ''}", INK_MUTED),
+    )
+    if pinned:
+        heading.append(f" · {pinned} pinned", style=str(LINK))
+    return heading
+
+
+class CategoryLink(Static):
+    """A category in the values pane's list of them, which a click scrolls its table to the top of."""
+
+    class Chosen(Message):
+        """The category was clicked."""
+
+        def __init__(self, index: int) -> None:
+            super().__init__()
+            self.index = index
+
+    def __init__(
+        self, index: int, category: str, members: list[NamedValueView]
+    ) -> None:
+        label = Text.assemble(
+            (category_title(category), INK_BODY), (f" {len(members)}", INK_MUTED)
+        )
+        # a mark on a category that holds a pin, so the pins can be found from the list
+        if any(member.origin == "pinned" for member in members):
+            label.append(" ●", style=str(LINK))
+        super().__init__(label, classes="category-link")
+        self.index = index
+        self.tooltip = f"Go to {category_title(category)}"
+
+    def on_click(self) -> None:
+        self.post_message(self.Chosen(self.index))
+
+
+type Column = tuple[str, str, int | None]
+"""A table column's heading, its cell class, and its width, or `None` for the value column, which takes the rest."""
+
+
+class ScrollingPane(Vertical):
+    """A pane whose content scrolls as one, the paragraph on what it is for included, so a user who knows the pane can scroll that away. It stays where it was scrolled to when its rows are rebuilt."""
+
+    async def recompose(self) -> None:
+        # a change rebuilds the rows, which would otherwise put a long list back at its top
+        before = self._scroll()
+        y = before.scroll_y if before is not None else 0.0
+        await super().recompose()
+        after = self._scroll()
+        if after is not None:
+            after.call_after_refresh(after.scroll_to, y=y, animate=False)
+
+    def _scroll(self) -> VerticalScroll | None:
+        try:
+            return self.query_one(".pane-scroll", VerticalScroll)
+        except NoMatches:
+            return None
+
+
+class TablePane(ScrollingPane):
+    """A pane that lists rows under a heading row, below a paragraph on what it is for. It is locked, its rows disabled, while they cannot change."""
+
+    locked: reactive[bool] = reactive(False, recompose=True)
+    """Whether the rows are disabled."""
+
+    INTRO: ClassVar[str] = ""
+    """What the pane is for, as rich markup."""
+    EMPTY: ClassVar[str] = ""
+    """What the pane says while it has no rows."""
+
+    def table(self) -> tuple[list[Column], list[TableRow]]:
+        """The columns after the remove button's, and the rows."""
+        raise NotImplementedError
+
+    def compose(self) -> ComposeResult:
+        # a focusable list would take the focus from the command line on a click, and lose it to the key picker when the rows are rebuilt
+        with VerticalScroll(classes="pane-scroll", can_focus=False):
+            yield Static(render_markup(self.INTRO), classes="table-help")
+            columns, rows = self.table()
+            if not rows:
+                yield Static(Text(self.EMPTY, style=INK_MUTED), classes="table-empty")
+                return
+            with Horizontal(classes="table-header"):
+                yield Static(classes="col-remove")
+                for heading, column, width in columns:
+                    yield table_cell(Text(heading, style=INK_MUTED), column, width)
+            for row in rows:
+                row.disabled = self.locked
+                yield row
+
+
+class ArgumentsPane(TablePane):
+    """The pane that lists the arguments the generator and the runtime are passed, locked during a run."""
+
+    INTRO = ARGS_HELP
+    EMPTY = "No arguments yet."
+
+    # each change builds the rows again, which is simple, and there are only ever a few
+    arguments: reactive[tuple[ArgumentView, ...]] = reactive((), recompose=True)
+    """The arguments listed, from the session's status."""
+
+    def table(self) -> tuple[list[Column], list[TableRow]]:
+        widths = (
+            column_width("name", (argument_label(a.key) for a in self.arguments)),
+            column_width("type", (a.type_name for a in self.arguments)),
+        )
+        columns: list[Column] = [
+            ("name", "col-name", widths[0]),
+            ("value", "col-value", None),
+            ("type", "col-type", widths[1]),
+        ]
+        return columns, [ArgumentRow(a, widths) for a in self.arguments]
+
+    def show(self, status: ControllerStatus) -> None:
+        self.arguments = status.arguments
+        self.locked = status.state is not RunState.IDLE
+        self.border_subtitle = "locked until the run ends" if self.locked else None
+
+
+class ValuesPane(ScrollingPane):
+    """The pane that lists the named values of the last model in a table for each category, with a list of the categories beside them to go to. It is locked during a run and for a model loaded from a saved config."""
+
+    named_values: reactive[tuple[NamedValueView, ...]] = reactive((), recompose=True)
+    """The named values listed, from the session's status."""
+
+    locked: reactive[bool] = reactive(False, recompose=True)
+    """Whether the rows are disabled."""
+
+    def compose(self) -> ComposeResult:
+        values = self.named_values
+        groups = by_category(values)
+        with Horizontal(classes="values-body"):
+            # a focusable list would take the focus from the command line on a click, and lose it to the key picker when the rows are rebuilt
+            with VerticalScroll(classes="pane-scroll", can_focus=False):
+                yield Static(render_markup(VALUES_HELP), classes="table-help")
+                if not values:
+                    yield Static(
+                        Text(
+                            "No named values yet. They show after a generation that draws any.",
+                            style=INK_MUTED,
+                        ),
+                        classes="table-empty",
+                    )
+                    return
+                widths = (
+                    column_width("name", (v.name for v in values)),
+                    column_width("unit", (v.unit for v in values)),
+                    column_width("from", (ORIGIN_LOOKS[v.origin][0] for v in values)),
+                )
+                # one heading row for every table, which share their widths
+                with Horizontal(classes="table-header"):
+                    yield Static(classes="col-pin")
+                    for heading, column, width in (
+                        ("name", "col-name", widths[0]),
+                        ("value", "col-value", None),
+                        ("unit", "col-unit", widths[1]),
+                        ("from", "col-origin", widths[2]),
+                    ):
+                        yield table_cell(Text(heading, style=INK_MUTED), column, width)
+                for index, (category, members) in enumerate(groups):
+                    yield Static(
+                        category_heading(category, members),
+                        id=f"values-category-{index}",
+                        classes="category-heading -first"
+                        if index == 0
+                        else "category-heading",
+                    )
+                    for member in members:
+                        row = NamedValueRow(member, widths)
+                        row.disabled = self.locked
+                        yield row
+            if len(groups) > 1:
+                with VerticalScroll(classes="values-nav", can_focus=False):
+                    yield Static(
+                        Text("Categories", style=f"bold {INK_SECONDARY}"),
+                        classes="values-nav-title",
+                    )
+                    for index, (category, members) in enumerate(groups):
+                        yield CategoryLink(index, category, members)
+
+    def on_category_link_chosen(self, message: CategoryLink.Chosen) -> None:
+        message.stop()
+        scroll = self._scroll()
+        try:
+            heading = self.query_one(f"#values-category-{message.index}")
+        except NoMatches:
+            return
+        if scroll is not None:
+            scroll.scroll_to_widget(heading, top=True, animate=False)
+
+    def show(self, status: ControllerStatus) -> None:
+        self.named_values = status.named_values
+        running = status.state is not RunState.IDLE
+        self.locked = running or not status.pinnable
+        pinned = sum(v.origin == "pinned" for v in status.named_values)
+        if running:
+            self.border_subtitle = "locked until the run ends"
+        elif not status.pinnable:
+            self.border_subtitle = "a saved config's values are fixed"
+        elif pinned:
+            self.border_subtitle = f"{pinned} of {len(status.named_values)} pinned"
+        else:
+            self.border_subtitle = None
+
+
+REQUIREMENTS_INTRO = (
+    "[dim]The requirements the runtime registers: where each stands while a run goes, updated as it is checked, "
+    "and its verdict once the run ends. A live check that fails once fails the run. "
+    "The log also says how they went after each run.[/dim]"
+)
+"""What the requirements pane says above its table."""
+
+VERDICT_LOOKS: dict[RequirementVerdict, tuple[str, str]] = {
+    "passed": ("✓", f"bold {SUCCESS}"),
+    "passing": ("✓", str(SUCCESS)),
+    "failed": ("✗", f"bold {DANGER}"),
+    "undecided": ("·", str(INK_MUTED)),
+    "waiting": ("·", str(INK_MUTED)),
+    "at end": ("·", str(INK_MUTED)),
+}
+"""The mark and color of each verdict in the requirements pane."""
+
+
+def render_requirements(requirements: tuple[RequirementView, ...]) -> RenderableType:
+    """The requirements pane's table: a mark, the name, the verdict, when it is checked, the simulation time of the verdict, and what the check said."""
+    if not requirements:
+        return Text(
+            "No requirements yet. They show once a run registers any.", style=INK_MUTED
+        )
+    table = Table(box=None, expand=True, pad_edge=False, header_style=str(INK_MUTED))
+    table.add_column("", no_wrap=True)
+    table.add_column("name", no_wrap=True, max_width=40)
+    table.add_column("verdict", no_wrap=True)
+    table.add_column("check", no_wrap=True)
+    table.add_column("at", no_wrap=True, justify="right")
+    table.add_column("message", ratio=1)
+    for requirement in requirements:
+        mark, style = VERDICT_LOOKS[requirement.verdict]
+        at = "" if requirement.at is None else f"t={requirement.at:.3f}"
+        # Text and not str, so a name or message with brackets is not read as markup
+        table.add_row(
+            Text(mark, style=style),
+            Text(requirement.name, style=f"bold {INK_STRONG}"),
+            Text(requirement.verdict, style=style),
+            Text(requirement.check, style=INK_SECONDARY),
+            Text(at, style=INK_SECONDARY),
+            Text(requirement.message, style=INK_BODY),
+        )
+    return table
+
+
+class RequirementsPane(Vertical):
+    """The pane that lists the requirements of the run in progress as they stand, and the last run's verdicts. It has nothing to click, so it is one table redrawn in place."""
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(classes="pane-scroll", can_focus=False):
+            yield Static(render_markup(REQUIREMENTS_INTRO), classes="table-help")
+            yield Static(render_requirements(()), id="requirements-table")
+
+    def show(self, status: ControllerStatus) -> None:
+        try:
+            table = self.query_one("#requirements-table", Static)
+        except NoMatches:
+            return
+        table.update(render_requirements(status.requirements))
+        live = status.state is not RunState.IDLE and bool(status.requirements)
+        self.border_subtitle = "live" if live else None
 
 
 SENSAI_ICON = "✦"
@@ -1064,6 +1738,8 @@ class ReloadedApp(App[None]):
         self._quitting = False
         self._sensai = sensai
         self._sensai_unread = False
+        self._requirements_mark: bool | None = None
+        self._problem_timer: Timer | None = None
         # what SensAI has done and written of the answer it is working on, how much
         # of that is shown, and the timer that shows more
         self._sensai_progress: list[str] = []
@@ -1107,7 +1783,7 @@ class ReloadedApp(App[None]):
             self._controller.has_runtime,
             id="controls",
         )
-        # one pane, which shows the log or the conversation with SensAI; its title switches it
+        # one pane, which shows the log, the conversation with SensAI, the arguments, the named values, or the requirements; its title switches it
         with ContentSwitcher(initial=PANE_IDS["log"], id="panes"):
             yield SelectableLog(
                 id=PANE_IDS["log"], wrap=True, highlight=False, max_lines=10_000
@@ -1119,9 +1795,12 @@ class ReloadedApp(App[None]):
                 )
                 with VerticalScroll(id=SENSAI_LIVE):
                     yield Static(id=f"{SENSAI_LIVE}-text")
+            yield ArgumentsPane(id=PANE_IDS["args"])
+            yield ValuesPane(id=PANE_IDS["values"])
+            yield RequirementsPane(id=PANE_IDS["requirements"])
         with Horizontal(id="command-row"):
             with Horizontal(id="command-box") as command_box:
-                command_box.border_title = "Command"
+                command_box.border_title = COMMAND_BOX_TITLES["log"]
                 yield CommandInput(COMMAND_SUGGESTIONS, id="command")
                 yield Static(id="hint")
             yield ExplainButton()
@@ -1135,6 +1814,7 @@ class ReloadedApp(App[None]):
         self._install_log_handler()
         self.set_interval(LOG_FLUSH_SECONDS, self._flush_logs)
         self.set_interval(VIEWER_CHECK_SECONDS, self._check_viewer)
+        self.set_interval(REQUIREMENTS_SECONDS, self._refresh_requirements)
         self._set_explain(self._explain_at_start)
         self._refresh_pane_titles()
         self.query_one(f"#{SENSAI_LOG}", SelectableLog).write(
@@ -1157,6 +1837,7 @@ class ReloadedApp(App[None]):
         value = event.value
         event.input.clear()
         event.input.remember(value.strip())
+        self._clear_problem()
         text = self._routed(value)
         if text is None:
             return
@@ -1215,6 +1896,18 @@ class ReloadedApp(App[None]):
     def on_key_field_picked(self, message: KeyField.Picked) -> None:
         self._controller.set_key(message.value)
 
+    def on_argument_value_edited(self, message: ArgumentValue.Edited) -> None:
+        self._controller.edit_argument(message.key, message.text)
+
+    def on_argument_row_removed(self, message: ArgumentRow.Removed) -> None:
+        self._controller.remove_argument(message.key)
+
+    def on_pin_value_edited(self, message: PinValue.Edited) -> None:
+        self._controller.edit_named_value(message.name, message.text)
+
+    def on_named_value_row_pin_toggled(self, message: NamedValueRow.PinToggled) -> None:
+        self._controller.toggle_pin(message.name)
+
     def on_param_field_toggled(self, message: ParamField.Toggled) -> None:
         match message.key:
             case "watch":
@@ -1226,6 +1919,8 @@ class ReloadedApp(App[None]):
         match message.event:
             case StatusEvent(status=status):
                 self._apply_status(status)
+            case LogEvent(message=text, problem=True):
+                self._show_problem(text)
             case HelpEvent():
                 self.action_help()
             case ExitEvent():
@@ -1280,7 +1975,7 @@ class ReloadedApp(App[None]):
         self._controller.toggle_pause()
 
     def on_command_input_switch_pane(self, _message: CommandInput.SwitchPane) -> None:
-        self.action_show_pane("log" if self._shown_pane() == "sensai" else "sensai")
+        self.action_show_pane(next_pane(self._shown_pane()))
 
     def action_compact_sensai(self) -> None:
         """Summarizes the conversation with SensAI so far, which the `compact` at the bottom of its pane asks for."""
@@ -1290,18 +1985,18 @@ class ReloadedApp(App[None]):
             command.focus()
 
     def action_show_pane(self, pane: str) -> None:
-        """Shows the log or SensAI's conversation in the pane, which the pane's title and the `log` and `sensai` commands ask for."""
+        """Shows the log, SensAI's conversation, the arguments, the named values, or the requirements in the pane, which the pane's title and the `log`, `sensai`, `args`, `values`, and `requirements` commands ask for."""
         switcher = self._find(ContentSwitcher, "#panes")
         if switcher is None:
             return
-        shown: Pane = "sensai" if pane == "sensai" else "log"
+        shown = pane_named(pane)
         switcher.current = PANE_IDS[shown]
         if shown == "sensai":
             self._sensai_unread = False
         # what typing does changes with the pane, so the box says which it is
         box = self._find(Horizontal, "#command-box")
         if box is not None:
-            box.border_title = "Ask SensAI" if shown == "sensai" else "Command"
+            box.border_title = COMMAND_BOX_TITLES[shown]
         self._refresh_pane_titles()
         self._refresh_placeholder()
         self._refresh_explain()
@@ -1348,6 +2043,43 @@ class ReloadedApp(App[None]):
     def _leave(self, _result: None) -> None:
         self.exit()
 
+    def _show_problem(self, message: str) -> None:
+        """Puts on the command box's lower edge that the last command was not understood or not carried out, for `PROBLEM_SECONDS`."""
+        box = self._find(Horizontal, "#command-box")
+        if box is None:
+            return
+        line = Text.assemble(("✗ ", f"bold {DANGER}"), render_markup(message))
+        # the edge has one row
+        line = Text(" ").join(line.split("\n"))
+        box.border_subtitle = Content.from_rich_text(line)
+        if self._problem_timer is not None:
+            self._problem_timer.stop()
+        self._problem_timer = self.set_timer(PROBLEM_SECONDS, self._clear_problem)
+
+    def _clear_problem(self) -> None:
+        if self._problem_timer is not None:
+            self._problem_timer.stop()
+            self._problem_timer = None
+        box = self._find(Horizontal, "#command-box")
+        if box is not None:
+            box.border_subtitle = None
+
+    def _refresh_requirements(self) -> None:
+        # a live check can decide a requirement mid-run without an event, which the title's mark shows from any pane
+        status = self._controller.status()
+        if status.state is RunState.IDLE:
+            return
+        self._mark_requirements(status)
+        pane = self._find(RequirementsPane)
+        if pane is not None and self._shown_pane() == "requirements":
+            pane.show(status)
+
+    def _mark_requirements(self, status: ControllerStatus) -> None:
+        mark = requirements_mark(status.requirements)
+        if mark != self._requirements_mark:
+            self._requirements_mark = mark
+            self._refresh_pane_titles()
+
     async def _check_viewer(self) -> None:
         if not self._backend.is_running():
             await self.action_quit()
@@ -1371,20 +2103,27 @@ class ReloadedApp(App[None]):
 
     def _shown_pane(self) -> Pane:
         switcher = self._find(ContentSwitcher, "#panes")
-        if switcher is not None and switcher.current == PANE_IDS["sensai"]:
-            return "sensai"
-        return "log"
+        current = None if switcher is None else switcher.current
+        return next(
+            (pane for pane, widget in PANE_IDS.items() if widget == current), "log"
+        )
 
     def _routed(self, value: str) -> str | None:
         """
         What a line typed into the command box is for the controller, or `None` when it is nothing.
 
-        While SensAI's pane shows, a line that is not one of Reloaded's commands is a question for it, so `sensai` need not be typed, and an empty line does nothing rather than run the last command again.
+        While SensAI's pane shows, a line that is not one of Reloaded's commands is a question for it, so `sensai` need not be typed. While the arguments show, a line adds an argument (`argument_command`), and while the named values show, `name=value` pins one (`values_command`). In any of them, an empty line does nothing rather than run the last command again.
         """
-        if self._shown_pane() == "log":
+        shown = self._shown_pane()
+        # the requirements are watched while a run goes, so typing there is as in the log
+        if shown in ("log", "requirements"):
             return value
         if not value.strip():
             return None
+        if shown == "args":
+            return argument_command(value)
+        if shown == "values":
+            return values_command(value)
         if ReloadedController.is_command(value):
             return value
         return f"sensai {value.strip()}"
@@ -1395,15 +2134,20 @@ class ReloadedApp(App[None]):
         if hint is None or command is None or not hint.display:
             return
         text = self._routed(command.value)
-        sentence = (
-            "Type a question, or a command."
-            if text is None
-            else self._controller.describe(text)
-        )
+        if text is not None:
+            sentence = self._controller.describe(text)
+        elif self._shown_pane() == "args":
+            sentence = "Type name=value, or a value, to add it."
+        elif self._shown_pane() == "values":
+            sentence = "Type name=value to pin it."
+        else:
+            sentence = "Type a question, or a command."
         hint.update(Text(sentence, style=INK_SECONDARY))
 
     def _refresh_pane_titles(self) -> None:
-        title = pane_title(self._shown_pane(), self._sensai_unread)
+        title = pane_title(
+            self._shown_pane(), self._sensai_unread, self._requirements_mark
+        )
         for pane, _name in PANES:
             widget = self._find(Widget, f"#{PANE_IDS[pane]}")
             if widget is not None:
@@ -1494,6 +2238,12 @@ class ReloadedApp(App[None]):
             return
         if self._shown_pane() == "sensai":
             command.placeholder = "Ask SensAI a question, or type a command"
+        elif self._shown_pane() == "args":
+            command.placeholder = (
+                "Type name=value or a value to add an argument, or type a command"
+            )
+        elif self._shown_pane() == "values":
+            command.placeholder = "Type name=value to pin a value, or type a command"
         elif hint.display:
             command.placeholder = CommandInput.PLACEHOLDER
         elif self._controller.status().state is RunState.PAUSED:
@@ -1512,6 +2262,16 @@ class ReloadedApp(App[None]):
         controls = self._find(ControlBar)
         if controls is not None:
             controls.show(status.state, self._controller.has_runtime)
+        arguments = self._find(ArgumentsPane)
+        if arguments is not None:
+            arguments.show(status)
+        values = self._find(ValuesPane)
+        if values is not None:
+            values.show(status)
+        requirements = self._find(RequirementsPane)
+        if requirements is not None:
+            requirements.show(status)
+        self._mark_requirements(status)
         # SensAI's pane has its context gauge on that edge instead
         log = self._find(SelectableLog, f"#{PANE_IDS['log']}")
         if log is not None:
@@ -1524,6 +2284,9 @@ class ReloadedApp(App[None]):
         # log lines share one ordered buffer with the logging records, so they cannot overtake each other
         if isinstance(event, LogEvent):
             self._logs.put(event)
+            # the log may not be in view, so a problem is shown by the command line too
+            if event.problem:
+                self.post_message(ControllerMessage(event))
         else:
             self.post_message(ControllerMessage(event))
 

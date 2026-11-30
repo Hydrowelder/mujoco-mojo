@@ -32,17 +32,18 @@ The `reloaded` command is highly flexible, allowing you to specify different vie
 | `--overrides`      | `-o`     | Path to a NamedValue overrides JSON file. Fixes specific distribution draws.                                                                                                                                                                                                                                                                      |
 | `--arg`            | `-a`     | Positional argument forwarded to the generator and the runtime. Repeatable.                                                                                                                                                                                                                                                                       |
 | `--kwarg`          | `-k`     | Keyword argument (`key=value`) forwarded to the generator and the runtime, each receiving only the keywords it accepts. Repeatable.                                                                                                                                                                                                               |
+| `--objective`      | `-ob`    | Objective function that scores every run of the runtime, as an optimization scores a trial. See [Scoring Runs](#scoring-runs).                                                                                                                                                                                                                    |
 | `--port`           | `-p`     | Port for the web viewer. Reads from your settings ([`mujoco-mojo settings show`](../../../reference/cli.md#mujoco-mojo-settings-show)) if you've set one, `8000` out of the box; if that port's already in use (e.g. [`mujoco-mojo dojo`](../../../reference/cli.md#mujoco-mojo-dojo) is already running), the next free one is selected automatically. |
 
 ---
 
 ## The Terminal UI
 
-Once Reloaded is running, your terminal becomes a command center with a status bar and a row of control buttons at the top, a pane in the middle that shows the log of everything that happens or your conversation with [SensAI](#asking-sensai), and a command line at the bottom. You can trigger reloads and control simulation speed without restarting the process.
+Once Reloaded is running, your terminal becomes a command center with a status bar and a row of control buttons at the top, a pane in the middle that shows the log of everything that happens, your conversation with [SensAI](#asking-sensai), the [arguments](#changing-arguments) your functions are passed, the [named values](#pinning-values) of the model, or its [requirements](#watching-requirements), and a command line at the bottom. You can trigger reloads and control simulation speed without restarting the process.
 
 ### Commands
 
-Type a command and press ++enter++. Press ++tab++ to complete the one you are typing (`explain hel` becomes `explain help`), and use ++up++ and ++down++ to step through earlier commands. With nothing to complete, ++tab++ switches between the log and [SensAI](#asking-sensai).
+Type a command and press ++enter++. Press ++tab++ to complete the one you are typing (`explain hel` becomes `explain help`), and use ++up++ and ++down++ to step through earlier commands. With nothing to complete, ++tab++ shows the next pane: the log, [SensAI](#asking-sensai), the [arguments](#changing-arguments), the [named values](#pinning-values), then the [requirements](#watching-requirements).
 
 | Command                             | Action                                                                                                                                                             |
 | :---------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,7 +63,12 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 | `dojo`                              | Print the command that opens the Dojo for this session.                                                                                                            |
 | `explain seed 42`                   | Say what a command would do without running it. This is not AI: for that, use `sensai`.                                                                            |
 | `sensai how do I seed?`             | Ask [SensAI](#asking-sensai) how to use Mojo. Its answer shows in the pane, in place of the log.                                                                   |
-| `sensai`, `log`                     | Show SensAI's conversation, or the log, in the pane.                                                                                                               |
+| `arg 1.5`                           | Add a positional argument for the generator and runtime, read as `--arg` reads it. Applies from the next `gen` or `run`.                                           |
+| `kwarg mode='fast'`                 | Add a keyword argument, or change the one with that name, read as `--kwarg` reads it.                                                                              |
+| `pin gain=0.3`, `pin gain`          | Hold a [named value](#pinning-values) at a value, or at the one it has, from the next `gen` or `run`, in place of its draw.                                        |
+| `unpin gain`                        | Let a pinned value be drawn again.                                                                                                                                 |
+| `sensai`, `log`, `args`, `values`   | Show SensAI's conversation, the log, the arguments, or the named values in the pane.                                                                               |
+| `requirements`                      | Show the [requirements](#watching-requirements) in the pane.                                                                                                       |
 | `sensai compact`                    | Summarize the conversation with SensAI so far.                                                                                                                     |
 | `sensai clear`                      | Start a new conversation with SensAI.                                                                                                                              |
 | `stop`, `halt`, `abort`             | Abort the run in progress.                                                                                                                                         |
@@ -71,19 +77,79 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 
 A one-line hint beside the command line describes what the command you are typing would do. Click the `?` to hide or show it.
 
+When a command is not understood or not carried out, such as a seed that is not a number or a change during a run, the lower edge of the command box says so for a few seconds, whichever pane is showing, as well as the log. A mistyped command is answered with the one you probably meant: `trail 3` gets `Did you mean trial 3?`. On the Args and Values panes, where a line is otherwise taken as a value, a mistyped command of four letters or more is answered the same way, so `trail 3` there is not added as an argument.
+
 ### Asking SensAI
 
 With [SensAI](../sensai/sensai.md) set up, type `sensai` and a question, such as `sensai how do I add a requirement?`. The pane switches from the log to SensAI, and the answer comes from the Mojo docs, usually ending with a link to the page it used (hold ++ctrl++ and click to open it in most terminals). A run can go on meanwhile.
 
 SensAI is not a code assistant. It does not see your project, your code or the run in progress, only the docs.
 
-- **Switching:** the pane's title reads **Log · SensAI**. Click a name, press ++tab++ with nothing to complete, or type `log` or `sensai`, to show it. An answer that comes in while the log shows puts a dot beside SensAI.
+- **Switching:** the pane's title reads **Log · SensAI · Args · Values · Requirements**. Click a name, press ++tab++ with nothing to complete, or type `log` or `sensai`, to show it. An answer that comes in while the log shows puts a dot beside SensAI.
 - **Asking in SensAI's pane:** the command box is titled **Ask SensAI**, so type the question without `sensai`. A line that is one of Reloaded's commands still runs, and the hint beside the command line says which it will be. Enter on an empty line does nothing there.
 - **Follow-up questions:** SensAI remembers the conversation, so you can ask "and in the Dojo?". Once it fills most of the model's context window, SensAI summarizes its earlier part and goes on from the summary (see [long conversations](../sensai/sensai.md#long-conversations)). `sensai compact` summarizes it now, and `sensai clear` starts over. The bottom edge of the pane shows how much of the context window the conversation takes up, and clicking **compact** there summarizes it.
 - It answers one question at a time and names the model that answered.
 - A sparkle at the right end of the status bar shows while SensAI is on. Hover it for a reminder that AI can make mistakes.
 - With `sensai.features.docs` off, SensAI says so.
 - `explain` is not AI: it only describes Reloaded's own commands.
+
+### Changing Arguments
+
+The **Args** pane lists the arguments your generator and runtime are passed, the ones you gave with `--arg` and `--kwarg`, so you can change them without restarting Reloaded. Show it by clicking **Args** in the pane's title, pressing ++tab++, or typing `args`.
+
+Each argument has a row: a button to remove it, its name (`args[0]` for the first positional one), its value, and the type its value was read as, such as `float`, `str`, or `list[int | float]`. The parts of a value are colored by type, so strings, numbers, and `True`, `False`, and `None` stand apart.
+
+- **Adding:** the command box is titled **Add argument**. Type `name=value` to add a keyword argument, or a value alone to add a positional one. A keyword that is already there gets the new value. The hint beside the command line says how the value will be read before you press ++enter++.
+- **Editing:** click a value to edit it. ++enter++ applies it and ++esc++ cancels.
+- **Removing:** click the ✕ beside it. The positional arguments after it move up a place.
+
+Values are read the way `--arg` and `--kwarg` read them: `1.5` is a float, `true` and `True` are bools, `[1, 2.5]` is a list, and anything that is not a Python literal is a string. Quote a value to keep it a string, as in `'true'`, and to add one that is also a command, as in `'gen'`.
+
+A change applies from the next `gen` or `run`, like a new seed, and the rows are locked while a run goes. A keyword that neither your generator nor your runtime accepts stops the next run with a message that lists the ones they do.
+
+### Pinning Values
+
+The **Values** pane lists the named values of the last model built, in the model's base units. Show it by clicking **Values** in the pane's title, pressing ++tab++, or typing `values`.
+
+Each category you give your values, such as `Mass Property` or `Spring Parameter`, is a table of its own, and values with none are under **Uncategorized** at the end. With more than one category, the list on the right names them all: click one to go to its table. A row shows a value's name, value, unit, and where it came from (`drawn`, `overrides file`, or `pinned`), and the display name, source, and comment you gave it on a line underneath.
+
+A pinned value is used in place of its draw from the next `gen` or `run`, as if it were in an [`--overrides`](#command-interface) file, and ahead of that file. It is how to ask "what if the friction were 0.3?" without editing your code or a JSON file.
+
+- **Pinning:** click **○ pin** at the start of a row to hold the value it has, so a new seed or trial leaves it alone. To pin it at another value, click the value and type one. You can also type `name=value`, or a name alone, in the command box (titled **Pin a value**), or `pin name=value` from any pane.
+- **Seeing the pins:** a pinned row is tinted and its button reads **● pinned**, a category with a pin has a dot in the list on the right, and the bottom edge of the pane counts them.
+- **Shapes:** a pin has the shape of the value it replaces. One number fills every place, so `start_pos=0` pins all three of a position's values. A list must have as many values as the draw.
+- **Unpinning:** click **● pinned**, or type `unpin name`. The next run draws it again.
+
+A model loaded with [`--config`](#loading-a-saved-model-config) keeps the values it was saved with, so its values cannot be pinned.
+
+### Watching Requirements
+
+Reloaded checks the [requirements](../requirements/requirements.md) your runtime registers, as a Monte Carlo run does. After each run, the log says whether they all passed, or which failed and why, and a run with a failed requirement ends as `requirements failed` in the run summary. With `record` on, the results are saved with the trial, where the Dojo shows them.
+
+The **Requirements** pane follows them as the run goes. Show it by clicking **Requirements** in the pane's title, pressing ++tab++, or typing `requirements`. You can see how they went from any pane: the name gets a ✗ as soon as a requirement fails, even partway through a run, a ✓ once they have all passed, and no mark while any is still to be decided. Each row is a requirement:
+
+| Verdict     | Meaning                                                                                      |
+| :---------- | :------------------------------------------------------------------------------------------- |
+| `waiting`   | A live check that has not run yet.                                                           |
+| `undecided` | Its live check has not given a verdict yet.                                                  |
+| `passing`   | Every live check so far has passed.                                                          |
+| `passed`    | It passed for the run: at the end, or by latching a pass.                                    |
+| `failed`    | It failed for the run. A live check that fails once fails it, even if it passes again later. |
+| `at end`    | It is only checked once the run ends.                                                        |
+
+Beside the verdict are how often it is checked, the simulation time of the verdict, and what the check said. Once the run ends, the pane shows each requirement's verdict for the run.
+
+End-of-trial requirements read the run's telemetry, so Reloaded records it for them even with `record` off. Those runs write it to the `.unrecorded` folder in the workdir, so a recorded trial's files are left as they were.
+
+### Scoring Runs
+
+Give `reloaded` an objective, the same function an optimization scores a trial with, and every run of the runtime is scored:
+
+``` bash linenums="0"
+mujoco-mojo reloaded -g sim.generate -r sim.runtime --objective sim.score
+```
+
+After each run, the log shows its score beside the one before it, such as `Score 0.82 (was 0.91)`, and the run summary at the bottom of the log keeps the last one. Change your code, press ++enter++, and watch the number move. A run that a requirement ended early is scored too, and one you stopped is not. An objective that raises is logged and leaves that run unscored, without failing it.
 
 ### Locations in the Log
 
