@@ -4,7 +4,7 @@
 
     This guide models the [tennis racket theorem](https://en.wikipedia.org/wiki/Tennis_racket_theorem){target="_blank"}: a rigid body whose three principal moments of inertia all differ spins steadily about the axes of its smallest and its largest moment, but not about the one in between. Spun about that middle axis, a tennis racket flips over again and again, however carefully it is thrown. It is also called the Dzhanibekov effect, after the cosmonaut who saw a wing nut do it in orbit.
 
-    The model is a racket floating with no gravity (though it really looks more like a ping pong paddle). The runtime spins it and records a signal of its own, the angle between the racket's handle and its angular momentum, which shows each flip.
+    The model is a racket floating with no gravity (though it really looks more like a ping pong paddle). A key sets it spinning, and the runtime records a signal of its own, the angle between the racket's handle and its angular momentum, which shows each flip.
 
 ---
 
@@ -18,7 +18,7 @@ mujoco-mojo examples run tennis-racket
 
 <!-- docs/assets/models/tennis-racket/model.xml is written by scripts/gen_docs_models.py, and a pre-push hook keeps it current. Do not edit it by hand. -->
 
-You can also look around the model in your browser with MuJoCo Live. It is the model as `generate` leaves it, before the runtime spins it, so the racket stays still.
+You can also look around the model in your browser with MuJoCo Live. The spin is in the model as a key, `spin`, but a MuJoCo viewer opens a model at rest and does not load a key on its own. To see the racket flip, pick `spin` in the key picker of the Options panel and press Reset.
 
 [Open the model in MuJoCo Live :material-open-in-new:](https://live.mujoco.org/?model=github:Hydrowelder/mujoco-mojo/master/docs/assets/models/tennis-racket/model.xml){ .md-button .md-button--primary target=_blank }
 
@@ -157,6 +157,25 @@ I_major = 2400.0  # Swing axis (Z)
             )
         ]
 
+        # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
+        assert racket.name
+        mojo_model.mjcf.keyframes = [
+            mojo.Keyframe(
+                keys=[
+                    mojo.Key(
+                        name=mojo.KeyName("spin"),
+                        initial=True,
+                        states=[
+                            mojo.FreeBodyState(
+                                body=racket.name,
+                                angular_velocity=np.asarray([0.1, 4.0, 0.0]),
+                            )
+                        ],
+                    )
+                ]
+            )
+        ]
+
         mojo_model.user_data = Handoff(racket=racket)
         return mojo_model
 
@@ -167,14 +186,27 @@ I_major = 2400.0  # Swing axis (Z)
 
 ## The Spin
 
-The runtime starts the racket spinning at 4 rad/s about its middle axis, with a nudge of 0.1 rad/s about the handle. A perfect spin about the middle axis would carry on, but any disturbance grows, and the nudge is what sets it off.
+A [key](../../features/keyframes/keyframes.md) starts the racket spinning at 4 rad/s about its middle axis, with a nudge of 0.1 rad/s about the handle. A perfect spin about the middle axis would carry on, but any disturbance grows, and the nudge is what sets it off. The key is marked initial, so every run starts from it, and it is written into the model file, so a MuJoCo viewer can load it too.
 
 ``` python
-handoff.racket.set_initial_velocity(
-    state,
-    angular_velocity=np.asarray([0.1, 4.0, 0.0]),
-    angle=mojo.Angle.RADIAN,
-)
+# spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
+assert racket.name
+mojo_model.mjcf.keyframes = [
+    mojo.Keyframe(
+        keys=[
+            mojo.Key(
+                name=mojo.KeyName("spin"),
+                initial=True,
+                states=[
+                    mojo.FreeBodyState(
+                        body=racket.name,
+                        angular_velocity=np.asarray([0.1, 4.0, 0.0]),
+                    )
+                ],
+            )
+        ]
+    )
+]
 ```
 
 ---
@@ -386,6 +418,25 @@ if __name__ == "__main__":
             )
         ]
 
+        # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
+        assert racket.name
+        mojo_model.mjcf.keyframes = [
+            mojo.Keyframe(
+                keys=[
+                    mojo.Key(
+                        name=mojo.KeyName("spin"),
+                        initial=True,
+                        states=[
+                            mojo.FreeBodyState(
+                                body=racket.name,
+                                angular_velocity=np.asarray([0.1, 4.0, 0.0]),
+                            )
+                        ],
+                    )
+                ]
+            )
+        ]
+
         mojo_model.user_data = Handoff(racket=racket)
         return mojo_model
 
@@ -399,15 +450,9 @@ if __name__ == "__main__":
         *args,
         **kwargs,
     ) -> mojo.MojoModel:
-        """Applies perturbation and runs the physics."""
+        """Records the racket's nutation as it flips. It starts spinning from the model's initial key, `spin`."""
         assert mojo_model.mjcf.worldbody
         handoff = mojo_model.get_user_data(Handoff)
-
-        handoff.racket.set_initial_velocity(
-            state,
-            angular_velocity=np.asarray([0.1, 4.0, 0.0]),
-            angle=mojo.Angle.RADIAN,
-        )
 
         # It will be logged to "Bodies/racket:nutation_deg" ("category/subgroup:attr")
         # Build the column once, `post` is called every timestep
@@ -481,4 +526,4 @@ if __name__ == "__main__":
 
 !!! success
 
-    That is the whole model. Change the three moments in the generator, or which axis the runtime spins the racket about, and watch which spins stay steady.
+    That is the whole model. Change the three moments in the generator, or which axis the key spins the racket about, and watch which spins stay steady.

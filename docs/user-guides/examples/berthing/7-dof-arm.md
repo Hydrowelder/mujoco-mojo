@@ -24,9 +24,9 @@ A frame at the end effector's root holds the cylinder and the site. Its X axis p
 
 ---
 
-## Inputs and Home Pose
+## Inputs and Home Poses
 
-Inputs for the arm hold the dimensions and masses of its parts, the servos, the camera, and the home pose.
+Inputs for the arm hold the dimensions and masses of its parts, the servos, the camera, and which home pose it starts in.
 
 ??? example "Arm Inputs"
 
@@ -34,11 +34,23 @@ Inputs for the arm hold the dimensions and masses of its parts, the servos, the 
     --8<-- "src/mujoco_mojo/examples/berthing/arm.py:inputs"
     ```
 
-Built bent into a V that points toward the visitor, the arm starts in its home pose, and every joint angle is measured from it. The home angles are part of the joint bodies' poses, so a servo commanded to zero holds the arm in the home pose.
+The arm is built straight, pointing out of the station, so every joint angle is measured from straight. The pose it starts in is not part of the build: each home pose in `HOME_POSES` is a [key](../../features/keyframes/keyframes.md) of the model. The arm was tested from all of them, and each completes the berthing: the default, which bends the arm into a V that points toward the visitor, a fully extended arm, an arm with the elbow folded back, an arm folded tightly, and six drawn at random.
+
+??? example "Home Poses"
+
+    ``` python
+    --8<-- "src/mujoco_mojo/examples/berthing/arm.py:home-poses"
+    ```
+
+`home_keys` makes one key per pose, named `home_<name>`. A key sets each joint's angle and also commands the joint's servo to that angle. Without the command, the servos would start at zero and pull the arm straight. The key of `ARM.home` is marked initial, so every run starts from it.
+
+``` python
+--8<-- "src/mujoco_mojo/examples/berthing/arm.py:home-keys"
+```
 
 ???+ tip "Tip: Try Other Home Poses"
 
-    `arm.py` has `HOME_POSES`, a set of start poses the arm was tested from: the default, a fully extended arm, an arm with the elbow folded back, an arm folded tightly, and six drawn at random. Each completes the berthing. Set `ARM.home = HOME_POSES["straight"]` before `generate` to try one.
+    Pick a key such as `home_folded` from [Reloaded's](../../features/reloaded/reloaded.md) key dropdown, or type `key home_folded`, and every run starts from it. To change the pose a run starts from without Reloaded, set `ARM.home = "folded"` before `generate`. The keys are in the model file too, so a MuJoCo viewer can load any of them.
 
 ---
 
@@ -48,7 +60,6 @@ A few small helpers build the joints, and each is used many times:
 
 - **Housings**, one each for roll, yaw and pitch, are the shapes at a joint. They are colored by the axis they turn about, red for roll (X), green for pitch (Y) and blue for yaw (Z), which makes each joint's axis visible in the viewer. The shoulder and the wrist have the same three, and building each housing once means the two ends cannot differ. Like every part of the arm, each takes the arm's [contact settings](station-and-visitor.md#shared-helpers).
 - `hinge` makes every joint. It gives each one the arm's armature, an added inertia that keeps the light joints stable under the servos' high gains, so the servos can be stiff. It also gives each joint the servos' range as a joint limit, which is how `mink` learns the range.
-- `turned` places a joint's body at its home angle. The arm is built bent, so each body is turned from straight by its home angle about its own axis. This is how the home pose gets into the model.
 - `out_of_station` places the whole arm. The station's fixture points into the station, but the arm should point out of it, so the first body is given a half turn about Y, and everything after it follows.
 
 ??? example "Helper Code"
@@ -89,7 +100,7 @@ Each joint gets a position servo. A servo pulls its joint toward a commanded ang
 
 ## Driving the Servos
 
-Commanded angles live in a list on the arm, one for each joint. Each servo gets an `ActuatorControl`, which copies its joint's commanded angle into the control array every step. `ActuatorControl` is one of Mojo's [loads](../../workflow/runtime-script.md#defining-loads).
+Commanded angles live in a list on the arm, one for each joint. They start at the angles the joints are at, so the servos hold whichever home pose the run started from. Each servo gets an `ActuatorControl`, which copies its joint's commanded angle into the control array every step. `ActuatorControl` is one of Mojo's [loads](../../workflow/runtime-script.md#defining-loads).
 
 ``` python
 --8<-- "src/mujoco_mojo/examples/berthing/arm.py:register"
@@ -104,7 +115,7 @@ The arm's methods change those commanded angles. `move_to` is the one that moves
 Inverse kinematics finds the joint motion that puts the end effector at a goal. [`mink`](https://kevinzakka.github.io/mink/) is an established library for it, built on MuJoCo, so it reads the same compiled model as the simulation and the arm is described only once. The arm sets `mink` up with these pieces:
 
 - A frame task asks the end effector's site to be at the goal, in position and orientation.
-- A posture task pulls the joints weakly toward home. A goal does not fix all seven joints, because the elbow can swivel about the line from the shoulder to the wrist, so the pull picks one answer.
+- A posture task pulls the joints weakly toward the home pose the run started from. A goal does not fix all seven joints, because the elbow can swivel about the line from the shoulder to the wrist, so the pull picks one answer.
 - A configuration limit keeps every joint inside its range, which `mink` reads from the model.
 - A velocity limit caps how fast each joint moves.
 - A collision avoidance limit slows any part of the arm that gets within a keep-out distance of the station or the visitor's hull, and `keep_clear_of` says which geoms those are. The free end effector may touch the visitor's grapple fixture, since that is its job, but no other part of the arm may. `mink` skips pairs that fail the contact check, so it avoids the hull, the station and the fixtures, but not the arm itself.

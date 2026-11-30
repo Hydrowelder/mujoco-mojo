@@ -132,6 +132,27 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
         )
     ]
 
+    # --8<-- [start:spin]
+    # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
+    assert racket.name
+    mojo_model.mjcf.keyframes = [
+        mojo.Keyframe(
+            keys=[
+                mojo.Key(
+                    name=mojo.KeyName("spin"),
+                    initial=True,
+                    states=[
+                        mojo.FreeBodyState(
+                            body=racket.name,
+                            angular_velocity=np.asarray([0.1, 4.0, 0.0]),
+                        )
+                    ],
+                )
+            ]
+        )
+    ]
+    # --8<-- [end:spin]
+
     mojo_model.user_data = Handoff(racket=racket)
     return mojo_model
 
@@ -147,17 +168,9 @@ def runtime(
     *args,
     **kwargs,
 ) -> mojo.MojoModel:
-    """Applies perturbation and runs the physics."""
+    """Records the racket's nutation as it flips. It starts spinning from the model's initial key, `spin`."""
     assert mojo_model.mjcf.worldbody
     handoff = mojo_model.get_user_data(Handoff)
-
-    # --8<-- [start:spin]
-    handoff.racket.set_initial_velocity(
-        state,
-        angular_velocity=np.asarray([0.1, 4.0, 0.0]),
-        angle=mojo.Angle.RADIAN,
-    )
-    # --8<-- [end:spin]
 
     # --8<-- [start:nutation]
     # It will be logged to "Bodies/racket:nutation_deg" ("category/subgroup:attr")

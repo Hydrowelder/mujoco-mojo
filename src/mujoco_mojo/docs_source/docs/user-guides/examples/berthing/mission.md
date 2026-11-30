@@ -112,7 +112,7 @@ if rm.signal_manager:
 berthing = mojo_model.get_user_data(Berthing)
 arm, visitor, capture = berthing.arm, berthing.visitor, berthing.capture
 site = visitor.fixture.site
-arm.register_servos()
+arm.register_servos(state)
 berthing.keep_arm_clear()
 berthing.register_proximities()
 berthing.register_videos(mojo_model, state)
@@ -126,7 +126,7 @@ released_at: float | None = None
 ```
 
 - `record_decimation` records telemetry every tenth step, which keeps the files small.
-- `arm.register_servos()` gives each servo an `ActuatorControl`, as in the [arm guide](7-dof-arm.md#driving-the-servos).
+- `arm.register_servos(state)` gives each servo an `ActuatorControl`, starting from the pose the run started in, as in the [arm guide](7-dof-arm.md#driving-the-servos).
 - `berthing.keep_arm_clear()` tells the arm to keep out of the station and the visitor's hull, which the [arm guide](7-dof-arm.md#inverse-kinematics) covers.
 - `berthing.register_proximities()` starts the distance measurements.
 - `berthing.register_videos(...)` sets up the two cameras.
@@ -156,7 +156,7 @@ Each step, the loop works out how well the end effector lines up with the fixtur
             berthing = mojo_model.get_user_data(Berthing)
             arm, visitor, capture = berthing.arm, berthing.visitor, berthing.capture
             site = visitor.fixture.site
-            arm.register_servos()
+            arm.register_servos(state)
             berthing.keep_arm_clear()
             berthing.register_proximities()
             berthing.register_videos(mojo_model, state)

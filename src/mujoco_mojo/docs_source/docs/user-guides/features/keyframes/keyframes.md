@@ -185,9 +185,10 @@ The same state classes work during a run: `write` puts a state's values into the
 
 ``` python
 class Handoff(mojo.UserData):
-    """Carries the elbow from the generator to the runtime, which kicks it."""
+    """Carries the elbow and the base from the generator to the runtime, which kicks the elbow and relaunches the base."""
 
     elbow: mojo.Joint
+    base: mojo.Body
 
 
 ```
@@ -200,20 +201,54 @@ def runtime(
     *args,
     **kwargs,
 ) -> mojo.MojoModel:
-    elbow = mojo_model.get_user_data(Handoff).elbow
+    handoff = mojo_model.get_user_data(Handoff)
+    elbow, base = handoff.elbow, handoff.base
     assert elbow.name
 
     with runtime_manager as rm:
-        kicked = False
-        while state.data.time < 1.5:
+        kicked = relaunched = False
+        while state.data.time < 2.5:
             if state.data.time >= 1.0 and not kicked:
                 mojo.JointState(joint=elbow.name, qvel=10.0).write(state)
                 kicked = True
+            if state.data.time >= 1.5 and not relaunched:
+                # up off the floor, spinning a turn a second about the vertical through the base itself
+                base.set_initial_velocity(
+                    state,
+                    linear_velocity=np.array((0, 0, 3.0)),
+                    angular_velocity=np.array((0, 0, 360.0)),
+                    angle=mojo.Angle.DEGREE,
+                    reference=mojo.PoseQuat(pos=base.rt_pos(state)),
+                )
+                relaunched = True
             rm.step(state)
     return mojo_model
 
 
 ```
+
+---
+
+## Setting a Body's Velocity During a Run
+
+A key sets the state a run starts from. To give a free body a velocity once the run is going, call `Body.set_initial_velocity` from the runtime. Like `FreeBodyState`, it takes a `linear_velocity` and an `angular_velocity` in the world frame, and turns the angular velocity into the body's own frame for MuJoCo. It also takes `angle=mojo.Angle.DEGREE`, for an angular velocity in degrees per second. Here the runtime relaunches the base half a second after the kick, spinning it a full turn a second:
+
+``` python
+if state.data.time >= 1.5 and not relaunched:
+    # up off the floor, spinning a turn a second about the vertical through the base itself
+    base.set_initial_velocity(
+        state,
+        linear_velocity=np.array((0, 0, 3.0)),
+        angular_velocity=np.array((0, 0, 360.0)),
+        angle=mojo.Angle.DEGREE,
+        reference=mojo.PoseQuat(pos=base.rt_pos(state)),
+    )
+    relaunched = True
+```
+
+The velocities describe the motion of the point at `reference`, and `set_initial_velocity` carries them over to the body's origin. Its `reference` defaults to the world origin, unlike `FreeBodyState`, which describes the motion at the body's own origin unless it is given one. So with the default `reference`, a spin also sets the body moving sideways, as fast as a point at its position would move if it turned with the spin about the world origin. Pass the body's own position as the `reference`, as here, to spin it in place. Pass a point elsewhere for a body that starts out moving with a spin about that point, such as a part flung off a spinning hub.
+
+Use `set_initial_velocity` for a velocity the run decides, such as relaunching a body when something happens, or a velocity worked out from the live state. A velocity every run starts with belongs in a key: it is written into the model file, where a MuJoCo viewer can load it and Reloaded can pick it.
 
 ---
 

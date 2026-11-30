@@ -44,7 +44,7 @@ The runtime opens the runtime manager, reads the `Berthing` user data back, and 
 ```
 
 - `record_decimation` records telemetry every tenth step, which keeps the files small.
-- `arm.register_servos()` gives each servo an `ActuatorControl`, as in the [arm guide](7-dof-arm.md#driving-the-servos).
+- `arm.register_servos(state)` gives each servo an `ActuatorControl`, starting from the pose the run started in, as in the [arm guide](7-dof-arm.md#driving-the-servos).
 - `berthing.keep_arm_clear()` tells the arm to keep out of the station and the visitor's hull, which the [arm guide](7-dof-arm.md#inverse-kinematics) covers.
 - `berthing.register_proximities()` starts the distance measurements.
 - `berthing.register_videos(...)` sets up the two cameras.

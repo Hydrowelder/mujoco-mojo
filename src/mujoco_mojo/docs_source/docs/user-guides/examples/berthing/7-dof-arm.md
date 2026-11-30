@@ -86,9 +86,9 @@ A frame at the end effector's root holds the cylinder and the site. Its X axis p
 
 ---
 
-## Inputs and Home Pose
+## Inputs and Home Poses
 
-Inputs for the arm hold the dimensions and masses of its parts, the servos, the camera, and the home pose.
+Inputs for the arm hold the dimensions and masses of its parts, the servos, the camera, and which home pose it starts in.
 
 ??? example "Arm Inputs"
 
@@ -118,29 +118,29 @@ Inputs for the arm hold the dimensions and masses of its parts, the servos, the 
         ARMATURE: float = 10 * US["kg*m**2"]
         """Armature of every joint, which keeps the lightest ones well behaved under high gains."""
 
-        RANGE_DEG: float = 180
-        """Largest angle a servo can be commanded to, in degrees either way."""
+        RANGE_DEG: float = 360
+        """Largest angle a servo can be commanded to, in degrees either way from straight. A full turn, so a joint can still turn half a turn either way from any home pose, whose angles are all within half a turn of straight."""
 
         SLEW_RATE_DEG: float = 8
         """Fastest a commanded angle may change, in degrees per second."""
 
 
-    class HomeInput(mojo.UserData):
-        """The angle of each joint when the model is built, in degrees. The arm is built bent like this, so every joint angle is measured from this home pose, and a servo commanded to zero holds it."""
+    class HomePose(mojo.UserData):
+        """The angle of each joint in a pose the arm can start in, in degrees. The arm is built straight, pointing out of the station, so zero is straight for every joint. Each pose in `HOME_POSES` becomes a key of the model."""
 
-        SHOULDER_ROLL: float = VISITOR.AZIMUTH_DEG - 70
+        SHOULDER_ROLL: float = 0
         """Shoulder roll, which turns the plane the arm bends in."""
 
         SHOULDER_YAW: float = 0
         """Shoulder yaw."""
 
-        SHOULDER_PITCH: float = 20
+        SHOULDER_PITCH: float = 0
         """Shoulder pitch, which tilts the first boom away from straight out of the station."""
 
-        ELBOW_PITCH: float = 130
+        ELBOW_PITCH: float = 0
         """Elbow pitch, which folds the second boom back toward the first."""
 
-        WRIST_PITCH: float = -35
+        WRIST_PITCH: float = 0
         """Wrist pitch."""
 
         WRIST_YAW: float = 0
@@ -148,6 +148,21 @@ Inputs for the arm hold the dimensions and masses of its parts, the servos, the 
 
         WRIST_ROLL: float = 0
         """Wrist roll."""
+
+        @property
+        def angles(self) -> np.ndarray:
+            """The seven angles in the order of `Arm.joints`, in radians, the unit of a joint's `qpos`."""
+            return np.deg2rad(
+                (
+                    self.SHOULDER_ROLL,
+                    self.SHOULDER_YAW,
+                    self.SHOULDER_PITCH,
+                    self.ELBOW_PITCH,
+                    self.WRIST_PITCH,
+                    self.WRIST_YAW,
+                    self.WRIST_ROLL,
+                )
+            )
 
 
     class ArmInput(mojo.UserData):
@@ -189,18 +204,132 @@ Inputs for the arm hold the dimensions and masses of its parts, the servos, the 
         servo: ServoInput = ServoInput()
         """The servo on each joint."""
 
-        home: HomeInput = HomeInput()
-        """The pose the arm starts in."""
+        home: str = "default"
+        """Which of `HOME_POSES` the run starts in: its key is the model's initial key. The others can be loaded from Reloaded's key dropdown, or from a MuJoCo viewer's key picker."""
 
 
     ARM = ArmInput()
     ```
 
-Built bent into a V that points toward the visitor, the arm starts in its home pose, and every joint angle is measured from it. The home angles are part of the joint bodies' poses, so a servo commanded to zero holds the arm in the home pose.
+The arm is built straight, pointing out of the station, so every joint angle is measured from straight. The pose it starts in is not part of the build: each home pose in `HOME_POSES` is a [key](../../features/keyframes/keyframes.md) of the model. The arm was tested from all of them, and each completes the berthing: the default, which bends the arm into a V that points toward the visitor, a fully extended arm, an arm with the elbow folded back, an arm folded tightly, and six drawn at random.
+
+??? example "Home Poses"
+
+    ``` python
+    # the poses the arm was tested from, and every one berths. each is a key named `home_<name>` in the model
+    HOME_POSES: dict[str, HomePose] = {
+        "default": HomePose(
+            SHOULDER_ROLL=VISITOR.AZIMUTH_DEG - 70,
+            SHOULDER_PITCH=20,
+            ELBOW_PITCH=130,
+            WRIST_PITCH=-35,
+        ),
+        "straight": HomePose(SHOULDER_ROLL=VISITOR.AZIMUTH_DEG - 70),
+        "elbow_back": HomePose(
+            SHOULDER_ROLL=VISITOR.AZIMUTH_DEG - 70,
+            SHOULDER_PITCH=-40,
+            ELBOW_PITCH=-100,
+            WRIST_PITCH=40,
+        ),
+        "folded": HomePose(
+            SHOULDER_ROLL=VISITOR.AZIMUTH_DEG - 70,
+            SHOULDER_PITCH=30,
+            ELBOW_PITCH=165,
+            WRIST_PITCH=-60,
+        ),
+        # drawn at random in degrees from seeds 1 to 6, rounded to a tenth
+        "random_1": HomePose(
+            SHOULDER_ROLL=4.3,
+            SHOULDER_YAW=54.1,
+            SHOULDER_PITCH=-64.1,
+            ELBOW_PITCH=134.6,
+            WRIST_PITCH=-33.9,
+            WRIST_YAW=-9.2,
+            WRIST_ROLL=118.0,
+        ),
+        "random_2": HomePose(
+            SHOULDER_ROLL=-85.8,
+            SHOULDER_YAW=-24.2,
+            SHOULDER_PITCH=56.6,
+            ELBOW_PITCH=-122.4,
+            WRIST_PITCH=18.0,
+            WRIST_YAW=27.4,
+            WRIST_ROLL=-112.4,
+        ),
+        "random_3": HomePose(
+            SHOULDER_ROLL=-149.2,
+            SHOULDER_YAW=-31.6,
+            SHOULDER_PITCH=54.2,
+            ELBOW_PITCH=24.6,
+            WRIST_PITCH=-73.1,
+            WRIST_YAW=-8.0,
+            WRIST_ROLL=-7.5,
+        ),
+        "random_4": HomePose(
+            SHOULDER_ROLL=159.5,
+            SHOULDER_YAW=1.4,
+            SHOULDER_PITCH=85.7,
+            ELBOW_PITCH=-125.7,
+            WRIST_PITCH=19.3,
+            WRIST_YAW=-14.8,
+            WRIST_ROLL=108.7,
+        ),
+        "random_5": HomePose(
+            SHOULDER_ROLL=109.8,
+            SHOULDER_YAW=37.0,
+            SHOULDER_PITCH=2.8,
+            ELBOW_PITCH=-64.3,
+            WRIST_PITCH=-80.3,
+            WRIST_YAW=-14.0,
+            WRIST_ROLL=-32.9,
+        ),
+        "random_6": HomePose(
+            SHOULDER_ROLL=13.7,
+            SHOULDER_YAW=-18.8,
+            SHOULDER_PITCH=-23.6,
+            ELBOW_PITCH=-37.7,
+            WRIST_PITCH=87.7,
+            WRIST_YAW=15.9,
+            WRIST_ROLL=62.8,
+        ),
+    }
+    ```
+
+`home_keys` makes one key per pose, named `home_<name>`. A key sets each joint's angle and also commands the joint's servo to that angle. Without the command, the servos would start at zero and pull the arm straight. The key of `ARM.home` is marked initial, so every run starts from it.
+
+``` python
+def home_keys(self) -> list[mojo.Key]:
+    """A key for each pose in `HOME_POSES`, named `home_<name>`. Each puts every joint at its angle and commands its servo to that angle, so the servos hold the pose rather than pulling the arm straight. The key of `ARM.home` is initial, so a run starts from it."""
+    if ARM.home not in HOME_POSES:
+        raise ValueError(
+            f"ARM.home is '{ARM.home}', which is not one of {', '.join(HOME_POSES)}."
+        )
+    keys: list[mojo.Key] = []
+    for name, pose in HOME_POSES.items():
+        states: list[mojo.AnyKeyState] = []
+        for joint, servo, angle in zip(
+            self.joints, self.servos, pose.angles, strict=True
+        ):
+            assert joint.name
+            assert servo.name
+            states.append(mojo.JointState(joint=joint.name, qpos=float(angle)))
+            states.append(
+                mojo.ActuatorState(actuator=servo.name, ctrl=float(angle))
+            )
+        keys.append(
+            mojo.Key(
+                name=mojo.KeyName(f"home_{name}"),
+                initial=name == ARM.home,
+                states=states,
+            )
+        )
+    return keys
+
+```
 
 ???+ tip "Tip: Try Other Home Poses"
 
-    `arm.py` has `HOME_POSES`, a set of start poses the arm was tested from: the default, a fully extended arm, an arm with the elbow folded back, an arm folded tightly, and six drawn at random. Each completes the berthing. Set `ARM.home = HOME_POSES["straight"]` before `generate` to try one.
+    Pick a key such as `home_folded` from [Reloaded's](../../features/reloaded/reloaded.md) key dropdown, or type `key home_folded`, and every run starts from it. To change the pose a run starts from without Reloaded, set `ARM.home = "folded"` before `generate`. The keys are in the model file too, so a MuJoCo viewer can load any of them.
 
 ---
 
@@ -210,7 +339,6 @@ A few small helpers build the joints, and each is used many times:
 
 - **Housings**, one each for roll, yaw and pitch, are the shapes at a joint. They are colored by the axis they turn about, red for roll (X), green for pitch (Y) and blue for yaw (Z), which makes each joint's axis visible in the viewer. The shoulder and the wrist have the same three, and building each housing once means the two ends cannot differ. Like every part of the arm, each takes the arm's [contact settings](station-and-visitor.md#shared-helpers).
 - `hinge` makes every joint. It gives each one the arm's armature, an added inertia that keeps the light joints stable under the servos' high gains, so the servos can be stiff. It also gives each joint the servos' range as a joint limit, which is how `mink` learns the range.
-- `turned` places a joint's body at its home angle. The arm is built bent, so each body is turned from straight by its home angle about its own axis. This is how the home pose gets into the model.
 - `out_of_station` places the whole arm. The station's fixture points into the station, but the arm should point out of it, so the first body is given a half turn about Y, and everything after it follows.
 
 ??? example "Helper Code"
@@ -275,15 +403,6 @@ A few small helpers build the joints, and each is used many times:
         return mojo.PoseEuler(euler=np.array((0, 180, 0)), angle=mojo.Angle.DEGREE, pos=pos)
 
 
-    def turned(
-        pos: mojo.Vec3, axis: Literal["x", "y", "z"], degrees: float
-    ) -> mojo.PoseEuler:
-        """The pose of a joint's body at `pos` when the joint is at its home angle: turned `degrees` about its own `axis`."""
-        euler = np.zeros(3)
-        euler["xyz".index(axis)] = degrees
-        return mojo.PoseEuler(euler=euler, angle=mojo.Angle.DEGREE, pos=pos)
-
-
     ```
 
 ---
@@ -296,9 +415,7 @@ This arm is a chain of bodies, one for each joint, starting at the station. Each
 # one body per joint, from the station out, so each joint turns everything after it
 roll_body = mojo.Body(
     name=mojo.BodyName("shoulder_roll"),
-    # turned out of the station, then rolled about its own X axis
-    pose=out_of_station(root)
-    * turned(np.zeros(3), "x", ARM.home.SHOULDER_ROLL),
+    pose=out_of_station(root),
     geoms=[roll_housing("shoulder_roll_geom")],
 )
 shoulder_roll = hinge("shoulder_roll", (1, 0, 0))
@@ -307,7 +424,7 @@ roll_body.joints.append(shoulder_roll)
 # the yaw and pitch bodies sit at the shoulder, so all three axes meet there
 yaw_body = mojo.Body(
     name=mojo.BodyName("shoulder_yaw"),
-    pose=turned(np.array((ARM.roll.LENGTH, 0, 0)), "z", ARM.home.SHOULDER_YAW),
+    pose=mojo.PoseQuat(pos=np.array((ARM.roll.LENGTH, 0, 0))),
     geoms=[yaw_housing("shoulder_yaw_geom")],
 )
 shoulder_yaw = hinge("shoulder_yaw", (0, 0, 1))
@@ -316,7 +433,6 @@ roll_body.bodies.append(yaw_body)
 
 pitch_body = mojo.Body(
     name=mojo.BodyName("shoulder_pitch"),
-    pose=turned(np.zeros(3), "y", ARM.home.SHOULDER_PITCH),
     geoms=[pitch_housing("shoulder_pitch_geom"), boom_1],
 )
 shoulder_pitch = hinge("shoulder_pitch", (0, 1, 0))
@@ -357,11 +473,15 @@ mojo_model.mjcf.actuators.append(mojo.Actuator(positions=arm.servos))
 
 ## Driving the Servos
 
-Commanded angles live in a list on the arm, one for each joint. Each servo gets an `ActuatorControl`, which copies its joint's commanded angle into the control array every step. `ActuatorControl` is one of Mojo's [loads](../../workflow/runtime-script.md#defining-loads).
+Commanded angles live in a list on the arm, one for each joint. They start at the angles the joints are at, so the servos hold whichever home pose the run started from. Each servo gets an `ActuatorControl`, which copies its joint's commanded angle into the control array every step. `ActuatorControl` is one of Mojo's [loads](../../workflow/runtime-script.md#defining-loads).
 
 ``` python
-def register_servos(self) -> None:
-    """Hands each servo to the runtime, which reads its control value from the commanded angles every step. Call it inside the runtime manager's `with` block."""
+def register_servos(self, state: mojo.MjState) -> None:
+    """Hands each servo to the runtime, which reads its control value from the commanded angles every step. The commands start at the angles the joints are at, so the servos hold the pose the run started in. Call it inside the runtime manager's `with` block."""
+    self._home = np.array(
+        [state.data.qpos[j.qpos_address(state)] for j in self.joints]
+    )
+    self._command[:] = self._home
     for i, servo in enumerate(self.servos):
         rt.ActuatorControl(
             name=f"{servo.name}_command",
@@ -380,7 +500,7 @@ The arm's methods change those commanded angles. `move_to` is the one that moves
 Inverse kinematics finds the joint motion that puts the end effector at a goal. [`mink`](https://kevinzakka.github.io/mink/) is an established library for it, built on MuJoCo, so it reads the same compiled model as the simulation and the arm is described only once. The arm sets `mink` up with these pieces:
 
 - A frame task asks the end effector's site to be at the goal, in position and orientation.
-- A posture task pulls the joints weakly toward home. A goal does not fix all seven joints, because the elbow can swivel about the line from the shoulder to the wrist, so the pull picks one answer.
+- A posture task pulls the joints weakly toward the home pose the run started from. A goal does not fix all seven joints, because the elbow can swivel about the line from the shoulder to the wrist, so the pull picks one answer.
 - A configuration limit keeps every joint inside its range, which `mink` reads from the model.
 - A velocity limit caps how fast each joint moves.
 - A collision avoidance limit slows any part of the arm that gets within a keep-out distance of the station or the visitor's hull, and `keep_clear_of` says which geoms those are. The free end effector may touch the visitor's grapple fixture, since that is its job, but no other part of the arm may. `mink` skips pairs that fail the contact check, so it avoids the hull, the station and the fixtures, but not the arm itself.
@@ -433,12 +553,12 @@ def _start_ik(self, state: mojo.MjState) -> None:
         orientation_cost=IK_ORIENTATION_COST,
     )
 
-    # the goal leaves one joint free (the elbow can swivel about the line from shoulder to wrist), so a weak pull toward home picks one answer
+    # the goal leaves one joint free (the elbow can swivel about the line from shoulder to wrist), so a weak pull toward the pose the run started in picks one answer
     cost = np.zeros(model.nv)
     cost[dof_address] = IK_POSTURE_COST
     posture = mink.PostureTask(model, cost=cost)
     home = q.copy()
-    home[self._qpos_address] = 0
+    home[self._qpos_address] = self._home
     posture.set_target(home)
 
     self._other_qpos = np.setdiff1d(np.arange(model.nq), self._qpos_address)

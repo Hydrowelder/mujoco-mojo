@@ -130,7 +130,7 @@ The first line of Reloaded's log is the path to the example's code, which the te
 
 <!-- docs/assets/models/berthing/model.xml is written by scripts/gen_docs_models.py, and a pre-push hook keeps it current. Do not edit it by hand. -->
 
-You can also look around the model in your browser with MuJoCo Live. It is the model as `generate` leaves it, before any runtime behavior, so nothing drives the arm, the weld is off, and no distance is measured.
+You can also look around the model in your browser with MuJoCo Live. It is the model as `generate` leaves it, before any runtime behavior, so the weld is off and no distance is measured. A MuJoCo viewer opens a model without loading a key, so the arm starts out straight. Its [home poses](7-dof-arm.md#inputs-and-home-poses) are keys: pick one, such as `home_default`, in the key picker of the Options panel and press Reset, and the servos hold the arm in that pose.
 
 [Open the model in MuJoCo Live :material-open-in-new:](https://live.mujoco.org/?model=github:Hydrowelder/mujoco-mojo/master/docs/assets/models/berthing/model.xml){ .md-button .md-button--primary target=_blank }
 

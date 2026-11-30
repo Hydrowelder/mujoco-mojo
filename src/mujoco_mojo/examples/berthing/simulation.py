@@ -246,7 +246,7 @@ def runtime(
         berthing = mojo_model.get_user_data(Berthing)
         arm, visitor, capture = berthing.arm, berthing.visitor, berthing.capture
         site = visitor.fixture.site
-        arm.register_servos()
+        arm.register_servos(state)
         berthing.keep_arm_clear()
         berthing.register_proximities()
         berthing.register_videos(mojo_model, state)

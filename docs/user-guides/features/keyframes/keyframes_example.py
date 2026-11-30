@@ -8,9 +8,10 @@ Color = mojo.utils.Color
 
 # --8<-- [start:handoff]
 class Handoff(mojo.UserData):
-    """Carries the elbow from the generator to the runtime, which kicks it."""
+    """Carries the elbow and the base from the generator to the runtime, which kicks the elbow and relaunches the base."""
 
     elbow: mojo.Joint
+    base: mojo.Body
 
 
 # --8<-- [end:handoff]
@@ -158,7 +159,7 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
     ]
     # --8<-- [end:key]
 
-    mojo_model.user_data = Handoff(elbow=elbow)
+    mojo_model.user_data = Handoff(elbow=elbow, base=base)
     return mojo_model
 
 
@@ -170,15 +171,28 @@ def runtime(
     *args,
     **kwargs,
 ) -> mojo.MojoModel:
-    elbow = mojo_model.get_user_data(Handoff).elbow
+    handoff = mojo_model.get_user_data(Handoff)
+    elbow, base = handoff.elbow, handoff.base
     assert elbow.name
 
     with runtime_manager as rm:
-        kicked = False
-        while state.data.time < 1.5:
+        kicked = relaunched = False
+        while state.data.time < 2.5:
             if state.data.time >= 1.0 and not kicked:
                 mojo.JointState(joint=elbow.name, qvel=10.0).write(state)
                 kicked = True
+            # --8<-- [start:relaunch]
+            if state.data.time >= 1.5 and not relaunched:
+                # up off the floor, spinning a turn a second about the vertical through the base itself
+                base.set_initial_velocity(
+                    state,
+                    linear_velocity=np.array((0, 0, 3.0)),
+                    angular_velocity=np.array((0, 0, 360.0)),
+                    angle=mojo.Angle.DEGREE,
+                    reference=mojo.PoseQuat(pos=base.rt_pos(state)),
+                )
+                relaunched = True
+            # --8<-- [end:relaunch]
             rm.step(state)
     return mojo_model
 

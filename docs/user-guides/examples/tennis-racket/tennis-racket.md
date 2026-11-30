@@ -4,7 +4,7 @@
 
     This guide models the [tennis racket theorem](https://en.wikipedia.org/wiki/Tennis_racket_theorem){target="_blank"}: a rigid body whose three principal moments of inertia all differ spins steadily about the axes of its smallest and its largest moment, but not about the one in between. Spun about that middle axis, a tennis racket flips over again and again, however carefully it is thrown. It is also called the Dzhanibekov effect, after the cosmonaut who saw a wing nut do it in orbit.
 
-    The model is a racket floating with no gravity (though it really looks more like a ping pong paddle). The runtime spins it and records a signal of its own, the angle between the racket's handle and its angular momentum, which shows each flip.
+    The model is a racket floating with no gravity (though it really looks more like a ping pong paddle). A key sets it spinning, and the runtime records a signal of its own, the angle between the racket's handle and its angular momentum, which shows each flip.
 
 ---
 
@@ -18,7 +18,7 @@ mujoco-mojo examples run tennis-racket
 
 <!-- docs/assets/models/tennis-racket/model.xml is written by scripts/gen_docs_models.py, and a pre-push hook keeps it current. Do not edit it by hand. -->
 
-You can also look around the model in your browser with MuJoCo Live. It is the model as `generate` leaves it, before the runtime spins it, so the racket stays still.
+You can also look around the model in your browser with MuJoCo Live. The spin is in the model as a key, `spin`, but a MuJoCo viewer opens a model at rest and does not load a key on its own. To see the racket flip, pick `spin` in the key picker of the Options panel and press Reset.
 
 [Open the model in MuJoCo Live :material-open-in-new:](https://live.mujoco.org/?model=github:Hydrowelder/mujoco-mojo/master/docs/assets/models/tennis-racket/model.xml){ .md-button .md-button--primary target=_blank }
 
@@ -48,7 +48,7 @@ The racket's inertia is set directly, with a `mojo.Inertial` (MuJoCo's [`inertia
 
 ## The Spin
 
-The runtime starts the racket spinning at 4 rad/s about its middle axis, with a nudge of 0.1 rad/s about the handle. A perfect spin about the middle axis would carry on, but any disturbance grows, and the nudge is what sets it off.
+A [key](../../features/keyframes/keyframes.md) starts the racket spinning at 4 rad/s about its middle axis, with a nudge of 0.1 rad/s about the handle. A perfect spin about the middle axis would carry on, but any disturbance grows, and the nudge is what sets it off. The key is marked initial, so every run starts from it, and it is written into the model file, so a MuJoCo viewer can load it too.
 
 ``` python
 --8<-- "src/mujoco_mojo/examples/tennis_racket/simulation.py:spin"
@@ -90,4 +90,4 @@ Its `simulation.py` also runs one trial on its own, with `python -m mujoco_mojo.
 
 !!! success
 
-    That is the whole model. Change the three moments in the generator, or which axis the runtime spins the racket about, and watch which spins stay steady.
+    That is the whole model. Change the three moments in the generator, or which axis the key spins the racket about, and watch which spins stay steady.
