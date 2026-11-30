@@ -468,3 +468,55 @@ def test_set_initial_velocity_refuses_a_hinged_body() -> None:
     state = mjcf.prep_for_sim()
     with pytest.raises(ValueError, match="has no free joint"):
         flap.set_initial_velocity(state, linear_velocity=np.array((1.0, 0, 0)))
+
+
+def test_set_initial_velocity_takes_degrees_when_asked() -> None:
+    mjcf = _free_box()
+    assert mjcf.worldbody is not None
+    box = mjcf.worldbody.bodies[0]
+    state = mjcf.prep_for_sim()
+    box.set_initial_velocity(
+        state, angular_velocity=np.array((0, 0, 90.0)), angle=mojo.Angle.DEGREE
+    )
+    np.testing.assert_allclose(
+        _world_angular_velocity(state, "box"), (0, 0, np.pi / 2), atol=1e-9
+    )
+
+
+def test_set_initial_velocity_spins_about_the_world_origin_by_default() -> None:
+    """The default reference is the world origin, so a spin also carries a body away from it around the origin, and a reference at the body spins it in place."""
+    mjcf = _free_box()
+    assert mjcf.worldbody is not None
+    box = mjcf.worldbody.bodies[0]
+    state = mjcf.prep_for_sim()
+
+    box.set_initial_velocity(state, angular_velocity=np.array((0, 0, 1.0)))
+    # the box sits at (1, 0, 0), so w x r is (0, 1, 0)
+    np.testing.assert_allclose(state.data.qvel[:3], (0, 1, 0), atol=1e-9)
+
+    box.set_initial_velocity(
+        state,
+        angular_velocity=np.array((0, 0, 1.0)),
+        reference=mojo.PoseQuat(pos=np.array((1.0, 0, 0))),
+    )
+    np.testing.assert_allclose(state.data.qvel[:3], (0, 0, 0), atol=1e-9)
+
+
+def test_set_initial_velocity_needs_a_named_body() -> None:
+    """The body is found in the compiled model by its name."""
+    mjcf = mojo.Mujoco(
+        worldbody=mojo.WorldBody(
+            bodies=[
+                mojo.Body(
+                    freejoints=[mojo.FreeJoint()],
+                    geoms=[mojo.GeomSphere(size=0.1)],
+                )
+            ]
+        )
+    )
+    assert mjcf.worldbody is not None
+    state = mjcf.prep_for_sim()
+    with pytest.raises(ValueError, match="needs a named body"):
+        mjcf.worldbody.bodies[0].set_initial_velocity(
+            state, linear_velocity=np.array((1.0, 0, 0))
+        )

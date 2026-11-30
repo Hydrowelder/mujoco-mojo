@@ -1,13 +1,7 @@
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
-import {
-  EditorView,
-  EditorState,
-  syntaxHighlighting,
-  classHighlighter,
-} from "./lib/codemirror";
-import { codeLanguage } from "./lib/code-language";
 import { addCopyButton } from "./lib/code-block";
+import { fetchedOnce } from "./lib/fetched-once";
 import { renderMath } from "./lib/math";
 import { renderMarkdown } from "./lib/markdown";
 import {
@@ -864,34 +858,33 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 // ---------------------------------------------------------------------------
 
 
-function initSensAICodeBlocks(container: HTMLElement): void {
+// the read-only code view, with CodeMirror, fetched the first time a reply has a code block
+const loadCodeView = fetchedOnce(() => import("./lib/code-view"));
+
+// turns each code block placeholder in `container` that has not been done into a read-only editor with a copy
+// button, and says whether it did any (so the message can be measured again). each is marked at once, so two calls
+// close together do not both do it, and the marks are taken off if CodeMirror could not be fetched, which leaves
+// the placeholders for a later call to try again
+async function initSensAICodeBlocks(container: HTMLElement): Promise<boolean> {
+  const blocks = [...container.querySelectorAll<HTMLElement>(".sensai-cm-block:not([data-cm-init])")];
+  if (blocks.length === 0) return false;
+  for (const el of blocks) el.setAttribute("data-cm-init", "1");
+  let codeView: Awaited<ReturnType<typeof loadCodeView>>;
   try {
-    const blocks = container.querySelectorAll<HTMLElement>(
-      ".sensai-cm-block:not([data-cm-init])",
-    );
-    blocks.forEach(el => {
-      el.setAttribute("data-cm-init", "1");
+    codeView = await loadCodeView();
+  } catch {
+    for (const el of blocks) el.removeAttribute("data-cm-init");
+    return false;
+  }
+  for (const el of blocks) {
+    try {
       const code = decodeURIComponent(el.getAttribute("data-code") ?? "");
       const rawLang = el.getAttribute("data-lang");
-      const lang = rawLang ? decodeURIComponent(rawLang) : "";
-      const extensions = [
-        EditorView.editable.of(false),
-        EditorState.readOnly.of(true),
-        // classes, not colors: _sensai.html colors them with theme tokens, so a block
-        // reads in dark mode too and follows the toggle with no reconfiguring here
-        syntaxHighlighting(classHighlighter),
-      ];
-      const language = codeLanguage(lang);
-      if (language) extensions.unshift(language);
-      new EditorView({
-        state: EditorState.create({ doc: code, extensions }),
-        parent: el,
-      });
-      addCopyButton(el, code, (text) =>
-        (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"),
-      );
-    });
-  } catch { /* no blocks present, or a block's data-code/data-lang malformed */ }
+      codeView.showCode(el, code, rawLang ? decodeURIComponent(rawLang) : "");
+      addCopyButton(el, code, (text) => (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"));
+    } catch { /* the block's data-code or data-lang is malformed */ }
+  }
+  return true;
 }
 
 window.renderMarkdown = renderMarkdown;
@@ -967,14 +960,16 @@ function sensaiMsgData(role: string, isLastUser = false) {
         self.open = false;
       }
     },
-    // what is done to a message once it is on the page: its code blocks become
-    // editors, it is measured, and its math is typeset (which waits for KaTeX the
-    // first time), after which it is measured again since math is taller than its
-    // source
+    // what is done to a message once it is on the page: it is measured, its code
+    // blocks become editors and its math is typeset (each waits for its library the
+    // first time), and it is measured again after each, since both are taller than
+    // their source
     hydrate(isLastUser = false) {
       const self = this as unknown as SensAIMsgState & AlpineMagics & { measure(last: boolean): void };
-      initSensAICodeBlocks(self.$el);
       self.measure(isLastUser);
+      void initSensAICodeBlocks(self.$el).then((built) => {
+        if (built) self.measure(isLastUser);
+      });
       void renderMath(self.$el).then((typeset) => {
         if (typeset) self.measure(isLastUser);
       });

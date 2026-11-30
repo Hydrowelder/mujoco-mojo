@@ -73,23 +73,38 @@ describe("a message once it is on the page", () => {
     expect(m.measure).toHaveBeenCalledTimes(1);
   });
 
-  it("has its code blocks turned into editors", async () => {
+  // CodeMirror is fetched on first use, which can take longer than settle()'s few ticks the first time
+  it("has its code blocks turned into editors, and is measured again once they are", async () => {
     const { m, el } = messageHolding("```bash\nls -l\n```");
 
     m.hydrate(false);
-    await settle();
+    expect(m.measure).toHaveBeenCalledTimes(1);
 
-    expect(el.querySelector(".sensai-cm-block .cm-editor")).not.toBeNull();
+    await vi.waitFor(() => expect(el.querySelector(".sensai-cm-block .cm-editor")).not.toBeNull());
+    await settle();
+    expect(m.measure).toHaveBeenCalledTimes(2);
   });
 
   it("does code blocks and math together", async () => {
     const { m, el } = messageHolding("$x$\n\n```bash\nls\n```");
 
     m.hydrate(false);
+
+    await vi.waitFor(() => {
+      expect(el.querySelector(".katex")).not.toBeNull();
+      expect(el.querySelector(".cm-editor")).not.toBeNull();
+    });
+  });
+
+  it("does not make a second editor for a block when it is done again", async () => {
+    const { m, el } = messageHolding("```bash\nls\n```");
+
+    m.hydrate(false);
+    m.hydrate(false);
+    await vi.waitFor(() => expect(el.querySelector(".cm-editor")).not.toBeNull());
     await settle();
 
-    expect(el.querySelector(".katex")).not.toBeNull();
-    expect(el.querySelector(".cm-editor")).not.toBeNull();
+    expect(el.querySelectorAll(".cm-editor")).toHaveLength(1);
   });
 
   it("does not typeset math twice when it is done again, as it is whenever the window is opened", async () => {

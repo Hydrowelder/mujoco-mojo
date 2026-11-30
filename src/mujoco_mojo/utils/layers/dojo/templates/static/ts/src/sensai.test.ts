@@ -975,15 +975,16 @@ describe("a chat with a request in line", () => {
 });
 
 describe("the code blocks of a reply", () => {
-  const initBlocks = (container: HTMLElement): void =>
-    (window as unknown as { initSensAICodeBlocks(el: HTMLElement): void }).initSensAICodeBlocks(container);
+  // CodeMirror is fetched the first time, so the blocks are done once this settles
+  const initBlocks = (container: HTMLElement): Promise<boolean> =>
+    (window as unknown as { initSensAICodeBlocks(el: HTMLElement): Promise<boolean> }).initSensAICodeBlocks(container);
 
   // a reply as it is shown: the markdown rendered, then its blocks turned into editors
-  function reply(markdown: string): HTMLElement {
+  async function reply(markdown: string): Promise<HTMLElement> {
     const container = document.createElement("div");
     container.innerHTML = renderMarkdown(markdown);
     document.body.appendChild(container);
-    initBlocks(container);
+    await initBlocks(container);
     return container;
   }
 
@@ -991,8 +992,8 @@ describe("the code blocks of a reply", () => {
     document.body.innerHTML = "";
   });
 
-  it("gets an editor and a copy button for each fenced block, and none for inline code", () => {
-    const container = reply("Run `mujoco-mojo init` first.\n\n```bash\nmujoco-mojo init\n```\n\n```bash\nbash run.sh\n```\n");
+  it("gets an editor and a copy button for each fenced block, and none for inline code", async () => {
+    const container = await reply("Run `mujoco-mojo init` first.\n\n```bash\nmujoco-mojo init\n```\n\n```bash\nbash run.sh\n```\n");
 
     const blocks = container.querySelectorAll(".sensai-cm-block");
     expect(blocks).toHaveLength(2);
@@ -1003,14 +1004,14 @@ describe("the code blocks of a reply", () => {
     expect(container.querySelectorAll("button")).toHaveLength(2);
   });
 
-  it("puts the button on a block of one line as well as one of many", () => {
-    const container = reply("```bash\nbash run.sh\n```\n\n```bash\na \\\n  b \\\n  c\n```\n");
+  it("puts the button on a block of one line as well as one of many", async () => {
+    const container = await reply("```bash\nbash run.sh\n```\n\n```bash\na \\\n  b \\\n  c\n```\n");
 
     expect(container.querySelectorAll("button.sensai-cm-copy")).toHaveLength(2);
   });
 
   it("copies the code of the block, whole and exactly", async () => {
-    const container = reply("```bash\nmujoco-mojo run monte-carlo \\\n  -g sim.generate \\\n  -r sim.runtime\n```\n");
+    const container = await reply("```bash\nmujoco-mojo run monte-carlo \\\n  -g sim.generate \\\n  -r sim.runtime\n```\n");
 
     container.querySelector<HTMLButtonElement>("button.sensai-cm-copy")!.click();
     await Promise.resolve();
@@ -1023,7 +1024,7 @@ describe("the code blocks of a reply", () => {
   });
 
   it("copies each block's own code from its own button", async () => {
-    const container = reply("```bash\nfirst\n```\n\n```bash\nsecond\n```\n");
+    const container = await reply("```bash\nfirst\n```\n\n```bash\nsecond\n```\n");
 
     const buttons = container.querySelectorAll<HTMLButtonElement>("button.sensai-cm-copy");
     buttons[1]!.click();
@@ -1033,18 +1034,18 @@ describe("the code blocks of a reply", () => {
     expect(store.copyText).not.toHaveBeenCalledWith("first", expect.anything());
   });
 
-  it("is set up once however many times the reply is laid out again", () => {
-    const container = reply("```bash\nls\n```\n");
+  it("is set up once however many times the reply is laid out again", async () => {
+    const container = await reply("```bash\nls\n```\n");
 
-    initBlocks(container);
-    initBlocks(container);
+    await initBlocks(container);
+    await initBlocks(container);
 
     expect(container.querySelectorAll("button.sensai-cm-copy")).toHaveLength(1);
     expect(container.querySelectorAll(".cm-editor")).toHaveLength(1);
   });
 
-  it("has the button beside the editor, not inside it, so scrolling the code does not move it", () => {
-    const container = reply("```bash\nls\n```\n");
+  it("has the button beside the editor, not inside it, so scrolling the code does not move it", async () => {
+    const container = await reply("```bash\nls\n```\n");
 
     const button = container.querySelector("button.sensai-cm-copy")!;
     expect(button.parentElement).toBe(container.querySelector(".sensai-cm-block"));
@@ -1065,16 +1066,16 @@ describe("the code blocks of a reply", () => {
     '    def run(self, n=3):\n        """doc"""\n        return f"hi {n}" + str(n) if n > 1 else None\n```\n';
   const SHELL_BLOCK = '```bash\n# go\nmujoco-mojo run monte-carlo --n-trial 10 -w "out dir" | tee log.txt\nexport A=1\n```\n';
 
-  it("marks the parts of JSON with token classes, which the stylesheet colors", () => {
-    const classes = tokenClasses(reply(JSON_BLOCK));
+  it("marks the parts of JSON with token classes, which the stylesheet colors", async () => {
+    const classes = tokenClasses(await reply(JSON_BLOCK));
 
     for (const expected of ["tok-propertyName", "tok-string", "tok-number", "tok-bool", "tok-punctuation"]) {
       expect(classes, expected).toContain(expected);
     }
   });
 
-  it("marks the parts of Python with token classes", () => {
-    const classes = tokenClasses(reply(PYTHON_BLOCK));
+  it("marks the parts of Python with token classes", async () => {
+    const classes = tokenClasses(await reply(PYTHON_BLOCK));
 
     // a comment, keywords, a decorator, the names a def and a class define, an operator, a number, a string
     for (const expected of ["tok-comment", "tok-keyword", "tok-meta", "tok-definition", "tok-operator", "tok-number", "tok-string"]) {
@@ -1082,8 +1083,8 @@ describe("the code blocks of a reply", () => {
     }
   });
 
-  it("marks the parts of a shell command with token classes", () => {
-    const classes = tokenClasses(reply(SHELL_BLOCK));
+  it("marks the parts of a shell command with token classes", async () => {
+    const classes = tokenClasses(await reply(SHELL_BLOCK));
 
     // a comment, an option, a number, a string, a keyword
     for (const expected of ["tok-comment", "tok-propertyName", "tok-number", "tok-string", "tok-keyword"]) {
@@ -1091,27 +1092,27 @@ describe("the code blocks of a reply", () => {
     }
   });
 
-  it("colors the same Python whichever way the fence names the language", () => {
-    const named = (name: string) => [...tokenClasses(reply(`\`\`\`${name}\ndef f():\n    return 1\n\`\`\`\n`))].sort();
+  it("colors the same Python whichever way the fence names the language", async () => {
+    const named = async (name: string) => [...tokenClasses(await reply(`\`\`\`${name}\ndef f():\n    return 1\n\`\`\`\n`))].sort();
 
-    expect(named("python")).toContain("tok-keyword");
-    expect(named("py")).toEqual(named("python"));
-    expect(named("Python")).toEqual(named("python"));
+    expect(await named("python")).toContain("tok-keyword");
+    expect(await named("py")).toEqual(await named("python"));
+    expect(await named("Python")).toEqual(await named("python"));
   });
 
-  it("leaves a language it has no colors for as plain text", () => {
-    expect(tokenClasses(reply('```toml\nname = "x"\n```\n')).size).toBe(0);
-    expect(tokenClasses(reply('```\nname = "x"\n```\n')).size).toBe(0);
+  it("leaves a language it has no colors for as plain text", async () => {
+    expect(tokenClasses(await reply('```toml\nname = "x"\n```\n')).size).toBe(0);
+    expect(tokenClasses(await reply('```\nname = "x"\n```\n')).size).toBe(0);
   });
 
-  it("leaves no token class a block can produce without a color in the stylesheet, except plain names", () => {
+  it("leaves no token class a block can produce without a color in the stylesheet, except plain names", async () => {
     // the Jinja templates sit beside static/, not under it
     const css = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
     // names of variables and commands are meant to be the theme's ordinary text color
     const plain = new Set(["tok-variableName"]);
 
     for (const block of [JSON_BLOCK, PYTHON_BLOCK, SHELL_BLOCK]) {
-      const classes = tokenClasses(reply(block));
+      const classes = tokenClasses(await reply(block));
       expect(classes.size).toBeGreaterThan(0);
       for (const name of classes) {
         if (plain.has(name)) continue;

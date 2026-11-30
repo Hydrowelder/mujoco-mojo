@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
@@ -106,6 +107,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 dojo_app = FastAPI(title="MuJoCo Mojo Dojo", lifespan=lifespan)
+# for a Dojo viewed over a slow link. Starlette leaves the status stream (text/event-stream), audio and video uncompressed, so live updates and seeking still work
+dojo_app.add_middleware(GZipMiddleware, minimum_size=1000)
 dojo_app.mount("/mojo-static", shared.static, name="mojo_static")
 
 

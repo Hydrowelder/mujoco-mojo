@@ -186,9 +186,11 @@
   <!-- sound the bell. data-chime-enabled (dojo.chime, settings.py) is read
        by handleCompletion() (monitor.ts) to skip playing anything at all -
        both this and any holiday sound - when the user has disabled it
-       globally, independent of the per-browser mute toggle. -->
+       globally, independent of the per-browser mute toggle. it has a src only
+       for a custom sound (dojo.chime_source); without one, monitor.ts plays
+       the chime made in the browser (lib/chime.ts). -->
   <audio id="chime"
-         src="{{ chime_src }}"
+         {% if chime_src %}src="{{ chime_src }}"{% endif %}
          data-chime-enabled="{{ 'true' if chime_enabled else 'false' }}"></audio>
 </div>
 {% endblock %} {% block scripts %}

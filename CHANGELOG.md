@@ -32,6 +32,8 @@
     - Added a Keyframes guide
     - Each feature guide is now in a folder of its own, which changes its address on the docs site
 - The licenses of the Dojo's bundled JavaScript packages now ship with Mojo (`THIRD_PARTY_LICENSES.md`) and are on the docs' About page
+- Dojo compresses what it sends, so its pages load faster over a slow connection
+- Dojo loads its code editor and the Signal Lab's node editor only when they are first used, so every page loads less
 - Added `Mujoco.from_xml`, which reads a model from MJCF text or a file
 - Added key states (`JointState`, `FreeBodyState`, `ActuatorState`, `MocapState`), which set a `Key` by naming what it sets instead of by position in `qpos`
     - `Key.initial` starts every run from that key

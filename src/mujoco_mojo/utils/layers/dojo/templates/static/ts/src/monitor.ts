@@ -4,6 +4,7 @@ import Plotly from "./lib/plotly";
 import confetti from "canvas-confetti";
 import { fetchWithRetry } from "./lib/fetch-timeout";
 import { confettiPlan, confettiShots } from "./lib/confetti";
+import { playChime } from "./lib/chime";
 import {
   isNarrowTimeline,
   timelineLayout,
@@ -195,11 +196,19 @@ function monitor() {
         (Alpine.store("dojo") as DojoStore).isMuted,
         theme.audioUrl,
       );
+      // the custom sound (dojo.chime_source) when the page was given one, else the chime made in the browser
+      const playDefault = (): void => {
+        if (chime?.getAttribute("src")) {
+          chime.play().catch(() => {});
+        } else {
+          playChime().catch(() => {});
+        }
+      };
       if (sound === "holiday") {
         const holidaySound = new Audio(theme.audioUrl);
-        holidaySound.play().catch(() => chime?.play().catch(() => {}));
+        holidaySound.play().catch(playDefault);
       } else if (sound === "default") {
-        chime?.play().catch(() => {});
+        playDefault();
       }
 
       setTimeout(() => this.fireConfetti(theme), 300);

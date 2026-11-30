@@ -42,7 +42,6 @@ import {
   withRefFrameFilter,
   type RefFrame,
 } from "./lib/ref-frame";
-import { jsonPathAt, jsonRangeForPath } from "./lib/json-editor";
 import { decodeShareConfig, encodeShareConfig, extractShareBlob } from "./lib/share-link";
 import {
   filterLogEntries,
@@ -246,24 +245,10 @@ import {
 } from "./lib/json-schema";
 import Plotly from "./lib/plotly";
 import "./lib/color-picker";
-import {
-  EditorView,
-  basicSetup,
-  EditorState,
-  json,
-  jsonParseLinter,
-  syntaxHighlighting,
-  oneDarkHighlightStyle,
-  defaultHighlightStyle,
-  Compartment,
-  linter,
-  lintGutter,
-  forceLinting,
-  hoverTooltip,
-  syntaxTree,
-  type Tooltip,
-  type Diagnostic,
-} from "./lib/codemirror";
+// types only: CodeMirror itself is fetched by the editors that use it (loadCodeMirror)
+import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
+import { loadCodeMirror } from "./lib/codemirror-loader";
+import { loadLiteGraph } from "./lib/litegraph-loader";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
 import {
   attachVerticalResizeHandle,
@@ -676,6 +661,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // --- FILTER LAB ---
     labOpen: localStorage.getItem("mojo:lab:open") === "1",
     labGraph: null as object | null,
+    // _signal_lab.html waits for this before it builds the lab
+    loadLiteGraph,
     labName: "" as string,
     labTabs: [] as LabTab[],
     labActiveTabId: null as string | null,
@@ -2138,7 +2125,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // fires independently of this async init()), force one lint pass
         // now so violations show up without the user needing to type
         // anything first.
-        if (_cm.editor) forceLinting(_cm.editor);
+        const editor = _cm.editor;
+        if (editor) void loadCodeMirror().then(({ forceLinting }) => forceLinting(editor));
       } catch (e) {
         console.warn("Failed to load plot config schema", e);
       }
@@ -3621,8 +3609,29 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       resizePlot();
     },
 
-    initCodeMirror(hostEl: HTMLElement) {
+    async initCodeMirror(hostEl: HTMLElement) {
       if (!hostEl || _cm.editor) return;
+      // fetched here and not with the page, so the plot does not wait for them
+      const [cm, { jsonPathAt, jsonRangeForPath }] = await Promise.all([
+        loadCodeMirror(),
+        import("./lib/json-editor"),
+      ]);
+      if (_cm.editor) return;
+      const {
+        EditorView,
+        basicSetup,
+        EditorState,
+        json,
+        jsonParseLinter,
+        syntaxHighlighting,
+        oneDarkHighlightStyle,
+        defaultHighlightStyle,
+        Compartment,
+        linter,
+        lintGutter,
+        hoverTooltip,
+        syntaxTree,
+      } = cm;
 
       // Restore persisted height before creating the editor so it sizes correctly.
       restorePersistedHeight(hostEl, "mojo:json-editor:height");
@@ -3927,8 +3936,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
     },
 
-    initMetadataViewer(hostEl: HTMLElement, jsonText: string): object | null {
+    async initMetadataViewer(hostEl: HTMLElement, jsonText: string): Promise<EditorView | null> {
       if (!hostEl) return null;
+      const {
+        EditorView,
+        EditorState,
+        json,
+        syntaxHighlighting,
+        oneDarkHighlightStyle,
+        defaultHighlightStyle,
+      } = await loadCodeMirror();
       const isDark = document.documentElement.classList.contains("dark");
       const darkTheme = EditorView.theme(
         {

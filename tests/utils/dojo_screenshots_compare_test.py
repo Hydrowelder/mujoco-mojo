@@ -418,7 +418,7 @@ class FakePage:
 
 def test_the_page_log_says_what_the_page_reported(shots: ModuleType) -> None:
     log = shots.PageLog()
-    stuck = FakeRequest("http://127.0.0.1:1234/mojo-static/chime.mp3")
+    stuck = FakeRequest("http://127.0.0.1:1234/mojo-static/dist/main.css")
     log.waiting.add(stuck)
     log.errors.append("TypeError: x is undefined")
     log.console.append("error: boom")
@@ -430,7 +430,9 @@ def test_the_page_log_says_what_the_page_reported(shots: ModuleType) -> None:
     assert "script errors: TypeError: x is undefined" in report
     assert "console: error: boom" in report
     assert "failed requests: http://127.0.0.1:1234/api (net::ERR_ABORTED)" in report
-    assert "still waiting for: http://127.0.0.1:1234/mojo-static/chime.mp3" in report
+    assert (
+        "still waiting for: http://127.0.0.1:1234/mojo-static/dist/main.css" in report
+    )
 
 
 def test_the_page_log_keeps_only_the_first_entries(shots: ModuleType) -> None:
