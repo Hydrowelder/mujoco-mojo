@@ -12,7 +12,11 @@ from .load import (
     VectorForce,
     VectorTorque,
 )
-from .requirements_manager import RequirementSatisfied, RequirementTerminated
+from .requirements_manager import (
+    RequirementSatisfied,
+    RequirementState,
+    RequirementTerminated,
+)
 from .run_control import RunControl, RunTarget, TargetKind
 from .runtime_manager import RuntimeManager, SimulationStopped
 from .signal_manager import SignalManager
@@ -29,6 +33,7 @@ __all__ = [
     "Load",
     "PointToPointForce",
     "RequirementSatisfied",
+    "RequirementState",
     "RequirementTerminated",
     "RunControl",
     "RunTarget",

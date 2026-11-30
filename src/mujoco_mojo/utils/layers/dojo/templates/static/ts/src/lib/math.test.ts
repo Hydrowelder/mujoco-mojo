@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KatexOptions } from "katex";
 
 import { renderMarkdown } from "./markdown";
-import { KATEX_OPTIONS, fetchedOnce, loadKatex, renderMath, type Katex } from "./math";
+import { fetchedOnce } from "./fetched-once";
+import { KATEX_OPTIONS, loadKatex, renderMath, type Katex } from "./math";
 
 // the Dojo's pages have a doctype, so they are in the browser's standards mode, which KaTeX needs and
 // checks once, when it is loaded. happy-dom reports no mode, which KaTeX takes for quirks mode and then

@@ -63,6 +63,8 @@ type SensAI = {
   closeTab(id: string): void;
   renameTab(id: string, value: string): void;
   send(): Promise<void>;
+  compact(): Promise<void>;
+  readonly contextText: string;
   isBusy(id: string): boolean;
   isRunning(id: string): boolean;
   isQueued(id: string): boolean;
@@ -127,6 +129,11 @@ interface Call {
 
 let calls: Call[];
 let failNextRequest: boolean;
+// what /sensai/compact is asked to summarize, and what it answers; a test that leaves
+// `compactAnswer` unset holds the request until it calls `release`
+let compactCalls: Array<{ message_history: Array<{ role: string; content: string }> }>;
+let compactAnswer: object | undefined;
+let releaseCompact: (() => void) | undefined;
 
 // the dojo store the component reaches through Alpine, with a copy the tests can watch
 const store = {
@@ -139,11 +146,23 @@ beforeEach(() => {
   localStorage.clear();
   calls = [];
   failNextRequest = false;
+  compactCalls = [];
+  compactAnswer = undefined;
+  releaseCompact = undefined;
   store.copyText.mockClear();
   vi.stubGlobal("Alpine", { store: () => store });
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (url === "/sensai/config") {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ enabled: true }) });
+    }
+    if (url === "/sensai/compact") {
+      compactCalls.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as (typeof compactCalls)[number]);
+      const answered = compactAnswer;
+      if (answered) return Promise.resolve({ ok: true, json: () => Promise.resolve(answered) });
+      return new Promise((resolve) => {
+        releaseCompact = () =>
+          resolve({ ok: true, json: () => Promise.resolve({ compacted: false, conversation: [], context: null }) });
+      });
     }
     if (failNextRequest) {
       failNextRequest = false;
@@ -956,15 +975,16 @@ describe("a chat with a request in line", () => {
 });
 
 describe("the code blocks of a reply", () => {
-  const initBlocks = (container: HTMLElement): void =>
-    (window as unknown as { initSensAICodeBlocks(el: HTMLElement): void }).initSensAICodeBlocks(container);
+  // CodeMirror is fetched the first time, so the blocks are done once this settles
+  const initBlocks = (container: HTMLElement): Promise<boolean> =>
+    (window as unknown as { initSensAICodeBlocks(el: HTMLElement): Promise<boolean> }).initSensAICodeBlocks(container);
 
   // a reply as it is shown: the markdown rendered, then its blocks turned into editors
-  function reply(markdown: string): HTMLElement {
+  async function reply(markdown: string): Promise<HTMLElement> {
     const container = document.createElement("div");
     container.innerHTML = renderMarkdown(markdown);
     document.body.appendChild(container);
-    initBlocks(container);
+    await initBlocks(container);
     return container;
   }
 
@@ -972,8 +992,8 @@ describe("the code blocks of a reply", () => {
     document.body.innerHTML = "";
   });
 
-  it("gets an editor and a copy button for each fenced block, and none for inline code", () => {
-    const container = reply("Run `mujoco-mojo init` first.\n\n```bash\nmujoco-mojo init\n```\n\n```bash\nbash run.sh\n```\n");
+  it("gets an editor and a copy button for each fenced block, and none for inline code", async () => {
+    const container = await reply("Run `mujoco-mojo init` first.\n\n```bash\nmujoco-mojo init\n```\n\n```bash\nbash run.sh\n```\n");
 
     const blocks = container.querySelectorAll(".sensai-cm-block");
     expect(blocks).toHaveLength(2);
@@ -984,14 +1004,14 @@ describe("the code blocks of a reply", () => {
     expect(container.querySelectorAll("button")).toHaveLength(2);
   });
 
-  it("puts the button on a block of one line as well as one of many", () => {
-    const container = reply("```bash\nbash run.sh\n```\n\n```bash\na \\\n  b \\\n  c\n```\n");
+  it("puts the button on a block of one line as well as one of many", async () => {
+    const container = await reply("```bash\nbash run.sh\n```\n\n```bash\na \\\n  b \\\n  c\n```\n");
 
     expect(container.querySelectorAll("button.sensai-cm-copy")).toHaveLength(2);
   });
 
   it("copies the code of the block, whole and exactly", async () => {
-    const container = reply("```bash\nmujoco-mojo run monte-carlo \\\n  -g sim.generate \\\n  -r sim.runtime\n```\n");
+    const container = await reply("```bash\nmujoco-mojo run monte-carlo \\\n  -g sim.generate \\\n  -r sim.runtime\n```\n");
 
     container.querySelector<HTMLButtonElement>("button.sensai-cm-copy")!.click();
     await Promise.resolve();
@@ -1004,7 +1024,7 @@ describe("the code blocks of a reply", () => {
   });
 
   it("copies each block's own code from its own button", async () => {
-    const container = reply("```bash\nfirst\n```\n\n```bash\nsecond\n```\n");
+    const container = await reply("```bash\nfirst\n```\n\n```bash\nsecond\n```\n");
 
     const buttons = container.querySelectorAll<HTMLButtonElement>("button.sensai-cm-copy");
     buttons[1]!.click();
@@ -1014,18 +1034,18 @@ describe("the code blocks of a reply", () => {
     expect(store.copyText).not.toHaveBeenCalledWith("first", expect.anything());
   });
 
-  it("is set up once however many times the reply is laid out again", () => {
-    const container = reply("```bash\nls\n```\n");
+  it("is set up once however many times the reply is laid out again", async () => {
+    const container = await reply("```bash\nls\n```\n");
 
-    initBlocks(container);
-    initBlocks(container);
+    await initBlocks(container);
+    await initBlocks(container);
 
     expect(container.querySelectorAll("button.sensai-cm-copy")).toHaveLength(1);
     expect(container.querySelectorAll(".cm-editor")).toHaveLength(1);
   });
 
-  it("has the button beside the editor, not inside it, so scrolling the code does not move it", () => {
-    const container = reply("```bash\nls\n```\n");
+  it("has the button beside the editor, not inside it, so scrolling the code does not move it", async () => {
+    const container = await reply("```bash\nls\n```\n");
 
     const button = container.querySelector("button.sensai-cm-copy")!;
     expect(button.parentElement).toBe(container.querySelector(".sensai-cm-block"));
@@ -1046,16 +1066,16 @@ describe("the code blocks of a reply", () => {
     '    def run(self, n=3):\n        """doc"""\n        return f"hi {n}" + str(n) if n > 1 else None\n```\n';
   const SHELL_BLOCK = '```bash\n# go\nmujoco-mojo run monte-carlo --n-trial 10 -w "out dir" | tee log.txt\nexport A=1\n```\n';
 
-  it("marks the parts of JSON with token classes, which the stylesheet colors", () => {
-    const classes = tokenClasses(reply(JSON_BLOCK));
+  it("marks the parts of JSON with token classes, which the stylesheet colors", async () => {
+    const classes = tokenClasses(await reply(JSON_BLOCK));
 
     for (const expected of ["tok-propertyName", "tok-string", "tok-number", "tok-bool", "tok-punctuation"]) {
       expect(classes, expected).toContain(expected);
     }
   });
 
-  it("marks the parts of Python with token classes", () => {
-    const classes = tokenClasses(reply(PYTHON_BLOCK));
+  it("marks the parts of Python with token classes", async () => {
+    const classes = tokenClasses(await reply(PYTHON_BLOCK));
 
     // a comment, keywords, a decorator, the names a def and a class define, an operator, a number, a string
     for (const expected of ["tok-comment", "tok-keyword", "tok-meta", "tok-definition", "tok-operator", "tok-number", "tok-string"]) {
@@ -1063,8 +1083,8 @@ describe("the code blocks of a reply", () => {
     }
   });
 
-  it("marks the parts of a shell command with token classes", () => {
-    const classes = tokenClasses(reply(SHELL_BLOCK));
+  it("marks the parts of a shell command with token classes", async () => {
+    const classes = tokenClasses(await reply(SHELL_BLOCK));
 
     // a comment, an option, a number, a string, a keyword
     for (const expected of ["tok-comment", "tok-propertyName", "tok-number", "tok-string", "tok-keyword"]) {
@@ -1072,27 +1092,27 @@ describe("the code blocks of a reply", () => {
     }
   });
 
-  it("colors the same Python whichever way the fence names the language", () => {
-    const named = (name: string) => [...tokenClasses(reply(`\`\`\`${name}\ndef f():\n    return 1\n\`\`\`\n`))].sort();
+  it("colors the same Python whichever way the fence names the language", async () => {
+    const named = async (name: string) => [...tokenClasses(await reply(`\`\`\`${name}\ndef f():\n    return 1\n\`\`\`\n`))].sort();
 
-    expect(named("python")).toContain("tok-keyword");
-    expect(named("py")).toEqual(named("python"));
-    expect(named("Python")).toEqual(named("python"));
+    expect(await named("python")).toContain("tok-keyword");
+    expect(await named("py")).toEqual(await named("python"));
+    expect(await named("Python")).toEqual(await named("python"));
   });
 
-  it("leaves a language it has no colors for as plain text", () => {
-    expect(tokenClasses(reply('```toml\nname = "x"\n```\n')).size).toBe(0);
-    expect(tokenClasses(reply('```\nname = "x"\n```\n')).size).toBe(0);
+  it("leaves a language it has no colors for as plain text", async () => {
+    expect(tokenClasses(await reply('```toml\nname = "x"\n```\n')).size).toBe(0);
+    expect(tokenClasses(await reply('```\nname = "x"\n```\n')).size).toBe(0);
   });
 
-  it("leaves no token class a block can produce without a color in the stylesheet, except plain names", () => {
+  it("leaves no token class a block can produce without a color in the stylesheet, except plain names", async () => {
     // the Jinja templates sit beside static/, not under it
     const css = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
     // names of variables and commands are meant to be the theme's ordinary text color
     const plain = new Set(["tok-variableName"]);
 
     for (const block of [JSON_BLOCK, PYTHON_BLOCK, SHELL_BLOCK]) {
-      const classes = tokenClasses(reply(block));
+      const classes = tokenClasses(await reply(block));
       expect(classes.size).toBeGreaterThan(0);
       for (const name of classes) {
         if (plain.has(name)) continue;
@@ -2758,5 +2778,108 @@ describe("chats shared with another browser tab", () => {
 
     expect(s.tabs).toBe(before);
     expect(first(s).messages).toEqual([]);
+  });
+});
+
+describe("a chat's conversation", () => {
+  const conversation = [
+    { role: "user", content: "first" },
+    { role: "summary", content: "what was said before" },
+    { role: "assistant", content: "one" },
+  ];
+
+  // asks `text` in the open chat and answers it with `reply`, with `extra` in the result
+  async function exchange(s: SensAI, text: string, reply: string, extra: object = {}): Promise<void> {
+    const sent = ask(s, text);
+    await settle();
+    calls[calls.length - 1]!.reply.answer(reply, extra);
+    await sent;
+  }
+
+  it("is what the server sends back, and goes with the next message in place of the chat's messages", async () => {
+    const s = await boot();
+    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
+
+    expect(first(s).context).toEqual(conversation);
+    expect(s.contextText).toBe("Context 25%");
+
+    const sent = ask(s, "second");
+    await settle();
+    expect(calls[1]!.body.message_history).toEqual(conversation);
+    calls[1]!.reply.answer("two");
+    await sent;
+  });
+
+  it("grows by the exchange when a reply comes without one", async () => {
+    const s = await boot();
+    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
+    await exchange(s, "second", "two");
+
+    expect(first(s).context).toEqual([
+      ...conversation,
+      { role: "user", content: "second" },
+      { role: "assistant", content: "two" },
+    ]);
+    // the last reading stays until the server sends another
+    expect(s.contextText).toBe("Context 25%");
+  });
+
+  it("is summarized by Compact, and the chat goes on from the summary", async () => {
+    const s = await boot();
+    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
+    const summary = [
+      { role: "user", content: "first" },
+      { role: "summary", content: "shorter" },
+    ];
+    compactAnswer = { compacted: true, conversation: summary, context: { fraction: 0.05, estimated: true } };
+
+    await s.compact();
+
+    expect(compactCalls[0]!.message_history).toEqual(conversation);
+    expect(first(s).context).toEqual(summary);
+    expect(s.contextText).toBe("Context ~5.0%");
+    expect(first(s).messages.at(-1)!.content).toContain("Summarized the conversation so far");
+  });
+
+  it("is left as it was when there was nothing to summarize, which the chat says", async () => {
+    const s = await boot();
+    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
+    compactAnswer = { compacted: false, conversation, context: { fraction: 0.25, estimated: false } };
+
+    await s.compact();
+
+    expect(first(s).context).toEqual(conversation);
+    expect(first(s).messages.at(-1)!.content).toContain("Nothing to summarize yet");
+  });
+
+  it("takes no message while it is being summarized", async () => {
+    const s = await boot();
+    await exchange(s, "first", "one", { conversation });
+    const compacting = s.compact();
+    await settle();
+
+    expect(s.isBusy(first(s).id)).toBe(true);
+    await ask(s, "too soon");
+    expect(calls).toHaveLength(1);
+
+    releaseCompact!();
+    await compacting;
+    expect(s.isBusy(first(s).id)).toBe(false);
+  });
+
+  it("is the chat's own messages for a chat the server has not sent one for", async () => {
+    const s = await boot();
+    first(s).messages.push(
+      { role: "user", content: "earlier", ts: 1 },
+      { role: "assistant", content: "answer", ts: 2 },
+    );
+    compactAnswer = { compacted: false, conversation: [], context: null };
+
+    await s.compact();
+
+    expect(compactCalls[0]!.message_history).toEqual([
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "answer" },
+    ]);
   });
 });

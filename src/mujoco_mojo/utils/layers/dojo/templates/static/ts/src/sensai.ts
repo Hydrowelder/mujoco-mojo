@@ -1,13 +1,7 @@
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
-import {
-  EditorView,
-  EditorState,
-  syntaxHighlighting,
-  classHighlighter,
-} from "./lib/codemirror";
-import { codeLanguage } from "./lib/code-language";
 import { addCopyButton } from "./lib/code-block";
+import { fetchedOnce } from "./lib/fetched-once";
 import { renderMath } from "./lib/math";
 import { renderMarkdown } from "./lib/markdown";
 import {
@@ -15,8 +9,11 @@ import {
   applyToolEvent,
   blankTab,
   bubbleStyle,
+  carriedContext,
   chatRequestBody,
   composerSize,
+  contextLabel,
+  conversationOf,
   createSseParser,
   enabledFromSettings,
   finalToolCalls,
@@ -26,11 +23,14 @@ import {
   historyFileName,
   isAtBottom,
   lastUserIndex,
+  latestQuestion,
   loadOpen,
   loadPinned,
   loadSensAITabs,
   mergeSavedTabs,
   messageLayout,
+  parseContext,
+  parseContextUsage,
   promptScrollTop,
   readSavedTabs,
   rememberedScroll,
@@ -85,6 +85,8 @@ function sensai() {
     // the chat whose request is running, and the chats waiting their turn
     runningId: null as string | null,
     queue: [] as string[],
+    // the chat whose conversation is being summarized, which takes no message meanwhile
+    compactingId: null as string | null,
     streaming: false,
     streamingContent: "",
     thinkingLabel: null as string | null,
@@ -119,6 +121,17 @@ function sensai() {
       return this.tabs.find((t) => t.id === this.activeId);
     },
 
+    // how full the context window is with the open chat's conversation, under the box
+    get contextText(): string {
+      return contextLabel(this.activeTab?.contextUsage);
+    },
+
+    get contextTooltip(): string {
+      return this.activeTab?.contextUsage?.estimated
+        ? "How much of the context window this chat takes up, with SensAI's own instructions. Your model's window is not known, so this assumes 200,000 tokens: set its context window in the SensAI settings."
+        : "How much of the model's context window this chat takes up, with SensAI's own instructions. SensAI summarizes the earlier part once it passes Compact At in the SensAI settings.";
+    },
+
     // the open chat's messages, which is what the message list shows
     get messages(): SensAIMessage[] {
       return this.activeTab?.messages ?? [];
@@ -142,9 +155,9 @@ function sensai() {
       return this.queue.includes(id);
     },
 
-    // a chat with a request running or waiting takes no second message
+    // a chat with a request running or waiting, or being summarized, takes no second message
     isBusy(id: string): boolean {
-      return this.isRunning(id) || this.isQueued(id);
+      return this.isRunning(id) || this.isQueued(id) || this.compactingId === id;
     },
 
     async init() {
@@ -182,11 +195,11 @@ function sensai() {
         this._showWindow();
       }
 
-      // keeps this FAB in sync with dojo.sensai.enabled if the user flips it
+      // keeps this FAB in sync with sensai.enabled if the user flips it
       // in the settings panel without reloading the page - see settings-panel.ts's
       // _applySettingsWrite for the dispatch side.
       window.addEventListener("mojo-settings-saved", (e) => {
-        const detail = (e as CustomEvent<{ dojo?: { sensai?: { enabled?: boolean } } }>).detail;
+        const detail = (e as CustomEvent<{ sensai?: { enabled?: boolean } }>).detail;
         const next = enabledFromSettings(detail);
         if (next !== undefined) this.enabled = next;
       });
@@ -517,6 +530,7 @@ function sensai() {
               currentPlotConfigJson,
               (Alpine.store("dojo") as DojoStore).columnManifest,
               (Alpine.store("dojo") as DojoStore).versus,
+              tab.context,
             ),
           ),
           signal: controller.signal,
@@ -557,6 +571,47 @@ function sensai() {
       }
     },
 
+    // summarizes the open chat's conversation so far, all but its first and latest
+    // questions, which its Compact button asks for; the chat goes on from the summary
+    async compact() {
+      const tab = this.activeTab;
+      if (!tab || tab.messages.length === 0 || this.isBusy(tab.id)) return;
+      this.compactingId = tab.id;
+      const note = (content: string, error = false) =>
+        tab.messages.push({ role: "assistant", content, ...(error ? { error: true } : {}), ts: Date.now() });
+      try {
+        const response = await fetch("/sensai/compact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message_history: conversationOf(tab) }),
+        });
+        if (!response.ok) {
+          let detail = "Could not summarize the conversation.";
+          try {
+            const err = (await response.json()) as { detail?: unknown };
+            if (typeof err.detail === "string") detail = err.detail;
+          } catch { /* ignore */ }
+          note(detail, true);
+          return;
+        }
+        const data = (await response.json()) as { conversation?: unknown; context?: unknown; compacted?: unknown };
+        const conversation = parseContext(data.conversation);
+        if (data.compacted === true && conversation) {
+          tab.context = conversation;
+          tab.contextUsage = parseContextUsage(data.context) ?? tab.contextUsage;
+          note("Summarized the conversation so far. SensAI goes on from the summary.");
+        } else {
+          note("Nothing to summarize yet: the conversation is only its first and latest questions.");
+        }
+      } catch {
+        note("Network error. Please try again.", true);
+      } finally {
+        this.compactingId = null;
+        this._saveTabs();
+        window.dispatchEvent(new CustomEvent("sensai-remeasure"));
+      }
+    },
+
     // marks a reply the user has not seen: a chat that was not open gets a dot,
     // and the button shows one when the window is closed or scrolled up
     _noteReply(tab: SensAITab) {
@@ -585,6 +640,8 @@ function sensai() {
           this._flushReveal();
           const content = resultContent(payload.message, this.streamingContent);
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
+          tab.context = carriedContext(tab.context, latestQuestion(tab.messages), content, payload.conversation);
+          tab.contextUsage = parseContextUsage(payload.context) ?? tab.contextUsage;
           tab.messages.push({
             role: "assistant",
             content,
@@ -801,34 +858,33 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 // ---------------------------------------------------------------------------
 
 
-function initSensAICodeBlocks(container: HTMLElement): void {
+// the read-only code view, with CodeMirror, fetched the first time a reply has a code block
+const loadCodeView = fetchedOnce(() => import("./lib/code-view"));
+
+// turns each code block placeholder in `container` that has not been done into a read-only editor with a copy
+// button, and says whether it did any (so the message can be measured again). each is marked at once, so two calls
+// close together do not both do it, and the marks are taken off if CodeMirror could not be fetched, which leaves
+// the placeholders for a later call to try again
+async function initSensAICodeBlocks(container: HTMLElement): Promise<boolean> {
+  const blocks = [...container.querySelectorAll<HTMLElement>(".sensai-cm-block:not([data-cm-init])")];
+  if (blocks.length === 0) return false;
+  for (const el of blocks) el.setAttribute("data-cm-init", "1");
+  let codeView: Awaited<ReturnType<typeof loadCodeView>>;
   try {
-    const blocks = container.querySelectorAll<HTMLElement>(
-      ".sensai-cm-block:not([data-cm-init])",
-    );
-    blocks.forEach(el => {
-      el.setAttribute("data-cm-init", "1");
+    codeView = await loadCodeView();
+  } catch {
+    for (const el of blocks) el.removeAttribute("data-cm-init");
+    return false;
+  }
+  for (const el of blocks) {
+    try {
       const code = decodeURIComponent(el.getAttribute("data-code") ?? "");
       const rawLang = el.getAttribute("data-lang");
-      const lang = rawLang ? decodeURIComponent(rawLang) : "";
-      const extensions = [
-        EditorView.editable.of(false),
-        EditorState.readOnly.of(true),
-        // classes, not colors: _sensai.html colors them with theme tokens, so a block
-        // reads in dark mode too and follows the toggle with no reconfiguring here
-        syntaxHighlighting(classHighlighter),
-      ];
-      const language = codeLanguage(lang);
-      if (language) extensions.unshift(language);
-      new EditorView({
-        state: EditorState.create({ doc: code, extensions }),
-        parent: el,
-      });
-      addCopyButton(el, code, (text) =>
-        (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"),
-      );
-    });
-  } catch { /* no blocks present, or a block's data-code/data-lang malformed */ }
+      codeView.showCode(el, code, rawLang ? decodeURIComponent(rawLang) : "");
+      addCopyButton(el, code, (text) => (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"));
+    } catch { /* the block's data-code or data-lang is malformed */ }
+  }
+  return true;
 }
 
 window.renderMarkdown = renderMarkdown;
@@ -904,14 +960,16 @@ function sensaiMsgData(role: string, isLastUser = false) {
         self.open = false;
       }
     },
-    // what is done to a message once it is on the page: its code blocks become
-    // editors, it is measured, and its math is typeset (which waits for KaTeX the
-    // first time), after which it is measured again since math is taller than its
-    // source
+    // what is done to a message once it is on the page: it is measured, its code
+    // blocks become editors and its math is typeset (each waits for its library the
+    // first time), and it is measured again after each, since both are taller than
+    // their source
     hydrate(isLastUser = false) {
       const self = this as unknown as SensAIMsgState & AlpineMagics & { measure(last: boolean): void };
-      initSensAICodeBlocks(self.$el);
       self.measure(isLastUser);
+      void initSensAICodeBlocks(self.$el).then((built) => {
+        if (built) self.measure(isLastUser);
+      });
       void renderMath(self.$el).then((typeset) => {
         if (typeset) self.measure(isLastUser);
       });

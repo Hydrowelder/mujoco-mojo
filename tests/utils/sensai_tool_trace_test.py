@@ -9,14 +9,13 @@ from pydantic_ai.messages import (
     AgentStreamEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
-    RetryPromptPart,
     ToolCallPart,
     ToolReturnPart,
 )
 
 from pydantic_ai.models.test import TestModel
 
-from mujoco_mojo.utils.layers.dojo.sensai.tool_trace import (
+from mujoco_mojo.utils.sensai.tool_trace import (
     ARGS_LENGTH,
     RESULT_LENGTH,
     ToolTrace,
@@ -35,7 +34,7 @@ def returned(name: str, call_id: str, content: Any) -> FunctionToolResultEvent:
 
 def retried(name: str, call_id: str, content: Any) -> FunctionToolResultEvent:
     return FunctionToolResultEvent(
-        part=RetryPromptPart(content, tool_name=name, tool_call_id=call_id)
+        part=ToolReturnPart(name, content, tool_call_id=call_id, outcome="retried")
     )
 
 

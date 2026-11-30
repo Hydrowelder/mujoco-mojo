@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
+from xml.etree import ElementTree
+from xml.etree.ElementTree import Element, ParseError
 
 import mujoco
+import numpy as np
 from pydantic import Field
 
 import mujoco_mojo.utils.utils as utils
@@ -19,6 +23,8 @@ from mujoco_mojo.mjcf.mujoco_attr.contact import Contact
 from mujoco_mojo.mjcf.mujoco_attr.deformable import Deformable
 from mujoco_mojo.mjcf.mujoco_attr.equality import Equality
 from mujoco_mojo.mjcf.mujoco_attr.keyframe import Keyframe
+from mujoco_mojo.mjcf.mujoco_attr.keyframe_attr.key import Key
+from mujoco_mojo.mjcf.mujoco_attr.keyframe_attr.key_state import KeyVector
 from mujoco_mojo.mjcf.mujoco_attr.option import Option
 from mujoco_mojo.mjcf.mujoco_attr.sensor import Sensor
 from mujoco_mojo.mjcf.mujoco_attr.size import Size
@@ -28,7 +34,8 @@ from mujoco_mojo.mjcf.mujoco_attr.visual import Visual
 from mujoco_mojo.mjcf.pose import PoseQuat
 from mujoco_mojo.mjcf.pose_context import HasPose, PoseContext
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import Angle, EulerSeq, ModelName
+from mujoco_mojo.mjcf.xml_reader import read_xml
+from mujoco_mojo.typing import Angle, EulerSeq, KeyName, ModelName
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.utils import is_empty_list, to_pretty_xml
 
@@ -38,6 +45,45 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 __all__ = ["Mujoco"]
+
+
+def _compiler_setting(root: Element, name: str) -> str | None:
+    """The value every `compiler` element of a document gives for the attribute `name`, or `None` if none does."""
+    values = {c.attrib[name] for c in root.findall("compiler") if name in c.attrib}
+    if len(values) > 1:
+        msg = f"Inconsistent compiler {name} settings: {sorted(values)}. All compiler tags must match."
+        logger.error(msg)
+        raise ValueError(msg)
+    return next(iter(values), None)
+
+
+def _fill_key_elements(
+    element: Element, resolved: Mapping[str, Mapping[KeyVector, np.ndarray]]
+) -> None:
+    """Sets the vectors in `resolved` on the `key` elements of the same name in `element`."""
+    for key_element in element.iter("key"):
+        vectors = resolved.get(key_element.get("name", ""))
+        if vectors is None:
+            continue
+        for vector, values in vectors.items():
+            key_element.set(vector, " ".join(map(str, values.tolist())))
+
+
+def _key_id(model: mujoco.MjModel, key: KeyName | int) -> int:
+    """The ID of `key`, given by name or by index, raising when `model` has no such key."""
+    if isinstance(key, int):
+        if not 0 <= key < model.nkey:
+            msg = f"The model has {model.nkey} keys, so it has no key {key}."
+            logger.error(msg)
+            raise ValueError(msg)
+        return key
+
+    key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, key)
+    if key_id == -1:
+        msg = f"The model has no key named '{key}'."
+        logger.error(msg)
+        raise ValueError(msg)
+    return key_id
 
 
 def _with_compiler_dir(path: Path, directory: Path | None, strippath: bool) -> Path:
@@ -223,6 +269,8 @@ class Mujoco(XMLModel):
         """
         Writes the MuJoCo model to an XML file.
 
+        A key with `states` needs the compiled model to lay its vectors out, so when one has them the model is compiled from `file` once it is written, and the file is written again with the vectors filled in.
+
         Args:
             file (Path): Filepath to save XML.
             exclude_default (bool, optional): Wheter or not to include default values. Values equal to None are always ignored. Attributes which are literals (such as Geom.type) are always included. Defaults to True.
@@ -231,15 +279,107 @@ class Mujoco(XMLModel):
             str: Prettified XML text.
 
         """
-        xml = utils.to_pretty_xml(
-            self.to_xml(
-                exclude_default=exclude_default,
-                compiler_degrees=self.compiler_degree_settings,
-                compiler_eulerseq=self.compiler_eulerseq_settings,
-            )
+        return self._write_xml(file, exclude_default)[0]
+
+    def _write_xml(
+        self, file: Path, exclude_default: bool = True
+    ) -> tuple[str, mujoco.MjModel | None]:
+        """Writes the model as `write_xml` does, and returns the XML with the model compiled to lay out the keys' states, or `None` when no key has states and nothing was compiled."""
+        element = self.to_xml(
+            exclude_default=exclude_default,
+            compiler_degrees=self.compiler_degree_settings,
+            compiler_eulerseq=self.compiler_eulerseq_settings,
         )
+        xml = utils.to_pretty_xml(element)
         file.write_text(xml, encoding="utf-8")
-        return xml
+        if not self._has_key_states():
+            return xml, None
+
+        # compiled from the file, not the text, so assets written relative to it are found
+        model = mujoco.MjModel.from_xml_path(str(file))
+        _fill_key_elements(element, self._resolve_keys(model))
+        xml = utils.to_pretty_xml(element)
+        file.write_text(xml, encoding="utf-8")
+        return xml, model
+
+    def _keys(self) -> list[Key]:
+        return [key for keyframe in self.keyframes for key in keyframe.keys]
+
+    def _has_key_states(self) -> bool:
+        return any(key.states for key in self._keys())
+
+    @property
+    def initial_key(self) -> Key | None:
+        """The key marked `initial`, which `prep_for_sim` starts the simulation from, or `None` if no key is."""
+        marked = [key for key in self._keys() if key.initial]
+        if len(marked) > 1:
+            msg = f"Only one key can be initial, but {', '.join(repr(k.name) for k in marked)} are."
+            logger.error(msg)
+            raise ValueError(msg)
+        return marked[0] if marked else None
+
+    def _resolve_keys(
+        self, model: mujoco.MjModel
+    ) -> dict[str, dict[KeyVector, np.ndarray]]:
+        """Writes the vectors each key's `states` give into that key's row of `model` (`key_qpos`, `key_qvel`, and so on) and returns them by key name."""
+        resolved: dict[str, dict[KeyVector, np.ndarray]] = {}
+        for key in self._keys():
+            if not key.states:
+                continue
+            assert key.name is not None, "checked by Key.check_states"
+            key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, key.name)
+            vectors = key.resolve(model)
+            for vector, values in vectors.items():
+                getattr(model, f"key_{vector}")[key_id] = values
+            resolved[key.name] = vectors
+        return resolved
+
+    @classmethod
+    def from_xml(cls, source: str | Path, *, strict: bool = True) -> Self:
+        """
+        Reads a model from MJCF, the inverse of `write_xml`.
+
+        A relative file in the XML (a mesh, a texture) is completed the way MuJoCo finds it, with the compiler's `meshdir`, `texturedir`, `assetdir` and `strippath` and then the folder of the file, so it points at the file wherever you run from. XML text has no folder, so there a relative path stays relative to the working directory like every `DepPath`.
+
+        Elements are grouped by kind, so the order of different kinds within an element is not kept (the actuators of a `motor` and a `position` come out as all of one and then all of the other, which changes their order in `ctrl`).
+
+        Args:
+            source: The XML text if it is a `str`, or the file to read if it is a `Path`.
+            strict: Whether an element or attribute that Mojo has no model for (`default`, `custom` and `include`, for instance) raises. With `strict=False` it is dropped and a warning is logged, and what the dropped element set (the values of a `default` class) is lost.
+
+        Returns:
+            The model.
+
+        Raises:
+            ValueError: If the XML is not well formed, is not a `mujoco` element, or in strict mode has something Mojo cannot read. The message lists everything.
+
+        """
+        base: Path | None = None
+        try:
+            if isinstance(source, Path):
+                root = ElementTree.parse(source).getroot()
+                base = source.resolve().parent
+            else:
+                root = ElementTree.fromstring(source)
+        except ParseError as error:
+            msg = f"The XML is not well formed: {error}."
+            if isinstance(source, str) and not source.lstrip().startswith("<"):
+                msg += " A str is read as XML text, so pass a Path to read a file."
+            logger.error(msg)
+            raise ValueError(msg) from error
+
+        angle = _compiler_setting(root, "angle")
+        eulerseq = _compiler_setting(root, "eulerseq")
+        model = read_xml(
+            cls,
+            root,
+            angle=DEFAULT_ANGLE if angle is None else Angle(angle),
+            eulerseq=DEFAULT_EULERSEQ if eulerseq is None else EulerSeq(eulerseq),
+            strict=strict,
+        )
+        if base is not None:
+            model._complete_asset_paths(base)
+        return model
 
     def _compiler_asset_dirs(self) -> tuple[Path | None, Path | None, bool]:
         """The effective `meshdir`, `texturedir`, and `strippath` across every compiler element, with `assetdir` standing in for whichever of the two directories is unset (the specific directory wins, as in MuJoCo)."""
@@ -264,31 +404,39 @@ class Mujoco(XMLModel):
             Whether any asset was bundled.
 
         """
-        meshdir, texturedir, strippath = self._compiler_asset_dirs()
-        directories = {"meshdir": meshdir, "texturedir": texturedir}
-        if strippath or meshdir is not None or texturedir is not None:
-            for obj in self._iter_tree():
-                if obj.compiler_asset_dir is None:
-                    continue
-                for attr in obj.attributes:
-                    value = getattr(obj, attr, None)
-                    if isinstance(value, DepPath):
-                        setattr(
-                            obj,
-                            attr,
-                            DepPath(
-                                _with_compiler_dir(
-                                    value,
-                                    directories[obj.compiler_asset_dir],
-                                    strippath,
-                                )
-                            ),
-                        )
+        self._complete_asset_paths()
 
         bundled = super().bundle_assets(target_dir, rel_to_xml)
         if bundled:
             self._clear_compiler_asset_dirs()
         return bundled
+
+    def _complete_asset_paths(self, base: Path | None = None) -> None:
+        """
+        Puts the compiler directory in front of every `DepPath` that MuJoCo would look for in one (see `bundle_assets`), then `base` in front of what is still relative, since MuJoCo reads a relative file from the folder of the model file.
+
+        Without a `base`, nothing is changed when the compiler sets no directory and no `strippath`.
+        """
+        meshdir, texturedir, strippath = self._compiler_asset_dirs()
+        if base is None and not (
+            strippath or meshdir is not None or texturedir is not None
+        ):
+            return
+        directories = {"meshdir": meshdir, "texturedir": texturedir}
+        for obj in self._iter_tree():
+            for attr in obj.attributes:
+                value = getattr(obj, attr, None)
+                if not isinstance(value, DepPath):
+                    continue
+                completed = value
+                if obj.compiler_asset_dir is not None:
+                    completed = _with_compiler_dir(
+                        value, directories[obj.compiler_asset_dir], strippath
+                    )
+                if base is not None and not completed.is_absolute():
+                    completed = base / completed
+                if completed != value:
+                    setattr(obj, attr, DepPath(completed))
 
     def _clear_compiler_asset_dirs(self) -> None:
         cleared = []
@@ -307,19 +455,19 @@ class Mujoco(XMLModel):
             )
 
     def to_mj_spec(self) -> mujoco.MjSpec:
-        """Creates an MjSpec from the Mujoco instance."""
-        return mujoco.MjSpec.from_string(
-            to_pretty_xml(
-                self.to_xml(
-                    compiler_degrees=self.compiler_degree_settings,
-                    compiler_eulerseq=self.compiler_eulerseq_settings,
-                )
-            )
+        """Creates an MjSpec from the Mujoco instance. A key with `states` is laid out by compiling the model first, so its vectors are in the spec."""
+        element = self.to_xml(
+            compiler_degrees=self.compiler_degree_settings,
+            compiler_eulerseq=self.compiler_eulerseq_settings,
         )
+        if self._has_key_states():
+            model = mujoco.MjModel.from_xml_string(to_pretty_xml(element))
+            _fill_key_elements(element, self._resolve_keys(model))
+        return mujoco.MjSpec.from_string(to_pretty_xml(element))
 
     def to_mj_model(self) -> mujoco.MjModel:
-        """Creates an MjModel from the Mujoco instance."""
-        return mujoco.MjModel.from_xml_string(
+        """Creates an MjModel from the Mujoco instance, with the vectors of each key's `states` in its keyframe arrays."""
+        model = mujoco.MjModel.from_xml_string(
             to_pretty_xml(
                 self.to_xml(
                     compiler_degrees=self.compiler_degree_settings,
@@ -327,6 +475,8 @@ class Mujoco(XMLModel):
                 )
             )
         )
+        self._resolve_keys(model)
+        return model
 
     @property
     def pose_context(self) -> PoseContext:
@@ -353,16 +503,35 @@ class Mujoco(XMLModel):
         return self.pose_context.local_pose(frame, relative_to)
 
     def prep_for_sim(
-        self, save_path: Path | None = None, *, unit_system: UnitSystem | None = None
+        self,
+        save_path: Path | None = None,
+        *,
+        unit_system: UnitSystem | None = None,
+        key: KeyName | int | None = None,
     ) -> MjState:
-        """Creates an MjState (MjModel + MjData) from the Mujoco instance. Pass `unit_system` to attach the model's unit system so that telemetry channels emit concrete unit strings instead of abstract Pint dimension expressions."""
+        """
+        Creates an MjState (MjModel + MjData) from the Mujoco instance.
+
+        The simulation starts from the key marked `initial`, or from the model's default state when no key is.
+
+        Args:
+            save_path: Where to write the model's XML, which is then compiled from that file. Without one the model is compiled from text.
+            unit_system: The model's unit system, attached so that telemetry channels emit concrete unit strings instead of abstract Pint dimension expressions.
+            key: A key to start from in place of the initial one: its name, or its index in the compiled model (what a viewer's key picker gives).
+
+        """
+        initial = self.initial_key
         if save_path:
-            self.write_xml(save_path)
-            model = mujoco.MjModel.from_xml_path(str(save_path))
+            _, model = self._write_xml(save_path)
+            if model is None:
+                model = mujoco.MjModel.from_xml_path(str(save_path))
         else:
             model = self.to_mj_model()
 
         data = mujoco.MjData(model)
+        start = key if key is not None else (initial.name if initial else None)
+        if start is not None:
+            mujoco.mj_resetDataKeyframe(model, data, _key_id(model, start))
         mujoco.mj_forward(model, data)
         mujoco.mj_rnePostConstraint(model, data)
         state = MjState(model, data)
@@ -371,7 +540,7 @@ class Mujoco(XMLModel):
             logger.warning(
                 "No unit system declared on this model. Telemetry metadata will use "
                 "abstract Pint dimension strings ([length], [mass]) instead of concrete "
-                "units. Set mojo_model.u = UnitSystem.si() (or fps(), ips(), cgs()) "
+                "units. Set mojo_model.us = UnitSystem.si() (or fps(), ips(), cgs()) "
                 "to resolve this."
             )
         return state

@@ -5,33 +5,65 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from rich.markup import escape
 
 import mujoco_mojo.runtime as rt
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.utils.arguments import (
+    ValueToken,
+    smart_parse,
+    split_keyword,
+    type_name,
+    value_tokens,
+)
 from mujoco_mojo.utils.log import get_logger
 
 from .backends.base import ConnectionInfo, OnReloadCallback, ViewerBackend
+from .named_values import pinned_value, shown_value
 from .watcher import FileWatcher
+
+if TYPE_CHECKING:
+    from numpydantic import NDArray
+
+    # pydantic-ai is the optional `sensai` extra, which the controller only loads when asked
+    from pydantic_ai.messages import ModelMessage
+
+    from mujoco_mojo.stochas import NamedValue
+    from mujoco_mojo.utils.statusing import RequirementResult
 
 logger = get_logger(__name__)
 
 __all__ = [
     "COMMAND_SUGGESTIONS",
+    "ArgumentKey",
+    "ArgumentView",
     "ControllerEvent",
     "ControllerStatus",
     "EventSink",
     "ExitEvent",
     "HelpEvent",
     "LogEvent",
+    "NamedValueView",
     "Outcome",
+    "Pane",
     "ReloadedController",
     "ReloadedSession",
+    "RequirementView",
     "RunState",
+    "SensAIClearedEvent",
+    "SensAIContextEvent",
+    "SensAIEvent",
+    "SensAIProgressEvent",
+    "SensAIStreamEvent",
+    "ShowPaneEvent",
     "StatusEvent",
+    "ValueOrigin",
+    "argument_label",
     "connection_lines",
+    "control_states",
+    "read_run_target",
     "speed_label",
 ]
 
@@ -40,12 +72,15 @@ COMMAND_SUGGESTIONS = (
     "run",
     "seed ",
     "trial ",
+    "key ",
     "watch",
     "record",
     "dojo",
     "stop",
     "help",
     "explain ",
+    "sensai ",
+    "log",
     "generate",
     "quit",
     "runtime",
@@ -54,6 +89,13 @@ COMMAND_SUGGESTIONS = (
     "pause",
     "step ",
     "speed ",
+    "arg ",
+    "args",
+    "kwarg ",
+    "pin ",
+    "unpin ",
+    "values",
+    "requirements",
 )
 """Command names offered as completions by the terminal UI."""
 
@@ -68,6 +110,8 @@ _MANUAL_HELP = (
 _INVALID_TARGET = (
     "[bold red]Invalid target.[/bold red] Use: run until time <N> or run until step <N>"
 )
+_EXPLAIN_IS_NOT_AI = "[dim][cyan]✦[/cyan] explain only says what a command does. For an answer from AI, ask [bold]sensai <question>[/bold].[/dim]"
+_SENSAI_MISSING = '[bold red]SensAI is not installed.[/bold red] Install it with [bold]pip install "mujoco-mojo\\[sensai]"[/bold].'
 _BUSY_HINT = (
     "[dim]A run is in progress - type [bold]stop[/bold] to cancel it, or "
     "[bold]pause[/bold], [bold]step[/bold], [bold]speed[/bold], or [bold]run[/bold] to control it.[/dim]"
@@ -78,6 +122,7 @@ _COMMAND_WORDS = (
     "run",
     "seed",
     "trial",
+    "key",
     "watch",
     "record",
     "dojo",
@@ -89,7 +134,29 @@ _COMMAND_WORDS = (
     "help",
     "quit",
     "explain",
+    "sensai",
+    "log",
+    "arg",
+    "args",
+    "kwarg",
+    "pin",
+    "unpin",
+    "values",
+    "requirements",
 )
+_TAKES_ARGUMENT = (
+    "run",
+    "step",
+    "speed",
+    "seed",
+    "trial",
+    "key",
+    "arg",
+    "kwarg",
+    "pin",
+    "unpin",
+)
+"""The commands that read what follows them. Any other command is only itself."""
 _ALIASES = {
     "gen": ("g", "generate"),
     "run": ("r", "runtime"),
@@ -119,6 +186,38 @@ def _canonical(word: str) -> str:
     return _CANONICAL.get(word, word)
 
 
+def _edit_distance(a: str, b: str) -> int:
+    """How many letters must be changed, added, or removed, or pairs of neighbors swapped, to turn `a` into `b`."""
+    # rows of the distance table: the one two rows up is what a swap of neighbors reads
+    above_previous: list[int] = []
+    previous: list[int] = list(range(len(b) + 1))
+    for i, letter in enumerate(a, 1):
+        current: list[int] = [i]
+        for j, other in enumerate(b, 1):
+            cost: int = min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + int(letter != other),
+            )
+            if i > 1 and j > 1 and letter == b[j - 2] and a[i - 2] == other:
+                cost = min(cost, above_previous[j - 2] + 1)
+            current.append(cost)
+        above_previous, previous = previous, current
+    distance: int = previous[-1]
+    return distance
+
+
+def closest_command(word: str) -> str | None:
+    """The command `word` is most likely a typo of, as `trial` for `trail`: one a letter away, or two for a word of seven letters or more. `None` for a command, a word of fewer than three letters, or one that is not that close to any command."""
+    word = word.lower()
+    if len(word) < 3 or _canonical(word) in _COMMAND_WORDS:
+        return None
+    allowed = 1 if len(word) < 7 else 2
+    distance, command = min((_edit_distance(word, c), c) for c in _COMMAND_WORDS)
+    # a tie goes to the first by name
+    return command if distance <= allowed else None
+
+
 def _words(command: str) -> str:
     """A command and its aliases, as shown in the help."""
     return " / ".join((command, *_ALIASES[command]))
@@ -139,6 +238,131 @@ class Outcome(StrEnum):
     TERMINATED = "terminated"
     STOPPED = "stopped"
     FAILED = "failed"
+    UNMET = "requirements failed"
+    """The run finished, or a requirement ended it early, but a requirement failed."""
+
+
+type ArgumentKey = int | str
+"""Which argument passed to the generator and the runtime: a positional one by its position, or a keyword one by its name."""
+
+
+def argument_label(key: ArgumentKey) -> str:
+    """An argument's name as the log and the arguments pane write it: `args[0]` for the first positional one, and the name of a keyword one."""
+    return f"args[{key}]" if isinstance(key, int) else key
+
+
+def _assignment(key: ArgumentKey, value: Any) -> str:
+    """An argument and its value as the log and the hint write it, such as `mode = 'fast' (str)`."""
+    return f"{argument_label(key)} = {value!r} ({type_name(value)})"
+
+
+@dataclass(frozen=True)
+class ArgumentView:
+    """One argument passed to the generator and the runtime, as the arguments pane lists it."""
+
+    key: ArgumentKey
+    value: str
+    """The value's `repr`, which editing starts from. A literal's reads back as the same value."""
+    type_name: str
+    """The type the value was read as, from `type_name`."""
+    tokens: tuple[ValueToken, ...] = ()
+    """The pieces of `value`, each with the kind of value it writes, for coloring it by type."""
+
+    @classmethod
+    def of(cls, key: ArgumentKey, value: Any) -> "ArgumentView":
+        return cls(key, repr(value), type_name(value), tuple(value_tokens(value)))
+
+
+type ValueOrigin = Literal["drawn", "file", "pinned"]
+"""Where a named value of the last model came from: drawn by the generator, set by the overrides file, or pinned during the session."""
+
+
+@dataclass(frozen=True)
+class NamedValueView:
+    """One named value of the last model, as the values pane lists it, with the details its author gave it."""
+
+    name: str
+    value: str
+    """The value as it is typed, which editing starts from: one number as itself, and an array as a list."""
+    tokens: tuple[ValueToken, ...]
+    """The pieces of `value`, each with the kind of value it writes, for coloring it by type."""
+    unit: str
+    """The unit the value is in, the model's base unit for its quantity, or empty for none."""
+    origin: ValueOrigin
+    category: str
+    """The group it was given, such as `Mass Property`, which the values pane makes a table of."""
+    display_name: str | None = None
+    source: str | None = None
+    """Where the value comes from, such as a paper or a datasheet."""
+    comment: str = ""
+
+    @classmethod
+    def of(cls, named: "NamedValue[NDArray]", origin: ValueOrigin) -> "NamedValueView":
+        value = shown_value(named.stored_value)
+        return cls(
+            name=str(named.name),
+            value=repr(value),
+            tokens=tuple(value_tokens(value)),
+            unit="" if named.unit is None else str(named.unit),
+            origin=origin,
+            category=named.category,
+            display_name=named.display_name,
+            source=named.source,
+            comment=named.comment,
+        )
+
+
+type RequirementVerdict = Literal[
+    "waiting", "undecided", "passing", "passed", "failed", "at end"
+]
+"""Where a requirement stands: not checked yet, checked without a verdict, passing its live checks so far, passed or failed for the run, or checked only once the run ends."""
+
+
+@dataclass(frozen=True)
+class RequirementView:
+    """One requirement, as the requirements pane lists it: where it stands while a run goes on, and its verdict once the run ends."""
+
+    name: str
+    check: str
+    """When it is checked, such as `every 10 steps` or `end of run`."""
+    verdict: RequirementVerdict
+    at: float | None
+    """The simulation time the verdict is from, or `None` without one."""
+    message: str
+
+    @staticmethod
+    def check_label(every: int | None) -> str:
+        if every is None:
+            return "end of run"
+        return "every step" if every == 1 else f"every {every} steps"
+
+    @classmethod
+    def live(cls, state: rt.RequirementState) -> "RequirementView":
+        """A requirement partway through a run. A live check that failed once fails it for the run, even if it passes now."""
+        check = cls.check_label(state.every)
+        if state.every is None:
+            return cls(state.name, check, "at end", None, "")
+        if state.latched:
+            verdict: RequirementVerdict = "passed" if state.verdict else "failed"
+            return cls(state.name, check, verdict, state.checked_at, state.message)
+        if state.failed_at is not None:
+            return cls(state.name, check, "failed", state.failed_at, state.message)
+        if state.checked_at is None:
+            return cls(state.name, check, "waiting", None, "")
+        verdict = "passing" if state.verdict else "undecided"
+        return cls(state.name, check, verdict, state.checked_at, state.message)
+
+    @classmethod
+    def final(cls, result: "RequirementResult") -> "RequirementView":
+        """A requirement's verdict for a run that ended."""
+        verdict: RequirementVerdict = "passed" if result.passed else "failed"
+        return cls(
+            result.name,
+            cls.check_label(result.every),
+            verdict,
+            result.decided_at,
+            result.message,
+        )
 
 
 @dataclass(frozen=True)
@@ -154,6 +378,108 @@ class ControllerStatus:
     record: bool
     last_duration: float | None
     last_outcome: Outcome | None
+    last_detail: str | None = None
+    """What the most recent run's outcome was about: the error that failed it, or the requirement that ended it early."""
+    key: str | None = None
+    """The key every run starts from, by name (or by index for a key without one), or `None` for the model's initial key."""
+    key_names: tuple[str, ...] = ()
+    """The name of each key of the last model built, in order, with an empty string for a key without one."""
+    initial_key: str | None = None
+    """The name of the last model's key marked `initial`, or `None` if no key is."""
+    arguments: tuple[ArgumentView, ...] = ()
+    """The positional arguments in order, then the keyword ones, that the next gen or run passes to the generator and the runtime."""
+    last_score: float | None = None
+    """What the objective gave the most recent run, or `None` when it was not scored."""
+    named_values: tuple[NamedValueView, ...] = ()
+    """The named values of the last model in the order they were drawn, then any pin it did not draw, each pin showing the value the next gen or run uses."""
+    pinnable: bool = True
+    """Whether named values can be pinned, which they cannot for a model loaded from a saved config."""
+    requirements: tuple[RequirementView, ...] = ()
+    """The requirements of the run in progress as they stand, or the verdicts of the last run."""
+
+
+def requirement_lines(results: "list[RequirementResult]") -> list[str]:
+    """What the log says about a run's requirements, as rich markup: that they all passed, or which failed and why. Nothing for a run that registered none."""
+    if not results:
+        return []
+    total = len(results)
+    noun = "requirement" if total == 1 else "requirements"
+    failed = [result for result in results if not result.passed]
+    if not failed:
+        return [f"[green]✓ {total} of {total} {noun} passed.[/green]"]
+    return [
+        f"[bold red]✗ {len(failed)} of {total} {noun} failed:[/bold red]",
+        *(
+            f"  [red]{escape(result.name)}[/red]: {escape(result.message)}"
+            for result in failed
+        ),
+    ]
+
+
+def score_line(score: float, prior: float | None) -> str:
+    """What the log says about a run's objective score, as rich markup, with the score before it to compare."""
+    was = "" if prior is None else f" [dim](was {prior:.6g})[/dim]"
+    return f"[bold]Score[/bold] {score:.6g}{was}"
+
+
+def key_options(status: ControllerStatus) -> list[tuple[str, str]]:
+    """
+    The choices of a key picker, as (label, value) pairs whose value is what follows `key` in the command.
+
+    `none` comes first, for the model's initial key (or its default state when no key is initial), then each key of the last model built, labeled with its number. The chosen key is added at the end when that model does not have it, so a picker can always show what is chosen.
+    """
+
+    def numbered(index: int, name: str) -> str:
+        return f"{index}: {name or '(no name)'}"
+
+    names = status.key_names
+    initial = status.initial_key
+    if initial is not None and initial in names:
+        first = f"initial ({numbered(names.index(initial), initial)})"
+    else:
+        first = "default"
+    options = [(first, "none")]
+    for index, name in enumerate(names):
+        options.append((numbered(index, name), name or str(index)))
+    if status.key is not None and all(value != status.key for _, value in options):
+        options.append((f"{status.key} (not in the model)", status.key))
+    return options
+
+
+def control_states(state: RunState, has_runtime: bool) -> dict[str, bool]:
+    """Which control buttons apply in `state`, by the command each one types. A button that does not apply is greyed out."""
+    idle = state is RunState.IDLE
+    running = state is RunState.RUNNING
+    paused = state is RunState.PAUSED
+    return {
+        "gen": idle,
+        "run": has_runtime and (idle or paused),
+        "pause": running,
+        "step": running or paused,
+        "stop": running or paused,
+    }
+
+
+def read_run_target(words: list[str]) -> rt.RunTarget | None:
+    """The target `until time <N>` or `until step <N>` writes, as in `run until time 3`, or `None` if the words are anything else."""
+    if len(words) != 3 or words[0] != "until":
+        return None
+    match words[1]:
+        case "time":
+            kind = rt.TargetKind.TIME
+        case "step" | "steps":
+            kind = rt.TargetKind.STEP
+        case _:
+            return None
+    try:
+        value = float(words[2])
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    if kind is rt.TargetKind.STEP and value != int(value):
+        return None
+    return rt.RunTarget(kind, value)
 
 
 @dataclass(frozen=True)
@@ -163,11 +489,73 @@ class LogEvent:
     message: str
     markup: bool = True
     """Whether `message` is rich markup (the default) or plain text."""
+    problem: bool = False
+    """Whether it says a command was not understood or not carried out as asked, which the terminal UI also shows by the command line, since the log may not be in view."""
 
 
 @dataclass(frozen=True)
 class StatusEvent:
     status: ControllerStatus
+
+
+Pane = Literal["log", "sensai", "args", "values", "requirements"]
+"""What the terminal UI's one pane shows: the log, the conversation with SensAI, the arguments, the named values, or the requirements."""
+
+_PANE_COMMANDS: dict[str, Pane] = {
+    "log": "log",
+    "args": "args",
+    "values": "values",
+    "requirements": "requirements",
+}
+"""The commands that show a pane, besides `sensai`, which also asks."""
+
+
+@dataclass(frozen=True)
+class ShowPaneEvent:
+    """Show `pane` in the terminal UI's pane, in place of the other one."""
+
+    pane: Pane
+
+
+@dataclass(frozen=True)
+class SensAIEvent:
+    """A line of the conversation with SensAI, which the terminal UI shows in a pane of its own, apart from the log."""
+
+    message: str
+    """Rich markup, or markdown when `markdown` is set."""
+    markdown: bool = False
+    """Whether `message` is an answer, in markdown."""
+    question: bool = False
+    """Whether `message` is the question that was asked, as typed (plain text)."""
+
+
+@dataclass(frozen=True)
+class SensAIClearedEvent:
+    """The conversation with SensAI was started over, so its pane empties."""
+
+
+@dataclass(frozen=True)
+class SensAIStreamEvent:
+    """A piece of SensAI's answer as the model writes it, for the terminal UI to show before the answer is done, or None once it is over: what was shown of it and of SensAI's progress gives way to the whole answer, or to why there is none, which follows."""
+
+    text: str | None
+
+
+@dataclass(frozen=True)
+class SensAIProgressEvent:
+    """What SensAI is doing while it works out an answer, such as a search of the docs or a page it reads, for the terminal UI to show until the answer comes."""
+
+    label: str
+
+
+@dataclass(frozen=True)
+class SensAIContextEvent:
+    """How full the context window is with the conversation with SensAI, for the terminal UI to show beside its pane."""
+
+    fraction: float | None
+    """The share of the window the conversation takes up, or None before SensAI has answered, when nothing has been measured."""
+    estimated: bool = False
+    """Whether the window is a guess, for a model whose window is not known."""
 
 
 @dataclass(frozen=True)
@@ -180,7 +568,18 @@ class ExitEvent:
     """The user asked to close Reloaded."""
 
 
-ControllerEvent = LogEvent | StatusEvent | HelpEvent | ExitEvent
+ControllerEvent = (
+    LogEvent
+    | StatusEvent
+    | HelpEvent
+    | ExitEvent
+    | ShowPaneEvent
+    | SensAIEvent
+    | SensAIClearedEvent
+    | SensAIContextEvent
+    | SensAIStreamEvent
+    | SensAIProgressEvent
+)
 EventSink = Callable[[ControllerEvent], None]
 
 
@@ -197,6 +596,19 @@ class ReloadedSession(Protocol):
     stop_event: threading.Event
     run_control: rt.RunControl
     output_sink: Callable[[str], None] | None
+    start_key: str | None
+    key_names: tuple[str, ...]
+    initial_key: str | None
+    args: list[Any]
+    kwargs: dict[str, Any]
+    generator: str | None
+    pins: "dict[str, NamedValue[NDArray]]"
+    named_values: "dict[str, NamedValue[NDArray]]"
+    file_overrides: frozenset[str]
+    requirement_results: "list[RequirementResult]"
+    objective_score: float | None
+
+    def requirement_states(self) -> list[rt.RequirementState]: ...
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
@@ -245,8 +657,20 @@ class ReloadedController:
     _last_command: str = field(init=False, repr=False)
     _last_duration: float | None = field(default=None, init=False, repr=False)
     _last_outcome: Outcome | None = field(default=None, init=False, repr=False)
+    _last_detail: str | None = field(default=None, init=False, repr=False)
+    _last_score: float | None = field(default=None, init=False, repr=False)
+    _prior_score: float | None = field(default=None, init=False, repr=False)
+    """The most recent score before the last run's, which the log compares the next score to."""
+    _last_position: tuple[float, int] = field(default=(0.0, 0), init=False, repr=False)
     _job_thread: threading.Thread | None = field(default=None, init=False, repr=False)
     _watcher: FileWatcher | None = field(default=None, init=False, repr=False)
+    _sensai_thread: threading.Thread | None = field(
+        default=None, init=False, repr=False
+    )
+    _pointed_to_sensai: bool = field(default=False, init=False, repr=False)
+    _sensai_history: "list[ModelMessage]" = field(
+        default_factory=list, init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         self._last_command = "run" if self.session.runtime else "gen"
@@ -266,6 +690,14 @@ class ReloadedController:
         """The playback speed, which is what a viewer's speed slider shows."""
         return self.session.playback_speed
 
+    @property
+    def position(self) -> tuple[float, int]:
+        """The simulation time and step count of the run in progress, read as `run until` reads them, or where the last run ended when none is going."""
+        with self._lock:
+            if self._state is RunState.IDLE:
+                return self._last_position
+        return self.session.run_control.position
+
     def rerun(self) -> None:
         """Runs the last command again, which is what a viewer's Reset and Reload buttons ask for. A run in progress has to be stopped first."""
         with self._lock:
@@ -274,7 +706,7 @@ class ReloadedController:
         if idle:
             self._start(last_command)
         else:
-            self._log(
+            self._refuse(
                 "[dim]A run is in progress - type [bold]stop[/bold] to end it, then run it again.[/dim]"
             )
 
@@ -290,7 +722,48 @@ class ReloadedController:
                 record=self.session.record,
                 last_duration=self._last_duration,
                 last_outcome=self._last_outcome,
+                last_detail=self._last_detail,
+                key=self.session.start_key,
+                key_names=self.session.key_names,
+                initial_key=self.session.initial_key,
+                arguments=(
+                    *(ArgumentView.of(i, v) for i, v in enumerate(self.session.args)),
+                    *(ArgumentView.of(k, v) for k, v in self.session.kwargs.items()),
+                ),
+                last_score=self._last_score,
+                named_values=self._named_value_views(),
+                pinnable=bool(self.session.generator),
+                requirements=self._requirement_views(),
             )
+
+    def _requirement_views(self) -> tuple[RequirementView, ...]:
+        """The last run's verdicts once it has them, and otherwise where each requirement stands, as it does during a run and after one that ended without verdicts."""
+        if self._state is RunState.IDLE and self.session.requirement_results:
+            return tuple(
+                RequirementView.final(result)
+                for result in self.session.requirement_results
+            )
+        return tuple(
+            RequirementView.live(state) for state in self.session.requirement_states()
+        )
+
+    def _named_value_views(self) -> tuple[NamedValueView, ...]:
+        named = self.session.named_values
+        pins = self.session.pins
+        views = [
+            NamedValueView.of(pins[name], "pinned")
+            if name in pins
+            else NamedValueView.of(
+                value, "file" if name in self.session.file_overrides else "drawn"
+            )
+            for name, value in named.items()
+        ]
+        views += [
+            NamedValueView.of(pin, "pinned")
+            for name, pin in pins.items()
+            if name not in named
+        ]
+        return tuple(views)
 
     def help_entries(self) -> list[tuple[str, str]]:
         """Command and description pairs for the help screen."""
@@ -325,14 +798,51 @@ class ReloadedController:
         entries += [
             ("seed <N>", "Set the seed (seed none clears it)"),
             ("trial <N>", "Set the trial number"),
+            (
+                "key <name>",
+                "Start every run from this key, by name or number (key none goes back to the one marked initial)",
+            ),
             (_words("watch"), "Toggle reloading when *.py files change"),
             (
                 _words("record"),
                 "Toggle telemetry for mujoco-mojo dojo and video recording",
             ),
+            (
+                "arg <value>",
+                "Add a positional argument for the generator and runtime, read as --arg reads it",
+            ),
+            (
+                "kwarg <name>=<value>",
+                "Add a keyword argument, or change the one with that name, read as --kwarg reads it",
+            ),
+            (
+                "args",
+                "Show the arguments in place of the log, to add, edit, or remove them. They apply from the next gen or run",
+            ),
+            (
+                "pin <name>=<value>",
+                "Hold a named value at a value from the next gen or run, in place of its draw and of an --overrides file",
+            ),
+            ("pin <name>", "Hold a named value at the value it has"),
+            ("unpin <name>", "Let a pinned value be drawn again"),
+            (
+                "values",
+                "Show the named values of the last model in place of the log, to pin or unpin them",
+            ),
+            (
+                "requirements",
+                "Show the requirements of the run in place of the log, as they stand while it goes and their verdicts once it ends",
+            ),
             ("dojo", "Print the command that opens the Dojo for this session"),
             ("explain <cmd>", "Say what a command would do, without running it"),
-            ("<cmd>?", "The same, written as a question (a lone ? opens help)"),
+            (
+                "sensai <question>",
+                "Ask SensAI how to use Mojo, in the SensAI pane. It answers from the docs, and a run can go on meanwhile",
+            ),
+            ("sensai", "Show the SensAI pane in place of the log"),
+            ("sensai compact", "Summarize the conversation with SensAI so far"),
+            ("sensai clear", "Start a new conversation with SensAI"),
+            ("log", "Show the log in place of SensAI"),
             (_words("stop"), "Abort the run in progress"),
             (_words("help"), "Show this list"),
             ("quit", "Close Reloaded. To end a run, use stop"),
@@ -348,6 +858,26 @@ class ReloadedController:
         raw = text.strip().lower()
         status = self.status()
 
+        question = self.sensai_question(text)
+        if question is not None:
+            if not question:
+                return "Shows SensAI's pane."
+            if self._sensai_busy():
+                return "SensAI is still on the last question."
+            if question.lower() == "clear":
+                return "Starts a new conversation."
+            if question.lower() == "compact":
+                return "Summarizes the conversation so far."
+            return "Asks SensAI. It answers from the docs."
+        if raw == "log":
+            return "Shows the log."
+        if raw == "args":
+            return "Shows the arguments."
+        if raw == "values":
+            return "Shows the named values."
+        if raw == "requirements":
+            return "Shows the requirements."
+
         target = self._explain_target(text)
         if target is not None:
             return (
@@ -360,6 +890,8 @@ class ReloadedController:
         command, _, arg = raw.partition(" ")
         command, arg = _canonical(command), arg.strip()
 
+        if command and command not in _COMMAND_WORDS:
+            return self._describe_unknown(raw)
         if status.state is not RunState.IDLE:
             return self._describe_while_running(command, arg, status.state)
 
@@ -398,6 +930,16 @@ class ReloadedController:
                 return self._describe_seed(arg)
             case ("trial", _):
                 return self._describe_trial(arg)
+            case ("key", _):
+                return self._describe_key(self._original_argument(text))
+            case ("arg", _):
+                return self._describe_arg(self._original_argument(text))
+            case ("kwarg", _):
+                return self._describe_kwarg(self._original_argument(text))
+            case ("pin", _):
+                return self._describe_pin(self._original_argument(text))
+            case ("unpin", _):
+                return self._describe_unpin(self._original_argument(text))
             case _:
                 return self._describe_unknown(raw)
 
@@ -443,7 +985,7 @@ class ReloadedController:
         speed = current_speed if speed_text is None else float(speed_text)
         if not self.has_runtime:
             return "No runtime given, so generates only."
-        target = self._read_target(target_words) if target_words else None
+        target = read_run_target(target_words) if target_words else None
         if speed == 0:
             return "Generates, then steps on Enter."
         if target is not None:
@@ -458,7 +1000,7 @@ class ReloadedController:
             return self._describe_speed(speed_text, running=True)
         if paused and speed_text is None and self.session.playback_speed == 0:
             return "Speed is 0, so it steps only on Enter."
-        target = self._read_target(target_words) if target_words else None
+        target = read_run_target(target_words) if target_words else None
         if target is not None and target.reached(*self.session.run_control.position):
             return f"Already at or past {target.label}."
 
@@ -483,7 +1025,7 @@ class ReloadedController:
         """Why what follows `run` is not a speed and a target, or `None` if it is."""
         if speed_text is not None and (problem := self._speed_problem(speed_text)):
             return problem
-        if target_words and self._read_target(target_words) is None:
+        if target_words and read_run_target(target_words) is None:
             return "Use: run until time N or step N."
         return None
 
@@ -527,11 +1069,75 @@ class ReloadedController:
         except ValueError:
             return "Trial must be an integer."
 
+    def _describe_key(self, arg: str) -> str:
+        if arg == "":
+            return "Sets the key runs start from, e.g. key tossed or key none."
+        if arg.lower() in ("none", "null"):
+            return "Starts runs from the initial key."
+        return f"Starts runs from key {self._key_name(arg)}."
+
+    def _describe_arg(self, text: str) -> str:
+        if text == "":
+            return "Adds a positional argument, e.g. arg 1.5."
+        return f"Adds {_assignment(len(self.session.args), smart_parse(text))}."
+
+    def _describe_kwarg(self, text: str) -> str:
+        if text == "":
+            return "Adds a keyword argument, e.g. kwarg mode='fast'."
+        try:
+            name, value = split_keyword(text)
+        except ValueError:
+            return "Use kwarg name=value."
+        if name in self.session.kwargs:
+            return f"Replaces {name} with {value!r} ({type_name(value)})."
+        return f"Adds {_assignment(name, value)}."
+
+    def _describe_pin(self, text: str) -> str:
+        if text == "":
+            return "Pins a named value, e.g. pin friction=0.3."
+        if not self.session.generator:
+            return "A saved config's values cannot be pinned."
+        if "=" not in text:
+            current = self._current_value(text)
+            if current is None:
+                return f"{text} was not drawn. Use pin {text}=value."
+            return f"Pins {text} at {shown_value(current.stored_value)!r}."
+        try:
+            name, value = split_keyword(text)
+        except ValueError:
+            return "Use pin name=value."
+        try:
+            pin = pinned_value(name, value, self.session.named_values.get(name))
+        except ValueError as e:
+            return str(e)
+        return f"Pins {name} to {shown_value(pin.stored_value)!r}."
+
+    def _describe_unpin(self, text: str) -> str:
+        if text == "":
+            return "Unpins a named value, e.g. unpin friction."
+        if text in self.session.pins:
+            return f"Unpins {text}."
+        return f"{text} is not pinned."
+
     @staticmethod
-    def _describe_unknown(raw: str) -> str:
+    def _original_argument(text: str) -> str:
+        """What follows the command word in `text`, as typed. Commands are matched in lower case, but a key's name keeps its case."""
+        return text.strip().partition(" ")[2].strip()
+
+    def _key_name(self, arg: str) -> str:
+        """The key `arg` names: the last model's name for that key when `arg` is the index of a key that has one, and `arg` itself otherwise."""
+        names = self.session.key_names
+        if arg.isdigit() and int(arg) < len(names) and names[int(arg)]:
+            return names[int(arg)]
+        return arg
+
+    @classmethod
+    def _describe_unknown(cls, raw: str) -> str:
         matches = [word for word in _COMMAND_WORDS if word.startswith(raw)]
         if matches:
             return f"Press Tab to complete {matches[0]}."
+        if (meant := cls.did_you_mean(raw)) is not None:
+            return f"Not a command. Did you mean {meant}?"
         return "Not a command. Try help."
 
     def start(self) -> None:
@@ -566,6 +1172,15 @@ class ReloadedController:
         """Handles one line typed by the user. An empty line repeats the last command."""
         raw = text.strip().lower()
 
+        # before the run check, since neither touches a run
+        question = self.sensai_question(text)
+        if question is not None:
+            self.ask_sensai(question)
+            return
+        if raw in _PANE_COMMANDS:
+            self._emit(ShowPaneEvent(_PANE_COMMANDS[raw]))
+            return
+
         target = self._explain_target(text)
         if target is not None:
             self._explain(target)
@@ -576,14 +1191,14 @@ class ReloadedController:
         command, arg = _canonical(command), arg.strip()
 
         if self.status().state is not RunState.IDLE:
-            self._submit_while_running(command, arg)
+            self._submit_while_running(command, arg, text)
             return
 
         match (command, arg):
             case ("quit", ""):
                 self._emit(ExitEvent())
             case ("stop", ""):
-                self._log("[dim]No run is currently in progress.[/dim]")
+                self._refuse("[dim]No run is currently in progress.[/dim]")
             case ("pause", ""):
                 self.pause()
             case ("step", _):
@@ -602,6 +1217,16 @@ class ReloadedController:
                 self.set_seed(arg)
             case ("trial", _) if arg:
                 self.set_trial(arg)
+            case ("key", _) if arg:
+                self.set_key(self._original_argument(text))
+            case ("arg", _) if arg:
+                self.add_arg(self._original_argument(text))
+            case ("kwarg", _) if arg:
+                self.set_kwarg(self._original_argument(text))
+            case ("pin", _) if arg:
+                self.pin(self._original_argument(text))
+            case ("unpin", _) if arg:
+                self.unpin(self._original_argument(text))
             case ("", ""):
                 with self._lock:
                     last_command = self._last_command
@@ -611,11 +1236,9 @@ class ReloadedController:
             case ("run", _):
                 self.run(arg)
             case _:
-                self._log(
-                    f"[bold red]Unknown command:[/bold red] '{escape(raw)}'. Type [bold cyan]help[/bold cyan] for the command list."
-                )
+                self._log_unknown(text)
 
-    def _submit_while_running(self, command: str, arg: str) -> None:
+    def _submit_while_running(self, command: str, arg: str, text: str) -> None:
         """What may be typed during a run: stop it, hold it, carry it on, step it, or change its speed. Enter steps a paused run. Anything else waits for it to end."""
         match (command, arg):
             case ("", "") if self.status().state is RunState.PAUSED:
@@ -630,8 +1253,21 @@ class ReloadedController:
                 self.step(arg)
             case ("speed", _):
                 self.set_speed(arg)
+            case _ if command and command not in _COMMAND_WORDS:
+                self._log_unknown(text)
             case _:
-                self._log(_BUSY_HINT)
+                self._refuse(_BUSY_HINT)
+
+    def _log_unknown(self, text: str) -> None:
+        meant = self.did_you_mean(text)
+        follow = (
+            "Type [bold cyan]help[/bold cyan] for the command list."
+            if meant is None
+            else f"Did you mean [bold]{escape(meant)}[/bold]?"
+        )
+        self._refuse(
+            f"[bold red]Unknown command:[/bold red] '{escape(text.strip())}'. {follow}"
+        )
 
     def on_file_change(self, count: int) -> None:
         """Reloads with the last command when watched source files change, unless a run is in progress."""
@@ -654,20 +1290,197 @@ class ReloadedController:
 
     @staticmethod
     def _explain_target(text: str) -> str | None:
-        """The command to explain if `text` asks for an explanation (`explain seed 42`, `seed 42?`), the empty string for a bare `explain`, or `None` if it is an ordinary command."""
+        """The command to explain if `text` asks for an explanation (`explain seed 42`), the empty string for a bare `explain`, or `None` if it is an ordinary command. A command ending in `?` is not one, since a question for SensAI ends that way."""
         stripped = text.strip()
         lowered = stripped.lower()
         if lowered == "explain":
             return ""
         if lowered.startswith("explain "):
             return stripped[len("explain ") :].strip().removesuffix("?").strip()
-        if lowered.endswith("?") and lowered != "?":
-            return stripped.removesuffix("?").strip()
         return None
+
+    @staticmethod
+    def sensai_question(text: str) -> str | None:
+        """The question in `sensai <question>` as it was typed, the empty string for `sensai` alone, or `None` if `text` is another command."""
+        word, _, question = text.strip().partition(" ")
+        return question.strip() if word.lower() == "sensai" else None
+
+    @classmethod
+    def is_command(cls, text: str) -> bool:
+        """
+        Whether `text` is one of Reloaded's commands, and not a question for SensAI. An empty line is not one.
+
+        A command is known by its first word and whether it may take more: `seed abc` is the seed command with a bad number, and `help me` is not the help command.
+        """
+        if (
+            cls.sensai_question(text) is not None
+            or cls._explain_target(text) is not None
+        ):
+            return True
+        command, _, arg = text.strip().lower().partition(" ")
+        command = _canonical(command)
+        if command not in _COMMAND_WORDS:
+            return False
+        return command in _TAKES_ARGUMENT or not arg.strip()
+
+    @staticmethod
+    def did_you_mean(text: str) -> str | None:
+        """The line `text` was most likely meant to be when its first word is a typo of a command, with the rest as typed, as `trial 3` for `trail 3`, or `None`."""
+        word, space, rest = text.strip().partition(" ")
+        command = closest_command(word)
+        return None if command is None else f"{command}{space}{rest}"
+
+    @staticmethod
+    def is_typo(text: str) -> bool:
+        """Whether `text` starts with a typo of a command four or more letters long, which a pane that reads other lines as values sends on as a command, so it is answered with what was meant. A shorter word is too likely to be a value."""
+        word = text.strip().partition(" ")[0]
+        return len(word) >= 4 and closest_command(word) is not None
+
+    def _sensai_busy(self) -> bool:
+        thread = self._sensai_thread
+        return thread is not None and thread.is_alive()
+
+    def ask_sensai(self, question: str) -> None:
+        """
+        Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
+
+        No question only shows the pane, `compact` summarizes the conversation so far and `clear` starts a new one.
+        """
+        self._emit(ShowPaneEvent("sensai"))
+        if not question:
+            return
+        if question.lower() == "clear":
+            self._clear_sensai()
+            return
+        if question.lower() == "compact":
+            self._compact_sensai()
+            return
+        with self._lock:
+            busy = self._sensai_busy()
+            if not busy:
+                history = list(self._sensai_history)
+                self._sensai_thread = threading.Thread(
+                    target=self._sensai_job,
+                    args=(question, history),
+                    daemon=True,
+                    name="reloaded-sensai",
+                )
+                self._sensai_thread.start()
+        if busy:
+            self._say("[dim]SensAI is still answering the last question.[/dim]")
+
+    def _clear_sensai(self) -> None:
+        with self._lock:
+            busy = self._sensai_busy()
+            if not busy:
+                self._sensai_history.clear()
+        if busy:
+            self._say(
+                "[dim]SensAI is still answering. Start over once the answer is in.[/dim]"
+            )
+        else:
+            self._emit(SensAIClearedEvent())
+            self._emit(SensAIContextEvent(None))
+
+    def _compact_sensai(self) -> None:
+        with self._lock:
+            busy = self._sensai_busy()
+            history = list(self._sensai_history)
+            if not busy and history:
+                self._sensai_thread = threading.Thread(
+                    target=self._compact_job,
+                    args=(history,),
+                    daemon=True,
+                    name="reloaded-sensai",
+                )
+                self._sensai_thread.start()
+        if busy:
+            self._say("[dim]SensAI is still answering the last question.[/dim]")
+        elif not history:
+            self._say("[dim]Nothing to summarize yet.[/dim]")
+
+    def _compact_job(self, history: "list[ModelMessage]") -> None:
+        self._say("[dim]Summarizing the conversation...[/dim]")
+        try:
+            from . import sensai
+        except ImportError:
+            self._say(_SENSAI_MISSING)
+            return
+        try:
+            compacted = sensai.compact(history)
+        except sensai.NoAnswer as exc:
+            self._say(f"[bold red]SensAI:[/bold red] {escape(str(exc))}")
+            return
+        except Exception as exc:
+            # a thread that dies prints its traceback over the terminal UI
+            logger.exception(exc)
+            self._say(f"[bold red]SensAI failed:[/bold red] {escape(str(exc))}")
+            return
+        if len(compacted.history) >= len(history):
+            self._say(
+                "[dim]Nothing to summarize yet: the conversation is only its first and latest questions.[/dim]"
+            )
+            return
+        with self._lock:
+            self._sensai_history = compacted.history
+        self._say(
+            "[dim]Summarized the conversation so far. SensAI goes on from the summary.[/dim]"
+        )
+        context = compacted.context
+        self._emit(SensAIContextEvent(context.fraction, not context.known_window))
+
+    def _sensai_job(self, question: str, history: "list[ModelMessage]") -> None:
+        self._emit(SensAIEvent(question, question=True))
+        self._say("[dim]Asking SensAI...[/dim]")
+        try:
+            # pydantic-ai is the optional `sensai` extra, and importing it here keeps it out of Reloaded's start
+            from . import sensai
+        except ImportError:
+            self._say(_SENSAI_MISSING)
+            return
+        answer = None
+        failure = "[bold red]SensAI failed.[/bold red]"
+        try:
+            answer = sensai.ask(
+                question,
+                history,
+                on_text=lambda text: self._emit(SensAIStreamEvent(text)),
+                on_progress=lambda label: self._emit(SensAIProgressEvent(label)),
+            )
+        except sensai.NoAnswer as exc:
+            failure = f"[bold red]SensAI:[/bold red] {escape(str(exc))}"
+        except Exception as exc:
+            # a thread that dies prints its traceback over the terminal UI
+            logger.exception(exc)
+            failure = f"[bold red]SensAI failed:[/bold red] {escape(str(exc))}"
+        # what was shown as it came gives way to the answer, or to why there is none
+        self._emit(SensAIStreamEvent(None))
+        if answer is None:
+            self._say(failure)
+            return
+        with self._lock:
+            self._sensai_history = answer.history
+        if answer.compacted:
+            self._say(
+                "[dim]The conversation had grown long, so SensAI summarized its earlier part.[/dim]"
+            )
+        model = f" [dim]({escape(answer.model)})[/dim]" if answer.model else ""
+        self._say(f"[bold]SensAI[/bold]{model}")
+        self._emit(SensAIEvent(answer.text, markdown=True))
+        context = answer.context
+        self._emit(SensAIContextEvent(context.fraction, not context.known_window))
+
+    def _say(self, message: str) -> None:
+        """A line of rich markup for SensAI's pane."""
+        self._emit(SensAIEvent(message))
 
     def _explain(self, target: str) -> None:
         label = escape(target) if target else "Enter"
         self._log(f"[bold]{label}[/bold]: {escape(self.describe(target))}")
+        # once a session: by the second explain the user knows
+        if not self._pointed_to_sensai:
+            self._pointed_to_sensai = True
+            self._log(_EXPLAIN_IS_NOT_AI)
 
     def run(self, arg: str = "") -> None:
         """
@@ -683,19 +1496,19 @@ class ReloadedController:
                 return
         target: rt.RunTarget | None = None
         if target_words:
-            target = self._read_target(target_words)
+            target = read_run_target(target_words)
             if target is None:
-                self._log(_INVALID_TARGET)
+                self._refuse(_INVALID_TARGET)
                 return
 
         state = self.status().state
         if state is RunState.STOPPING:
-            self._log(self._cannot(state, "run"))
+            self._refuse(self._cannot(state, "run"))
             return
         if target is not None and state is not RunState.IDLE:
             if target.reached(*self.session.run_control.position):
                 time_now, steps_now = self.session.run_control.position
-                self._log(
+                self._refuse(
                     f"[bold red]Already at or past {target.label}[/bold red] "
                     f"- the run is at time {time_now:g}, step {steps_now}."
                 )
@@ -717,7 +1530,7 @@ class ReloadedController:
             case RunState.RUNNING:
                 self.session.run_control.run_until(target)
                 if speed is None and target is None:
-                    self._log("[dim]The run is already going.[/dim]")
+                    self._refuse("[dim]The run is already going.[/dim]")
             case RunState.STOPPING:
                 pass
 
@@ -728,28 +1541,6 @@ class ReloadedController:
         if words and words[0] != "until":
             return words[0], words[1:]
         return None, words
-
-    @staticmethod
-    def _read_target(words: list[str]) -> rt.RunTarget | None:
-        """The target `until time <N>` or `until step <N>` writes, or `None` if the words are anything else."""
-        if len(words) != 3 or words[0] != "until":
-            return None
-        match words[1]:
-            case "time":
-                kind = rt.TargetKind.TIME
-            case "step" | "steps":
-                kind = rt.TargetKind.STEP
-            case _:
-                return None
-        try:
-            value = float(words[2])
-        except ValueError:
-            return None
-        if not math.isfinite(value) or value < 0:
-            return None
-        if kind is rt.TargetKind.STEP and value != int(value):
-            return None
-        return rt.RunTarget(kind, value)
 
     def _start(self, command: str, target: rt.RunTarget | None = None) -> None:
         """Starts a generation, and the runtime too unless `command` is `gen`, and remembers `command` for the next ENTER. A run pauses itself at `target` if there is one."""
@@ -780,11 +1571,35 @@ class ReloadedController:
             try:
                 self.session.seed = int(arg)
             except ValueError:
-                self._log(
+                self._refuse(
                     "[bold red]Invalid seed.[/bold red] Use: seed <integer> or seed none"
                 )
                 return
             self._log(f"[dim]Seed set to {self.session.seed}.[/dim]")
+        self._emit_status()
+
+    def set_key(self, arg: str) -> None:
+        """Sets the key every run starts from, by name or by index (which becomes the last model's name for that key when it has one). An empty string, `none`, or `null` goes back to the model's initial key. Refused while a run is in progress."""
+        if not self._idle_or_hint():
+            return
+        arg = arg.strip()
+        if arg.lower() in ("", "none", "null"):
+            self.session.start_key = None
+            self._log("[dim]Runs start from the initial key again.[/dim]")
+            self._emit_status()
+            return
+
+        key = self._key_name(arg)
+        self.session.start_key = key
+        self._log(f"[dim]Runs start from key [bold]{escape(key)}[/bold].[/dim]")
+        names = self.session.key_names
+        known = key in names or (key.isdigit() and int(key) < len(names))
+        if not known:
+            listed = ", ".join(n or str(i) for i, n in enumerate(names)) or "none"
+            self._refuse(
+                f"[bold yellow]The last model built has no key {escape(key)}.[/bold yellow] Its keys: {escape(listed)}. "
+                "The next run fails unless the generator adds it."
+            )
         self._emit_status()
 
     def set_trial(self, arg: str) -> None:
@@ -794,10 +1609,169 @@ class ReloadedController:
         try:
             self.session.trial_num = int(arg.strip())
         except ValueError:
-            self._log("[bold red]Invalid trial number.[/bold red] Use: trial <integer>")
+            self._refuse(
+                "[bold red]Invalid trial number.[/bold red] Use: trial <integer>"
+            )
             return
         self._log(f"[dim]Trial number set to {self.session.trial_num}.[/dim]")
         self._emit_status()
+
+    def add_arg(self, text: str) -> None:
+        """Adds a positional argument after the others, read from `text` as `--arg` reads it. Refused while a run is in progress."""
+        if not self._idle_or_hint():
+            return
+        value = smart_parse(text.strip())
+        with self._lock:
+            index = len(self.session.args)
+            self.session.args = [*self.session.args, value]
+        self._log(f"[dim]Added {escape(_assignment(index, value))}.[/dim]")
+        self._emit_status()
+
+    def set_kwarg(self, text: str) -> None:
+        """Adds the keyword argument `text` writes as `name=value`, read as `--kwarg` reads it, or gives the one with that name the new value. Refused while a run is in progress."""
+        if not self._idle_or_hint():
+            return
+        try:
+            name, value = split_keyword(text)
+        except ValueError:
+            self._refuse(
+                "[bold red]Invalid keyword argument.[/bold red] Use: kwarg <name>=<value>"
+            )
+            return
+        with self._lock:
+            replaced = name in self.session.kwargs
+            self.session.kwargs = {**self.session.kwargs, name: value}
+        verb = "Changed" if replaced else "Added"
+        self._log(f"[dim]{verb} {escape(_assignment(name, value))}.[/dim]")
+        self._emit_status()
+
+    def edit_argument(self, key: ArgumentKey, text: str) -> None:
+        """Gives the argument `key` the value `text` reads as, keeping its place. Refused while a run is in progress."""
+        if not self._idle_or_hint() or not self._has_argument(key):
+            return
+        value = smart_parse(text.strip())
+        with self._lock:
+            if isinstance(key, int):
+                args = list(self.session.args)
+                args[key] = value
+                self.session.args = args
+            else:
+                self.session.kwargs = {**self.session.kwargs, key: value}
+        self._log(f"[dim]Changed {escape(_assignment(key, value))}.[/dim]")
+        self._emit_status()
+
+    def remove_argument(self, key: ArgumentKey) -> None:
+        """Removes the argument `key`. The positional ones after a removed one move up a place. Refused while a run is in progress."""
+        if not self._idle_or_hint() or not self._has_argument(key):
+            return
+        with self._lock:
+            if isinstance(key, int):
+                args = list(self.session.args)
+                value = args.pop(key)
+                self.session.args = args
+            else:
+                kwargs = dict(self.session.kwargs)
+                value = kwargs.pop(key)
+                self.session.kwargs = kwargs
+        self._log(
+            f"[dim]Removed {escape(argument_label(key))}, which was {escape(repr(value))}.[/dim]"
+        )
+        self._emit_status()
+
+    def _has_argument(self, key: ArgumentKey) -> bool:
+        """Whether `key` names an argument, saying so in the log when it does not."""
+        if isinstance(key, int):
+            found = 0 <= key < len(self.session.args)
+        else:
+            found = key in self.session.kwargs
+        if not found:
+            # a click on a row drawn before the last change can name one that is gone
+            self._refuse(
+                f"[bold red]There is no argument {escape(argument_label(key))}.[/bold red]"
+            )
+        return found
+
+    def pin(self, text: str) -> None:
+        """Holds the named value `text` writes as `name=value` at that value from the next gen or run on, in place of its draw and of the overrides file, or a `name` alone at the value it has. Refused during a run, and for a model loaded from a saved config."""
+        if not self._can_pin():
+            return
+        if "=" not in text:
+            self._pin_current(text.strip())
+            return
+        try:
+            name, value = split_keyword(text)
+        except ValueError:
+            self._refuse("[bold red]Invalid pin.[/bold red] Use: pin <name>=<value>")
+            return
+        self._pin(name, value)
+
+    def toggle_pin(self, name: str) -> None:
+        """Pins the named value `name` at the value it has, or unpins it when it is pinned, which its pin button in the values pane asks for."""
+        if name in self.session.pins:
+            self.unpin(name)
+        elif self._can_pin():
+            self._pin_current(name)
+
+    def _current_value(self, name: str) -> "NamedValue[NDArray] | None":
+        """What `name` holds now: its pin, which may be newer than the last model, or else the last model's value."""
+        return self.session.pins.get(name) or self.session.named_values.get(name)
+
+    def _pin_current(self, name: str) -> None:
+        current = self._current_value(name)
+        if current is None:
+            self._refuse(
+                f"[bold red]Not pinned.[/bold red] The last model did not draw {escape(name)}, so give it a value: pin {escape(name)}=<value>"
+            )
+            return
+        self._pin(name, shown_value(current.stored_value))
+
+    def edit_named_value(self, name: str, text: str) -> None:
+        """Pins the named value `name` to what `text` reads as, which editing a value in the values pane asks for."""
+        if self._can_pin():
+            self._pin(name, smart_parse(text.strip()))
+
+    def _pin(self, name: str, value: Any) -> None:
+        try:
+            pin = pinned_value(name, value, self.session.named_values.get(name))
+        except ValueError as e:
+            self._refuse(f"[bold red]Not pinned.[/bold red] {escape(str(e))}")
+            return
+        with self._lock:
+            self.session.pins = {**self.session.pins, name: pin}
+        shown = repr(shown_value(pin.stored_value))
+        self._log(f"[dim]Pinned {escape(name)} to {escape(shown)}.[/dim]")
+        if name not in self.session.named_values:
+            self._refuse(
+                f"[bold yellow]The last model did not draw {escape(name)}.[/bold yellow] "
+                "The pin applies once the generator draws it."
+            )
+        self._emit_status()
+
+    def unpin(self, name: str) -> None:
+        """Lets the pinned value `name` be drawn again, or set by the overrides file, from the next gen or run on. Refused during a run."""
+        if not self._idle_or_hint():
+            return
+        name = name.strip()
+        if name not in self.session.pins:
+            self._refuse(f"[bold red]{escape(name)} is not pinned.[/bold red]")
+            return
+        with self._lock:
+            self.session.pins = {
+                k: v for k, v in self.session.pins.items() if k != name
+            }
+        self._log(f"[dim]Unpinned {escape(name)}.[/dim]")
+        self._emit_status()
+
+    def _can_pin(self) -> bool:
+        """Whether a value may be pinned now, saying why not in the log when it may not."""
+        if not self._idle_or_hint():
+            return False
+        if not self.session.generator:
+            self._refuse(
+                "[bold red]A model loaded from a saved config keeps its values.[/bold red] Pins apply to a generator's draws."
+            )
+            return False
+        return True
 
     def set_speed(self, arg: str) -> None:
         """Sets the playback speed, without starting a run. 1.0 is real time and 0 runs as fast as possible. A run in progress picks the new speed up at its next step."""
@@ -828,7 +1802,7 @@ class ReloadedController:
             self._log(f"[dim]Paused. {_HOLD_HELP}[/dim]")
             self._emit_status()
         else:
-            self._log(self._cannot(state, "pause"))
+            self._refuse(self._cannot(state, "pause"))
 
     def resume(self) -> None:
         """Lets a paused run carry on."""
@@ -841,9 +1815,9 @@ class ReloadedController:
             self._log("[dim]Resumed.[/dim]")
             self._emit_status()
         elif state is RunState.RUNNING:
-            self._log("[dim]The run is not paused.[/dim]")
+            self._refuse("[dim]The run is not paused.[/dim]")
         else:
-            self._log(self._cannot(state, "resume"))
+            self._refuse(self._cannot(state, "resume"))
 
     def toggle_pause(self) -> None:
         """Pauses a run that is going and resumes one that is paused, which is what a single pause key does."""
@@ -859,7 +1833,7 @@ class ReloadedController:
         except ValueError:
             count = 0
         if count < 1:
-            self._log(
+            self._refuse(
                 "[bold red]Invalid step count.[/bold red] Use: step or step <whole number>"
             )
             return
@@ -873,7 +1847,7 @@ class ReloadedController:
             if state is RunState.RUNNING:
                 self._emit_status()
         else:
-            self._log(self._cannot(state, "step"))
+            self._refuse(self._cannot(state, "step"))
 
     @staticmethod
     def _cannot(state: RunState, action: str) -> str:
@@ -917,7 +1891,7 @@ class ReloadedController:
         """Whether a setting may change now. If a run is in progress, says so in the log and returns `False`."""
         if self.status().state is RunState.IDLE:
             return True
-        self._log(_BUSY_HINT)
+        self._refuse(_BUSY_HINT)
         return False
 
     @staticmethod
@@ -925,7 +1899,7 @@ class ReloadedController:
         return speed >= 0
 
     def _log_invalid_speed(self) -> None:
-        self._log(
+        self._refuse(
             "[bold red]Invalid speed.[/bold red] Use a number above 0 "
             "(1.0 is real time), 0 to step by hand with Enter, or inf to run as fast as possible."
         )
@@ -1014,6 +1988,7 @@ class ReloadedController:
     def _job(self, use_runtime: bool) -> None:
         start = time.time()
         outcome = Outcome.FAILED
+        detail: str | None = None
         try:
             new_state = self.session.generate_construct(
                 use_runtime=use_runtime, on_reload_callback=self.backend.on_reload
@@ -1023,27 +1998,51 @@ class ReloadedController:
             message = f"[dim white]Model Reloaded in [bold]{time.time() - start:.2f}s[/bold].[/dim white]"
         except rt.RequirementSatisfied as e:
             outcome = Outcome.SATISFIED
+            detail = str(e)
             message = f"[bold green]Run ended early, requirement satisfied: {escape(str(e))}[/bold green]"
         except rt.RequirementTerminated as e:
             outcome = Outcome.TERMINATED
+            detail = str(e)
             message = f"[bold yellow]Run terminated by requirement: {escape(str(e))}[/bold yellow]"
         except rt.SimulationStopped:
             outcome = Outcome.STOPPED
             message = "[bold yellow]Run stopped by user.[/bold yellow]"
         except Exception as e:
             logger.exception(e)
+            detail = str(e) or type(e).__name__
             message = (
                 f"[bold red]Reload Failed:[/bold red]\n[white]{escape(str(e))}[/white]"
             )
         finally:
             self.session.stop_event.clear()
+            # read before the reset, which puts the position back to the start
+            position = self.session.run_control.position
             self.session.run_control.reset()
+            results = list(self.session.requirement_results)
+            failed = [result.name for result in results if not result.passed]
+            # a run that went to its end is judged by its requirements, as the runner judges a trial
+            if failed and outcome in (Outcome.SUCCESS, Outcome.SATISFIED):
+                outcome = Outcome.UNMET
+                detail = f"{', '.join(failed)} failed"
+            score = self.session.objective_score
             with self._lock:
                 self._state = RunState.IDLE
+                self._last_position = position
                 self._last_duration = time.time() - start
                 self._last_outcome = outcome
+                self._last_detail = detail
+                if self._last_score is not None:
+                    self._prior_score = self._last_score
+                prior = self._prior_score
+                self._last_score = score
 
         self._log(message)
+        # a stop or an error cut the run short, so its requirements say nothing about it
+        if outcome not in (Outcome.STOPPED, Outcome.FAILED):
+            for line in requirement_lines(results):
+                self._log(line)
+        if score is not None:
+            self._log(score_line(score, prior))
         self._emit_status()
 
     def _on_hold(self, reason: str | None) -> None:
@@ -1064,6 +2063,10 @@ class ReloadedController:
 
     def _log(self, message: str, markup: bool = True) -> None:
         self._emit(LogEvent(message=message, markup=markup))
+
+    def _refuse(self, message: str) -> None:
+        """A line for the log that says a command was not understood or not carried out as asked."""
+        self._emit(LogEvent(message=message, problem=True))
 
     def _emit_status(self) -> None:
         self._emit(StatusEvent(status=self.status()))

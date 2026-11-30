@@ -12,7 +12,8 @@ from mujoco_mojo.settings import (
     MujocoMojoSettings,
     slurm_settings_sources,
 )
-from mujoco_mojo.utils.layers.cli import _process_kwargs, _smart_parse
+from mujoco_mojo.utils.arguments import smart_parse
+from mujoco_mojo.utils.layers.cli import _process_kwargs
 from mujoco_mojo.utils.runner import MojoRunner, MonteCarloConfig, _print_slurm_extras
 
 # --- CLI value parsing ---
@@ -37,7 +38,7 @@ from mujoco_mojo.utils.runner import MojoRunner, MonteCarloConfig, _print_slurm_
     ],
 )
 def test_smart_parse(raw: str, expected: object) -> None:
-    assert _smart_parse(raw) == expected
+    assert smart_parse(raw) == expected
 
 
 def test_a_lowercase_false_kwarg_is_falsy() -> None:

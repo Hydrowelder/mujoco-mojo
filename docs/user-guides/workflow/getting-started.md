@@ -28,7 +28,7 @@ Install `mujoco-mojo` using your preferred package manager. We recommend `uv` fo
 
     - `mujoco-mojo[optimize]` for Optuna-based optimization
     - `mujoco-mojo[mesh-decomp]` for CoACD mesh decomposition
-    - `mujoco-mojo[sensai]` for the Dojo's SensAI assistant
+    - `mujoco-mojo[sensai]` for the SensAI assistant in the Dojo and Reloaded
     - `mujoco-mojo[docs]` to build this documentation on your own machine (see [Reading the Docs Offline](#reading-the-docs-offline))
 
     Install `mujoco-mojo[all]` to get all of them.
@@ -43,7 +43,7 @@ This documentation ships with the package, so you can read the version that matc
 mujoco-mojo docs serve
 ```
 
-Open the address it prints. The first time, it builds the site for your version into `~/.mujoco-mojo/docs/v<version>`, which takes a moment and needs the `docs` extra (`pip install mujoco-mojo[docs]`). After that it serves the saved copy at once, with no extra packages.
+Open the address it prints. The first time, it builds the site for your version into your user cache folder (`~/.cache/mujoco-mojo/docs/v<version>` on Linux), which takes a moment and needs the `docs` extra (`pip install mujoco-mojo[docs]`). After that it serves the saved copy at once, with no extra packages.
 
 - [`mujoco-mojo docs build`](../../reference/cli.md#mujoco-mojo-docs-build) builds without serving. Add `--rebuild` to build again.
 - [`mujoco-mojo docs list`](../../reference/cli.md#mujoco-mojo-docs-list) shows which versions are built and where, including sites that older installs built.

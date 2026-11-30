@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -42,7 +42,8 @@ describe("the built Roboto, which the Dojo ships so its text looks the same on e
   });
 
   it("travels with its license", () => {
-    expect(existsSync(resolve(dist, "roboto-LICENSE.txt"))).toBe(true);
-    expect(readFileSync(resolve(dist, "roboto-LICENSE.txt"), "utf-8")).toContain("SIL Open Font License");
+    const licenses = readFileSync(resolve(dist, "THIRD_PARTY_LICENSES.md"), "utf-8");
+    expect(licenses).toMatch(/\| \[@fontsource-variable\/roboto\]\(.*\) +\| .* +\| OFL-1\.1 +\|/);
+    expect(licenses).toContain("SIL Open Font License");
   });
 });

@@ -10,8 +10,9 @@ Every `mujoco-mojo` command with its arguments and options. Add `--help` to any 
 | [`mujoco-mojo reloaded`](#mujoco-mojo-reloaded) | Run a development session in a terminal UI, with the model shown in a MuJoCo viewer.               |
 | [`mujoco-mojo dojo`](#mujoco-mojo-dojo)         | Launch the Mojo Dojo to monitor the progress of a running job.                                     |
 | [`mujoco-mojo run`](#mujoco-mojo-run)           | Execution commands for various Mojo generators and solvers (Monte Carlo, optimization, etc.).      |
-| [`mujoco-mojo settings`](#mujoco-mojo-settings) | Manage global mujoco-mojo settings at `~/.mujoco-mojo/settings.toml`.                              |
+| [`mujoco-mojo settings`](#mujoco-mojo-settings) | Manage global mujoco-mojo settings (`~/.config/mujoco-mojo/settings.toml` on Linux).               |
 | [`mujoco-mojo docs`](#mujoco-mojo-docs)         | Find the documentation that ships with this version of mujoco-mojo, and build and browse its site. |
+| [`mujoco-mojo examples`](#mujoco-mojo-examples) | List the examples that ship with mujoco-mojo, and open one in Reloaded.                            |
 
 ## Global options
 
@@ -53,6 +54,7 @@ mujoco-mojo reloaded [OPTIONS]
 | :---------------------------- | :------------------------------------------------------------------------- | :------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--generator`, `-g`           | text                                                                       | none          | Path to generator (e.g. 'sim.gen')                                                                                                                                                                                                                                                                                                |
 | `--runtime`, `-r`             | text                                                                       | none          | Runtime path to use to run dynamics (e.g. 'sim.run')                                                                                                                                                                                                                                                                              |
+| `--objective`, `-ob`          | text                                                                       | none          | Objective function path to score each run of the runtime, as an optimization scores a trial (e.g. 'sim.score'). The score shows after every run, beside the one before it.                                                                                                                                                        |
 | `--workdir`, `-w`             | path                                                                       | `mojo-models` | Workspace directory. The job will be executed out of this directory. It will be made if it does not already exist.                                                                                                                                                                                                                |
 | `--user-interface`, `-ui`     | one of `opengl`, `studio`, `web`                                           | `web`         | Which viewer to show the model in. **opengl** is the classic MuJoCo window: it needs a display (X11 forwarding over SSH) but is ideal for local development. **studio** is a native MuJoCo Studio window and **web** is MuJoCo Studio in a browser, which works over SSH and without a display.                                   |
 | `--gfx`                       | one of `default`, `opengl`, `opengl_software`, `vulkan`, `vulkan_software` | `default`     | How the native MuJoCo Studio window is drawn (Studio's own --gfx option): **default**, **opengl**, **opengl_software**, **vulkan**, **vulkan_software** where the display only has software OpenGL, such as a remote desktop, and the default fails to draw. Ignored by the **web** and **opengl** viewers.                       |
@@ -239,7 +241,7 @@ mujoco-mojo run optimization [OPTIONS]
 
 ## `mujoco-mojo settings`
 
-Manage global mujoco-mojo settings at `~/.mujoco-mojo/settings.toml`.
+Manage global mujoco-mojo settings (`~/.config/mujoco-mojo/settings.toml` on Linux).
 
 ``` bash linenums="0"
 mujoco-mojo settings [OPTIONS] COMMAND [ARGS]...
@@ -258,7 +260,7 @@ mujoco-mojo settings [OPTIONS] COMMAND [ARGS]...
 
 Initialize a settings file with defaults.
 
-Writes `~/.mujoco-mojo/settings.toml` (or, with **--project**, `./.mujoco-mojo/settings.toml`) plus a **settings.schema.json** and **.taplo.toml** colocated in the same directory, for TOML editor intellisense. Safe to re-run any time to refresh the schema, e.g. after upgrading mujoco-mojo. A project file is meant to hold only the specific keys that differ from the global settings (e.g. per-project SLURM extras or force-scaling), not a full copy - and gets its own self-contained schema, independent of the global one, so intellisense keeps working even when only the project directory is visible to your editor (e.g. opened over SSH/SSHFS without the home directory mounted).
+Writes `settings.toml` in your user config folder, `~/.config/mujoco-mojo` on Linux (or, with **--project**, `./.mujoco-mojo/settings.toml`) plus a **settings.schema.json** and **.taplo.toml** colocated in the same directory, for TOML editor intellisense. Safe to re-run any time to refresh the schema, e.g. after upgrading mujoco-mojo. A project file is meant to hold only the specific keys that differ from the global settings (e.g. per-project SLURM extras or force-scaling), not a full copy - and gets its own self-contained schema, independent of the global one, so intellisense keeps working even when only the project directory is visible to your editor (e.g. opened over SSH/SSHFS without the home directory mounted).
 
 ``` bash linenums="0"
 mujoco-mojo settings init [OPTIONS]
@@ -291,7 +293,7 @@ mujoco-mojo settings show [OPTIONS]
 
 Update a setting.
 
-Example: `mujoco-mojo settings set dojo.sensai.enabled true`
+Example: `mujoco-mojo settings set sensai.enabled true`
 
 Add **--project** to write only the changed key into this project's local override file, leaving everything else there untouched.
 
@@ -303,7 +305,7 @@ mujoco-mojo settings set [OPTIONS] KEY VALUE
 
 | Argument | Type | Description                                                                |
 | :------- | :--- | :------------------------------------------------------------------------- |
-| `KEY`    | text | Dotted key path (e.g. `dojo.sensai.enabled`)                               |
+| `KEY`    | text | Dotted key path (e.g. `sensai.enabled`)                                    |
 | `VALUE`  | text | Value to assign. Integers, floats, and **True**/**False** are auto-parsed. |
 
 **Options**
@@ -316,7 +318,7 @@ mujoco-mojo settings set [OPTIONS] KEY VALUE
 
 Reset settings back to their defaults.
 
-Without **--project**: overwrites every value in `~/.mujoco-mojo/settings.toml` with its default (comments you've added by hand are kept). With **--project**: deletes the project-local override file entirely, since it's meant to hold only a small, deliberate diff, not a full copy of every setting.
+Without **--project**: overwrites every value in the global settings file (`~/.config/mujoco-mojo/settings.toml` on Linux) with its default (comments you've added by hand are kept). With **--project**: deletes the project-local override file entirely, since it's meant to hold only a small, deliberate diff, not a full copy of every setting.
 
 ``` bash linenums="0"
 mujoco-mojo settings reset [OPTIONS]
@@ -359,7 +361,7 @@ mujoco-mojo docs path [OPTIONS]
 
 Build the documentation site for this version of mujoco-mojo.
 
-The site is the same as the online docs, built from the source that ships with the package and kept in `~/.mujoco-mojo/docs/v<version>`. It is built once per version: the command does nothing if it is already there, unless `--rebuild` is given. Building needs the `docs` extra (`pip install mujoco-mojo[docs]`). Browsing the site afterwards does not, see `docs serve`. The folder is printed.
+The site is the same as the online docs, built from the source that ships with the package and kept in your user cache folder (`~/.cache/mujoco-mojo/docs/v<version>` on Linux). It is built once per version: the command does nothing if it is already there, unless `--rebuild` is given. Building needs the `docs` extra (`pip install mujoco-mojo[docs]`). Browsing the site afterwards does not, see `docs serve`. The folder is printed.
 
 ``` bash linenums="0"
 mujoco-mojo docs build [OPTIONS]
@@ -393,8 +395,63 @@ mujoco-mojo docs serve [OPTIONS]
 
 List the documentation sites that are built.
 
-One line for each, the version and the folder it is in, oldest first, with a `*` before the installed version. A site is built by `docs build` (or by `docs serve`, the first time) and kept in `~/.mujoco-mojo/docs`, and one that an older install built is still there. Serve one with `docs serve --version`.
+One line for each, the version and the folder it is in, oldest first, with a `*` before the installed version. A site is built by `docs build` (or by `docs serve`, the first time) and kept in your user cache folder (`~/.cache/mujoco-mojo/docs` on Linux), and one that an older install built is still there. Serve one with `docs serve --version`.
 
 ``` bash linenums="0"
 mujoco-mojo docs list [OPTIONS]
 ```
+
+## `mujoco-mojo examples`
+
+List the examples that ship with mujoco-mojo, and open one in Reloaded.
+
+``` bash linenums="0"
+mujoco-mojo examples [OPTIONS] COMMAND [ARGS]...
+```
+
+**Commands**
+
+| Command                                                   | What it does                                  |
+| :-------------------------------------------------------- | :-------------------------------------------- |
+| [`mujoco-mojo examples list`](#mujoco-mojo-examples-list) | List the examples that ship with mujoco-mojo. |
+| [`mujoco-mojo examples run`](#mujoco-mojo-examples-run)   | Open an example in Reloaded.                  |
+
+### `mujoco-mojo examples list`
+
+List the examples that ship with mujoco-mojo.
+
+Open one in Reloaded by its name with **mujoco-mojo examples run**. The guides in the docs walk through their code.
+
+``` bash linenums="0"
+mujoco-mojo examples list [OPTIONS]
+```
+
+### `mujoco-mojo examples run`
+
+Open an example in Reloaded.
+
+The first line of Reloaded's log is the path to the example's source, which the terminal of an editor such as VS Code opens on Ctrl+click. Its trials are written to the workdir, and it needs no files beyond the package, so it runs offline.
+
+``` bash linenums="0"
+mujoco-mojo examples run [OPTIONS] NAME
+```
+
+**Arguments**
+
+| Argument | Type                                                                                             | Description                                                                 |
+| :------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| `NAME`   | one of `vlr`, `berthing`, `boxes-and-springs`, `boxes-and-springs-optimization`, `tennis-racket` | Which example to open. mujoco-mojo examples list says what each one models. |
+
+**Options**
+
+| Option                     | Type                                                                       | Default       | Description                                                                                                                                                                                                                                                                                                 |
+| :------------------------- | :------------------------------------------------------------------------- | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--workdir`, `-w`          | path                                                                       | none          | Workspace directory the example's trials are written to. Defaults to a folder named for the example in mojo-examples, in the current directory.                                                                                                                                                             |
+| `--user-interface`, `-ui`  | one of `opengl`, `studio`, `web`                                           | `web`         | Which viewer to show the model in. **opengl** is the classic MuJoCo window: it needs a display (X11 forwarding over SSH) but is ideal for local development. **studio** is a native MuJoCo Studio window and **web** is MuJoCo Studio in a browser, which works over SSH and without a display.             |
+| `--gfx`                    | one of `default`, `opengl`, `opengl_software`, `vulkan`, `vulkan_software` | `default`     | How the native MuJoCo Studio window is drawn (Studio's own --gfx option): **default**, **opengl**, **opengl_software**, **vulkan**, **vulkan_software** where the display only has software OpenGL, such as a remote desktop, and the default fails to draw. Ignored by the **web** and **opengl** viewers. |
+| `--seed`, `-s`             | integer                                                                    | none          | Seed to use for the job.                                                                                                                                                                                                                                                                                    |
+| `--trial-num`, `-tn`       | integer                                                                    | `0`           | Specific trial number to run (-tn 5)                                                                                                                                                                                                                                                                        |
+| `--record` / `--no-record` | flag                                                                       | `--no-record` | Record telemetry to a per-trial 'telemetry.parquet' (so the run can be inspected with mujoco-mojo dojo) and capture frames for any registered video recorders. Off by default since interactive sessions can run indefinitely.                                                                              |
+| `--port`, `-p`             | integer                                                                    | `8000`        | Port number to use to serve the process. Auto-selects the next free port at or after this one if it's already taken.                                                                                                                                                                                        |
+| `--verbose`, `-v`          | count                                                                      | `0`           | Increase verbosity (can be repeated, e.g., -vv for DEBUG).                                                                                                                                                                                                                                                  |
+| `--quiet`, `-q`            | count                                                                      | `0`           | Decrease verbosity (can be repeated, e.g., -qq for ERROR).                                                                                                                                                                                                                                                  |

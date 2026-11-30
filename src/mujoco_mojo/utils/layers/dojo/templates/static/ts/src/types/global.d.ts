@@ -44,7 +44,7 @@ declare global {
     settingsDropdown(): object;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
-    initSensAICodeBlocks(container: HTMLElement): void;
+    initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;
     initSensAIMath(container: HTMLElement): Promise<boolean>;
     // iro.js color-picker construction, called from _macros.html's
     // color_picker macro (the $watch/color:change wiring around the

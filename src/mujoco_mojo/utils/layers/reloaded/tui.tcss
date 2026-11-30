@@ -69,6 +69,13 @@ StatusBar #title {
     text-align: right;
 }
 
+/* SensAI's icon, whose tooltip is its disclosure */
+StatusBar #sensai {
+    width: auto;
+    margin-left: 1;
+    color: $primary;
+}
+
 ParamField {
     width: auto;
     height: 1;
@@ -101,7 +108,31 @@ ParamField.-toggle:hover {
     background: $border-blurred;
 }
 
-#log {
+/* the key picker: a one-row Select whose list opens over the log */
+KeyField {
+    width: auto;
+    height: 1;
+    padding: 0 1;
+}
+
+KeyField .label {
+    width: auto;
+    height: 1;
+}
+
+KeyField Select {
+    width: 22;
+}
+
+#panes {
+    height: 1fr;
+}
+
+#log,
+#sensai-pane,
+TablePane,
+ValuesPane,
+RequirementsPane {
     height: 1fr;
     margin: 0 1;
     padding: 0 1;
@@ -109,6 +140,202 @@ ParamField.-toggle:hover {
     border-title-color: $text-muted;
     border-subtitle-color: $text-muted;
     background: $background;
+}
+
+/* inside SensAI's pane, which draws the border */
+#sensai-log {
+    height: 1fr;
+    border: none;
+    padding: 0;
+    background: $background;
+}
+
+/* the answer being written, below the conversation; hidden while there is none */
+#sensai-live {
+    height: auto;
+    max-height: 50%;
+    display: none;
+    background: $background;
+}
+
+/* the arguments and values panes: what each is for, then a header and a row per entry */
+.table-help {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.table-header,
+TableRow {
+    height: 1;
+}
+
+/* the paragraph on what a pane is for scrolls away with its rows */
+.pane-scroll {
+    width: 1fr;
+    height: 1fr;
+}
+
+/* the columns, shared by the header and the rows so they line up. The columns beside the value are as wide as their longest entry (column_width), up to a share of the row */
+.col-remove {
+    width: 3;
+    min-width: 3;
+    height: 1;
+    padding: 0;
+    border: none;
+    background: $background;
+    color: $text-muted;
+    text-style: none;
+}
+
+.col-name,
+.col-type,
+.col-unit,
+.col-origin {
+    padding: 0 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.col-name {
+    max-width: 25%;
+}
+
+.col-type {
+    max-width: 35%;
+}
+
+.col-unit {
+    max-width: 15%;
+}
+
+.col-value {
+    width: 1fr;
+    height: 1;
+    padding: 0 1;
+}
+
+RemoveButton:hover {
+    background: $border-blurred;
+    color: $error;
+}
+
+EditableValue:hover {
+    background: $border-blurred;
+}
+
+EditableValue .shown {
+    width: 1fr;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+EditableValue .editor {
+    display: none;
+    width: 1fr;
+    height: 1;
+    background: $surface-inset;
+}
+
+EditableValue.-editing .shown {
+    display: none;
+}
+
+EditableValue.-editing .editor {
+    display: block;
+}
+
+/* locked, when the rows cannot change */
+TableRow:disabled,
+NamedValueRow:disabled {
+    text-opacity: 50%;
+}
+
+TableRow:disabled RemoveButton:hover,
+TableRow:disabled EditableValue:hover,
+NamedValueRow:disabled PinToggle:hover,
+NamedValueRow:disabled EditableValue:hover {
+    background: $background;
+    color: $text-muted;
+}
+
+/* the values pane: one heading row, then a table for each category, with the categories listed beside them to go to */
+.values-body {
+    height: 1fr;
+}
+
+.category-heading {
+    height: 1;
+    margin-top: 1;
+}
+
+.category-heading.-first {
+    margin-top: 0;
+}
+
+NamedValueRow {
+    height: auto;
+}
+
+NamedValueRow .value-cells {
+    height: 1;
+}
+
+/* a pinned value is used in place of its draw, so it stands out from the rest */
+NamedValueRow.-pinned {
+    background: $primary 15%;
+}
+
+/* the display name, source, and comment, under the name */
+NamedValueRow .value-details {
+    height: 1;
+    padding-left: 13;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.col-pin {
+    width: 12;
+    min-width: 12;
+    height: 1;
+    padding: 0 1;
+    text-wrap: nowrap;
+    border: none;
+    background: transparent;
+    color: $text-muted;
+    text-style: none;
+}
+
+PinToggle:hover {
+    background: $border-blurred;
+    color: $primary;
+}
+
+PinToggle.-pinned {
+    color: $primary;
+    text-style: bold;
+}
+
+.values-nav {
+    width: 24;
+    height: 1fr;
+    margin-left: 1;
+    padding: 0 1;
+    border-left: solid $border-blurred;
+}
+
+.values-nav-title {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.category-link {
+    height: 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.category-link:hover {
+    background: $border-blurred;
 }
 
 #command-row {
@@ -123,6 +350,8 @@ ParamField.-toggle:hover {
     padding: 0 1;
     border: round $border-blurred;
     border-title-color: $text-muted;
+    /* a command that was not understood or not carried out says so here, under where it was typed */
+    border-subtitle-align: left;
     background: $surface-inset;
 }
 

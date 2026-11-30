@@ -7,6 +7,8 @@
 
 import type { KatexOptions } from "katex";
 
+import { fetchedOnce } from "./fetched-once";
+
 // the part of KaTeX that is used, so a test can give a stand-in
 export interface Katex {
   render(tex: string, element: HTMLElement, options?: KatexOptions): void;
@@ -24,18 +26,6 @@ export const KATEX_OPTIONS: KatexOptions = {
   strict: "ignore",
   output: "mathml",
 };
-
-// a function that fetches something the first time it is asked and gives the same
-// thing after, but forgets a failure, so a fetch that failed (the page was offline)
-// is tried again the next time
-export function fetchedOnce<T>(fetchIt: () => Promise<T>): () => Promise<T> {
-  let loading: Promise<T> | null = null;
-  return () =>
-    (loading ??= fetchIt().catch((error: unknown) => {
-      loading = null;
-      throw error;
-    }));
-}
 
 // KaTeX, with no stylesheet: MathML needs none
 export const loadKatex = fetchedOnce<Katex>(async () => (await import("katex")).default);

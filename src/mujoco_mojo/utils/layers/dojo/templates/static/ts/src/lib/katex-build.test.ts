@@ -30,7 +30,9 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
     expect(readdirSync(dist).filter((name) => /^katex.*\.css$/i.test(name))).toEqual([]);
     // the page script does not ask for one along with the script
     expect(pageScript).not.toContain("katex.css");
-    expect(pageScript).not.toMatch(/__vite__mapDeps\(\[\d/);
+    // nor among the files any of its lazy imports preloads (CodeMirror's chunks are the only ones it has)
+    const preloads = /__vite__mapDeps=.*?m\.f=\[([^\]]*)\]/.exec(pageScript)?.[1] ?? "";
+    expect(preloads).not.toMatch(/\.css|katex/i);
     // and what every page loads has none of KaTeX's rules in it
     expect(readFileSync(resolve(dist, "main.css"), "utf-8")).not.toMatch(/\.katex/);
   });

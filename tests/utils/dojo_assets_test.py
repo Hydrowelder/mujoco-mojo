@@ -78,7 +78,6 @@ class TestTheLogos:
         assert response.content == (DOCS_ASSETS_DIR / name).read_bytes()
 
     def test_the_dojos_own_files_are_still_served(self, client: TestClient) -> None:
-        assert client.get("/mojo-static/chime.mp3").status_code == 200
         assert client.get("/mojo-static/dist/main.css").status_code == 200
 
     def test_a_file_that_is_in_neither_folder_is_not_found(
@@ -111,3 +110,35 @@ class TestTheLogos:
         ]
 
         assert copies == []
+
+
+class TestCaching:
+    """The built bundles keep their names from one build to the next, so a browser may keep them but must check each one before use, or it could pair an old chunk with a new entry file."""
+
+    @pytest.fixture
+    def client(self) -> TestClient:
+        return TestClient(Starlette(routes=[Mount("/mojo-static", app=shared.static)]))
+
+    @pytest.mark.parametrize(
+        "path", ["dist/main.js", "dist/main.css", "light-logo.svg"]
+    )
+    def test_every_static_file_is_checked_before_use(
+        self, client: TestClient, path: str
+    ) -> None:
+        response = client.get(f"/mojo-static/{path}")
+
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-cache"
+
+    def test_an_unchanged_file_is_answered_without_its_body(
+        self, client: TestClient
+    ) -> None:
+        first = client.get("/mojo-static/dist/main.js")
+        again = client.get(
+            "/mojo-static/dist/main.js",
+            headers={"If-None-Match": first.headers["etag"]},
+        )
+
+        assert again.status_code == 304
+        assert again.content == b""
+        assert again.headers["cache-control"] == "no-cache"

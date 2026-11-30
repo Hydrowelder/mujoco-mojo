@@ -2,9 +2,7 @@
 {% block title %}{{ trial_id }} | MuJoCo Mojo{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet"
-      href="/mojo-static/dist/vendored/litegraph.css" />
-<script src="/mojo-static/dist/vendored/litegraph.js"></script>
+<!-- LiteGraph is not loaded here: the Signal Lab fetches it when it first opens (lib/litegraph-loader.ts) -->
 <script type="module"
         src="{{ asset('trial-viewer.js') }}"></script>
 <style>

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from mujoco_mojo.meta import DOCS_SOURCE_DIR
-from mujoco_mojo.utils.layers.dojo.sensai.docs_catalog import (
+from mujoco_mojo.utils.sensai.tools.docs_catalog import (
     SITE_URL,
     docs_pages,
     docs_url,
@@ -565,13 +565,16 @@ class TestTheBundledDocs:
             ),
             (
                 "make a requirement terminate the trial early",
-                "user-guides/features/requirements.md",
+                "user-guides/features/requirements/requirements.md",
             ),
             ("how do I start the Dojo dashboard", "user-guides/features/dojo/dojo.md"),
-            ("what is pose context", "user-guides/features/pose-context.md"),
+            (
+                "what is pose context",
+                "user-guides/features/pose-context/pose-context.md",
+            ),
             (
                 "how do I install the optimization extra",
-                "user-guides/features/optimization.md",
+                "user-guides/features/optimization/optimization.md",
             ),
             (
                 "how do I write the generate function",

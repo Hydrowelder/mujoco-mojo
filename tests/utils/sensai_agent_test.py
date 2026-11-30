@@ -5,7 +5,6 @@ No real model is called. A scripted `FunctionModel` plays the part of the model,
 """
 
 import asyncio
-import importlib
 import itertools
 import json
 import logging
@@ -22,10 +21,10 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
+    UserPromptPart,
 )
 from pydantic_ai import ModelAPIError
 from pydantic_ai.models import Model
@@ -42,6 +41,7 @@ from mujoco_mojo.stochas import DistName, NormalDistribution
 from mujoco_mojo.settings import (
     DEFAULT_MAX_REQUESTS,
     DEFAULT_MAX_VERSUS_TRIALS,
+    SensAIFeatures,
     SensAISettings,
 )
 from mujoco_mojo.utils.dataframe import ColumnManifest
@@ -58,14 +58,14 @@ from mujoco_mojo.utils.layers.dojo.plot_config import (
 )
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.layers.dojo.routers import sensai as sensai_router
-from mujoco_mojo.utils.layers.dojo.sensai import (
-    SensAIDeps,
-    chat_agent,
-    column_manifest_agent,
-    docs_agent,
-    job_status_agent,
-    plot_config_agent,
-)
+from mujoco_mojo.utils.sensai.agents import plot_config as plot_agent_module
+from mujoco_mojo.utils.sensai.agents.chat import chat_agent
+from mujoco_mojo.utils.sensai.agents.column_manifest import column_manifest_agent
+from mujoco_mojo.utils.sensai.agents.docs import docs_agent
+from mujoco_mojo.utils.sensai.agents.job_status import job_status_agent
+from mujoco_mojo.utils.sensai.agents.plot_config import plot_config_agent
+from mujoco_mojo.utils.sensai.deps import SensAIDeps
+from mujoco_mojo.utils.sensai.tools import job_report
 from mujoco_mojo.utils.statusing import (
     Completion,
     ExecutionMode,
@@ -76,11 +76,6 @@ from mujoco_mojo.utils.statusing import (
     TrialStatus,
 )
 
-job_report = importlib.import_module("mujoco_mojo.utils.layers.dojo.sensai.job_report")
-# the package re-exports the agent under the module's own name, so the module has to be imported by path
-plot_agent_module = importlib.import_module(
-    "mujoco_mojo.utils.layers.dojo.sensai.plot_config_agent"
-)
 
 COLUMNS = [
     "time",
@@ -796,9 +791,7 @@ class TestJobAgent:
 
 
 def run_docs_agent(model: FunctionModel) -> str:
-    return asyncio.run(
-        docs_agent.run("do it", model=model, deps=make_deps(None))
-    ).output
+    return asyncio.run(docs_agent.run("do it", model=model)).output
 
 
 class TestDocsAgent:
@@ -841,10 +834,12 @@ class TestDocsAgent:
         assert "Nothing in the docs matches" in str(seen[0])
 
     def test_a_page_is_read_with_its_link_on_top(self) -> None:
-        seen = self.results(call("read_docs", path="features/pose-context.md"))
+        seen = self.results(
+            call("read_docs", path="features/pose-context/pose-context.md")
+        )
 
         assert str(seen[0]).startswith(
-            "Pose Context (https://hydrowelder.github.io/mujoco-mojo/user-guides/features/pose-context/)"
+            "Pose Context (https://hydrowelder.github.io/mujoco-mojo/user-guides/features/pose-context/pose-context/)"
         )
 
     def test_a_section_of_a_page_can_be_read(self) -> None:
@@ -872,20 +867,17 @@ class TestDocsAgent:
         prompts: list[str] = []
 
         def look(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-            first = messages[0]
-            assert isinstance(first, ModelRequest)
-            prompts.extend(
-                str(part.content)
-                for part in first.parts
-                if part.part_kind == "system-prompt"
-            )
+            prompts.append(instructions(messages))
             return ModelResponse(parts=[TextPart("ok")])
 
         run_docs_agent(FunctionModel(look))
 
         prompt = prompts[0]
         assert "- user-guides/workflow/getting-started.md: Getting Started" in prompt
-        assert "- user-guides/features/requirements.md: Requirements Checker" in prompt
+        assert (
+            "- user-guides/features/requirements/requirements.md: Requirements Checker"
+            in prompt
+        )
         assert "and only from them" in prompt
         assert "Do not answer from memory" in prompt
         assert 'search_docs(query="submit a job to SLURM")' in prompt
@@ -1866,7 +1858,7 @@ class TestSettingVersus:
                     told.extend(
                         str(p.content)
                         for p in last.parts
-                        if isinstance(p, (ToolReturnPart, RetryPromptPart))
+                        if isinstance(p, ToolReturnPart)
                     )
                 return ModelResponse(parts=[ToolCallPart(tool, args)])
 
@@ -1876,9 +1868,7 @@ class TestSettingVersus:
             last = messages[-1]
             assert isinstance(last, ModelRequest)
             told.extend(
-                str(p.content)
-                for p in last.parts
-                if isinstance(p, (ToolReturnPart, RetryPromptPart))
+                str(p.content) for p in last.parts if isinstance(p, ToolReturnPart)
             )
             return ModelResponse(parts=[TextPart("ok")])
 
@@ -2185,12 +2175,8 @@ class TestSettingVersus:
         assert "clear_pins=true" in prompt
 
 
-class _Dojo(BaseModel):
-    sensai: SensAISettings = SensAISettings(enabled=True)
-
-
 class _Settings(BaseModel):
-    dojo: _Dojo = _Dojo()
+    sensai: SensAISettings = SensAISettings(enabled=True)
 
 
 class TestChatRoute:
@@ -2272,6 +2258,216 @@ class TestChatRoute:
         )
         assert response.status_code == 200
         return self.result(response.text)
+
+    def test_a_reply_carries_the_conversation_to_go_on_from_and_how_full_the_context_is(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="rename"), say("Renamed it.")],
+            [call("edit_plot_config", changes={"title": "hello"}), say("Renamed.")],
+        )
+
+        data = self.chat(client, monkeypatch, model, message="rename the plot")
+
+        # the user's own words: the dashboard state goes with the message, not in it,
+        # and the tool calls behind the reply are left out
+        assert [(e["role"], e["content"]) for e in data["conversation"]] == [
+            ("user", "rename the plot"),
+            ("assistant", "Renamed it."),
+        ]
+        # the answer carries the provider's count of the request it came from, instructions
+        # and tool definitions included, which is what the context is measured from
+        assert data["conversation"][-1]["input_tokens"] > 0
+        assert "input_tokens" not in data["conversation"][0]
+        assert 0 < data["context"]["fraction"] < 0.01
+        # a scripted model has no context window of its own, so the window is a guess
+        assert data["context"]["estimated"] is True
+        assert data["compacted"] is False
+
+    def test_the_dashboard_state_goes_as_instructions(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: list[tuple[str, str]] = []
+
+        def look(messages: list[ModelMessage]) -> ModelResponse:
+            last = messages[-1]
+            assert isinstance(last, ModelRequest)
+            prompt = next(p for p in last.parts if isinstance(p, UserPromptPart))
+            seen.append((str(prompt.content), last.instructions or ""))
+            return ModelResponse(parts=[TextPart("ok")])
+
+        self.chat(client, monkeypatch, self.router_model([look], []), message="hi")
+
+        prompt, told = seen[0]
+        assert prompt == "hi"
+        assert "[Current dashboard state]" in told
+
+    def test_a_count_an_answer_carries_goes_back_to_the_model_with_it(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: list[int] = []
+
+        def look(messages: list[ModelMessage]) -> ModelResponse:
+            seen.extend(
+                m.usage.input_tokens for m in messages if isinstance(m, ModelResponse)
+            )
+            return ModelResponse(parts=[TextPart("ok")])
+
+        monkeypatch.setattr(
+            sensai_router, "build_fallback_model", lambda: self.router_model([look], [])
+        )
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": "and then?",
+                "message_history": [
+                    {"role": "user", "content": "first"},
+                    {
+                        "role": "assistant",
+                        "content": "one",
+                        "input_tokens": 1500,
+                        "output_tokens": 20,
+                    },
+                ],
+            },
+        )
+
+        assert response.status_code == 200
+        assert seen == [1500]
+
+    def test_only_the_latest_question_carries_its_instructions(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """They are what the answer's count was made with, and only the latest set counts, so earlier ones would only make the chat's saved conversation heavier."""
+        model = self.router_model([say("ok")], [])
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": "and then?",
+                "message_history": [
+                    {
+                        "role": "user",
+                        "content": "first",
+                        "instructions": "old instructions",
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "one",
+                        "input_tokens": 900,
+                        "output_tokens": 10,
+                    },
+                ],
+            },
+        )
+
+        conversation = self.result(response.text)["conversation"]
+        questions = [e for e in conversation if e["role"] == "user"]
+        assert "instructions" not in questions[0]
+        assert "You are SensAI" in questions[-1]["instructions"]
+
+    def test_a_summary_in_the_history_is_sent_as_one(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: list[list[str]] = []
+
+        def look(messages: list[ModelMessage]) -> ModelResponse:
+            seen.append(
+                [
+                    type(part).__name__
+                    for message in messages
+                    if isinstance(message, ModelRequest)
+                    for part in message.parts
+                ]
+            )
+            return ModelResponse(parts=[TextPart("ok")])
+
+        monkeypatch.setattr(
+            sensai_router, "build_fallback_model", lambda: self.router_model([look], [])
+        )
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": "and then?",
+                "message_history": [
+                    {"role": "user", "content": "first"},
+                    {"role": "summary", "content": "what was said before"},
+                    {"role": "assistant", "content": "latest"},
+                ],
+            },
+        )
+
+        assert response.status_code == 200
+        assert seen[0][:2] == ["UserPromptPart", "CompactionPart"]
+        assert {"role": "summary", "content": "what was said before"} in self.result(
+            response.text
+        )["conversation"]
+
+    @staticmethod
+    def summarizer() -> FunctionModel:
+        """A model that answers a summary request with "summary"."""
+
+        def reply(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            last = messages[-1]
+            asked_for = last.instructions if isinstance(last, ModelRequest) else None
+            assert asked_for and "summarization" in asked_for
+            return ModelResponse(parts=[TextPart("summary")])
+
+        return FunctionModel(reply)
+
+    def test_compact_summarizes_all_but_the_first_and_latest_questions(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sensai_router, "build_fallback_model", self.summarizer)
+        history = [
+            entry
+            for number in range(4)
+            for entry in (
+                {"role": "user", "content": f"question {number}"},
+                {"role": "assistant", "content": f"answer {number}"},
+            )
+        ]
+
+        response = client.post("/sensai/compact", json={"message_history": history})
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["compacted"] is True
+        conversation = data["conversation"]
+        assert conversation[0] == {"role": "user", "content": "question 0"}
+        assert {"role": "summary", "content": "summary"} in conversation
+        assert [(e["role"], e["content"]) for e in conversation[-2:]] == [
+            (e["role"], e["content"]) for e in history[-2:]
+        ]
+        assert {"role": "user", "content": "question 1"} not in conversation
+        assert data["context"]["fraction"] > 0
+
+    def test_compact_leaves_a_conversation_with_nothing_to_summarize(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sensai_router, "build_fallback_model", self.summarizer)
+        history = [
+            {"role": "user", "content": "question 0"},
+            {"role": "assistant", "content": "answer 0"},
+        ]
+
+        data = client.post("/sensai/compact", json={"message_history": history}).json()
+
+        assert data["compacted"] is False
+        assert data["conversation"] == history
+
+    def test_compact_is_refused_while_sensai_is_off(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            sensai_router,
+            "MujocoMojoSettings",
+            lambda: _Settings(sensai=SensAISettings(enabled=False)),
+        )
+
+        response = client.post("/sensai/compact", json={"message_history": []})
+
+        assert response.status_code == 403
 
     def test_an_edit_sends_the_changed_plot(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2892,30 +3088,75 @@ class TestChatRoute:
 
         assert handed == [answer]
 
-    def test_the_chat_agent_is_told_to_send_how_to_questions_to_the_docs_agent(
-        self,
-    ) -> None:
-        prompts: list[str] = []
+    @staticmethod
+    def chat_offers(
+        deps: SensAIDeps, history: list[ModelMessage] | None = None
+    ) -> tuple[list[str], str]:
+        """The tools the chat agent offers the model, and the instructions it sends with the request."""
         tools: list[str] = []
+        prompt: list[str] = []
 
         def look(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-            first = messages[0]
-            assert isinstance(first, ModelRequest)
-            prompts.extend(
-                str(part.content)
-                for part in first.parts
-                if part.part_kind == "system-prompt"
-            )
             tools.extend(t.name for t in info.function_tools)
+            prompt.append(instructions(messages))
             return ModelResponse(parts=[TextPart("ok")])
 
         asyncio.run(
-            chat_agent.run("hi", model=FunctionModel(look), deps=make_deps(None))
+            chat_agent.run(
+                "hi", model=FunctionModel(look), deps=deps, message_history=history
+            )
         )
+        return tools, prompt[0]
+
+    def test_the_chat_agent_is_told_to_send_how_to_questions_to_the_docs_agent(
+        self,
+    ) -> None:
+        tools, prompt = self.chat_offers(make_deps(None))
 
         assert "ask_docs_agent" in tools
-        assert "go to ask_docs_agent" in prompts[0]
-        assert "pass it on as it is" in prompts[0]
+        assert "go to ask_docs_agent" in prompt
+        assert "pass it on as it is" in prompt
+        assert "turned off" not in prompt
+
+    def test_the_chat_agent_keeps_its_instructions_after_the_first_message(
+        self,
+    ) -> None:
+        """pydantic-ai leaves a system prompt out of a run given message history, which is every message after a chat's first one, and the chat agent lost its routing rules there."""
+        history: list[ModelMessage] = [
+            ModelRequest(parts=[UserPromptPart("how far along is the job?")]),
+            ModelResponse(parts=[TextPart("Half done.")]),
+        ]
+
+        _tools, prompt = self.chat_offers(make_deps(None), history)
+
+        assert "route every such request" in prompt
+        assert "go to ask_docs_agent" in prompt
+
+    @pytest.mark.parametrize(
+        ("feature", "tool", "title"),
+        [
+            ("docs", "ask_docs_agent", "Docs"),
+            ("job_status", "ask_job_status_agent", "Job Status"),
+            ("signals", "ask_column_manifest_agent", "Signals"),
+            ("plot", "ask_plot_config_agent", "Plot"),
+        ],
+    )
+    def test_a_feature_turned_off_is_not_offered_and_the_model_is_told(
+        self, feature: str, tool: str, title: str
+    ) -> None:
+        deps = make_deps(None)
+        deps.features = SensAIFeatures.model_validate({feature: False})
+
+        tools, prompt = self.chat_offers(deps)
+
+        assert tool not in tools
+        assert len(tools) == 3
+        assert (
+            f"turned off in the user's settings, so you have no tool for them: {title}."
+            in prompt
+        )
+        assert "SensAI > Features" in prompt
+        assert ("go to ask_docs_agent" in prompt) == (feature != "docs")
 
     def test_a_signal_the_trial_lacks_is_refused_because_the_browser_sent_its_columns(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -3235,14 +3476,14 @@ class TestChatRoute:
             max_requests=max_requests,
             max_versus_trials=max_versus_trials,
         )
-        settings = _Settings(dojo=_Dojo(sensai=sensai))
+        settings = _Settings(sensai=sensai)
         monkeypatch.setattr(sensai_router, "MujocoMojoSettings", lambda: settings)
 
     @pytest.mark.parametrize("limit", [3, 20])
     def test_the_request_limit_is_the_one_in_settings(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch, limit: int
     ) -> None:
-        """A looping model is stopped at whatever `dojo.sensai.max_requests` says, lower or higher than the default."""
+        """A looping model is stopped at whatever `sensai.max_requests` says, lower or higher than the default."""
         self.with_settings(monkeypatch, max_requests=limit)
         requests: list[int] = []
 
@@ -3511,7 +3752,7 @@ class TestStoppedMessage:
         assert message == (
             f"SensAI stopped after {DEFAULT_MAX_REQUESTS} model requests without finishing."
             " Try rephrasing your request."
-            " The limit is dojo.sensai.max_requests in settings."
+            " The limit is sensai.max_requests in settings."
         )
 
     def test_a_tool_that_is_not_a_specialist_is_treated_as_none_at_work(self) -> None:

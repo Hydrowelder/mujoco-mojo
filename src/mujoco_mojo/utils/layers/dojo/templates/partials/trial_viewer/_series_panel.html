@@ -1201,14 +1201,18 @@
                                      x-data="{
     metaOpen: false,
     _cmMeta: null,
+    _cmMetaPending: false,
     toggleMeta() {
         this.metaOpen = !this.metaOpen;
-        if (this.metaOpen && !this._cmMeta) {
+        if (this.metaOpen && !this._cmMeta && !this._cmMetaPending) {
+            this._cmMetaPending = true;
             this.$nextTick(() => {
-                this._cmMeta = initMetadataViewer(
+                initMetadataViewer(
                     this.$refs.metaHost,
                     JSON.stringify(columnMetadata[col] ?? {}, null, 2)
-                );
+                )
+                    .then((view) => { this._cmMeta = view; })
+                    .finally(() => { this._cmMetaPending = false; });
             });
         }
     },

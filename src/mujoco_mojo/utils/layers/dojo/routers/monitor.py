@@ -106,8 +106,10 @@ async def get_monitor(request: Request) -> HTMLResponse:
     """Serves the initial monitor frame."""
     dojo_settings = MujocoMojoSettings().dojo
     chime = dojo_settings.chime_source
+    chime_src: str | None
     if chime is None:
-        chime_src = "/mojo-static/chime.mp3"
+        # the page makes its own chime when it has no sound to play
+        chime_src = None
     elif isinstance(chime, Path):
         chime_src = "/monitor/chime"
     else:

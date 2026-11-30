@@ -1,5 +1,58 @@
 # Changelog
 
+## Version 2.8.6 (2026-11-29)
+
+- Added SensAI to Reloaded: the `sensai` command answers questions about using Mojo from the docs
+    - Answers show in a pane that swaps with the log (Tab switches), and SensAI remembers the conversation
+- Various improvements for SensAI, in the Dojo and in Reloaded
+    - Summarizes a long conversation once it fills `sensai.compact_at` of the context window
+    - Shows how full the context window is, with a button to summarize the conversation
+    - Each `sensai.models` entry can set `context_window`, for a model Mojo cannot look up, such as one served by Ollama
+    - Added `sensai.features` to turn off any of SensAI's specialists (docs, job status, signals, plot)
+    - Its settings moved from `dojo.sensai` to their own `sensai` section; old settings files still load
+    - The settings panel explains each field of a SensAI model, and shows `sensai.compact_at` as a percentage
+    - Updated pydantic-ai to 2.75.0, and added pydantic-ai-harness to the `sensai` extra
+    - Fixed the Dojo chat losing its routing rules after the first message
+- Added a Reloaded window to Reloaded's Studio viewer, with the terminal's commands and settings, speeds faster than real time, and pausing at a time or step
+- Added an Args pane to Reloaded to add, edit, and remove `--arg` and `--kwarg` values without a restart
+    - Shows the type each value is read as, and colors its parts by type
+    - Added the `arg`, `kwarg`, and `args` commands
+- Fixed requirements never being checked in Reloaded; each run's results now show in the log and are recorded with the trial
+- Added a Requirements pane to Reloaded that follows each requirement live and shows its verdict once the run ends
+- Added a Values pane to Reloaded, a table per category, with `pin` and `unpin` commands, to hold a named value in place of its draw
+- Added `--objective` to `mujoco-mojo reloaded`, which scores every run beside the score before it
+- Fixed Reloaded not saving the named values a runtime adds
+- Reloaded suggests the command meant for a typo, and says under the command line when a command fails, whichever pane shows
+- The docs examples now ship with Mojo in `mujoco_mojo.examples`, and run offline
+    - Added `mujoco-mojo examples list` and `examples run`, which opens an example in Reloaded and logs where its source is
+    - Added the `examples` extra, which installs `mink` for the berthing example
+- Docs updates
+    - Added a tennis racket theorem example guide, with its model to open in MuJoCo Live
+    - Added a Custom Signals guide
+    - Added a Keyframes guide
+    - Each feature guide is now in a folder of its own, which changes its address on the docs site
+- The licenses of the Dojo's bundled JavaScript packages now ship with Mojo (`THIRD_PARTY_LICENSES.md`) and are on the docs' About page
+- Dojo compresses what it sends, so its pages load faster over a slow connection
+- Dojo loads its code editor and the Signal Lab's node editor only when they are first used, so every page loads less
+- Added `Mujoco.from_xml`, which reads a model from MJCF text or a file
+- Added key states (`JointState`, `FreeBodyState`, `ActuatorState`, `MocapState`), which set a `Key` by naming what it sets instead of by position in `qpos`
+    - `Key.initial` starts every run from that key
+    - Added a `key` command and key dropdown to Reloaded, which pick the key every run starts from
+- Fixed `Body.set_initial_velocity` spinning a rotated body about the wrong axis, and crashing on a body without a free joint
+- Settings, saved profiles and labs, and caches moved from `~/.mujoco-mojo` to the platform's standard folders, and existing files are moved there once
+- Fixed unit system conversions
+    - `with_unit_system` turned an angle in degrees into radians, which the Dojo's display unit system did too
+    - The Dojo's display unit system labeled a converted custom signal with the unit it was recorded in
+- Fixed links in Reloaded's log being hard to ctrl+click
+
+> [!WARNING]
+> - **Breaking:** A Reloaded command ending in `?` no longer explains it, since questions for `sensai` end that way. Use `explain <cmd>`
+
+## Version 2.8.5 (2026-11-24)
+
+- Fixed the browser viewer being reported as unavailable with MuJoCo 4.0.1
+- Turned contacts back on in the berthing example, with the arm's own parts kept from colliding with each other
+
 ## Version 2.8.4 (2026-11-22)
 
 - Added a `description` to `ColumnMetadata`, which the built-in signals fill in, to tell apart columns with similar names

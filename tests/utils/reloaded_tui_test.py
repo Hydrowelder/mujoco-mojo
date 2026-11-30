@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from reloaded_fakes import FakeBackend, FakeSession, SteppingRuntime
 from rich.cells import cell_len
@@ -17,28 +18,59 @@ from rich.logging import RichHandler
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from textual.containers import VerticalScroll
 from textual.pilot import Pilot
 from textual.strip import Strip
-from textual.widgets import RichLog, Static
+from textual.content import Content
+from textual.widgets import (
+    Button,
+    ContentSwitcher,
+    OptionList,
+    RichLog,
+    Select,
+    Static,
+)
 
+import mujoco_mojo.runtime as rt
 import mujoco_mojo.utils.layers.reloaded.tui as tui_module
+from mujoco_mojo.stochas import NamedValue, ValueName
+from mujoco_mojo.utils.statusing import RequirementResult
 
-from mujoco_mojo.settings import ReloadedKeySettings
+from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
+from mujoco_mojo.utils.layers.reloaded import sensai as reloaded_sensai
+from mujoco_mojo.utils.sensai.compaction import ContextGauge
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
 from mujoco_mojo.utils.layers.reloaded.rain import RainScreen
 from mujoco_mojo.utils.layers.reloaded.controller import (
     COMMAND_SUGGESTIONS,
+    ArgumentView,
     ControllerStatus,
+    RequirementVerdict,
+    RequirementView,
     LogEvent,
     Outcome,
     ReloadedController,
     RunState,
+    control_states,
 )
 from mujoco_mojo.utils.layers.reloaded.tui import (
+    CategoryLink,
+    NamedValueRow,
+    PinToggle,
+    PinValue,
+    RequirementsPane,
+    ValuesPane,
+    render_requirements,
+    requirements_mark,
+    values_command,
+    ArgumentRow,
+    ArgumentsPane,
+    ArgumentValue,
     CommandInput,
     ExplainButton,
     FieldEditor,
     HelpScreen,
+    KeyField,
     ParamField,
     CommandSuggester,
     CONTROL_ICONS,
@@ -48,14 +80,19 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     ReloadedApp,
     SelectableLog,
     TuiLogHandler,
+    VALUE_STYLES,
+    argument_command,
     key_label,
-    control_states,
     fit_title,
+    next_pane,
+    pane_named,
+    render_value,
     render_badge,
     LOCATION_KEY,
     record_full_location,
     record_location,
     render_log_item,
+    render_markdown,
     render_markup,
     run_summary,
     selected_text,
@@ -76,6 +113,7 @@ def make_app(
     explain: bool = True,
     keys: ReloadedKeySettings | None = None,
     rain_seconds: float = 0.0,
+    sensai: bool = False,
 ) -> tuple[ReloadedApp, FakeSession]:
     session = session if session is not None else FakeSession()
     backend = backend if backend is not None else FakeBackend()
@@ -87,12 +125,31 @@ def make_app(
         subtitle="test",
         explain=explain,
         rain_seconds=rain_seconds,
+        sensai=sensai,
     )
     return app, session
 
 
 def log_text(app: ReloadedApp) -> str:
     return "\n".join(line.text for line in app.query_one("#log", RichLog).lines)
+
+
+def sensai_text(app: ReloadedApp) -> str:
+    return "\n".join(line.text for line in app.query_one("#sensai-log", RichLog).lines)
+
+
+def live_text(app: ReloadedApp) -> str:
+    """What shows of the answer SensAI is still writing."""
+    return str(app.query_one("#sensai-live-text", Static).render())
+
+
+def shown_pane(app: ReloadedApp) -> str | None:
+    return app.query_one("#panes", ContentSwitcher).current
+
+
+def pane_title_text(app: ReloadedApp) -> str:
+    title = app.query_one("#log", RichLog).border_title
+    return Content.from_markup(str(title)).plain
 
 
 async def wait_until(
@@ -754,7 +811,7 @@ def test_the_app_starts_with_its_panels_the_hint_and_a_control_row(
             assert app.query_one("#hint", Static).display
             assert app.query_one(ExplainButton).has_class("-open")
             assert app.query_one(CommandInput).placeholder == CommandInput.PLACEHOLDER
-            assert app.query_one("#log", RichLog).border_title == "Log"
+            assert pane_title_text(app) == "Log · SensAI · Args · Values · Requirements"
             assert app.query_one("#command-box").border_title == "Command"
             # the title shares the status row, so there is no header row above it
             assert title.region.y == app.query_one("#badge").region.y
@@ -885,8 +942,8 @@ def test_the_command_line_runs_remembers_completes_and_explains(tmp_path: Path) 
             assert hint.region.y == command.region.y
             assert box.region.right - hint.region.right <= 2
 
-            # a trailing question mark explains instead of doing it
-            command.value = "seed 42?"
+            # explain says what a command does instead of doing it, and points to sensai for AI
+            command.value = "explain seed 42"
             await wait_until(
                 pilot, lambda: "Prints what that would do." in hint_text(app)
             )
@@ -894,6 +951,7 @@ def test_the_command_line_runs_remembers_completes_and_explains(tmp_path: Path) 
             await wait_until(
                 pilot, lambda: "seed 42: Sets the seed to 42." in log_text(app)
             )
+            await wait_until(pilot, lambda: "sensai <question>" in log_text(app))
             assert session.seed == 1
             assert session.calls == [False]
 
@@ -916,6 +974,45 @@ def test_clicking_a_status_value_edits_it_and_enter_applies_it(tmp_path: Path) -
             await wait_until(pilot, lambda: session.trial_num == 12)
             assert not editing("trial")
             assert app.focused is app.query_one(CommandInput)
+
+    run(scenario())
+
+
+def test_the_key_picker_lists_the_keys_and_sets_the_one_picked(tmp_path: Path) -> None:
+    app, session = make_app(
+        tmp_path,
+        session=FakeSession(key_names=("rest", "tossed"), initial_key="tossed"),
+    )
+
+    def select() -> Select[str]:
+        # each change of the session builds the picker again, so it is looked up each time
+        return app.query_one("#field-key", KeyField).query_one(Select)
+
+    def shown() -> str:
+        return str(select().query_one("#label", Static).render())
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 30)) as pilot:
+            await wait_until(pilot, lambda: shown() == "initial (1: tossed)")
+            listed = select().query_one(OptionList)
+            assert [
+                str(listed.get_option_at_index(i).prompt)
+                for i in range(listed.option_count)
+            ] == ["initial (1: tossed)", "0: rest", "1: tossed"]
+            # building the picker is not a pick
+            assert session.start_key is None
+            assert "initial key again" not in log_text(app)
+
+            # a pick sets the key, and focus goes back to the command line
+            select().value = "rest"
+            await wait_until(pilot, lambda: session.start_key == "rest")
+            await wait_until(pilot, lambda: shown() == "0: rest")
+            assert app.focused is app.query_one(CommandInput)
+
+            # a key set by typing shows in the picker
+            await pilot.press(*"key none", "enter")
+            await wait_until(pilot, lambda: shown() == "initial (1: tossed)")
+            assert session.start_key is None
 
     run(scenario())
 
@@ -1040,3 +1137,1174 @@ def test_closing_the_viewer_window_closes_reloaded(
 
     run(scenario())
     assert app.return_code == 0
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_sensai_icon_and_its_disclosure_show_only_while_sensai_is_on(
+    tmp_path: Path, on: bool
+) -> None:
+    async def scenario() -> None:
+        app, _ = make_app(tmp_path, sensai=on)
+        async with app.run_test(size=(140, 30)):
+            icons = list(app.query("#sensai"))
+            assert len(icons) == (1 if on else 0)
+            if on:
+                assert icons[0].tooltip == SENSAI_DISCLOSURE
+                # the right end of the top row
+                assert icons[0].region.right == app.size.width - 1
+                assert icons[0].region.y == 0
+
+    run(scenario())
+
+
+def test_the_command_line_cursor_does_not_blink(tmp_path: Path) -> None:
+    """A blink redraws the screen twice a second, and a terminal drops the underline of the link under the mouse on every redraw, so ctrl+click on a link in the log missed."""
+
+    async def scenario() -> None:
+        app, _ = make_app(tmp_path)
+        async with app.run_test():
+            assert app.query_one(CommandInput).cursor_blink is False
+
+    run(scenario())
+
+
+class TestMarkdownInTheLog:
+    """A SensAI answer is markdown, which the log pane draws as formatted text."""
+
+    ANSWER = "Press **F12** or type `pause`.\n\n- Type `run` to carry on.\n\nSee [Reloaded](https://x.test/reloaded/#keys)."
+
+    def test_the_marks_become_styles(self) -> None:
+        text = render_markdown(self.ANSWER, 60)
+
+        assert "**" not in text.plain and "`" not in text.plain
+        styled = {
+            text.plain[span.start : span.end]: str(span.style) for span in text.spans
+        }
+        assert "bold" in styled["F12"]
+        assert "bold" in styled["pause"]
+
+    def test_a_link_keeps_its_address_on_one_line_for_the_terminal_to_open(
+        self,
+    ) -> None:
+        text = render_markdown(self.ANSWER, 60)
+
+        assert (
+            "See Reloaded (https://x.test/reloaded/#keys)." in text.plain.splitlines()
+        )
+
+    def test_it_is_laid_out_at_the_width_with_no_padding(self) -> None:
+        long = " ".join(["word"] * 40)
+        lines = render_markdown(long, 30).plain.splitlines()
+
+        assert len(lines) > 1
+        assert all(len(line) <= 30 and line == line.rstrip() for line in lines)
+
+
+class TestTheSensAIPane:
+    """The one pane shows the log or the conversation with SensAI, and its title switches between them."""
+
+    @staticmethod
+    def answer_with(
+        monkeypatch: pytest.MonkeyPatch, release: threading.Event | None = None
+    ) -> list[str]:
+        """Makes SensAI answer every question with "Use `pause`." (after `release`, when given), and gives the list the questions are put in."""
+        questions: list[str] = []
+
+        def ask(
+            question: str,
+            history: object = (),
+            on_text: Callable[[str], None] | None = None,
+            on_progress: Callable[[str], None] | None = None,
+        ) -> reloaded_sensai.Answer:
+            questions.append(question)
+            if on_progress is not None:
+                on_progress('Searching the docs for "pause"...')
+            if on_text is not None:
+                on_text("Use ")
+            if release is not None:
+                assert release.wait(5)
+            return reloaded_sensai.Answer(
+                text="Use `pause`.",
+                model="model-b",
+                history=[],
+                context=ContextGauge(
+                    used_tokens=3_400, window_tokens=10_000, known_window=True
+                ),
+            )
+
+        monkeypatch.setattr(reloaded_sensai, "ask", ask)
+        return questions
+
+    @staticmethod
+    async def enter(pilot: Pilot[None], app: ReloadedApp, text: str) -> None:
+        app.query_one(CommandInput).value = text
+        await pilot.press("enter")
+        await pilot.pause()
+
+    @staticmethod
+    def title_offset(app: ReloadedApp, name: str) -> int:
+        # the rounded corner, a line and a space come before the title
+        return 3 + pane_title_text(app).index(name)
+
+    def test_the_title_names_every_pane_and_marks_an_unseen_answer(self) -> None:
+        assert (
+            Content.from_markup(tui_module.pane_title("log")).plain
+            == "Log · SensAI · Args · Values · Requirements"
+        )
+        assert (
+            Content.from_markup(tui_module.pane_title("log", unread=True)).plain
+            == "Log · SensAI • · Args · Values · Requirements"
+        )
+
+    def test_a_click_on_a_name_in_the_title_shows_that_pane(
+        self, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await pilot.click("#log", offset=(self.title_offset(app, "SensAI"), 0))
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+                assert app.focused is app.query_one(CommandInput)
+                assert app.query_one("#command-box").border_title == "Ask SensAI"
+                assert "Ask SensAI how to use Mojo" in sensai_text(app)
+
+                await pilot.click(
+                    "#sensai-pane", offset=(self.title_offset(app, "Log"), 0)
+                )
+                await wait_until(pilot, lambda: shown_pane(app) == "log")
+                assert app.query_one("#command-box").border_title == "Command"
+
+        run(scenario())
+
+    def test_tab_goes_through_the_panes_when_there_is_nothing_to_complete(
+        self, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                command = app.query_one(CommandInput)
+                await pilot.press("tab")
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+
+                command.value = "how do I pause?"
+                await pilot.press("tab")
+                await wait_until(pilot, lambda: shown_pane(app) == "args-pane")
+                assert command.value == "how do I pause?"
+
+                for pane in ("values-pane", "requirements-pane", "log"):
+                    await pilot.press("tab")
+                    await wait_until(pilot, lambda: shown_pane(app) == pane)
+
+                command.value = "ge"
+                await pilot.pause()
+                await pilot.press("tab")
+                await wait_until(pilot, lambda: command.value == "gen")
+                assert shown_pane(app) == "log"
+
+                await pilot.press("tab")
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+
+        run(scenario())
+
+    def test_the_sensai_and_log_commands_switch_the_pane(self, tmp_path: Path) -> None:
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+                await self.enter(pilot, app, "log")
+                await wait_until(pilot, lambda: shown_pane(app) == "log")
+
+        run(scenario())
+
+    def test_in_the_sensai_pane_a_question_needs_no_prefix_and_a_command_still_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        questions = self.answer_with(monkeypatch)
+
+        async def scenario() -> None:
+            app, session = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+                command = app.query_one(CommandInput)
+                assert command.placeholder == "Ask SensAI a question, or type a command"
+
+                command.value = "how do I pause?"
+                await wait_until(pilot, lambda: "Asks SensAI." in hint_text(app))
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: "Use pause." in sensai_text(app))
+                assert questions == ["how do I pause?"]
+                assert "> how do I pause?" in sensai_text(app)
+                assert "model-b" in sensai_text(app)
+                assert "how do I pause?" not in log_text(app)
+
+                command.value = "gen"
+                await wait_until(
+                    pilot, lambda: "Generates the model only." in hint_text(app)
+                )
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.calls == [False])
+
+        run(scenario())
+
+    def test_an_empty_line_in_the_sensai_pane_runs_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            app, session = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                await wait_until(pilot, lambda: shown_pane(app) == "sensai-pane")
+                assert hint_text(app) == "Type a question, or a command."
+                await self.enter(pilot, app, "")
+                await pilot.pause(0.2)
+                assert session.calls == []
+
+        run(scenario())
+
+    def test_an_answer_that_comes_in_while_the_log_shows_marks_the_title(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = threading.Event()
+        self.answer_with(monkeypatch, release)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await self.enter(pilot, app, "log")
+                await wait_until(pilot, lambda: shown_pane(app) == "log")
+                release.set()
+                await wait_until(pilot, lambda: "SensAI •" in pane_title_text(app))
+
+                await self.enter(pilot, app, "sensai")
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        pane_title_text(app)
+                        == "Log · SensAI · Args · Values · Requirements"
+                    ),
+                )
+                assert "Use pause." in sensai_text(app)
+
+        run(scenario())
+
+    def test_an_answer_shows_as_it_is_written_and_then_joins_the_conversation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = threading.Event()
+        self.answer_with(monkeypatch, release)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                live = app.query_one("#sensai-live")
+                assert not live.display
+
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: live_text(app).endswith("Use"))
+                assert live_text(app).splitlines()[0] == (
+                    'Searching the docs for "pause"...'
+                )
+                assert "Use" not in sensai_text(app)
+                # what SensAI did is not kept in the conversation
+                assert "Searching" not in sensai_text(app)
+
+                release.set()
+                await wait_until(pilot, lambda: "Use pause." in sensai_text(app))
+                assert not live.display
+                assert live_text(app) == ""
+                assert "Searching" not in sensai_text(app)
+
+        run(scenario())
+
+    def test_a_finished_answer_is_shown_whole_though_its_reveal_was_not_done(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        text = " ".join(f"word{n}" for n in range(400))
+
+        def ask(
+            question: str,
+            history: object = (),
+            on_text: Callable[[str], None] | None = None,
+            on_progress: Callable[[str], None] | None = None,
+        ) -> reloaded_sensai.Answer:
+            if on_text is not None:
+                on_text(text)
+            return reloaded_sensai.Answer(
+                text=text,
+                model="model-b",
+                history=[],
+                context=ContextGauge(
+                    used_tokens=1, window_tokens=10_000, known_window=True
+                ),
+            )
+
+        monkeypatch.setattr(reloaded_sensai, "ask", ask)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: "word399" in sensai_text(app))
+                # the reveal is stopped and does not show the answer a second time
+                await pilot.pause(3 * tui_module.REVEAL_SECONDS)
+                assert not app.query_one("#sensai-live").display
+                assert live_text(app) == ""
+
+        run(scenario())
+
+    def test_sensai_clear_empties_the_pane_back_to_its_introduction(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+
+        async def scenario() -> None:
+            backend = FakeBackend()
+            controller = ReloadedController(FakeSession(), backend, watch_path=tmp_path)
+            app = ReloadedApp(controller, backend, rain_seconds=0.0, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: "Use pause." in sensai_text(app))
+                # the answer shows a moment before SensAI takes the next line
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        controller.describe("sensai clear")
+                        == "Starts a new conversation."
+                    ),
+                )
+                await self.enter(pilot, app, "sensai clear")
+                await wait_until(pilot, lambda: "Use pause." not in sensai_text(app))
+                assert "Ask SensAI how to use Mojo" in sensai_text(app)
+
+        run(scenario())
+
+    def test_with_sensai_off_its_pane_says_how_to_turn_it_on(
+        self, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=False)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                await wait_until(pilot, lambda: "SensAI is off" in sensai_text(app))
+                assert "sensai.enabled true" in sensai_text(app)
+
+        run(scenario())
+
+
+class TestRevealStep:
+    """How fast the answer SensAI is writing is shown."""
+
+    def test_a_tenth_of_what_waits_and_at_least_one_character(self) -> None:
+        assert tui_module.reveal_step(1) == 1
+        assert tui_module.reveal_step(9) == 1
+        assert tui_module.reveal_step(25) == 3
+        assert tui_module.reveal_step(1_000) == 100
+
+    def test_a_burst_of_any_size_is_written_out_in_about_a_second(self) -> None:
+        for burst in (300, 3_000):
+            left, ticks = burst, 0
+            while left:
+                left -= tui_module.reveal_step(left)
+                ticks += 1
+            assert 0.5 < ticks * tui_module.REVEAL_SECONDS < 2.5
+
+
+class TestTheContextGauge:
+    """The bottom edge of SensAI's pane says how full the context window is, and its `compact` summarizes the conversation."""
+
+    def test_the_share_is_written_with_a_decimal_only_while_it_is_small(self) -> None:
+        assert tui_module.percent_label(0.0) == "0%"
+        assert tui_module.percent_label(0.034) == "3.4%"
+        assert tui_module.percent_label(0.567) == "57%"
+
+    def test_a_guessed_window_is_marked_and_compact_is_a_link(self) -> None:
+        subtitle = tui_module.context_subtitle(0.12, estimated=True)
+
+        assert Content.from_markup(subtitle).plain == "context ~12% · compact"
+        assert "@click=app.compact_sensai" in subtitle
+        assert Content.from_markup(tui_module.context_subtitle(None)).plain == "compact"
+
+    def test_the_gauge_starts_empty_and_follows_the_answers(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        TestTheSensAIPane.answer_with(monkeypatch)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                sensai = app.query_one("#sensai-pane")
+                # nothing is measured until SensAI has answered
+                assert (
+                    Content.from_markup(str(sensai.border_subtitle)).plain == "compact"
+                )
+
+                await TestTheSensAIPane.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        Content.from_markup(str(sensai.border_subtitle)).plain
+                        == "context 34% · compact"
+                    ),
+                )
+
+        run(scenario())
+
+    def test_compact_asks_for_a_summary(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def scenario() -> None:
+            backend = FakeBackend()
+            session = FakeSession()
+            controller = ReloadedController(session, backend, watch_path=tmp_path)
+            submitted: list[str] = []
+            monkeypatch.setattr(controller, "submit", submitted.append)
+            app = ReloadedApp(controller, backend, rain_seconds=0.0, sensai=True)
+            async with app.run_test(size=(140, 30)):
+                await app.run_action("compact_sensai")
+
+                assert submitted == ["sensai compact"]
+                assert app.focused is app.query_one(CommandInput)
+
+        run(scenario())
+
+
+class TestTheArgumentsPane:
+    """The Args pane lists the arguments the generator and the runtime are passed, and adds, edits, and removes them."""
+
+    @staticmethod
+    def rows(app: ReloadedApp) -> list[tuple[str, str, str]]:
+        """Each row's name, value, and type, as shown."""
+        return [
+            (
+                str(row.query_one(".col-name", Static).render()),
+                str(row.query_one(".shown", Static).render()),
+                str(row.query_one(".col-type", Static).render()),
+            )
+            for row in app.query(ArgumentRow)
+        ]
+
+    @staticmethod
+    async def show(pilot: Pilot[None], app: ReloadedApp) -> None:
+        app.query_one(CommandInput).value = "args"
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: shown_pane(app) == "args-pane")
+
+    @pytest.mark.parametrize(
+        ("line", "command"),
+        [
+            ("mode=1", "kwarg mode=1"),
+            (" gain = 2 ", "kwarg gain = 2"),
+            ("seed=3", "kwarg seed=3"),
+            ("1.5", "arg 1.5"),
+            ("'a=b'", "arg 'a=b'"),
+            ("fast mode", "arg fast mode"),
+            ("gen", "gen"),
+            ("seed 3", "seed 3"),
+            ("kwarg mode=1", "kwarg mode=1"),
+            # a typo of a command is answered as one, and a short word is a value
+            ("trail 3", "trail 3"),
+            ("low", "arg low"),
+        ],
+    )
+    def test_a_line_typed_in_the_pane_adds_an_argument_unless_it_is_a_command(
+        self, line: str, command: str
+    ) -> None:
+        assert argument_command(line) == command
+
+    def test_a_value_is_colored_piece_by_piece_by_its_type(self) -> None:
+        argument = ArgumentView.of("gains", ["a", 1, None])
+        text = render_value(argument.value, argument.tokens)
+
+        assert text.plain == "['a', 1, None]"
+        colored = {text.plain[span.start : span.end]: span.style for span in text.spans}
+        assert colored == {
+            "[": VALUE_STYLES["punct"],
+            "'a'": VALUE_STYLES["string"],
+            ", ": VALUE_STYLES["punct"],
+            "1": VALUE_STYLES["number"],
+            "None": VALUE_STYLES["atom"],
+            "]": VALUE_STYLES["punct"],
+        }
+        assert len(set(VALUE_STYLES.values())) == len(VALUE_STYLES)
+
+    def test_tab_comes_back_to_the_log_after_the_last_pane(self) -> None:
+        assert [
+            next_pane("log"),
+            next_pane("sensai"),
+            next_pane("args"),
+            next_pane("values"),
+            next_pane("requirements"),
+        ] == [
+            "sensai",
+            "args",
+            "values",
+            "requirements",
+            "log",
+        ]
+        assert pane_named("nonsense") == "log"
+
+    def test_typed_arguments_are_listed_with_the_type_they_were_read_as(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(args=[1.5]))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                command = app.query_one(CommandInput)
+                assert app.query_one("#command-box").border_title == "Add argument"
+                assert hint_text(app) == "Type name=value, or a value, to add it."
+                await wait_until(
+                    pilot, lambda: self.rows(app) == [("args[0]", "1.5", "float")]
+                )
+
+                # the hint says what the line will be read as before it is added
+                command.value = "gains=[1, 2.5]"
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "Adds gains = [1, 2.5] (list[int | float])." in hint_text(app)
+                    ),
+                )
+                await pilot.press("enter")
+                command.value = "'true'"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert self.rows(app) == [
+                    ("args[0]", "1.5", "float"),
+                    ("args[1]", "'true'", "str"),
+                    ("gains", "[1, 2.5]", "list[int | float]"),
+                ]
+                assert session.args == [1.5, "true"]
+                assert session.kwargs == {"gains": [1, 2.5]}
+
+                # a command still runs, and an empty line does nothing
+                command.value = "gen"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.calls == [False])
+                await pilot.press("enter")
+                await pilot.pause(0.2)
+                assert session.calls == [False]
+                assert session.args == [1.5, "true"]
+
+        run(scenario())
+
+    def test_a_click_on_a_value_edits_it_and_one_on_the_cross_removes_it(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(
+            tmp_path, FakeSession(args=["a", "b"], kwargs={"gain": 1})
+        )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                value = list(app.query(ArgumentValue))[2]
+                await pilot.click(value)
+                assert value.has_class("-editing")
+                editor = value.query_one(FieldEditor)
+                assert editor.value == "1"
+                editor.value = "2.5"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.kwargs == {"gain": 2.5})
+                await wait_until(
+                    pilot, lambda: ("gain", "2.5", "float") in self.rows(app)
+                )
+                assert app.focused is app.query_one(CommandInput)
+
+                # Esc drops an edit
+                value = app.query(ArgumentValue).first()
+                await pilot.click(value)
+                value.query_one(FieldEditor).value = "changed"
+                await pilot.press("escape")
+                assert not value.has_class("-editing")
+                assert session.args == ["a", "b"]
+
+                # the ones after a removed positional argument move up
+                await pilot.click(app.query(ArgumentRow).first().query_one(Button))
+                await wait_until(pilot, lambda: session.args == ["b"])
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        self.rows(app)
+                        == [("args[0]", "'b'", "str"), ("gain", "2.5", "float")]
+                    ),
+                )
+                assert app.focused is app.query_one(CommandInput)
+
+        run(scenario())
+
+    def test_the_rows_are_locked_while_a_run_goes(self, tmp_path: Path) -> None:
+        app, session = make_app(
+            tmp_path, FakeSession(behavior=SteppingRuntime(), args=["a"])
+        )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                pane = app.query_one(ArgumentsPane)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 1)
+
+                await pilot.press("f3")
+                await wait_until(pilot, lambda: badge_text(app) == "RUNNING")
+                await wait_until(pilot, lambda: app.query_one(ArgumentRow).is_disabled)
+                assert pane.border_subtitle == "locked until the run ends"
+                await pilot.click(app.query_one(ArgumentRow).query_one(Button))
+                await pilot.pause(0.1)
+                assert session.args == ["a"]
+
+                await pilot.press("escape")
+                await wait_until(pilot, lambda: badge_text(app) == "IDLE")
+                await wait_until(
+                    pilot, lambda: not app.query_one(ArgumentRow).is_disabled
+                )
+                assert pane.border_subtitle is None
+
+        run(scenario())
+
+
+async def show_pane(
+    app: ReloadedApp, pilot: Pilot[None], command: str, pane_id: str
+) -> None:
+    """Types the command that shows a pane, and waits for it."""
+    app.query_one(CommandInput).value = command
+    await pilot.press("enter")
+    await wait_until(pilot, lambda: shown_pane(app) == pane_id)
+
+
+def a_named_value(
+    name: str,
+    *values: float,
+    category: str = "uncategorized",
+    display_name: str | None = None,
+    source: str | None = None,
+    comment: str = "",
+) -> NamedValue[np.ndarray]:
+    return NamedValue[np.ndarray](
+        name=ValueName(name),
+        stored_value=np.array(values),
+        category=category,
+        display_name=display_name,
+        source=source,
+        comment=comment,
+    )
+
+
+class TestTheValuesPane:
+    """The Values pane lists the last model's named values in a table per category, and pins and unpins them."""
+
+    @staticmethod
+    def rows(app: ReloadedApp) -> list[tuple[str, str, str, str, str]]:
+        """Each row's pin button, name, value, unit, and origin, as shown."""
+        return [
+            (
+                str(row.query_one(PinToggle).label),
+                str(row.query_one(".col-name", Static).render()),
+                str(row.query_one(".shown", Static).render()),
+                str(row.query_one(".col-unit", Static).render()),
+                str(row.query_one(".col-origin", Static).render()),
+            )
+            for row in app.query(NamedValueRow)
+        ]
+
+    @staticmethod
+    def headings(app: ReloadedApp) -> list[str]:
+        return [str(h.render()) for h in app.query(".category-heading").results(Static)]
+
+    @pytest.mark.parametrize(
+        ("line", "command"),
+        [
+            ("gain=0.3", "pin gain=0.3"),
+            ("box 1 mass = 2", "pin box 1 mass = 2"),
+            ("gain", "pin gain"),
+            ("kwarg a=1", "kwarg a=1"),
+            ("gen", "gen"),
+            # a typo of a command is answered as one, but a value may be named like one
+            ("trail 3", "trail 3"),
+            ("trail=3", "pin trail=3"),
+        ],
+    )
+    def test_a_line_typed_in_the_pane_pins_a_value_unless_it_is_a_command(
+        self, line: str, command: str
+    ) -> None:
+        assert values_command(line) == command
+
+    def test_the_pin_button_holds_a_value_and_releases_it(self, tmp_path: Path) -> None:
+        session = FakeSession(
+            named_values={
+                "gain": a_named_value("gain", 0.5),
+                "v": a_named_value("v", 1.0, 2.0),
+            },
+            file_overrides=frozenset({"v"}),
+        )
+        app, _ = make_app(tmp_path, session)
+
+        def first_row() -> NamedValueRow:
+            return app.query(NamedValueRow).first()
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                assert app.query_one("#command-box").border_title == "Pin a value"
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        self.rows(app)
+                        == [
+                            ("○ pin", "gain", "0.5", "", "drawn"),
+                            ("○ pin", "v", "[1.0, 2.0]", "", "overrides file"),
+                        ]
+                    ),
+                )
+                pane = app.query_one(ValuesPane)
+                assert pane.border_subtitle is None
+
+                # the button pins the value it has, and the row says so
+                await pilot.click(first_row().query_one(PinToggle))
+                await wait_until(pilot, lambda: "gain" in session.pins)
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        self.rows(app)[0] == ("● pinned", "gain", "0.5", "", "pinned")
+                    ),
+                )
+                assert first_row().has_class("-pinned")
+                assert pane.border_subtitle == "1 of 2 pinned"
+                assert app.focused is app.query_one(CommandInput)
+
+                # and once more lets it be drawn again
+                await pilot.click(first_row().query_one(PinToggle))
+                await wait_until(pilot, lambda: "gain" not in session.pins)
+
+                command = app.query_one(CommandInput)
+                command.value = "gain=0.3"
+                await wait_until(pilot, lambda: "Pins gain to 0.3." in hint_text(app))
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: self.rows(app)[0][2] == "0.3")
+
+                value = app.query(PinValue).last()
+                await pilot.click(value)
+                value.query_one(FieldEditor).value = "4"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: "v" in session.pins)
+                assert np.asarray(session.pins["v"].stored_value).tolist() == [4.0, 4.0]
+
+        run(scenario())
+
+    def test_each_category_is_a_table_that_the_list_beside_them_goes_to(
+        self, tmp_path: Path
+    ) -> None:
+        named = {
+            "spare": a_named_value("spare", 1.0),
+            **{
+                f"m{i}": a_named_value(f"m{i}", float(i), category="Mass Property")
+                for i in range(12)
+            },
+            "k": a_named_value(
+                "k",
+                100.0,
+                category="Spring Parameter",
+                display_name="Spring rate",
+                source="datasheet",
+                comment="nominal",
+            ),
+        }
+        session = FakeSession(named_values=named)
+        app, _ = make_app(tmp_path, session)
+
+        def rows_scroll() -> VerticalScroll:
+            return app.query_one(ValuesPane).query_one(".pane-scroll", VerticalScroll)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(120, 24)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                await wait_until(pilot, lambda: len(self.headings(app)) == 3)
+                # in the order they first appear, with the uncategorized ones last
+                assert self.headings(app) == [
+                    "Mass Property  12 values",
+                    "Spring Parameter  1 value",
+                    "Uncategorized  1 value",
+                ]
+                details = app.query_one(".value-details", Static)
+                assert (
+                    str(details.render()) == "Spring rate · source datasheet · nominal"
+                )
+
+                links = list(app.query(CategoryLink))
+                assert [str(link.render()) for link in links] == [
+                    "Mass Property 12",
+                    "Spring Parameter 1",
+                    "Uncategorized 1",
+                ]
+                await pilot.click(links[1])
+                await wait_until(pilot, lambda: rows_scroll().scroll_y > 0)
+                place = rows_scroll().scroll_y
+                assert app.focused is app.query_one(CommandInput)
+
+                # a pin rebuilds the tables, and the list stays where it was
+                await pilot.click(app.query(PinToggle).last())
+                await wait_until(pilot, lambda: "spare" in session.pins)
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "Mass Property 12"
+                        in str(app.query(CategoryLink).first().render())
+                    ),
+                )
+                await pilot.pause(0.1)
+                assert rows_scroll().scroll_y == place
+                assert (
+                    str(app.query(CategoryLink).last().render()) == "Uncategorized 1 ●"
+                )
+
+        run(scenario())
+
+    def test_one_category_needs_no_list_to_go_to(self, tmp_path: Path) -> None:
+        session = FakeSession(named_values={"gain": a_named_value("gain", 0.5)})
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                await wait_until(pilot, lambda: len(self.rows(app)) == 1)
+                assert not app.query(CategoryLink)
+
+        run(scenario())
+
+    def test_a_saved_configs_values_are_locked(self, tmp_path: Path) -> None:
+        session = FakeSession(
+            generator=None, named_values={"gain": a_named_value("gain", 0.5)}
+        )
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                await wait_until(pilot, lambda: len(self.rows(app)) == 1)
+                assert app.query_one(NamedValueRow).is_disabled
+                assert (
+                    app.query_one(ValuesPane).border_subtitle
+                    == "a saved config's values are fixed"
+                )
+
+        run(scenario())
+
+
+def requirements_text(app: ReloadedApp) -> str:
+    console = Console(width=120, record=True, file=io.StringIO())
+    console.print(app.query_one("#requirements-table", Static).content)
+    return console.export_text()
+
+
+class TestTheRequirementsPane:
+    """The Requirements pane shows where each requirement stands while a run goes, and the verdicts once it ends."""
+
+    @staticmethod
+    def a_view(verdict: RequirementVerdict) -> RequirementView:
+        return RequirementView("r", "every step", verdict, None, "")
+
+    @pytest.mark.parametrize(
+        ("verdicts", "mark"),
+        [
+            ((), None),
+            (("waiting", "at end"), None),
+            (("passing", "undecided"), None),
+            # one passed is not all of them
+            (("passed", "passing"), None),
+            (("passed", "passed"), True),
+            # a live failure is final, so it shows before the others are decided
+            (("failed", "waiting"), False),
+            (("passed", "failed"), False),
+        ],
+    )
+    def test_the_title_marks_whether_they_passed_once_that_is_decided(
+        self, verdicts: tuple[RequirementVerdict, ...], mark: bool | None
+    ) -> None:
+        assert requirements_mark(self.a_view(v) for v in verdicts) is mark
+        title = Content.from_markup(
+            tui_module.pane_title("log", requirements=mark)
+        ).plain
+        ending = {None: "Requirements", True: "Requirements ✓", False: "Requirements ✗"}
+        assert title.endswith(ending[mark])
+
+    @pytest.mark.parametrize(
+        ("label", "unread", "mark"),
+        [
+            ("Requirements ✗", False, False),
+            ("Requirements ✓", False, True),
+            ("SensAI •", True, None),
+        ],
+    )
+    def test_a_name_and_its_mark_are_one_piece_so_they_hover_as_one_button(
+        self, label: str, unread: bool, mark: bool | None
+    ) -> None:
+        content = Content.from_markup(
+            tui_module.pane_title("log", unread=unread, requirements=mark)
+        )
+        start = content.plain.index(label)
+        end = start + len(label)
+        touching = [
+            span for span in content.spans if span.start < end and span.end > start
+        ]
+        assert touching
+        assert all(span.start <= start and span.end >= end for span in touching)
+
+    def test_the_mark_follows_a_run_from_any_pane(self, tmp_path: Path) -> None:
+        advance = threading.Event()
+        finish = threading.Event()
+
+        def failing(s: FakeSession) -> None:
+            s.live_requirements = [
+                rt.RequirementState("upright", 10, True, "ok", 0.5, False, None)
+            ]
+            advance.wait(5)
+            s.live_requirements = [
+                rt.RequirementState("upright", 10, False, "fell", 0.75, True, 0.75)
+            ]
+            finish.wait(5)
+            s.requirement_results = [
+                RequirementResult(name="upright", passed=False, message="fell")
+            ]
+
+        def passing(s: FakeSession) -> None:
+            s.requirement_results = [
+                RequirementResult(name="upright", passed=True, message="ok")
+            ]
+
+        session = FakeSession(generation_behavior=failing)
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await pilot.press("f2")
+                await wait_until(pilot, lambda: badge_text(app) == "RUNNING")
+                await pilot.pause(0.4)
+                # passing so far is not passed, so no mark yet
+                assert pane_title_text(app).endswith("Requirements")
+
+                advance.set()
+                await wait_until(
+                    pilot, lambda: pane_title_text(app).endswith("Requirements ✗")
+                )
+                assert badge_text(app) == "RUNNING"
+                assert shown_pane(app) == "log"
+
+                finish.set()
+                await wait_until(pilot, lambda: badge_text(app) == "IDLE")
+                assert pane_title_text(app).endswith("Requirements ✗")
+
+                session.generation_behavior = passing
+                await pilot.press("f2")
+                await wait_until(
+                    pilot, lambda: pane_title_text(app).endswith("Requirements ✓")
+                )
+
+        run(scenario())
+
+    def test_the_table_has_a_row_per_requirement_and_reads_brackets_as_text(
+        self,
+    ) -> None:
+        console = Console(width=120, record=True, file=io.StringIO())
+        console.print(
+            render_requirements(
+                (
+                    RequirementView(
+                        "upright", "every 10 steps", "failed", 0.25, "tilt [bold] 40"
+                    ),
+                    RequirementView("arrives", "end of run", "at end", None, ""),
+                )
+            )
+        )
+        text = console.export_text()
+
+        assert "upright" in text and "every 10 steps" in text and "t=0.250" in text
+        assert "tilt [bold] 40" in text
+        assert "arrives" in text and "at end" in text
+
+    def test_it_follows_a_run_live_and_shows_the_verdicts_once_it_ends(
+        self, tmp_path: Path
+    ) -> None:
+        advance = threading.Event()
+        finish = threading.Event()
+
+        def running(s: FakeSession) -> None:
+            s.live_requirements = [
+                rt.RequirementState("upright", 10, True, "ok", 0.5, False, None)
+            ]
+            advance.wait(5)
+            s.live_requirements = [
+                rt.RequirementState("upright", 10, False, "fell", 0.75, True, 0.75)
+            ]
+            finish.wait(5)
+            s.requirement_results = [
+                RequirementResult(
+                    name="upright", passed=False, message="fell", every=10
+                )
+            ]
+
+        session = FakeSession(generation_behavior=running)
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "requirements", "requirements-pane")
+                assert "No requirements yet" in requirements_text(app)
+                assert app.query_one("#command-box").border_title == "Command"
+
+                await pilot.press("f2")
+                await wait_until(pilot, lambda: "passing" in requirements_text(app))
+                assert app.query_one(RequirementsPane).border_subtitle == "live"
+
+                # each check can change it without an event, so the pane redraws itself
+                advance.set()
+                await wait_until(pilot, lambda: "failed" in requirements_text(app))
+                assert badge_text(app) == "RUNNING"
+
+                finish.set()
+                await wait_until(pilot, lambda: badge_text(app) == "IDLE")
+                assert "fell" in requirements_text(app)
+                assert app.query_one(RequirementsPane).border_subtitle is None
+                summary = str(app.query_one("#log", RichLog).border_subtitle)
+                assert "requirements failed" in summary
+
+        run(scenario())
+
+
+def test_the_run_summary_shows_the_score(tmp_path: Path) -> None:
+    def scored(s: FakeSession) -> None:
+        s.objective_score = 0.125
+
+    app, _ = make_app(tmp_path, FakeSession(behavior=scored))
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.press("f3")
+            log = app.query_one("#log", RichLog)
+            await wait_until(pilot, lambda: "score" in str(log.border_subtitle))
+            assert "0.125" in str(log.border_subtitle)
+            assert "Score 0.125" in log_text(app)
+
+    run(scenario())
+
+
+class TestTheProblemReadout:
+    """A command that was not understood or not carried out says so under the command line, whichever pane shows."""
+
+    @staticmethod
+    def readout(app: ReloadedApp) -> str:
+        subtitle = app.query_one("#command-box").border_subtitle
+        return "" if subtitle is None else Content.from_markup(str(subtitle)).plain
+
+    def test_a_typo_on_another_pane_says_what_was_meant_until_the_next_command(
+        self, tmp_path: Path
+    ) -> None:
+        session = FakeSession(named_values={"gain": a_named_value("gain", 0.5)})
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                command = app.query_one(CommandInput)
+                command.value = "trail 3"
+                await wait_until(
+                    pilot, lambda: "Did you mean trial 3?" in hint_text(app)
+                )
+                await pilot.press("enter")
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        self.readout(app)
+                        == "✗ Unknown command: 'trail 3'. Did you mean trial 3?"
+                    ),
+                )
+                assert session.pins == {}
+                assert shown_pane(app) == "values-pane"
+
+                command.value = "trial 3"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.trial_num == 3)
+                assert self.readout(app) == ""
+
+        run(scenario())
+
+    def test_a_refused_command_says_so_and_the_readout_goes_on_its_own(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(tui_module, "PROBLEM_SECONDS", 0.2)
+        app, session = make_app(tmp_path, FakeSession(seed=1))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "args", "args-pane")
+                app.query_one(CommandInput).value = "seed abc"
+                await pilot.press("enter")
+                await wait_until(
+                    pilot, lambda: self.readout(app).startswith("✗ Invalid seed.")
+                )
+                assert session.seed == 1
+                await wait_until(pilot, lambda: self.readout(app) == "")
+
+        run(scenario())
+
+
+class TestTheDescriptionsScroll:
+    """What a pane is for is the top of its scrolled list, so a user who knows the pane can scroll it away."""
+
+    @pytest.mark.parametrize(
+        ("command", "pane_id"),
+        [
+            ("args", "args-pane"),
+            ("values", "values-pane"),
+            ("requirements", "requirements-pane"),
+        ],
+    )
+    def test_each_panes_description_is_the_top_of_its_list(
+        self, tmp_path: Path, command: str, pane_id: str
+    ) -> None:
+        session = FakeSession(
+            args=[1], named_values={"gain": a_named_value("gain", 0.5)}
+        )
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, command, pane_id)
+                pane = app.query_one(f"#{pane_id}")
+                scroll = pane.query_one(".pane-scroll", VerticalScroll)
+                assert scroll.children[0] is pane.query_one(".table-help")
+
+        run(scenario())
+
+    def test_a_scrolled_away_description_stays_away_when_the_rows_change(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(args=list(range(40))))
+
+        def scroll() -> VerticalScroll:
+            return app.query_one(ArgumentsPane).query_one(
+                ".pane-scroll", VerticalScroll
+            )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(120, 24)) as pilot:
+                await show_pane(app, pilot, "args", "args-pane")
+                await wait_until(pilot, lambda: len(app.query(ArgumentRow)) == 40)
+                intro = app.query_one(ArgumentsPane).query_one(".table-help")
+                scroll().scroll_to(y=intro.outer_size.height + 2, animate=False)
+                await pilot.pause(0.1)
+                place = scroll().scroll_y
+                assert place > intro.outer_size.height
+
+                # a row near the top, which is in view
+                await pilot.click(list(app.query(ArgumentRow))[5].query_one(Button))
+                await wait_until(pilot, lambda: len(session.args) == 39)
+                await wait_until(pilot, lambda: len(app.query(ArgumentRow)) == 39)
+                await pilot.pause(0.1)
+                assert scroll().scroll_y == place
+
+        run(scenario())

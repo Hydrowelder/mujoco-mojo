@@ -20,8 +20,9 @@
     // free text. Property names are the model's field names, which is also what
     // lab_executor.py reads back.
     const SO_META_FIELDS = {{ column_metadata_fields | tojson }};
-    // vertical space the metadata widgets add to a Signal Out node
-    const SO_META_HEIGHT = SO_META_FIELDS.length * (LiteGraph.NODE_WIDGET_HEIGHT + 4);
+    // vertical space the metadata widgets add to a Signal Out node. a function, since LiteGraph is only
+    // fetched when the lab first opens (loadLiteGraph) and this script runs with the page
+    const soMetaHeight = () => SO_META_FIELDS.length * (LiteGraph.NODE_WIDGET_HEIGHT + 4);
 
     // The description readout under a Signal In node: at most SI_DESC_LINES lines
     // of 10px monospace (SI_DESC_CHAR_W px a character, so a line's width is its
@@ -220,7 +221,7 @@
                     this.addWidget("text", f.name, "", onChange);
                 }
             });
-            this.size = [200, 55 + SO_META_HEIGHT];
+            this.size = [200, 55 + soMetaHeight()];
         }
         SignalOutNode.title = "Signal Out";
         SignalOutNode.color = C_SINK;
@@ -1219,7 +1220,7 @@
         ));
         const isCyclic = !!(lbl && cyclicOutputs.has(lbl));
         node.color = (collision || duplicate || isCyclic) ? themeColor("warning-900") : themeColor("node-sink");
-        node.size[1] = SO_META_HEIGHT + (collision ? 85 : ((duplicate || isCyclic || (lbl && !connected)) ? 72 : 55));
+        node.size[1] = soMetaHeight() + (collision ? 85 : ((duplicate || isCyclic || (lbl && !connected)) ? 72 : 55));
     }
 
     // Validates a Rotation node's quaternion base, origin base, and incoming vector
@@ -1333,6 +1334,8 @@
     // descriptions: column -> description for the columns that have one.
     function mojoLabSetContext(cols, schemas, currentName, descriptions) {
         _labContext = { cols: cols || [], schemas: schemas || [], currentName: currentName || '' };
+        // a watcher can get here while LiteGraph is still being fetched; the lab's first build sets the context again
+        if (typeof LiteGraph === 'undefined') return;
 
         const SiCtor = LiteGraph.registered_node_types["Signal/signal_in"];
         if (SiCtor) {
@@ -1926,6 +1929,8 @@
 
     // Exposed for the column picker to flag cyclic entries without Alpine reactivity.
     window.mojoLabIsCyclicInput = function (col) {
+        // the column picker's rows are drawn with the page, before the lab has ever opened and fetched LiteGraph
+        if (typeof LiteGraph === 'undefined') return false;
         const SiCtor = LiteGraph.registered_node_types["Signal/signal_in"];
         return !!(SiCtor && SiCtor._cyclicCols && SiCtor._cyclicCols.has(col));
     };
@@ -2386,7 +2391,7 @@
          @mojo:lab-refresh.document="refreshLabValidation()"
          @mojo:lab-new.document="newTab()"
          @mojo:lab-clear.document="async () => { const ok = await window.mojoConfirm({title:'Clear graph',message:'Remove all nodes and connections?',confirmLabel:'Clear',cancelLabel:'Cancel',variant:'warning'}); if(ok){ mojoLabClear(); window.mojoLabRebaseline?.(); } }"
-         @mojo:lab-activate-tab.document="$nextTick(() => {
+         @mojo:lab-activate-tab.document="loadLiteGraph().then(() => $nextTick(() => {
              const el = document.getElementById('lab-canvas');
              const tab = labTabs.find(t => t.id === labActiveTabId);
              mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
@@ -2394,9 +2399,9 @@
                  mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
              }
              mojoLabSetContext(columns, labSchemas, labName, signalDescriptions);
-         })"
+         })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'))"
          x-init="
-             const _labInitCanvas = () => $nextTick(() => {
+             const _labInitCanvas = () => loadLiteGraph().then(() => $nextTick(() => {
                  const el = document.getElementById('lab-canvas');
                  const tab = labTabs.find(t => t.id === labActiveTabId);
                  mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
@@ -2404,7 +2409,7 @@
                      mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
                  }
                  mojoLabSetContext(columns, labSchemas, labName, signalDescriptions);
-             });
+             })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'));
              $watch('labOpen', (open) => {
                  try { localStorage.setItem('mojo:lab:open', open ? '1' : '0'); } catch {}
                  if (!open) _saveTabs();

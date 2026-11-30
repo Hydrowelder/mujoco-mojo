@@ -3,12 +3,14 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 import mujoco_mojo.utils.layers.dojo.shared as shared
 from mujoco_mojo.__about__ import __version__
 from mujoco_mojo.meta import DOCS_ASSETS_DIR
+from mujoco_mojo.settings import SENSAI_DISCLOSURE
 from mujoco_mojo.utils.log import get_logger
 
 from .favicons import CACHE_DIR as FAVICON_CACHE_DIR
@@ -105,6 +107,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 dojo_app = FastAPI(title="MuJoCo Mojo Dojo", lifespan=lifespan)
+# for a Dojo viewed over a slow link. Starlette leaves the status stream (text/event-stream), audio and video uncompressed, so live updates and seeking still work
+dojo_app.add_middleware(GZipMiddleware, minimum_size=1000)
 dojo_app.mount("/mojo-static", shared.static, name="mojo_static")
 
 
@@ -198,4 +202,5 @@ dojo_app.include_router(
 # read once at import time: unlike the settings.toml-backed globals above,
 # whether pydantic-ai is installed can't change without a process restart
 shared.template_globals["sensai_available"] = _sensai_router is not None
+shared.template_globals["sensai_disclosure"] = SENSAI_DISCLOSURE
 shared.template_globals["mojo_version"] = __version__

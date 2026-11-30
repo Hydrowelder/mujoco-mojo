@@ -12,6 +12,10 @@ from mujoco_mojo.utils.color import Color
 __all__ = [
     "ACCENT",
     "CANVAS",
+    "CODE_ATOM",
+    "CODE_NUMBER",
+    "CODE_PUNCT",
+    "CODE_STRING",
     "DANGER",
     "INFO",
     "INK_BODY",
@@ -63,6 +67,15 @@ DANGER = Color.ROSE_500
 WARNING = Color.AMBER_500
 INFO = Color.INDIGO_500
 SECONDARY = Color.VIOLET_500
+
+CODE_STRING = Color.EMERALD_400
+"""A string in a value, as in the Dojo's code blocks."""
+CODE_NUMBER = Color.AMBER_400
+"""A number in a value."""
+CODE_ATOM = Color.VIOLET_400
+"""`True`, `False`, and `None` in a value."""
+CODE_PUNCT = Color.SLATE_400
+"""The brackets, commas, and colons of a value."""
 
 
 def _rgb(color: Color) -> tuple[int, int, int]:

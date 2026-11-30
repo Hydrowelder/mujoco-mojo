@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import ast
 import importlib
+import inspect
 import logging
 import os
 import sys
@@ -19,14 +19,17 @@ from rich.align import Align
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 # get logger is not called at the top of this module since it MUST be called after setup_logger is run
 # but since setup_logger doesnt know its verbosity until runtime get_logger needs to be called AS NEEDED
-from mujoco_mojo.meta import MUJOCO_MOJO_DIR
+from mujoco_mojo.examples import EXAMPLES, ExampleName
+from mujoco_mojo.meta import home_relative
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.typing import Direction, Sampler, StudioGraphics, UserInterface
+from mujoco_mojo.utils.arguments import smart_parse, split_keyword
 from mujoco_mojo.utils.log import get_logger, setup_logger
 from mujoco_mojo.utils.statusing import ExecutionMode
 from mujoco_mojo.utils.utils import find_free_port, get_local_ip
@@ -197,38 +200,17 @@ def _load_func(
     return obj
 
 
-_BOOL_STRINGS = {"true": True, "false": False}
-
-
-def _smart_parse(value: str) -> Any:
-    """Tries to convert CLI strings to Python types (int, float, bool). `true` and `false` are matched case-insensitively, so `false` is a bool and not a (truthy) string; Python's `True` and `False` work too, and a quoted value such as `'false'` stays a string."""
-    lowered = value.strip().lower()
-    if lowered in _BOOL_STRINGS:
-        return _BOOL_STRINGS[lowered]
-    try:
-        # ast.literal_eval handles 10 -> int, 10.5 -> float, True -> bool
-        return ast.literal_eval(value)
-    except (ValueError, SyntaxError):
-        # Fallback to raw string if it's not a basic literal
-        return value
-
-
 def _process_kwargs(kwargs: list[str]) -> dict[str, Any]:
     """Parses Keyword Args of the format: ["key=val", "name=gable"] into {"key": "val", "name": "gable"}"""
     processed_kwargs = {}
     for kv in kwargs:
-        if "=" not in kv:
-            logger = get_logger(__name__)
-            console.print(
-                f"[bold red]Error:[/bold red] Invalid Key-Value pair '{kv}'. Use `'key=value'`."
-            )
-            logger.error(
-                f"Invalid Key-Value pair '{kv}'. Use `'key=value'`.",
-                extra={"file_only": True},
-            )
+        try:
+            k, v = split_keyword(kv)
+        except ValueError as e:
+            console.print(f"[bold red]Error:[/bold red] {escape(str(e))}")
+            get_logger(__name__).error(str(e), extra={"file_only": True})
             raise typer.Exit(1)
-        k, v = kv.split("=", 1)
-        processed_kwargs[k] = _smart_parse(v)
+        processed_kwargs[k] = v
     return processed_kwargs
 
 
@@ -472,6 +454,25 @@ if True:
         ),
     ]
 
+    # examples
+    ExampleNameType = Annotated[
+        ExampleName,
+        typer.Argument(
+            help="Which example to open. [dim]mujoco-mojo examples list[/dim] says what each one models.",
+            case_sensitive=False,
+        ),
+    ]
+    # a None sentinel because the default depends on the example
+    ExampleWorkdirType = Annotated[
+        Path | None,
+        typer.Option(
+            "--workdir",
+            "-w",
+            help="Workspace directory the example's trials are written to. Defaults to a folder named for the example in [italic]mojo-examples[/italic], in the current directory.",
+            show_default=False,
+        ),
+    ]
+
     # Reloaded
     ConfigPathFileType = Annotated[
         Path | None,
@@ -479,6 +480,14 @@ if True:
             "--config",
             "-c",
             help="File which contains a model config definition. Mutually exclusive with the generator option.",
+        ),
+    ]
+    ReloadedObjectiveType = Annotated[
+        str | None,
+        typer.Option(
+            "--objective",
+            "-ob",
+            help="Objective function path to score each run of the runtime, as an optimization scores a trial (e.g. 'sim.score'). The score shows after every run, beside the one before it.",
         ),
     ]
     ReloadedGeneratorType = Annotated[
@@ -618,7 +627,7 @@ cli_app.add_typer(run_app, name="run")
 
 # settings subcommand group
 settings_app = typer.Typer(
-    help=f"Manage global mujoco-mojo settings at [bold cyan]~/{MUJOCO_MOJO_DIR.relative_to(Path.home())}/settings.toml[/bold cyan].",
+    help="Manage global mujoco-mojo settings ([bold cyan]~/.config/mujoco-mojo/settings.toml[/bold cyan] on Linux).",
     no_args_is_help=True,
 )
 cli_app.add_typer(settings_app, name="settings")
@@ -629,6 +638,13 @@ docs_app = typer.Typer(
     no_args_is_help=True,
 )
 cli_app.add_typer(docs_app, name="docs")
+
+# examples subcommand group
+examples_app = typer.Typer(
+    help="List the examples that ship with mujoco-mojo, and open one in Reloaded.",
+    no_args_is_help=True,
+)
+cli_app.add_typer(examples_app, name="examples")
 
 
 @cli_app.callback(
@@ -669,7 +685,7 @@ def _prepare_runner(
     )
 
     # proccess args and kwargs
-    processed_args = [_smart_parse(a) for a in args]
+    processed_args = [smart_parse(a) for a in args]
     processed_kwargs = _process_kwargs(kwargs)
 
     # resolve code paths
@@ -1058,7 +1074,7 @@ def docs_build(rebuild: DocsRebuildType = False) -> None:
     r"""
     [bold yellow]Build the documentation site for this version of mujoco-mojo.[/bold yellow]
 
-    The site is the same as the online docs, built from the source that ships with the package and kept in `~/.mujoco-mojo/docs/v<version>`. It is built once per version: the command does nothing if it is already there, unless `--rebuild` is given. Building needs the `docs` extra (`pip install mujoco-mojo\[docs]`). Browsing the site afterwards does not, see `docs serve`. The folder is printed.
+    The site is the same as the online docs, built from the source that ships with the package and kept in your user cache folder (`~/.cache/mujoco-mojo/docs/v<version>` on Linux). It is built once per version: the command does nothing if it is already there, unless `--rebuild` is given. Building needs the `docs` extra (`pip install mujoco-mojo\[docs]`). Browsing the site afterwards does not, see `docs serve`. The folder is printed.
     """
     typer.echo(_build_docs_with_status(rebuild))
 
@@ -1122,7 +1138,7 @@ def docs_list() -> None:
     """
     [bold yellow]List the documentation sites that are built.[/bold yellow]
 
-    One line for each, the version and the folder it is in, oldest first, with a `*` before the installed version. A site is built by `docs build` (or by `docs serve`, the first time) and kept in `~/.mujoco-mojo/docs`, and one that an older install built is still there. Serve one with `docs serve --version`.
+    One line for each, the version and the folder it is in, oldest first, with a `*` before the installed version. A site is built by `docs build` (or by `docs serve`, the first time) and kept in your user cache folder (`~/.cache/mujoco-mojo/docs` on Linux), and one that an older install built is still there. Serve one with `docs serve --version`.
     """
     from mujoco_mojo.utils.docs_site import built_versions, docs_site_dir
 
@@ -1137,6 +1153,99 @@ def docs_list() -> None:
         marker = "*" if built == VERSION else " "
         # echo, not the rich console: a long path must not be wrapped or styled
         typer.echo(f"{marker} {built:<{width}}  {docs_site_dir(built)}")
+
+
+@examples_app.command(name="list")
+def examples_list() -> None:
+    """
+    [bold yellow]List the examples that ship with mujoco-mojo.[/bold yellow]
+
+    Open one in Reloaded by its name with [bold]mujoco-mojo examples run[/bold]. The guides in the docs walk through their code.
+    """
+    table = Table(box=None, show_header=False, pad_edge=False)
+    table.add_column(style="bold cyan", no_wrap=True)
+    table.add_column()
+    for name, example in EXAMPLES.items():
+        table.add_row(name.value, example.summary)
+    console.print(table)
+
+
+def _source_location(func: Callable[..., Any]) -> str:
+    """Where `func` is defined, as `path:line`, which the terminal of an editor such as VS Code opens at that line on Ctrl+click."""
+    _, line = inspect.getsourcelines(func)
+    return f"{inspect.getsourcefile(func)}:{line}"
+
+
+@examples_app.command(name="run")
+def examples_run(
+    name: ExampleNameType,
+    workdir: ExampleWorkdirType = None,
+    ui: UIType = _SETTINGS.reloaded.ui,
+    gfx: GfxType = _SETTINGS.reloaded.gfx,
+    seed: SeedType = DEFAULT_SEED,
+    trial_num: TrialNumType = 0,
+    record: RecordType = _SETTINGS.reloaded.record,
+    port: PortType = _SETTINGS.general.default_port,
+    verbose: VerboseType = 0,
+    quiet: QuietType = 0,
+) -> None:
+    """
+    [bold yellow]Open an example in Reloaded.[/bold yellow]
+
+    The first line of Reloaded's log is the path to the example's source, which the terminal of an editor such as VS Code opens on Ctrl+click. Its trials are written to the workdir, and it needs no files beyond the package, so it runs offline.
+    """
+    from .crash_guard import run_supervised
+
+    example = EXAMPLES[name]
+    workdir = (workdir or Path("mojo-examples") / name.value).resolve()
+
+    # first of all, for the same reason as in `reloaded`
+    status = run_supervised(workdir / "crash.log")
+    if status is not None:
+        raise typer.Exit(status)
+
+    _setup_cli_logging(
+        verbose=_SETTINGS.general.verbose + verbose,
+        quiet=_SETTINGS.general.quiet + quiet,
+    )
+
+    try:
+        module = importlib.import_module(example.module)
+    except ModuleNotFoundError as e:
+        if e.name is None or e.name.split(".")[0] == "mujoco_mojo":
+            raise
+        install = escape("pip install 'mujoco-mojo[examples]'")
+        console.print(
+            f"[bold red]Error:[/bold red] The {name} example needs [bold]{e.name}[/bold], which is not installed. Install the examples extra: [bold]{install}[/bold]"
+        )
+        raise typer.Exit(code=1)
+
+    from .reloaded import MojoReloaded
+
+    web_port = find_free_port("0.0.0.0", port) if ui == UserInterface.WEB else None
+
+    MojoReloaded(
+        generator=example.generator,
+        runtime=example.runtime,
+        workdir=workdir,
+        ui=ui,
+        gfx=gfx,
+        overrides_path=None,
+        config_path=None,
+        trial_num=trial_num,
+        seed=seed,
+        model_config_name=_SETTINGS.general.model_config_name,
+        xml_name=_SETTINGS.general.xml_name,
+        record=record,
+        keys=_SETTINGS.reloaded.keys,
+        studio=_SETTINGS.reloaded.studio,
+        args=[],
+        kwargs={},
+        port=web_port,
+        intro=[
+            f"Source of the {name} example: {escape(_source_location(module.generate))}"
+        ],
+    ).run()
 
 
 def _agents_follow_up(wrote: bool, snippet: str) -> None:
@@ -1318,7 +1427,7 @@ def settings_init(
     """
     [bold yellow]Initialize a settings file with defaults.[/bold yellow]
 
-    Writes [bold cyan]~/.mujoco-mojo/settings.toml[/bold cyan] (or, with [bold]--project[/bold], [bold cyan]./.mujoco-mojo/settings.toml[/bold cyan]) plus a [bold]settings.schema.json[/bold] and [bold].taplo.toml[/bold] colocated in the same directory, for TOML editor intellisense. Safe to re-run any time to refresh the schema, e.g. after upgrading mujoco-mojo. A project file is meant to hold only the specific keys that differ from the global settings (e.g. per-project SLURM extras or force-scaling), not a full copy - and gets its own self-contained schema, independent of the global one, so intellisense keeps working even when only the project directory is visible to your editor (e.g. opened over SSH/SSHFS without the home directory mounted).
+    Writes [bold cyan]settings.toml[/bold cyan] in your user config folder, [bold cyan]~/.config/mujoco-mojo[/bold cyan] on Linux (or, with [bold]--project[/bold], [bold cyan]./.mujoco-mojo/settings.toml[/bold cyan]) plus a [bold]settings.schema.json[/bold] and [bold].taplo.toml[/bold] colocated in the same directory, for TOML editor intellisense. Safe to re-run any time to refresh the schema, e.g. after upgrading mujoco-mojo. A project file is meant to hold only the specific keys that differ from the global settings (e.g. per-project SLURM extras or force-scaling), not a full copy - and gets its own self-contained schema, independent of the global one, so intellisense keeps working even when only the project directory is visible to your editor (e.g. opened over SSH/SSHFS without the home directory mounted).
     """
     from mujoco_mojo.settings import (
         PROJECT_SETTINGS_DIR_NAME,
@@ -1469,7 +1578,7 @@ def settings_show(
             case SettingsScope.PROJECT:
                 target_str = str(target)
             case SettingsScope.GLOBAL:
-                target_str = GLOBAL_SETTINGS_FILE.relative_to(Path.home()).as_posix()
+                target_str = home_relative(GLOBAL_SETTINGS_FILE)
         raw_str = _pad_for_subtitle(tomlkit.dumps(doc).rstrip("\n"), target_str)
 
         console.print(
@@ -1490,12 +1599,7 @@ def settings_show(
 
     toml_str = tomlkit.dumps(d).rstrip("\n")
     if GLOBAL_SETTINGS_FILE.exists():
-        try:
-            source = "~/" + str(
-                GLOBAL_SETTINGS_FILE.relative_to(Path.home()).as_posix()
-            )
-        except ValueError:
-            source = str(GLOBAL_SETTINGS_FILE)
+        source = home_relative(GLOBAL_SETTINGS_FILE)
     else:
         source = "defaults only"
 
@@ -1522,7 +1626,7 @@ def settings_set_cmd(
     key: Annotated[
         str,
         typer.Argument(
-            help="Dotted key path (e.g. [bold cyan]dojo.sensai.enabled[/bold cyan])",
+            help="Dotted key path (e.g. [bold cyan]sensai.enabled[/bold cyan])",
             show_default=False,
         ),
     ],
@@ -1545,7 +1649,7 @@ def settings_set_cmd(
     """
     [bold yellow]Update a setting.[/bold yellow]
 
-    Example: [bold cyan]mujoco-mojo settings set dojo.sensai.enabled true[/bold cyan]
+    Example: [bold cyan]mujoco-mojo settings set sensai.enabled true[/bold cyan]
 
     Add [bold]--project[/bold] to write only the changed key into this project's local override file, leaving everything else there untouched.
     """
@@ -1553,7 +1657,7 @@ def settings_set_cmd(
 
     from mujoco_mojo.settings import GLOBAL_SETTINGS_FILE, MujocoMojoSettings
 
-    parsed = _smart_parse(value)
+    parsed = smart_parse(value)
 
     if project:
         try:
@@ -1624,7 +1728,7 @@ def settings_reset(
     """
     [bold yellow]Reset settings back to their defaults.[/bold yellow]
 
-    Without [bold]--project[/bold]: overwrites every value in [bold cyan]~/.mujoco-mojo/settings.toml[/bold cyan] with its default (comments you've added by hand are kept). With [bold]--project[/bold]: deletes the project-local override file entirely, since it's meant to hold only a small, deliberate diff, not a full copy of every setting.
+    Without [bold]--project[/bold]: overwrites every value in the global settings file ([bold cyan]~/.config/mujoco-mojo/settings.toml[/bold cyan] on Linux) with its default (comments you've added by hand are kept). With [bold]--project[/bold]: deletes the project-local override file entirely, since it's meant to hold only a small, deliberate diff, not a full copy of every setting.
     """
     from rich.prompt import Confirm
 
@@ -1663,6 +1767,7 @@ def settings_reset(
 def run_reloaded(
     generator: ReloadedGeneratorType = None,
     runtime: RuntimeType = DEFAULT_RUNTIME,
+    objective: ReloadedObjectiveType = None,
     workdir: WorkdirType = DEFAULT_WORKDIR,
     ui: UIType = _SETTINGS.reloaded.ui,
     gfx: GfxType = _SETTINGS.reloaded.gfx,
@@ -1704,12 +1809,13 @@ def run_reloaded(
 
     # initialize and resolve
     overrides_path = None if not overrides_path else overrides_path.resolve()
-    processed_args = [_smart_parse(a) for a in args]
+    processed_args = [smart_parse(a) for a in args]
     processed_kwargs = _process_kwargs(kwargs)
 
     MojoReloaded(
         generator=generator,
         runtime=runtime,
+        objective=objective,
         workdir=workdir,
         ui=ui,
         gfx=gfx,

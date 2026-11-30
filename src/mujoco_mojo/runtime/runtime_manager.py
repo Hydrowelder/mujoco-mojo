@@ -66,6 +66,8 @@ class RuntimeManager:
     _sync_hook: SyncHook | None = None
     _viewer_lock: Callable[[], AbstractContextManager[Any]] | None = None
     _skip_recording: bool = False
+    _needs_telemetry: bool = False
+    """Captures telemetry while `_skip_recording` is set, for an objective that reads it once the run ends. Registered requirements do the same on their own."""
     _stop_event: threading.Event | None = None
     _run_control: RunControl | None = None
 
@@ -92,6 +94,15 @@ class RuntimeManager:
     def recording(self) -> bool:
         """Whether telemetry and video frames are currently being captured (the `reloaded` `record` setting flips this via `_skip_recording`). Runtime code can check this before doing optional recording work that `step()` doesn't already gate, e.g. registering a `VideoRecorder` or calling `snapshot`."""
         return not self._skip_recording
+
+    @property
+    def _capturing_telemetry(self) -> bool:
+        """Whether this step's signals are captured: while recording, and otherwise when something reads them once the run ends, as end-of-trial requirements and an objective do."""
+        return (
+            self.recording
+            or self._needs_telemetry
+            or bool(self.requirements._requirements)
+        )
 
     def set_playback_speed(self, speed: float) -> None:
         """Changes the speed of a run in progress. Pacing is anchored again at the current simulation time, so the run carries on at the new speed from here rather than racing or stalling to make up for the old one."""
@@ -394,7 +405,7 @@ class RuntimeManager:
                 load.apply_load(state)
 
             # record data
-            if self.signal_manager and self.recording:
+            if self.signal_manager and self._capturing_telemetry:
                 # invalidate first: loads may have changed qfrc_applied/xfrc_applied since the last mj_forward
                 state.invalidate_rne_post_constraint()
                 mujoco.mj_forward(state.model, state.data)

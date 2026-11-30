@@ -5,9 +5,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.types import Scope
 
 from mujoco_mojo.meta import DOCS_ASSETS_DIR, DOCS_SOURCE_DIR
 from mujoco_mojo.settings import MujocoMojoSettings
@@ -37,10 +38,26 @@ AUTH_PASSWORD: str | None = None
 # without a process restart.
 VITE_DEV = os.environ.get("MOJO_DOJO_DEV", "").lower() in {"1", "true", "yes"}
 
-# Chime sound comes from https://mixkit.co/free-sound-effects/win/
 templates = Jinja2Templates(directory=HERE / "templates")
+
+
+class _RevalidatedStaticFiles(StaticFiles):
+    """Static files that a browser keeps but checks with the Dojo before each use (`Cache-Control: no-cache`, answered with a 304 when unchanged). The built bundles keep their names from one build to the next, so a copy used without checking could be an old chunk under a new entry file, which breaks the page."""
+
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # the folder is looked in first, then the docs' own assets, so `/mojo-static/light-logo.svg` and `dark-logo.svg` are the logos of the docs source and the Dojo keeps no copy of them
-static = StaticFiles(
+static = _RevalidatedStaticFiles(
     directory=HERE / "templates" / "static",
     packages=[
         (

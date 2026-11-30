@@ -9,10 +9,12 @@ from pathlib import Path
 from typing import Any
 
 import mujoco
+from numpydantic import NDArray
 
 import mujoco_mojo.runtime as rt
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.stochas import NamedValue
 from mujoco_mojo.utils.layers.reloaded.backends.base import (
     ConnectionInfo,
     ViewerControls,
@@ -24,6 +26,7 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
     RunState,
 )
 from mujoco_mojo.utils.layers.reloaded.session import OnReloadCallback
+from mujoco_mojo.utils.statusing import RequirementResult
 from mujoco_mojo.visualization import ArrowConfig, LineConfig
 
 
@@ -46,18 +49,41 @@ class FakeSession:
     stop_event: threading.Event = field(default_factory=threading.Event)
     run_control: rt.RunControl = field(default_factory=rt.RunControl)
     output_sink: Callable[[str], None] | None = None
+    start_key: str | None = None
+    key_names: tuple[str, ...] = ()
+    initial_key: str | None = None
+    args: list[Any] = field(default_factory=list)
+    kwargs: dict[str, Any] = field(default_factory=dict)
+    generator: str | None = "sim.generate"
+    pins: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
+    named_values: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
+    file_overrides: frozenset[str] = frozenset()
+    requirement_results: list[RequirementResult] = field(default_factory=list)
+    objective_score: float | None = None
+    live_requirements: list[rt.RequirementState] = field(default_factory=list)
+    """What `requirement_states` gives, which a test sets as a run goes."""
 
     generation_behavior: Callable[["FakeSession"], object] | None = None
     behavior: Callable[["FakeSession"], object] | None = None
     calls: list[bool] = field(default_factory=list)
     """The `use_runtime` flag of every call, in order."""
+    started_from: list[str | None] = field(default_factory=list)
+    """The `start_key` each call was made with, in order."""
     started: threading.Event = field(default_factory=threading.Event)
     """Set each time a call has published its model."""
+
+    def requirement_states(self) -> list[rt.RequirementState]:
+        return list(self.live_requirements)
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
     ) -> MjState:
+        # like the real session, the results are the current run's
+        self.requirement_results = []
+        self.objective_score = None
+        self.live_requirements = []
         self.calls.append(use_runtime)
+        self.started_from.append(self.start_key)
         state = make_state()
         if on_reload_callback is not None:
             on_reload_callback(state)
