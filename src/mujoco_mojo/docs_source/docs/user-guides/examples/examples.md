@@ -34,6 +34,8 @@ The examples build their models from MuJoCo's built-in textures and Mojo's gener
 pip install "mujoco-mojo[examples]"
 ```
 
+The other examples need no extra to open in Reloaded. The boxes and springs optimization example also has an optimization study, which its script runs when you run it directly, and that needs the [`optimize` extra](../features/optimization/optimization.md).
+
 Each example is a folder of its own, whose `simulation.py` has a `generate` and a `runtime` function, so every other command takes it by its import path, the same as a model of your own. For example, a Monte Carlo of ten trials of the boxes and springs:
 
 ``` bash linenums="0"
