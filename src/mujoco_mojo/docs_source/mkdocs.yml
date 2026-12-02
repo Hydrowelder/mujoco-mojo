@@ -32,6 +32,7 @@ nav:
           - Running Jobs:
               - user-guides/workflow/running-jobs/running-jobs.md
               - Example Report: user-guides/workflow/running-jobs/MOJO_RUNTIME_REPORT.md
+          - Post-Processing: user-guides/workflow/post-processing.md
       - Features:
           - Dojo Dashboard:
               - user-guides/features/dojo/dojo.md

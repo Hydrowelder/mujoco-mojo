@@ -28,6 +28,8 @@ Initialize a new empty mujoco-mojo project.
 
 Writes these to the current directory: a `simulation.py` scaffold, the `run.sh` and `reloaded.sh` scripts, a project settings file, and an `AGENTS.md` that points coding agents at the user guides (an existing `AGENTS.md` is left alone). The scaffold contains stub implementations of **generate**, **runtime**, and **UserData**. Pass `--optimizer` to also include an **objective** stub.
 
+Without `--optimizer` it also writes `post_process.py`, which plots each input of the campaign with Trendify, and `post_process.sh`, which runs the Trendify command line with it (an existing file of either name is left alone).
+
 ``` bash linenums="0"
 mujoco-mojo init [OPTIONS]
 ```

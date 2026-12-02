@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 2.8.7 (2026-12-01)
+
+- Added `mujoco_mojo.utils.input_histograms.generate_records`, a [Trendify](https://github.com/Hydrowelder/trendify) record generator that plots each input's draws with its nominal and ideal PDF or PMF
+    - Takes arguments to choose the inputs, bins, colors, renderer, grid, figure size, and tag prefix
+    - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several
+    - Warns about what looks wrong, such as a name that matches no input, unless `warn=False`
+- `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a Monte Carlo's inputs with it
+- The berthing and tennis racket examples start from keys in their models instead of setting their start in code
+    - Berthing's start poses are keys named `home_<name>`, so Reloaded's key dropdown and a MuJoCo viewer's key picker switch between them
+    - The tennis racket's spin is its initial key, `spin`
+- Docs updates
+    - Documented the `examples` extra
+    - Added setting a body's velocity during a run to the Keyframes guide
+    - Added a Post-Processing guide, linked from the Running Jobs and Init guides
+
 ## Version 2.8.6 (2026-11-29)
 
 - Added SensAI to Reloaded: the `sensai` command answers questions about using Mojo from the docs

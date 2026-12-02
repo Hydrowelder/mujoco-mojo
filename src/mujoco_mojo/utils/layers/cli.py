@@ -1293,6 +1293,8 @@ def init_project(
     [bold yellow]Initialize a new empty mujoco-mojo project.[/bold yellow]
 
     Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]run.sh[/bold cyan] and [bold cyan]reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
+
+    Without [bold cyan]--optimizer[/bold cyan] it also writes [bold cyan]post_process.py[/bold cyan], which plots each input of the campaign with Trendify, and [bold cyan]post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone).
     """
     import os
     from importlib.resources import files
@@ -1335,13 +1337,38 @@ def init_project(
     if agents_written:
         agents_dest.write_text(agents_text, encoding="utf-8")
 
-    shown = [py_dest, run_dest, reloaded_dest]
+    # not among the conflicts either: a project often has its own post-processing, and it is the user's. an optimization has no distributions to plot, so it gets none
+    post_notes = {
+        "post_process.py": "plot the inputs with Trendify",
+        "post_process.sh": "run Trendify on the workdir",
+    }
+    post_written = [
+        p for p in map(Path, [] if optimizer else post_notes) if not p.exists()
+    ]
+    for dest in post_written:
+        dest.write_text(
+            tmpl.joinpath(dest.name).read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        if dest.suffix == ".sh":
+            os.chmod(dest, 0o755)
+
+    shown = [py_dest, run_dest, reloaded_dest, *post_written]
     if agents_written:
         shown.append(agents_dest)
     w = max(len(str(p)) for p in shown)
+    post_lines = "".join(
+        f"  [bold cyan]{str(p).ljust(w)}[/bold cyan]  - {post_notes[p.name]}\n"
+        for p in post_written
+    )
     agents_line = (
         f"  [bold cyan]{str(agents_dest).ljust(w)}[/bold cyan]  - points coding agents at the guides\n"
         if agents_written
+        else ""
+    )
+    plot_hint = (
+        "\n\n[white]Then plot the inputs:[/white]\n"
+        "    [bold yellow]bash post_process.sh[/bold yellow]"
+        if Path("post_process.sh") in post_written
         else ""
     )
     console.print(
@@ -1350,9 +1377,11 @@ def init_project(
             f"  [bold cyan]{str(py_dest).ljust(w)}[/bold cyan]  - simulation stubs\n"
             f"  [bold cyan]{str(run_dest).ljust(w)}[/bold cyan]  - run the campaign\n"
             f"  [bold cyan]{str(reloaded_dest).ljust(w)}[/bold cyan]  - interactive viewer\n"
+            f"{post_lines}"
             f"{agents_line}\n"
             f"[white]Get started:[/white]\n"
-            f"    [bold yellow]bash run.sh[/bold yellow]",
+            f"    [bold yellow]bash run.sh[/bold yellow]"
+            f"{plot_hint}",
             title="[cyan]Mojo Init[/cyan]",
             expand=False,
             border_style="cyan",

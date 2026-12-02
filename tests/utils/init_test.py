@@ -1,4 +1,9 @@
+import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -6,6 +11,13 @@ from typer.testing import CliRunner
 
 import mujoco_mojo.settings as settings_module
 from mujoco_mojo.meta import DOCS_SOURCE_DIR
+from mujoco_mojo.stochas import DistName, DistributionDict, UniformDistribution
+from mujoco_mojo.utils.defaults import (
+    DEFAULT_WORKDIR,
+    NAMED_VALUES_FNAME,
+    STOCHAS_DIR_NAME,
+    STOCHAS_DISTS_FNAME,
+)
 from mujoco_mojo.utils.layers.cli import cli_app
 
 
@@ -185,3 +197,106 @@ class TestWhenClaudeMdIsInTheWay:
         (project / "CLAUDE.md").write_text("# Notes\n", encoding="utf-8")
 
         assert self.HINT in self.flat(run_init())
+
+
+class TestThePostProcessFiles:
+    """A Monte Carlo project gets a `post_process.py` that plots the campaign's inputs with Trendify, and a script that runs it."""
+
+    def test_the_monte_carlo_project_gets_both_and_the_script_runs_the_file(
+        self, project: Path
+    ) -> None:
+        run_init()
+
+        assert (project / "post_process.py").is_file()
+        assert (project / "post_process.sh").stat().st_mode & 0o111
+
+    def test_they_are_listed_with_the_other_files_init_wrote(
+        self, project: Path
+    ) -> None:
+        output = run_init()
+
+        assert "post_process.py" in output
+        assert "plot the inputs with Trendify" in output
+        assert "bash post_process.sh" in output
+
+    def test_the_optimizer_project_gets_neither(self, project: Path) -> None:
+        """An optimization has no distributions to draw from, so there is nothing for it to plot."""
+        result = CliRunner().invoke(cli_app, ["init", "--optimizer"])
+
+        assert result.exit_code == 0, result.output
+        assert not (project / "post_process.py").exists()
+        assert not (project / "post_process.sh").exists()
+        assert "post_process" not in result.output
+
+    def test_files_that_are_there_are_left_alone(self, project: Path) -> None:
+        (project / "post_process.py").write_text("# mine\n", encoding="utf-8")
+        (project / "post_process.sh").write_text("# also mine\n", encoding="utf-8")
+
+        output = run_init()
+
+        assert (project / "post_process.py").read_text(encoding="utf-8") == "# mine\n"
+        assert (project / "post_process.sh").read_text(
+            encoding="utf-8"
+        ) == "# also mine\n"
+        assert "post_process" not in output
+        assert (project / "simulation.py").is_file()
+
+    def test_one_that_is_missing_is_still_written(self, project: Path) -> None:
+        (project / "post_process.py").write_text("# mine\n", encoding="utf-8")
+
+        run_init()
+
+        assert (project / "post_process.py").read_text(encoding="utf-8") == "# mine\n"
+        assert (project / "post_process.sh").is_file()
+
+    @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+    def test_the_script_renders_a_plot_of_each_input_into_the_workdir(
+        self, project: Path
+    ) -> None:
+        """Runs `post_process.sh` itself on a job in the workdir `run.sh` writes to: each trial is given to the generator, and the plots land in the workdir."""
+        run_init()
+        workdir = project / DEFAULT_WORKDIR
+        write_job(workdir)
+        # the entry point `trendify` is in the folder of the interpreter that runs the tests
+        env = {
+            **os.environ,
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+        }
+
+        result = subprocess.run(
+            ["bash", str(project / "post_process.sh")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        plot = (
+            workdir / "trendify" / "assets" / "inputs" / "uncategorized" / "drift.jpg"
+        )
+        assert plot.is_file()
+        assert not (project / "trendify").exists()
+
+
+def write_job(workdir: Path) -> None:
+    """A job with one uniform input that four trials drew."""
+    table = DistributionDict()
+    table.update(
+        UniformDistribution(
+            name=DistName("drift"),
+            nominal=0.5,
+            low=0.0,
+            high=1.0,
+            category="uncategorized",
+        )
+    )
+    (workdir / STOCHAS_DIR_NAME).mkdir(parents=True)
+    (workdir / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).write_text(
+        table.model_dump_json()
+    )
+    for number, value in enumerate([0.1, 0.4, 0.5, 0.9]):
+        folder = workdir / "trials" / f"trial_{number:03d}"
+        folder.mkdir(parents=True)
+        (folder / NAMED_VALUES_FNAME).write_text(
+            json.dumps({"drift": {"stored_value": [value]}})
+        )
