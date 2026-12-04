@@ -19,11 +19,13 @@ from tabulate import tabulate
 
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.meta import REPO_URL
+from mujoco_mojo.stochas import UnitDescriptor
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
     "FAILED_COMPLETIONS",
     "JOB_STATUS_FNAME",
+    "METRICS_FNAME",
     "REQUIREMENTS_FNAME",
     "TIMED_COMPLETIONS",
     "TRIAL_STATUS_FNAME",
@@ -31,6 +33,7 @@ __all__ = [
     "ExecutionMode",
     "JobStatus",
     "JobType",
+    "MetricResult",
     "RequirementResult",
     "StepStatus",
     "TrialStatus",
@@ -49,6 +52,9 @@ JOB_STATUS_FNAME = "job_status.json"
 
 REQUIREMENTS_FNAME = "requirements.json"
 """Filename of per-trial requirement result files."""
+
+METRICS_FNAME = "metrics.json"
+"""Filename of per-trial metric result files."""
 
 
 class JobType(StrEnum):
@@ -131,6 +137,39 @@ class RequirementResult(MojoBaseModel):
     """Whether the check stopped being re-evaluated once it first passed."""
 
 
+class MetricResult(MojoBaseModel):
+    """A number measured at the end of a trial."""
+
+    name: str
+    """Name of the metric."""
+
+    value: float | None
+    """The measured number, in `unit`, or `None` when the metric gave none."""
+
+    unit: UnitDescriptor | None = None
+    """Unit of `value`, `lower` and `upper`, which Pint can convert from by its name. `None` for a metric registered without one, whose numbers are as its function gave them."""
+
+    lower: float | None = None
+    """Least passing value, or `None` for no lower limit."""
+
+    upper: float | None = None
+    """Greatest passing value, or `None` for no upper limit."""
+
+    message: str = ""
+    """What the metric function said about the value. When it said nothing, why there is no value, or empty."""
+
+    @property
+    def passed(self) -> bool | None:
+        """Whether `value` is within the limits, or `None` for a metric without limits. A limited metric with no value fails."""
+        if self.lower is None and self.upper is None:
+            return None
+        if self.value is None:
+            return False
+        return (self.lower is None or self.value >= self.lower) and (
+            self.upper is None or self.value <= self.upper
+        )
+
+
 class StepStatus(MojoBaseModel):
     started: datetime | None = None
     """Time the step started.
@@ -203,6 +242,9 @@ class TrialStatus(MojoBaseModel):
 
     requirements: list[RequirementResult] = Field(default_factory=list)
     """Results of all requirement checks evaluated at the end of this trial."""
+
+    metrics: list[MetricResult] = Field(default_factory=list)
+    """Numbers measured at the end of this trial."""
 
     _path: Path | None = PrivateAttr(default=None)
     """Where this status file is serialized."""

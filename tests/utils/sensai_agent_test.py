@@ -27,6 +27,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai import ModelAPIError
+from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
 from pydantic_ai.models import Model
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import (
@@ -243,6 +244,8 @@ JOB_TOOLS = (
     "get_input_distributions",
     "get_trial_inputs",
     "get_input_outliers",
+    "get_metric_results",
+    "get_correlations",
 )
 NO_JOB = "No job is currently loaded."
 NOW = datetime(2026, 3, 1, 12, 0, 0, tzinfo=UTC)
@@ -350,6 +353,8 @@ class TestJobAgent:
             ("get_input_distributions", {}),
             ("get_trial_inputs", {"trial_num": 1}),
             ("get_input_outliers", {"distribution": "wind"}),
+            ("get_metric_results", {}),
+            ("get_correlations", {}),
         ],
     )
     def test_every_tool_says_so_when_no_job_is_loaded(
@@ -2918,8 +2923,31 @@ class TestChatRoute:
             client, monkeypatch, FunctionModel(whole, stream_function=cut_off)
         )
 
-        assert detail.startswith("The reply was cut off: 503 UNAVAILABLE")
+        assert detail.startswith("The reply was cut off.\n\n503 UNAVAILABLE")
         assert detail.endswith("What the model had written:\n\nFirst")
+
+    def test_a_providers_response_is_not_shown(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def whole(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            return ModelResponse(parts=[TextPart("never sent")])
+
+        async def refuse(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            raise ModelHTTPError.for_category(
+                ModelUnavailableError,
+                status_code=503,
+                model_name="gemini-flash",
+                body={"error": {"code": 503, "message": "high demand"}},
+            )
+            yield ""
+
+        detail = self.chat_error(
+            client, monkeypatch, FunctionModel(whole, stream_function=refuse)
+        )
+
+        assert detail == "No response from model.\n\ngemini-flash: high demand"
 
     def test_a_model_that_fails_before_writing_anything_is_an_error(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2937,7 +2965,7 @@ class TestChatRoute:
             client, monkeypatch, FunctionModel(whole, stream_function=refuse)
         )
 
-        assert detail == "No response from model: 503 UNAVAILABLE: high demand"
+        assert detail == "No response from model.\n\n503 UNAVAILABLE: high demand"
 
     @pytest.mark.parametrize(
         ("ask", "tool", "args", "while_", "advice", "not_said"),

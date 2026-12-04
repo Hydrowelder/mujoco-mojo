@@ -22,6 +22,7 @@ from mujoco_mojo.settings import MujocoMojoSettings, SensAISettings
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.sensai import build_fallback_model, usage_limits
 from mujoco_mojo.utils.sensai.agents.docs import docs_agent, progress_label
+from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.tool_trace import EventHandler
 from mujoco_mojo.utils.sensai.compaction import (
@@ -172,7 +173,7 @@ def ask(
             "SensAI could not answer", exc_info=True, extra={"file_only": True}
         )
         raise NoAnswer(
-            _with_written(f"No answer from the model: {exc}", written)
+            _with_written(f"No answer from the model.\n\n{error_message(exc)}", written)
         ) from exc
     conversation = anchored(conversation_only(messages), new)
     return Answer(
@@ -220,7 +221,9 @@ def compact(history: Sequence[ModelMessage]) -> Compacted:
         logger.warning(
             "SensAI could not summarize", exc_info=True, extra={"file_only": True}
         )
-        raise NoAnswer(f"Could not summarize the conversation: {exc}") from exc
+        raise NoAnswer(
+            f"Could not summarize the conversation.\n\n{error_message(exc)}"
+        ) from exc
     # the summary leaves no provider count that fits, so what goes with every request is carried over
     conversation = reanchored(conversation_only(compacted), overhead_tokens(history))
     window = smallest_context_window(settings.models, model)

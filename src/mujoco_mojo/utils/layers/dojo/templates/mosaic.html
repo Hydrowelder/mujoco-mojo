@@ -41,5 +41,155 @@
             <p class="text-ink-secondary font-mono italic">No telemetry.parquet files found in any trial directories.</p>
         </div>
     </template>
+
+    {# the correlation of each input with each metric and requirement, and the trials of the cell clicked #}
+    <section x-show="correlations !== null">
+        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
+            <svg class="w-6 h-6 mr-2 stroke-current"
+                 fill="none"
+                 viewBox="0 0 24 24"
+                 stroke-width="2.5">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M4 20h16M4 20V4m3 12l4-5 3 2 5-7" />
+            </svg>
+            Correlations
+        </h2>
+
+        <div class="card shadow-xl p-6 space-y-4">
+            <p class="text-ink-secondary font-mono italic"
+               x-show="correlations?.reason"
+               x-text="correlations?.reason"></p>
+            <p class="text-sm text-ink-secondary"
+               x-show="correlations?.note"
+               x-text="correlations?.note"></p>
+
+            <template x-if="correlations && correlations.pairs.length > 0">
+                <div class="space-y-3">
+                    <p class="text-sm text-ink-secondary">
+                        Rank correlation of each input with each metric and requirement. Cyan rises with the input, rose falls,
+                        and gray is no stronger than chance. Click a cell to plot its trials, or a column heading to sort by it.
+                    </p>
+                    <div class="overflow-auto max-h-[60vh] custom-scrollbar">
+                        {# the gaps between cells are padding inside them, not border spacing, so the pinned headings
+                           have no seams for the cells scrolling under them to show through #}
+                        <table class="text-sm font-mono border-separate border-spacing-0">
+                            {# the headings slant up over the columns to their right, so the row is pinned and painted as one:
+                               a background on each cell would cover the heading before it #}
+                            <thead class="sticky top-0 z-20 bg-surface">
+                                <tr>
+                                    <th class="sticky left-0 z-20 bg-surface"
+                                        :style="`height: ${headingHeight()}`"></th>
+                                    <template x-for="output in shownOutputs()"
+                                              :key="output.key">
+                                        <th class="p-0 align-bottom">
+                                            <div class="relative">
+                                                <button type="button"
+                                                        class="absolute z-10 bottom-1 left-1/2 max-w-[32ch] truncate origin-bottom-left -rotate-45 font-bold cursor-pointer hover:text-accent-500"
+                                                        :class="correlationSort === output.key ? 'text-accent-500' : 'text-ink-strong'"
+                                                        :title="headingText(output)"
+                                                        :aria-pressed="correlationSort === output.key"
+                                                        @click="sortCorrelations(output.key)"
+                                                        x-text="headingText(output)"></button>
+                                            </div>
+                                        </th>
+                                    </template>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="row in correlationRows()"
+                                          :key="row.input.key">
+                                    <tr>
+                                        <th class="sticky left-0 z-10 bg-surface pr-3 text-right font-normal text-ink-body whitespace-nowrap"
+                                            x-text="row.input.label"></th>
+                                        <template x-for="cell in row.cells"
+                                                  :key="cell.output.key">
+                                            <td class="p-px">
+                                                {# the rings are drawn inside the cell, so a pinned heading covers them too #}
+                                                <button type="button"
+                                                        class="block w-full min-w-16 h-8 px-2 rounded tabular-nums enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-inset enabled:hover:ring-ink-secondary"
+                                                        :class="[cell.classes, isSelectedPair(row.input.key, cell.output.key) ? 'ring-3 ring-inset ring-ink-strong font-bold' : '']"
+                                                        :style="cell.style"
+                                                        :title="cell.title"
+                                                        :disabled="!cell.found"
+                                                        @click="selectPair(row.input.key, cell.output.key)"
+                                                        x-text="cell.text"></button>
+                                            </td>
+                                        </template>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            <div x-show="selectedPair !== null"
+                 class="space-y-2 border-t border-line dark:border-subtle pt-4">
+                <div class="flex items-center justify-between gap-3">
+                    <span class="font-bold font-mono text-ink-strong wrap-anywhere"
+                          x-text="selectedPair ? `${shownPair().output.label} against ${selectedPair.input.label}` : ''"></span>
+                    <div class="flex items-center gap-3">
+                        {# the unit the metric is shown in, here and on the trial page #}
+                        <div class="relative w-36"
+                             x-data="{ open: false }"
+                             x-show="hasPairUnitMenu()">
+                            <button type="button"
+                                    class="dropdown-trigger-sm"
+                                    title="Show the metric in another unit"
+                                    @click="open = !open"
+                                    @click.away="open = false"
+                                    @keydown.escape.window="open = false">
+                                <span class="truncate text-xs"
+                                      x-text="selectedPair ? shownPair().output.unit : ''"></span>
+                                <svg class="dropdown-chevron"
+                                     :class="open ? 'rotate-180' : ''"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="3"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <!-- the unit filter's menu -->
+                            <div x-show="open"
+                                 x-transition
+                                 class="absolute right-0 top-full w-56 mt-1 bg-surface border border-line rounded-lg shadow-2xl z-250 max-h-72 overflow-y-auto custom-scrollbar"
+                                 style="display:none;">
+                                <button type="button"
+                                        class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
+                                        @click="pickPairUnit(selectedPair.output.unit)"
+                                        x-text="`As recorded (${selectedPair?.output.unit})`"></button>
+                                <template x-for="group in pairUnitMenu()"
+                                          :key="group.label">
+                                    <div>
+                                        <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
+                                             x-text="group.label"></div>
+                                        <template x-for="unit in group.units"
+                                                  :key="unit">
+                                            <button type="button"
+                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle cursor-pointer"
+                                                    :class="unit === shownPair()?.output.unit ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                                                    @click="pickPairUnit(unit)"
+                                                    x-text="unit"></button>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                        <button type="button"
+                                class="text-sm font-bold text-ink-secondary cursor-pointer hover:text-accent-500"
+                                @click="selectedPair = null">Close</button>
+                    </div>
+                </div>
+                <div id="correlation-pair-chart"
+                     class="h-96 w-full"></div>
+                <p class="text-xs text-ink-muted"
+                   x-text="selectedPair?.nominal ? 'Click a point to open its trial. The star is the nominal trial, which the correlation does not count.' : 'Click a point to open its trial.'"></p>
+            </div>
+        </div>
+    </section>
 </div>
 {% endblock %}

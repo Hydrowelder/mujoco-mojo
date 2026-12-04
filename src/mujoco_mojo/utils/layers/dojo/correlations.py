@@ -1,0 +1,206 @@
+"""What the Mosaic's correlation matrix and its pair plots show, taken from the job's table."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+import polars as pl
+from pydantic import BaseModel, Field
+
+from mujoco_mojo.utils.job_table import (
+    DESIGN_VARIABLES_NOTE,
+    JobColumn,
+    JobTable,
+    Kind,
+    read_job_table,
+)
+from mujoco_mojo.utils.statusing import JobStatus, JobType
+
+__all__ = [
+    "Correlation",
+    "CorrelationColumn",
+    "CorrelationReport",
+    "PairPoints",
+    "TrialPoint",
+    "cached_table",
+    "correlation_report",
+    "pair_points",
+]
+
+
+class CorrelationColumn(BaseModel):
+    """An input, metric, or requirement of the matrix."""
+
+    key: str
+    kind: Kind
+    name: str
+    label: str
+    unit: str | None = None
+    lower: float | None = None
+    upper: float | None = None
+
+    @classmethod
+    def of(cls, column: JobColumn) -> CorrelationColumn:
+        """The part of a table column the page needs."""
+        return cls(
+            key=column.key,
+            kind=column.kind,
+            name=column.name,
+            label=column.label,
+            unit=column.unit,
+            lower=column.lower,
+            upper=column.upper,
+        )
+
+
+class Correlation(BaseModel):
+    """The rank correlation of one input with one output."""
+
+    input: str
+    output: str
+    r: float
+    trials: int
+    noise_floor: float
+
+
+class CorrelationReport(BaseModel):
+    """The whole matrix."""
+
+    reason: str = ""
+    """Why there is nothing to show, or empty."""
+
+    note: str = ""
+    """What the matrix leaves out that a reader might look for, or empty."""
+
+    inputs: list[CorrelationColumn] = Field(default_factory=list)
+    outputs: list[CorrelationColumn] = Field(default_factory=list)
+    pairs: list[Correlation] = Field(default_factory=list)
+
+
+class TrialPoint(BaseModel):
+    """One trial's point on a pair's plot."""
+
+    trial: str
+    """The trial folder's name."""
+
+    x: float
+    y: float
+
+    passed: bool | None
+    """The trial's verdict, for a requirement or a metric with limits."""
+
+
+class PairPoints(BaseModel):
+    """The trials behind one cell of the matrix."""
+
+    input: CorrelationColumn
+    output: CorrelationColumn
+    trials: list[str]
+    """Each point's trial folder name."""
+
+    x: list[float]
+    y: list[float]
+    """The metric's values, or for a requirement 1 for a pass and 0 for a fail."""
+
+    passed: list[bool] | None
+    """Each trial's verdict, for a requirement or a metric with limits."""
+
+    nominal: TrialPoint | None = None
+    """The nominal trial, which is plotted and not counted, or `None` when it lacks either value."""
+
+
+@lru_cache(maxsize=1)
+def _read(workdir: Path, job_id: str, n_done: int) -> JobTable:
+    return read_job_table(workdir)
+
+
+def cached_table(job: JobStatus) -> JobTable:
+    """The job's table, read from disk again once more of its trials finish or the job is replaced."""
+    return _read(job.workdir, job.id, job.n_done)
+
+
+def correlation_report(job: JobStatus) -> CorrelationReport:
+    """The rank correlation of each numeric input drawn from a distribution with each metric and requirement of `job`, or why there is none."""
+    note = (
+        f"{DESIGN_VARIABLES_NOTE} Morph shows which of them mattered."
+        if job.job_type == JobType.OPTIMIZE
+        else ""
+    )
+    table = cached_table(job)
+    if not (table.of_kind("metric") or table.of_kind("requirement")):
+        return CorrelationReport(
+            reason="No finished trial has recorded a metric or a requirement.",
+            note=note,
+        )
+    if not table.of_kind("input"):
+        return CorrelationReport(
+            reason="No input is drawn from a distribution, so there is nothing to correlate.",
+            note=note,
+        )
+    correlations = table.correlations()
+    if correlations.is_empty():
+        return CorrelationReport(
+            reason="Nothing to correlate yet. It takes at least three finished trials besides the nominal one, with an input and an output that both vary.",
+            note=note,
+        )
+    present = set(correlations["input"]) | set(correlations["output"])
+    columns = [CorrelationColumn.of(c) for c in table.columns if c.key in present]
+    return CorrelationReport(
+        note=note,
+        inputs=[c for c in columns if c.kind == "input"],
+        outputs=[c for c in columns if c.kind != "input"],
+        pairs=[Correlation(**row) for row in correlations.iter_rows(named=True)],
+    )
+
+
+def pair_points(job: JobStatus, source: str, output: str) -> PairPoints | None:
+    """The trials of one cell, as the matrix counted them, and the nominal one beside them, or `None` when the columns are not an input and an output of `job`."""
+    table = cached_table(job)
+    columns = {column.key: column for column in table.columns}
+    x, y = columns.get(source), columns.get(output)
+    if (
+        x is None
+        or y is None
+        or x.kind != "input"
+        or y.kind == "input"
+        or not table.data[x.key].dtype.is_float()
+    ):
+        return None
+
+    verdict = (
+        y
+        if y.kind == "requirement"
+        else next((c for c in table.of_kind("requirement") if c.name == y.name), None)
+    )
+    include_terminated = y.kind == "requirement"
+    plottable = [pl.col(x.key).is_finite(), pl.col(y.key).is_not_null()]
+    if y.kind == "metric":
+        plottable.append(pl.col(y.key).is_finite())
+
+    def points(rows: pl.DataFrame) -> list[TrialPoint]:
+        rows = rows.filter(plottable)
+        passed = (
+            [None] * rows.height
+            if verdict is None
+            else rows[verdict.key].fill_null(False).to_list()
+        )
+        return [
+            TrialPoint(
+                trial=job.trial_num_to_path(number).name, x=across, y=up, passed=ok
+            )
+            for number, across, up, ok in zip(
+                rows["trial"], rows[x.key], rows[y.key].cast(pl.Float64), passed
+            )
+        ]
+
+    counted = points(table.sampled(include_terminated))
+    return PairPoints(
+        input=CorrelationColumn.of(x),
+        output=CorrelationColumn.of(y),
+        trials=[point.trial for point in counted],
+        x=[point.x for point in counted],
+        y=[point.y for point in counted],
+        passed=None if verdict is None else [bool(point.passed) for point in counted],
+        nominal=next(iter(points(table.nominal(include_terminated))), None),
+    )

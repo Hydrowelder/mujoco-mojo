@@ -41,6 +41,7 @@ from ..defaults import (
     DEFAULT_RUNTIME,
     DEFAULT_SEED,
     DEFAULT_WORKDIR,
+    STUDY_DB_FNAME,
 )
 
 if TYPE_CHECKING:
@@ -1294,7 +1295,7 @@ def init_project(
 
     Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]run.sh[/bold cyan] and [bold cyan]reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
 
-    Without [bold cyan]--optimizer[/bold cyan] it also writes [bold cyan]post_process.py[/bold cyan], which plots each input of the campaign with Trendify, and [bold cyan]post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone).
+    It also writes [bold cyan]post_process.py[/bold cyan], which plots the job's inputs and what it measured with Trendify, and [bold cyan]post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone).
     """
     import os
     from importlib.resources import files
@@ -1337,14 +1338,12 @@ def init_project(
     if agents_written:
         agents_dest.write_text(agents_text, encoding="utf-8")
 
-    # not among the conflicts either: a project often has its own post-processing, and it is the user's. an optimization has no distributions to plot, so it gets none
+    # not among the conflicts either: a project often has its own post-processing, and it is the user's
     post_notes = {
-        "post_process.py": "plot the inputs with Trendify",
+        "post_process.py": "plot the inputs and outputs with Trendify",
         "post_process.sh": "run Trendify on the workdir",
     }
-    post_written = [
-        p for p in map(Path, [] if optimizer else post_notes) if not p.exists()
-    ]
+    post_written = [p for p in map(Path, post_notes) if not p.exists()]
     for dest in post_written:
         dest.write_text(
             tmpl.joinpath(dest.name).read_text(encoding="utf-8"), encoding="utf-8"
@@ -1366,7 +1365,7 @@ def init_project(
         else ""
     )
     plot_hint = (
-        "\n\n[white]Then plot the inputs:[/white]\n"
+        "\n\n[white]Then plot the results:[/white]\n"
         "    [bold yellow]bash post_process.sh[/bold yellow]"
         if Path("post_process.sh") in post_written
         else ""
@@ -1924,7 +1923,7 @@ def run_dojo(
     if job.job_type == JobType.OPTIMIZE:
         from mujoco_mojo.utils.layers.dojo.routers.morph import mount_optuna_engine
 
-        db_path = f"sqlite:///{workdir / 'study.db'}"
+        db_path = f"sqlite:///{workdir / STUDY_DB_FNAME}"
         try:
             mount_optuna_engine(dojo_app, db_path)
         except ModuleNotFoundError as e:
@@ -2060,7 +2059,7 @@ def run_optimizer(
         study_name=study_name,
         direction=direction,
         sampler=sampler,
-        storage=f"sqlite:///{workdir / 'study.db'}" if storage else None,
+        storage=f"sqlite:///{workdir / STUDY_DB_FNAME}" if storage else None,
         resume=resume,
         evals_per_trial=evals_per_trial,
         refine_search_factor=refine_search_factor,

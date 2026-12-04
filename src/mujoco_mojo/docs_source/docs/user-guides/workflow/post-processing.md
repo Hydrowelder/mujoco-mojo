@@ -2,7 +2,7 @@
 
 !!! abstract
 
-    After a Monte Carlo, check that the trials drew what you meant them to. A project from [`mujoco-mojo init`](init.md) comes with `post_process.sh`, which plots every input with [Trendify](https://github.com/Hydrowelder/trendify).
+    After a Monte Carlo, check that the trials drew what you meant them to, and see which inputs move your results. A project from [`mujoco-mojo init`](init.md) comes with `post_process.sh`, which plots both with [Trendify](https://github.com/Hydrowelder/trendify).
 
 ---
 
@@ -33,6 +33,73 @@ records.extend(
 ```
 
 Add your own Trendify records to the same list to plot anything else, such as telemetry.
+
+## Plot What You Measured
+
+A job with [metrics](../features/requirements/requirements.md#metrics) or requirements also gets statistics across all of its trials, in `mojo-models/trendify/assets/outputs`:
+
+- `correlation/matrix`: the rank correlation of each input with each metric and requirement. Cyan cells rise with the input, rose cells fall, and gray cells are no stronger than chance.
+- `correlation/table`: the same numbers as CSV files.
+- `correlation/scatter/<metric>/<input>`: each metric and input pair that stands out, with the trials that failed marked, and the nominal run as a star.
+- `correlation/pass_rate/<requirement>/<input>`: how the fraction of trials passing a requirement changes with an input.
+- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, and for a metric with limits, its pass rate and the least that rate is at 95% confidence.
+- `tables/trials`: CSV files of the trials, with the minimum, mean, maximum, and 3 sigma of each column.
+- `tables/nominal`: the nominal run, by itself.
+- `tables/pass_rates`: how often each requirement passed.
+
+The [Dojo](../features/dojo/mosaic.md)'s trial list shows the matrix too, without post-processing.
+
+A rank correlation finds any relationship that steadily rises or falls, straight or not, but misses one that rises and then falls. Among many inputs and outputs, about one unrelated pair in twenty stands out by chance.
+
+The statistics leave out errored trials, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
+
+[`generate_records`][mujoco_mojo.utils.output_statistics.generate_records] takes options to narrow what is reported or to keep more:
+
+``` python
+records.extend(
+    mojo.utils.output_statistics.generate_records(
+        trial_dir,
+        categories=["body", "friction"],
+        outputs=["peak_height", "stays_upright"],
+        include_terminated=True,
+        max_plots=40,
+        tag_prefix=("results", "contact"),
+    )
+)
+```
+
+A project initialized by an earlier version needs this call added to `generate_records` in its `post_process.py`.
+
+### Work With the Numbers
+
+[`read_job_table`][mujoco_mojo.utils.job_table.read_job_table] reads the same job without plotting it, for your own analysis. Its columns are named `input:<name>`, `metric:<name>`, and `requirement:<name>`.
+
+``` python
+from pathlib import Path
+
+import mujoco_mojo as mojo
+
+table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
+table.data  # a Polars DataFrame with a row for each trial
+table.correlations()  # each input against each metric and requirement
+table.pass_rates()  # each with the least it is at 95% confidence
+```
+
+## Plot an Optimization
+
+The optimizer chooses its design variables, so which designs were tried depends on the scores that came before. A pass rate or a histogram of a metric would describe the search more than your model, so an optimization gets neither. `bash post_process.sh` plots these in `mojo-models/trendify/assets/outputs`:
+
+- `objective`: each trial's objective score against its number, with the best score so far.
+- `tables/trials`: CSV files of every trial's inputs, metrics, and objective score.
+- `correlation/matrix`, `correlation/table`, and `correlation/scatter/<metric>/<input>`: as for a Monte Carlo, for the inputs drawn from distributions. Those are random in every trial, so their correlations still hold. The changing design adds scatter, which can make them look weaker.
+
+The scores come from `study.db`, which [`mujoco-mojo run optimization`](../../reference/cli.md#mujoco-mojo-run-optimization) writes in the workdir. A run with `--no-storage` saves none, so it gets no score plot. From Python, give `OptimizerConfig` that database as its `storage`.
+
+``` python
+storage = f"sqlite:///{workdir / 'study.db'}"
+```
+
+Inputs that `generate` draws from distributions get histograms as in a Monte Carlo. Design variables are not distributions, so they get no histograms or correlations; [Morph](../features/dojo/morph.md) shows which of them mattered.
 
 ## Configuring a Plot in Dojo
 

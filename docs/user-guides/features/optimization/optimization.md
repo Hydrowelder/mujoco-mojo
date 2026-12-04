@@ -117,6 +117,8 @@ It also has a **Morph** tab, which a Monte Carlo job does not. [Morph](../dojo/m
 
 Morph reads the study's storage database, which an optimization job writes to its workdir by default. Running with `--no-storage` turns it off.
 
+To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../workflow/init.md) comes with `post_process.sh`, which reads the same database. See [Plot an Optimization](../../workflow/post-processing.md#plot-an-optimization).
+
 ---
 
 !!! success

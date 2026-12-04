@@ -72,6 +72,8 @@ The **Trial Execution** panel shows how the trial itself ran, and carries a badg
 
 **Requirements:** When the trial had [requirements](../requirements/requirements.md), each is listed with its verdict, the simulation time it was decided at, and its message. The badge counts how many passed (`1/2 PASSED`). Hover the info icon of a requirement to see how it was set up: how often it was checked (every N steps, or at the end of the trial only), and whether it terminates the trial on a failure or a pass, or latches.
 
+A requirement that comes from a [metric](../requirements/requirements.md#metrics) with limits also shows the number this trial measured and its limits. Metrics without limits are listed after the requirements with their number.
+
 !!! tip "Requirements as a signal"
 
     A requirement that is checked during the run can also record its verdicts as a signal named `Requirements/<name>:result`, which you can plot against the rest of the telemetry. The Dojo labels the two values `PASS` and `FAIL` on a shared axis.

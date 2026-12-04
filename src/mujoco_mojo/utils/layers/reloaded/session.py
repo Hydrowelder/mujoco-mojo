@@ -57,6 +57,7 @@ from mujoco_mojo.utils.statusing import (
     ExecutionMode,
     JobStatus,
     JobType,
+    MetricResult,
     RequirementResult,
     Step,
     TrialStatus,
@@ -228,6 +229,9 @@ class MojoReloaded:
 
     requirement_results: list[RequirementResult] = field(default_factory=list)
     """The requirements of the last run and whether each passed. Empty when it registered none or the runtime did not run."""
+
+    metric_results: list[MetricResult] = field(default_factory=list)
+    """The metrics of the last run. Empty when it registered none or the runtime did not run."""
 
     objective_score: float | None = None
     """What the objective gave the last run, or `None` with no objective or no run that finished."""
@@ -419,6 +423,7 @@ class MojoReloaded:
 
         project_root = Path.cwd()
         self.requirement_results = []
+        self.metric_results = []
         self.objective_score = None
         self._runtime_manager = None
 
@@ -664,10 +669,14 @@ class MojoReloaded:
                             trial_dir,
                         )
                         raise
+                    except Exception:
+                        self._keep_unfinished_model(mojo_model, trial_dir)
+                        raise
                     finally:
                         self.requirement_results = list(
                             runtime_manager.requirement_results
                         )
+                        self.metric_results = list(runtime_manager.metric_results)
                     self._print(
                         f"[dim white]Runtime completed in [bold]{time.time() - start:.2f}s[/bold].[/dim white]"
                     )
@@ -680,6 +689,7 @@ class MojoReloaded:
             if trial_status is not None:
                 trial_status.step = "done"
                 trial_status.requirements = self.requirement_results
+                trial_status.metrics = self.metric_results
                 # a live requirement that ended the run early as a success leaves the outcome to the requirement results, as the runner does
                 trial_status.completion = (
                     completion_of(self.requirement_results)
@@ -693,12 +703,14 @@ class MojoReloaded:
             if trial_status is not None:
                 trial_status.step = "done"
                 trial_status.requirements = self.requirement_results
+                trial_status.metrics = self.metric_results
                 trial_status.completion = Completion.ERROR
             raise
         else:
             if trial_status is not None:
                 trial_status.step = "done"
                 trial_status.requirements = self.requirement_results
+                trial_status.metrics = self.metric_results
                 trial_status.completion = completion_of(self.requirement_results)
         finally:
             # persist the final trial status and fold it into the job-level tracker,
@@ -730,6 +742,15 @@ class MojoReloaded:
         if self.model_config_name:
             mojo_model.dump_to_path(trial_dir / self.model_config_name)
         (trial_dir / NAMED_VALUES_FNAME).write_text(mojo_model.named.model_dump_json())
+
+    def _keep_unfinished_model(self, mojo_model: MojoModel, trial_dir: Path) -> None:
+        """Saves the model of a run that did not finish, with what its runtime added. A failed save is only logged, so the reason the run stopped is what is raised."""
+        try:
+            if self.generator:
+                self._save_model(mojo_model, trial_dir)
+            self.named_values = dict(mojo_model.named.items())
+        except Exception:
+            logger.exception("Unable to save the model after its runtime stopped")
 
     def _finish_run(
         self,

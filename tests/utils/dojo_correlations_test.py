@@ -1,0 +1,185 @@
+"""Tests for the Mosaic's correlation endpoints."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from mujoco_mojo.stochas import (
+    DistName,
+    DistributionDict,
+    NamedValue,
+    NamedValueDict,
+    NormalDistribution,
+    ValueName,
+)
+from mujoco_mojo.utils.defaults import (
+    NAMED_VALUES_FNAME,
+    STOCHAS_DIR_NAME,
+    STOCHAS_DISTS_FNAME,
+)
+from mujoco_mojo.utils.layers.dojo import shared
+from mujoco_mojo.utils.layers.dojo.routers import mosaic
+from mujoco_mojo.utils.statusing import (
+    TRIAL_STATUS_FNAME,
+    Completion,
+    ExecutionMode,
+    JobStatus,
+    JobType,
+    MetricResult,
+    RequirementResult,
+    TrialStatus,
+)
+
+TRIALS = 12
+
+
+def make_job(workdir: Path, job_type: JobType = JobType.MONTE_CARLO) -> JobStatus:
+    """A job whose `height` rises with `drive`, and fails its limit above 6."""
+    dists = DistributionDict()
+    dists.update(
+        NormalDistribution(name=DistName("drive"), nominal=0.0, mu=0.0, sigma=1.0)
+    )
+    (workdir / STOCHAS_DIR_NAME).mkdir(parents=True)
+    (workdir / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).write_text(
+        dists.model_dump_json()
+    )
+    for number in range(TRIALS):
+        folder = workdir / "trials" / f"trial_{number:02d}"
+        folder.mkdir(parents=True)
+        named = NamedValueDict[float]()
+        named.update(NamedValue[float](name=ValueName("drive"), stored_value=number))
+        (folder / NAMED_VALUES_FNAME).write_text(named.model_dump_json())
+        passed = number <= 6
+        (folder / TRIAL_STATUS_FNAME).write_text(
+            TrialStatus(
+                trial_num=number,
+                completion=Completion.SUCCESS if passed else Completion.FAILURE,
+                metrics=[MetricResult(name="height", value=number, upper=6)],
+                requirements=[
+                    RequirementResult(name="height", passed=passed, message="")
+                ],
+            ).model_dump_json()
+        )
+    return JobStatus(
+        workdir=workdir,
+        job_type=job_type,
+        execution_mode=ExecutionMode.LOCAL,
+        n_proc=1,
+        padding_style="02d",
+        seed=0,
+        generator=("g", None, None),
+        runtime=("r", None, None),
+        objective=("o", None, None),
+        trial_nums=list(range(TRIALS)),
+    )
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    app = FastAPI()
+    app.include_router(mosaic.router, prefix="/mosaic")
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JobStatus:
+    job = make_job(tmp_path)
+    monkeypatch.setattr(shared, "CURRENT_JOB", job)
+    return job
+
+
+def test_the_matrix_correlates_each_input_with_each_output(
+    client: TestClient, job: JobStatus
+) -> None:
+    report = client.get("/mosaic/api/correlations").json()
+
+    assert report["reason"] == ""
+    assert [c["key"] for c in report["inputs"]] == ["input:drive"]
+    assert [c["key"] for c in report["outputs"]] == [
+        "metric:height",
+        "requirement:height",
+    ]
+    by_output = {pair["output"]: pair for pair in report["pairs"]}
+    assert by_output["metric:height"]["r"] == pytest.approx(1.0)
+    assert by_output["requirement:height"]["r"] < -0.5
+
+
+def test_a_cell_gives_its_trials_their_verdicts_and_the_limit(
+    client: TestClient, job: JobStatus
+) -> None:
+    points = client.get(
+        "/mosaic/api/correlations/pair",
+        params={"source": "input:drive", "output": "metric:height"},
+    ).json()
+
+    # the nominal trial is left out of the counted ones, as in the matrix, and given beside them
+    assert points["trials"][0] == "trial_01"
+    assert points["x"] == points["y"] == [float(n) for n in range(1, TRIALS)]
+    assert points["passed"] == [n <= 6 for n in range(1, TRIALS)]
+    assert points["nominal"] == {"trial": "trial_00", "x": 0, "y": 0, "passed": True}
+    assert points["output"]["upper"] == 6
+
+
+def test_a_requirement_cell_counts_a_pass_as_one(
+    client: TestClient, job: JobStatus
+) -> None:
+    points = client.get(
+        "/mosaic/api/correlations/pair",
+        params={"source": "input:drive", "output": "requirement:height"},
+    ).json()
+
+    assert points["y"] == [1.0 if n <= 6 else 0.0 for n in range(1, TRIALS)]
+    assert points["nominal"]["y"] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("source", "output"),
+    [
+        ("input:nothing", "metric:height"),
+        ("metric:height", "input:drive"),
+        ("input:drive", "input:drive"),
+    ],
+)
+def test_a_pair_that_is_not_an_input_and_an_output_is_not_found(
+    client: TestClient, job: JobStatus, source: str, output: str
+) -> None:
+    response = client.get(
+        "/mosaic/api/correlations/pair", params={"source": source, "output": output}
+    )
+
+    assert response.status_code == 404
+
+
+def test_an_optimization_correlates_its_draws_and_notes_what_it_leaves_out(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shared, "CURRENT_JOB", make_job(tmp_path, JobType.OPTIMIZE))
+
+    report = client.get("/mosaic/api/correlations").json()
+
+    assert report["reason"] == ""
+    assert report["pairs"]
+    assert "Design variables are left out" in report["note"]
+
+
+def test_an_optimization_that_drew_nothing_says_so(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shared, "CURRENT_JOB", make_job(tmp_path, JobType.OPTIMIZE))
+    (tmp_path / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).unlink()
+
+    report = client.get("/mosaic/api/correlations").json()
+
+    assert report["reason"].startswith("No input is drawn from a distribution")
+    assert "Morph" in report["note"]
+    assert report["pairs"] == []
+
+
+def test_no_job_says_so(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shared, "CURRENT_JOB", None)
+
+    assert client.get("/mosaic/api/correlations").json()["reason"] == "No job loaded."

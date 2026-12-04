@@ -17,6 +17,7 @@ const status = (over: Partial<TrialStatus> = {}): TrialStatus => ({
   solving: NOT_RUN,
   requirements: [],
   requirements_passed: null,
+  metrics: [],
   ...over,
 });
 

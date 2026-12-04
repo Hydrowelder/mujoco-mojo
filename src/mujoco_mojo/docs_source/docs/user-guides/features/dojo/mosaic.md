@@ -16,6 +16,16 @@ Mosaic opens on a tile for every trial that wrote telemetry. The tiles are color
     <figcaption>The <b>Mosaic</b> landing page. Trials that failed a requirement or raised an error stand out from the successes.</figcaption>
 </figure>
 
+### Correlations
+
+Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column.
+
+An optimization's design variables are not in the matrix, since the optimizer chooses them rather than drawing them at random. [Morph](morph.md) shows which of them mattered. An optimization that draws nothing from a distribution has no matrix.
+
+Click a cell to plot its trials, with failures marked and a metric's limits drawn. Click a point in the plot that is displayed to open [that trial's detail page](trial-details.md#trial-execution).
+
+The correlations leave out errored trials, the metrics of trials a requirement terminated, and the nominal trial, since it was chosen rather than drawn at random. A cell's plot still shows the nominal trial, as a star. [Post-processing](../../workflow/post-processing.md#plot-what-you-measured) saves the same statistics as images and CSV files.
+
 ---
 
 ## The Trial Page

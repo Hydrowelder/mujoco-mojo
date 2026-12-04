@@ -86,10 +86,12 @@ def uniform_job(workdir: Path, values: list[float], first: int = 0) -> Path:
     return write_job(workdir, [uniform()], [{"drift": v} for v in values], first=first)
 
 
-def write_status(workdir: Path, trial_nums: list[int]) -> None:
+def write_status(
+    workdir: Path, trial_nums: list[int], job_type: JobType = JobType.MONTE_CARLO
+) -> None:
     """A `job_status.json` for a job with these trials."""
     JobStatus(
-        job_type=JobType.MONTE_CARLO,
+        job_type=job_type,
         execution_mode=ExecutionMode.LOCAL,
         workdir=workdir,
         n_proc=1,
@@ -487,6 +489,20 @@ def test_a_folder_with_no_distributions_above_it_gives_no_records(
 
     assert generate_all(workdir) == []
     assert generate_records(workdir) == []
+
+
+@pytest.mark.parametrize(
+    ("job_type", "warns"), [(JobType.OPTIMIZE, False), (JobType.MONTE_CARLO, True)]
+)
+def test_only_an_optimization_may_draw_nothing_without_a_warning(
+    tmp_path: Path, job_type: JobType, warns: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    workdir = uniform_job(tmp_path, [0.2, 0.4])
+    (workdir / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).unlink()
+    write_status(workdir, [0, 1], job_type=job_type)
+
+    assert generate_all(workdir) == []
+    assert ("No input distributions" in caplog.text) is warns
 
 
 class TestTheColors:

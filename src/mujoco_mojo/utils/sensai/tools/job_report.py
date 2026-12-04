@@ -23,6 +23,7 @@ from mujoco_mojo.utils.statusing import (
     Completion,
     JobStatus,
     JobType,
+    MetricResult,
     TrialStatus,
 )
 
@@ -47,7 +48,9 @@ __all__ = [
     "describe_trial_log",
     "error_line",
     "fmt_duration",
+    "limits_text",
     "now",
+    "pick_name",
     "running_trials",
     "trial_log",
 ]
@@ -184,6 +187,32 @@ def _plural(nums: list[int]) -> str:
 
 def _one_line(text: str, limit: int = _REASON_LENGTH) -> str:
     return " ".join(text.split())[:limit]
+
+
+def limits_text(lower: float | None, upper: float | None, unit: str) -> str:
+    """A metric's limits, as `must be >= 2 m and <= 3 m`, or empty without any. `unit` is written after each number as it is given."""
+    limits = " and ".join(
+        f"{sign} {limit:g}{unit}"
+        for sign, limit in ((">=", lower), ("<=", upper))
+        if limit is not None
+    )
+    return f"must be {limits}" if limits else ""
+
+
+def _metric_value(metric: MetricResult) -> str:
+    if metric.value is None:
+        return "no value"
+    unit = f" {metric.unit}" if metric.unit else ""
+    return f"{metric.value:.6g}{unit}"
+
+
+def _metric_text(metric: MetricResult) -> str:
+    """One trial's metric: its value, its limits, and what its function said."""
+    unit = f" {metric.unit}" if metric.unit else ""
+    text = _metric_value(metric)
+    if limits := limits_text(metric.lower, metric.upper, unit):
+        text += f" ({limits})"
+    return f"{text}, {_one_line(metric.message)}" if metric.message else text
 
 
 def trial_log(job: JobStatus, trial_num: int) -> list[dict[str, Any]] | None:
@@ -443,8 +472,8 @@ def describe_errored(job: JobStatus) -> str:
     return "\n".join(lines)
 
 
-def _pick_requirement(names: list[str], name: str) -> str | None:
-    """The requirement `name` means: the one with exactly that name (ignoring case), else the only one whose name contains it, else None."""
+def pick_name(names: list[str], name: str) -> str | None:
+    """The one of `names` that `name` means: the one with exactly that name (ignoring case), else the only one containing it, else None."""
     wanted = name.strip().lower()
     exact = [n for n in names if n.lower() == wanted]
     partial = [n for n in names if wanted in n.lower()]
@@ -467,7 +496,7 @@ def trials_that_missed(job: JobStatus, requirement: str) -> list[int] | str:
         return sorted(job.error_trial_nums)
     if not names:
         return "No requirement results yet: none were registered, or no trial has finished."
-    wanted = exact[0] if exact else _pick_requirement(names, requirement)
+    wanted = exact[0] if exact else pick_name(names, requirement)
     if wanted is None:
         return f"No requirement is named '{requirement}'. The requirements are: {', '.join(names)}."
     return sorted(
@@ -494,7 +523,7 @@ def describe_requirements(job: JobStatus, name: str = "") -> str:
         ]
         return "\n".join(lines)
     names = [r["name"] for r in summary]
-    wanted = _pick_requirement(names, name)
+    wanted = pick_name(names, name)
     if wanted is None:
         return f"No requirement is named '{name}'. The requirements are: {', '.join(names)}."
     row = next(r for r in summary if r["name"] == wanted)
@@ -573,6 +602,9 @@ def describe_trial(job: JobStatus, trial_num: int, at: datetime) -> str:
             + (f": {_one_line(r.message)}" if r.message else "")
             for r in status.requirements
         ]
+    if status.metrics:
+        lines.append("  metrics:")
+        lines += [f"    {m.name}: {_metric_text(m)}" for m in status.metrics]
     return "\n".join(lines)
 
 
@@ -798,6 +830,17 @@ def describe_comparison(job: JobStatus, trial_nums: list[int], at: datetime) -> 
         lines.append(
             f"  requirements that are the same in every trial: {', '.join(same)}"
         )
+    measured = {n: {m.name: m for m in s.metrics} for n, s in statuses.items()}
+    if metrics := list(
+        dict.fromkeys(name for per in measured.values() for name in per)
+    ):
+        lines.append("  metrics:")
+        for name in metrics:
+            values = ", ".join(
+                f"trial {n} {_metric_value(per[name]) if name in per else 'not measured'}"
+                for n, per in measured.items()
+            )
+            lines.append(f"    {name}: {values}")
     for n, s in statuses.items():
         if s.completion == Completion.ERROR:
             cause = _cause(job, n)

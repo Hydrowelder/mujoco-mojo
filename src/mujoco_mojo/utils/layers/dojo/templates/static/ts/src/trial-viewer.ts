@@ -79,6 +79,21 @@ import {
   trialPollAction,
   type TrialStep,
 } from "./lib/trial-status";
+import {
+  messageInUnit,
+  metricLimitText as trialMetricLimitText,
+  metricNamed as trialMetricNamed,
+  metricsWithoutRequirement as trialMetricsWithoutRequirement,
+  metricValueText as trialMetricValueText,
+} from "./lib/metric-format";
+import {
+  conversionFor,
+  convertMetric,
+  loadMetricUnits,
+  metricUnitGroups,
+  pickMetricUnit,
+  withConversions,
+} from "./lib/metric-units";
 import { newYAxisConfig, reorderYAxes, usedStyles, withoutYAxis, yRangeToggles } from "./lib/y-axes";
 import { applyRangeBound, rangeBoundText, resolveAxisRange as resolveRange } from "./lib/axis-range";
 import {
@@ -276,6 +291,8 @@ import type {
   FilterSchema,
   JobStatus,
   LogEntry,
+  MetricConversions,
+  MetricResult,
   PlotConfig,
   Shape,
   TrialDataResponse,
@@ -284,6 +301,7 @@ import type {
   TrialMediaFile,
   TrialMediaResponse,
   TrialStatus,
+  UnitGroup,
   YAxisConfig,
 } from "./models";
 
@@ -800,6 +818,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // --- TRIAL STATUS ---
     trialStatus: null as TrialStatus | null,
     _trialStatusPoll: null as ReturnType<typeof setTimeout> | null,
+    // the unit picked for each metric, and the unit filter's conversions from each recorded unit
+    metricUnits: loadMetricUnits(),
+    metricConversions: {} as MetricConversions,
 
     // --- DISTRIBUTIONS ---
     dists: [] as DistEntry[],
@@ -1044,6 +1065,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const resp = await fetch(`/monitor/api/status/trial/${this.warpId}`);
         if (!resp.ok) return;
         this.trialStatus = (await resp.json()) as TrialStatus;
+        void this.loadMetricConversions();
       } catch {
         // dojo offline - leave existing status in place
       }
@@ -1077,6 +1099,61 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     stepTextClass(stepName: TrialStep): string {
       return trialStepTextClass(this.trialStatus, stepName);
+    },
+
+    metricNamed(name: string): MetricResult | null {
+      return trialMetricNamed(this.trialStatus, name);
+    },
+
+    metricsWithoutRequirement(): MetricResult[] {
+      return trialMetricsWithoutRequirement(this.trialStatus);
+    },
+
+    async loadMetricConversions() {
+      const units = this.trialStatus?.metrics?.map((metric) => metric.unit?.name) ?? [];
+      this.metricConversions = await withConversions(this.metricConversions, units);
+    },
+
+    // `metric` in the unit picked for it
+    shownMetric(metric: MetricResult): MetricResult {
+      return convertMetric(metric, conversionFor(this.metricConversions, metric.unit?.name, this.metricUnits[metric.name]));
+    },
+
+    // the template asks only for a metric it has found
+    metricValueText(metric: MetricResult | null): string {
+      return metric ? trialMetricValueText(this.shownMetric(metric)) : "";
+    },
+
+    metricLimitText(metric: MetricResult | null): string {
+      return metric ? trialMetricLimitText(this.shownMetric(metric)) : "";
+    },
+
+    shownUnit(metric: MetricResult | null): string {
+      return metric ? (this.shownMetric(metric).unit?.name ?? "") : "";
+    },
+
+    recordedUnit(metric: MetricResult | null): string {
+      return metric?.unit?.name ?? "";
+    },
+
+    hasUnitMenu(metric: MetricResult | null): boolean {
+      const recorded = this.recordedUnit(metric);
+      return this.metricUnitMenu(metric).some((group) => group.units.some((unit) => unit !== recorded));
+    },
+
+    // the unit filter's groups to offer the metric, from the filter schemas the page already has
+    metricUnitMenu(metric: MetricResult | null): UnitGroup[] {
+      const groups = this.getFilterSchema("unit")?.unit_groups;
+      return metricUnitGroups(groups, this.metricConversions, metric?.unit?.name);
+    },
+
+    pickUnit(metric: MetricResult | null, unit: string) {
+      if (metric?.unit) this.metricUnits = pickMetricUnit(this.metricUnits, metric.name, unit, metric.unit.name);
+    },
+
+    requirementMessage(name: string, message: string): string {
+      const metric = this.metricNamed(name);
+      return messageInUnit(message, metric, metric && this.shownMetric(metric));
     },
 
     async fetchTrialLogs() {

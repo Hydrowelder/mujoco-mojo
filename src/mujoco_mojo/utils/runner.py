@@ -31,6 +31,7 @@ from mujoco_mojo.mojo_model import MojoModel
 from mujoco_mojo.stochas import (
     NOMINAL_TRIAL_NUM,
     DesignValueDict,
+    DistributionDict,
     NamedValue,
     NamedValueDict,
     ValueName,
@@ -518,6 +519,12 @@ class Trial:
         """The full path to the JSON NamedValue file for this trial."""
         return self.trial_dir / NAMED_VALUES_FNAME
 
+    def _save_model(self, mojo_model: MojoModel) -> None:
+        """Writes the model's config, when one is kept, and its named values to the trial folder."""
+        if self.model_config_name:
+            mojo_model.dump_to_path(self.model_config_path)
+        self.named_value_path.write_text(mojo_model.named.model_dump_json())
+
     def run(
         self,
         generator: MojoGenerator,
@@ -544,7 +551,7 @@ class Trial:
             kwargs: Keyword arguments, each function receiving only the ones it accepts.
 
         Returns:
-            The `MojoModel` object for the trial or None if there was a failure prior to generating the MojoModel and the status of the trial.
+            `(mojo_model, status, state)`. `mojo_model` is what the runtime returned, or the model it was given when it was stopped or raised, and `None` only if the model was never generated. `status.completion` says how the run went.
 
         """
         status = TrialStatus(trial_num=self.trial_num)
@@ -564,6 +571,7 @@ class Trial:
 
         result = None
         state = None
+        generated: MojoModel | None = None
         runtime_manager: RuntimeManager | None = None
         try:
             # 1. Generate
@@ -597,9 +605,8 @@ class Trial:
                 # save XML (with modified DepPath)
                 if runtime is None:
                     mojo_model.mjcf.write_xml(self.xml_path)
-                if self.model_config_name:
-                    mojo_model.dump_to_path(self.model_config_path)
-                self.named_value_path.write_text(mojo_model.named.model_dump_json())
+                self._save_model(mojo_model)
+                generated = mojo_model
 
             with status.record_step(step_name="solving"):
                 # 3. Execute (if runtime provided)
@@ -618,14 +625,25 @@ class Trial:
                     state = mojo_model.mjcf.prep_for_sim(
                         self.xml_path, unit_system=mojo_model.us
                     )
-                    result = runtime(
-                        mojo_model,
-                        runtime_manager,
-                        state,
-                        *args,
-                        **select_kwargs(runtime, RUNTIME_FIXED_ARGS, args, kwargs),
-                    )
+                    try:
+                        result = runtime(
+                            mojo_model,
+                            runtime_manager,
+                            state,
+                            *args,
+                            **select_kwargs(runtime, RUNTIME_FIXED_ARGS, args, kwargs),
+                        )
+                    except Exception:
+                        # what the runtime added to the model is kept however the run ended. a failed save is only logged, so the reason the run stopped is what is raised
+                        try:
+                            self._save_model(mojo_model)
+                        except Exception:
+                            logger.exception(
+                                f"Unable to save the model of trial_num={self.trial_num} after its runtime stopped"
+                            )
+                        raise
                     status.requirements = runtime_manager.requirement_results
+                    status.metrics = runtime_manager.metric_results
                 else:
                     logger.info(
                         f"No runtime definition was provided for trial_num={self.trial_num} so MuJoCo will not be run."
@@ -634,9 +652,7 @@ class Trial:
                     state = None
 
             # serialize again in case new named values were added during the run
-            if self.model_config_name:
-                mojo_model.dump_to_path(self.model_config_path)
-            self.named_value_path.write_text(mojo_model.named.model_dump_json())
+            self._save_model(mojo_model)
 
             # clear unpicklable collision managers before returing to avoid multiprocessing serialization erros
             mojo_model.clear_unpickleable_data()
@@ -656,6 +672,7 @@ class Trial:
             status.step = "done"
             if runtime_manager is not None:
                 status.requirements = runtime_manager.requirement_results
+                status.metrics = runtime_manager.metric_results
             if status.requirements and not all(r.passed for r in status.requirements):
                 status.completion = Completion.FAILURE
             else:
@@ -665,6 +682,7 @@ class Trial:
             status.completion = Completion.TERMINATED
             if runtime_manager is not None:
                 status.requirements = runtime_manager.requirement_results
+                status.metrics = runtime_manager.metric_results
         except Exception as e:
             status.step = "done"
             status.completion = Completion.ERROR
@@ -675,6 +693,11 @@ class Trial:
             status.dump_to_path(status._path)
             root_logger.removeHandler(trial_log_handler)
             trial_log_handler.close()
+
+        # a runtime that was stopped or raised returned nothing
+        if result is None and generated is not None:
+            generated.clear_unpickleable_data()
+            result = generated
 
         return result, status, state
 
@@ -1046,21 +1069,37 @@ class MojoRunner:
             kwargs=self.kwargs,
         )
 
-        # write distribution tables from this process so they never need to
-        # cross the pickle boundary; FileLock serializes concurrent workers,
-        # and the inner exists() check ensures only the first one writes
+        # written from this process so they never need to cross the pickle boundary
         if mojo_model is not None and mojo_model.dists:
-            stochas_dir = self.workdir / STOCHAS_DIR_NAME
-            stochas_dir.mkdir(exist_ok=True)
-            dists_json_path = stochas_dir / STOCHAS_DISTS_FNAME
-            with FileLock(stochas_dir / ".dists.lock"):
-                if not dists_json_path.exists():
-                    mojo_model.dists.to_tables(stochas_dir)
-                    tmp = stochas_dir / "dists.tmp.json"
-                    tmp.write_text(mojo_model.dists.model_dump_json(), encoding="utf-8")
-                    tmp.replace(dists_json_path)
+            self._write_distributions(mojo_model.dists)
 
         return mojo_model, trial_status, state
+
+    def _write_distributions(self, dists: DistributionDict) -> None:
+        """Writes the job's distribution tables, and adds to them any distribution they lack."""
+        stochas_dir = self.workdir / STOCHAS_DIR_NAME
+        stochas_dir.mkdir(exist_ok=True)
+        dists_json_path = stochas_dir / STOCHAS_DISTS_FNAME
+        # the lock serializes concurrent workers
+        with FileLock(stochas_dir / ".dists.lock"):
+            if dists_json_path.exists():
+                # the trial that wrote them may have ended before reaching every draw
+                try:
+                    text = dists_json_path.read_text(encoding="utf-8")
+                    if all(name in json.loads(text) for name in dists):
+                        return
+                    saved = DistributionDict.model_validate_json(text)
+                except ValueError:
+                    logger.exception(
+                        f"Unable to read {dists_json_path}, so it is left as it is"
+                    )
+                    return
+                saved.update_many(d for d in dists.values() if d.name not in saved)
+                dists = saved
+            dists.to_tables(stochas_dir)
+            tmp = stochas_dir / "dists.tmp.json"
+            tmp.write_text(dists.model_dump_json(), encoding="utf-8")
+            tmp.replace(dists_json_path)
 
     def _execute_trial_subprocess(
         self, trial_num: int, seed: int | None, overrides_payload: dict[str, Any]
@@ -1204,13 +1243,13 @@ class MojoRunner:
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
     ) -> DesignValueDict:
         logger.info("Performing discovery pass to map design space")
-        mojo_model, _trial_status, _ = self.execute_single_trial(
+        mojo_model, trial_status, _ = self.execute_single_trial(
             trial_num=NOMINAL_TRIAL_NUM,
             seed=self.seed,
             overrides_payload=global_overrides.model_dump(),
         )
-        if mojo_model is None:
-            msg = "MojoModel was not able to be generated successfully. Unable to continue with optimization."
+        if mojo_model is None or trial_status.completion == Completion.ERROR:
+            msg = "The nominal trial raised an error, so optimization cannot continue. Its log says why."
             logger.error(msg)
             raise ValueError(msg)
         logger.info(f"Number of design space variables found: {len(mojo_model.design)}")
@@ -1253,11 +1292,16 @@ class MojoRunner:
         # discovery pass to populate design space for optuna
         design_space = self.discover_design_space(global_overrides=global_overrides)
 
-        # initialize the optimization study
+        # initialize the optimization study. the storage is made here, so it can be closed
+        storage = (
+            optuna.storages.RDBStorage(self.config.storage)
+            if self.config.storage
+            else None
+        )
         study = optuna.create_study(
             study_name=self.config.study_name,
             direction=self.config.direction.value,
-            storage=self.config.storage,
+            storage=storage,
             load_if_exists=self.config.resume,
             sampler=self.config._get_sampler(self.seed),
         )
@@ -1336,9 +1380,10 @@ class MojoRunner:
 
                 representative_status = iteration_status
 
-                # handle failures with maximum error if there was an epic fail
+                # a trial that raised or was terminated partway has no run worth scoring, so it gets the worst score
                 if (
-                    iteration_status.completion == Completion.ERROR
+                    iteration_status.completion
+                    in (Completion.ERROR, Completion.TERMINATED)
                     or mojo_model is None
                     or state is None
                 ):
@@ -1425,6 +1470,8 @@ class MojoRunner:
                 )
         except (BdbQuit, KeyboardInterrupt):
             logger.warning("Optimization inturrupted by user")
+            if storage is not None:
+                storage.engine.dispose()
             return True
 
         study_file = self.workdir / "study.pkl"
@@ -1438,6 +1485,8 @@ class MojoRunner:
             f"Optimization finished. Best Trial: trial_{study.best_trial.number:{self.config.padding_style}}, best value: {study.best_value:.5f}"
         )
         logger.info(f"Best parameters saved to {best_params_file}")
+        if storage is not None:
+            storage.engine.dispose()
 
         status_tracker.generate_report(alert_generation=True)
         return bool(status_tracker.unsuccessful_trial_nums)

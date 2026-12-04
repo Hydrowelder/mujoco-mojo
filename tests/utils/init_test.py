@@ -204,7 +204,7 @@ class TestWhenClaudeMdIsInTheWay:
 
 
 class TestThePostProcessFiles:
-    """A Monte Carlo project gets a `post_process.py` that plots the campaign's inputs with Trendify, and a script that runs it."""
+    """A project gets a `post_process.py` that plots its job's inputs with Trendify, and a script that runs it."""
 
     def test_the_monte_carlo_project_gets_both_and_the_script_runs_the_file(
         self, project: Path
@@ -220,17 +220,16 @@ class TestThePostProcessFiles:
         output = run_init()
 
         assert "post_process.py" in output
-        assert "plot the inputs with Trendify" in output
+        assert "plot the inputs and outputs with Trendify" in output
         assert "bash post_process.sh" in output
 
-    def test_the_optimizer_project_gets_neither(self, project: Path) -> None:
-        """An optimization has no distributions to draw from, so there is nothing for it to plot."""
+    def test_the_optimizer_project_gets_both_too(self, project: Path) -> None:
         result = CliRunner().invoke(cli_app, ["init", "--optimizer"])
 
         assert result.exit_code == 0, result.output
-        assert not (project / "post_process.py").exists()
-        assert not (project / "post_process.sh").exists()
-        assert "post_process" not in result.output
+        assert (project / "post_process.py").is_file()
+        assert (project / "post_process.sh").stat().st_mode & 0o111
+        assert "bash post_process.sh" in result.output
 
     def test_files_that_are_there_are_left_alone(self, project: Path) -> None:
         (project / "post_process.py").write_text("# mine\n", encoding="utf-8")

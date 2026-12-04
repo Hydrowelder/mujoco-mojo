@@ -897,6 +897,22 @@ def runtime(mojo_model, rm, state, limit=1.0):
 
 def score(mojo_model, telemetry, state, limit=1.0):
     return float(pl.read_parquet(telemetry)[TIME_COLUMN_NAME].max()) * 10
+
+
+def measured(mojo_model, rm, state):
+    rm.add_metric(lambda m, s, df: s.data.time, name="end_time", upper=1.0)
+    with rm:
+        for _ in range(10):
+            rm.step(state)
+
+
+def breaks(mojo_model, rm, state):
+    mojo_model.sample_dist(
+        mojo.NormalDistribution(
+            name=mojo.DistName("late"), nominal=1.0, mu=1.0, sigma=0.1
+        )
+    )
+    raise RuntimeError("broke")
 """
 
 
@@ -934,6 +950,33 @@ def test_requirements_are_checked_and_recorded_with_the_trial(
     status = trial_status(checked)
     assert status["completion"] == "success"
     assert [r["name"] for r in status["requirements"]] == ["ran_long", "under_limit"]
+
+
+def test_metrics_are_recorded_with_the_trial_and_listed_with_the_requirements(
+    checked: MojoReloaded,
+) -> None:
+    checked.runtime = "checked_sim.measured"
+    checked.record = True
+    run_once(checked)
+
+    status = trial_status(checked)
+    [metric] = status["metrics"]
+    assert (metric["name"], metric["value"]) == ("end_time", pytest.approx(0.02))
+    assert [(r["name"], r["passed"]) for r in status["requirements"]] == [
+        ("end_time", True)
+    ]
+    assert [s.name for s in checked.requirement_states()] == ["end_time"]
+
+
+def test_what_a_runtime_draws_is_saved_when_it_raises(checked: MojoReloaded) -> None:
+    checked.runtime = "checked_sim.breaks"
+
+    with pytest.raises(RuntimeError, match="broke"):
+        run_once(checked)
+
+    saved = json.loads((checked.trial_dir_for(0) / NAMED_VALUES_FNAME).read_text())
+    assert "late" in saved
+    assert "late" in checked.named_values
 
 
 def test_a_failing_live_requirement_ends_the_run_and_the_trial_is_terminated(

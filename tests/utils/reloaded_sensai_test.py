@@ -941,7 +941,7 @@ class TestAsk:
         use(monkeypatch, SensAISettings(enabled=True), streaming(fail))
 
         with pytest.raises(
-            sensai.NoAnswer, match="No answer from the model: 503 overloaded"
+            sensai.NoAnswer, match=r"No answer from the model\.\n\n503 overloaded"
         ):
             sensai.ask("hi")
 

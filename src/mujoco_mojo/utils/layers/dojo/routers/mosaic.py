@@ -45,6 +45,12 @@ from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
+from ..correlations import (
+    CorrelationReport,
+    PairPoints,
+    correlation_report,
+    pair_points,
+)
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
     read_distributions,
@@ -58,6 +64,7 @@ from ..trial_dists import (
 from ..plot_config import PlotProfile as _PlotProfile
 from ..plot_config import PlotProfileTab as _PlotProfileTab
 from ..trial_log import find_log_file, parse_log_file
+from ..unit_conversions import UnitConversions, unit_conversions
 
 logger = get_logger(__name__)
 
@@ -334,6 +341,48 @@ async def get_valid_trials() -> dict[str, list[str]]:
     valid_trials.sort()
 
     return {"trials": valid_trials}
+
+
+@router.get("/api/correlations")
+async def get_correlations() -> CorrelationReport:
+    """The rank correlation of each input of the job with each metric and requirement."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return CorrelationReport(reason="No job loaded.")
+    try:
+        # reading every trial is too slow for the event loop
+        return await asyncio.to_thread(correlation_report, job)
+    except ValueError as exc:
+        logger.exception("Could not correlate the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/correlations/pair")
+async def get_correlation_pair(
+    source: str = Query(...), output: str = Query(...)
+) -> PairPoints:
+    """The trials behind one cell of the correlation matrix. `source` and `output` are column keys, such as `input:mass` and `metric:peak_height`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        points = await asyncio.to_thread(pair_points, job, source, output)
+    except ValueError as exc:
+        logger.exception("Could not read the trials of a correlation")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if points is None:
+        raise HTTPException(
+            status_code=404, detail=f"No pair of {source} and {output} in this job"
+        )
+    return points
+
+
+@router.get("/api/unit-conversions")
+async def get_unit_conversions(
+    unit: list[str] = Query([]),
+) -> dict[str, UnitConversions]:
+    """The conversions from each `unit` into the unit filter's units, for showing a metric recorded in it."""
+    return {name: unit_conversions(name) for name in unit}
 
 
 @router.get("/{trial_id}", response_class=HTMLResponse)

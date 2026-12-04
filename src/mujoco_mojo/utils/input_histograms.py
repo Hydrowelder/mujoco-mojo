@@ -29,7 +29,7 @@ from mujoco_mojo.utils.layers.dojo.trial_dists import (
     split_nominal,
 )
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus
+from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus, JobType
 
 logger = get_logger(__name__)
 
@@ -86,10 +86,10 @@ class _Look(BaseModel):
     tag_prefixes: tuple[tuple[str | int, ...], ...]
 
 
-def _as_prefixes(
+def as_tag_prefixes(
     tag_prefix: trendify.Tag | trendify.Tags,
 ) -> tuple[tuple[str | int, ...], ...]:
-    """A tuple is one tag and a list is several, so each place the plots go is a tuple."""
+    """The prefixes a record generator's `tag_prefix` names. A tuple is one tag and a list is several, so each place the plots go is a tuple."""
     tags = tag_prefix if isinstance(tag_prefix, list) else [tag_prefix]
     return tuple(tag if isinstance(tag, tuple) else (tag,) for tag in tags)
 
@@ -155,7 +155,9 @@ def generate_records(
     job_dir = trial_dir.parent.parent
     dists = read_distributions(job_dir)
     if not dists:
-        if warn:
+        # an optimization need not draw anything, since its design variables are not distributions
+        status = read_job_status(job_dir, warn=False)
+        if warn and (status is None or status.job_type != JobType.OPTIMIZE):
             logger.warning(
                 f"No input distributions in {job_dir}, so no histograms. This reads one trial's folder, `<workdir>/trials/<trial>`, and the distributions in the workdir above it"
             )
@@ -169,7 +171,7 @@ def generate_records(
         else trendify.Grid.from_theme(trendify.GridTheme.MATLAB),
         pdf_fill=_pdf_fill(pdf_fill, (colors or DEFAULT_COLORS)["ideal"]),
         figure_size=figure_size,
-        tag_prefixes=_as_prefixes(tag_prefix),
+        tag_prefixes=as_tag_prefixes(tag_prefix),
     )
     n_trial, first = _plan(job_dir, warn=warn)
     plotted: list[stochas.AnyDist] = [

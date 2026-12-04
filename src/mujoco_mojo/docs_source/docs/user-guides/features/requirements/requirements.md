@@ -212,6 +212,7 @@ When the check fails, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_mana
 - The trial is marked [`Completion.TERMINATED`][mujoco_mojo.utils.statusing.Completion.TERMINATED].
 - End-of-trial evaluation still runs, so every requirement appears in `requirements.json`.
 - If several terminating requirements fail on the same step, all are evaluated and their messages are combined into the one exception.
+- In an [optimization](../optimization/optimization.md), the objective does not score the trial, which counts as a failed one.
 
 #### On Success
 
@@ -241,7 +242,7 @@ except RequirementSatisfied as e:
     print(f"success, ending early: {e}")
 ```
 
-When the check passes, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.step] raises [`RequirementSatisfied`][mujoco_mojo.runtime.requirements_manager.RequirementSatisfied] (also a subclass of [`SimulationStopped`][mujoco_mojo.runtime.requirements_manager.SimulationStopped]). Unlike `terminate_on_fail=True`, this is a **normal completion**: end-of-trial evaluation runs as usual and the trial is marked `SUCCESS` (or `FAILURE` if some _other_ requirement failed), not `TERMINATED`.
+When the check passes, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.step] raises [`RequirementSatisfied`][mujoco_mojo.runtime.requirements_manager.RequirementSatisfied] (also a subclass of [`SimulationStopped`][mujoco_mojo.runtime.requirements_manager.SimulationStopped]). Unlike `terminate_on_fail=True`, this is a **normal completion**: end-of-trial evaluation runs as usual and the trial is marked `SUCCESS` (or `FAILURE` if some _other_ requirement failed), not `TERMINATED`. An optimization's objective scores it like any other.
 
 If a failing terminator and a passing one fire on the same step, the failure wins and the trial terminates as a failure.
 
@@ -280,6 +281,82 @@ def check_expensive_requirement(
     # check_expensive_requirement will be run again in 23 timesteps
     return None, "Requirement neither passed nor failed"
 
+```
+
+---
+
+## Metrics
+
+A **metric** is a number measured at the end of a trial, such as a peak height or a settle time. A requirement says whether a trial passed, while a metric keeps the number itself, which you can compare against the trial's inputs.
+
+``` python
+us = mojo_model.us  # the unit system `generate()` set
+assert us is not None
+
+# with a limit: the number is recorded, and the trial must stay within it
+@rm.metric(unit=us.inch, upper=12 * us.inch)
+def peak_height(
+    mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+) -> float:
+    """The greatest height of the robot over the whole trial."""
+    assert df is not None
+    max_z = df["Bodies/Robot/xpos:z"].max()
+    assert isinstance(max_z, float)
+    return max_z  # in model units, which Mojo converts to inches
+
+# without one: only a number
+@rm.metric(unit=us.s)
+def final_time(
+    mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+) -> float:
+    """How long the trial ran."""
+    return state.data.time
+
+```
+
+The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends. [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
+
+- `lower` and `upper` are limits in model units. A metric with either one is also a requirement: it counts toward the trial's [completion](#completion-states), appears with the other requirements, and fails if it has no number. Since registration happens inside `runtime`, a limit can differ from trial to trial.
+- A metric without limits cannot fail a trial.
+
+Mojo writes the requirement message of a metric with limits from its value and limits. To have your own message appear, return `(value, message)` instead of just a `value`.
+
+``` python
+@rm.metric(lower=0.05)
+def ground_clearance(
+    mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+) -> tuple[float, str]:
+    """The lowest height of the chassis over the whole trial."""
+    assert df is not None
+    lowest = df["Bodies/Chassis/xpos:z"].min()
+    assert isinstance(lowest, float)
+    when = df.filter(df["Bodies/Chassis/xpos:z"] == lowest)[TIME_COLUMN_NAME][0]
+    return lowest, f"lowest at t={when:.2f} s: {lowest:.3f} m"
+
+```
+
+A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
+
+The results are available using the manager:
+
+``` python
+for result in rm.metric_results:
+    print(result.name, result.value, result.unit)
+```
+
+They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus] and written to `metrics.json` in the trial directory:
+
+``` json
+[
+  {
+    "name": "peak_height",
+    "value": 9.84,
+    "unit": { "name": "inch" },
+    "lower": null,
+    "upper": 12.0,
+    "message": ""
+  }
+]
 ```
 
 ---

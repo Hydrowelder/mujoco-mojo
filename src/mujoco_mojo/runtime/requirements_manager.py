@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mojo_model import MojoModel
-from mujoco_mojo.stochas import BaseDict
+from mujoco_mojo.runtime.metric import MetricFn, MetricSpec
+from mujoco_mojo.stochas import BaseDict, UnitDescriptor, UnitSystem
 from mujoco_mojo.typing import SignalCategory
 from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame
@@ -17,7 +18,12 @@ from mujoco_mojo.utils.signal_metadata import (
     dimensionless_metadata,
 )
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import REQUIREMENTS_FNAME, RequirementResult
+from mujoco_mojo.utils.statusing import (
+    METRICS_FNAME,
+    REQUIREMENTS_FNAME,
+    MetricResult,
+    RequirementResult,
+)
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -93,12 +99,16 @@ class RequirementState:
 
 @dataclass
 class RequirementsManager:
-    """Owns all requirement registration, live-step evaluation, and end-of-trial evaluation for a simulation trial."""
+    """Owns all requirement and metric registration, live-step evaluation, and end-of-trial evaluation for a simulation trial."""
 
     _requirements: BaseDict[_RequirementSpec] = field(
         default_factory=BaseDict[_RequirementSpec], init=False, repr=False
     )
     """Registered requirements keyed by name (via `stochas.BaseDict`, which stores by `.name` and raises on duplicate keys), preventing two requirements from silently sharing a name."""
+    _metrics: BaseDict[MetricSpec] = field(
+        default_factory=BaseDict[MetricSpec], init=False, repr=False
+    )
+    """Registered metrics keyed by name. A requirement and a metric cannot share one."""
     _live_cache: dict[tuple[str, float], bool | None] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -121,10 +131,36 @@ class RequirementsManager:
     _step_count: int = field(default=0, init=False, repr=False)
     _termination_reason: str | None = field(default=None, init=False, repr=False)
     results: list[RequirementResult] = field(default_factory=list, init=False)
+    metric_results: list[MetricResult] = field(default_factory=list, init=False)
 
     @property
     def _live_requirements(self) -> list[_RequirementSpec]:
         return [s for s in self._requirements.values() if s.every is not None]
+
+    @property
+    def has_end_of_trial_checks(self) -> bool:
+        """Whether anything is evaluated once the run ends."""
+        return bool(self._requirements) or bool(self._metrics)
+
+    def add_metric(
+        self,
+        fn: MetricFn,
+        *,
+        name: str | None = None,
+        unit: UnitDescriptor | None = None,
+        lower: float | None = None,
+        upper: float | None = None,
+        unit_system: UnitSystem | None = None,
+    ) -> None:
+        resolved_name = name or getattr(fn, "__name__", repr(fn))
+        if resolved_name in self._requirements or resolved_name in self._metrics:
+            raise ValueError(
+                f"A requirement or metric named '{resolved_name}' has already been registered"
+            )
+        spec = MetricSpec(
+            name=resolved_name, fn=fn, unit=unit, lower=lower, upper=upper
+        )
+        self._metrics.update(spec.resolved(unit_system))
 
     def add(
         self,
@@ -139,6 +175,10 @@ class RequirementsManager:
         post_result: bool = True,
     ) -> None:
         resolved_name = name or getattr(fn, "__name__", repr(fn))
+        if resolved_name in self._metrics:
+            raise ValueError(
+                f"A requirement or metric named '{resolved_name}' has already been registered"
+            )
 
         if every:
             every = max(0, every)
@@ -227,9 +267,10 @@ class RequirementsManager:
         return self._live_cache.get((name, state.data.time))
 
     def states(self) -> list[RequirementState]:
-        """Where each registered requirement stands, in the order they were registered. Safe to call from another thread while the run goes on."""
+        """Where each registered requirement stands, in the order they were registered, followed by the metrics with limits. Safe to call from another thread while the run goes on."""
         # copies first, since the run's thread changes these as it steps
         specs: list[_RequirementSpec] = list(self._requirements.values())
+        metrics: list[MetricSpec] = list(self._metrics.values())
         last_check = dict(self._last_check)
         latched = dict(self._latched)
         failures = dict(self._first_live_failure)
@@ -251,6 +292,19 @@ class RequirementsManager:
                     failed_at=None if failure is None else failure[0],
                 )
             )
+        states.extend(
+            RequirementState(
+                name=metric.name,
+                every=None,
+                verdict=None,
+                message="",
+                checked_at=None,
+                latched=False,
+                failed_at=None,
+            )
+            for metric in metrics
+            if metric.has_limits
+        )
         return states
 
     def _resolve_name(self, name_or_fn: str | RequirementFn) -> str:
@@ -380,7 +434,7 @@ class RequirementsManager:
         signal_manager: SignalManager,
         mojo_model: MojoModel,
     ) -> None:
-        """Runs all requirements against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` to the trial directory."""
+        """Runs all requirements and metrics against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` and `metrics.json` to the trial directory."""
         from mujoco_mojo.utils.dataframe import _MojoFrame
 
         parquet_path = signal_manager.export_path
@@ -467,9 +521,24 @@ class RequirementsManager:
                 )
             )
 
+        metric_results: list[MetricResult] = []
+        metrics: list[MetricSpec] = list(self._metrics.values())
+        for metric in metrics:
+            measured, verdict = metric.evaluate(mojo_model, last_state, df)
+            metric_results.append(measured)
+            if verdict is not None:
+                results.append(verdict)
+
         self.results = results
+        self.metric_results = metric_results
         trial_dir = parquet_path.parent
-        (trial_dir / REQUIREMENTS_FNAME).write_text(
-            json.dumps([r.model_dump() for r in results], indent=2),
-            encoding="utf-8",
+        files: tuple[tuple[str, list[RequirementResult] | list[MetricResult]], ...] = (
+            (REQUIREMENTS_FNAME, results),
+            (METRICS_FNAME, metric_results),
         )
+        for fname, saved in files:
+            if saved:
+                (trial_dir / fname).write_text(
+                    json.dumps([r.model_dump() for r in saved], indent=2),
+                    encoding="utf-8",
+                )

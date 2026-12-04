@@ -139,6 +139,7 @@ When the check fails, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_mana
 - The trial is marked [`Completion.TERMINATED`][mujoco_mojo.utils.statusing.Completion.TERMINATED].
 - End-of-trial evaluation still runs, so every requirement appears in `requirements.json`.
 - If several terminating requirements fail on the same step, all are evaluated and their messages are combined into the one exception.
+- In an [optimization](../optimization/optimization.md), the objective does not score the trial, which counts as a failed one.
 
 #### On Success
 
@@ -148,7 +149,7 @@ The mirror image: add `terminate_on_pass=True` to stop the simulation as soon as
 --8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:terminate_on_pass"
 ```
 
-When the check passes, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.step] raises [`RequirementSatisfied`][mujoco_mojo.runtime.requirements_manager.RequirementSatisfied] (also a subclass of [`SimulationStopped`][mujoco_mojo.runtime.requirements_manager.SimulationStopped]). Unlike `terminate_on_fail=True`, this is a **normal completion**: end-of-trial evaluation runs as usual and the trial is marked `SUCCESS` (or `FAILURE` if some _other_ requirement failed), not `TERMINATED`.
+When the check passes, [`RuntimeManager.step()`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.step] raises [`RequirementSatisfied`][mujoco_mojo.runtime.requirements_manager.RequirementSatisfied] (also a subclass of [`SimulationStopped`][mujoco_mojo.runtime.requirements_manager.SimulationStopped]). Unlike `terminate_on_fail=True`, this is a **normal completion**: end-of-trial evaluation runs as usual and the trial is marked `SUCCESS` (or `FAILURE` if some _other_ requirement failed), not `TERMINATED`. An optimization's objective scores it like any other.
 
 If a failing terminator and a passing one fire on the same step, the failure wins and the trial terminates as a failure.
 
@@ -169,6 +170,50 @@ Latching logs one debug line when it locks in ("requirement 'x' latched pass/fai
 
 ``` python
 --8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:latching"
+```
+
+---
+
+## Metrics
+
+A **metric** is a number measured at the end of a trial, such as a peak height or a settle time. A requirement says whether a trial passed, while a metric keeps the number itself, which you can compare against the trial's inputs.
+
+``` python
+--8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:metrics"
+```
+
+The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends. [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
+
+- `lower` and `upper` are limits in model units. A metric with either one is also a requirement: it counts toward the trial's [completion](#completion-states), appears with the other requirements, and fails if it has no number. Since registration happens inside `runtime`, a limit can differ from trial to trial.
+- A metric without limits cannot fail a trial.
+
+Mojo writes the requirement message of a metric with limits from its value and limits. To have your own message appear, return `(value, message)` instead of just a `value`.
+
+``` python
+--8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:metric_message"
+```
+
+A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
+
+The results are available using the manager:
+
+``` python
+--8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:metric_results"
+```
+
+They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus] and written to `metrics.json` in the trial directory:
+
+``` json
+[
+  {
+    "name": "peak_height",
+    "value": 9.84,
+    "unit": { "name": "inch" },
+    "lower": null,
+    "upper": 12.0,
+    "message": ""
+  }
+]
 ```
 
 ---

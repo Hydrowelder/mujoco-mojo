@@ -129,6 +129,83 @@ export interface TrialStatus {
   solving: StepStatus;
   requirements: RequirementResult[];
   requirements_passed: boolean | null;
+  metrics: MetricResult[];
+}
+
+// a number measured at the end of a trial. `value` and the limits are already in `unit`
+export interface MetricResult {
+  name: string;
+  value: number | null;
+  unit: { name: string } | null;
+  lower: number | null;
+  upper: number | null;
+  message: string;
+}
+
+// an input, metric, or requirement of the Mosaic's correlation matrix. `key` is unique, such as `input:mass`
+export interface CorrelationColumn {
+  key: string;
+  kind: "input" | "metric" | "requirement";
+  name: string;
+  label: string;
+  unit: string | null;
+  lower: number | null;
+  upper: number | null;
+}
+
+// a conversion into `unit`. `converted = value * scale + offset`
+export interface UnitConversion {
+  unit: string;
+  scale: number;
+  offset: number;
+}
+
+// what a value recorded in one unit can be shown in. `dimension` picks the unit filter's groups to offer
+export interface UnitConversions {
+  dimension: string | null;
+  conversions: UnitConversion[];
+}
+
+// by the unit a value was recorded in
+export type MetricConversions = Record<string, UnitConversions>;
+
+export interface Correlation {
+  input: string;
+  output: string;
+  r: number;
+  trials: number;
+  // the size `r` has to reach to stand out from chance
+  noise_floor: number;
+}
+
+export interface CorrelationReport {
+  // why there is nothing to show, or empty
+  reason: string;
+  // what the matrix leaves out that a reader might look for, or empty
+  note: string;
+  inputs: CorrelationColumn[];
+  outputs: CorrelationColumn[];
+  pairs: Correlation[];
+}
+
+// one trial's point on a pair's plot
+export interface TrialPoint {
+  trial: string;
+  x: number;
+  y: number;
+  passed: boolean | null;
+}
+
+// the trials behind one cell of the matrix
+export interface PairPoints {
+  input: CorrelationColumn;
+  output: CorrelationColumn;
+  trials: string[];
+  x: number[];
+  y: number[];
+  passed: boolean[] | null;
+  // plotted and not counted, or null when the nominal trial lacks either value
+  nominal: TrialPoint | null;
 }
 
 export interface TrialManifest {

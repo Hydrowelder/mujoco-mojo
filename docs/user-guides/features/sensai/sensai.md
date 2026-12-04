@@ -119,7 +119,7 @@ SensAI hands each request to a specialist, and you can switch any of them off un
 | Setting                      | What SensAI can do with it                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `sensai.features.docs`       | Answer how to use Mojo, what a setting does and what changed in a release, from the docs that ship with Mojo.                              |
-| `sensai.features.job_status` | Answer questions about the job: its progress, its trials and their timing, errors and logs, and the inputs each trial drew.                |
+| `sensai.features.job_status` | Answer questions about the job: progress, timing, errors and logs, each trial's inputs, its metrics, and which inputs move them.           |
 | `sensai.features.signals`    | Say which signals the open trial recorded.                                                                                                 |
 | `sensai.features.plot`       | Read and change the trial viewer's plot, load saved plot profiles, compare trials in versus mode, and write the plot as a Trendify script. |
 

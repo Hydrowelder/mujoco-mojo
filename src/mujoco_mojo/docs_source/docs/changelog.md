@@ -6,7 +6,20 @@
     - Takes arguments to choose the inputs, bins, colors, renderer, grid, figure size, and tag prefix
     - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several
     - Warns about what looks wrong, such as a name that matches no input, unless `warn=False`
-- `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a Monte Carlo's inputs with it
+- Added metrics, numbers measured at the end of a trial with `rm.metric`, with optional units and pass/fail limits
+    - Added `mujoco_mojo.utils.output_statistics.generate_records`, a Trendify record generator for the correlations, histograms, and pass rates of a job's metrics and requirements, and an optimization's objective score
+    - Added `mujoco_mojo.utils.job_table.read_job_table`, which reads a job into a table of its trials' inputs, metrics, and requirements
+    - Added a correlation matrix to the Dojo's trial list, where a cell opens a plot of its trials
+    - The Dojo's trial page shows each metric's value and limits with its requirements, and metrics can be shown in other units
+- `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
+- Improvements for SensAI
+    - Reports a job's metrics and which inputs they correlate with
+    - Fixed a model provider's error showing as its raw response
+    - Fixed saying no job was loaded when asked about signals with no trial open
+- Fixes for trials that end early
+    - Fixed named values added during a runtime being lost when a requirement ended the trial early or the runtime raised
+    - Fixed optimization treating a trial that `terminate_on_pass` ended as failed, and aborting when the nominal trial ended early
+    - Fixed distribution tables not being written when every trial ended early or raised
 - Improvements to video labels
     - `VideoRecorder.frame_label` can return a list of labels
     - Labels can be placed by name, such as `top_right`, where labels sharing a name stack, or pinned to a body, site, geom or point with `follow`

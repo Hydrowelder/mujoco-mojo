@@ -21,12 +21,17 @@ from .utils import is_empty_list, to_pretty_xml
 
 if TYPE_CHECKING:
     from . import input_histograms as input_histograms
+    from . import job_table as job_table
+    from . import output_statistics as output_statistics
+
+_LOADED_ON_USE = ("input_histograms", "job_table", "output_statistics")
+"""Modules that import Trendify or SciPy's statistics, which are slow to import and no simulation needs."""
 
 
 def __getattr__(name: str) -> Any:
-    """Loads `input_histograms` the first time it is asked for, since it imports Trendify, which is slow to import and no simulation needs."""
-    if name == "input_histograms":
-        return import_module(f"{__name__}.input_histograms")
+    """Loads a module of `_LOADED_ON_USE` the first time it is asked for."""
+    if name in _LOADED_ON_USE:
+        return import_module(f"{__name__}.{name}")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

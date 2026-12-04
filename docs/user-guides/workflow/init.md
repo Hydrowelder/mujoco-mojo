@@ -25,8 +25,8 @@ Running [`mujoco-mojo init`](../../reference/cli.md#mujoco-mojo-init) produces t
 | `simulation.py`   | Simulation stubs: [`UserData`][mujoco_mojo.mojo_model.UserData], `generate`, and `runtime` |
 | `run.sh`          | Pre-configured shell script to launch the campaign                                         |
 | `reloaded.sh`     | Shell script to open the interactive viewer                                                |
-| `post_process.py` | The records Trendify plots: a histogram of each input (Monte Carlo only)                   |
-| `post_process.sh` | Shell script that runs the Trendify command line on the workdir (Monte Carlo only)         |
+| `post_process.py` | The records Trendify plots: the inputs and what the job measured                           |
+| `post_process.sh` | Shell script that runs the Trendify command line on the workdir                            |
 | `AGENTS.md`       | Tells coding assistants where the Mojo guides are (see below)                              |
 
 The shell scripts are made executable and resolve their paths relative to their own location, so they can be invoked from any working directory. An existing `post_process.py` or `post_process.sh` is left alone, since a project often has its own.
@@ -35,7 +35,7 @@ It also creates a `.mujoco-mojo/` folder holding the project's settings file (`s
 
 ### Plotting the Results
 
-After the campaign has run, `bash post_process.sh` plots a histogram of each input of the job. See [Post-Processing](post-processing.md). An optimization project does not get these files, since it has no distributions to draw from.
+After the job has run, `bash post_process.sh` plots a histogram of each input of the job, and how its metrics and requirements came out. For an optimization, it plots each trial's objective score, a table of the trials, and how the inputs drawn from distributions correlate with the metrics and requirements. See [Post-Processing](post-processing.md).
 
 ### For Coding Assistants
 

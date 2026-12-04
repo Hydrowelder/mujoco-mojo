@@ -4,6 +4,64 @@
          trialStatus is available.
          ══════════════════════════════════════════════════════════════════ -->
 
+{# a metric's number, a button that picks its unit when there is another to pick, over its limits #}
+{% macro metric_number(metric_expr, value_class_expr) %}
+<span class="block"
+      x-data="{ unitOpen: false, unitCoords: { top: 0, left: 0 } }">
+    <button type="button"
+            x-ref="unitButton"
+            class="flex items-center gap-1 text-left font-bold tabular-nums wrap-break-word enabled:cursor-pointer enabled:hover:text-accent-500"
+            :class="{{ value_class_expr }}"
+            :disabled="!hasUnitMenu({{ metric_expr }})"
+            :title="hasUnitMenu({{ metric_expr }}) ? 'Show in another unit' : ''"
+            @click="const r = $refs.unitButton.getBoundingClientRect(); unitCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; unitOpen = !unitOpen">
+        <span x-text="metricValueText({{ metric_expr }})"></span>
+        <svg x-show="hasUnitMenu({{ metric_expr }})"
+             class="w-2.5 h-2.5 shrink-0"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="3"
+                  d="M19 9l-7 7-7-7" />
+        </svg>
+    </button>
+    <span class="block text-xs text-ink-muted"
+          x-text="metricLimitText({{ metric_expr }})"></span>
+    <!-- the unit filter's menu, teleported to <body> so it escapes the table's overflow-hidden clipping -->
+    <template x-teleport="body">
+        <div x-show="unitOpen"
+             x-transition
+             @click.away="unitOpen = false"
+             @keydown.escape.window="unitOpen = false"
+             :style="`position:absolute;top:${unitCoords.top}px;left:${unitCoords.left}px;width:14rem;`"
+             class="bg-surface border border-line rounded-lg shadow-2xl z-800 max-h-72 overflow-y-auto custom-scrollbar"
+             style="display:none;">
+            <button type="button"
+                    class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
+                    @click="pickUnit({{ metric_expr }}, recordedUnit({{ metric_expr }})); unitOpen = false"
+                    x-text="`As recorded (${recordedUnit({{ metric_expr }})})`"></button>
+            <template x-for="group in metricUnitMenu({{ metric_expr }})"
+                      :key="group.label">
+                <div>
+                    <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
+                         x-text="group.label"></div>
+                    <template x-for="unit in group.units"
+                              :key="unit">
+                        <button type="button"
+                                class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle cursor-pointer"
+                                :class="unit === shownUnit({{ metric_expr }}) ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                                @click="pickUnit({{ metric_expr }}, unit); unitOpen = false"
+                                x-text="unit"></button>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </template>
+</span>
+{% endmacro %}
+
 <!-- pt-8 (padding, not margin) on the outer div guarantees clearance
      before the divider below, immune to margin-collapsing with whatever
      sibling section precedes this one - see _trial_logs.html's identical
@@ -94,12 +152,13 @@
                     </div>
                 </template>
 
-                <!-- requirements table -->
-                <template x-if="trialStatus && trialStatus.requirements && trialStatus.requirements.length > 0">
+                <!-- requirements table, with each metric's number beside its requirement or in a row of its own -->
+                <template x-if="trialStatus && (trialStatus.requirements?.length > 0 || trialStatus.metrics?.length > 0)">
                     <div>
                         <div class="flex items-center justify-between px-2 mb-1.5">
                             <span class="text-xs font-black uppercase text-ink-muted tracking-widest">Requirements</span>
                             <span class="text-xs font-bold font-mono px-2 py-0.5 rounded-full"
+                                  x-show="trialStatus.requirements.length > 0"
                                   :class="trialStatus.requirements_passed
                               ? 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400'
                               : 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400'"
@@ -126,10 +185,18 @@
                                           :title="'Decided at simulation time ' + req.decided_at.toFixed(6) + 's'"
                                           x-text="`t=${req.decided_at.toFixed(3)}s`"></span>
 
+                                    <!-- the number behind the verdict, for a metric with limits -->
+                                    <span class="w-44 shrink-0 wrap-break-word"
+                                          x-show="trialStatus.metrics?.length > 0">
+                                        <template x-if="metricNamed(req.name)">
+                                            {{ metric_number("metricNamed(req.name)", "req.passed ? 'text-ink-strong' : 'text-danger-600 dark:text-danger-400'") }}
+                                        </template>
+                                    </span>
+
                                     <!-- message -->
                                     <span class="flex-1 text-sm wrap-break-word"
                                           :class="req.passed ? 'text-ink-secondary' : 'text-danger-600 dark:text-danger-400'"
-                                          x-text="req.message"></span>
+                                          x-text="requirementMessage(req.name, req.message)"></span>
 
                                     <!-- config metadata (every/terminate/latch), shown on hover.
                                  Teleported to <body> (not CSS group-hover) so the popover can
@@ -189,6 +256,24 @@
                                             </div>
                                         </template>
                                     </div>
+                                </div>
+                            </template>
+
+                            <!-- metrics without limits, which have a number and no verdict -->
+                            <template x-for="metric in metricsWithoutRequirement()"
+                                      :key="'metric:' + metric.name">
+                                <div class="flex items-start gap-3 px-4 py-2.5">
+                                    <span class="w-2 h-2 rounded-full shrink-0 mt-1.5 bg-control"></span>
+                                    <span class="w-36 shrink-0 text-ink-strong font-bold wrap-break-word"
+                                          x-text="metric.name"></span>
+                                    <span class="w-20 shrink-0 text-ink-muted text-xs mt-0.5">metric</span>
+                                    <span class="w-44 shrink-0 wrap-break-word">
+                                        {{ metric_number("metric", "'text-ink-strong'") }}
+                                    </span>
+                                    <span class="flex-1 text-sm text-ink-secondary wrap-break-word"
+                                          x-text="metric.message"></span>
+                                    <!-- keeps the columns level with the rows that have an info icon -->
+                                    <span class="w-4 shrink-0"></span>
                                 </div>
                             </template>
 

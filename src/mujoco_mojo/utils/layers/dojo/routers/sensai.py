@@ -51,6 +51,7 @@ from mujoco_mojo.utils.sensai.compaction import (
     summarized,
 )
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
+from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
@@ -129,6 +130,9 @@ def _build_context_block(deps: SensAIDeps) -> str:
             f"Job: {job.n_done}/{job.n_trial} trials done"
             f" ({job.progress:.0%}, {job.n_success} succeeded, {job.n_failed} failed requirements, {job.n_error} errored)"
         )
+
+    if not deps.column_manifest["all"]:
+        lines.append("Trial: none open, so no signals are listed")
 
     config = deps.current_plot_config
     if config is None:
@@ -297,6 +301,12 @@ _STOPPED_WHILE: dict[str, tuple[str, str]] = {
         " Try asking about one thing at a time.",
     ),
 }
+
+
+def _warn_failed(what: str, exc: BaseException) -> None:
+    """Warns in a line, and leaves the traceback and the provider's response to `mojo.log`."""
+    logger.warning("%s: %s", what, error_message(exc))
+    logger.warning(what, exc_info=exc, extra={"file_only": True})
 
 
 def _stopped_message(delegate: str | None, max_requests: int) -> str:
@@ -525,7 +535,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                 )
             except Exception as exc:
                 stream_exc = exc
-                logger.warning("SensAI chat run_stream failed", exc_info=True)
+                _warn_failed("SensAI could not answer", exc)
             finally:
                 logger.info("SensAI chat made %d model request(s).", usage.requests)
                 trace.finish()
@@ -551,9 +561,9 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             if isinstance(stream_exc, UsageLimitExceeded):
                 detail = _stopped_message(capture.delegate, deps.max_requests)
             elif stream_exc and accumulated:
-                detail = f"The reply was cut off: {stream_exc}"
+                detail = f"The reply was cut off.\n\n{error_message(stream_exc)}"
             elif stream_exc:
-                detail = f"No response from model: {stream_exc}"
+                detail = f"No response from model.\n\n{error_message(stream_exc)}"
             else:
                 detail = "No response from model."
             if accumulated:
@@ -659,10 +669,10 @@ async def post_compact(body: CompactRequest) -> CompactResponse:
             )
         )
     except Exception as exc:
-        logger.warning("SensAI could not summarize a chat", exc_info=True)
+        _warn_failed("SensAI could not summarize a chat", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Could not summarize the conversation: {exc}",
+            detail=f"Could not summarize the conversation.\n\n{error_message(exc)}",
         ) from exc
     done = len(compacted) < len(history)
     # the summary leaves no provider count that fits, so what goes with every request is carried over
