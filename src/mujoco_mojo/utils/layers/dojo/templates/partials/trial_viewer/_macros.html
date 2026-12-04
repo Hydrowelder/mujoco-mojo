@@ -19,7 +19,9 @@ font-normal on the tooltip's own text counteracts the uppercase/
 tracking-widest styling every caller's <label> already has - CSS
     text-transform inherits into this icon's tooltip since it's nested
     inside that same label. #}
-    {% macro field_help_icon(help_expr, teleport=False) %}
+    {# large (teleported icons only) is a bigger icon and panel, kept on screen: it stays inside the window's
+    right edge and opens upward in the lower half. #}
+    {% macro field_help_icon(help_expr, teleport=False, large=False) %}
     {% if teleport %}
     {# Same icon/tooltip, but for a spot nested inside a scrolling ancestor
     (e.g. _series_panel.html's X-Axis filter panel, whose filter stack is a
@@ -34,10 +36,10 @@ tracking-widest styling every caller's <label> already has - CSS
     longer a CSS sibling of the icon. #}
     <span class="cursor-help relative inline-flex"
           x-show="{{ help_expr }}"
-          x-data="{ _tOpen: false, _tCoords: { top: 0, left: 0 } }"
-          @mouseenter="const r = $el.getBoundingClientRect(); _tCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; _tOpen = true"
+          x-data="{ _tOpen: false, _tAbove: false, _tCoords: { top: 0, left: 0 } }"
+          @mouseenter="const r = $el.getBoundingClientRect(); _tAbove = {{ 'r.top > window.innerHeight / 2' if large else 'false' }}; _tCoords = { top: (_tAbove ? r.top - 4 : r.bottom + 4) + window.scrollY, left: {{ 'Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 336))' if large else 'r.left' }} + window.scrollX }; _tOpen = true"
           @mouseleave="_tOpen = false">
-        <svg class="w-3 h-3 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
+        <svg class="{{ 'w-4 h-4' if large else 'w-3 h-3' }} text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
              fill="none"
              stroke="currentColor"
              viewBox="0 0 24 24">
@@ -48,8 +50,8 @@ tracking-widest styling every caller's <label> already has - CSS
         </svg>
         <template x-teleport="body">
             <div x-show="_tOpen"
-                 :style="`position:absolute;top:${_tCoords.top}px;left:${_tCoords.left}px;`"
-                 class="panel w-56 z-800 pointer-events-none normal-case tracking-normal font-normal text-xs text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
+                 :style="`position:absolute;top:${_tCoords.top}px;left:${_tCoords.left}px;transform:${_tAbove ? 'translateY(-100%)' : 'none'};`"
+                 class="panel {{ 'w-80 text-sm' if large else 'w-56 text-xs' }} z-800 pointer-events-none normal-case tracking-normal font-normal text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
                  style="display:none;"
                  x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
         </template>

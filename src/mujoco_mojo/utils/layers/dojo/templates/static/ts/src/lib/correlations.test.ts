@@ -1,14 +1,18 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../models";
 import {
   cellLook,
   correlationGrid,
   formatR,
+  hasPair,
   headingHeight,
   headingText,
+  loadPairChoice,
   pairFigure,
   rankedInputs,
+  savePairChoice,
   standsOut,
   type PairColors,
 } from "./correlations";
@@ -41,6 +45,32 @@ const report: CorrelationReport = {
 };
 
 const names = (columns: CorrelationColumn[]) => columns.map((c) => c.name);
+
+describe("the open pair", () => {
+  const choice = { input: "input:strong", output: "metric:a" };
+
+  afterEach(() => localStorage.clear());
+
+  it("is remembered until it is closed", () => {
+    expect(loadPairChoice()).toBeNull();
+    savePairChoice(choice);
+    expect(loadPairChoice()).toEqual(choice);
+    savePairChoice(null);
+    expect(loadPairChoice()).toBeNull();
+  });
+
+  it("is not read from storage that holds something else", () => {
+    for (const stored of ["not json", "null", '{"input": "a"}', "[1]"]) {
+      localStorage.setItem("mojo:correlation-pair", stored);
+      expect(loadPairChoice()).toBeNull();
+    }
+  });
+
+  it("is only reopened in a job that has it", () => {
+    expect(hasPair(report, choice)).toBe(true);
+    expect(hasPair(report, { ...choice, input: "input:none" })).toBe(false);
+  });
+});
 
 describe("rankedInputs", () => {
   it("puts the strongest against any output first, whichever its sign", () => {

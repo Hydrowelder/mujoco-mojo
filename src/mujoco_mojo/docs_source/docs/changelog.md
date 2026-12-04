@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.8.7 (2026-12-01)
+## Version 2.8.7 (2026-12-06)
 
 - Added `mujoco_mojo.utils.input_histograms.generate_records`, a [Trendify](https://github.com/Hydrowelder/trendify) record generator that plots each input's draws with its nominal and ideal PDF or PMF
     - Takes arguments to choose the inputs, bins, colors, renderer, grid, figure size, and tag prefix
@@ -10,6 +10,7 @@
     - Added `mujoco_mojo.utils.output_statistics.generate_records`, a Trendify record generator for the correlations, histograms, and pass rates of a job's metrics and requirements, and an optimization's objective score
     - Added `mujoco_mojo.utils.job_table.read_job_table`, which reads a job into a table of its trials' inputs, metrics, and requirements
     - Added a correlation matrix to the Dojo's trial list, where a cell opens a plot of its trials
+    - A metric's plot there can overlay fitted curves, with R², where each reaches the limits, and an optional point they pass through
     - The Dojo's trial page shows each metric's value and limits with its requirements, and metrics can be shown in other units
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
 - Improvements for SensAI

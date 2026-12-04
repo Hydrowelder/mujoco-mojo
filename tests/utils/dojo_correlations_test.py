@@ -13,6 +13,7 @@ from mujoco_mojo.stochas import (
     NamedValue,
     NamedValueDict,
     NormalDistribution,
+    UnitDescriptor,
     ValueName,
 )
 from mujoco_mojo.utils.defaults import (
@@ -36,7 +37,9 @@ from mujoco_mojo.utils.statusing import (
 TRIALS = 12
 
 
-def make_job(workdir: Path, job_type: JobType = JobType.MONTE_CARLO) -> JobStatus:
+def make_job(
+    workdir: Path, job_type: JobType = JobType.MONTE_CARLO, unit: str | None = None
+) -> JobStatus:
     """A job whose `height` rises with `drive`, and fails its limit above 6."""
     dists = DistributionDict()
     dists.update(
@@ -57,7 +60,14 @@ def make_job(workdir: Path, job_type: JobType = JobType.MONTE_CARLO) -> JobStatu
             TrialStatus(
                 trial_num=number,
                 completion=Completion.SUCCESS if passed else Completion.FAILURE,
-                metrics=[MetricResult(name="height", value=number, upper=6)],
+                metrics=[
+                    MetricResult(
+                        name="height",
+                        value=number,
+                        upper=6,
+                        unit=None if unit is None else UnitDescriptor(name=unit),
+                    )
+                ],
                 requirements=[
                     RequirementResult(name="height", passed=passed, message="")
                 ],
@@ -177,6 +187,60 @@ def test_an_optimization_that_drew_nothing_says_so(
     assert report["reason"].startswith("No input is drawn from a distribution")
     assert "Morph" in report["note"]
     assert report["pairs"] == []
+
+
+PAIR = {"source": "input:drive", "output": "metric:height"}
+
+
+def test_fits_are_of_the_counted_trials_and_say_where_they_reach_a_limit(
+    client: TestClient, job: JobStatus
+) -> None:
+    report = client.get(
+        "/mosaic/api/correlations/fits", params={**PAIR, "fit": ["linear"]}
+    ).json()
+
+    (fit,) = report["fits"]
+    assert fit["r2"] == pytest.approx(1.0)
+    # the nominal trial at 0 is not fitted over
+    assert fit["x"][0] == pytest.approx(1.0)
+    (crossing,) = fit["crossings"]
+    assert (crossing["level"], crossing["x"]) == ("upper limit", [pytest.approx(6.0)])
+
+
+def test_fits_are_made_in_the_unit_shown_through_a_point_in_the_recorded_one(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shared, "CURRENT_JOB", make_job(tmp_path, unit="m"))
+
+    report = client.get(
+        "/mosaic/api/correlations/fits",
+        params={**PAIR, "fit": "linear", "unit": "mm", "through_x": 0, "through_y": 1},
+    ).json()
+
+    (fit,) = report["fits"]
+    assert (fit["x"][0], fit["y"][0]) == (0, pytest.approx(1000.0))
+    assert fit["free_r2"] == pytest.approx(1.0)
+    assert fit["r2"] < fit["free_r2"]
+    assert fit["crossings"][0]["y"] == pytest.approx(6000.0)
+
+
+@pytest.mark.parametrize(
+    ("params", "status"),
+    [
+        ({"output": "requirement:height"}, 400),
+        ({"unit": "furlong"}, 400),
+        ({"through_x": "1"}, 422),
+        ({"through_x": "nan", "through_y": "1"}, 422),
+        ({"output": "metric:nothing"}, 404),
+        ({"fit": "spline"}, 422),
+    ],
+)
+def test_fits_that_cannot_be_made_are_refused(
+    client: TestClient, job: JobStatus, params: dict[str, str], status: int
+) -> None:
+    response = client.get("/mosaic/api/correlations/fits", params={**PAIR, **params})
+
+    assert response.status_code == status
 
 
 def test_no_job_says_so(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

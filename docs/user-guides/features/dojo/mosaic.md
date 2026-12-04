@@ -26,6 +26,10 @@ Click a cell to plot its trials, with failures marked and a metric's limits draw
 
 The correlations leave out errored trials, the metrics of trials a requirement terminated, and the nominal trial, since it was chosen rather than drawn at random. A cell's plot still shows the nominal trial, as a star. [Post-processing](../../workflow/post-processing.md#plot-what-you-measured) saves the same statistics as images and CSV files.
 
+### Curve Fits
+
+A metric's plot can also have fitted curves drawn over it, with their equations, R², and where they cross the metric's limits. **Through** forces them through a point, such as an intercept physics requires.
+
 ---
 
 ## The Trial Page
@@ -251,7 +255,7 @@ Dojo provides a few basic export options to capture an image of the plot or save
 - **Capture Plot:** Image options for saving the plot appearance: SVG (a vector image that stays sharp at any size), a 1080p PNG, a high-DPI PNG, or a compressed 1080p JPG.
 - **Filtered CSV:** A CSV file containing the data currently being plotted can be downloaded for a look at the raw data.
 - **Config JSON:** The current page configuration can be downloaded as a JSON so it can be reloaded at a later time.
-- **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#plot-what-the-dojo-shows).
+- **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#configuring-a-plot-in-dojo).
 - **Column Manifest:** The list of the trial's signals, with which can be rotated and each one's metadata, as JSON, for a script or any other tool that needs to know what the trial recorded.
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
 

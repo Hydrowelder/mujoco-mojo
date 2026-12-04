@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
 from pydantic import BaseModel, Field
 
+from mujoco_mojo.utils.curve_fits import (
+    FitKind,
+    FitPoint,
+    FitReport,
+    Level,
+    fit_curves,
+)
 from mujoco_mojo.utils.job_table import (
     DESIGN_VARIABLES_NOTE,
     JobColumn,
@@ -17,6 +25,8 @@ from mujoco_mojo.utils.job_table import (
 )
 from mujoco_mojo.utils.statusing import JobStatus, JobType
 
+from .unit_conversions import unit_conversions
+
 __all__ = [
     "Correlation",
     "CorrelationColumn",
@@ -25,6 +35,7 @@ __all__ = [
     "TrialPoint",
     "cached_table",
     "correlation_report",
+    "pair_fits",
     "pair_points",
 ]
 
@@ -151,6 +162,62 @@ def correlation_report(job: JobStatus) -> CorrelationReport:
         inputs=[c for c in columns if c.kind == "input"],
         outputs=[c for c in columns if c.kind != "input"],
         pairs=[Correlation(**row) for row in correlations.iter_rows(named=True)],
+    )
+
+
+def pair_fits(
+    job: JobStatus,
+    source: str,
+    output: str,
+    kinds: Sequence[FitKind],
+    *,
+    through: FitPoint | None = None,
+    unit: str | None = None,
+) -> FitReport | None:
+    """
+    Curves fitted to the counted trials of a metric against an input, with where each reaches the metric's limits, or `None` when there is no such pair.
+
+    Args:
+        job: The job.
+        source: Column key of the input.
+        output: Column key of the metric.
+        kinds: The curves to fit.
+        through: A point every curve passes through, its value in the unit the metric was recorded in.
+        unit: The unit to fit the metric in, one that its recorded unit converts to. `None` is the recorded one.
+
+    Raises:
+        ValueError: The output is a requirement, whose passes and fails take no curve, or the metric cannot be shown in `unit`.
+
+    """
+    points = pair_points(job, source, output)
+    if points is None:
+        return None
+    if points.output.kind != "metric":
+        raise ValueError("Curves are fitted to metrics, not to passes and fails")
+    recorded = points.output.unit
+    scale, offset = 1.0, 0.0
+    if unit is not None and unit != recorded:
+        offered = unit_conversions(recorded).conversions if recorded else []
+        conversion = next((c for c in offered if c.unit == unit), None)
+        if conversion is None:
+            raise ValueError(
+                f"{recorded or 'A metric without a unit'} cannot be shown in {unit}"
+            )
+        scale, offset = conversion.scale, conversion.offset
+
+    def shown(value: float) -> float:
+        return value * scale + offset
+
+    limits = (
+        ("lower limit", points.output.lower),
+        ("upper limit", points.output.upper),
+    )
+    return fit_curves(
+        points.x,
+        [shown(value) for value in points.y],
+        kinds,
+        through=None if through is None else FitPoint(x=through.x, y=shown(through.y)),
+        levels=[Level(name=name, y=shown(at)) for name, at in limits if at is not None],
     )
 
 

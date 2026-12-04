@@ -42,6 +42,7 @@ from mujoco_mojo.utils.filters.filters import FilterType as _FilterType
 from mujoco_mojo.utils.filters.filters import RotationFilter as _RotationFilter
 from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationFilter
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
+from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
@@ -49,6 +50,7 @@ from ..correlations import (
     CorrelationReport,
     PairPoints,
     correlation_report,
+    pair_fits,
     pair_points,
 )
 from ..plot_config import PlotConfig as _PlotConfig
@@ -375,6 +377,42 @@ async def get_correlation_pair(
             status_code=404, detail=f"No pair of {source} and {output} in this job"
         )
     return points
+
+
+@router.get("/api/correlations/fits")
+async def get_correlation_fits(
+    source: str = Query(...),
+    output: str = Query(...),
+    fit: list[FitKind] = Query([]),
+    through_x: float | None = Query(None, allow_inf_nan=False),
+    through_y: float | None = Query(None, allow_inf_nan=False),
+    unit: str | None = Query(None),
+) -> FitReport:
+    """Curves fitted to a metric's plot against an input. `through_x` and `through_y`, given together, are a point every curve passes through, its value in the recorded unit, and `unit` is the unit to fit the metric in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    if (through_x is None) != (through_y is None):
+        raise HTTPException(
+            status_code=422, detail="A point takes both through_x and through_y"
+        )
+    through = (
+        None
+        if through_x is None or through_y is None
+        else FitPoint(x=through_x, y=through_y)
+    )
+    try:
+        report = await asyncio.to_thread(
+            pair_fits, job, source, output, fit, through=through, unit=unit
+        )
+    except ValueError as exc:
+        logger.warning(f"Could not fit {output} against {source}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if report is None:
+        raise HTTPException(
+            status_code=404, detail=f"No pair of {source} and {output} in this job"
+        )
+    return report
 
 
 @router.get("/api/unit-conversions")

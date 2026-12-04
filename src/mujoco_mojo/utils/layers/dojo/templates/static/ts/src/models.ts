@@ -188,6 +188,40 @@ export interface CorrelationReport {
   pairs: Correlation[];
 }
 
+// the shapes of curve the Mosaic fits to a pair
+export type FitKind = "linear" | "quadratic" | "cubic" | "exponential" | "logarithmic" | "power";
+
+// a point every curve passes through
+export interface FitPoint {
+  x: number;
+  y: number;
+}
+
+// each x, within the data, at which a curve is at a level such as a limit
+export interface Crossing {
+  level: string;
+  y: number;
+  x: number[];
+}
+
+export interface Fit {
+  kind: FitKind;
+  equation: string;
+  r2: number | null;
+  adjusted_r2: number | null;
+  // for a curve held to a point, the R² of the same curve without it
+  free_r2: number | null;
+  x: number[];
+  y: number[];
+  crossings: Crossing[];
+}
+
+export interface FitReport {
+  fits: Fit[];
+  // why each kind the data cannot take cannot be fitted
+  unavailable: Partial<Record<FitKind, string>>;
+}
+
 // one trial's point on a pair's plot
 export interface TrialPoint {
   trial: string;

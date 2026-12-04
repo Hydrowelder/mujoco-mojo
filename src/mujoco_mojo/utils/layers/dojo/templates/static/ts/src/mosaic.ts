@@ -1,16 +1,47 @@
 import type {
   CorrelationColumn,
   CorrelationReport,
+  Crossing,
   DojoStore,
+  Fit,
+  FitKind,
+  FitPoint,
+  FitReport,
   JobStatus,
   MetricConversions,
   PairPoints,
   TrialManifest,
+  UnitConversion,
   UnitGroup,
 } from './models';
 import { fetchWithTimeout, fetchWithRetry } from './lib/fetch-timeout';
 import { trialOutcome } from './lib/trial-status';
-import { correlationGrid, headingHeight, headingText, pairFigure, type GridRow } from './lib/correlations';
+import {
+  correlationGrid,
+  hasPair,
+  headingHeight,
+  headingText,
+  loadPairChoice,
+  pairFigure,
+  savePairChoice,
+  type GridRow,
+} from './lib/correlations';
+import {
+  bestFits,
+  crossingText,
+  FIT_COLUMN_HELP,
+  FIT_KINDS,
+  fitLabel,
+  fitQuery,
+  loadFitChoices,
+  pairKey,
+  r2Text,
+  shownPin,
+  toggleKind,
+  typedPin,
+  withFits,
+  withPin,
+} from './lib/curve-fits';
 import {
   conversionFor,
   convertColumn,
@@ -42,6 +73,11 @@ function mosaic() {
     metricUnits: loadMetricUnits(),
     unitGroups: [] as UnitGroup[],
     metricConversions: {} as MetricConversions,
+    // the curves picked for the pairs, the open pair's fits, and its point as typed
+    fitChoices: loadFitChoices(),
+    fitReport: null as FitReport | null,
+    pinInput: { x: '', y: '' },
+    _fitRequest: 0,
     _loadingCorrelations: false,
 
     async init() {
@@ -102,8 +138,10 @@ function mosaic() {
         const units = this.correlations.outputs.map((output) => output.unit);
         if (this.unitGroups.length === 0 && units.some((unit) => unit)) this.unitGroups = await fetchUnitGroups();
         this.metricConversions = await withConversions(this.metricConversions, units);
+        // the open pair is read again, and a fresh page brings back the one last open if this job has it
         const open = this.selectedPair;
-        if (open) await this.selectPair(open.input.key, open.output.key);
+        const last = open ? { input: open.input.key, output: open.output.key } : loadPairChoice();
+        if (last && (open || hasPair(this.correlations, last))) await this.selectPair(last.input, last.output);
       } catch (e) {
         console.error('Could not load the correlations:', e);
       } finally {
@@ -129,12 +167,15 @@ function mosaic() {
       return correlationGrid({ ...this.correlations, outputs: this.shownOutputs() }, this.correlationSort);
     },
 
+    // from the unit the open pair's metric was recorded in to the one picked for it
+    pairConversion(): UnitConversion | null {
+      const output = this.selectedPair?.output;
+      return output ? conversionFor(this.metricConversions, output.unit, this.metricUnits[output.name]) : null;
+    },
+
     // the open pair with its metric in the unit picked for it
     shownPair(): PairPoints | null {
-      const points = this.selectedPair;
-      if (!points) return null;
-      const { output } = points;
-      return convertPair(points, conversionFor(this.metricConversions, output.unit, this.metricUnits[output.name]));
+      return this.selectedPair ? convertPair(this.selectedPair, this.pairConversion()) : null;
     },
 
     // the unit filter's groups to offer the open pair's metric, and none for a requirement
@@ -151,6 +192,107 @@ function mosaic() {
       const output = this.selectedPair?.output;
       if (!output?.unit) return;
       this.metricUnits = pickMetricUnit(this.metricUnits, output.name, unit, output.unit);
+      this.showPin();
+      await this.refreshFits();
+    },
+
+    pairPinKey(): string | null {
+      const pair = this.selectedPair;
+      return pair ? pairKey(pair.input.name, pair.output.name) : null;
+    },
+
+    // the point the open pair's curves are held to, in the recorded unit
+    currentPin(): FitPoint | null {
+      const key = this.pairPinKey();
+      return (key ? this.fitChoices.pins[key] : undefined) ?? null;
+    },
+
+    showPin() {
+      const pin = this.currentPin();
+      const shown = pin && shownPin(pin, this.pairConversion());
+      this.pinInput = shown
+        ? { x: String(shown.x), y: String(Number(shown.y.toPrecision(10))) }
+        : { x: '', y: '' };
+    },
+
+    async holdTo(pin: FitPoint | null) {
+      const key = this.pairPinKey();
+      if (!key) return;
+      this.fitChoices = withPin(this.fitChoices, key, pin);
+      this.showPin();
+      await this.refreshFits();
+    },
+
+    async applyPin() {
+      const pin = typedPin(this.pinInput.x, this.pinInput.y, this.pairConversion());
+      // half a point stays as typed until the other half is there
+      if (pin !== undefined) await this.holdTo(pin);
+    },
+
+    async pinNominal() {
+      const nominal = this.selectedPair?.nominal;
+      if (nominal) await this.holdTo({ x: nominal.x, y: nominal.y });
+    },
+
+    fitButtons() {
+      return FIT_KINDS.map(({ kind, label, term, form }) => {
+        const reason = this.fitReport?.unavailable[kind] ?? '';
+        return {
+          kind,
+          label,
+          term,
+          reason,
+          active: this.fitChoices.kinds.includes(kind),
+          title: `${label}: ${reason || form}`,
+        };
+      });
+    },
+
+    async toggleFit(kind: FitKind) {
+      this.fitChoices = toggleKind(this.fitChoices, kind);
+      await this.refreshFits();
+    },
+
+    fits(): Fit[] {
+      return this.fitReport?.fits ?? [];
+    },
+
+    fitLabel,
+    r2Text,
+    fitHelp: FIT_COLUMN_HELP,
+
+    isBestFit(fit: Fit, score: 'r2' | 'adjusted_r2'): boolean {
+      return bestFits(this.fits(), score).has(fit.kind);
+    },
+
+    reaches(crossing: Crossing): string {
+      return crossingText(crossing, this.selectedPair?.input.name ?? 'x');
+    },
+
+    // fits the open metric again and draws it. a requirement's passes and fails take no curve
+    async refreshFits() {
+      const pair = this.selectedPair;
+      const request = ++this._fitRequest;
+      let report: FitReport | null = null;
+      if (pair?.output.kind === 'metric') {
+        const query = fitQuery(
+          pair.input.key,
+          pair.output.key,
+          this.fitChoices.kinds,
+          this.currentPin() ?? undefined,
+          this.pairConversion()?.unit ?? null,
+        );
+        try {
+          const resp = await fetch(`/mosaic/api/correlations/fits?${query.toString()}`);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          report = (await resp.json()) as FitReport;
+        } catch (e) {
+          console.error('Could not fit the pair:', e);
+        }
+      }
+      // a later request holds the newer choices
+      if (request !== this._fitRequest) return;
+      this.fitReport = report;
       await this.drawPair();
     },
 
@@ -163,8 +305,14 @@ function mosaic() {
       return this.selectedPair?.input.key === input && this.selectedPair.output.key === output;
     },
 
+    closePair() {
+      this.selectedPair = null;
+      savePairChoice(null);
+    },
+
     async selectPair(input: string, output: string) {
       const query = new URLSearchParams({ source: input, output });
+      const open = this.pairPinKey();
       try {
         const resp = await fetch(`/mosaic/api/correlations/pair?${query.toString()}`);
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -174,7 +322,13 @@ function mosaic() {
         this.selectedPair = null;
         return;
       }
-      await this.drawPair();
+      savePairChoice({ input, output });
+      // a reload of the open pair keeps what is being typed
+      if (this.pairPinKey() !== open) {
+        this.fitReport = null;
+        this.showPin();
+      }
+      await this.refreshFits();
     },
 
     async drawPair() {
@@ -186,7 +340,7 @@ function mosaic() {
       const el = document.getElementById(PAIR_CHART_ID) as PlotElement | null;
       const points = this.shownPair();
       if (!el || !points) return;
-      const { traces, layout } = pairFigure(points, {
+      const scatter = pairFigure(points, {
         font: themeColor('chart-text'),
         grid: themeColor('chart-grid-major'),
         pass: themeColor('correlation-up'),
@@ -196,6 +350,17 @@ function mosaic() {
         tooltipBg: themeColor('chart-tooltip-bg'),
         tooltipFont: themeColor('chart-tooltip-font'),
       });
+      const pin = this.currentPin();
+      const { traces, layout } = withFits(
+        scatter,
+        this.fitReport,
+        pin && shownPin(pin, this.pairConversion()),
+        points.input.name,
+        {
+          fits: Object.fromEntries(FIT_KINDS.map(({ kind }) => [kind, themeColor(`fit-${kind}`)])) as Record<FitKind, string>,
+          pin: themeColor('chart-text'),
+        },
+      );
       await Plotly.react(el, traces, layout, { displayModeBar: false, responsive: true });
       el.removeAllListeners?.('plotly_click');
       el.on('plotly_click', (event) => {

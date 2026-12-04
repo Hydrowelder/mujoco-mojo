@@ -202,6 +202,14 @@
   --color-correlation-up: var(--color-cyan-500); /* an output that rises with an input, and a passing trial */
   --color-correlation-down: var(--color-rose-500); /* one that falls, a failing trial, and a limit */
 
+  /* the curves fitted over a correlation's plot, apart from its cyan and rose points */
+  --color-fit-linear: var(--color-amber-500);
+  --color-fit-quadratic: var(--color-violet-500);
+  --color-fit-cubic: var(--color-emerald-500);
+  --color-fit-exponential: var(--color-orange-500);
+  --color-fit-logarithmic: var(--color-blue-500);
+  --color-fit-power: var(--color-fuchsia-500);
+
   /* chart chrome for Plotly (trial-viewer.ts renderPlot()), kept separate
      from the core neutrals above, same reasoning as flask-website's
      theme.css keeping --color-chart-grid distinct from --color-line: a mark

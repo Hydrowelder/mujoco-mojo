@@ -140,7 +140,7 @@
                                     @click="open = !open"
                                     @click.away="open = false"
                                     @keydown.escape.window="open = false">
-                                <span class="truncate text-xs"
+                                <span class="truncate"
                                       x-text="selectedPair ? shownPair().output.unit : ''"></span>
                                 <svg class="dropdown-chevron"
                                      :class="open ? 'rotate-180' : ''"
@@ -159,7 +159,7 @@
                                  class="absolute right-0 top-full w-56 mt-1 bg-surface border border-line rounded-lg shadow-2xl z-250 max-h-72 overflow-y-auto custom-scrollbar"
                                  style="display:none;">
                                 <button type="button"
-                                        class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
+                                        class="w-full text-left px-3 py-1 text-sm font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
                                         @click="pickPairUnit(selectedPair.output.unit)"
                                         x-text="`As recorded (${selectedPair?.output.unit})`"></button>
                                 <template x-for="group in pairUnitMenu()"
@@ -170,7 +170,7 @@
                                         <template x-for="unit in group.units"
                                                   :key="unit">
                                             <button type="button"
-                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle cursor-pointer"
+                                                    class="w-full text-left px-3 py-1 text-sm font-mono border-b last:border-none border-subtle cursor-pointer"
                                                     :class="unit === shownPair()?.output.unit ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
                                                     @click="pickPairUnit(unit)"
                                                     x-text="unit"></button>
@@ -181,13 +181,115 @@
                         </div>
                         <button type="button"
                                 class="text-sm font-bold text-ink-secondary cursor-pointer hover:text-accent-500"
-                                @click="selectedPair = null">Close</button>
+                                @click="closePair()">Close</button>
+                    </div>
+                </div>
+                {# curves fitted over a metric's points. a requirement's passes and fails take none #}
+                <div class="flex flex-wrap items-center gap-x-6 gap-y-2"
+                     x-show="selectedPair?.output.kind === 'metric'">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-sm font-black uppercase tracking-widest text-ink-secondary">Fit</span>
+                        <template x-for="button in fitButtons()"
+                                  :key="button.kind">
+                            <button type="button"
+                                    class="min-w-10 px-2 py-1 rounded-md text-sm font-mono font-bold enabled:cursor-pointer disabled:opacity-40"
+                                    :class="button.active ? ['bg-accent-500 text-white', button.reason ? 'opacity-50' : ''] : 'btn-secondary'"
+                                    :disabled="!!button.reason && !button.active"
+                                    :title="button.title"
+                                    :aria-label="button.label"
+                                    :aria-pressed="button.active"
+                                    @click="toggleFit(button.kind)"
+                                    x-html="button.term"></button>
+                        </template>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body">
+                        <span class="font-black uppercase tracking-widest text-ink-secondary"
+                              title="A point every fit passes through. An intercept is the point at x = 0">Through</span>
+                        <label class="flex items-center gap-1">x
+                            <input type="text"
+                                   class="input-field w-36 px-2 py-1"
+                                   x-model="pinInput.x"
+                                   :placeholder="selectedPair?.input.name"
+                                   @change="applyPin()">
+                        </label>
+                        <label class="flex items-center gap-1">y
+                            <input type="text"
+                                   class="input-field w-36 px-2 py-1"
+                                   x-model="pinInput.y"
+                                   :placeholder="selectedPair?.output.name"
+                                   @change="applyPin()">
+                        </label>
+                        <button type="button"
+                                class="btn-secondary px-2 py-1 rounded-md font-bold cursor-pointer"
+                                x-show="selectedPair?.nominal"
+                                @click="pinNominal()">Nominal</button>
+                        {# hidden and not removed without a point, so adding one moves nothing #}
+                        <button type="button"
+                                class="btn-secondary px-2 py-1 rounded-md font-bold cursor-pointer"
+                                :class="currentPin() ? '' : 'invisible'"
+                                @click="holdTo(null)">Clear</button>
                     </div>
                 </div>
                 <div id="correlation-pair-chart"
                      class="h-96 w-full"></div>
-                <p class="text-xs text-ink-muted"
+                <p class="text-sm text-ink-muted"
                    x-text="selectedPair?.nominal ? 'Click a point to open its trial. The star is the nominal trial, which the correlation does not count.' : 'Click a point to open its trial.'"></p>
+                <div class="overflow-x-auto custom-scrollbar space-y-1"
+                     x-show="fits().length > 0">
+                    {% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
+                    {# the icons teleport their text to the body, since this box would clip it #}
+                    <table class="w-full text-sm font-mono">
+                        <thead>
+                            <tr class="text-left text-ink-secondary">
+                                <th class="py-1 pr-4 whitespace-nowrap">Fit {{ field_help_icon("fitHelp.fit", teleport=True, large=True) }}</th>
+                                <th class="py-1 pr-4 whitespace-nowrap">Equation {{ field_help_icon("fitHelp.equation", teleport=True, large=True) }}</th>
+                                <th class="py-1 pr-4 whitespace-nowrap">R² {{ field_help_icon("fitHelp.r2", teleport=True, large=True) }}</th>
+                                <th class="py-1 pr-4 whitespace-nowrap">Adjusted R² {{ field_help_icon("fitHelp.adjusted_r2", teleport=True, large=True) }}</th>
+                                <th class="py-1 pr-4 whitespace-nowrap"
+                                    x-show="currentPin()">Free R² {{ field_help_icon("fitHelp.free_r2", teleport=True, large=True) }}</th>
+                                <th class="py-1 whitespace-nowrap">Reaches {{ field_help_icon("fitHelp.reaches", teleport=True, large=True) }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="fit in fits()"
+                                      :key="fit.kind">
+                                <tr class="border-t border-subtle align-top text-ink-body"
+                                    :class="isBestFit(fit, 'adjusted_r2') ? 'bg-accent-500/10' : ''">
+                                    <td class="py-1 pr-4 font-bold whitespace-nowrap">
+                                        <span class="inline-block w-3 h-1 mr-1.5 align-middle rounded"
+                                              :style="`background-color: var(--color-fit-${fit.kind})`"></span><span x-text="fitLabel(fit.kind)"></span>
+                                    </td>
+                                    <td class="py-1 pr-4 whitespace-nowrap"
+                                        x-text="fit.equation"></td>
+                                    {# the highest of each score is filled in #}
+                                    <td class="py-1 pr-4 tabular-nums">
+                                        <span class="inline-block rounded px-1.5 -mx-1.5"
+                                              :class="isBestFit(fit, 'r2') ? 'bg-accent-500 text-white font-bold' : ''"
+                                              x-text="r2Text(fit.r2)"></span>
+                                    </td>
+                                    <td class="py-1 pr-4 tabular-nums">
+                                        <span class="inline-block rounded px-1.5 -mx-1.5"
+                                              :class="isBestFit(fit, 'adjusted_r2') ? 'bg-accent-500 text-white font-bold' : ''"
+                                              x-text="r2Text(fit.adjusted_r2)"></span>
+                                    </td>
+                                    <td class="py-1 pr-4 tabular-nums"
+                                        x-show="currentPin()"
+                                        x-text="r2Text(fit.free_r2)"></td>
+                                    <td class="py-1">
+                                        <template x-for="crossing in fit.crossings"
+                                                  :key="crossing.level">
+                                            <div class="whitespace-nowrap"
+                                                 x-text="reaches(crossing)"></div>
+                                        </template>
+                                        <span class="text-ink-muted"
+                                              x-show="fit.crossings.length === 0">no limits</span>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                    <p class="text-sm text-ink-muted">The best score in each R² column is filled in. To pick a curve, go by adjusted R²: its best row is shaded. The fits use the same trials as the correlation.</p>
+                </div>
             </div>
         </div>
     </section>

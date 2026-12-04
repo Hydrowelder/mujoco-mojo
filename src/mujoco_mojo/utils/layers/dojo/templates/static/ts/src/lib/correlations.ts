@@ -17,6 +17,39 @@ export function rankedInputs(report: CorrelationReport, sortKey: string | null):
   return [...report.inputs].sort((a, b) => (strength.get(b.key) ?? -1) - (strength.get(a.key) ?? -1));
 }
 
+const PAIR_STORAGE_KEY = "mojo:correlation-pair";
+
+// the column keys of the pair whose plot is open
+export interface PairChoice {
+  input: string;
+  output: string;
+}
+
+export function loadPairChoice(): PairChoice | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PAIR_STORAGE_KEY) ?? "null") as Partial<PairChoice> | null;
+    return typeof saved?.input === "string" && typeof saved.output === "string"
+      ? { input: saved.input, output: saved.output }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// remembers the open pair for the next load of the page, or forgets it once it is closed
+export function savePairChoice(choice: PairChoice | null): void {
+  try {
+    if (choice) localStorage.setItem(PAIR_STORAGE_KEY, JSON.stringify(choice));
+    else localStorage.removeItem(PAIR_STORAGE_KEY);
+  } catch {
+    // the page still holds the pair
+  }
+}
+
+// whether this job has the pair, which a remembered one may not
+export const hasPair = (report: CorrelationReport, choice: PairChoice): boolean =>
+  report.pairs.some((pair) => pair.input === choice.input && pair.output === choice.output);
+
 export const standsOut = (pair: Correlation): boolean => Math.abs(pair.r) >= pair.noise_floor;
 
 export const formatR = (r: number): string => `${r >= 0 ? "+" : ""}${r.toFixed(2)}`;
@@ -166,10 +199,10 @@ export function pairFigure(points: PairPoints, colors: PairColors): { traces: ob
   const limits = isRequirement ? [] : [output.lower, output.upper].filter((v): v is number => v !== null);
   const layout = {
     autosize: true,
-    margin: { l: 80, r: 20, t: 30, b: 55 },
+    margin: { l: 90, r: 20, t: 30, b: 60 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
-    font: { color: colors.font, family: "monospace", size: 11 },
+    font: { color: colors.font, family: "monospace", size: 14 },
     xaxis: { gridcolor: colors.grid, zeroline: false, title: { text: escapeHtml(input.label) } },
     yaxis: {
       gridcolor: colors.grid,
@@ -191,7 +224,7 @@ export function pairFigure(points: PairPoints, colors: PairColors): { traces: ob
     hovermode: "closest",
     hoverlabel: {
       bgcolor: colors.tooltipBg,
-      font: { color: colors.tooltipFont, family: "monospace", size: 12 },
+      font: { color: colors.tooltipFont, family: "monospace", size: 14 },
       align: "left",
     },
   };
