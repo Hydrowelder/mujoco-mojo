@@ -7,7 +7,19 @@
     - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several
     - Warns about what looks wrong, such as a name that matches no input, unless `warn=False`
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a Monte Carlo's inputs with it
-- `VideoRecorder.frame_label` can return a list of labels, drawn in order
+- Improvements to video labels
+    - `VideoRecorder.frame_label` can return a list of labels
+    - Labels can be placed by name, such as `top_right`, where labels sharing a name stack, or pinned to a body, site, geom or point with `follow`
+    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing and justification
+    - Added `VideoRecorder.frame_overlay` to draw anything else on a frame
+    - Long lines wrap, with `max_width` to set how wide a label may be
+    - Text between dollar signs is drawn as an equation
+    - The default font is now DejaVu, which has Greek letters and math symbols
+    - A label with no position now goes to the `top_left`, and default sizes grow with frames taller than 480 pixels
+    - Fixed a label off the edge of the frame stopping the run or painting over the picture
+    - Fixed transparent text and border colors drawing opaque
+    - Misspelled label keys are warned about, and a label's box keeps its height whatever its letters
+    - Labels draw much faster on large frames
 - Added Trendify Script to the Dojo's export options, a Python function that recreates the open plot as Trendify records
     - The configuration at the bottom of the page has a read-only Trendify (Python) tab with the same function
     - SensAI can write the plot as a Trendify script

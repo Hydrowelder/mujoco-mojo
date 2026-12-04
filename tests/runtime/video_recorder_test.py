@@ -1,12 +1,13 @@
 import shutil
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Never
 
 import mujoco
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime.runtime_manager import RuntimeManager
@@ -70,23 +71,6 @@ def recorder(tmp_path, state) -> Iterator[VideoRecorder]:
     ).setup(state)
     yield rec
     rec.close()
-
-
-def _expected_bbox(
-    text: str,
-    position: tuple[int, int],
-    font_size: int,
-    padding: int,
-    frame_shape: tuple[int, ...],
-) -> tuple[int, int, int, int]:
-    """Mirrors `VideoRecorder._draw_label`'s bbox math, so tests can sample a pixel that's inside the padded background rect but outside the tight text bbox (i.e. guaranteed to have no glyph ink)."""
-    font = ImageFont.load_default(size=font_size)
-    bbox = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox(position, text, font=font)
-    x0 = max(round(bbox[0]) - padding, 0)
-    y0 = max(round(bbox[1]) - padding, 0)
-    x1 = min(round(bbox[2]) + padding, frame_shape[1])
-    y1 = min(round(bbox[3]) + padding, frame_shape[0])
-    return x0, y0, x1, y1
 
 
 class TestSetupValidation:
@@ -289,67 +273,95 @@ class TestRenderFrameOverlayGating:
         assert not np.array_equal(baseline, enabled)
 
 
-class TestDrawLabel:
-    def test_empty_text_is_a_no_op(self, recorder) -> None:
-        frame = np.zeros((48, 64, 3), dtype=np.uint8)
-        result = recorder._draw_label(frame, {"text": ""})
-        assert result is frame
+class TestRenderFrameLabels:
+    def test_a_single_label_or_a_list_is_drawn(self, recorder, state) -> None:
+        baseline = recorder._render_frame(state, [], [], [])
+        for returned in ({"text": "A"}, [{"text": "A"}]):
+            recorder.frame_label = lambda s, returned=returned: returned
+            result = recorder._render_frame(state, [], [], [])
+            assert not _frames_visually_equal(baseline, result)
 
-    def test_draws_visible_text(self, recorder) -> None:
-        frame = np.zeros((48, 64, 3), dtype=np.uint8)
-        result = recorder._draw_label(
-            frame,
-            {
-                "text": "A",
-                "position": (5, 5),
-                "color": Color.WHITE.rgba,
-                "font_size": 16,
-            },
-        )
-        assert not np.array_equal(result, frame)
-        assert result.max() > 0
+    def test_unknown_label_key_warns_once(self, recorder, state, caplog) -> None:
+        label: Any = {"text": "A", "colour": Color.RED_500.rgba}
+        recorder.frame_label = lambda s: label
+        with caplog.at_level("WARNING"):
+            recorder._render_frame(state, [], [], [])
+            recorder._render_frame(state, [], [], [])
+        assert len([r for r in caplog.records if "colour" in r.message]) == 1
 
-    def test_opaque_background_overwrites_exactly(self, recorder) -> None:
-        frame = np.full((48, 64, 3), 100, dtype=np.uint8)
-        position, font_size, padding = (10, 10), 14, 4
-        result = recorder._draw_label(
-            frame,
-            {
-                "text": "A",
-                "position": position,
+    def test_overlay_draws_on_the_frame(self, recorder, state) -> None:
+        def overlay(state: MjState, image: Image.Image) -> None:
+            ImageDraw.Draw(image).rectangle((0, 0, 3, 3), fill=(1, 2, 3))
+
+        recorder.frame_overlay = overlay
+        result = recorder._render_frame(state, [], [], [])
+        assert tuple(result[0, 0]) == (1, 2, 3)
+
+    def test_follows_an_object_with_a_position(self, recorder, state) -> None:
+        @dataclass
+        class Target:
+            pos: np.ndarray
+
+            def rt_pos(self, state: MjState) -> np.ndarray:
+                return self.pos
+
+        def labeled(x: float) -> np.ndarray:
+            recorder.frame_label = lambda s: {
+                "text": "o",
+                "follow": Target(np.array((x, 0.0, 0.0))),
                 "background_color": Color.BLUE_500.rgba,
-                "font_size": font_size,
-                "padding": padding,
-            },
-        )
-        x0, y0, _, _ = _expected_bbox("A", position, font_size, padding, frame.shape)
-        expected_rgb = tuple(round(c * 255) for c in Color.BLUE_500.rgba[:3])
-        assert tuple(result[y0, x0]) == expected_rgb
+            }
+            return recorder._render_frame(state, [], [], [])
 
-    def test_translucent_background_blends_with_frame(self, recorder) -> None:
-        frame = np.full((48, 64, 3), 100, dtype=np.uint8)
-        position, font_size, padding, alpha = (10, 10), 14, 4, 0.5
-        result = recorder._draw_label(
-            frame,
-            {
-                "text": "A",
-                "position": position,
-                "background_color": Color.BLACK.with_alpha(alpha),
-                "font_size": font_size,
-                "padding": padding,
-            },
-        )
-        x0, y0, _, _ = _expected_bbox("A", position, font_size, padding, frame.shape)
-        expected = 100 * (1 - alpha) + 0 * alpha
-        assert result[y0, x0, 0] == pytest.approx(expected, abs=1)
+        blue = tuple(round(c * 255) for c in Color.BLUE_500.rgba[:3])
+        columns = [
+            np.nonzero((labeled(x) == blue).all(axis=-1))[1].mean() for x in (-0.3, 0.3)
+        ]
+        assert columns[0] < 32 < columns[1]
 
-    def test_no_background_leaves_surroundings_untouched(self, recorder) -> None:
-        frame = np.full((48, 64, 3), 100, dtype=np.uint8)
-        result = recorder._draw_label(
-            frame, {"text": "A", "position": (40, 40), "font_size": 12}
-        )
-        # a far corner, away from the text, should be untouched
-        assert tuple(result[0, 0]) == (100, 100, 100)
+
+class TestProjection:
+    """`project_to_pixel` must agree with where MuJoCo actually renders a point."""
+
+    @pytest.mark.parametrize(
+        "camera",
+        [
+            "",
+            'projection="orthographic" fovy="2"',
+            'resolution="160 120" sensorsize="0.016 0.012" focal="0.012 0.012" principal="0.002 0.001"',
+        ],
+        ids=["perspective", "orthographic", "intrinsics"],
+    )
+    def test_matches_the_render(self, tmp_path, camera: str) -> None:
+        point = np.array((0.35, 0.1, 0.25))
+        model = mujoco.MjModel.from_xml_string(f"""
+            <mujoco>
+                <asset><material name="glow" rgba="1 0 0 1" emission="1"/></asset>
+                <worldbody>
+                    <geom type="sphere" pos="0.35 0.1 0.25" size="0.04" material="glow"/>
+                    <camera name="cam1" pos="0.1 -2 0.05" xyaxes="1 0 0 0 0 1" {camera}/>
+                </worldbody>
+            </mujoco>
+        """)
+        state = MjState(model, mujoco.MjData(model))
+        mujoco.mj_forward(state.model, state.data)
+        rec = VideoRecorder(
+            path=tmp_path / "out.gif", camera_name=CAM1, width=160, height=120
+        ).setup(state)
+        try:
+            frame = rec._render_frame(state, [], [], [])
+            pixel = rec._target_pixel(state, point)
+        finally:
+            rec.close()
+
+        rows, cols = np.nonzero(frame[..., 0] > 128)
+        assert pixel is not None
+        assert pixel[0] == pytest.approx(cols.mean() + 0.5, abs=1.5)
+        assert pixel[1] == pytest.approx(rows.mean() + 0.5, abs=1.5)
+
+    def test_a_point_behind_the_camera_has_no_pixel(self, recorder, state) -> None:
+        recorder._render_frame(state, [], [], [])
+        assert recorder._target_pixel(state, np.array((0.0, -5.0, 0.0))) is None
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not available")

@@ -4,25 +4,33 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, NotRequired, Self, TypedDict
+from typing import TYPE_CHECKING, Self
 
 import mujoco
 import numpy as np
 
 from mujoco_mojo.mj_state import MjState
-from mujoco_mojo.typing import CameraName, Vec3, Vec4
-from mujoco_mojo.utils.color import Color
+from mujoco_mojo.runtime.frame_labels import (
+    LabelAnchor,
+    LabelConfig,
+    LabelJustify,
+    draw_labels,
+    project_to_pixel,
+)
+from mujoco_mojo.typing import CameraName, Vec3
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.visualization import ArrowConfig, LineConfig
+from mujoco_mojo.visualization import ArrowConfig, LineConfig, Traceable
 
 if TYPE_CHECKING:
     import subprocess
+
+    from PIL import Image
 
     from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 
 logger = get_logger(__name__)
 
-__all__ = ["LabelConfig", "VideoRecorder"]
+__all__ = ["LabelAnchor", "LabelConfig", "LabelJustify", "VideoRecorder"]
 
 
 STREAMED_VIDEO_FORMAT = {".mp4", ".webm"}
@@ -40,42 +48,6 @@ _X264_PRESETS = (
     "ultrafast",
 )
 """x264 `-preset` names indexed by `VideoRecorder.encode_speed` (0=slowest/best, 8=fastest/worst), mirroring libvpx-vp9's `-cpu-used` scale so `.mp4`/`.webm` share one knob."""
-
-
-class LabelConfig(TypedDict):
-    """Describes one frame label, returned fresh per-frame by `VideoRecorder.frame_label`."""
-
-    text: str
-    """The label text to burn into the frame."""
-
-    position: NotRequired[tuple[int, int]]
-    """Top-left pixel coordinate to draw at. Defaults to `(10, 10)`."""
-
-    color: NotRequired[Vec3 | Vec4]
-    """Text color, normalized `[0, 1]` RGB(A) (e.g. `Color.WHITE.rgba`). Defaults to opaque white."""
-
-    background_color: NotRequired[Vec3 | Vec4 | None]
-    """Optional fill behind the text, normalized `[0, 1]` RGB(A). An RGBA alpha `< 1` is true-blended with the frame beneath it. Defaults to no background."""
-
-    border_color: NotRequired[Vec3 | Vec4 | None]
-    """Optional 1px outline around the padded label box, normalized `[0, 1]` RGB(A). Defaults to no border."""
-
-    font_size: NotRequired[int]
-    """Font size in pixels. Defaults to `14`."""
-
-    font_path: NotRequired[str | Path | None]
-    """Path to a TrueType/OpenType font file, for custom styles/weights. Defaults to PIL's built-in font."""
-
-    padding: NotRequired[int]
-    """Padding in pixels around the text when drawing `background_color`. Defaults to `4`."""
-
-
-def _color_to_rgb255_alpha(color: Vec3 | Vec4) -> tuple[tuple[int, int, int], float]:
-    """Splits a normalized `[0, 1]` RGB(A) color into a `0-255` RGB tuple (for PIL) and a separate `[0, 1]` alpha (for manual blending). RGB-only input is treated as fully opaque."""
-    arr = np.asarray(color, dtype=float)
-    alpha = float(arr[3]) if arr.shape[0] == 4 else 1.0
-    r, g, b = (round(float(c) * 255) for c in arr[:3])
-    return (r, g, b), alpha
 
 
 @dataclass
@@ -111,7 +83,7 @@ class VideoRecorder:
 
     `recording_trigger` is a function of the current `MjState` that gates whether a due frame is actually captured, e.g. `lambda state: 5.0 <= state.data.time <= 10.0` to only record a window of the simulation.
 
-    `frame_label`, if set, is called with the current `MjState` and the returned `LabelConfig` is burned into the frame - text, position, color, an optional (alpha-blended) background, and font are all configurable per-frame.
+    `frame_label`, if set, is called with the current `MjState` and the returned `LabelConfig`, or list of them, is burned into the frame. Where a label goes, what it follows and how it looks are all set per label and per frame. A list is drawn in order, so a later label covers an earlier one where they overlap. `frame_overlay` can then draw anything else on the frame.
 
     `max_frames` caps the number of frames held in memory; once reached, further `capture_frame` calls are silently ignored (with a one-time warning).
 
@@ -154,8 +126,11 @@ class VideoRecorder:
     recording_trigger: Callable[[MjState], bool] = lambda state: True
     """Function evaluated against the current `MjState` on every step. Frames are only captured while it returns `True`."""
 
-    frame_label: Callable[[MjState], LabelConfig] | None = None
-    """Optional function returning a `LabelConfig` to burn into each captured frame, e.g. `lambda state: {"text": f"t={state.data.time:.2f}s"}`."""
+    frame_label: Callable[[MjState], LabelConfig | list[LabelConfig]] | None = None
+    """Optional function returning a `LabelConfig`, or a list of them drawn in order, to burn into each captured frame, e.g. `lambda state: {"text": f"t={state.data.time:.2f}s"}`."""
+
+    frame_overlay: Callable[[MjState, Image.Image], None] | None = None
+    """Optional function that draws anything else on each captured frame. It is given the state and the frame as a PIL image, labels already on it, to change in place, e.g. to paste a logo."""
 
     max_frames: int | None = None
     """Optional cap on the number of frames captured. Once reached, further `capture_frame` calls are ignored. For `.gif` and other buffered formats this also bounds memory use; `.mp4`/`.webm` are streamed to disk as they're captured, so it only bounds recording length for those."""
@@ -176,6 +151,7 @@ class VideoRecorder:
     _encoder_proc: subprocess.Popen[bytes] | None = field(default=None, init=False)
     _encode_size: tuple[int, int] = field(default=(0, 0), init=False)
     """Even-rounded `(width, height)` fed to ffmpeg; set once the encoder opens."""
+    _warned_label_keys: set[str] = field(default_factory=set, init=False)
 
     @property
     def frame_count(self) -> int:
@@ -280,69 +256,40 @@ class VideoRecorder:
         frame = self._renderer.render()
 
         if self.frame_label is not None:
-            frame = self._draw_label(frame, self.frame_label(state))
+            returned = self.frame_label(state)
+            labels = returned if isinstance(returned, list) else [returned]
+            self._warn_unknown_label_keys(labels)
+            frame = draw_labels(
+                frame, labels, lambda target: self._target_pixel(state, target)
+            )
+
+        if self.frame_overlay is not None:
+            from PIL import Image
+
+            image = Image.fromarray(frame)
+            self.frame_overlay(state, image)
+            frame = np.asarray(image)
 
         return frame
 
-    def _draw_label(self, frame: np.ndarray, label: LabelConfig) -> np.ndarray:
-        """Burns `label`'s text into `frame`, with an optional alpha-blended background rectangle behind it."""
-        text = label.get("text", "")
-        if not text:
-            return frame
-
-        from PIL import Image, ImageDraw, ImageFont
-
-        position = label.get("position", (10, 10))
-        font_path = label.get("font_path")
-        font_size = label.get("font_size", 14)
-        font = (
-            ImageFont.truetype(str(font_path), font_size)
-            if font_path is not None
-            else ImageFont.load_default(size=font_size)
-        )
-
-        # measure on a throwaway image before touching the real frame, so the
-        # background rectangle's extent is known up front
-        bbox = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox(
-            position, text, font=font
-        )
-
-        background_color = label.get("background_color")
-        border_color = label.get("border_color")
-        box = None
-        if background_color is not None or border_color is not None:
-            padding = label.get("padding", 4)
-            box = (
-                max(bbox[0] - padding, 0),
-                max(bbox[1] - padding, 0),
-                min(bbox[2] + padding, frame.shape[1]),
-                min(bbox[3] + padding, frame.shape[0]),
+    def _warn_unknown_label_keys(self, labels: list[LabelConfig]) -> None:
+        """Warns once about each key that is not part of `LabelConfig`, since it has no effect."""
+        keys = {key for label in labels for key in label}
+        unknown = keys - LabelConfig.__annotations__.keys() - self._warned_label_keys
+        if unknown:
+            logger.warning(
+                f"VideoRecorder for {self.path} ignores unknown label key(s): {', '.join(sorted(unknown))}. LabelConfig lists the keys it takes."
             )
+            self._warned_label_keys |= unknown
 
-        if background_color is not None:
-            assert box is not None
-            x0, y0, x1, y1 = box
-            frame = frame.copy()
-            rgb255, alpha = _color_to_rgb255_alpha(background_color)
-            if alpha >= 1.0:
-                frame[y0:y1, x0:x1] = rgb255
-            else:
-                region = frame[y0:y1, x0:x1].astype(np.float32)
-                blended = (
-                    region * (1 - alpha) + np.array(rgb255, dtype=np.float32) * alpha
-                )
-                frame[y0:y1, x0:x1] = blended.astype(np.uint8)
-
-        text_rgb255, _ = _color_to_rgb255_alpha(label.get("color", Color.WHITE.rgba))
-        image = Image.fromarray(frame)
-        draw = ImageDraw.Draw(image)
-        if border_color is not None:
-            assert box is not None
-            x0, y0, x1, y1 = box
-            border_rgb255, _ = _color_to_rgb255_alpha(border_color)
-            draw.rectangle([x0, y0, x1 - 1, y1 - 1], outline=border_rgb255, width=1)
-        draw.text(position, text, font=font, fill=text_rgb255)
-        return np.asarray(image)
+    def _target_pixel(
+        self, state: MjState, target: Traceable | Vec3
+    ) -> tuple[float, float] | None:
+        """The pixel of the last updated scene that a label's `follow` target is at, or `None` when it is behind the camera."""
+        point = target.rt_pos(state) if isinstance(target, Traceable) else target
+        return project_to_pixel(
+            self._renderer.scene.camera, point, self.width, self.height
+        )
 
     def is_due(self, state: MjState) -> bool:
         """Returns whether `capture_frame` would actually capture a frame for `state` right now, without any side effects. Lets callers skip expensive work (e.g. building `custom_traces`) that would otherwise go unused on the steps between frames."""

@@ -1,3 +1,4 @@
+from .frame_labels import LabelAnchor, LabelConfig, LabelJustify
 from .load import (
     ActuatorControl,
     BodyReactionForce,
@@ -21,7 +22,7 @@ from .run_control import RunControl, RunTarget, TargetKind
 from .runtime_manager import RuntimeManager, SimulationStopped
 from .signal_manager import SignalManager
 from .tracer import Tracer
-from .video_recorder import LabelConfig, VideoRecorder
+from .video_recorder import VideoRecorder
 
 __all__ = [
     "ActuatorControl",
@@ -29,7 +30,9 @@ __all__ = [
     "GeneralLoad",
     "JointFriction",
     "JointLoad",
+    "LabelAnchor",
     "LabelConfig",
+    "LabelJustify",
     "Load",
     "PointToPointForce",
     "RequirementSatisfied",
