@@ -241,6 +241,7 @@ Dojo provides a few basic export options to capture an image of the plot or save
 - **Capture Plot:** Image options for saving the plot appearance: SVG (a vector image that stays sharp at any size), a 1080p PNG, a high-DPI PNG, or a compressed 1080p JPG.
 - **Filtered CSV:** A CSV file containing the data currently being plotted can be downloaded for a look at the raw data.
 - **Config JSON:** The current page configuration can be downloaded as a JSON so it can be reloaded at a later time.
+- **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#plot-what-the-dojo-shows).
 - **Column Manifest:** The list of the trial's signals, with which can be rotated and each one's metadata, as JSON, for a script or any other tool that needs to know what the trial recorded.
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
 
@@ -250,15 +251,14 @@ Dojo provides a few basic export options to capture an image of the plot or save
     <figcaption>The menu for <b>export options</b>, opened with the Export button at the bottom of the sidebar.</figcaption>
 </figure>
 
-## The JSON Editor
+## The Configuration Editor
 
-At the bottom of the page sits the **Live JSON Configuration**.
+At the bottom of the page sits the **Configuration**, with two tabs: **JSON**, which you can edit, and **Trendify (Python)**, which is read only.
 
-Everything you do in the UI is mirrored in this JSON block in real-time, from selecting axes, adding notes, changing colors.
+Everything you do in the UI is mirrored in the JSON in real-time, from selecting axes, adding notes, changing colors.
 
-- **Live Editing:** You can type directly into this editor. If you have a specific list of 20 Y-axes you want to add, pasting them into the JSON is often faster than clicking 20 boxes.
+- **Live Editing:** You can type directly into the JSON editor. If you have a specific list of 20 Y-axes you want to add, pasting them into the JSON is often faster than clicking 20 boxes.
 - **Validation:** The editor features a Syntax Health indicator and description of any issues. A config that is valid JSON but does not fit the plot's schema is reported too, with where it goes wrong.
-- **Copy/Format:** A copy and format button are also provided to provide improved quality of life.
 
 ???+ tip "Tip: Drag and Drop"
 

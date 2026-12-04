@@ -22,6 +22,7 @@ from mujoco_mojo.typing import SignalCategory
 from mujoco_mojo.utils.dataframe import (
     ColumnManifest,
     MojoDataFrame,
+    origin_for_positions_only,
     unit_conversion,
 )
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME as _TIME_COLUMN_NAME
@@ -82,23 +83,6 @@ _UNIT_SYSTEMS: dict[str, _UnitSystem] = {
     "ips": _UnitSystem.ips(),
     "fff": _UnitSystem.fff(),
 }
-
-
-def _origin_for_positions_only(
-    f: _AnyFilter, transform_type: TransformType | str | None
-) -> _AnyFilter:
-    """
-    Drops a rotation filter's frame origin unless the column is tagged as a position.
-
-    The dojo gives every series in a reference frame the same (quaternion, origin) pair, but only positions should be translated to the origin: velocities, forces and other free vectors are only rotated. Columns with no tag (older runs, custom signals, lab outputs) are treated as free vectors, which is the behavior before frames had an origin.
-    """
-    if (
-        isinstance(f, _RotationFilter)
-        and f.origin_col
-        and transform_type != TransformType.POINT
-    ):
-        return f.model_copy(update={"origin_col": None})
-    return f
 
 
 def _json_safe_list(series: pl.Series) -> list[Any]:
@@ -525,6 +509,22 @@ async def get_plot_config_schema() -> dict[str, Any]:
     return _PlotConfig.model_json_schema(
         schema_generator=GenerateJsonSchemaWithDefaults
     )
+
+
+@router.post("/api/plot-config/trendify-script")
+async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
+    """
+    Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
+
+    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
+    """
+    try:
+        return {"script": config.to_trendify_script()}
+    except Exception as exc:
+        logger.exception("Could not write the Trendify script")
+        raise HTTPException(
+            status_code=500, detail=f"{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -1243,7 +1243,7 @@ async def get_trial_data(
                 if filter_list and col in data:
                     series = pl.Series(name=col, values=data[col], dtype=pl.Float64)
                     for f in filter_list:
-                        f = _origin_for_positions_only(f, _transform_type_of(col))
+                        f = origin_for_positions_only(f, _transform_type_of(col))
                         ctx = f.apply_with_context(series, exec_df)
                         if ctx is not None:
                             series = ctx
@@ -1261,7 +1261,7 @@ async def get_trial_data(
                 if series.dtype != pl.Float64:
                     series = series.cast(pl.Float64)
                 for f in filter_list:
-                    f = _origin_for_positions_only(f, _transform_type_of(col))
+                    f = origin_for_positions_only(f, _transform_type_of(col))
                     # context-aware filters (e.g. derivative/integral wrt another col)
                     ctx = f.apply_with_context(series, df)
                     if ctx is not None:

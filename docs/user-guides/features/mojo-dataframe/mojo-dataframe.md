@@ -180,7 +180,7 @@ A NaN, a null, a fractional number or a code the map does not name becomes null.
 
 ## Filters
 
-The filters you stack in the Dojo (low pass, derivative, rolling mean, unit conversion, rotation, and the rest) are plain Pydantic models, and the same models work in code. [`with_filters`][mujoco_mojo.utils.dataframe.MojoNamespace.with_filters] applies one stack to the columns you name (every column, if you name none), and [`with_filter_map`][mujoco_mojo.utils.dataframe.MojoNamespace.with_filter_map] gives each column its own stack. The `time` column is skipped unless you pass `omit_time=False`.
+The filters you stack in the Dojo (low pass, derivative, rolling mean, unit conversion, rotation, and the rest) are plain Pydantic models, and the same models work in code. [`with_filters`][mujoco_mojo.utils.dataframe.MojoNamespace.with_filters] applies one stack to the columns you name (every column, if you name none), and [`with_filter_map`][mujoco_mojo.utils.dataframe.MojoNamespace.with_filter_map] gives each column its own stack. The `time` column is skipped unless you pass `omit_time=False`. A rotation or translation reads the other columns it needs, such as a quaternion or the other components of the vector, from the frame as it was. Pass `column_metadata` so a rotation's frame origin moves only the columns tagged as positions.
 
 ``` python
 --8<-- "docs/user-guides/features/mojo-dataframe/mojo_dataframe_example.py:filters"

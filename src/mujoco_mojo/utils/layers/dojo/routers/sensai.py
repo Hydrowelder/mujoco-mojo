@@ -246,6 +246,11 @@ class ChatRequest(BaseModel):
 
 _UNDO_RE = re.compile(r"\bundo\b|\brevert\b|\bgo\s+back\b", re.IGNORECASE)
 
+# a fenced block of code in a reply, up to its closing fence or the end of the reply
+_CODE_BLOCK = re.compile(
+    r"^[ \t]*```[^`\n]*\n.*?(?:^[ \t]*```[ \t]*$|\Z)", re.MULTILINE | re.DOTALL
+)
+
 
 def _is_undo_intent(message: str) -> bool:
     return bool(_UNDO_RE.search(message))
@@ -300,6 +305,18 @@ def _stopped_message(delegate: str | None, max_requests: int) -> str:
         delegate or "", ("", " Try rephrasing your request.")
     )
     return f"SensAI stopped after {max_requests} model requests without finishing{while_}.{advice} The limit is sensai.max_requests in settings."
+
+
+def _with_script(message: str, script: str | None) -> str:
+    """The reply with the plot's script under it as a Python code block and how to use it, when the plot agent wrote one. The model is only told the script is there, so a long script is never retyped, and the chat shows the block with a copy button. Any block the model wrote itself is taken out, since a small one writes code of its own anyway, and makes up the API."""
+    if script is None:
+        return message
+    said = _CODE_BLOCK.sub("", message).strip()
+    name = script.removeprefix("def ").split("(", 1)[0]
+    use = f"Paste it into `post_process.py` and add `*{name}(df, column_metadata, once=once)` to the list `trial_records` returns. **Export > Trendify Script** copies the same code."
+    return "\n\n".join(
+        part for part in (said, f"```python\n{script.rstrip()}\n```", use) if part
+    )
 
 
 def _tool_calls(trace: ToolTrace) -> list[dict[str, Any]]:
@@ -558,7 +575,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             "event": "result",
             "data": json.dumps(
                 {
-                    "message": accumulated,
+                    "message": _with_script(accumulated, deps.trendify_script),
                     "plot_config_update": (
                         plot_config_update.model_dump()
                         if plot_config_update is not None

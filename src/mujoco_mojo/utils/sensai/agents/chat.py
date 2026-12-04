@@ -195,9 +195,11 @@ async def ask_plot_config_agent(ctx: RunContext[SensAIDeps], request: str) -> st
     Forward a plot request to the plot-config agent and return what it did or found.
 
     Use this for any request about the trial viewer plot: reading its current state, changing \
-    it (colors, axes, grid, signals, filters, ...), loading a saved plot profile, or versus mode \
-    (showing other trials, such as the ones that failed a requirement, behind this one). The plot \
-    itself is updated by the agent; you only report what it says.
+    it (colors, axes, grid, signals, filters, ...), loading a saved plot profile, versus mode \
+    (showing other trials, such as the ones that failed a requirement, behind this one), or writing \
+    the plot as a Python Trendify script, which is also how to put it in a post-processing script. \
+    The plot itself is updated by the agent; you only report what it says. A script is shown to \
+    the user under your reply, so never write one, or any other plotting code, yourself.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `plot_config_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.

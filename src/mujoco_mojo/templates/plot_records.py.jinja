@@ -1,0 +1,53 @@
+{{ signature }}:
+    """Trendify records of the Dojo plot{{ title_text }}. Its format, lines, shapes and notes come only with `once`, which one trial of a job passes."""
+    tags = [{{ tag }}]
+{% if unit_stmt %}
+    {{ unit_stmt }}
+{% endif %}
+{% if signals %}
+    x = {{ x_expr }}
+{% endif %}
+{% if frame_stmt %}
+    {{ frame_stmt }}
+{% endif %}
+{% if filter_call %}
+    df = {{ filter_call }}
+{% endif %}
+{% for note in notes %}
+    # not reproduced: {{ note }}
+{% endfor %}
+{% if signals %}
+    records: trendify.RecordList = [
+{% for signal in signals %}
+        trendify.Trace2D(
+            tags=tags,
+            x=x.to_numpy(),
+            y=df[{{ signal.column }}].to_numpy(),
+{% if signal.interp %}
+            interp={{ signal.interp }},
+{% endif %}
+            pen={{ signal.pen }},
+{% if signal.marker %}
+            marker={{ signal.marker }},
+{% endif %}
+        ),
+{% endfor %}
+    ]
+{% else %}
+    records: trendify.RecordList = []
+{% endif %}
+    if once:
+        records += [
+            trendify.Format2D(
+{% for arg in format_args %}
+                {{ arg }},
+{% endfor %}
+            ),
+{% for shape in shapes %}
+            {{ shape }},
+{% endfor %}
+{% for note in annotations %}
+            {{ note }},
+{% endfor %}
+        ]
+    return records

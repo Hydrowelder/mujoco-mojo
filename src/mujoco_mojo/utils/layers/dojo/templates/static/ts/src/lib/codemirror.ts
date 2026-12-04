@@ -4,15 +4,28 @@
 // like these are deduped natively within a bundle, so this is just for a
 // single shared import path -- not a separate build step anymore.
 export { EditorView, basicSetup } from "codemirror";
-export { hoverTooltip } from "@codemirror/view";
-export type { Tooltip } from "@codemirror/view";
+export { Decoration, ViewPlugin, hoverTooltip, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+export type { DecorationSet, Tooltip, ViewUpdate } from "@codemirror/view";
+export { RangeSetBuilder, countColumn } from "@codemirror/state";
 export { json, jsonParseLinter } from "@codemirror/lang-json";
 export { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 export { EditorState, Compartment } from "@codemirror/state";
 export { linter, lintGutter, forceLinting } from "@codemirror/lint";
 export type { Diagnostic } from "@codemirror/lint";
-export { syntaxHighlighting, defaultHighlightStyle, syntaxTree, StreamLanguage } from "@codemirror/language";
-export type { Extension } from "@codemirror/state";
+export {
+  syntaxHighlighting,
+  defaultHighlightStyle,
+  syntaxTree,
+  StreamLanguage,
+  foldAll,
+  foldEffect,
+  foldGutter,
+  foldKeymap,
+  foldService,
+  foldable,
+  unfoldAll,
+} from "@codemirror/language";
+export type { Extension, StateEffect } from "@codemirror/state";
 // Python and shell are the small stream parsers from legacy-modes (a few KB each), not the full Lezer grammars, which would add four times as much to the bundle
 export { python as pythonMode } from "@codemirror/legacy-modes/mode/python";
 export { shell as shellMode } from "@codemirror/legacy-modes/mode/shell";

@@ -72,6 +72,25 @@ class DashStyle(StrEnum):
     LONGDASHDOT = "longdashdot"
     """Alternating long dashes and dots."""
 
+    @property
+    def matplotlib_linestyle(
+        self,
+    ) -> Literal["-", "--", ":", "-."] | tuple[int, tuple[int, ...]]:
+        """The matplotlib line style of this dash, as a name or an (offset, on and off lengths) pattern."""
+        match self:
+            case DashStyle.SOLID:
+                return "-"
+            case DashStyle.DASH:
+                return "--"
+            case DashStyle.DOT:
+                return ":"
+            case DashStyle.DASHDOT:
+                return "-."
+            case DashStyle.LONGDASH:
+                return (0, (8, 3))
+            case DashStyle.LONGDASHDOT:
+                return (0, (8, 3, 2, 3))
+
 
 class MarkerSymbol(StrEnum):
     """Shape used to mark individual data points."""
@@ -192,6 +211,80 @@ class MarkerSymbol(StrEnum):
 
     ARROW_RIGHT = "arrow-right"
     """Arrow-right  marker."""
+
+    @property
+    def matplotlib_symbol(self) -> str:
+        """The matplotlib marker of this symbol, or the nearest one it has."""
+        match self:
+            case MarkerSymbol.NONE:
+                return "none"
+            case MarkerSymbol.CIRCLE:
+                return "o"
+            case MarkerSymbol.SQUARE | MarkerSymbol.STARSQUARE:
+                return "s"
+            case (
+                MarkerSymbol.DIAMOND
+                | MarkerSymbol.DIAMOND_CROSS
+                | MarkerSymbol.DIAMOND_X
+            ):
+                return "D"
+            case MarkerSymbol.CROSS | MarkerSymbol.HASH:
+                return "+"
+            case (
+                MarkerSymbol.X
+                | MarkerSymbol.HOURGLASS
+                | MarkerSymbol.BOWTIE
+                | MarkerSymbol.ASTERISK
+                | MarkerSymbol.LINE_NE
+                | MarkerSymbol.LINE_NW
+            ):
+                return "x"
+            case (
+                MarkerSymbol.TRIANGLE_UP
+                | MarkerSymbol.TRIANGLE_NE
+                | MarkerSymbol.ARROW_UP
+            ):
+                return "^"
+            case (
+                MarkerSymbol.TRIANGLE_DOWN
+                | MarkerSymbol.TRIANGLE_SW
+                | MarkerSymbol.ARROW_DOWN
+            ):
+                return "v"
+            case (
+                MarkerSymbol.TRIANGLE_LEFT
+                | MarkerSymbol.TRIANGLE_NW
+                | MarkerSymbol.ARROW_LEFT
+            ):
+                return "<"
+            case (
+                MarkerSymbol.TRIANGLE_RIGHT
+                | MarkerSymbol.TRIANGLE_SE
+                | MarkerSymbol.ARROW_RIGHT
+            ):
+                return ">"
+            case MarkerSymbol.PENTAGON:
+                return "p"
+            case MarkerSymbol.HEXAGON:
+                return "h"
+            case MarkerSymbol.HEXAGON2:
+                return "H"
+            case MarkerSymbol.OCTAGON:
+                return "8"
+            case MarkerSymbol.STAR | MarkerSymbol.HEXAGRAM:
+                return "*"
+            case MarkerSymbol.Y_UP:
+                return "2"
+            case MarkerSymbol.Y_DOWN:
+                return "1"
+            case MarkerSymbol.Y_LEFT:
+                return "3"
+            case MarkerSymbol.Y_RIGHT:
+                return "4"
+            case MarkerSymbol.LINE_EW:
+                return "_"
+            case MarkerSymbol.LINE_NS:
+                return "|"
 
 
 class GridMode(StrEnum):
@@ -652,6 +745,20 @@ class PlotConfig(BaseModel):
         gt=0,
         description="Maximum number of data points per trace returned by the server. When the raw data exceeds this limit the server downsamples using uniform time-domain buckets (equal coverage across the time range regardless of variable timestep). `None` disables downsampling and returns all points.",
     )
+
+    def to_trendify_script(self) -> str:
+        """
+        Renders this plot as a Python function, `<title>_records(df, column_metadata, *, once)`, that returns its Trendify records. Its format, lines, shapes and notes come only with `once`, so a job that plots every trial draws them once.
+
+        It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo` and `import trendify`, so it is only the function, with no imports, and reaches Mojo through `mojo`. It takes a trial's telemetry as read by `MojoDataFrame.read_parquet` and its column metadata, applies the plot's display unit system, reference frame and filters with the MojoDataFrame methods that do the same, and returns a `Format2D` for the axes with a `Trace2D` for each signal and an `AxLine`, `Shape2D` or `Annotation2D` for each shape and note. What Trendify cannot draw (a logarithm in a base other than 10, a Signal Lab output) is noted in a comment.
+
+        Returns:
+            The function's source.
+
+        """
+        from .plot_script import render_trendify_script
+
+        return render_trendify_script(self)
 
     @field_validator("ref_frame", mode="before")
     @classmethod

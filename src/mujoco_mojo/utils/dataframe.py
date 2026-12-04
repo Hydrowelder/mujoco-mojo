@@ -124,6 +124,23 @@ def unit_conversion(
     return source, converted
 
 
+def origin_for_positions_only(
+    f: AnyFilter, transform_type: TransformType | str | None
+) -> AnyFilter:
+    """
+    Drops a rotation filter's frame origin unless the column is tagged as a position.
+
+    The Dojo gives every series in a reference frame the same (quaternion, origin) pair, but only positions should be translated to the origin: velocities, forces and other free vectors are only rotated. Columns with no tag (older runs, custom signals, lab outputs) are treated as free vectors, which is the behavior before frames had an origin.
+    """
+    if (
+        isinstance(f, RotationFilter)
+        and f.origin_col
+        and transform_type != TransformType.POINT
+    ):
+        return f.model_copy(update={"origin_col": None})
+    return f
+
+
 def _try_parse(name: str) -> Column | None:
     """`Column.parse` that returns `None` for a name outside the telemetry grammar, so such a column is simply never matched."""
     try:
@@ -739,20 +756,31 @@ class MojoNamespace:
         )
 
     def with_filter_map(
-        self, filter_map: dict[str, list[AnyFilter]], omit_time: bool = True
+        self,
+        filter_map: dict[str, list[AnyFilter]],
+        omit_time: bool = True,
+        *,
+        path: Path | str | None = None,
+        column_metadata: Mapping[str, ColumnMetadata] | None = None,
     ) -> MojoDataFrame:
         """
         Applies specific filter stacks to mapped columns.
 
+        A filter that needs other columns, such as a rotation into a frame, a translation, or a derivative or integral with respect to another column, reads them from this frame as it was before any filter ran. A rotation's frame origin only moves a column tagged as a position (see `TransformType`), so pass `path` or `column_metadata` to give it the tags: with neither, every column is treated as a free vector and is only rotated. A filter whose `enabled` is False is skipped.
+
         Args:
             filter_map (dict[str, list[AnyFilter]]): Dictionary mapping column names to a list of filters.
             omit_time (bool, optional): If True, skips the 'time' column even if present in the map. Defaults to True.
+            path: Path to the parquet file to read column metadata from. Used when `column_metadata` is not passed directly.
+            column_metadata: Pre-loaded metadata dict (from `MojoDataFrame.read_column_metadata()`). Takes precedence over `path`.
 
         Returns:
             Self: DataFrame with the transformed columns overwritten.
 
         """
-        exprs = []
+        meta = _resolve_column_metadata(path, column_metadata)
+
+        filtered: list[pl.Series] = []
         for col_name, filters in filter_map.items():
             if col_name not in self._df.columns:
                 continue
@@ -760,19 +788,33 @@ class MojoNamespace:
             if omit_time and col_name == TIME_COLUMN_NAME:
                 continue
 
-            expr = pl.col(col_name)
+            col_meta = meta.get(col_name)
+            transform_type = col_meta.transform_type if col_meta else None
+            series = self._df[col_name]
             for f in filters:
-                expr = f.apply(expr)
+                if not f.enabled:
+                    continue
+                f = origin_for_positions_only(f, transform_type)
+                contextual = f.apply_with_context(series, self._df)
+                if contextual is not None:
+                    series = contextual
+                    continue
+                stepped = self._df.with_columns(series.alias(col_name))
+                series = stepped.select(f.apply(pl.col(col_name)).alias(col_name))[
+                    col_name
+                ]
+            filtered.append(series.alias(col_name))
 
-            exprs.append(expr.alias(col_name))
-
-        return _MojoFrame.from_pl(self._df.with_columns(exprs))
+        return _MojoFrame.from_pl(self._df.with_columns(filtered))
 
     def with_filters(
         self,
         filters: list[AnyFilter],
         columns: list[str] | None = None,
         omit_time: bool = True,
+        *,
+        path: Path | str | None = None,
+        column_metadata: Mapping[str, ColumnMetadata] | None = None,
     ) -> MojoDataFrame:
         """
         Applies a sequential stack of filters to the specified or all numeric columns.
@@ -781,6 +823,8 @@ class MojoNamespace:
             filters (list[AnyFilter]): List of Filter objects to apply in order (e.g., LowPass -> Derivative).
             columns (list[str] | None, optional): Specific columns to transform. If None, applies to all available columns. Defaults to None.
             omit_time (bool, optional): If True, prevents filters from being applied to the 'time' column. Defaults to True.
+            path: Path to the parquet file to read column metadata from, as in `with_filter_map`.
+            column_metadata: Pre-loaded metadata dict, as in `with_filter_map`. Takes precedence over `path`.
 
         Returns:
             Self: DataFrame with the transformed columns overwritten.
@@ -788,7 +832,12 @@ class MojoNamespace:
         """
         target_cols = columns or self._df.columns
         filter_map = {col: filters for col in target_cols}
-        return self.with_filter_map(filter_map, omit_time=omit_time)
+        return self.with_filter_map(
+            filter_map,
+            omit_time=omit_time,
+            path=path,
+            column_metadata=column_metadata,
+        )
 
 
 if not TYPE_CHECKING:

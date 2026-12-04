@@ -7,6 +7,13 @@
     - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several
     - Warns about what looks wrong, such as a name that matches no input, unless `warn=False`
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a Monte Carlo's inputs with it
+- `VideoRecorder.frame_label` can return a list of labels, drawn in order
+- Added Trendify Script to the Dojo's export options, a Python function that recreates the open plot as Trendify records
+    - The configuration at the bottom of the page has a read-only Trendify (Python) tab with the same function
+    - SensAI can write the plot as a Trendify script
+    - Added `PlotConfig.to_trendify_script`, which writes it
+- `MojoDataFrame.with_filter_map` and `with_filters` now apply rotations, translations, and other filters that read more than their own column, and skip a filter that is switched off
+- Fixed the Dojo's Chat History export showing the Config JSON description
 - The berthing and tennis racket examples start from keys in their models instead of setting their start in code
     - Berthing's start poses are keys named `home_<name>`, so Reloaded's key dropdown and a MuJoCo viewer's key picker switch between them
     - The tennis racket's spin is its initial key, `spin`

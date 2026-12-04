@@ -1747,6 +1747,45 @@ class TestReadingThePlot:
         assert "toUnit" in seen[1]
 
 
+class TestTheTrendifyScript:
+    def test_the_script_is_kept_for_the_reply_and_the_model_is_told_not_to_write_it(
+        self,
+    ) -> None:
+        config = make_config()
+        deps = make_deps(config)
+        told: list[Any] = []
+
+        def finish(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return ModelResponse(parts=[TextPart("It plots one signal.")])
+
+        run_plot_agent(scripted(call("get_trendify_script"), finish), deps)
+
+        assert deps.trendify_script == config.to_trendify_script()
+        assert deps.current_plot_config == config
+        assert "shown to the user under your reply" in told[0]
+        assert "Do not write it out" in told[0]
+
+    def test_there_is_no_script_when_no_plot_is_loaded(self) -> None:
+        deps = make_deps(None)
+        told: list[Any] = []
+
+        def finish(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return ModelResponse(parts=[TextPart("Nothing to write.")])
+
+        run_plot_agent(scripted(call("get_trendify_script"), finish), deps)
+
+        assert deps.trendify_script is None
+        assert told == ["No plot config is currently loaded."]
+
+    def test_the_prompt_names_the_tool(self) -> None:
+        tools, prompt = TestWhatTheModelIsTold.offered_tools_and_prompt()
+
+        assert "get_trendify_script" in tools
+        assert "never write it out" in prompt
+
+
 class TestProfiles:
     @pytest.fixture(autouse=True)
     def profiles(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -2489,6 +2528,66 @@ class TestChatRoute:
             )
             == expected
         )
+
+    def test_the_script_goes_under_the_reply_as_a_python_block(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="script"), say("Here it is.")],
+            [call("get_trendify_script"), say("It plots one signal.")],
+        )
+
+        data = self.chat(client, monkeypatch, model, message="give me the script")
+
+        script = make_config().to_trendify_script()
+        said, block, use = data["message"].partition(
+            f"```python\n{script.rstrip()}\n```"
+        )
+        assert said == "Here it is.\n\n"
+        assert block
+        assert "`*velocity_records(df, column_metadata, once=once)`" in use
+        assert "**Export > Trendify Script** copies the same code." in use
+        assert data["plot_config_update"] is None
+
+    @pytest.mark.parametrize(
+        "made_up",
+        [
+            "```python\nfrom trendify import Invented\n\nInvented().show()\n```",
+            "  ```\nfrom trendify import Invented\n  ```",
+            # a block the model never closed would swallow the real one under it
+            "```python\nfrom trendify import Invented",
+        ],
+    )
+    def test_code_the_model_made_up_is_taken_out_of_a_reply_with_the_script(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, made_up: str
+    ) -> None:
+        model = self.router_model(
+            [
+                call("ask_plot_config_agent", request="script"),
+                say(f"Here is how:\n\n{made_up}"),
+            ],
+            [call("get_trendify_script"), say("It plots one signal.")],
+        )
+
+        data = self.chat(client, monkeypatch, model, message="how do I plot this?")
+
+        script = make_config().to_trendify_script()
+        assert data["message"].startswith(
+            f"Here is how:\n\n```python\n{script.rstrip()}\n```\n\n"
+        )
+        assert "Invented" not in data["message"]
+
+    def test_a_reply_that_was_not_about_the_script_has_no_block(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="rename"), say("Renamed it.")],
+            [call("edit_plot_config", changes={"title": "hello"}), say("Renamed.")],
+        )
+
+        data = self.chat(client, monkeypatch, model)
+
+        assert data["message"] == "Renamed it."
 
     def test_the_descriptions_in_the_request_reach_the_signal_search(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

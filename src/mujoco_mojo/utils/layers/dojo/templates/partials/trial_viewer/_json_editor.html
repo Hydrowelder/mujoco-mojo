@@ -1,6 +1,7 @@
 <!-- ══════════════════════════════════════════════════════════════════
          JSON EDITOR  ·  _json_editor.html
-         CodeMirror 6 editor with live syntax + schema validation
+         CodeMirror 6 editor with live syntax + schema validation, and a
+         read-only Python tab with the plot as Trendify records
          ══════════════════════════════════════════════════════════════════ -->
 
 <!-- JSON editor. pt-8 (padding, not margin) on the outer div guarantees
@@ -33,7 +34,7 @@
                               stroke-linejoin="round"
                               d="M19 9l-7 7-7-7" />
                     </svg>
-                    JSON Configuration
+                    Configuration
                 </span>
                 <div class="flex items-center gap-3">
                     <span x-show="!isValidJson"
@@ -78,21 +79,119 @@
          entire rendered box - border, ring, shadow included - once the
          grid track collapses. -->
             <div class="expander-body">
-                <div class="relative rounded-xl border border-inset shadow-2xl shadow-icon-strong/20 dark:shadow-none ring-1 ring-subtle transition-all focus-within:border-accent-500/50">
+                <!-- the same plot config two ways: the JSON to edit, and the Python
+                     function that draws it as Trendify records, read only. the buttons
+                     on the right act on whichever shows -->
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1 pb-2">
+                    <div class="flex items-center gap-1"
+                         role="tablist"
+                         aria-label="Plot configuration">
+                        <button type="button"
+                                role="tab"
+                                :aria-selected="configTab === 'json'"
+                                @click="setConfigTab('json')"
+                                class="px-3 py-1 text-sm font-black uppercase rounded-lg transition-all"
+                                :class="configTab === 'json' ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : 'text-ink-muted hover:text-ink-strong'">
+                            JSON
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                :aria-selected="configTab === 'python'"
+                                @click="setConfigTab('python')"
+                                class="px-3 py-1 text-sm font-black uppercase rounded-lg transition-all"
+                                :class="configTab === 'python' ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : 'text-ink-muted hover:text-ink-strong'">
+                            Trendify (Python)
+                        </button>
+                    </div>
+
+                    <!-- Format comes first, so the others stay where they are from one tab to the other -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button"
+                                x-show="configTab === 'json'"
+                                @click="configRaw = JSON.stringify(config, null, 4)"
+                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
+                            <svg class="w-3.5 h-3.5"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 viewBox="0 0 24 24"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M4 6h16M8 12h12M8 18h12" />
+                            </svg>
+                            Format
+                        </button>
+                        <button type="button"
+                                @click="foldConfig(true)"
+                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
+                            <svg class="w-3.5 h-3.5"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 viewBox="0 0 24 24"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M7 16l5-5 5 5M7 10l5-5 5 5" />
+                            </svg>
+                            Collapse
+                        </button>
+                        <button type="button"
+                                @click="foldConfig(false)"
+                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
+                            <svg class="w-3.5 h-3.5"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 viewBox="0 0 24 24"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M7 8l5 5 5-5M7 14l5 5 5-5" />
+                            </svg>
+                            Expand
+                        </button>
+                        <button type="button"
+                                @click="configTab === 'json' ? copyRawConfig() : copyTrendifyScriptShown()"
+                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
+                            <svg class="w-3.5 h-3.5"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 viewBox="0 0 24 24"
+                                 aria-hidden="true">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                            Copy
+                        </button>
+                    </div>
+                </div>
+
+                <!-- no ring: the clipper cuts it off wherever the box touches its edge, which
+                     under the tabs is every side but the top. overflow-hidden rounds the
+                     editor's own square corners -->
+                <div x-show="configTab === 'json'"
+                     class="relative overflow-hidden rounded-xl border border-inset shadow-2xl shadow-icon-strong/20 dark:shadow-none transition-all focus-within:border-accent-500/50">
 
                     <div x-ref="cmHost"
                          class="min-h-64"
                          style="overflow: hidden;"></div>
+                </div>
 
-                    <div class="absolute right-4 bottom-4 flex gap-2 z-10">
-                        <button @click="copyRawConfig()"
-                                class="btn-secondary px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            Copy
-                        </button>
-                        <button @click="configRaw = JSON.stringify(config, null, 4)"
-                                class="btn-secondary px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            Format
-                        </button>
+                <div x-show="configTab === 'python'"
+                     class="relative">
+                    <p x-show="trendifyScriptError"
+                       class="mb-2 text-sm font-mono text-warning-600 dark:text-warning-400"
+                       x-text="trendifyScriptError"></p>
+                    <!-- the box holds the editor and, under it, the handle that drags its height -->
+                    <div class="sensai-cm-block sensai-cm-tall"
+                         style="margin: 0;">
+                        <div id="trendify-script-host"
+                             class="min-h-64"
+                             style="overflow: hidden;"></div>
                     </div>
                 </div>
             </div>

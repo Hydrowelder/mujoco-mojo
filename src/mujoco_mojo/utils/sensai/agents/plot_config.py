@@ -57,6 +57,7 @@ edit_plot_config(changes={{"title": "Wheel speed", "grid": "none", "rangeX": [0,
 - find_signals: look up exact signal names from words of a name or a description. \
 find_signals(query="box2 xvelr") or find_signals(query="box2 angular velocity")
 - describe_filters: how to write a filter. Call it before adding or changing a filter.
+- get_trendify_script: the Python function that recreates the plot as Trendify records, for a post_process.py. get_trendify_script()
 - set_versus: versus mode, which draws other trials behind this one. Pinning trials, setting a \
 range, naming a requirement or naming a sampled input turns it on. \
 set_versus(failed_requirement="touchdown_speed") shows the trials that missed that requirement \
@@ -84,6 +85,7 @@ instead of the ones shown now, also send clear_pins=true. Never write out trial 
 looked up: failed_requirement and input_outliers find them. When set_versus says trials were left out, tell the \
 user how many and that asking again adds the next batch.
 - If the request is a question, answer it and call no tool that changes the plot.
+- When the user asks for the plot as code or as a Trendify script, or how to get it into their own Python or post-processing script, call get_trendify_script once. The script is shown to the user under your reply as it is, with how to use it, so never write it out. Never write any Python of your own, since you do not know Trendify's API; say in a sentence what the script draws.
 - Execute immediately; never ask for confirmation. If a call is refused, read the reason, \
 fix that and call again. Never repeat a call that was refused.
 - Finish with one or two sentences saying what you changed or found.
@@ -424,6 +426,26 @@ async def describe_filters(
 
     """
     return filter_catalog(await get_filter_schema(), filter_type)
+
+
+@plot_config_agent.tool
+async def get_trendify_script(ctx: RunContext[SensAIDeps]) -> str:
+    """
+    Writes the Python function that draws the plot as Trendify records, for the user to paste into a `post_process.py`. This answers any question about putting the plot in Python or in a post-processing script.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+
+    Returns:
+        A note that the script is ready. The script itself is shown to the user under your reply, so do not write it out.
+
+    """
+    config = ctx.deps.current_plot_config
+    if config is None:
+        return "No plot config is currently loaded."
+    logger.info("SensAI get_trendify_script: %d signal(s)", len(config.y_axes))
+    ctx.deps.trendify_script = config.to_trendify_script()
+    return "The script is ready and is shown to the user under your reply, as it is. Do not write it out; say in a sentence what the plot draws."
 
 
 @plot_config_agent.tool_plain

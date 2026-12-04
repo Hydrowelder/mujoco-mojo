@@ -16,6 +16,7 @@ from typing import Any, TypedDict
 import numpy as np
 import stochas
 import trendify
+from matplotlib.colors import to_rgba
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
@@ -32,13 +33,16 @@ from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus
 
 logger = get_logger(__name__)
 
-__all__ = ["DEFAULT_COLORS", "InputColors", "generate_records"]
+__all__ = ["DEFAULT_COLORS", "InputColors", "generate_records", "is_first_trial"]
 
 # enough points that a curve looks smooth across a histogram
 CURVE_POINTS = 200
 
 # where a categorical input's key is wrapped in its axis label
 LABEL_WIDTH = 60
+
+# how opaque the tint under the ideal PDF is, light enough that the bars keep their own color
+PDF_TINT = 0.12
 
 # a discrete input expected to reach more integers than this gets bars that hold several, since a bar for each would be too thin to see
 MAX_INTEGER_BARS = 100
@@ -77,6 +81,7 @@ class _Look(BaseModel):
     colors: InputColors
     renderer: trendify.Rastered | trendify.Vector
     grid: trendify.Grid
+    pdf_fill: trendify.FillStyle | None
     figure_size: tuple[float, float] | None
     tag_prefixes: tuple[tuple[str | int, ...], ...]
 
@@ -89,6 +94,23 @@ def _as_prefixes(
     return tuple(tag if isinstance(tag, tuple) else (tag,) for tag in tags)
 
 
+def _pdf_fill(
+    pdf_fill: trendify.FillStyle | bool, color: str
+) -> trendify.FillStyle | None:
+    """The style the area under the PDF is shaded with, where `True` is a tint of the curve's `color`."""
+    if pdf_fill is True:
+        red, green, blue, _ = to_rgba(color)
+        return trendify.FillStyle(color=(red, green, blue, PDF_TINT))
+    return pdf_fill or None
+
+
+def is_first_trial(trial_dir: Path) -> bool:
+    """Whether `trial_dir` is the trial that adds what a plot needs only once: the lowest numbered trial of its job, which is the nominal run, trial 0, unless the job left it out."""
+    trial_dir = trial_dir.resolve()
+    _, first = _plan(trial_dir.parent.parent, warn=False)
+    return first is not None and _trial_number(trial_dir) == first
+
+
 def generate_records(
     trial_dir: Path,
     *,
@@ -98,6 +120,7 @@ def generate_records(
     colors: InputColors | None = None,
     renderer: trendify.Rastered | trendify.Vector | None = None,
     grid: trendify.Grid | None = None,
+    pdf_fill: trendify.FillStyle | bool = True,
     figure_size: tuple[float, float] | None = None,
     tag_prefix: trendify.Tag | trendify.Tags = "inputs",
     warn: bool = True,
@@ -115,6 +138,7 @@ def generate_records(
         colors: The color of the bars, the nominal line and the ideal curve. Copy `DEFAULT_COLORS` to change one.
         renderer: `trendify.Rastered()` for an image, the default, or `trendify.Vector()` for an SVG.
         grid: The grid of each plot. `None` is trendify's MATLAB theme, and `trendify.Grid()` has none.
+        pdf_fill: Shading under the ideal PDF. `True` is a light tint of the ideal color, `False` is none, and a `trendify.FillStyle` styles it, such as with a `hatch`.
         figure_size: Width and height of each plot in inches.
         tag_prefix: What each plot's tag starts with, which sets its folder. A list writes every plot under each prefix.
         warn: Whether to log a warning for anything that looks wrong.
@@ -143,6 +167,7 @@ def generate_records(
         grid=grid
         if grid is not None
         else trendify.Grid.from_theme(trendify.GridTheme.MATLAB),
+        pdf_fill=_pdf_fill(pdf_fill, (colors or DEFAULT_COLORS)["ideal"]),
         figure_size=figure_size,
         tag_prefixes=_as_prefixes(tag_prefix),
     )
@@ -419,7 +444,7 @@ def _add_plot_records(
         mass = np.asarray(dist.pmf(integers), dtype=float)
         _add_pmf(records, tags, integers, mass, values.size, edges, ideal)
     else:
-        _add_pdf(records, tags, dist, values.size, edges, ideal)
+        _add_pdf(records, tags, dist, values.size, edges, ideal, look.pdf_fill)
 
 
 def _axis_label(dist: stochas.AnyDist) -> str:
@@ -452,8 +477,9 @@ def _add_pdf(
     count: int,
     edges: NDArray[np.float64],
     color: str,
+    fill: trendify.FillStyle | None,
 ) -> None:
-    """Draws the PDF over the bars' range, scaled so its height is the count a bin would hold."""
+    """Draws the PDF over the bars' range, scaled so its height is the count a bin would hold, and shades under it with `fill`."""
     # a density times a width is a probability, and times the draws is a count
     width = edges[1] - edges[0]
     x = np.linspace(edges[0], edges[-1], CURVE_POINTS)
@@ -464,6 +490,7 @@ def _add_pdf(
         x=x[finite],
         y=y[finite],
         pen=trendify.Pen(label="ideal PDF", color=color, size=2, zorder=10),
+        fill=fill,
     ).append_to_list(records)
 
 

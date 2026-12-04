@@ -45,6 +45,7 @@ describe("the colors of a code block", () => {
       "--color-code-atom",
       "--color-code-comment",
       "--color-code-key",
+      "--color-code-line",
       "--color-code-number",
       "--color-code-punct",
       "--color-code-string",

@@ -29,6 +29,7 @@ from mujoco_mojo.utils.input_histograms import (
     DEFAULT_COLORS,
     InputColors,
     generate_records,
+    is_first_trial,
     read_job_status,
     rice_bins,
 )
@@ -578,6 +579,28 @@ def plot_tags(records: trendify.RecordList) -> set[trendify.Tag]:
     return {e.tags[0] for e in of_type(records, trendify.Format2D)}
 
 
+class TestTheTrialThatAddsThingsOnce:
+    @pytest.mark.parametrize(("numbers", "first"), [([0, 1, 2], 0), ([3, 4, 5], 3)])
+    def test_it_is_the_lowest_numbered_of_the_job(
+        self, tmp_path: Path, numbers: list[int], first: int
+    ) -> None:
+        """The nominal run, trial 0, unless the job left it out."""
+        workdir = uniform_job(tmp_path, [0.1, 0.4, 0.9], first=numbers[0])
+        write_status(workdir, numbers)
+
+        added = [n for n in numbers if is_first_trial(trial_folder(workdir, n))]
+
+        assert added == [first]
+
+    def test_without_a_job_status_it_is_the_first_trial_folder(
+        self, tmp_path: Path
+    ) -> None:
+        workdir = uniform_job(tmp_path, [0.1, 0.4], first=7)
+
+        assert is_first_trial(trial_folder(workdir, 7))
+        assert not is_first_trial(trial_folder(workdir, 8))
+
+
 class TestSelectingInputs:
     def test_every_input_is_plotted_unless_some_are_chosen(
         self, tmp_path: Path
@@ -803,6 +826,29 @@ class TestHowThePlotLooks:
         assert {e.tags[0] for e in of_type(records, trendify.HistogramEntry)} == (
             plot_tags(records)
         )
+
+    def test_the_area_under_the_pdf_is_lightly_tinted_with_its_color(
+        self, tmp_path: Path
+    ) -> None:
+        colors: InputColors = {**DEFAULT_COLORS, "ideal": "#ff0000"}
+        records = generate_all(uniform_job(tmp_path, [0.2, 0.8]), colors=colors)
+
+        (curve,) = of_type(records, trendify.Trace2D)
+        assert curve.fill is not None
+        assert curve.fill.color == pytest.approx((1.0, 0.0, 0.0, 0.12))
+        assert curve.fill_to == 0.0
+
+    def test_the_shading_under_the_pdf_can_be_styled_or_left_off(
+        self, tmp_path: Path
+    ) -> None:
+        hatched = trendify.FillStyle(color="none", hatch=trendify.HatchStyle.DIAGONAL)
+        workdir = uniform_job(tmp_path, [0.2, 0.8])
+
+        (styled,) = of_type(generate_all(workdir, pdf_fill=hatched), trendify.Trace2D)
+        (bare,) = of_type(generate_all(workdir, pdf_fill=False), trendify.Trace2D)
+
+        assert styled.fill == hatched
+        assert bare.fill is None
 
     def test_a_grid_given_is_the_grid_drawn(self, tmp_path: Path) -> None:
         records = generate_all(uniform_job(tmp_path, [0.2, 0.8]), grid=trendify.Grid())

@@ -35,6 +35,9 @@ class SensAIDeps:
     trace: ToolTrace | None = None
     """Where the tool calls of this message are recorded for the chat to show, or None when nothing is watching. The chat agent hands it to each specialist's run, which is how a specialist's own tool calls are seen."""
 
+    trendify_script: str | None = None
+    """The Python function that draws the plot as Trendify records, once the plot agent's `get_trendify_script` has made it. The router puts it under the reply as a code block, so the model never has to write it out."""
+
     versus: VersusState | None = None
     """Versus mode as the trial viewer has it, or None when the message did not come from a trial viewer. `set_versus` replaces it, and the router sends the browser the new one if it differs."""
 

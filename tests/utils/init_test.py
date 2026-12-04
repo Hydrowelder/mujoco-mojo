@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import re
@@ -5,7 +6,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
+import polars as pl
 import pytest
 from typer.testing import CliRunner
 
@@ -249,6 +253,49 @@ class TestThePostProcessFiles:
         assert (project / "post_process.py").read_text(encoding="utf-8") == "# mine\n"
         assert (project / "post_process.sh").is_file()
 
+    def test_the_generator_hands_each_trial_what_it_saved(
+        self, project: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The telemetry and its metadata, what the trial drew, how its requirements came out, and the job's distributions."""
+        run_init()
+        workdir = project / DEFAULT_WORKDIR
+        write_job(workdir)
+        trial = workdir / "trials" / "trial_000"
+        pl.DataFrame({"time": [0.0, 1.0]}).write_parquet(trial / "telemetry.parquet")
+        (trial / NAMED_VALUES_FNAME).write_text(
+            json.dumps({"drift": {"name": "drift", "stored_value": [0.1]}})
+        )
+        (trial / "requirements.json").write_text(
+            json.dumps([{"name": "settles", "passed": True, "message": "ok"}])
+        )
+        post_process = load_post_process(project)
+        seen: list[tuple[Any, ...]] = []
+
+        def keep(*loaded: Any, once: bool) -> list[Any]:
+            seen.append((*loaded, once))
+            return []
+
+        monkeypatch.setattr(post_process, "trial_records", keep)
+
+        later = workdir / "trials" / "trial_002"
+        pl.DataFrame({"time": [0.0]}).write_parquet(later / "telemetry.parquet")
+        (later / NAMED_VALUES_FNAME).write_text(
+            json.dumps({"drift": {"name": "drift", "stored_value": [0.5]}})
+        )
+
+        post_process.generate_records(trial)
+        post_process.generate_records(workdir / "trials" / "trial_001")
+        post_process.generate_records(later)
+
+        # the second trial saved no telemetry, so it has nothing more to plot, and only the first adds what a plot needs once
+        assert [loaded[-1] for loaded in seen] == [True, False]
+        df, column_metadata, named_values, requirements, distributions, _ = seen[0]
+        assert df["time"].to_list() == [0.0, 1.0]
+        assert column_metadata == {}
+        assert list(named_values) == ["drift"]
+        assert [r.name for r in requirements] == ["settles"]
+        assert list(distributions) == ["drift"]
+
     @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
     def test_the_script_renders_a_plot_of_each_input_into_the_workdir(
         self, project: Path
@@ -276,6 +323,17 @@ class TestThePostProcessFiles:
         )
         assert plot.is_file()
         assert not (project / "trendify").exists()
+
+
+def load_post_process(project: Path) -> ModuleType:
+    """The `post_process.py` that `init` wrote, imported."""
+    spec = importlib.util.spec_from_file_location(
+        "post_process", project / "post_process.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def write_job(workdir: Path) -> None:

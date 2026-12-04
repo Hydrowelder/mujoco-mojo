@@ -223,6 +223,8 @@
   --color-code-atom: var(--color-violet-700); /* true, false, null and keywords */
   --color-code-punct: var(--color-slate-500); /* braces, commas, operators */
   --color-code-comment: var(--color-slate-500);
+  /* the line the cursor is on, see-through so a selection under it still shows */
+  --color-code-line: color-mix(in srgb, var(--color-slate-400) 22%, transparent);
 
   /* the Signal Lab node editor is fixed dark chrome regardless of the
      site's light/dark toggle, so none of these are overridden under .dark
@@ -285,4 +287,5 @@
   --color-code-atom: var(--color-violet-400);
   --color-code-punct: var(--color-slate-400);
   --color-code-comment: var(--color-slate-500);
+  --color-code-line: color-mix(in srgb, var(--color-slate-500) 10%, transparent);
 }

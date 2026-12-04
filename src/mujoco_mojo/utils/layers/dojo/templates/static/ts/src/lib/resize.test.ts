@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { attachVerticalResizeHandle, restorePersistedHeight } from "./resize";
+import { attachVerticalResizeHandle, editorContentHeight, restorePersistedHeight } from "./resize";
 
 const KEY = "mojo:test:height";
 
@@ -22,6 +22,28 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("editorContentHeight", () => {
+  function editor(height: number): void {
+    host.innerHTML = '<div class="cm-content"></div>';
+    Object.defineProperty(host.firstElementChild, "offsetHeight", { value: height });
+  }
+
+  it("is the height of the editor's document", () => {
+    editor(500);
+    expect(editorContentHeight(host)).toBe("500px");
+  });
+
+  it("is no less than the minimum", () => {
+    editor(20);
+    expect(editorContentHeight(host)).toBe("128px");
+    expect(editorContentHeight(host, 64)).toBe("64px");
+  });
+
+  it("is nothing without an editor", () => {
+    expect(editorContentHeight(host)).toBeUndefined();
+  });
 });
 
 describe("restorePersistedHeight", () => {
