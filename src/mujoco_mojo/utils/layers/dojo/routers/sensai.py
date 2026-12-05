@@ -9,7 +9,7 @@ import re
 from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.exceptions import UsageLimitExceeded
@@ -53,6 +53,7 @@ from mujoco_mojo.utils.sensai.compaction import (
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
 from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
+from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -131,7 +132,11 @@ def _build_context_block(deps: SensAIDeps) -> str:
             f" ({job.progress:.0%}, {job.n_success} succeeded, {job.n_failed} failed requirements, {job.n_error} errored)"
         )
 
-    if not deps.column_manifest["all"]:
+    if note := deps.open_trial_note():
+        lines.append(note)
+        if not deps.column_manifest["all"]:
+            lines.append("Signals: not loaded yet, so none are listed")
+    elif not deps.column_manifest["all"]:
         lines.append("Trial: none open, so no signals are listed")
 
     config = deps.current_plot_config
@@ -242,6 +247,9 @@ class ChatRequest(BaseModel):
 
     versus: VersusState | None = None
     """Versus mode as the trial viewer has it, or None when the message did not come from a trial viewer."""
+
+    trial_num: int | None = None
+    """The number of the trial open in the trial viewer, or None when the message did not come from one."""
 
 
 # ---------------------------------------------------------------------------
@@ -433,6 +441,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         column_manifest=column_manifest,
         current_plot_config=current_plot_config,
         versus=body.versus,
+        trial_num=body.trial_num,
         max_requests=settings.sensai.max_requests,
         max_versus_trials=settings.sensai.max_versus_trials,
         features=settings.sensai.features,
@@ -550,6 +559,8 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                 yield item
         finally:
             if not producer.done():
+                # the browser went away, which is how its Stop button and closing a chat end a message
+                logger.info("SensAI chat was stopped before it finished.")
                 producer.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await producer
@@ -642,8 +653,8 @@ class CompactResponse(BaseModel):
 
 
 @router.post("/compact", response_model_exclude_none=True)
-async def post_compact(body: CompactRequest) -> CompactResponse:
-    """Summarizes a chat's conversation, all but its first question and its latest question and answer, which the chat's Compact button asks for."""
+async def post_compact(body: CompactRequest, request: Request) -> CompactResponse:
+    """Summarizes a chat's conversation, all but its first question and its latest question and answer, which the chat's Compact button asks for. It gives up when the browser does, which is how the chat's Stop button ends it."""
     settings = MujocoMojoSettings()
     if not settings.sensai.enabled:
         raise HTTPException(
@@ -660,14 +671,24 @@ async def post_compact(body: CompactRequest) -> CompactResponse:
     history = _to_model_messages(body.message_history)
     try:
         compacted = conversation_only(
-            await compact_now(
-                conversation_compaction(
-                    settings.sensai.compact_at, KEEP_ON_REQUEST, context_window=window
+            await unless_stopped(
+                compact_now(
+                    conversation_compaction(
+                        settings.sensai.compact_at,
+                        KEEP_ON_REQUEST,
+                        context_window=window,
+                    ),
+                    history,
+                    model=model,
                 ),
-                history,
-                model=model,
+                request.is_disconnected,
             )
         )
+    except WorkStopped as exc:
+        logger.info("SensAI stopped summarizing a chat.")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Stopped."
+        ) from exc
     except Exception as exc:
         _warn_failed("SensAI could not summarize a chat", exc)
         raise HTTPException(

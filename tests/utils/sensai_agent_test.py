@@ -36,6 +36,7 @@ from pydantic_ai.models.function import (
     DeltaToolCalls,
     FunctionModel,
 )
+from starlette.types import ASGIApp, Message, Scope
 
 from mujoco_mojo import MojoModel
 from mujoco_mojo.stochas import DistName, NormalDistribution
@@ -2499,6 +2500,148 @@ class TestChatRoute:
 
         assert data["compacted"] is False
         assert data["conversation"] == history
+
+    @staticmethod
+    async def post_and_hang_up(
+        app: ASGIApp, path: str, payload: dict[str, Any], hang_up: asyncio.Event
+    ) -> None:
+        """Posts `payload` to `app` and closes the connection once `hang_up` is set, as the chat's Stop button does."""
+        sent = False
+
+        async def receive() -> Message:
+            nonlocal sent
+            if not sent:
+                sent = True
+                body = json.dumps(payload).encode()
+                return {"type": "http.request", "body": body, "more_body": False}
+            await hang_up.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(_message: Message) -> None:
+            pass
+
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"content-type", b"application/json")],
+            "client": ("127.0.0.1", 1),
+            "server": ("127.0.0.1", 80),
+        }
+        await asyncio.wait_for(app(scope, receive, send), 5)
+
+    def test_a_chat_request_the_browser_drops_stops_the_model(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stopped: list[bool] = []
+
+        async def scenario() -> None:
+            writing, ended = asyncio.Event(), asyncio.Event()
+
+            async def stream(
+                _messages: list[ModelMessage], _info: AgentInfo
+            ) -> AsyncIterator[str]:
+                yield "Type "
+                writing.set()
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    stopped.append(True)
+                    raise
+                finally:
+                    ended.set()
+
+            monkeypatch.setattr(
+                sensai_router,
+                "build_fallback_model",
+                lambda: FunctionModel(stream_function=stream),
+            )
+            await self.post_and_hang_up(
+                client.app, "/sensai/chat", {"message": "hi"}, writing
+            )
+            await asyncio.wait_for(ended.wait(), 5)
+
+        asyncio.run(scenario())
+
+        assert stopped == [True]
+
+    def test_a_summary_the_browser_drops_stops_the_model(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stopped: list[bool] = []
+
+        async def scenario() -> None:
+            asked, ended = asyncio.Event(), asyncio.Event()
+
+            async def summarize(
+                _messages: list[ModelMessage], _info: AgentInfo
+            ) -> ModelResponse:
+                asked.set()
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    stopped.append(True)
+                    raise
+                finally:
+                    ended.set()
+                return ModelResponse(parts=[TextPart("summary")])
+
+            monkeypatch.setattr(
+                sensai_router,
+                "build_fallback_model",
+                lambda: FunctionModel(summarize),
+            )
+            history = [
+                entry
+                for number in range(4)
+                for entry in (
+                    {"role": "user", "content": f"question {number}"},
+                    {"role": "assistant", "content": f"answer {number}"},
+                )
+            ]
+            await self.post_and_hang_up(
+                client.app, "/sensai/compact", {"message_history": history}, asked
+            )
+            await asyncio.wait_for(ended.wait(), 5)
+
+        asyncio.run(scenario())
+
+        assert stopped == [True]
+
+    def test_the_open_trial_goes_to_the_chat_agent_and_the_specialist(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        told: list[str] = []
+
+        def route(messages: list[ModelMessage]) -> ModelResponse:
+            told.append(instructions(messages))
+            return call("ask_job_status_agent", request="how did this trial do?")(
+                messages
+            )
+
+        def look(messages: list[ModelMessage]) -> ModelResponse:
+            told.append(instructions(messages))
+            return ModelResponse(parts=[TextPart("It passed.")])
+
+        model = self.router_model([route, say("It passed.")], [look])
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+
+        response = client.post(
+            "/sensai/chat", json={"message": "how did this go?", "trial_num": 12}
+        )
+
+        assert response.status_code == 200
+        assert len(told) == 2
+        assert all(
+            '"this trial" or "the current trial" means trial 12' in t for t in told
+        )
+        assert "Trial: none open" not in told[0]
 
     def test_compact_is_refused_while_sensai_is_off(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

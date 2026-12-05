@@ -543,6 +543,8 @@
                     <span x-text="msg.role === 'user' ? 'You' : 'SensAI'"></span>
                     <span>·</span>
                     <span x-text="notifTimeAgo(msg.ts, $store.dojo.notifTick)"></span>
+                    <span x-show="msg.stopped"
+                          class="text-warning-500">· stopped</span>
                     <svg x-show="!single"
                          class="w-2.5 h-2.5 ml-0.5 transition-transform duration-200"
                          :class="open ? '' : '-rotate-90'"
@@ -654,6 +656,7 @@
               <!-- streaming bubble — shown while model is generating tokens -->
               <div x-show="streaming && isRunning(activeId)"
                    x-cloak
+                   data-sensai-streaming
                    class="flex flex-col gap-0.5 items-start">
                 <div class="text-xs font-mono text-ink-muted px-1">SensAI</div>
                 <div class="max-w-[85%] rounded-xl px-3 py-2 text-sm leading-relaxed bg-surface border border-subtle text-ink-strong">
@@ -723,10 +726,11 @@
                   rows="1"
                   :placeholder="placeholder"
                   class="input-field flex-1 resize-none overscroll-contain px-3 py-2 leading-snug text-base"></textarea>
-        <button @click="send()"
-                :disabled="isBusy(activeId) || !input.trim()"
+        <button x-show="!isBusy(activeId)"
+                @click="send()"
+                :disabled="!input.trim()"
                 class="btn-icon shrink-0 transition-all"
-                :class="(isBusy(activeId) || !input.trim()) ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
+                :class="!input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
                 title="Send (Enter)">
           <svg class="w-4 h-4"
                fill="none"
@@ -736,6 +740,23 @@
                   stroke-linejoin="round"
                   stroke-width="2"
                   d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+          </svg>
+        </button>
+        <!-- takes the send button's place while this chat is being worked on or waits its turn -->
+        <button x-show="isBusy(activeId)"
+                x-cloak
+                @click="stop()"
+                class="btn-icon btn-danger shrink-0"
+                title="Stop SensAI"
+                aria-label="Stop SensAI">
+          <svg class="w-4 h-4"
+               fill="currentColor"
+               viewBox="0 0 24 24">
+            <rect x="6"
+                  y="6"
+                  width="12"
+                  height="12"
+                  rx="2" />
           </svg>
         </button>
       </div>

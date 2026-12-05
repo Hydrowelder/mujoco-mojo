@@ -10,7 +10,7 @@
 
 ## The chat window
 
-Press the sparkle button to open the chat. Type and press ++enter++ (++shift+enter++ for a new line). While it works, the window shows what it is doing, and the reply follows.
+Press the sparkle button to open the chat. Type and press ++enter++ (++shift+enter++ for a new line). While it works, the window shows what it is doing, and the reply follows. On a trial's page SensAI knows which trial you are looking at, so you can ask why "this trial" failed.
 
 <figure markdown="span">
     ![SensAI chat](../../../assets/user-guides/light-sensai-chat.jpg#only-light){ width="60%" height="auto" }

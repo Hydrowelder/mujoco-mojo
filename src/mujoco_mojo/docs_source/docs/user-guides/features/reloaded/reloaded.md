@@ -71,6 +71,7 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 | `requirements`                      | Show the [requirements](#watching-requirements) in the pane.                                                                                                       |
 | `sensai compact`                    | Summarize the conversation with SensAI so far.                                                                                                                     |
 | `sensai clear`                      | Start a new conversation with SensAI.                                                                                                                              |
+| `sensai stop`                       | Stop SensAI while it is [answering](#asking-sensai) or summarizing.                                                                                                |
 | `stop`, `halt`, `abort`             | Abort the run in progress.                                                                                                                                         |
 | `help`, `h`, `?`                    | Show every command and key.                                                                                                                                        |
 | `quit`                              | Close the viewer and Reloaded. It is the only word that does, so `stop` is the one that ends a run.                                                                |
@@ -89,6 +90,7 @@ SensAI is not a code assistant. It does not see your project, your code or the r
 - **Asking in SensAI's pane:** the command box is titled **Ask SensAI**, so type the question without `sensai`. A line that is one of Reloaded's commands still runs, and the hint beside the command line says which it will be. Enter on an empty line does nothing there.
 - **Follow-up questions:** SensAI remembers the conversation, so you can ask "and in the Dojo?". Once it fills most of the model's context window, SensAI summarizes its earlier part and goes on from the summary (see [long conversations](../sensai/sensai.md#long-conversations)). `sensai compact` summarizes it now, and `sensai clear` starts over. The bottom edge of the pane shows how much of the context window the conversation takes up, and clicking **compact** there summarizes it.
 - It answers one question at a time and names the model that answered.
+- To stop it partway, press ++esc++ while its pane shows, click **stop** at the bottom edge of the pane, or type `sensai stop`.
 - A sparkle at the right end of the status bar shows while SensAI is on. Hover it for a reminder that AI can make mistakes.
 - With `sensai.features.docs` off, SensAI says so.
 - `explain` is not AI: it only describes Reloaded's own commands.

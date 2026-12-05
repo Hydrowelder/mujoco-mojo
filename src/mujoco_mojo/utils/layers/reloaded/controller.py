@@ -52,6 +52,7 @@ __all__ = [
     "ReloadedSession",
     "RequirementView",
     "RunState",
+    "SensAIBusyEvent",
     "SensAIClearedEvent",
     "SensAIContextEvent",
     "SensAIEvent",
@@ -559,6 +560,13 @@ class SensAIContextEvent:
 
 
 @dataclass(frozen=True)
+class SensAIBusyEvent:
+    """SensAI started or finished working on an answer or a summary, for the terminal UI to offer to stop it meanwhile."""
+
+    busy: bool
+
+
+@dataclass(frozen=True)
 class HelpEvent:
     """The user asked for the command list."""
 
@@ -579,6 +587,7 @@ ControllerEvent = (
     | SensAIContextEvent
     | SensAIStreamEvent
     | SensAIProgressEvent
+    | SensAIBusyEvent
 )
 EventSink = Callable[[ControllerEvent], None]
 
@@ -667,6 +676,10 @@ class ReloadedController:
     _sensai_thread: threading.Thread | None = field(
         default=None, init=False, repr=False
     )
+    _sensai_stop: threading.Event = field(
+        default_factory=threading.Event, init=False, repr=False
+    )
+    """Stops the answer or summary SensAI is working on. Each has an event of its own."""
     _pointed_to_sensai: bool = field(default=False, init=False, repr=False)
     _sensai_history: "list[ModelMessage]" = field(
         default_factory=list, init=False, repr=False
@@ -842,6 +855,10 @@ class ReloadedController:
             ("sensai", "Show the SensAI pane in place of the log"),
             ("sensai compact", "Summarize the conversation with SensAI so far"),
             ("sensai clear", "Start a new conversation with SensAI"),
+            (
+                "sensai stop",
+                "Stop SensAI while it works. The stop key does too while its pane shows",
+            ),
             ("log", "Show the log in place of SensAI"),
             (_words("stop"), "Abort the run in progress"),
             (_words("help"), "Show this list"),
@@ -862,7 +879,9 @@ class ReloadedController:
         if question is not None:
             if not question:
                 return "Shows SensAI's pane."
-            if self._sensai_busy():
+            if question.lower() == "stop":
+                return "Stops SensAI." if self.sensai_busy else "SensAI is not working."
+            if self.sensai_busy:
                 return "SensAI is still on the last question."
             if question.lower() == "clear":
                 return "Starts a new conversation."
@@ -913,7 +932,11 @@ class ReloadedController:
             case ("help", ""):
                 return "Opens help."
             case ("stop", ""):
-                return "Nothing is running to stop."
+                return (
+                    "Stops SensAI."
+                    if self.sensai_busy
+                    else "Nothing is running to stop."
+                )
             case ("pause", ""):
                 return "Nothing is running to pause."
             case ("step", _):
@@ -1156,8 +1179,9 @@ class ReloadedController:
         self._emit_status()
 
     def shutdown(self) -> None:
-        """Stops the watcher and any run in progress. Safe to call more than once."""
+        """Stops the watcher, SensAI, and any run in progress. Safe to call more than once."""
         self._stop_watcher()
+        self._sensai_stop.set()
         with self._lock:
             thread = self._job_thread
             busy = self._state is not RunState.IDLE
@@ -1197,6 +1221,8 @@ class ReloadedController:
         match (command, arg):
             case ("quit", ""):
                 self._emit(ExitEvent())
+            case ("stop", "") if self.sensai_busy:
+                self.stop_sensai()
             case ("stop", ""):
                 self._refuse("[dim]No run is currently in progress.[/dim]")
             case ("pause", ""):
@@ -1336,18 +1362,49 @@ class ReloadedController:
         word = text.strip().partition(" ")[0]
         return len(word) >= 4 and closest_command(word) is not None
 
-    def _sensai_busy(self) -> bool:
+    @property
+    def sensai_busy(self) -> bool:
+        """Whether SensAI is working on an answer or a summary."""
         thread = self._sensai_thread
         return thread is not None and thread.is_alive()
+
+    def _start_sensai(self, job: Callable[[threading.Event], None]) -> None:
+        """Runs `job` on a thread of its own, handing it the event that stops it. Call it with the lock held."""
+        stop = threading.Event()
+
+        def work() -> None:
+            self._emit(SensAIBusyEvent(True))
+            try:
+                job(stop)
+            finally:
+                self._emit(SensAIBusyEvent(False))
+
+        self._sensai_stop = stop
+        self._sensai_thread = threading.Thread(
+            target=work, daemon=True, name="reloaded-sensai"
+        )
+        self._sensai_thread.start()
+
+    def stop_sensai(self) -> None:
+        """Stops the answer or summary SensAI is working on, which leaves the conversation as it was before."""
+        with self._lock:
+            busy = self.sensai_busy
+            if busy:
+                self._sensai_stop.set()
+        if not busy:
+            self._say("[dim]SensAI is not working on anything.[/dim]")
 
     def ask_sensai(self, question: str) -> None:
         """
         Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
 
-        No question only shows the pane, `compact` summarizes the conversation so far and `clear` starts a new one.
+        No question only shows the pane, `stop` stops what SensAI is working on, `compact` summarizes the conversation so far and `clear` starts a new one.
         """
         self._emit(ShowPaneEvent("sensai"))
         if not question:
+            return
+        if question.lower() == "stop":
+            self.stop_sensai()
             return
         if question.lower() == "clear":
             self._clear_sensai()
@@ -1356,22 +1413,18 @@ class ReloadedController:
             self._compact_sensai()
             return
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             if not busy:
                 history = list(self._sensai_history)
-                self._sensai_thread = threading.Thread(
-                    target=self._sensai_job,
-                    args=(question, history),
-                    daemon=True,
-                    name="reloaded-sensai",
+                self._start_sensai(
+                    lambda stop: self._sensai_job(question, history, stop)
                 )
-                self._sensai_thread.start()
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
 
     def _clear_sensai(self) -> None:
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             if not busy:
                 self._sensai_history.clear()
         if busy:
@@ -1384,22 +1437,18 @@ class ReloadedController:
 
     def _compact_sensai(self) -> None:
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             history = list(self._sensai_history)
             if not busy and history:
-                self._sensai_thread = threading.Thread(
-                    target=self._compact_job,
-                    args=(history,),
-                    daemon=True,
-                    name="reloaded-sensai",
-                )
-                self._sensai_thread.start()
+                self._start_sensai(lambda stop: self._compact_job(history, stop))
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
         elif not history:
             self._say("[dim]Nothing to summarize yet.[/dim]")
 
-    def _compact_job(self, history: "list[ModelMessage]") -> None:
+    def _compact_job(
+        self, history: "list[ModelMessage]", stop: threading.Event
+    ) -> None:
         self._say("[dim]Summarizing the conversation...[/dim]")
         try:
             from . import sensai
@@ -1407,7 +1456,10 @@ class ReloadedController:
             self._say(_SENSAI_MISSING)
             return
         try:
-            compacted = sensai.compact(history)
+            compacted = sensai.compact(history, stop=stop)
+        except sensai.Stopped:
+            self._say("[dim]Stopped summarizing. The conversation is as it was.[/dim]")
+            return
         except sensai.NoAnswer as exc:
             self._say(f"[bold red]SensAI:[/bold red] {escape(str(exc))}")
             return
@@ -1429,7 +1481,9 @@ class ReloadedController:
         context = compacted.context
         self._emit(SensAIContextEvent(context.fraction, not context.known_window))
 
-    def _sensai_job(self, question: str, history: "list[ModelMessage]") -> None:
+    def _sensai_job(
+        self, question: str, history: "list[ModelMessage]", stop: threading.Event
+    ) -> None:
         self._emit(SensAIEvent(question, question=True))
         self._say("[dim]Asking SensAI...[/dim]")
         try:
@@ -1440,13 +1494,17 @@ class ReloadedController:
             return
         answer = None
         failure = "[bold red]SensAI failed.[/bold red]"
+        written = ""
         try:
             answer = sensai.ask(
                 question,
                 history,
                 on_text=lambda text: self._emit(SensAIStreamEvent(text)),
                 on_progress=lambda label: self._emit(SensAIProgressEvent(label)),
+                stop=stop,
             )
+        except sensai.Stopped as exc:
+            written, failure = exc.written, "[dim]Stopped.[/dim]"
         except sensai.NoAnswer as exc:
             failure = f"[bold red]SensAI:[/bold red] {escape(str(exc))}"
         except Exception as exc:
@@ -1456,6 +1514,10 @@ class ReloadedController:
         # what was shown as it came gives way to the answer, or to why there is none
         self._emit(SensAIStreamEvent(None))
         if answer is None:
+            if written:
+                # part of an answer that was being read stays after it is stopped
+                self._say("[bold]SensAI[/bold]")
+                self._emit(SensAIEvent(written, markdown=True))
             self._say(failure)
             return
         with self._lock:

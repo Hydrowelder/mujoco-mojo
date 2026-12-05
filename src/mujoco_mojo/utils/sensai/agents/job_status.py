@@ -83,6 +83,12 @@ job_status_agent: Agent[SensAIDeps, str] = Agent(
 )
 
 
+@job_status_agent.instructions
+def open_trial(ctx: RunContext[SensAIDeps]) -> str | None:
+    """Which trial "this trial" is, when the user has one open."""
+    return ctx.deps.open_trial_note()
+
+
 @job_status_agent.tool
 async def get_job_summary(ctx: RunContext[SensAIDeps]) -> str:
     """Returns a high-level summary of the current job's status and progress: counts, how many trials are running and waiting, timing and the estimate of what is left."""

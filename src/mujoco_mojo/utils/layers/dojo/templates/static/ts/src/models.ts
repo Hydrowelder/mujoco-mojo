@@ -411,6 +411,9 @@ export interface DojoStore extends SettingsPanelState {
   // versus mode as the trial viewer has it, which SensAI sends with a message
   // and changes through a reply; null on every other page
   versus: VersusState | null;
+  // the number of the trial open in the trial viewer, which SensAI sends with a
+  // message; null on every other page
+  trialNum: number | null;
   loadStartTime: number;
   isComplete: boolean;
   isMuted: boolean;

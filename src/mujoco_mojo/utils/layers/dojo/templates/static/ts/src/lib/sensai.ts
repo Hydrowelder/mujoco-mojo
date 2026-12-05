@@ -37,6 +37,8 @@ export interface SensAIMessage {
   model?: string;
   // the tool calls made to get to this reply, in the order they started
   tool_calls?: SensAIToolCall[];
+  // the user stopped SensAI before it was done with this reply
+  stopped?: boolean;
   ts: number;
 }
 
@@ -245,6 +247,23 @@ export function finalToolCalls(
   return Array.isArray(fromServer) ? fromServer : streamed;
 }
 
+// the reply of a message the user stopped: whatever had been written and the calls made
+// by then, with the ones that had not returned marked as failed
+export function stoppedReply(
+  written: string,
+  calls: SensAIToolCall[],
+  ts: number,
+): SensAIMessage {
+  const settled = calls.map((c) => (c.status === "running" ? { ...c, status: "failed" as const } : c));
+  return {
+    role: "assistant",
+    content: written || "Stopped before there was an answer.",
+    stopped: true,
+    ...(settled.length > 0 ? { tool_calls: settled } : {}),
+    ts,
+  };
+}
+
 // the line that opens or closes a reply's list of calls: how many there were,
 // and how many did not go through
 export function toolCallsTitle(calls: SensAIToolCall[] | undefined): string {
@@ -333,6 +352,7 @@ export function chatRequestBody(
   manifest: ColumnManifest | null,
   versus: VersusState | null = null,
   context: ContextEntry[] | undefined = undefined,
+  trialNum: number | null = null,
 ): object {
   return {
     message,
@@ -348,6 +368,8 @@ export function chatRequestBody(
     // versus mode as the trial viewer has it, so the agent can change it (null
     // away from a trial, where there is nothing to change)
     versus,
+    // which trial the user is looking at, so "this trial" means something
+    trial_num: trialNum,
   };
 }
 
@@ -616,6 +638,7 @@ export function historyExport(messages: SensAIMessage[], now: Date): object {
         message: m.content,
       };
       if (m.error) entry["error"] = true;
+      if (m.stopped) entry["stopped"] = true;
       if (m.routed_to) entry["routed_to"] = m.routed_to;
       if (m.model) entry["model"] = m.model;
       if (m.plot_config_update !== undefined)
@@ -665,6 +688,36 @@ export function isAtBottom(
 // little below it ends up lower than the top
 export function promptScrollTop(listTop: number, listScrollTop: number, promptTop: number): number {
   return Math.max(0, promptTop - listTop + listScrollTop);
+}
+
+// whether the list should go on keeping up with a running request after it was last at
+// `lastTop` and is now as `list` says. its very end always counts, however it got there
+// (contents that shrink put it there too), and so does scrolling down to near it. moving
+// up and away from the end is the user going to read something, which ends it. contents
+// that grow move nothing, so they change nothing
+export function keepsFollowing(
+  following: boolean,
+  lastTop: number,
+  list: { scrollHeight: number; scrollTop: number; clientHeight: number },
+): boolean {
+  if (list.scrollHeight - list.scrollTop - list.clientHeight <= 1) return true;
+  if (list.scrollTop < lastTop) return false;
+  if (list.scrollTop > lastTop && isAtBottom(list.scrollHeight, list.scrollTop, list.clientHeight)) return true;
+  return following;
+}
+
+// whether the list has gone on past the start of the reply being written, which only the
+// user can have done. a pixel is allowed for the browser rounding a position
+export function isPastReplyStart(scrollTop: number, replyStart: number): boolean {
+  return scrollTop > replyStart + 1;
+}
+
+// where a list that is keeping up goes: its end. while a reply is being written it stops
+// where the start of the reply reaches the top (`replyStart`), so a long one is read from
+// its start, unless the user has gone on past that
+export function followTop(scrollTop: number, end: number, replyStart: number | null): number {
+  if (replyStart === null || isPastReplyStart(scrollTop, replyStart)) return end;
+  return Math.min(end, replyStart);
 }
 
 // a question and the answer to it. a chat is shown as one of these after another

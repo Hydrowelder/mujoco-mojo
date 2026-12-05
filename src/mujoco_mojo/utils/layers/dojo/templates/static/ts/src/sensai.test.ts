@@ -63,6 +63,7 @@ type SensAI = {
   closeTab(id: string): void;
   renameTab(id: string, value: string): void;
   send(): Promise<void>;
+  stop(): void;
   compact(): Promise<void>;
   readonly contextText: string;
   isBusy(id: string): boolean;
@@ -310,6 +311,17 @@ describe("the chats", () => {
     expect(second(s).title).toBe("Chat 2");
     expect(s.activeId).toBe(second(s).id);
     expect(s.messages).toEqual([]);
+  });
+
+  it("put the focus in the box of a new chat", async () => {
+    const s = await boot();
+    const box = document.createElement("textarea");
+    box.focus = vi.fn();
+    s.$refs = { inputArea: box };
+
+    s.newTab();
+
+    expect(box.focus).toHaveBeenCalledTimes(1);
   });
 
   it("show the messages of whichever chat is open", async () => {
@@ -656,6 +668,268 @@ describe("the tool calls of a request", () => {
     await two;
 
     expect(first(s).messages[3]).not.toHaveProperty("tool_calls");
+  });
+});
+
+describe("the list while a request runs", () => {
+  const start = (id: number) => ({ id, name: "get_job_summary", agent: "job_status", args: "{}", status: "running" });
+
+  // a message list 400 high whose contents can be made to grow, scrolled to its end, with
+  // somewhere for the reply being written to be found
+  function growing(height = 400) {
+    const list = document.createElement("div");
+    const size = { height };
+    Object.defineProperty(list, "scrollHeight", { get: () => size.height });
+    Object.defineProperty(list, "clientHeight", { value: 400 });
+    list.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    list.scrollTo = vi.fn();
+    list.scrollTop = height - 400;
+    const reply = document.createElement("div");
+    reply.dataset["sensaiStreaming"] = "";
+    list.append(reply);
+    // where the reply being written starts, measured from the start of the contents
+    const replyAt = (at: number) => {
+      reply.getBoundingClientRect = () => ({ top: at - list.scrollTop }) as DOMRect;
+    };
+    return { list, size, replyAt };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("getComputedStyle", () => ({ paddingTop: "0px", lineHeight: "20px" }) as CSSStyleDeclaration);
+  });
+
+  // a request running in a chat whose window is open and showing `list`
+  async function running(list: HTMLElement): Promise<{ s: SensAI; sent: Promise<void> }> {
+    const s = await boot();
+    s.open = true;
+    const sent = ask(s, "question");
+    await settle();
+    s.$refs = { messages: list };
+    s.onScroll(list);
+    return { s, sent };
+  }
+
+  it("keeps up with the tool calls when it was at its end", async () => {
+    const { list, size } = growing();
+    const { sent } = await running(list);
+
+    size.height = 700;
+    calls[0]!.reply.event("tool_start", start(1));
+    await settle();
+    expect(list.scrollTop).toBe(300);
+
+    size.height = 900;
+    calls[0]!.reply.event("tool_end", { id: 1, status: "ok", result: "done" });
+    await settle();
+    expect(list.scrollTop).toBe(500);
+
+    calls[0]!.reply.answer("Done.");
+    await sent;
+  });
+
+  it("stays where the user scrolled up to, and keeps up again once back at the end", async () => {
+    const { list, size } = growing(900);
+    const { s, sent } = await running(list);
+
+    list.scrollTop = 200;
+    s.onScroll(list);
+    size.height = 1100;
+    calls[0]!.reply.event("tool_start", start(1));
+    await settle();
+    expect(list.scrollTop).toBe(200);
+    expect(s.atBottom).toBe(false);
+
+    list.scrollTop = 700;
+    s.onScroll(list);
+    size.height = 1300;
+    calls[0]!.reply.event("tool_start", start(2));
+    await settle();
+    expect(list.scrollTop).toBe(900);
+
+    calls[0]!.reply.answer("Done.");
+    await sent;
+  });
+
+  it("does not undo a scroll the browser has not reported yet", async () => {
+    const { list, size } = growing(900);
+    const { sent } = await running(list);
+
+    list.scrollTop = 450;
+    size.height = 1100;
+    calls[0]!.reply.event("tool_start", start(1));
+    await settle();
+
+    expect(list.scrollTop).toBe(450);
+    calls[0]!.reply.answer("Done.");
+    await sent;
+  });
+
+  it("is left alone for the tool calls of a chat that is not shown", async () => {
+    const { list, size } = growing();
+    const { s, sent } = await running(list);
+    s.newTab();
+
+    size.height = 900;
+    calls[0]!.reply.event("tool_start", start(1));
+    await settle();
+
+    expect(list.scrollTop).toBe(0);
+    calls[0]!.reply.answer("Done.");
+    await sent;
+  });
+
+  it("stops where a long reply starts, so it is read from there", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { list, size, replyAt } = growing();
+    const { sent } = await running(list);
+
+    replyAt(300);
+    size.height = 1200;
+    calls[0]!.reply.event("text_delta", { delta: "a long reply" });
+    await settle();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(list.scrollTop).toBe(300);
+    calls[0]!.reply.answer("a long reply");
+    await sent;
+    vi.useRealTimers();
+  });
+
+  it("shows the reply from its question once it is in, when it was keeping up", async () => {
+    const { list, size } = growing();
+    const { sent } = await running(list);
+    const question = document.createElement("div");
+    question.dataset["role"] = "user";
+    question.getBoundingClientRect = () => ({ top: 40 }) as DOMRect;
+    list.append(question);
+    vi.mocked(list.scrollTo).mockClear();
+
+    size.height = 900;
+    calls[0]!.reply.answer("Done.");
+    await sent;
+
+    expect(list.scrollTo).toHaveBeenCalledWith({ top: 40, behavior: "smooth" });
+  });
+
+  it("is not moved by the reply when the user had scrolled up", async () => {
+    const { list } = growing(900);
+    const { s, sent } = await running(list);
+    list.scrollTop = 100;
+    s.onScroll(list);
+    vi.mocked(list.scrollTo).mockClear();
+
+    calls[0]!.reply.answer("Done.");
+    await sent;
+
+    expect(list.scrollTo).not.toHaveBeenCalled();
+    expect(list.scrollTop).toBe(100);
+  });
+});
+
+describe("stopping SensAI", () => {
+  it("drops the running request, keeping what had come of the reply", async () => {
+    const s = await boot();
+    const sent = ask(s, "question");
+    await settle();
+    calls[0]!.reply.event("tool_start", { id: 1, name: "ask_job_status_agent", agent: "chat", args: "{}", status: "running" });
+    calls[0]!.reply.event("text_delta", { delta: "Half an" });
+    await settle();
+
+    s.stop();
+    await sent;
+
+    expect(calls[0]!.signal?.aborted).toBe(true);
+    expect(first(s).messages[1]).toMatchObject({ role: "assistant", content: "Half an", stopped: true });
+    expect(first(s).messages[1]!.error).toBeUndefined();
+    expect(first(s).messages[1]!.tool_calls?.map((c) => c.status)).toEqual(["failed"]);
+    expect(s.isBusy(first(s).id)).toBe(false);
+    expect(loadSensAITabs().tabs[0]!.messages).toHaveLength(2);
+  });
+
+  it("lets the chat waiting behind it have its turn", async () => {
+    const s = await boot();
+    const one = ask(s, "first");
+    await settle();
+    s.newTab();
+    const two = ask(s, "second");
+    s.switchTab(first(s).id);
+
+    s.stop();
+    await settle();
+    expect(calls).toHaveLength(2);
+    calls[1]!.reply.answer("two");
+    await Promise.all([one, two]);
+
+    expect(second(s).messages.map((m) => m.content)).toEqual(["second", "two"]);
+  });
+
+  it("takes a waiting message off the line, which is never sent", async () => {
+    const s = await boot();
+    const one = ask(s, "first");
+    await settle();
+    s.newTab();
+    const two = ask(s, "second");
+
+    s.stop();
+    expect(s.isQueued(second(s).id)).toBe(false);
+    expect(second(s).messages[1]).toMatchObject({ stopped: true, content: "Stopped before there was an answer." });
+
+    calls[0]!.reply.answer("one");
+    await Promise.all([one, two]);
+    expect(calls).toHaveLength(1);
+    expect(first(s).messages.map((m) => m.content)).toEqual(["first", "one"]);
+  });
+
+  it("does nothing in an idle chat", async () => {
+    const s = await boot();
+
+    s.stop();
+
+    expect(first(s).messages).toEqual([]);
+  });
+
+  it("drops a summary, and the chat keeps its conversation", async () => {
+    const s = await boot();
+    first(s).messages = [{ role: "user", content: "earlier", ts: 1 }];
+    saveSensAITabs(s.tabs, s.activeId);
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    const compacting = s.compact();
+
+    s.stop();
+    await compacting;
+
+    expect(first(s).messages.at(-1)).toMatchObject({ content: "Stopped summarizing. The conversation is as it was." });
+    expect(first(s).messages.at(-1)!.error).toBeUndefined();
+    expect(s.isBusy(first(s).id)).toBe(false);
+  });
+
+  it("is what the button in the send button's place does while the chat is busy", () => {
+    const template = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
+    const at = template.indexOf('@click="stop()"');
+    const tag = template.slice(template.lastIndexOf("<button", at), at);
+
+    expect(tag).toContain('x-show="isBusy(activeId)"');
+    expect(template).toContain("data-sensai-streaming");
+  });
+});
+
+describe("the trial a request is made from", () => {
+  it("goes with the message", async () => {
+    (store as { trialNum?: number | null }).trialNum = 7;
+    const s = await boot();
+    const sent = ask(s, "how did this go?");
+    await settle();
+    calls[0]!.reply.answer("fine");
+    await sent;
+    (store as { trialNum?: number | null }).trialNum = null;
+
+    expect((calls[0]!.body as { trial_num?: number }).trial_num).toBe(7);
   });
 });
 
@@ -1383,6 +1657,66 @@ describe("a chat remembers where its list was", () => {
     list.log.length = 0;
     return { s, ...list, list };
   }
+
+  describe("across a page load", () => {
+    it("is saved as the page goes, when the window is open", async () => {
+      const view = listAt(750);
+      const s = await boot();
+      s.open = true;
+      s.$refs = { messages: view.list };
+
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(loadSensAITabs().tabs[0]!.scrollTop).toBe(750);
+    });
+
+    it("is not read from a closed window, whose list is not on the screen", async () => {
+      const s = await boot();
+      s.$refs = { messages: listAt(0).list };
+      first(s).scrollTop = 300;
+      saveSensAITabs(s.tabs, s.activeId);
+
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(loadSensAITabs().tabs[0]!.scrollTop).toBe(300);
+    });
+
+    // a page that comes up with the window left open and `scrollTop` saved for its chat
+    async function reload(scrollTop: number | undefined, view = listAt(0)) {
+      const tab: SensAITab = {
+        id: "kept",
+        title: "Kept",
+        messages: [{ role: "user", content: "a question", ts: 1 }],
+        ...(scrollTop === undefined ? {} : { scrollTop }),
+      };
+      saveSensAITabs([tab], tab.id);
+      localStorage.setItem(OPEN_KEY, "1");
+      await boot({ messages: view.list });
+      return view;
+    }
+
+    it("is where the list goes back to, and not to the last prompt", async () => {
+      const view = await reload(420);
+
+      expect(view.now).toBe(420);
+      expect(view.list.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("may be the very top", async () => {
+      const view = await reload(0, listAt(900));
+
+      expect(view.now).toBe(0);
+      expect(view.list.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("is the last prompt for a chat with no place saved", async () => {
+      vi.stubGlobal("getComputedStyle", () => ({ paddingTop: "0px", lineHeight: "20px" }) as CSSStyleDeclaration);
+
+      const view = await reload(undefined);
+
+      expect(view.list.scrollTo).toHaveBeenCalled();
+    });
+  });
 
   it("is recorded on the chat that is left, and the list goes to the other one's own place", async () => {
     const view = listAt(750);

@@ -161,6 +161,8 @@ async def ask_column_manifest_agent(
     """
     if not ctx.deps.column_manifest["all"]:
         # an empty manifest was read as nothing at all being loaded
+        if ctx.deps.trial_num is not None:
+            return f"Trial {ctx.deps.trial_num} is open, but its signals have not loaded, so none are listed."
         return NO_SIGNALS
     result = await column_manifest_agent.run(
         request,

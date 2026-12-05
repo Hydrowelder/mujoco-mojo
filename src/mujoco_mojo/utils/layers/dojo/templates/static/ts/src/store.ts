@@ -146,6 +146,7 @@ document.addEventListener("alpine:init", () => {
     tocDocked: false,
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
+    trialNum: null as number | null,
     loadStartTime: Date.now(),
     isComplete: false,
     isMuted: localStorage.getItem("mojo_muted") !== "false",

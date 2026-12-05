@@ -14,6 +14,8 @@
     - The Dojo's trial page shows each metric's value and limits with its requirements, and metrics can be shown in other units
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
 - Improvements for SensAI
+    - Added a Stop button to the Dojo's chat, and `sensai stop` to Reloaded
+    - Knows which trial is open in the Dojo's trial viewer
     - Reports a job's metrics and which inputs they correlate with
     - Fixed a model provider's error showing as its raw response
     - Fixed saying no job was loaded when asked about signals with no trial open

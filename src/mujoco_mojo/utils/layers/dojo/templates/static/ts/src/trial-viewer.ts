@@ -2157,6 +2157,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         : "light";
       const currentNum = trialNumber(this.trialId);
       this.warpId = isNaN(currentNum) ? null : currentNum;
+      // tells SensAI which trial is being looked at, before anything else loads
+      (Alpine.store("dojo") as DojoStore).trialNum = isNaN(currentNum) ? null : currentNum;
       void this.fetchTrialStatus();
       void this.fetchTrialLogs();
       void this.fetchMediaFiles();

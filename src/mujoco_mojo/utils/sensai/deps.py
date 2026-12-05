@@ -52,3 +52,12 @@ class SensAIDeps:
 
     features: SensAIFeatures = field(default_factory=SensAIFeatures)
     """`sensai.features`: which specialists the chat agent is offered."""
+
+    trial_num: int | None = None
+    """The trial the user has open in the trial viewer, or None when the message did not come from one."""
+
+    def open_trial_note(self) -> str | None:
+        """What an agent is told about the trial the user is looking at, or None when none is open."""
+        if self.trial_num is None:
+            return None
+        return f'The user is looking at trial {self.trial_num} in the trial viewer, so "this trial" or "the current trial" means trial {self.trial_num}.'

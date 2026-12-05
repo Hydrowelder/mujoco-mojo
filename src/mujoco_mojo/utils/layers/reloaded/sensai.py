@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterable, Callable, Sequence
+import threading
+from collections.abc import AsyncIterable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,7 @@ from mujoco_mojo.utils.sensai import build_fallback_model, usage_limits
 from mujoco_mojo.utils.sensai.agents.docs import docs_agent, progress_label
 from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
+from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.sensai.tool_trace import EventHandler
 from mujoco_mojo.utils.sensai.compaction import (
     KEEP_ON_REQUEST,
@@ -70,6 +72,24 @@ class Compacted:
 
 class NoAnswer(Exception):
     """SensAI gave no answer. The message says why, for the log."""
+
+
+class Stopped(NoAnswer):
+    """The question or summary was stopped before it was done."""
+
+    def __init__(self, written: str = "") -> None:
+        super().__init__("Stopped.")
+        self.written = written
+        """What the model had written of the answer by then."""
+
+
+async def _until[T](work: Coroutine[Any, Any, T], stop: threading.Event | None) -> T:
+    """Runs `work`, cancelling it once another thread sets `stop`."""
+
+    async def stopped() -> bool:
+        return stop is not None and stop.is_set()
+
+    return await unless_stopped(work, stopped)
 
 
 def _ready() -> tuple[SensAISettings, FallbackModel]:
@@ -120,13 +140,15 @@ def ask(
     history: Sequence[ModelMessage] = (),
     on_text: Callable[[str], None] | None = None,
     on_progress: Callable[[str], None] | None = None,
+    stop: threading.Event | None = None,
 ) -> Answer:
     """
-    Puts `question` to SensAI's docs agent and waits for the answer, so call it from a thread of its own. `history` is the conversation so far (an earlier `Answer.history`), which is sent along so a question can refer back to it, and summarized first when it fills `sensai.compact_at` of the context window. `on_text` is given the answer as the model writes it, a piece at a time and from the thread `ask` runs in, so it can be shown before it is done. `on_progress` is told what SensAI is doing before that, a line for each search and page it reads, from the same thread.
+    Puts `question` to SensAI's docs agent and waits for the answer, so call it from a thread of its own. `history` is the conversation so far (an earlier `Answer.history`), which is sent along so a question can refer back to it, and summarized first when it fills `sensai.compact_at` of the context window. `on_text` is given the answer as the model writes it, a piece at a time and from the thread `ask` runs in, so it can be shown before it is done. `on_progress` is told what SensAI is doing before that, a line for each search and page it reads, from the same thread. Setting `stop` from another thread ends the wait.
 
     Reloaded has no job, trial or plot for SensAI's other specialists to read, so the docs agent is the only one it has. It is asked directly and not through the Dojo's chat agent, which would spend a model request routing the question and another passing the answer on.
 
     Raises:
+        Stopped: `stop` was set before the answer was done.
         NoAnswer: SensAI or its docs feature is off, no model is set, the question ran out of model requests, or the model failed. What the model had written by then is in the message.
 
     """
@@ -159,7 +181,9 @@ def ask(
             )
 
     try:
-        output, messages, new = asyncio.run(run())
+        output, messages, new = asyncio.run(_until(run(), stop))
+    except WorkStopped as exc:
+        raise Stopped(written) from exc
     except UsageLimitExceeded as exc:
         raise NoAnswer(
             _with_written(
@@ -200,23 +224,31 @@ def _answering_model(messages: Sequence[ModelMessage]) -> str | None:
     return None
 
 
-def compact(history: Sequence[ModelMessage]) -> Compacted:
+def compact(
+    history: Sequence[ModelMessage], stop: threading.Event | None = None
+) -> Compacted:
     """
-    Summarizes the conversation so far, all but its first question and its latest question and answer, and gives back what it goes on from. Call it from a thread of its own.
+    Summarizes the conversation so far, all but its first question and its latest question and answer, and gives back what it goes on from. Call it from a thread of its own. Setting `stop` from another thread ends the wait.
 
     Raises:
+        Stopped: `stop` was set before the summary was done.
         NoAnswer: SensAI or its docs feature is off, no model is set, or the model failed.
 
     """
     settings, model = _ready()
     try:
         compacted = asyncio.run(
-            compact_now(
-                conversation_compaction(settings.compact_at, KEEP_ON_REQUEST),
-                list(history),
-                model=model,
+            _until(
+                compact_now(
+                    conversation_compaction(settings.compact_at, KEEP_ON_REQUEST),
+                    list(history),
+                    model=model,
+                ),
+                stop,
             )
         )
+    except WorkStopped as exc:
+        raise Stopped from exc
     except Exception as exc:
         logger.warning(
             "SensAI could not summarize", exc_info=True, extra={"file_only": True}

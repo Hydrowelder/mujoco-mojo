@@ -68,6 +68,7 @@ from .controller import (
     RequirementVerdict,
     RequirementView,
     RunState,
+    SensAIBusyEvent,
     SensAIClearedEvent,
     SensAIContextEvent,
     SensAIEvent,
@@ -507,13 +508,19 @@ def percent_label(fraction: float) -> str:
     return f"{percent:.1f}%" if percent < 10 else f"{percent:.0f}%"
 
 
-def context_subtitle(fraction: float | None, estimated: bool = False) -> str:
-    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it."""
-    compact = f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
+def context_subtitle(
+    fraction: float | None, estimated: bool = False, busy: bool = False
+) -> str:
+    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
+    link = (
+        f"[@click=app.stop_sensai][{DANGER}]stop[/][/]"
+        if busy
+        else f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
+    )
     if fraction is None:
-        return compact
+        return link
     approximately = "~" if estimated else ""
-    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {compact}"
+    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {link}"
 
 
 def sensai_intro(enabled: bool) -> Text:
@@ -1738,6 +1745,9 @@ class ReloadedApp(App[None]):
         self._quitting = False
         self._sensai = sensai
         self._sensai_unread = False
+        # whether SensAI is working, and how full its context window is, which the bottom edge of its pane shows
+        self._sensai_working = False
+        self._sensai_context: tuple[float | None, bool] = (None, False)
         self._requirements_mark: bool | None = None
         self._problem_timer: Timer | None = None
         # what SensAI has done and written of the answer it is working on, how much
@@ -1946,9 +1956,13 @@ class ReloadedApp(App[None]):
                     sensai.clear()
                     sensai.write(sensai_intro(self._sensai))
             case SensAIContextEvent(fraction=fraction, estimated=estimated):
-                pane = self._find(Widget, f"#{PANE_IDS['sensai']}")
-                if pane is not None:
-                    pane.border_subtitle = context_subtitle(fraction, estimated)
+                self._sensai_context = (fraction, estimated)
+                self._refresh_sensai_subtitle()
+            case SensAIBusyEvent(busy=busy):
+                self._sensai_working = busy
+                self._refresh_sensai_subtitle()
+                # what the typed line would do depends on whether SensAI is free
+                self._refresh_explain()
 
     def on_print(self, event: events.Print) -> None:
         text = event.text.rstrip("\n")
@@ -1969,7 +1983,22 @@ class ReloadedApp(App[None]):
         )
 
     def action_submit(self, command: str) -> None:
+        # the stop key stops what is in front: SensAI while its pane shows and it is working, and the run otherwise
+        if (
+            command == "stop"
+            and self._shown_pane() == "sensai"
+            and self._controller.sensai_busy
+        ):
+            self._controller.stop_sensai()
+            return
         self._controller.submit(command)
+
+    def action_stop_sensai(self) -> None:
+        """Stops what SensAI is working on, which the `stop` at the bottom of its pane asks for."""
+        self._controller.stop_sensai()
+        command = self._find(CommandInput)
+        if command is not None:
+            command.focus()
 
     def action_toggle_pause(self) -> None:
         self._controller.toggle_pause()
@@ -2152,6 +2181,14 @@ class ReloadedApp(App[None]):
             widget = self._find(Widget, f"#{PANE_IDS[pane]}")
             if widget is not None:
                 widget.border_title = title
+
+    def _refresh_sensai_subtitle(self) -> None:
+        pane = self._find(Widget, f"#{PANE_IDS['sensai']}")
+        if pane is not None:
+            fraction, estimated = self._sensai_context
+            pane.border_subtitle = context_subtitle(
+                fraction, estimated, self._sensai_working
+            )
 
     def _pane_width(self) -> int:
         """How wide the pane's text is: its log's, inside the border and beside the scrollbar. Both logs share the place, so the one shown has the width and the hidden one has none."""

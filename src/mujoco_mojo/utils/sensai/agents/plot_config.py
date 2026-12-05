@@ -289,6 +289,12 @@ async def current_versus(ctx: RunContext[SensAIDeps]) -> str | None:
     )
 
 
+@plot_config_agent.instructions
+def open_trial(ctx: RunContext[SensAIDeps]) -> str | None:
+    """Which trial the plot is of, when the user has one open."""
+    return ctx.deps.open_trial_note()
+
+
 @plot_config_agent.tool(retries=3)
 async def set_versus(
     ctx: RunContext[SensAIDeps],

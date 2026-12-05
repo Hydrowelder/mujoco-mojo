@@ -1215,6 +1215,7 @@ class TestTheSensAIPane:
             history: object = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> reloaded_sensai.Answer:
             questions.append(question)
             if on_progress is not None:
@@ -1222,7 +1223,11 @@ class TestTheSensAIPane:
             if on_text is not None:
                 on_text("Use ")
             if release is not None:
-                assert release.wait(5)
+                deadline = time.monotonic() + 5
+                while not release.wait(0.01):
+                    if stop is not None and stop.is_set():
+                        raise reloaded_sensai.Stopped("Use ")
+                    assert time.monotonic() < deadline
             return reloaded_sensai.Answer(
                 text="Use `pause`.",
                 model="model-b",
@@ -1419,6 +1424,31 @@ class TestTheSensAIPane:
 
         run(scenario())
 
+    @pytest.mark.parametrize("way", ["escape", "link"])
+    def test_sensai_can_be_stopped_from_its_pane(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, way: str
+    ) -> None:
+        release = threading.Event()
+        self.answer_with(monkeypatch, release)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                pane = app.query_one("#sensai-pane")
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: "stop" in str(pane.border_subtitle))
+
+                if way == "escape":
+                    await pilot.press("escape")
+                else:
+                    await app.run_action("app.stop_sensai")
+
+                await wait_until(pilot, lambda: "Stopped." in sensai_text(app))
+                await wait_until(pilot, lambda: "compact" in str(pane.border_subtitle))
+                assert "Use pause." not in sensai_text(app)
+
+        run(scenario())
+
     def test_a_finished_answer_is_shown_whole_though_its_reveal_was_not_done(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1429,6 +1459,7 @@ class TestTheSensAIPane:
             history: object = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> reloaded_sensai.Answer:
             if on_text is not None:
                 on_text(text)
