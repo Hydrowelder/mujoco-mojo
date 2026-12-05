@@ -9,6 +9,8 @@
      sibling section precedes this one - see _trial_logs.html's identical
      comment for the full reasoning. -->
 <div class="pt-6"
+     data-toc="Distributions"
+     @mojo-reveal="if (!open) toggle()"
      x-data="{
          open: localStorage.getItem('mojo:dists:open') !== '0',
          toggle() {

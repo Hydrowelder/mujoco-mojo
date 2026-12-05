@@ -42,6 +42,7 @@ declare global {
     sensai(): object;
     sensaiMsgData(role: string): object;
     settingsDropdown(): object;
+    tableOfContents(): object;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
     initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;

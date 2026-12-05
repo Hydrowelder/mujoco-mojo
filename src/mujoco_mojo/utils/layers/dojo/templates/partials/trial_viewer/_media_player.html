@@ -9,6 +9,8 @@
      sibling section precedes this one - see _trial_logs.html's identical
      comment for the full reasoning. -->
 <div class="pt-6"
+     data-toc="Animation"
+     @mojo-reveal="if (!open) toggle()"
      x-show="mediaFiles.length > 0"
      x-data="{
          open: localStorage.getItem('mojo:media-player:open') !== '0',

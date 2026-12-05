@@ -404,6 +404,8 @@ export interface DojoStore extends SettingsPanelState {
   isPageReady: boolean;
   isFullscreen: boolean;
   overlayCount: number;
+  // whether the page keeps room beside itself for the table of contents sidebar (lib/toc.ts)
+  tocDocked: boolean;
   // set by the trial viewer, null on every other page
   columnManifest: ColumnManifest | null;
   // versus mode as the trial viewer has it, which SensAI sends with a message

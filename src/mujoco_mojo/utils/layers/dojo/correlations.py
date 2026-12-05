@@ -1,7 +1,8 @@
-"""What the Mosaic's correlation matrix and its pair plots show, taken from the job's table."""
+"""What the Mosaic shows from the job's table: the correlation matrix, its pair plots, and the values its tiles are sorted and filtered by."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -37,6 +38,8 @@ __all__ = [
     "correlation_report",
     "pair_fits",
     "pair_points",
+    "trial_columns",
+    "trial_values",
 ]
 
 
@@ -129,6 +132,24 @@ def _read(workdir: Path, job_id: str, n_done: int) -> JobTable:
 def cached_table(job: JobStatus) -> JobTable:
     """The job's table, read from disk again once more of its trials finish or the job is replaced."""
     return _read(job.workdir, job.id, job.n_done)
+
+
+def trial_columns(job: JobStatus) -> list[CorrelationColumn]:
+    """Every input, metric, and requirement of `job`, whether or not the matrix has it."""
+    return [CorrelationColumn.of(column) for column in cached_table(job).columns]
+
+
+def trial_values(job: JobStatus, key: str) -> dict[str, float | bool | str] | None:
+    """Each trial's value in the column `key`, by trial folder name, or `None` when `job` has no such column. A trial with nothing there, or a number that is not finite, is left out."""
+    table = cached_table(job)
+    if key not in {column.key for column in table.columns}:
+        return None
+    return {
+        job.trial_num_to_path(number).name: value
+        for number, value in zip(table.data["trial"], table.data[key], strict=True)
+        if value is not None
+        and not (isinstance(value, float) and not math.isfinite(value))
+    }
 
 
 def correlation_report(job: JobStatus) -> CorrelationReport:

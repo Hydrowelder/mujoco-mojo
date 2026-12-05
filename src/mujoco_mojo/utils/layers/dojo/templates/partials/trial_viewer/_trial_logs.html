@@ -12,6 +12,8 @@
      is the same guarantee for the gap AFTER the line, before this
      section's header. -->
 <div class="pt-6"
+     data-toc="Logs"
+     @mojo-reveal="if (!open) toggle()"
      x-data="{
          open: localStorage.getItem('mojo:trial-logs:open') !== '0',
          toggle() {

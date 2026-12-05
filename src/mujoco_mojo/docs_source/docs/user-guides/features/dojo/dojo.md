@@ -57,6 +57,10 @@ Every page of the Dojo shares the same frame, so you always know where you are a
 
 **Footer:** A pill shows **Live** (green) while the Dojo is connected to its server and **Down** (red) when it is not, with how long ago the last update arrived, or **Final Data** once the job is done. Beside it, the installed version opens the [What's Changed](#whats-changed) window, and the sparkle button at the bottom right opens [SensAI](sensai.md) when it is enabled.
 
+On a page with more than one section, a table of contents runs down the left side, with a link to this documentation at its foot. Click a section to jump to it, which also expands it if it was collapsed. The list button at the bottom left hides the contents and brings them back, and your browser remembers your choice. In fullscreen and in narrow windows they start hidden. The button then opens them over the page, and they close after a jump, a click elsewhere or ++esc++.
+
+Once you scroll down any page, an arrow button appears at the bottom left that takes you back to the top.
+
 ---
 
 ## Design Philosophy

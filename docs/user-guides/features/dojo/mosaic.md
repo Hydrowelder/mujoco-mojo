@@ -16,6 +16,16 @@ Mosaic opens on a tile for every trial that wrote telemetry. The tiles are color
     <figcaption>The <b>Mosaic</b> landing page. Trials that failed a requirement or raised an error stand out from the successes.</figcaption>
 </figure>
 
+### Finding Trials
+
+The controls above the tiles narrow and reorder them, and the tiles stay one grid:
+
+- **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
+- **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The arrow beside it reverses the order. A trial with no value goes last.
+- **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
+- **Failed requirement** keeps the trials that failed the one you pick.
+
 ### Correlations
 
 Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column.

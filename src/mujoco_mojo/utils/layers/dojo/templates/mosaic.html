@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set page_name = "Mosaic" %}
 {% block title %}Mosaic | MuJoCo Mojo{% endblock %}
 
 {% block extra_head %}
@@ -10,7 +11,8 @@
 <div x-data="mosaic()"
      class="space-y-8"
      x-cloak>
-    <section x-show="trials.length > 0">
+    <section x-show="trials.length > 0"
+             data-toc="Available Trials">
         <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
             <svg class="w-6 h-6 mr-2 stroke-current"
                  fill="none"
@@ -23,13 +25,204 @@
             Available Trials
         </h2>
 
+        {# narrow and order the tiles (lib/trial-grid.ts). they stay one grid, the mosaic of the job #}
+        <div class="space-y-2 mb-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="relative w-full sm:w-56">
+                    <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted pointer-events-none"
+                         fill="none"
+                         stroke="currentColor"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="2"
+                              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+                    </svg>
+                    <input type="text"
+                           class="input-search input-field-canvas"
+                           placeholder="Find a trial"
+                           aria-label="Find a trial"
+                           :value="view.search"
+                           @input="setView({ search: $event.target.value })"
+                           @keydown.enter="openEntered()" />
+                    <button type="button"
+                            class="input-clear-btn"
+                            x-show="view.search"
+                            x-cloak
+                            @click="setView({ search: '' })"
+                            title="Clear the search"
+                            aria-label="Clear the search">&times;</button>
+                </div>
+
+                {# colored as the tiles they show are. once one is picked, those left out are dimmed #}
+                <template x-for="choice in outcomeChoices"
+                          :key="choice.outcome">
+                    <button type="button"
+                            class="h-9 px-3 gap-2 hover:scale-100"
+                            :class="[`badge-${choice.outcome}`, view.outcomes.includes(choice.outcome) ? 'ring-2 ring-accent-500 border-accent-500' : view.outcomes.length ? 'opacity-50' : '']"
+                            :aria-pressed="view.outcomes.includes(choice.outcome)"
+                            :title="`Show ${choice.label.toLowerCase()} trials, along with any other outcome picked`"
+                            @click="toggleOutcome(choice.outcome)">
+                        <span x-text="choice.label"></span>
+                        <span class="font-black"
+                              x-text="outcomeCount(choice.outcome)"></span>
+                    </button>
+                </template>
+
+                <div class="flex items-center gap-2 sm:ml-auto">
+                    <span class="field-label">Sort by</span>
+                    <div class="relative w-56"
+                         x-data="{ open: false }"
+                         @click.away="open = false">
+                        <button type="button"
+                                class="dropdown-trigger-sm h-9"
+                                :aria-expanded="open"
+                                @click="open = !open">
+                            <span class="truncate"
+                                  x-text="columnLabel(view.sort) || 'Trial number'"></span>
+                            <svg class="dropdown-chevron"
+                                 :class="open ? 'rotate-180' : ''"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="3"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div x-show="open"
+                             x-cloak
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                            <template x-for="option in sortOptions()"
+                                      :key="option.key">
+                                <button type="button"
+                                        class="dropdown-option flex justify-between items-center gap-3"
+                                        :class="option.key === view.sort ? 'dropdown-option-active' : ''"
+                                        :title="option.label"
+                                        @click="sortBy(option.key); open = false">
+                                    <span class="truncate"
+                                          x-text="option.label"></span>
+                                    <span class="text-xs text-ink-muted"
+                                          x-text="option.kind"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="btn-icon btn-secondary"
+                            @click="setView({ descending: !view.descending })"
+                            :title="view.descending ? 'Descending. Click for ascending' : 'Ascending. Click for descending'"
+                            :aria-label="view.descending ? 'Sorted descending' : 'Sorted ascending'">
+                        <svg class="w-4 h-4 transition-transform"
+                             :class="view.descending ? 'rotate-180' : ''"
+                             fill="none"
+                             stroke="currentColor"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="2"
+                                  d="M12 19V5m0 0l-6 6m6-6l6 6" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="flex items-center gap-2"
+                     x-show="requirementOptions().length > 1">
+                    <span class="field-label">Failed requirement</span>
+                    <div class="relative w-56"
+                         x-data="{ open: false }"
+                         @click.away="open = false">
+                        <button type="button"
+                                class="dropdown-trigger-sm h-9"
+                                :aria-expanded="open"
+                                @click="open = !open">
+                            <span class="truncate"
+                                  x-text="columnLabel(view.failed) || 'Not filtered'"></span>
+                            <svg class="dropdown-chevron"
+                                 :class="open ? 'rotate-180' : ''"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="3"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div x-show="open"
+                             x-cloak
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                            <template x-for="option in requirementOptions()"
+                                      :key="option.key">
+                                <button type="button"
+                                        class="dropdown-option truncate"
+                                        :class="option.key === view.failed ? 'dropdown-option-active' : ''"
+                                        :title="option.label"
+                                        @click="showFailing(option.key); open = false"
+                                        x-text="option.label"></button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                {# limits on the value the tiles are sorted by, in the unit shown #}
+                <div class="flex items-center gap-2"
+                     x-show="canLimit()"
+                     x-cloak>
+                    <span class="field-label">Between</span>
+                    <div class="w-28">
+                        <input type="text"
+                               class="input-text input-field-canvas h-9"
+                               placeholder="min"
+                               aria-label="Least value shown"
+                               :value="view.min"
+                               @input="setView({ min: $event.target.value })" />
+                    </div>
+                    <span class="field-label">and</span>
+                    <div class="w-28">
+                        <input type="text"
+                               class="input-text input-field-canvas h-9"
+                               placeholder="max"
+                               aria-label="Greatest value shown"
+                               :value="view.max"
+                               @input="setView({ max: $event.target.value })" />
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 ml-auto text-sm font-mono text-ink-secondary">
+                    <span x-text="waiting() ? '' : `${shownTrials().length} of ${trials.length} trials`"></span>
+                    <button type="button"
+                            class="font-bold uppercase tracking-widest text-accent-500 hover:underline cursor-pointer"
+                            x-show="viewChanged()"
+                            x-cloak
+                            @click="resetView()">Reset</button>
+                </div>
+            </div>
+        </div>
+
         <div class="card shadow-xl p-6 max-h-[60vh] overflow-y-auto custom-scrollbar">
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-3">
-                <template x-for="trial in trials"
-                          :key="trial">
-                    <a :href="`/mosaic/${trial}`"
-                       :class="tileClass(trial)"
-                       x-text="trial">
+            <p class="text-ink-secondary font-mono italic"
+               x-show="waiting()"
+               x-cloak>Reading the trials...</p>
+            <p class="text-ink-secondary font-mono italic"
+               x-show="!waiting() && shownTrials().length === 0"
+               x-cloak>No trial matches.</p>
+            {# gridColumns() sizes its columns by this element's gap and font #}
+            <div class="grid gap-2 font-mono text-sm"
+                 :style="`grid-template-columns: ${gridColumns()}`">
+                <template x-for="tile in tiles()"
+                          :key="tile.trial">
+                    <a :href="`/mosaic/${tile.trial}`"
+                       class="flex-col min-w-0 px-1"
+                       :class="`badge-${tile.outcome}`"
+                       :title="tile.value === null ? tile.trial : `${tile.trial}: ${columnLabel(view.sort)} = ${tile.value}`">
+                        <span x-text="tile.trial"></span>
+                        <span class="block max-w-full truncate text-xs opacity-80"
+                              x-show="tile.value !== null"
+                              x-text="tile.value"></span>
                     </a>
                 </template>
             </div>
@@ -43,7 +236,8 @@
     </template>
 
     {# the correlation of each input with each metric and requirement, and the trials of the cell clicked #}
-    <section x-show="correlations !== null">
+    <section x-show="correlations !== null"
+             data-toc="Correlations">
         <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
             <svg class="w-6 h-6 mr-2 stroke-current"
                  fill="none"

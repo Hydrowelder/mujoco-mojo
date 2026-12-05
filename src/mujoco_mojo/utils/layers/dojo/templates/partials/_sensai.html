@@ -755,9 +755,9 @@
     </div>
   </div>
 
-  <!-- FAB button -->
+  <!-- FAB button. no `card`, whose white background would win over btn-primary's fill and hide the icon -->
   <button @click="toggle()"
-          class="btn relative w-11 h-11 rounded-full card flex items-center justify-center"
+          class="btn relative w-11 h-11 rounded-full shadow-lg flex items-center justify-center"
           :class="open ? 'btn-primary' : 'btn-secondary'"
           title="SensAI">
     <svg class="w-5 h-5 transition-colors duration-200"

@@ -3657,17 +3657,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    // Forces an immediate Plotly resize of the main chart. initChartResize's
-    // own resize handling only fires from its drag handle (a height change);
-    // this covers width changes from elsewhere, e.g. _chart.html's x-init
-    // watches $store.dojo.isFullscreen and calls this, since that toggle
-    // changes the page's own max-width rather than anything the drag handle
-    // observes. Referenced by name (not a bare `Plotly` global) because
-    // that inline Alpine expression isn't bundled TS and can't reach the
-    // module-scoped Plotly import in lib/plotly.ts.
-    resizeMainPlot() {
-      const plotEl = document.getElementById("plot-area");
-      if (plotEl && plotEl.offsetParent !== null) Plotly.Plots.resize(plotEl);
+    // resizes the main chart, and redraws what lies over it, after a change of the
+    // page's width that the drag handle of initChartResize does not see: _chart.html
+    // calls it when fullscreen or a pinned table of contents changes
+    refitMainPlot() {
+      void this.$nextTick(() => {
+        const plotEl = document.getElementById("plot-area");
+        if (plotEl && plotEl.offsetParent !== null) Plotly.Plots.resize(plotEl);
+        requestAnimationFrame(() => {
+          this._renderFrameMarkers();
+          this._syncOverlayVisibility();
+        });
+      });
     },
 
     initChartResize(hostEl: HTMLElement | undefined) {

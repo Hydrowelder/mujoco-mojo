@@ -12,6 +12,7 @@ import {
 import { themeColor } from "./lib/theme-colors";
 import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
+import { tableOfContents } from "./lib/toc";
 import { installSideScroll } from "./lib/wheel-scroll";
 import {
   isPlotlyPrefix,
@@ -81,6 +82,7 @@ window.notifTimeAgo = notifTimeAgo;
 // format iro.js can't parse.
 window.themeColor = themeColor;
 window.settingsDropdown = settingsDropdown;
+window.tableOfContents = tableOfContents;
 
 // _settings_panel.html's color-picker wiring isn't bundled TS either (it's
 // built per-field at runtime from the schema, unlike _macros.html's
@@ -141,6 +143,7 @@ document.addEventListener("alpine:init", () => {
       !!window.__mojoDefaultToFullscreen,
     ),
     overlayCount: 0,
+    tocDocked: false,
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     loadStartTime: Date.now(),

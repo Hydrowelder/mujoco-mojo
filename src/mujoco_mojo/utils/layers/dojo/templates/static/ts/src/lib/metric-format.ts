@@ -3,7 +3,7 @@
 import type { MetricResult, TrialStatus } from "../models";
 
 // six significant figures, which hides the last digits a unit conversion leaves uncertain
-const formatNumber = (value: number): string => String(Number(value.toPrecision(6)));
+export const formatNumber = (value: number): string => String(Number(value.toPrecision(6)));
 
 const withUnit = (value: number, metric: MetricResult): string =>
   metric.unit ? `${formatNumber(value)} ${metric.unit.name}` : formatNumber(value);

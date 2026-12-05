@@ -5,6 +5,7 @@
 
 import type { ColumnManifest } from "../models";
 import type { VersusState } from "./plot-profile";
+import { loadFlag, saveFlag } from "./stored-flag";
 import {
   loadTabsFromStorage,
   newTabId,
@@ -576,24 +577,6 @@ export function saveSensAITabs(tabs: SensAITab[], activeId: string): void {
   persistTabsToStorage(TABS_KEY, ACTIVE_TAB_KEY, tabs, activeId);
   try {
     if (localStorage.getItem(TABS_KEY) !== null) localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
-// a yes-or-no choice kept in storage as "1" or "0": false when nothing is saved
-// or storage cannot be read, and a failed write is ignored
-function loadFlag(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function saveFlag(key: string, value: boolean): void {
-  try {
-    localStorage.setItem(key, value ? "1" : "0");
   } catch {
     /* ignore */
   }

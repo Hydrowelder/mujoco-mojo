@@ -1,9 +1,11 @@
 {% extends "base.html" %} {% block title %}Monitor | MuJoCo Mojo{% endblock %}
+{% set page_name = "Monitor" %}
 {% block content %}
 <div x-data="monitor()"
      x-init="init()">
   <!-- progress bar -->
-  <section class="mb-12">
+  <section class="mb-12"
+           data-toc="Overall Progress">
     <div class="flex justify-between mb-2 items-center">
       <span class="text-ink-secondary text-xl font-bold">Overall Progress</span>
       <span class="text-3xl font-black text-accent-500"
@@ -62,6 +64,7 @@
 
   <!-- progress-over-time stacked histogram -->
   <section class="mb-12"
+           data-toc="Progress Over Time"
            x-show="status.timeline && status.timeline.length > 0"
            x-cloak>
     <div class="flex justify-between mb-2 items-center">
@@ -76,6 +79,7 @@
 
   <!-- success trials list -->
   <section class="mt-8"
+           data-toc="Success Trials"
            x-show="status.success_tns && status.success_tns.length > 0"
            x-cloak>
     <h2 class="text-xl font-bold text-success-500 mb-4 flex items-center">
@@ -105,6 +109,7 @@
 
   <!-- failed trials list -->
   <section class="mt-8"
+           data-toc="Failed Trials"
            x-show="status.failure_tns && status.failure_tns.length > 0"
            x-cloak>
     <h2 class="text-xl font-bold text-danger-500 mb-4 flex items-center">
@@ -145,6 +150,7 @@
 
   <!-- error trials list -->
   <section class="mt-8"
+           data-toc="Error Trials"
            x-show="status.error_tns && status.error_tns.length > 0"
            x-cloak>
     <h2 class="text-xl font-bold text-warning-500 mb-4 flex items-center">

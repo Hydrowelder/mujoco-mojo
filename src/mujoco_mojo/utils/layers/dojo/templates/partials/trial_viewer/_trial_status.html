@@ -67,6 +67,8 @@
      sibling section precedes this one - see _trial_logs.html's identical
      comment for the full reasoning. -->
 <div class="pt-6"
+     data-toc="Trial Execution"
+     @mojo-reveal="if (!open) toggle()"
      x-data="{
          open: localStorage.getItem('mojo:trial-status:open') !== '0',
          toggle() {

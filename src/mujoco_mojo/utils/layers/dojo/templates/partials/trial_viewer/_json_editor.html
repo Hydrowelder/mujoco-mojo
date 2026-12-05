@@ -9,6 +9,8 @@
      whatever sibling section precedes this one - see _trial_logs.html's
      identical comment for the full reasoning. -->
 <div class="pt-6"
+     data-toc="Configuration"
+     @mojo-reveal="if (!open) toggle()"
      x-data="{
          open: localStorage.getItem('mojo:json-editor:open') !== '0',
          toggle() {

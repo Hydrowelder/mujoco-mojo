@@ -164,6 +164,40 @@ def test_a_pair_that_is_not_an_input_and_an_output_is_not_found(
     assert response.status_code == 404
 
 
+def test_the_tiles_can_be_arranged_by_any_column_of_the_job(
+    client: TestClient, job: JobStatus
+) -> None:
+    columns = client.get("/mosaic/api/trials/columns").json()
+
+    assert [c["key"] for c in columns] == [
+        "input:drive",
+        "metric:height",
+        "requirement:height",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("column", "first", "last"),
+    [("metric:height", 0.0, 11.0), ("requirement:height", True, False)],
+)
+def test_a_column_gives_each_trial_its_value(
+    client: TestClient, job: JobStatus, column: str, first: object, last: object
+) -> None:
+    values = client.get("/mosaic/api/trials/values", params={"column": column}).json()
+
+    assert len(values) == TRIALS
+    assert (values["trial_00"], values["trial_11"]) == (first, last)
+    assert type(values["trial_00"]) is type(first)
+
+
+def test_a_column_the_job_lacks_has_no_values(
+    client: TestClient, job: JobStatus
+) -> None:
+    response = client.get("/mosaic/api/trials/values", params={"column": "metric:no"})
+
+    assert response.status_code == 404
+
+
 def test_an_optimization_correlates_its_draws_and_notes_what_it_leaves_out(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

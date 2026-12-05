@@ -122,9 +122,9 @@ PAGE_CSS = f"""
 }}
 kbd, .number-input {{ font-family: {FONT_MONO}; }}
 .js-plotly-plot text {{ font-family: {FONT_MONO} !important; }}
-button[title="SensAI"] {{ visibility: hidden !important; }}
+button[title="SensAI"], button[title="Table of contents"], button[title="Back to top"] {{ visibility: hidden !important; }}
 """
-"""The style added to every page. The theme's monospace variables are set on the root, `kbd` and the number inputs name a font of their own, and Plotly draws its text in the generic `monospace` family, which only a rule on its text can change. The SensAI button floats in a corner of the window, so it would land inside any tall or whole-page picture; the chat shot shows it again."""
+"""The style added to every page. The theme's monospace variables are set on the root, `kbd` and the number inputs name a font of their own, and Plotly draws its text in the generic `monospace` family, which only a rule on its text can change. The SensAI, table of contents and back to top buttons float in the corners of the window, so they would land inside any tall or whole-page picture; the chat shot shows SensAI's again."""
 
 STYLE_SCRIPT = (
     "if (window.top === window) {"
@@ -332,7 +332,9 @@ def new_page(
     )
     if now is not None:
         context.clock.set_fixed_time(now)
-    context.add_init_script(seed_storage({"theme": theme, **(storage or {})}))
+    # the table of contents sidebar would take width from every shot
+    seeded = {"theme": theme, "mojo-toc-collapsed": "1", **(storage or {})}
+    context.add_init_script(seed_storage(seeded))
     context.add_init_script(STYLE_SCRIPT)
     if not celebrates:
         context.add_init_script(CELEBRATED_SCRIPT)

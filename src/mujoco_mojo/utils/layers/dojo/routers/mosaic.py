@@ -47,11 +47,14 @@ from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
 from ..correlations import (
+    CorrelationColumn,
     CorrelationReport,
     PairPoints,
     correlation_report,
     pair_fits,
     pair_points,
+    trial_columns,
+    trial_values,
 )
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
@@ -343,6 +346,36 @@ async def get_valid_trials() -> dict[str, list[str]]:
     valid_trials.sort()
 
     return {"trials": valid_trials}
+
+
+@router.get("/api/trials/columns")
+async def get_trial_columns() -> list[CorrelationColumn]:
+    """The inputs, metrics, and requirements the Mosaic's tiles can be sorted and filtered by."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return []
+    try:
+        # reading every trial is too slow for the event loop
+        return await asyncio.to_thread(trial_columns, job)
+    except ValueError as exc:
+        logger.exception("Could not read the job's columns")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/trials/values")
+async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool | str]:
+    """Each trial's value in one column, such as `metric:peak_height`, by trial folder name."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        values = await asyncio.to_thread(trial_values, job, column)
+    except ValueError as exc:
+        logger.exception("Could not read a column of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if values is None:
+        raise HTTPException(status_code=404, detail=f"No column {column} in this job")
+    return values
 
 
 @router.get("/api/correlations")

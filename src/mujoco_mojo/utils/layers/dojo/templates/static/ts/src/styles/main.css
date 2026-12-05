@@ -106,13 +106,13 @@
 
   /* ── Trial number badges ───────────────────────────────────────────── */
   .badge-success {
-    @apply badge bg-success-50 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-600 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-100 dark:hover:bg-success-800/50;
+    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
   }
   .badge-failure {
-    @apply badge bg-danger-50 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-600 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-100 dark:hover:bg-danger-800/50;
+    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
   }
   .badge-error {
-    @apply badge bg-warning-50 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-600 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-100 dark:hover:bg-warning-800/50;
+    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
   }
   .badge-disabled {
     @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
@@ -264,4 +264,21 @@ kbd {
 .no-spin::-webkit-outer-spin-button,
 .no-spin::-webkit-inner-spin-button {
   appearance: none;
+}
+
+/* --- 7. Table of Contents (partials/_toc.html) --- */
+/* a section jumped to stops short of the window's top edge */
+[data-toc] {
+  scroll-margin-top: 0.75rem;
+}
+
+/* room for the sidebar where lib/toc.ts puts it beside the page. a centered page (72rem at most) moves over only
+   as far as its own margin falls short. unlayered, to win over the page's centering utilities */
+[data-toc-room] {
+  margin-left: max(12rem, calc(50% - 36rem));
+}
+
+/* a full-width entry shrinking on click reads as a wobble, as an expander header does */
+.toc-entry:active {
+  transform: none;
 }

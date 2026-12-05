@@ -53,6 +53,22 @@ import {
   withConversions,
 } from './lib/metric-units';
 import { themeColor } from './lib/theme-colors';
+import {
+  arrangeTrials,
+  defaultView,
+  enteredTrial,
+  gridColumns,
+  isFiltered,
+  loadView,
+  OUTCOMES,
+  saveView,
+  trialNumber,
+  valueText,
+  type GridData,
+  type GridView,
+  type Outcome,
+  type TrialValues,
+} from './lib/trial-grid';
 
 const PAIR_CHART_ID = 'correlation-pair-chart';
 
@@ -66,6 +82,14 @@ function mosaic() {
   return {
     trials: [] as string[],
     loading: true,
+    // how the tiles are narrowed and ordered, the job's columns they can be by, and the values read of those
+    view: loadView(),
+    columns: [] as CorrelationColumn[],
+    columnValues: {} as Record<string, TrialValues>,
+    columnsRead: false,
+    outcomeChoices: OUTCOMES,
+    // counts the picks of each kind, so one whose values arrive after a later pick is passed over
+    _picks: { sort: 0, failed: 0 },
     correlations: null as CorrelationReport | null,
     correlationSort: null as string | null,
     selectedPair: null as PairPoints | null,
@@ -100,7 +124,7 @@ function mosaic() {
       // this event -- see startGlobalSync() in store.ts
       window.addEventListener('mojo-data-updated', () => {
         void this.refreshTiles(false);
-        void this.refreshCorrelations();
+        void this.refreshTable();
       });
 
       // plotly takes its colors when it draws, so a theme toggle redraws the pair
@@ -112,7 +136,177 @@ function mosaic() {
       this.loading = false;
       (Alpine.store('dojo') as DojoStore).setPageReady(true);
       // reads every trial, so the page does not wait for it
-      void this.refreshCorrelations();
+      void this.refreshTable();
+    },
+
+    // what comes from the job's table, one after the other so the Dojo reads the trials only once
+    async refreshTable() {
+      await this.refreshColumns();
+      await this.refreshCorrelations();
+    },
+
+    async refreshColumns() {
+      try {
+        const resp = await fetch('/mosaic/api/trials/columns');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        this.columns = (await resp.json()) as CorrelationColumn[];
+        await Promise.all([this.view.sort, this.view.failed].map((key) => this.loadValues(key)));
+      } catch (e) {
+        console.error('Could not load the columns:', e);
+      } finally {
+        this.columnsRead = true;
+      }
+    },
+
+    // whether a remembered sort or filter is still waiting for the values it needs
+    waiting(): boolean {
+      return !this.columnsRead && (this.view.sort !== '' || this.view.failed !== '');
+    },
+
+    // a remembered key may name a column this job lacks, which is then passed over
+    async loadValues(key: string) {
+      const column = this.columns.find((c) => c.key === key);
+      if (!column) return;
+      try {
+        const query = new URLSearchParams({ column: key });
+        const resp = await fetch(`/mosaic/api/trials/values?${query.toString()}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const values = (await resp.json()) as TrialValues;
+        this.columnValues = { ...this.columnValues, [key]: values };
+        const found = await withConversions(this.metricConversions, [column.unit]);
+        // merged, since another load may have added its own meanwhile
+        this.metricConversions = { ...this.metricConversions, ...found };
+      } catch (e) {
+        console.error(`Could not load the values of ${key}:`, e);
+      }
+    },
+
+    setView(change: Partial<GridView>) {
+      this.view = { ...this.view, ...change };
+      saveView(this.view);
+    },
+
+    resetView() {
+      this._picks.sort++;
+      this._picks.failed++;
+      this.view = defaultView();
+      saveView(this.view);
+    },
+
+    // whether there is anything for a reset to undo
+    viewChanged(): boolean {
+      return isFiltered(this.view) || this.view.sort !== '' || this.view.descending;
+    },
+
+    // applies a pick once its values are here, so the grid goes straight from the old view to the new one
+    async pick(kind: 'sort' | 'failed', key: string, change: Partial<GridView>) {
+      const pick = ++this._picks[kind];
+      const loading = this.loadValues(key);
+      // values read before are used at once, and refreshed behind
+      if (!this.columnValues[key]) await loading;
+      if (pick === this._picks[kind]) this.setView(change);
+    },
+
+    async sortBy(key: string) {
+      // limits belong to the column they were typed for
+      await this.pick('sort', key, { sort: key, min: '', max: '' });
+    },
+
+    async showFailing(key: string) {
+      await this.pick('failed', key, { failed: key });
+    },
+
+    toggleOutcome(outcome: Outcome) {
+      const asked = this.view.outcomes;
+      this.setView({ outcomes: asked.includes(outcome) ? asked.filter((o) => o !== outcome) : [...asked, outcome] });
+    },
+
+    outcomeOf(): (trial: string) => Outcome {
+      const store = Alpine.store('dojo') as DojoStore;
+      // plain copies, since a search of alpine's own array tracks every element of it
+      const errors = [...store.errorTrialNums];
+      const failures = [...store.failureTrialNums];
+      return (trial) => trialOutcome(trialNumber(trial), errors, failures);
+    },
+
+    outcomeCount(outcome: Outcome): number {
+      const outcomeOf = this.outcomeOf();
+      return this.trials.filter((trial) => outcomeOf(trial) === outcome).length;
+    },
+
+    // the conversion into the unit picked for a column, which only a metric can have
+    columnConversion(column: CorrelationColumn | undefined): UnitConversion | null {
+      if (column?.kind !== 'metric') return null;
+      return conversionFor(this.metricConversions, column.unit, this.metricUnits[column.name]);
+    },
+
+    // empty for a key this job has no column of
+    columnLabel(key: string): string {
+      const column = this.columns.find((c) => c.key === key);
+      if (!column) return '';
+      // a requirement's label reads "passes ...", for the matrix. the filter here shows those failing it
+      return column.kind === 'requirement' ? column.name : convertColumn(column, this.columnConversion(column)).label;
+    },
+
+    sortOptions() {
+      const columns = this.columns.filter((c) => c.kind !== 'requirement');
+      return [
+        { key: '', label: 'Trial number', kind: '' },
+        ...columns.map((c) => ({ key: c.key, label: this.columnLabel(c.key), kind: c.kind })),
+      ];
+    },
+
+    requirementOptions() {
+      const requirements = this.columns.filter((c) => c.kind === 'requirement');
+      return [{ key: '', label: 'Not filtered' }, ...requirements.map((c) => ({ key: c.key, label: c.name }))];
+    },
+
+    // whether the sorted column holds numbers, which can be limited
+    canLimit(): boolean {
+      return Object.values(this.columnValues[this.view.sort] ?? {}).some((value) => typeof value === 'number');
+    },
+
+    // a column's values, a metric's in the unit picked for it
+    shownValues(key: string): TrialValues | undefined {
+      const values = this.columnValues[key];
+      const to = this.columnConversion(this.columns.find((c) => c.key === key));
+      if (!values || !to) return values;
+      return Object.fromEntries(
+        Object.entries(values).map(([trial, v]) => [trial, typeof v === 'number' ? v * to.scale + to.offset : v]),
+      );
+    },
+
+    gridData(): GridData {
+      return {
+        outcomeOf: this.outcomeOf(),
+        sorted: this.shownValues(this.view.sort),
+        verdicts: this.columnValues[this.view.failed],
+      };
+    },
+
+    shownTrials(): string[] {
+      return arrangeTrials(this.trials, this.view, this.gridData());
+    },
+
+    // each shown trial with its outcome and, when sorted by a column, its value there
+    tiles() {
+      if (this.waiting()) return [];
+      const data = this.gridData();
+      return arrangeTrials(this.trials, this.view, data).map((trial) => ({
+        trial,
+        outcome: data.outcomeOf(trial),
+        value: data.sorted ? valueText(data.sorted[trial]) : null,
+      }));
+    },
+
+    // sized by every trial's name, so filtering does not shift the columns
+    gridColumns(): string {
+      return gridColumns(this.trials);
+    },
+
+    openEntered() {
+      const trial = enteredTrial(this.shownTrials(), this.view.search);
+      if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
     },
 
     async refreshTiles(showLoading = true) {
@@ -367,20 +561,6 @@ function mosaic() {
         const trial = event.points[0]?.customdata;
         if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
       });
-    },
-
-    // same "primary button" base every tile gets, with the border swapped
-    // same badge-success/-failure/-error classes monitor.html's own
-    // success/failed/error trial grids use (a translucent tinted
-    // background + colored border/text, not a solid fill) -- this grid is
-    // effectively those three sections merged into one, so it should look
-    // identical rather than inventing its own similar-but-different style.
-    // Reads trial outcomes from $store.dojo rather than keeping its own
-    // copy (see applyJobOutcomes() in store.ts).
-    tileClass(trial: string): string {
-      const tn = Number(trial.split('_').pop() ?? '0');
-      const store = Alpine.store('dojo') as DojoStore;
-      return `badge-${trialOutcome(tn, store.errorTrialNums, store.failureTrialNums)}`;
     },
   };
 }
