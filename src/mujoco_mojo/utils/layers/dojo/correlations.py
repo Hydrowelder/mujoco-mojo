@@ -27,6 +27,7 @@ from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE, GroupSearch, InputGro
 from mujoco_mojo.utils.job_table import (
     CONFIDENCE,
     DESIGN_VARIABLES_NOTE,
+    CheckSettings,
     JobColumn,
     JobTable,
     Kind,
@@ -307,6 +308,7 @@ class RequirementRate(BaseModel):
     verdict: Verdict
     more: int | None = None
     more_failures: int | None = None
+    checks: CheckSettings | None = None
 
 
 class RequirementsReport(BaseModel):
@@ -849,6 +851,7 @@ def requirements_report(
     if errors_fail:
         counted += table.errored()
     of_trials, allowed = pass_allowance(counted, coverage, confidence, allowed_failures)
+    checks = {column.name: column.checks for column in table.of_kind("requirement")}
     return RequirementsReport(
         coverage=coverage,
         confidence=confidence,
@@ -859,7 +862,10 @@ def requirements_report(
         allowed=allowed,
         errored=table.errored(),
         errors_fail=errors_fail,
-        requirements=[RequirementRate(**row) for row in rates.iter_rows(named=True)],
+        requirements=[
+            RequirementRate(**row, checks=checks[row["requirement"]])
+            for row in rates.iter_rows(named=True)
+        ],
     )
 
 

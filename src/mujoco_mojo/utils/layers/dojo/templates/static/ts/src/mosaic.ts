@@ -117,6 +117,7 @@ import {
   totals,
   verdictOf,
 } from './lib/requirements';
+import { settingRows } from './lib/requirement-settings';
 import { showMath } from './lib/math';
 import { rememberPlace } from './lib/scroll-place';
 import {
@@ -1081,6 +1082,7 @@ function mosaic() {
     totals,
     verdictOf,
     errorsText,
+    requirementSettingRows: settingRows,
     shareHelp: SHARE_HELP,
 
     requirementHelp() {

@@ -24,7 +24,7 @@ from typing import Any, Literal
 import numpy as np
 import polars as pl
 import stochas
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM, ureg
@@ -44,6 +44,7 @@ from mujoco_mojo.utils.statusing import (
     TRIAL_STATUS_FNAME,
     Completion,
     MetricResult,
+    RequirementResult,
     TrialStatus,
 )
 
@@ -51,6 +52,7 @@ __all__ = [
     "CONFIDENCE",
     "DESIGN_VARIABLES_NOTE",
     "PAIRING_ADDS",
+    "CheckSettings",
     "JobColumn",
     "JobTable",
     "Verdict",
@@ -145,6 +147,30 @@ PERCENTILE_SCHEMA = {
 }
 
 
+class CheckSettings(BaseModel):
+    """How a requirement was checked: the settings it was registered with. See `statusing.RequirementResult`."""
+
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    every: int | None
+    """Steps between live checks, `None` for a check only at the end of a trial."""
+
+    terminate_on_fail: bool
+    """Whether a failing live check ends the trial."""
+
+    terminate_on_pass: bool
+    """Whether a passing live check ends the trial."""
+
+    latch_on_fail: bool
+    """Whether the check stops once it first fails."""
+
+    latch_on_pass: bool
+    """Whether the check stops once it first passes."""
+
+    varies: list[str] = Field(default_factory=list)
+    """Names of the settings above that differ between trials, whose value here is the first trial's."""
+
+
 class JobColumn(BaseModel):
     """What one column of a job table holds."""
 
@@ -173,6 +199,9 @@ class JobColumn(BaseModel):
 
     limits_vary: bool = False
     """Whether a metric's limits differ from trial to trial."""
+
+    checks: CheckSettings | None = None
+    """How a requirement was checked."""
 
     @property
     def key(self) -> str:
@@ -874,19 +903,38 @@ def _add_requirements(
     columns: list[JobColumn], series: list[pl.Series], statuses: list[TrialStatus]
 ) -> None:
     per_trial = [
-        {result.name: result.passed for result in status.requirements}
-        for status in statuses
+        {result.name: result for result in status.requirements} for status in statuses
     ]
-    for name in dict.fromkeys(n for verdicts in per_trial for n in verdicts):
-        column = JobColumn(kind="requirement", name=name, label=f"passes {name}")
+    for name in dict.fromkeys(n for results in per_trial for n in results):
+        found = [results.get(name) for results in per_trial]
+        column = JobColumn(
+            kind="requirement",
+            name=name,
+            label=f"passes {name}",
+            checks=_check_settings([r for r in found if r is not None]),
+        )
         columns.append(column)
         series.append(
             pl.Series(
                 column.key,
-                [verdicts.get(name) for verdicts in per_trial],
+                [None if r is None else r.passed for r in found],
                 dtype=pl.Boolean,
             )
         )
+
+
+def _check_settings(results: list[RequirementResult]) -> CheckSettings:
+    """The settings the first of `results` was checked with, naming those another differs in."""
+    settings = [
+        CheckSettings.model_validate(result, from_attributes=True) for result in results
+    ]
+    first = settings[0]
+    varies = [
+        name
+        for name in CheckSettings.model_fields
+        if any(getattr(other, name) != getattr(first, name) for other in settings)
+    ]
+    return first.model_copy(update={"varies": varies})
 
 
 def _unique_labels(columns: list[JobColumn]) -> list[JobColumn]:

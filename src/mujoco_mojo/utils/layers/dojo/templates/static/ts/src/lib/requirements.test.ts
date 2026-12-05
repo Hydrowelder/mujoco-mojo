@@ -18,6 +18,7 @@ import {
 } from "./requirements";
 
 const rate = (over: Partial<RequirementRate> = {}): RequirementRate => ({
+  checks: null,
   requirement: "touchdown",
   passed: 298,
   trials: 299,

@@ -4,6 +4,8 @@
          trialStatus is available.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/trial_viewer/_macros.html' import requirement_settings_icon %}
+
 {# a metric's number, a button that picks its unit when there is another to pick, over its limits #}
 {% macro metric_number(metric_expr, value_class_expr) %}
 <span class="block"
@@ -200,64 +202,7 @@
                                           :class="req.passed ? 'text-ink-secondary' : 'text-danger-600 dark:text-danger-400'"
                                           x-text="requirementMessage(req.name, req.message)"></span>
 
-                                    <!-- config metadata (every/terminate/latch), shown on hover.
-                                 Teleported to <body> (not CSS group-hover) so the popover can
-                                 escape this table's overflow-hidden/rounded-corner clipping. -->
-                                    <div class="shrink-0 mt-0.5"
-                                         x-data="{ infoOpen: false, infoCoords: { top: 0, left: 0 } }">
-                                        <svg x-ref="infoIcon"
-                                             @mouseenter="const r = $refs.infoIcon.getBoundingClientRect(); infoCoords = { top: r.bottom + window.scrollY + 6, left: r.right + window.scrollX - 224 }; infoOpen = true"
-                                             @mouseleave="infoOpen = false"
-                                             class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors duration-150"
-                                             fill="none"
-                                             stroke="currentColor"
-                                             stroke-width="2"
-                                             viewBox="0 0 24 24">
-                                            <circle cx="12"
-                                                    cy="12"
-                                                    r="10" />
-                                            <path stroke-linecap="round"
-                                                  stroke-linejoin="round"
-                                                  d="M12 16v-4m0-4h.01" />
-                                        </svg>
-                                        <template x-teleport="body">
-                                            <div x-show="infoOpen"
-                                                 x-transition
-                                                 @mouseenter="infoOpen = true"
-                                                 @mouseleave="infoOpen = false"
-                                                 :style="`position:absolute;top:${infoCoords.top}px;left:${infoCoords.left}px;width:14rem;`"
-                                                 class="panel z-800 text-xs font-normal normal-case tracking-normal"
-                                                 style="display:none;">
-                                                <div class="space-y-1.5">
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Every</span>
-                                                        <span class="text-ink-body"
-                                                              x-text="req.every !== null ? `${req.every} steps` : 'end of trial only'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Terminate on fail</span>
-                                                        <span :class="req.terminate_on_fail ? 'text-danger-500 dark:text-danger-400' : 'text-ink-secondary'"
-                                                              x-text="req.terminate_on_fail ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Terminate on pass</span>
-                                                        <span :class="req.terminate_on_pass ? 'text-success-500 dark:text-success-400' : 'text-ink-secondary'"
-                                                              x-text="req.terminate_on_pass ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Latch on fail</span>
-                                                        <span :class="req.latch_on_fail ? 'text-accent-500 dark:text-accent-400' : 'text-ink-secondary'"
-                                                              x-text="req.latch_on_fail ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Latch on pass</span>
-                                                        <span :class="req.latch_on_pass ? 'text-accent-500 dark:text-accent-400' : 'text-ink-secondary'"
-                                                              x-text="req.latch_on_pass ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </template>
-                                    </div>
+                                    {{ requirement_settings_icon("requirementSettingRows(req)") }}
                                 </div>
                             </template>
 

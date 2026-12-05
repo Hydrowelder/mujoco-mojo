@@ -22,8 +22,12 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DIR_NAME,
     STOCHAS_DISTS_FNAME,
 )
+from mujoco_mojo.utils.job_table import CheckSettings
 from mujoco_mojo.utils.layers.dojo import shared
-from mujoco_mojo.utils.layers.dojo.correlations import group_ranking
+from mujoco_mojo.utils.layers.dojo.correlations import (
+    group_ranking,
+    requirements_report,
+)
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.statusing import (
     TRIAL_STATUS_FNAME,
@@ -537,6 +541,31 @@ def test_bounds_take_any_probability_and_confidence(
     )
     (bound,) = report["metrics"]
     assert bound["under"] is not None
+
+
+def test_a_requirement_says_how_it_was_checked_and_what_differs_between_trials(
+    tmp_path: Path,
+) -> None:
+    job = make_job(tmp_path)
+    for number in range(TRIALS):
+        path = tmp_path / "trials" / f"trial_{number:02d}" / TRIAL_STATUS_FNAME
+        status = TrialStatus.model_validate_json(path.read_text())
+        checked = status.requirements[0].model_copy(
+            update={"every": 10, "latch_on_fail": number == 3}
+        )
+        status = status.model_copy(update={"requirements": [checked]})
+        path.write_text(status.model_dump_json())
+
+    (rate,) = requirements_report(job).requirements
+
+    assert rate.checks == CheckSettings(
+        every=10,
+        terminate_on_fail=False,
+        terminate_on_pass=False,
+        latch_on_fail=False,
+        latch_on_pass=False,
+        varies=["latch_on_fail"],
+    )
 
 
 @pytest.mark.parametrize(

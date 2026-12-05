@@ -108,16 +108,20 @@ export interface StepStatus {
   elapsed: number | null;
 }
 
-export interface RequirementResult {
-  name: string;
-  passed: boolean;
-  message: string;
-  decided_at: number;
+// the settings a requirement was registered with. `every` is null for a check only at the end of a trial
+export interface RequirementSettings {
   every: number | null;
   terminate_on_fail: boolean;
   terminate_on_pass: boolean;
   latch_on_fail: boolean;
   latch_on_pass: boolean;
+}
+
+export interface RequirementResult extends RequirementSettings {
+  name: string;
+  passed: boolean;
+  message: string;
+  decided_at: number;
 }
 
 export interface TrialStatus {
@@ -396,7 +400,14 @@ export interface MetricBound {
 // a requirement is met, or is not: open while there are too few trials to tell, missed when they show it falls short
 export type Verdict = "met" | "open" | "missed";
 
+// a requirement's settings across a job's trials. `varies` names those that differ between trials, whose value
+// here is the first's
+export interface CheckSettings extends RequirementSettings {
+  varies: string[];
+}
+
 export interface RequirementRate {
+  checks: CheckSettings | null;
   requirement: string;
   passed: number;
   trials: number;

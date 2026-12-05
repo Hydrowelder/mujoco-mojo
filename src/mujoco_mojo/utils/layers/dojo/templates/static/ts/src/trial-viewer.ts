@@ -79,6 +79,7 @@ import {
   trialPollAction,
   type TrialStep,
 } from "./lib/trial-status";
+import { settingRows } from "./lib/requirement-settings";
 import {
   messageInUnit,
   metricLimitText as trialMetricLimitText,
@@ -436,13 +437,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     columns: [] as string[],
     rotateableVectors: [] as string[],
     columnMetadata: {} as Record<string, ColumnMeta>,
-    // the tooltip over a signal in the pickers, or null when none is showing
+    // the tooltip over a signal in the pickers, or null once dismissed. it is
+    // not `open` after the pointer leaves the row, while it lingers and goes
     signalTip: null as {
       html: string;
       left: number;
       top: number;
       flip: boolean;
       maxWidth: number;
+      open: boolean;
     } | null,
     discoveryId: 0,
     // the signal color cycle, from PLOT_COLORS in plot_config.py through the
@@ -1101,6 +1104,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return trialStepTextClass(this.trialStatus, stepName);
     },
 
+    requirementSettingRows: settingRows,
+
     metricNamed(name: string): MetricResult | null {
       return trialMetricNamed(this.trialStatus, name);
     },
@@ -1202,10 +1207,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           height: window.innerHeight,
         }),
         maxWidth: SIGNAL_TIP_WIDTH,
+        open: true,
       };
     },
 
+    // the pointer left the row: the tip stays long enough to be moved onto
     hideSignalTip() {
+      if (this.signalTip) this.signalTip.open = false;
+    },
+
+    dismissSignalTip() {
       this.signalTip = null;
     },
 
@@ -1232,13 +1243,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       tooltip.style.left = `${pos.left}px`;
       tooltip.style.top = `${pos.top}px`;
       tooltip.style.display = "block";
+      tooltip.classList.replace("tooltip-hidden", "tooltip-shown");
       void this._renderDistTooltipPlot(entry);
     },
 
     hideDistTooltip() {
       this._distTooltipEntry = null;
       const tooltip = document.getElementById("dist-pdf-tooltip");
-      if (tooltip) tooltip.style.display = "none";
+      tooltip?.classList.replace("tooltip-shown", "tooltip-hidden");
     },
 
     async _renderDistTooltipPlot(entry: DistEntry) {
@@ -2494,6 +2506,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             dialogOpen,
             isTextInput,
             labOpen: this.labOpen,
+            textSelected: !!window.getSelection()?.toString(),
           })) {
             if (shortcut.preventDefault) e.preventDefault();
             if (shortcut.stopPropagation) e.stopPropagation();

@@ -5,6 +5,7 @@
 @import "./expander.css";
 @import "./inputs.css";
 @import "./overlay.css";
+@import "./tooltips.css";
 
 /* Tailwind's content scanner otherwise never reaches the Jinja templates --
    they're siblings of this ts/ directory, not descendants of it, so nothing
@@ -89,19 +90,6 @@
   }
   .card-hover {
     @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default;
-  }
-
-  /* Add positioning + width classes per usage: absolute top-full mt-2 w-80 etc. */
-  .tooltip-panel {
-    @apply panel absolute top-full mt-2 invisible group-hover:visible opacity-0 group-hover:opacity-100 transition-all z-300;
-  }
-
-  /* ── Signal Lab keyboard-shortcut badge (appears below toolbar buttons) ── */
-  .lab-kbd-tip {
-    @apply pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1 px-2 py-1
-           rounded-md bg-neutral text-white text-sm font-mono
-           whitespace-nowrap invisible group-hover:visible opacity-0 group-hover:opacity-100
-           transition-opacity z-800;
   }
 
   /* ── Trial number badges ───────────────────────────────────────────── */

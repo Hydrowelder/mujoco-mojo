@@ -34,10 +34,8 @@ export function tooltipMinWidth(chartType: string, labelCount: number): number {
 }
 
 // where the tooltip goes: just right of and above the cursor, flipped to the
-// left of it when too close to the right edge so the cursor never lands inside
-// the tooltip (Plotly's SVG overrides pointer-events on child elements,
-// causing mouseleave/mouseenter flicker if the cursor enters the tooltip
-// bounds). Never closer than 8px to the left or top edge.
+// left of it when too close to the right edge, so it never opens under the
+// cursor. never closer than 8px to the left or top edge.
 export function tooltipPosition(
   clientX: number,
   clientY: number,

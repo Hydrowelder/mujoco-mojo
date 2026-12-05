@@ -17,6 +17,8 @@ export interface ShortcutContext {
   isTextInput: boolean;
   // the signal lab is open
   labOpen: boolean;
+  // some of the page's text is selected, such as a tooltip's
+  textSelected: boolean;
 }
 
 export type ShortcutAction =
@@ -80,7 +82,7 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
 
   if (e.key === "/" && !isTextInput) out.push(act("focus-warp"));
   if (e.key === "Escape") out.push({ action: "escape", preventDefault: false, stopPropagation: false });
-  if (cmdOrCtrl && lower === "c" && !isTextInput && labOpen) out.push(act("lab-clear"));
+  if (cmdOrCtrl && lower === "c" && !isTextInput && labOpen && !ctx.textSelected) out.push(act("lab-clear"));
   if (cmdOrCtrl && lower === "s") {
     out.push(act(labOpen ? "lab-save" : !isTextInput ? "open-profiles" : "none"));
   }

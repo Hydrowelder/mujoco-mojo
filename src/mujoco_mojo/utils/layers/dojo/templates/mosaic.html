@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
+{% from 'partials/trial_viewer/_macros.html' import field_help_icon, requirement_settings_icon %}
 
 {# the unit filter's menu, for showing a metric in another unit here and on the trial page. each argument is an
    expression of the page: the metric's name, the unit it was recorded in, and the unit it is shown in #}
@@ -122,6 +122,23 @@
         {{ field_help_icon("requirementHelp().errors", teleport=True, large=True) }}
     </div>
     {% endif %}
+</div>
+{% endmacro %}
+
+{# a table's bar with its number inside the track, just past what is filled, so the number does not read as a
+column of its own. a bar too full for that has it over its end. filled_expr is how much is filled as a CSS
+percentage, text_expr the number, and the caller's elements are the filled parts #}
+{% macro value_bar(filled_expr, text_expr) %}
+<div class="relative w-full min-w-32 h-5">
+    <div class="absolute inset-0 flex rounded overflow-hidden bg-chip/30">
+        {{ caller() }}
+    </div>
+    <div class="absolute inset-y-0.5 w-14 flex"
+         :style="`left: min(${ {{ filled_expr }} }, calc(100% - 3.5rem))`">
+        <span class="ml-0.5 px-1 flex items-center rounded-sm bg-surface/90 text-xs tabular-nums text-ink-strong"
+              x-show="{{ text_expr }}"
+              x-text="{{ text_expr }}"></span>
+    </div>
 </div>
 {% endmacro %}
 
@@ -401,19 +418,29 @@
                         <template x-for="rate in requirements?.requirements ?? []"
                                   :key="rate.requirement">
                             <tr class="text-ink-body">
-                                <td class="py-2 pr-4 font-bold wrap-anywhere"
-                                    x-text="rate.requirement"></td>
+                                {# what sits beside a name or a count is at the right of its cell, so it lines up down the table #}
+                                <td class="py-2 pr-8 font-bold">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <span class="wrap-anywhere"
+                                              x-text="rate.requirement"></span>
+                                        {{ requirement_settings_icon("requirementSettingRows(rate.checks)", align_left=True) }}
+                                    </div>
+                                </td>
                                 <td class="py-2 pr-4 whitespace-nowrap tabular-nums"
                                     x-text="countedText(rate)"></td>
-                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums">
-                                    <span x-text="passedText(rate)"></span>
-                                    <span class="ml-2 text-ink-muted"
-                                          x-text="passesNeededText(rate)"></span>
+                                <td class="py-2 pr-8 whitespace-nowrap tabular-nums">
+                                    <div class="flex items-baseline justify-between gap-3">
+                                        <span x-text="passedText(rate)"></span>
+                                        <span class="text-ink-muted"
+                                              x-text="passesNeededText(rate)"></span>
+                                    </div>
                                 </td>
-                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums">
-                                    <span x-text="failedText(rate)"></span>
-                                    <span class="ml-2 text-ink-muted"
-                                          x-text="allowedText(rate)"></span>
+                                <td class="py-2 pr-8 whitespace-nowrap tabular-nums">
+                                    <div class="flex items-baseline justify-between gap-3">
+                                        <span x-text="failedText(rate)"></span>
+                                        <span class="text-ink-muted"
+                                              x-text="allowedText(rate)"></span>
+                                    </div>
                                 </td>
                                 <td class="py-2 pr-4 tabular-nums"
                                     x-text="leastText(rate.lower_bound)"></td>
@@ -782,7 +809,8 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="overflow-x-auto custom-scrollbar">
+                    {# a rule between the two tables when they are side by side, so they do not read as one #}
+                    <div class="overflow-x-auto custom-scrollbar xl:border-l xl:border-line xl:dark:border-subtle xl:pl-6">
                         <table class="row-table w-full text-sm font-mono">
                             <thead>
                                 <tr class="text-left text-ink-secondary">
@@ -797,14 +825,10 @@
                                         <td class="py-1 pr-4 text-base"
                                             :title="step.term"><span x-effect="showMath($el, step.tex)"></span></td>
                                         <td class="py-1">
-                                            <div class="flex items-center gap-2">
-                                                <div class="flex-1 min-w-24 h-3 flex rounded overflow-hidden bg-chip/30">
-                                                    <span class="h-full bg-accent-500"
-                                                          :style="`width: ${percentText(step.explained)}`"></span>
-                                                </div>
-                                                <span class="tabular-nums"
-                                                      x-text="percentText(step.explained)"></span>
-                                            </div>
+                                            {% call value_bar("percentText(step.explained)", "percentText(step.explained)") %}
+                                            <span class="h-full bg-accent-500"
+                                                  :style="`width: ${percentText(step.explained)}`"></span>
+                                            {% endcall %}
                                         </td>
                                     </tr>
                                 </template>
@@ -967,25 +991,18 @@
                                         </template>
                                     </button>
                                 </td>
-                                <td class="py-1.5 pr-4">
-                                    <div class="flex items-center gap-2"
-                                         :title="row.group && !row.waiting ? groupTitle(row.group) : ''">
-                                        <div class="flex-1 min-w-32 h-3 flex rounded overflow-hidden bg-chip/30">
-                                            <template x-for="(part, i) in row.group ? groupBar(row.group) : []"
-                                                      :key="i">
-                                                <span class="h-full"
-                                                      :class="[part.color, part.faded ? 'opacity-35' : '']"
-                                                      :style="`width: ${part.width}`"></span>
-                                            </template>
-                                            <span class="h-full flex-1 bg-chip/50 animate-pulse"
-                                                  x-show="row.waiting > 0"></span>
-                                        </div>
-                                        <span class="tabular-nums"
-                                              x-show="!row.waiting"
-                                              x-text="row.group ? groupTotal(row.group).toFixed(3) : ''"></span>
-                                        <span class="inline-block h-3.5 w-10 rounded bg-chip/50 animate-pulse"
-                                              x-show="row.waiting > 0"></span>
-                                    </div>
+                                <td class="py-1.5 pr-4"
+                                    :title="row.group && !row.waiting ? groupTitle(row.group) : ''">
+                                    {% call value_bar("percentText(row.group ? groupTotal(row.group) : 0)", "row.group && !row.waiting ? groupTotal(row.group).toFixed(3) : ''") %}
+                                    <template x-for="(part, i) in row.group ? groupBar(row.group) : []"
+                                              :key="i">
+                                        <span class="h-full"
+                                              :class="[part.color, part.faded ? 'opacity-35' : '']"
+                                              :style="`width: ${part.width}`"></span>
+                                    </template>
+                                    <span class="h-full flex-1 bg-chip/50 animate-pulse"
+                                          x-show="row.waiting > 0"></span>
+                                    {% endcall %}
                                 </td>
                                 <td class="py-1.5 tabular-nums whitespace-nowrap">
                                     <span x-show="!row.waiting"
