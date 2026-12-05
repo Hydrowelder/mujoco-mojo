@@ -7,7 +7,9 @@
     - **The Dojo:** the [SensAI chat](../dojo/sensai.md) on every page answers questions about your job and its trials, changes your plot, compares trials in [versus mode](../dojo/mosaic.md#versus-mode), and explains how to use Mojo.
     - **Reloaded:** the [`sensai` command](../reloaded/reloaded.md#asking-sensai) answers how to use Mojo from the docs, in a pane that swaps with the log, and follows on from your last few questions.
 
-    SensAI is still **experimental**. It is an AI assistant and can make mistakes, so please verify its answers and any changes it makes before relying on them. It is not a code assistant: it reads the Mojo docs and, in the Dojo, the job and plot you have open, but never your project's code. Nothing is sent anywhere until you turn it on.
+    SensAI is still **experimental**. It is an AI assistant and can make mistakes, so please verify its answers and any changes it makes before relying on them. It is not a code assistant: it reads the Mojo docs, the docstrings of Mojo's Python API and, in the Dojo, the job and plot you have open, but never your project's code. Nothing is sent anywhere until you turn it on.
+
+    Where the guides do not cover something, such as an argument of a model element, SensAI looks it up in the Python API of the version of Mojo you have installed.
 
 ---
 
@@ -118,7 +120,7 @@ SensAI hands each request to a specialist, and you can switch any of them off un
 
 | Setting                      | What SensAI can do with it                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sensai.features.docs`       | Answer how to use Mojo, what a setting does and what changed in a release, from the docs that ship with Mojo.                              |
+| `sensai.features.docs`       | Answer how to use Mojo, what a class or setting does and what changed in a release, from the docs and Python API that ship with Mojo.      |
 | `sensai.features.job_status` | Answer questions about the job: progress, timing, errors and logs, each trial's inputs, its metrics, and which inputs move them.           |
 | `sensai.features.signals`    | Say which signals the open trial recorded.                                                                                                 |
 | `sensai.features.plot`       | Read and change the trial viewer's plot, load saved plot profiles, compare trials in versus mode, and write the plot as a Trendify script. |

@@ -11,6 +11,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
@@ -24,10 +25,12 @@ __all__ = [
     "STOP_WORDS",
     "DocsPage",
     "Hit",
+    "Ranking",
     "Section",
     "docs_pages",
     "read_docs",
     "search_docs",
+    "search_terms",
     "slugify",
     "table_of_contents",
 ]
@@ -199,20 +202,20 @@ def _stem(word: str) -> str:
     return word
 
 
-def _terms(text: str) -> list[str]:
+def search_terms(text: str) -> list[str]:
+    """The words of `text` as a search compares them."""
     words = _WORD.findall(text.lower())
     return [_stem(w) for w in words if w not in STOP_WORDS and len(w) > 1]
 
 
-class _Index:
-    """The word counts of every section, for ranking."""
+class Ranking:
+    """Ranks entries, each a heading and the text under it, against the words of a question (BM25)."""
 
-    def __init__(self, sections: list[Section]) -> None:
-        self.sections = sections
+    def __init__(self, entries: Iterable[tuple[str, str]]) -> None:
         self.counts: list[Counter[str]] = []
-        for section in sections:
-            bag = Counter(_terms(section.body))
-            for term in _terms(" ".join(section.headings)):
+        for heading, body in entries:
+            bag = Counter(search_terms(body))
+            for term in search_terms(heading):
                 bag[term] += _HEADING_WEIGHT
             self.counts.append(bag)
         self.lengths = [sum(c.values()) for c in self.counts]
@@ -222,8 +225,9 @@ class _Index:
             self.frequency.update(bag.keys())
 
     def score(self, i: int, terms: set[str]) -> float:
+        """How well entry `i` matches, 0 when it has none of the words."""
         total = 0.0
-        n = len(self.sections)
+        n = len(self.counts)
         for term in terms:
             count = self.counts[i].get(term, 0)
             if not count:
@@ -236,8 +240,9 @@ class _Index:
 
 
 @cache
-def _index(directory: Path) -> _Index:
-    return _Index([s for g in docs_pages(directory) for s in g.sections])
+def _sections(directory: Path) -> tuple[tuple[Section, ...], Ranking]:
+    found = tuple(s for g in docs_pages(directory) for s in g.sections)
+    return found, Ranking((" ".join(s.headings), s.body) for s in found)
 
 
 def _snippet(section: Section, terms: set[str]) -> str:
@@ -251,7 +256,7 @@ def _snippet(section: Section, terms: set[str]) -> str:
         text = line.strip()
         if not text or in_code:
             continue
-        score = len(terms & set(_terms(text)))
+        score = len(terms & set(search_terms(text)))
         if score > best_score:
             best, best_score = text, score
     if not best:
@@ -272,22 +277,19 @@ def search_docs(
     query: str, limit: int = 5, directory: Path = DOCS_SOURCE_DIR
 ) -> list[Hit]:
     """The sections that best answer `query`, best first, at most two from any one page. Empty when no word of the query is in the docs."""
-    terms = set(_terms(query))
+    terms = set(search_terms(query))
     if not terms:
         return []
-    index = _index(directory)
+    sections, ranking = _sections(directory)
+    scored = ((ranking.score(i, terms), i) for i in range(len(sections)))
     ranked = sorted(
-        (
-            (index.score(i, terms), i)
-            for i in range(len(index.sections))
-            if index.score(i, terms) > 0
-        ),
+        (pair for pair in scored if pair[0] > 0),
         key=lambda pair: (-pair[0], pair[1]),
     )
     hits: list[Hit] = []
     per_page: Counter[str] = Counter()
     for score, i in ranked:
-        section = index.sections[i]
+        section = sections[i]
         if per_page[section.path] >= _MAX_HITS_PER_PAGE:
             continue
         per_page[section.path] += 1

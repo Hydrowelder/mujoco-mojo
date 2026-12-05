@@ -2254,6 +2254,7 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "coacd" },
+    { name = "griffelib" },
     { name = "joblib" },
     { name = "mink" },
     { name = "mkdocstrings", extra = ["python"] },
@@ -2280,6 +2281,7 @@ optimize = [
     { name = "optuna-dashboard" },
 ]
 sensai = [
+    { name = "griffelib" },
     { name = "pydantic-ai" },
     { name = "pydantic-ai-harness" },
     { name = "requests" },
@@ -2312,6 +2314,8 @@ requires-dist = [
     { name = "coacd", marker = "extra == 'mesh-decomp'", specifier = ">=1.0.7" },
     { name = "fastapi", specifier = ">=0.134.0" },
     { name = "filelock", specifier = ">=3.29.0" },
+    { name = "griffelib", marker = "extra == 'all'", specifier = ">=2.0" },
+    { name = "griffelib", marker = "extra == 'sensai'", specifier = ">=2.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "joblib", marker = "extra == 'all'", specifier = ">=1.5.3" },
     { name = "joblib", marker = "extra == 'optimize'", specifier = ">=1.5.3" },

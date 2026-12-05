@@ -11,6 +11,7 @@ import logging
 from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -38,6 +39,7 @@ from pydantic_ai.models.function import (
 )
 from starlette.types import ASGIApp, Message, Scope
 
+import mujoco_mojo as mojo
 from mujoco_mojo import MojoModel
 from mujoco_mojo.stochas import DistName, NormalDistribution
 from mujoco_mojo.settings import (
@@ -936,7 +938,13 @@ class TestDocsAgent:
 
         run_docs_agent(FunctionModel(look))
 
-        assert set(tools) == {"search_docs", "read_docs", "read_settings"}
+        assert set(tools) == {
+            "search_docs",
+            "read_docs",
+            "search_api",
+            "read_api",
+            "read_settings",
+        }
         for name, parameters in tools.items():
             for parameter, schema in parameters.items():
                 assert "such as" in schema.get("description", ""), (name, parameter)
@@ -965,6 +973,61 @@ class TestDocsAgent:
         run_docs_agent(scripted(call("read_settings", section="dojo"), say("done")))
 
         assert "SensAI read_settings 'dojo'" in caplog.text
+
+    def test_a_search_of_the_api_lists_names_with_what_they_are(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+
+        seen = self.results(call("search_api", query="accelerometer sensor"))
+
+        assert str(seen[0]).startswith(
+            "1. mojo.SensorAccelerometer (class): This element creates a 3-axis"
+        )
+        assert "SensAI search_api 'accelerometer sensor':" in caplog.text
+
+    def test_a_search_of_the_api_that_matches_nothing_says_so(self) -> None:
+        seen = self.results(call("search_api", query="zzzqqq"))
+
+        assert "Nothing in the Python API matches" in str(seen[0])
+
+    def test_a_class_of_the_api_is_read_with_how_to_import_it(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+
+        seen = self.results(call("read_api", name="mojo.SensorAccelerometer"))
+
+        assert "import mujoco_mojo as mojo" in str(seen[0])
+        assert "site: SiteName (required)" in str(seen[0])
+        assert "SensAI read_api: mojo.SensorAccelerometer" in caplog.text
+
+    @staticmethod
+    def prompt() -> str:
+        prompts: list[str] = []
+
+        def look(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            prompts.append(instructions(messages))
+            return ModelResponse(parts=[TextPart("ok")])
+
+        run_docs_agent(FunctionModel(look))
+        return prompts[0]
+
+    def test_it_is_told_to_turn_to_the_api_and_to_write_like_the_docs(self) -> None:
+        prompt = self.prompt()
+
+        assert "use search_api and read_api" in prompt
+        assert "Write your answer in the style of the Mojo docs" in prompt
+
+    def test_the_example_answer_it_is_shown_builds_a_model(self) -> None:
+        """The model copies the example, so it has to be code that works."""
+        code = self.prompt().split("```python\n")[1].split("```")[0]
+        box = mojo.Body(name=mojo.BodyName("box"))
+        mjcf = mojo.Mujoco(worldbody=mojo.WorldBody(bodies=[box]))
+
+        exec(code, {"mojo": mojo, "box": box, "mojo_model": SimpleNamespace(mjcf=mjcf)})
+
+        assert mjcf.prep_for_sim().model.sensor("imu_acc").dim.item() == 3
 
 
 class TestEditingThePlot:
@@ -3417,7 +3480,8 @@ class TestChatRoute:
 
         assert "ask_docs_agent" in tools
         assert "go to ask_docs_agent" in prompt
-        assert "pass it on as it is" in prompt
+        assert "reply with it word for word" in prompt
+        assert "Your limits on length and code blocks do not apply to it" in prompt
         assert "turned off" not in prompt
 
     def test_the_chat_agent_keeps_its_instructions_after_the_first_message(

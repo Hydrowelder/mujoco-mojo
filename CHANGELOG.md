@@ -21,6 +21,7 @@
     - Added a Stop button to the Dojo's chat, and `sensai stop` to Reloaded
     - Knows which trial is open in the Dojo's trial viewer
     - Reports a job's metrics and which inputs they correlate with
+    - Looks up classes and arguments the guides don't cover in the Python API, and writes how-to answers in the style of the docs
     - Fixed a model provider's error showing as its raw response
     - Fixed saying no job was loaded when asked about signals with no trial open
 - Fixes for trials that end early

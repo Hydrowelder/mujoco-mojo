@@ -82,9 +82,9 @@ When a command is not understood or not carried out, such as a seed that is not 
 
 ### Asking SensAI
 
-With [SensAI](../sensai/sensai.md) set up, type `sensai` and a question, such as `sensai how do I add a requirement?`. The pane switches from the log to SensAI, and the answer comes from the Mojo docs, usually ending with a link to the page it used (hold ++ctrl++ and click to open it in most terminals). A run can go on meanwhile.
+With [SensAI](../sensai/sensai.md) set up, type `sensai` and a question, such as `sensai how do I add a requirement?`. The pane switches from the log to SensAI, and the answer comes from the Mojo docs and Python API, usually ending with a link to what it used (hold ++ctrl++ and click to open it in most terminals). A run can go on meanwhile.
 
-SensAI is not a code assistant. It does not see your project, your code or the run in progress, only the docs.
+SensAI is not a code assistant. It does not see your project, your code or the run in progress, only Mojo's own docs and Python API.
 
 - **Switching:** the pane's title reads **Log · SensAI · Args · Values · Requirements**. Click a name, press ++tab++ with nothing to complete, or type `log` or `sensai`, to show it. An answer that comes in while the log shows puts a dot beside SensAI.
 - **Asking in SensAI's pane:** the command box is titled **Ask SensAI**, so type the question without `sensai`. A line that is one of Reloaded's commands still runs, and the hint beside the command line says which it will be. Enter on an empty line does nothing there.

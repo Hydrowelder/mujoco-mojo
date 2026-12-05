@@ -85,7 +85,10 @@ const sensaiMarked = new Marked({
       const text = this.parser.parseInline(tokens);
       if (!isSafeUrl(href)) return text;
       const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-      return `<a href="${escapeHtml(href)}"${titleAttr}>${text}</a>`;
+      // a page opens in a new tab so the chat's own stays put, while a fragment
+      // or mail address does not leave it
+      const tabAttrs = /^(?:https?:|\/)/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
+      return `<a href="${escapeHtml(href)}"${titleAttr}${tabAttrs}>${text}</a>`;
     },
     image({ href, title, text }: Tokens.Image): string {
       if (!isSafeUrl(href)) return escapeHtml(text);

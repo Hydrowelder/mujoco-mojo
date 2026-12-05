@@ -168,6 +168,6 @@ describe("what math can carry", () => {
     const html = renderMarkdown("**bold $x$** and [a link $y$](https://example.com)");
 
     expect(html).toContain(`<strong>bold ${math("x")}</strong>`);
-    expect(html).toContain(`<a href="https://example.com">a link ${math("y")}</a>`);
+    expect(html).toContain(`<a href="https://example.com" target="_blank" rel="noopener noreferrer">a link ${math("y")}</a>`);
   });
 });

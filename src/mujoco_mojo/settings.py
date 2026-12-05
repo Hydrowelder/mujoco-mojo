@@ -371,7 +371,7 @@ class SensAIFeatures(BaseModel):
     docs: bool = Field(
         default=True,
         title="Docs",
-        description="Answer how to use Mojo, what a setting does and what changed in a release, from the docs that ship with Mojo. The only feature Reloaded has.",
+        description="Answer how to use Mojo, what a class or setting does and what changed in a release, from the docs and Python API that ship with Mojo. The only feature Reloaded has.",
     )
 
     job_status: bool = Field(

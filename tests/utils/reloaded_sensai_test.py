@@ -911,14 +911,14 @@ class TestAsk:
     def test_what_goes_with_every_request_counts_toward_the_summary(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The conversation and the docs agent's instructions (about 1,100 tokens, which the estimate of a request's text does count) are under half of a 3,000-token window, but the provider counted 2,000 for the request the last answer came from, the tool definitions included, which no estimate of text sees."""
+        """The conversation and the docs agent's instructions (about 1,800 tokens, which the estimate of a request's text does count) are under half of a 6,000-token window, but the provider counted 4,000 for the request the last answer came from, the tool definitions included, which no estimate of text sees."""
 
         def ask_after(usage: RequestUsage) -> list[str]:
             sent: list[str] = []
             use(
                 monkeypatch,
                 SensAISettings(enabled=True, compact_at=0.5),
-                self.summarizing(sent, window=3_000),
+                self.summarizing(sent, window=6_000),
             )
             # more than the latest ten messages a summary keeps, so there is something to summarize
             history = [
@@ -933,7 +933,7 @@ class TestAsk:
             sensai.ask("and step?", history)
             return sent
 
-        assert ask_after(RequestUsage(input_tokens=2_000, output_tokens=5)) == [
+        assert ask_after(RequestUsage(input_tokens=4_000, output_tokens=5)) == [
             "summary",
             "answer",
         ]
@@ -1115,6 +1115,16 @@ class TestProgressLabel:
                 'Reading "Pausing" in a/b.md...',
             ),
             ("read_settings", {}, "Listing the settings..."),
+            (
+                "search_api",
+                {"query": "accelerometer"},
+                'Searching the Python API for "accelerometer"...',
+            ),
+            (
+                "read_api",
+                {"name": "mojo.Body"},
+                "Reading mojo.Body in the Python API...",
+            ),
             (
                 "read_settings",
                 {"section": "sensai"},

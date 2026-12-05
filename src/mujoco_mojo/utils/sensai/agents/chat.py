@@ -44,10 +44,12 @@ them exactly, and a formula between $ signs as it is, signs included, which type
 
 _DOCS_ROUTING = """\
 Questions about how to use MuJoCo Mojo itself (installing it, writing the generate or \
-runtime scripts, running jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the \
-examples, which setting does what) and what changed in a release go to ask_docs_agent. Its answer comes from the Mojo \
-docs and is already short, so pass it on as it is: keep its steps, its code blocks and its \
-"See" link, and do not add anything the docs did not say.
+runtime scripts, adding something to a model, running jobs, SLURM, the Dojo, Reloaded, \
+requirements, optimization, the examples, which setting does what), about its Python API \
+(what a class, method or argument is for) and about what changed in a release go to \
+ask_docs_agent. Its answer is already written the way the Mojo docs are, so reply with it \
+word for word, its code blocks and "See" link included. Your limits on length and code \
+blocks do not apply to it. Do not add anything it did not say.
 """
 
 NO_SIGNALS = "No trial is open, so no signals are listed. Opening a trial from the Mosaic lists them. This says nothing about the job, and metrics are not signals: ask_job_status_agent knows the job and its metrics."
@@ -178,16 +180,16 @@ async def ask_column_manifest_agent(
 @chat_agent.tool(prepare=_offered_when(lambda features: features.docs))
 async def ask_docs_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
     """
-    Forward a question about how to use MuJoCo Mojo, or what changed in a release, to the docs agent and return its answer.
+    Forward a question about how to use MuJoCo Mojo, its Python API, or what changed in a release, to the docs agent and return its answer.
 
-    Use this for "how do I..." and "what is..." questions about Mojo itself: installing it, starting a project, the generate and runtime scripts, running Monte Carlo jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the examples, which setting does what, and what changed in a release. It answers from the Mojo docs (the user guides, the command line reference and the changelog) and the list of settings, and links the page.
+    Use this for "how do I..." and "what is..." questions about Mojo itself: installing it, starting a project, the generate and runtime scripts, adding something to a model, running Monte Carlo jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the examples, which setting does what, what a Python class, method or argument is for, and what changed in a release. It answers from the Mojo docs (the user guides, the command line reference and the changelog), the Python API and the list of settings, and links the page.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `docs_agent` has no `model=` of its own to fall back on; `ctx.usage` shares token accounting with the nested run the same way. The docs agent reads no dashboard state, so `ctx.deps` is not passed on.
-        request: The question, in natural language, such as "how do I submit a job to SLURM?".
+        request: The question, in natural language, with any class or argument name as the user wrote it, such as "how do I submit a job to SLURM?".
 
     Returns:
-        The answer, with the steps or code it found and a link to the page. Pass it on to the user as it is.
+        The answer, with the steps or code it found and a link to the page. Reply to the user with it word for word.
 
     """
     result = await docs_agent.run(
