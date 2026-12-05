@@ -28,6 +28,12 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 ### Requirements
 
+<figure markdown="span">
+    ![Requirements section](../../../assets/user-guides/light-requirements.jpg#only-light){ width="85%" height="auto" }
+    ![Requirements section](../../../assets/user-guides/dark-requirements.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Requirements</b> at 95% probability and confidence. Two requirements are met, and two need more passes.</figcaption>
+</figure>
+
 Type the **Probability** a requirement has to pass with and the **Confidence** you need, and each one is met or not met. **At least** is the lowest pass probability the trials support, one-sided, and a requirement is met when it reaches yours. For one that isn't, **To meet it** counts the passes still needed, or says it falls short. With no failures, 99% at 95% confidence takes 299 trials. Choose that number before you run, since adding trials until a requirement is met overstates the confidence.
 
 It also shows the trials counted, and how many have to pass, or may fail, at your probability and confidence. Raise **Allow failures** to see what it takes to tolerate that many. For 99% at 95%, allowing none takes 299 trials, one takes 473 and two take 628. Errored trials have no verdict and are left out unless you count them as failures. The nominal trial is never counted.
@@ -57,7 +63,19 @@ The correlations leave out errored trials, the metrics of trials a requirement t
 
 A metric's plot can also have fitted curves drawn over it, with their equations, R², and where they cross the metric's limits. **Through** forces them through a point, such as an intercept physics requires.
 
+<figure markdown="span">
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/light-correlations.jpg#only-light){ width="85%" height="auto" }
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/dark-correlations.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Correlations</b> matrix with one cell open, its trials plotted against the metric's limit with a line fitted to them.</figcaption>
+</figure>
+
 ### Rules of Thumb
+
+<figure markdown="span">
+    ![Rules of Thumb](../../../assets/user-guides/light-rules-of-thumb.jpg#only-light){ width="85%" height="auto" }
+    ![Rules of Thumb](../../../assets/user-guides/dark-rules-of-thumb.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The rule of thumb for how fast a box is left spinning, and when trials pass its limit.</figcaption>
+</figure>
 
 For each metric, and each requirement without one, a short formula shows how the inputs work together, as a sum or a scaling law such as `stiffness^0.5 / mass^0.5`. It comes with what each input is worth against the strongest one and, where there are limits, the condition for passing and how many trials that condition gets right.
 
@@ -65,9 +83,21 @@ Terms (each input, its square and the product of each pair, or the factors of a 
 
 ### Input Pairs
 
+<figure markdown="span">
+    ![Input Pairs](../../../assets/user-guides/light-input-pairs.jpg#only-light){ width="85%" height="auto" }
+    ![Input Pairs](../../../assets/user-guides/dark-input-pairs.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The two spring strokes explain most of the spin together. Their trade-off map shows where trials stay within its limit.</figcaption>
+</figure>
+
 For each metric, the pairs of inputs that explain most of it together are ranked. **Inputs together** ranks groups of up to six instead. A bigger search takes longer, so the table shows its progress and fills in when it's done. Where there are too many groups to try them all, they're grown from the best smaller ones, and a last input that adds no more than chance would is marked. Click a row to map how its first two trade off, with lines at the metric's limits and at a value you type.
 
 ### Metric Bounds
+
+<figure markdown="span">
+    ![Metric Bounds](../../../assets/user-guides/light-metric-bounds.jpg#only-light){ width="85%" height="auto" }
+    ![Metric Bounds](../../../assets/user-guides/dark-metric-bounds.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Metric Bounds</b> with one metric's histogram open, showing its limit and the values nearly all trials stay under and over.</figcaption>
+</figure>
 
 Every metric gets the values a share of all possible trials should stay under and over, at the same **Probability** and **Confidence** as the requirements. Open a metric and type a value to get the probability of landing under it, with its range. Higher shares take more trials, such as 299 for 99% at 95% confidence.
 
@@ -309,6 +339,12 @@ Dojo provides a few basic export options to capture an image of the plot or save
 ## The Configuration Editor
 
 At the bottom of the page sits the **Configuration**, with two tabs: **JSON**, which you can edit, and **Trendify (Python)**, which is read only.
+
+<figure markdown="span">
+    ![Configuration on its Trendify tab](../../../assets/user-guides/light-trendify-script.jpg#only-light){ width="85%" height="auto" }
+    ![Configuration on its Trendify tab](../../../assets/user-guides/dark-trendify-script.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Configuration</b> on its <b>Trendify (Python)</b> tab, which writes the plot as a function to paste into a <code>post_process.py</code>.</figcaption>
+</figure>
 
 Everything you do in the UI is mirrored in the JSON in real-time, from selecting axes, adding notes, changing colors.
 
