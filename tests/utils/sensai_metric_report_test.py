@@ -233,9 +233,33 @@ def test_a_value_asked_about_gets_the_probability_of_each_side(tmp_path: Path) -
     said = metric_report.describe_metrics(job, "height", value=20.0)
 
     # 15 plus six times `drive` is at or under 20 in trials 1 to 14, of the 39 sampled
-    assert "A trial meets its limits with probability 35.9%" in said
+    assert "Its limits were met in 14 of 39 trials, so at least " in said
     assert "A trial lands at or under 20 m with probability 35.9%" in said
     assert "and over it with probability 64.1%" in said
+
+
+def test_a_probability_in_the_settings_is_judged_without_being_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = make_job(tmp_path, trials=40)
+    assert "Whether at least" not in job_report.describe_requirements(job)
+
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__PASS_PROBABILITY", "0.9973")
+
+    said = job_report.describe_requirements(job)
+
+    assert "Whether at least 99.73% of all trials pass, with 95% confidence" in said
+
+
+def test_a_requirement_is_judged_against_a_probability(tmp_path: Path) -> None:
+    job = make_job(tmp_path, trials=40)
+
+    said = job_report.describe_requirements(job, "height", probability=0.99)
+
+    assert "Whether at least 99% of all trials pass, with 95% confidence" in said
+    assert "With no failures it takes 299 trials." in said
+    assert "  height: not met. Passed 14 of 39, so at least " in said
+    assert "It takes 299 passes of 299 (failures allowed: 0)." in said
 
 
 def test_one_metric_comes_with_what_nearly_every_trial_stays_within(

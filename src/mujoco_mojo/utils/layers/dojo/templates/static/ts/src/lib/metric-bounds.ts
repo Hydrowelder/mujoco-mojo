@@ -1,5 +1,5 @@
-// the Mosaic's metric bounds: how likely a trial is to meet a metric's limits, what a share of all possible trials
-// stays within, and the histogram behind them
+// the Mosaic's metric bounds: what a share of all possible trials stays within, and the histogram behind them. the
+// probability and confidence chosen here are the requirements' too
 
 import type { CorrelationColumn, MetricBound, MetricValues, Share, UnitConversion } from "../models";
 import { escapeHtml } from "./html";
@@ -9,13 +9,16 @@ import { convertColumn } from "./metric-units";
 
 export const percentText = (share: number): string => `${formatNumber(Number((share * 100).toPrecision(4)))}%`;
 
+// for the boxes the requirements and the bounds share
+export const SHARE_HELP = {
+  coverage: "The share of all possible trials that should pass, or stay within the bounds, such as 99.73. Set your own default under Statistics in Settings.",
+  confidence: "How sure to be of the verdicts and bounds. Higher takes more trials. Set your own default under Statistics in Settings.",
+};
+
 export function boundHelp(coverage: number, confidence: number, needed: number) {
   const claim = (side: string) =>
     `${percentText(coverage)} of trials should stay ${side} this value, with ${percentText(confidence)} confidence. It needs at least ${needed} trials.`;
   return {
-    coverage: "The share of all possible trials each bound should hold, such as 99.73.",
-    confidence: "How sure to be of the bounds and ranges. Higher takes more trials.",
-    within: `The probability that a trial meets the limits, and its range at ${percentText(confidence)} confidence. Green reaches your probability, red misses it, and yellow can't tell yet.`,
     under: claim("under"),
     over: claim("over"),
     trials: "How many trials the bounds come from. Those that errored, were terminated or gave no value are left out.",
@@ -31,14 +34,38 @@ export interface BoundsChoice {
   metric: string | null;
   // the value asked about for each metric, by name, in the unit it was recorded in
   values: Record<string, number>;
+  // whether the requirements count errored trials as failures
+  errorsFail: boolean;
+  // the failures the requirements' trials are planned around. null follows the settings
+  failures: number | null;
 }
 
 const STORAGE_KEY = "mojo:metric-bounds";
 
 const isShare = (value: unknown): value is number => typeof value === "number" && value > 0 && value < 1;
 
+// as the server limits it
+const MAX_FAILURES = 10_000;
+
+const isFailures = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_FAILURES;
+
+// a number of failures as typed. null when empty, and undefined while it is not a whole number that can be asked for
+export function typedFailures(text: string): number | null | undefined {
+  if (!text.trim()) return null;
+  const value = evalMathExpr(text);
+  return isFailures(value) ? value : undefined;
+}
+
 export function loadBoundsChoice(): BoundsChoice {
-  const none: BoundsChoice = { coverage: null, confidence: null, metric: null, values: {} };
+  const none: BoundsChoice = {
+    coverage: null,
+    confidence: null,
+    metric: null,
+    values: {},
+    errorsFail: false,
+    failures: null,
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<BoundsChoice> | null;
     if (!saved || typeof saved !== "object") return none;
@@ -49,6 +76,8 @@ export function loadBoundsChoice(): BoundsChoice {
       values: Object.fromEntries(
         Object.entries(saved.values ?? {}).filter((e): e is [string, number] => Number.isFinite(e[1])),
       ),
+      errorsFail: saved.errorsFail === true,
+      failures: isFailures(saved.failures) ? saved.failures : null,
     };
   } catch {
     return none;
@@ -132,10 +161,9 @@ export function limitText(bound: MetricBound): string {
 
 export const rangeText = (share: Share): string => `${percentText(share.low)} to ${percentText(share.high)}`;
 
-// the chip of the Mosaic's tiles a bound or a probability is shown in, by outcome: green when it is inside the limit
-// or reaches the probability asked for, red when it is not or misses it, yellow when the range holds that
-// probability, and plain without a limit to judge by
-type Chip = "badge-success" | "badge-failure" | "badge-error" | "badge-plain";
+// the chip of the Mosaic's tiles a bound is shown in: green when it is inside the limit, red when it is not, and
+// plain without a limit to judge by
+type Chip = "badge-success" | "badge-failure" | "badge-plain";
 
 export function boundChip(bound: MetricBound, side: "under" | "over"): Chip {
   const value = bound[side];
@@ -144,15 +172,9 @@ export function boundChip(bound: MetricBound, side: "under" | "over"): Chip {
   return (side === "under" ? value <= limit : value >= limit) ? "badge-success" : "badge-failure";
 }
 
-export function withinChip(share: Share, coverage: number): Chip {
-  if (share.low >= coverage) return "badge-success";
-  return share.high < coverage ? "badge-failure" : "badge-error";
-}
-
 export const CHIP_TITLES: Record<Chip, string> = {
-  "badge-success": "Shown to be inside the limit, or to reach your probability",
-  "badge-failure": "Not inside the limit, or short of your probability",
-  "badge-error": "Your probability is within the range, so more trials are needed to tell",
+  "badge-success": "Shown to be inside the limit",
+  "badge-failure": "Not inside the limit",
   "badge-plain": "No limit to judge it by",
 };
 

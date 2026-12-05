@@ -1,6 +1,7 @@
 import type {
   AnyEffectReport,
   BoundsReport,
+  RequirementsReport,
   Contour,
   CorrelationColumn,
   CorrelationReport,
@@ -93,16 +94,29 @@ import {
   histogramFigure,
   limitText,
   loadBoundsChoice,
-  percentText as shareText,
-  rangeText as shareRange,
   saveBoundsChoice,
+  SHARE_HELP,
   shareInput,
   trialsText,
+  typedFailures,
   typedShare,
   valuesQuery,
-  withinChip,
   withValue,
 } from './lib/metric-bounds';
+import {
+  allowedText,
+  countedText,
+  errorsText,
+  failedText,
+  leastText,
+  moreText,
+  passedText,
+  passesNeededText,
+  requirementHelp,
+  requirementsQuery,
+  totals,
+  verdictOf,
+} from './lib/requirements';
 import { showMath } from './lib/math';
 import { rememberPlace } from './lib/scroll-place';
 import {
@@ -227,17 +241,19 @@ function mosaic() {
     pickedGroup: null as string | null,
     tradeOff: null as TradeOff | null,
     targetInput: '',
+    // whether each requirement is shown to pass often enough
+    requirements: null as RequirementsReport | null,
     // the bounds on the metrics, and the values of the one whose histogram is open
     boundsChoice: loadBoundsChoice(),
     bounds: null as BoundsReport | null,
     histogram: null as MetricValues | null,
     // the probability, confidence and metric value as typed
-    boundsInput: { coverage: '', confidence: '', value: '' },
+    boundsInput: { coverage: '', confidence: '', failures: '', value: '' },
     // the outcome whose rule of thumb is shown, and the rule
     ruleOutput: loadRuleOutput(),
     ruleReport: null as RuleReport | null,
     // counts the requests of each kind, so an answer overtaken by a later one is passed over
-    _requests: { effects: 0, ranking: 0, tradeOff: 0, bounds: 0, histogram: 0, rule: 0 },
+    _requests: { effects: 0, ranking: 0, tradeOff: 0, requirements: 0, bounds: 0, histogram: 0, rule: 0 },
 
     async init() {
       const place = rememberPlace(PLACE_KEY);
@@ -262,6 +278,9 @@ function mosaic() {
         void this.refreshTiles(false);
         void this.refreshTable();
       });
+
+      // the default probability and confidence may have changed
+      window.addEventListener('mojo-settings-saved', () => void this.refreshShares());
 
       // plotly takes its colors when it draws, so a theme toggle redraws the open charts
       new MutationObserver(() => {
@@ -292,7 +311,13 @@ function mosaic() {
     async refreshTable() {
       await this.refreshColumns();
       await this.refreshCorrelations();
-      await Promise.all([this.refreshAnyEffects(), this.refreshRule(), this.refreshPairs(), this.refreshBounds()]);
+      await Promise.all([
+        this.refreshRequirements(),
+        this.refreshAnyEffects(),
+        this.refreshRule(),
+        this.refreshPairs(),
+        this.refreshBounds(),
+      ]);
     },
 
     async refreshColumns() {
@@ -1044,34 +1069,82 @@ function mosaic() {
       );
     },
 
+    // the requirements
+
+    leastText,
+    moreText,
+    countedText,
+    passedText,
+    passesNeededText,
+    failedText,
+    allowedText,
+    totals,
+    verdictOf,
+    errorsText,
+    shareHelp: SHARE_HELP,
+
+    requirementHelp() {
+      return requirementHelp(this.requirements);
+    },
+
+    async refreshRequirements() {
+      const request = ++this._requests.requirements;
+      const first = this.requirements === null;
+      try {
+        const query = requirementsQuery(this.boundsChoice).toString();
+        const report = await readJson<RequirementsReport>(`/mosaic/api/requirements?${query}`);
+        if (request !== this._requests.requirements) return;
+        this.requirements = report;
+      } catch (e) {
+        console.error('Could not judge the requirements:', e);
+        return;
+      }
+      // a reload keeps what is being typed
+      if (first) this.showBoundsInput();
+    },
+
+    async countErrors(errorsFail: boolean) {
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, errorsFail });
+      await this.refreshRequirements();
+    },
+
     // the metric bounds
 
     limitText,
     boundChip,
-    withinChip,
     chipTitles: CHIP_TITLES,
     boundText,
     trialsText,
-    shareText,
-    shareRange,
 
     boundHelp() {
       const found = this.bounds;
       return found
         ? boundHelp(found.coverage, found.confidence, found.needed)
-        : { coverage: '', confidence: '', within: '', under: '', over: '', trials: '', at: '' };
+        : { under: '', over: '', trials: '', at: '' };
     },
 
-    // writes into the boxes what the bounds are for
+    // writes into the boxes what the requirements and the bounds are for
     showBoundsInput() {
-      const found = this.bounds;
+      // a job without metrics, or without requirements, has its shares from the other
+      const found = this.bounds?.metrics.length ? this.bounds : (this.requirements ?? this.bounds);
       const value = this.currentValue();
       const to = this.conversionOf(this.openBound()?.column);
+      const failures = this.boundsChoice.failures ?? this.requirements?.allowed_failures;
       this.boundsInput = {
         coverage: found ? shareInput(this.boundsChoice.coverage ?? found.coverage) : '',
         confidence: found ? shareInput(this.boundsChoice.confidence ?? found.confidence) : '',
+        failures: failures === undefined ? '' : String(failures),
         value: value === undefined ? '' : String(Number(shownTarget(value, to).toPrecision(10))),
       };
+    },
+
+    // a number box hands back a number once typed in
+    async applyFailures() {
+      const failures = typedFailures(String(this.boundsInput.failures));
+      // what is not yet a count stays as typed
+      if (failures === undefined) return;
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, failures });
+      await this.refreshShares();
     },
 
     async applyShare(which: 'coverage' | 'confidence') {
@@ -1079,13 +1152,17 @@ function mosaic() {
       // what is not yet a percentage stays as typed
       if (share === undefined) return;
       this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, [which]: share });
-      await this.refreshBounds();
-      this.showBoundsInput();
+      await this.refreshShares();
     },
 
     async resetShares() {
-      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, coverage: null, confidence: null });
-      await this.refreshBounds();
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, coverage: null, confidence: null, failures: null });
+      await this.refreshShares();
+    },
+
+    // everything judged by the probability and confidence
+    async refreshShares() {
+      await Promise.all([this.refreshRequirements(), this.refreshBounds()]);
       this.showBoundsInput();
     },
 

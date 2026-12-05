@@ -11,10 +11,11 @@ import polars as pl
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.utils.dependence import CLEAR_P_VALUE
 from mujoco_mojo.utils.job_table import (
-    CONFIDENCE,
     PAIRING_ADDS,
     JobColumn,
     JobTable,
+    default_confidence,
+    rounded_down,
 )
 from mujoco_mojo.utils.layers.dojo.correlations import (
     AnyEffect,
@@ -101,11 +102,12 @@ def describe_metrics(job: JobStatus, name: str = "", value: float | None = None)
 
 def _at(job: JobStatus, metric: JobColumn, value: float) -> str:
     """How likely a trial is to land on either side of a value."""
-    found = metric_values(job, metric.key, at=value)
+    confidence = default_confidence()
+    found = metric_values(job, metric.key, at=value, confidence=confidence)
     if found is None or (share := found.at_or_under) is None:
         return f"No trial has a value to compare with {value:g}."
     at = f"{value:g}{_unit(metric)}"
-    return f"A trial lands at or under {at} with probability {share.probability:.1%} ({share.low:.1%} to {share.high:.1%}), and over it with probability {1 - share.probability:.1%} ({1 - share.high:.1%} to {1 - share.low:.1%}), each range at {CONFIDENCE:.0%} confidence, from {share.trials} trials."
+    return f"A trial lands at or under {at} with probability {share.probability:.1%} ({share.low:.1%} to {share.high:.1%}), and over it with probability {1 - share.probability:.1%} ({1 - share.high:.1%} to {1 - share.low:.1%}), each range at {confidence * 100:g}% confidence, from {share.trials} trials."
 
 
 def _bounds(job: JobStatus, metric: JobColumn) -> str:
@@ -115,16 +117,27 @@ def _bounds(job: JobStatus, metric: JobColumn) -> str:
         return report.reason
     bound = next(b for b in report.metrics if b.column.key == metric.key)
     share = f"{report.coverage * 100:g}%"
-    met = ""
-    if within := bound.within:
-        met = f"A trial meets its limits with probability {within.probability:.1%}, between {within.low:.1%} and {within.high:.1%} at {report.confidence:.0%} confidence ({within.count} of {within.trials} trials). "
+    met = _limits_met(job, metric, report.coverage, report.confidence)
     if bound.under is None or bound.over is None:
-        return f"{met}Bounding {share} of all possible trials at {report.confidence:.0%} confidence takes {report.needed} trials, and {bound.trials} have a value."
+        return f"{met}Bounding {share} of all possible trials at {report.confidence * 100:g}% confidence takes {report.needed} trials, and {bound.trials} have a value."
     unit = _unit(metric)
-    text = f"{met}At {report.confidence:.0%} confidence each, {share} of all possible trials stay under {bound.under:.6g}{unit}, and {share} over {bound.over:.6g}{unit}, from {bound.trials} trials."
+    text = f"{met}At {report.confidence * 100:g}% confidence each, {share} of all possible trials stay under {bound.under:.6g}{unit}, and {share} over {bound.over:.6g}{unit}, from {bound.trials} trials."
     if bound.left_out:
         text += f" The bounds leave out {bound.left_out} ended trials that errored, were terminated or gave no value."
     return text
+
+
+def _limits_met(
+    job: JobStatus, metric: JobColumn, coverage: float, confidence: float
+) -> str:
+    """How often a metric's limits were met, and the least that says of all possible trials. Nothing without limits."""
+    rates = cached_table(job).pass_rates(coverage, confidence)
+    rates = rates.filter(pl.col("requirement") == metric.name)
+    if rates.is_empty():
+        return ""
+    rate = rates.row(0, named=True)
+    least = f"{rounded_down(rate['lower_bound']) * 100:g}%"
+    return f"Its limits were met in {rate['passed']} of {rate['trials']} trials, so at least {least} of all possible trials meet them, with {confidence * 100:g}% confidence. "
 
 
 def _unit(metric: JobColumn) -> str:

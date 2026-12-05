@@ -1,4 +1,4 @@
-"""What the Mosaic shows from the job's table: the correlation matrix and its pair plots, the rules of thumb for each outcome, the groups of inputs that explain a metric and a pair's trade-off, the bounds on each metric, and the values its tiles are sorted and filtered by."""
+"""What the Mosaic shows from the job's table: whether each requirement is met, the correlation matrix and its pair plots, the rules of thumb for each outcome, the groups of inputs that explain a metric and a pair's trade-off, the bounds on each metric, and the values its tiles are sorted and filtered by."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
 import polars as pl
 from pydantic import BaseModel, Field
@@ -31,9 +30,14 @@ from mujoco_mojo.utils.job_table import (
     JobColumn,
     JobTable,
     Kind,
+    Verdict,
+    default_allowed_failures,
+    default_confidence,
+    pass_allowance,
     read_job_table,
     share_interval,
     trade_off_levels,
+    trials_to_show,
 )
 from mujoco_mojo.utils.rules import MIN_TRIALS as MIN_RULE_TRIALS
 from mujoco_mojo.utils.rules import Rule
@@ -53,6 +57,8 @@ __all__ = [
     "MetricValues",
     "PairPoints",
     "RankedGroup",
+    "RequirementRate",
+    "RequirementsReport",
     "RuleReport",
     "Share",
     "TradeOff",
@@ -65,6 +71,7 @@ __all__ = [
     "metric_values",
     "pair_fits",
     "pair_points",
+    "requirements_report",
     "rule_report",
     "trade_off",
     "trial_columns",
@@ -81,6 +88,8 @@ _SEARCHES_KEPT = 16
 _NO_BOUNDS_FOR_OPTIMIZATION = (
     "An optimizer chooses its designs, so its trials are not random and bound nothing."
 )
+
+_NOT_RANDOM_FOR_OPTIMIZATION = "An optimizer chooses its designs, so its trials are not random and show no pass probability."
 
 
 class CorrelationColumn(BaseModel):
@@ -283,8 +292,49 @@ class Share(BaseModel):
         )
 
 
+class RequirementRate(BaseModel):
+    """How often one requirement passed, and whether it is met. See `JobTable.pass_rates`."""
+
+    requirement: str
+    passed: int
+    trials: int
+    pass_rate: float
+    lower_bound: float
+    upper_bound: float
+    no_verdict: int
+    of_trials: int
+    allowed: int
+    verdict: Verdict
+    more: int | None = None
+    more_failures: int | None = None
+
+
+class RequirementsReport(BaseModel):
+    """Whether each requirement is met: passes as often as asked."""
+
+    reason: str = ""
+    coverage: float = 0.99
+    confidence: float = CONFIDENCE
+    allowed_failures: int = 0
+    """The fewest failures the trials needed are planned around."""
+
+    needed: int = 0
+    """The fewest trials that can meet a requirement with `allowed_failures` of them failing."""
+
+    trials: int = 0
+    """The random trials counted: the finished ones, and the errored ones with `errors_fail`. A requirement some gave no verdict on has fewer."""
+
+    of_trials: int = 0
+    allowed: int = 0
+    """How many of `of_trials` could fail and still meet a requirement. See `job_table.pass_allowance`."""
+
+    errored: int = 0
+    errors_fail: bool = False
+    requirements: list[RequirementRate] = Field(default_factory=list)
+
+
 class MetricBound(BaseModel):
-    """What a share of all possible trials stay within, for one metric, and how likely a trial is to meet its limits."""
+    """What a share of all possible trials stay within, for one metric."""
 
     column: CorrelationColumn
     limits_vary: bool
@@ -293,9 +343,6 @@ class MetricBound(BaseModel):
     trials: int
     left_out: int
     """Ended trials the bound says nothing about: they errored, were terminated, or gave no value."""
-
-    within: Share | None = None
-    """The trials that met the limits, terminated ones counted as `JobTable.pass_rates` counts them, or `None` without limits."""
 
 
 class BoundsReport(BaseModel):
@@ -768,16 +815,64 @@ def trade_off(
     )
 
 
-def bounds_report(
-    job: JobStatus, coverage: float | None = None, confidence: float = CONFIDENCE
-) -> BoundsReport:
+def requirements_report(
+    job: JobStatus,
+    coverage: float | None = None,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
+) -> RequirementsReport:
     """
-    What the share `coverage` of all possible trials stays within, and how likely a trial is to meet its limits, for each metric of `job`. See `JobTable.percentile_bounds`.
+    Whether the trials of `job` meet each requirement: show it passes at least as often as `coverage`. See `JobTable.pass_rates`.
 
     Args:
         job: The job.
-        coverage: The share, between 0 and 1. `None` is the highest of the usual ones the job has the trials for.
-        confidence: How sure to be of the bounds and ranges, between 0 and 1.
+        coverage: The share of all possible trials that have to pass, between 0 and 1. `None` is `JobTable.default_coverage`.
+        confidence: How sure to be, between 0 and 1. `None` is `default_confidence`.
+        errors_fail: Count errored trials as failures.
+        allowed_failures: The fewest failures to plan the trials needed around. `None` is `default_allowed_failures`.
+
+    """
+    if job.job_type == JobType.OPTIMIZE:
+        return RequirementsReport(reason=_NOT_RANDOM_FOR_OPTIMIZATION)
+    table = cached_table(job)
+    if not table.of_kind("requirement"):
+        return RequirementsReport(reason="No finished trial has checked a requirement.")
+    if confidence is None:
+        confidence = default_confidence()
+    if coverage is None:
+        coverage = table.default_coverage(confidence)
+    if allowed_failures is None:
+        allowed_failures = default_allowed_failures()
+    rates = table.pass_rates(coverage, confidence, errors_fail, allowed_failures)
+    counted = table.sampled(include_terminated=True).height
+    if errors_fail:
+        counted += table.errored()
+    of_trials, allowed = pass_allowance(counted, coverage, confidence, allowed_failures)
+    return RequirementsReport(
+        coverage=coverage,
+        confidence=confidence,
+        allowed_failures=allowed_failures,
+        needed=trials_to_show(allowed_failures, coverage, confidence),
+        trials=counted,
+        of_trials=of_trials,
+        allowed=allowed,
+        errored=table.errored(),
+        errors_fail=errors_fail,
+        requirements=[RequirementRate(**row) for row in rates.iter_rows(named=True)],
+    )
+
+
+def bounds_report(
+    job: JobStatus, coverage: float | None = None, confidence: float | None = None
+) -> BoundsReport:
+    """
+    What the share `coverage` of all possible trials stays within, for each metric of `job`. See `JobTable.percentile_bounds`.
+
+    Args:
+        job: The job.
+        coverage: The share, between 0 and 1. `None` is `JobTable.default_coverage`.
+        confidence: How sure to be of the bounds, between 0 and 1. `None` is `default_confidence`.
 
     """
     table = cached_table(job)
@@ -786,6 +881,8 @@ def bounds_report(
     metrics = table.of_kind("metric")
     if not metrics:
         return BoundsReport(reason="No finished trial has recorded a metric.")
+    if confidence is None:
+        confidence = default_confidence()
     bounds = {
         row["metric"]: row
         for row in table.percentile_bounds(coverage, confidence=confidence).iter_rows(
@@ -793,12 +890,6 @@ def bounds_report(
         )
     }
     first = bounds[metrics[0].name]
-
-    def within(row: dict[str, Any]) -> Share | None:
-        if row["judged"] is None:
-            return None
-        return Share.of(row["passed"], row["judged"], confidence)
-
     return BoundsReport(
         coverage=first["coverage"],
         confidence=confidence,
@@ -811,7 +902,6 @@ def bounds_report(
                 over=bounds[metric.name]["over"],
                 trials=bounds[metric.name]["trials"],
                 left_out=bounds[metric.name]["left_out"],
-                within=within(bounds[metric.name]),
             )
             for metric in metrics
         ],
@@ -822,7 +912,7 @@ def metric_values(
     job: JobStatus,
     metric: str,
     at: float | None = None,
-    confidence: float = CONFIDENCE,
+    confidence: float | None = None,
 ) -> MetricValues | None:
     """
     The values a metric's bounds are taken from, or `None` when `metric` is not a metric of `job`.
@@ -831,13 +921,15 @@ def metric_values(
         job: The job.
         metric: Column key of the metric.
         at: A value, in the unit the metric was recorded in, to say how likely a trial is to land at or under.
-        confidence: How sure to be of the range that probability lies in.
+        confidence: How sure to be of the range that probability lies in. `None` is `default_confidence`.
 
     """
     table = cached_table(job)
     column = next((c for c in table.of_kind("metric") if c.key == metric), None)
     if column is None:
         return None
+    if confidence is None:
+        confidence = default_confidence()
     values = table.sampled()[metric].drop_nulls()
     values = values.filter(values.is_finite())
     nominal = table.nominal()[metric].drop_nulls()

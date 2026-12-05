@@ -35,7 +35,9 @@ step, and how fast trials are finishing. get_duration_statistics()
 - get_completion_timeline: when trials finished, in slices of the job's life, to see a \
 slowdown, a stall or when errors began. get_completion_timeline()
 - get_requirement_results: how each requirement did; with a name, the trials that missed it \
-and why. get_requirement_results(requirement="")
+and why; with a probability, whether it is met, passing at least that often at a \
+confidence, either left out for the user's settings. get_requirement_results(requirement="", \
+probability=99)
 - get_errored_trials: the trials that errored, grouped by what their logs say went wrong. \
 get_errored_trials()
 - get_trial_log: the end of one trial's log. get_trial_log(trial_num=12, count=20, level="error")
@@ -52,7 +54,7 @@ get_trial_inputs(trial_num=12)
 - get_input_outliers: the trials that drew one input far from its mean. \
 get_input_outliers(distribution="wind_speed", min_sigma=2)
 - get_metric_results: the metrics, numbers measured at the end of each trial; with a name, \
-its highest and lowest trials, the probability it meets its limits and what nearly all \
+its highest and lowest trials, how often it meets its limits at least, and what nearly all \
 trials should stay within; with a value too, how likely a trial is to be under or over it. \
 get_metric_results(metric="touchdown_speed", value=2.5)
 - get_correlations: which sampled inputs move the metrics and requirements, also in ways a \
@@ -154,22 +156,56 @@ async def get_duration_statistics(ctx: RunContext[SensAIDeps]) -> str:
 
 @job_status_agent.tool
 async def get_requirement_results(
-    ctx: RunContext[SensAIDeps], requirement: str = ""
+    ctx: RunContext[SensAIDeps],
+    requirement: str = "",
+    probability: float | None = None,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
 ) -> str:
     """
-    Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave.
+    Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave. With a probability, also whether each requirement is met, passing at least that often, which answers whether the job meets a reliability target.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
         requirement: Leave it out for every requirement. To look into one, its name or part of it, such as "touchdown_speed".
+        probability: The share of all trials that has to pass, in percent, such as 99 or 99.73, when the user names one. Leave it out for the one set in the user's settings, if any.
+        confidence: How sure to be, in percent, such as 90, when the user names it. Leave it out for the one in the user's settings.
+        errors_fail: With a probability, such as true when asked to count errored trials as failures. Leave it out otherwise.
+        allowed_failures: With a probability, how many failures to plan the number of trials for, such as 2 when asked how many trials it takes allowing two failures. Leave it out otherwise.
 
     Returns:
-        Pass and fail counts and rates, and for a named requirement the failing trial numbers and the messages.
+        Pass and fail counts and rates, for a named requirement the failing trial numbers and the messages, and with a probability a verdict for each.
 
     """
-    logger.info("SensAI get_requirement_results: %r", requirement)
+    logger.info(
+        "SensAI get_requirement_results: %r probability=%s confidence=%s errors_fail=%s allowed_failures=%s",
+        requirement,
+        probability,
+        confidence,
+        errors_fail,
+        allowed_failures,
+    )
     job = ctx.deps.job_status
-    return NO_JOB if job is None else job_report.describe_requirements(job, requirement)
+    if job is None:
+        return NO_JOB
+    try:
+        return await asyncio.to_thread(
+            job_report.describe_requirements,
+            job,
+            requirement,
+            None if probability is None else _share(probability),
+            None if confidence is None else _share(confidence),
+            errors_fail,
+            allowed_failures,
+        )
+    except ValueError as exc:
+        return str(exc)
+
+
+def _share(percent: float) -> float:
+    """A percentage as a share. A model that sends a share, under 1, is taken at its word."""
+    return percent / 100 if percent >= 1 else percent
 
 
 @job_status_agent.tool
@@ -379,7 +415,7 @@ async def get_metric_results(
     ctx: RunContext[SensAIDeps], metric: str = "", value: float | None = None
 ) -> str:
     """
-    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the probability of meeting its limits, and the values a share of all possible trials should stay under and over.
+    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the least its limits are met, and the values a share of all possible trials should stay under and over.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.

@@ -63,6 +63,68 @@
 </div>
 {% endmacro %}
 
+{# the probability and confidence the requirements and the metric bounds are judged by, one choice shown in both. the
+   requirements also take the failures to plan their trials around, and whether errored trials count #}
+{% macro share_inputs(for_requirements=False) %}
+<div class="flex flex-wrap items-end gap-x-4 gap-y-3 p-3 bg-well border border-control rounded-lg text-sm font-mono text-ink-body">
+    <div class="space-y-1">
+        <span class="field-label">Probability {{ field_help_icon("shareHelp.coverage", teleport=True, large=True) }}</span>
+        <div class="input-number-wrap w-32">
+            <input type="text"
+                   inputmode="decimal"
+                   class="input-number"
+                   x-model="boundsInput.coverage"
+                   aria-label="Probability, in percent"
+                   @change="applyShare('coverage')">
+            <span class="pr-2.5 text-ink-muted">%</span>
+        </div>
+    </div>
+    <div class="space-y-1">
+        <span class="field-label">Confidence {{ field_help_icon("shareHelp.confidence", teleport=True, large=True) }}</span>
+        <div class="input-number-wrap w-32">
+            <input type="text"
+                   inputmode="decimal"
+                   class="input-number"
+                   x-model="boundsInput.confidence"
+                   aria-label="Confidence, in percent"
+                   @change="applyShare('confidence')">
+            <span class="pr-2.5 text-ink-muted">%</span>
+        </div>
+    </div>
+    {% if for_requirements %}
+    <div class="space-y-1">
+        <span class="field-label">Allow failures {{ field_help_icon("requirementHelp().allow", teleport=True, large=True) }}</span>
+        <div class="input-number-wrap w-32">
+            <input type="number"
+                   min="0"
+                   step="1"
+                   class="input-number"
+                   x-model="boundsInput.failures"
+                   aria-label="Failures to allow"
+                   @change="applyFailures()">
+        </div>
+    </div>
+    {% endif %}
+    <button type="button"
+            class="btn-secondary h-9 px-3 rounded-md font-bold cursor-pointer"
+            :class="boundsChoice.coverage === null && boundsChoice.confidence === null && boundsChoice.failures === null ? 'invisible' : ''"
+            @click="resetShares()">Reset</button>
+    {% if for_requirements %}
+    <div class="flex items-center gap-1.5 h-9 ml-auto"
+         x-show="requirements?.errored > 0">
+        <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox"
+                   class="rounded w-4 h-4 border-control accent-accent-500"
+                   :checked="boundsChoice.errorsFail"
+                   @change="countErrors($event.target.checked)">
+            <span x-text="errorsText(requirements)"></span>
+        </label>
+        {{ field_help_icon("requirementHelp().errors", teleport=True, large=True) }}
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}
+
 <div x-data="mosaic()"
      class="space-y-8"
      x-cloak>
@@ -289,6 +351,88 @@
             <p class="text-ink-secondary font-mono italic">No telemetry.parquet files found in any trial directories.</p>
         </div>
     </template>
+
+    {# whether each requirement is met: the trials show it passes at least as often as asked #}
+    <section x-show="requirements && requirements.requirements.length > 0"
+             data-toc="Requirements">
+        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
+            <svg class="w-6 h-6 mr-2 stroke-current"
+                 fill="none"
+                 viewBox="0 0 24 24"
+                 stroke-width="2.5">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
+            Requirements
+        </h2>
+
+        <div class="card shadow-xl p-6 space-y-4">
+            <p class="text-sm text-ink-secondary">Whether each requirement passes at least as often as you need.</p>
+            {{ share_inputs(for_requirements=True) }}
+            {# the verdicts at a glance, and what meeting one takes with this many trials #}
+            <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono">
+                <template x-for="total in totals(requirements)"
+                          :key="total.label">
+                    <div class="px-3 py-2 border border-control rounded-lg">
+                        <dt class="field-label"
+                            x-text="total.label"></dt>
+                        <dd class="text-lg font-black tabular-nums"
+                            :class="total.tone"
+                            x-text="total.value"></dd>
+                    </div>
+                </template>
+            </dl>
+
+            <div class="overflow-x-auto custom-scrollbar">
+                <table class="row-table w-full text-sm font-mono">
+                    <thead>
+                        <tr class="text-left text-ink-secondary">
+                            <th class="py-1 pr-4">Requirement</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">Trials {{ field_help_icon("requirementHelp().trials", teleport=True, large=True) }}</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">Passed {{ field_help_icon("requirementHelp().passed", teleport=True, large=True) }}</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">Failed {{ field_help_icon("requirementHelp().failed", teleport=True, large=True) }}</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">At least {{ field_help_icon("requirementHelp().atLeast", teleport=True, large=True) }}</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">Verdict {{ field_help_icon("requirementHelp().verdict", teleport=True, large=True) }}</th>
+                            <th class="py-1 whitespace-nowrap">To meet it {{ field_help_icon("requirementHelp().more", teleport=True, large=True) }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="rate in requirements?.requirements ?? []"
+                                  :key="rate.requirement">
+                            <tr class="text-ink-body">
+                                <td class="py-2 pr-4 font-bold wrap-anywhere"
+                                    x-text="rate.requirement"></td>
+                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums"
+                                    x-text="countedText(rate)"></td>
+                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums">
+                                    <span x-text="passedText(rate)"></span>
+                                    <span class="ml-2 text-ink-muted"
+                                          x-text="passesNeededText(rate)"></span>
+                                </td>
+                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums">
+                                    <span x-text="failedText(rate)"></span>
+                                    <span class="ml-2 text-ink-muted"
+                                          x-text="allowedText(rate)"></span>
+                                </td>
+                                <td class="py-2 pr-4 tabular-nums"
+                                    x-text="leastText(rate.lower_bound)"></td>
+                                <td class="py-2 pr-4 whitespace-nowrap">
+                                    <span :class="verdictOf(rate).chip"
+                                          x-text="verdictOf(rate).text"></span>
+                                </td>
+                                <td class="py-2 whitespace-nowrap tabular-nums"
+                                    x-text="moreText(rate)"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-sm text-ink-muted">
+                Choose how many trials to run before running them, since adding more until a requirement is met overstates the confidence.
+            </p>
+        </div>
+    </section>
 
     {# the correlation of each input with each metric and requirement, and the trials of the cell clicked #}
     <section x-show="correlations !== null"
@@ -941,35 +1085,10 @@
 
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">
-                How likely a trial is to meet each metric's limits, and what a share of all possible trials should stay within.
-                Click a metric to see its histogram and ask about a value.
+                What a share of all possible trials should stay under and over, for each metric. Click a metric to see its histogram
+                and ask about a value.
             </p>
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-mono text-ink-body">
-                <div class="flex items-center gap-1.5">
-                    <span class="field-label">Probability</span>
-                    {{ field_help_icon("boundHelp().coverage", teleport=True, large=True) }}
-                    <input type="text"
-                           class="input-field w-24 px-2 py-1 text-right"
-                           x-model="boundsInput.coverage"
-                           aria-label="Probability, in percent"
-                           @change="applyShare('coverage')">
-                    <span>%</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                    <span class="field-label">Confidence</span>
-                    {{ field_help_icon("boundHelp().confidence", teleport=True, large=True) }}
-                    <input type="text"
-                           class="input-field w-24 px-2 py-1 text-right"
-                           x-model="boundsInput.confidence"
-                           aria-label="Confidence, in percent"
-                           @change="applyShare('confidence')">
-                    <span>%</span>
-                </div>
-                <button type="button"
-                        class="btn-secondary px-2 py-1 rounded-md font-bold cursor-pointer"
-                        :class="boundsChoice.coverage === null && boundsChoice.confidence === null ? 'invisible' : ''"
-                        @click="resetShares()">Reset</button>
-            </div>
+            {{ share_inputs() }}
 
             <div class="overflow-x-auto custom-scrollbar">
                 <table class="row-table w-full text-sm font-mono">
@@ -977,7 +1096,6 @@
                         <tr class="text-left text-ink-secondary">
                             <th class="py-1 pr-4">Metric</th>
                             <th class="py-1 pr-4">Limits</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Meets limits {{ field_help_icon("boundHelp().within", teleport=True, large=True) }}</th>
                             <th class="py-1 pr-4 whitespace-nowrap">Stays under {{ field_help_icon("boundHelp().under", teleport=True, large=True) }}</th>
                             <th class="py-1 pr-4 whitespace-nowrap">Stays over {{ field_help_icon("boundHelp().over", teleport=True, large=True) }}</th>
                             <th class="py-1 whitespace-nowrap">Trials {{ field_help_icon("boundHelp().trials", teleport=True, large=True) }}</th>
@@ -998,19 +1116,6 @@
                                 <td class="py-1.5 pr-4 whitespace-nowrap"
                                     x-text="limitText(bound)"></td>
                                 {# the chips of the trial tiles, colored by what is shown of each #}
-                                <td class="py-1.5 pr-4 whitespace-nowrap tabular-nums">
-                                    <template x-if="bound.within">
-                                        <div class="flex items-center gap-2">
-                                            <span :class="withinChip(bound.within, bounds.coverage)"
-                                                  :title="chipTitles[withinChip(bound.within, bounds.coverage)]"
-                                                  x-text="shareText(bound.within.probability)"></span>
-                                            <span class="text-ink-muted"
-                                                  x-text="shareRange(bound.within)"></span>
-                                        </div>
-                                    </template>
-                                    <span class="text-ink-muted"
-                                          x-show="!bound.within">no limits</span>
-                                </td>
                                 <template x-for="side in ['under', 'over']"
                                           :key="side">
                                     <td class="py-1.5 pr-4 whitespace-nowrap tabular-nums">

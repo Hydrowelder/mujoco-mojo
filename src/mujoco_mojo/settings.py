@@ -1059,6 +1059,47 @@ class OptimizeRunSettings(_RunDefaults):
     )
 
 
+class StatisticsSettings(BaseModel):
+    """Settings for the statistics of a job's trials, which the Dojo, post-processing and SensAI start from."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        title="Statistics",
+        # a bar chart, from plain lines
+        json_schema_extra={
+            "x-icon": '<line x1="4" y1="20" x2="20" y2="20"/><line x1="7" y1="20" x2="7" y2="12"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="17" y1="20" x2="17" y2="9"/>',
+        },
+    )
+
+    pass_probability: float = Field(
+        default=0.0,
+        ge=0.0,
+        lt=1.0,
+        title="Pass Probability",
+        description="The share of all possible trials a requirement has to pass, and a metric's bounds have to hold, unless another is asked for. 0 picks the highest of 99%, 95% and 90% the job has the trials for.",
+        # stored as a fraction, edited in the Dojo's settings panel as a percentage
+        json_schema_extra={"x-widget": "percent"},
+    )
+
+    confidence: float = Field(
+        default=0.95,
+        gt=0.0,
+        lt=1.0,
+        title="Confidence",
+        description="How sure to be of requirement verdicts and metric bounds, unless another is asked for.",
+        json_schema_extra={"x-widget": "percent"},
+    )
+
+    allowed_failures: int = Field(
+        default=0,
+        ge=0,
+        le=10_000,
+        title="Allowed Failures",
+        description="The fewest failures to plan a requirement's number of trials around, unless another is asked for. Each takes more trials.",
+    )
+
+
 class RunSettings(BaseModel):
     """Settings for `mujoco-mojo run`'s subcommands."""
 
@@ -1397,6 +1438,11 @@ class MujocoMojoSettings(BaseSettings):
     sensai: SensAISettings = Field(
         default_factory=SensAISettings,
         description="Settings for SensAI, the assistant in the Dojo and in Reloaded.",
+    )
+
+    statistics: StatisticsSettings = Field(
+        default_factory=StatisticsSettings,
+        description="Settings for the statistics of a job's trials.",
     )
 
     run: RunSettings = Field(

@@ -26,6 +26,7 @@ import polars as pl
 import stochas
 from pydantic import BaseModel, ConfigDict
 
+from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM, ureg
 from mujoco_mojo.utils.curve_fits import Level
 from mujoco_mojo.utils.dependence import any_effects
@@ -52,17 +53,25 @@ __all__ = [
     "PAIRING_ADDS",
     "JobColumn",
     "JobTable",
+    "Verdict",
+    "default_allowed_failures",
+    "default_confidence",
+    "further_trials_text",
     "noise_floor",
+    "pass_allowance",
+    "pass_bounds",
     "read_job_table",
+    "rounded_down",
     "share_interval",
     "trade_off_levels",
     "trials_needed",
+    "trials_to_show",
 ]
 
 logger = get_logger(__name__)
 
 CONFIDENCE = 0.95
-"""Confidence of the bound on a pass rate and on a percentile. A correlation or dependence stands out from chance when unrelated columns would reach it less often than `1 - CONFIDENCE`."""
+"""Confidence of the chance tests: a correlation or dependence stands out from chance when unrelated columns would reach it less often than `1 - CONFIDENCE`. A requirement's verdict and a metric's bounds take theirs from `default_confidence`."""
 
 DESIGN_VARIABLES_NOTE = "Design variables are left out, since the optimizer chooses them rather than drawing them at random."
 """What to say beside an optimization's correlations, which are of the inputs it drew from distributions."""
@@ -95,7 +104,17 @@ PASS_RATE_SCHEMA = {
     "trials": pl.Int64,
     "pass_rate": pl.Float64,
     "lower_bound": pl.Float64,
+    "upper_bound": pl.Float64,
+    "no_verdict": pl.Int64,
+    "of_trials": pl.Int64,
+    "allowed": pl.Int64,
+    "verdict": pl.String,
+    "more": pl.Int64,
+    "more_failures": pl.Int64,
 }
+
+type Verdict = Literal["met", "open", "missed"]
+"""Whether a requirement is `met`, its least pass probability reaching the one asked, or is not: `open` while there are too few trials to tell, and `missed` when they show it falls short."""
 
 ANY_EFFECT_SCHEMA = {
     "input": pl.String,
@@ -122,10 +141,6 @@ PERCENTILE_SCHEMA = {
     "trials": pl.Int64,
     "needed": pl.Int64,
     "left_out": pl.Int64,
-    "passed": pl.Int64,
-    "judged": pl.Int64,
-    "within_low": pl.Float64,
-    "within_high": pl.Float64,
 }
 
 
@@ -164,6 +179,16 @@ class JobColumn(BaseModel):
         return f"{self.kind}:{self.name}"
 
 
+def default_confidence() -> float:
+    """How sure to be of a requirement's verdict or a metric's bound when no confidence is asked for: the `statistics.confidence` setting."""
+    return MujocoMojoSettings().statistics.confidence
+
+
+def default_allowed_failures() -> int:
+    """The failures a requirement's number of trials is planned around when none are asked for: the `statistics.allowed_failures` setting."""
+    return MujocoMojoSettings().statistics.allowed_failures
+
+
 def noise_floor(trials: int) -> float:
     """The size a rank correlation of this many trials has to reach to stand out from chance, at `CONFIDENCE`. Unrelated columns exceed it about one time in twenty."""
     from scipy import stats
@@ -197,6 +222,74 @@ def share_interval(
         else 1.0
     )
     return low, high
+
+
+def rounded_down(share: float) -> float:
+    """A share to six places, rounded down, so a lower bound never reads as reaching what it falls short of."""
+    return math.floor(share * 1e6) / 1e6
+
+
+def pass_bounds(
+    passed: int, trials: int, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """The least and the most the probability of passing is, each by itself with a confidence of `confidence`, when `passed` of `trials` random trials passed (Clopper-Pearson, one sided)."""
+    from scipy import stats
+
+    if not 0 < confidence < 1:
+        raise ValueError(f"A confidence is between 0 and 1, not {confidence}")
+    least = (
+        float(stats.beta.ppf(1 - confidence, passed, trials - passed + 1))
+        if passed
+        else 0.0
+    )
+    most = (
+        float(stats.beta.ppf(confidence, passed + 1, trials - passed))
+        if passed < trials
+        else 1.0
+    )
+    return least, most
+
+
+def trials_to_show(
+    failures: int, probability: float, confidence: float = CONFIDENCE
+) -> int:
+    """The fewest random trials, `failures` of them failed, that show the probability of passing is at least `probability`, with a confidence of `confidence`."""
+    # with no failures there is a formula, and each failure only takes more
+    enough = max(trials_needed(probability, confidence), failures + 1)
+    if not failures:
+        return enough
+    short = enough - 1
+    while pass_bounds(enough - failures, enough, confidence)[0] < probability:
+        short, enough = enough, 2 * enough
+    while enough - short > 1:
+        middle = (short + enough) // 2
+        if pass_bounds(max(middle - failures, 0), middle, confidence)[0] < probability:
+            short = middle
+        else:
+            enough = middle
+    return enough
+
+
+def pass_allowance(
+    trials: int, probability: float, confidence: float = CONFIDENCE, failures: int = 0
+) -> tuple[int, int]:
+    """A number of random trials, and the most of them that can fail and still show the probability of passing is at least `probability`, with a confidence of `confidence`. The number is `trials`, or when those are too few to allow `failures` of them, the fewest that could."""
+    of = max(trials, trials_to_show(failures, probability, confidence))
+    allowed, too_many = failures, of
+    while too_many - allowed > 1:
+        middle = (allowed + too_many) // 2
+        if pass_bounds(of - middle, of, confidence)[0] >= probability:
+            allowed = middle
+        else:
+            too_many = middle
+    return of, allowed
+
+
+def further_trials_text(more: int, more_failures: int) -> str:
+    """The further trials that would meet a requirement, such as `203 more passes`, or `532 more trials, of which 2 may fail`."""
+    if more_failures:
+        return f"{more} more trials, of which {more_failures} may fail"
+    return f"{more} more passes"
 
 
 def trade_off_levels(
@@ -451,42 +544,58 @@ class JobTable(BaseModel):
             )
         return None if rule is None else (rule, [int(n) for n in trials["trial"]])
 
+    def default_coverage(
+        self, confidence: float | None = None, include_terminated: bool = False
+    ) -> float:
+        """The share of all possible trials a requirement or bound is held to when none is asked for: the `statistics.pass_probability` setting, or when that is 0, the highest of 0.99, 0.95 and 0.9 the job has the trials for, and 0.99 when it has too few for any."""
+        if asked := MujocoMojoSettings().statistics.pass_probability:
+            return asked
+        if confidence is None:
+            confidence = default_confidence()
+        most = self.sampled(include_terminated).height
+        return next(
+            (c for c in _USUAL_COVERAGES if most >= trials_needed(c, confidence)),
+            _USUAL_COVERAGES[0],
+        )
+
+    def errored(self) -> int:
+        """How many trials besides the nominal one errored, and so have no results."""
+        return self.data.filter(
+            pl.col("trial") != NOMINAL_TRIAL_NUM,
+            pl.col("completion") == Completion.ERROR.value,
+        ).height
+
     def percentile_bounds(
         self,
         coverage: float | None = None,
         include_terminated: bool = False,
-        confidence: float = CONFIDENCE,
+        confidence: float | None = None,
     ) -> pl.DataFrame:
         """
-        For each metric, a value that the share `coverage` of all possible trials stays under, and one it stays over, each with a confidence of `confidence`, and for a metric with limits, the range its probability of meeting them lies in.
+        For each metric, a value that the share `coverage` of all possible trials stays under, and one it stays over, each with a confidence of `confidence`.
 
         A bound is one of the measured values, chosen by how many there are, so nothing is assumed about how the metric is distributed. It takes at least `trials_needed(coverage, confidence)` of them.
 
         Args:
-            coverage: The share of all possible trials a bound holds, between 0 and 1. `None` is the highest of 0.99, 0.95 and 0.9 the job has the trials for.
-            include_terminated: Also bound the metrics of terminated trials. The probability of meeting limits always counts them, as `pass_rates` does.
-            confidence: How sure to be of each bound and range, between 0 and 1.
+            coverage: The share of all possible trials a bound holds, between 0 and 1. `None` is `default_coverage`.
+            include_terminated: Also bound the metrics of terminated trials.
+            confidence: How sure to be of each bound, between 0 and 1. `None` is `default_confidence`.
 
         Returns:
-            Columns `metric` (its name), `coverage`, `confidence`, `under` and `over` (null with too few trials), `trials`, `needed`, and `left_out`, which counts the ended trials besides the nominal one that a bound says nothing about: they errored, were terminated, or recorded no value. For a metric with limits, also `passed` of the `judged` trials, and `within_low` and `within_high`, the range its probability of meeting them lies in; null without limits.
+            Columns `metric` (its name), `coverage`, `confidence`, `under` and `over` (null with too few trials), `trials`, `needed`, and `left_out`, which counts the ended trials besides the nominal one that a bound says nothing about: they errored, were terminated, or recorded no value.
 
         """
         from scipy import stats
 
+        if confidence is None:
+            confidence = default_confidence()
         if coverage is None:
-            most = self.sampled(include_terminated).height
-            coverage = next(
-                (c for c in _USUAL_COVERAGES if most >= trials_needed(c, confidence)),
-                _USUAL_COVERAGES[0],
-            )
+            coverage = self.default_coverage(confidence, include_terminated)
         needed = trials_needed(coverage, confidence)
         ended = self.data.filter(
             pl.col("trial") != NOMINAL_TRIAL_NUM,
             pl.col("completion") != Completion.INCOMPLETE.value,
         ).height
-        verdicts = {
-            row["requirement"]: row for row in self.pass_rates().iter_rows(named=True)
-        }
         rows: list[dict[str, Any]] = []
         for column in self.of_kind("metric"):
             measured = self.sampled(include_terminated)[column.key].drop_nulls()
@@ -497,10 +606,6 @@ class JobTable(BaseModel):
                 rank = int(stats.binom.ppf(confidence, values.size, coverage)) + 1
                 under = float(values[rank - 1])
                 over = float(values[values.size - rank])
-            met = verdicts.get(column.name)
-            within: tuple[float, float] | tuple[None, None] = (None, None)
-            if met:
-                within = share_interval(met["passed"], met["trials"], confidence)
             rows.append(
                 {
                     "metric": column.name,
@@ -511,44 +616,78 @@ class JobTable(BaseModel):
                     "trials": values.size,
                     "needed": needed,
                     "left_out": ended - values.size,
-                    "passed": met["passed"] if met else None,
-                    "judged": met["trials"] if met else None,
-                    "within_low": within[0],
-                    "within_high": within[1],
                 }
             )
         return pl.DataFrame(rows, schema=PERCENTILE_SCHEMA)
 
-    def pass_rates(self) -> pl.DataFrame:
+    def pass_rates(
+        self,
+        coverage: float | None = None,
+        confidence: float | None = None,
+        errors_fail: bool = False,
+        allowed_failures: int | None = None,
+    ) -> pl.DataFrame:
         """
-        How often each requirement passed, over the sampled trials, terminated ones included.
+        How often each requirement passed over the sampled trials, terminated ones included, and whether that meets the probability `coverage` asks.
+
+        The bounds and the verdict hold for a number of trials chosen beforehand. Adding trials until a requirement is met overstates the confidence.
+
+        Args:
+            coverage: The share of all possible trials that have to pass, between 0 and 1. `None` is `default_coverage`.
+            confidence: How sure to be of each bound and verdict, between 0 and 1. `None` is `default_confidence`.
+            errors_fail: Count each errored trial as a failure of every requirement. Otherwise they are left out.
+            allowed_failures: The fewest failures to plan the trials of a requirement not yet met around. It changes what is said to be needed, not a verdict. `None` is `default_allowed_failures`.
 
         Returns:
-            Columns `requirement` (its name), `passed`, `trials`, `pass_rate`, and `lower_bound`, the least the true pass rate is at `CONFIDENCE` (Clopper-Pearson, one sided).
+            Columns `requirement` (its name), `passed`, `trials`, `pass_rate`, `lower_bound` and `upper_bound`, the least and the most the probability of passing is (see `pass_bounds`), `no_verdict`, the finished trials that gave the requirement none, `of_trials` and `allowed`, how many of how many trials could fail and still meet it (see `pass_allowance`), `verdict`, a `Verdict`, and for an open one `more`, how many further trials would meet it, and `more_failures`, how many of those may fail.
 
         """
-        from scipy import stats
-
+        if allowed_failures is None:
+            allowed_failures = default_allowed_failures()
+        if confidence is None:
+            confidence = default_confidence()
+        if coverage is None:
+            coverage = self.default_coverage(confidence)
+        # checks both, even with no requirement to judge
+        trials_needed(coverage, confidence)
         trials = self.sampled(include_terminated=True)
+        errored = self.errored() if errors_fail else 0
         rows: list[dict[str, Any]] = []
         for column in self.of_kind("requirement"):
             verdicts = trials[column.key].drop_nulls()
-            total = len(verdicts)
+            total = len(verdicts) + errored
             if total == 0:
                 continue
             passed = int(verdicts.sum())
-            lower = (
-                float(stats.beta.ppf(1 - CONFIDENCE, passed, total - passed + 1))
-                if passed
-                else 0.0
-            )
+            least, most = pass_bounds(passed, total, confidence)
+            verdict: Verdict = "open"
+            if least >= coverage:
+                verdict = "met"
+            elif most < coverage:
+                verdict = "missed"
+            # one already met asks for nothing more
+            planned = 0 if verdict == "met" else allowed_failures
+            of_trials, allowed = pass_allowance(total, coverage, confidence, planned)
+            more = more_failures = None
+            if verdict == "open":
+                # no fewer failures than it already has
+                tolerated = max(total - passed, allowed_failures)
+                more = trials_to_show(tolerated, coverage, confidence) - total
+                more_failures = tolerated - (total - passed)
             rows.append(
                 {
                     "requirement": column.name,
                     "passed": passed,
                     "trials": total,
                     "pass_rate": passed / total,
-                    "lower_bound": lower,
+                    "lower_bound": least,
+                    "upper_bound": most,
+                    "no_verdict": trials.height - len(verdicts),
+                    "of_trials": of_trials,
+                    "allowed": allowed,
+                    "verdict": verdict,
+                    "more": more,
+                    "more_failures": more_failures,
                 }
             )
         return pl.DataFrame(rows, schema=PASS_RATE_SCHEMA)

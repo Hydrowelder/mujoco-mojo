@@ -44,7 +44,6 @@ from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationF
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
-from mujoco_mojo.utils.job_table import CONFIDENCE
 from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
@@ -56,6 +55,7 @@ from ..correlations import (
     GroupRanking,
     MetricValues,
     PairPoints,
+    RequirementsReport,
     RuleReport,
     TradeOff,
     any_effect_report,
@@ -65,6 +65,7 @@ from ..correlations import (
     metric_values,
     pair_fits,
     pair_points,
+    requirements_report,
     rule_report,
     trade_off,
     trial_columns,
@@ -540,12 +541,37 @@ async def get_trade_off(
     return found
 
 
+@router.get("/api/requirements")
+async def get_requirements(
+    coverage: float | None = Query(None, gt=0, lt=1),
+    confidence: float | None = Query(None, gt=0, lt=1),
+    errors_fail: bool = Query(False),
+    allowed_failures: int | None = Query(None, ge=0, le=10_000),
+) -> RequirementsReport:
+    """Whether each requirement is met: passes at least as often as `coverage`, with a confidence of `confidence`, counting errored trials as failures with `errors_fail`, and saying what it takes to allow `allowed_failures`. What is left out comes from the `statistics` settings."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return RequirementsReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(
+            requirements_report,
+            job,
+            coverage,
+            confidence,
+            errors_fail,
+            allowed_failures,
+        )
+    except ValueError as exc:
+        logger.exception("Could not judge the requirements")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @router.get("/api/bounds")
 async def get_bounds(
     coverage: float | None = Query(None, gt=0, lt=1),
-    confidence: float = Query(CONFIDENCE, gt=0, lt=1),
+    confidence: float | None = Query(None, gt=0, lt=1),
 ) -> BoundsReport:
-    """What the share `coverage` of all possible trials stays within, and how likely a trial is to meet its limits, for each metric, at `confidence`. Without a coverage, the highest usual one the job has the trials for."""
+    """What the share `coverage` of all possible trials stays within, for each metric, at `confidence`. Either left out comes from the `statistics` settings."""
     job = shared.CURRENT_JOB
     if job is None:
         return BoundsReport(reason="No job loaded.")
@@ -560,7 +586,7 @@ async def get_bounds(
 async def get_metric_values(
     metric: str = Query(...),
     at: float | None = Query(None, allow_inf_nan=False),
-    confidence: float = Query(CONFIDENCE, gt=0, lt=1),
+    confidence: float | None = Query(None, gt=0, lt=1),
 ) -> MetricValues:
     """What the counted trials measured of one metric, by its column key, and how likely a trial is to land at or under `at`, a value in the recorded unit."""
     job = shared.CURRENT_JOB

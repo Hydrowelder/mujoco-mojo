@@ -45,17 +45,17 @@ A job with [metrics](../features/requirements/requirements.md#metrics) or requir
 - `correlation/any_effect`: a matrix and CSV files of how much each output depends on each input in any way, and a plot of each clear effect the rank correlation misses.
 - `correlation/rules`: a table of each outcome's [rule of thumb](../features/dojo/mosaic.md#rules-of-thumb), a formula for how the inputs work together and when trials pass, and a plot of what each formula says against what was measured.
 - `correlation/pairs/<metric>`: the pairs of inputs that explain most of a metric, and a map of how the leading two trade off when it takes both.
-- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, the bounds, and for a metric with limits, its pass rate and the least that rate is at 95% confidence.
+- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, the bounds, and for a metric with limits, how many trials passed and the lowest pass probability that supports.
 - `tables/trials`: CSV files of the trials, with the minimum, mean, maximum, and 3 sigma of each column.
 - `tables/nominal`: the nominal run, by itself.
-- `tables/pass_rates`: how often each requirement passed.
-- `tables/percentile_bounds`: each metric's probability of meeting its limits with its confidence interval, and what a share of all possible trials should stay under and over.
+- `tables/pass_rates`: how often each requirement passed, and [whether it is met](../features/dojo/mosaic.md#requirements), passing at least as often as `coverage` asks.
+- `tables/percentile_bounds`: what a share of all possible trials should stay under and over for each metric.
 
 The [Dojo](../features/dojo/mosaic.md)'s trial list shows these too, without post-processing.
 
 A rank correlation finds any relationship that steadily rises or falls, straight or not, but misses one that rises and then falls, which the any effect matrix finds. Among many inputs and outputs, about one unrelated pair in twenty stands out by chance in either.
 
-The statistics leave out errored trials, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
+The statistics leave out errored trials, which `errors_fail=True` counts as failures in pass rates, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
 
 [`generate_records`][mujoco_mojo.utils.output_statistics.generate_records] takes options to narrow what is reported or to keep more:
 
@@ -69,6 +69,8 @@ records.extend(
         max_plots=40,
         coverage=0.9973,
         confidence=0.9,
+        errors_fail=True,
+        allowed_failures=2,
         tag_prefix=("results", "contact"),
     )
 )
@@ -88,7 +90,7 @@ import mujoco_mojo as mojo
 table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
 table.data  # a Polars DataFrame with a row for each trial
 table.correlations()  # each input against each metric and requirement
-table.pass_rates()  # each with the least it is at 95% confidence
+table.pass_rates(coverage=0.99, confidence=0.9)  # whether each is met at 99%
 table.any_effects()  # how much each output depends on each input in any way
 table.rule("metric:peak_height")  # a formula for how the inputs work together on it
 table.input_pairs("metric:peak_height")  # the pairs of inputs that explain it

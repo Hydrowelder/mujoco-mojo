@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import polars as pl
+
 import numpy as np
 import pytest
 import trendify
@@ -26,7 +28,14 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DISTS_FNAME,
     STUDY_DB_FNAME,
 )
-from mujoco_mojo.utils.job_table import noise_floor, read_job_table, trials_needed
+from mujoco_mojo.utils.job_table import (
+    noise_floor,
+    pass_allowance,
+    pass_bounds,
+    read_job_table,
+    trials_needed,
+    trials_to_show,
+)
 from mujoco_mojo.utils.output_statistics import generate_records
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
@@ -194,6 +203,39 @@ def test_pass_rates_carry_a_lower_bound(job: Path) -> None:
     assert (always["passed"], always["trials"]) == (TRIALS - 2, TRIALS - 2)
     assert always["lower_bound"] == pytest.approx(0.05 ** (1 / (TRIALS - 2)))
     assert 0 < rates["height"]["lower_bound"] < rates["height"]["pass_rate"] < 1
+
+    counted = table.pass_rates(errors_fail=True).filter(requirement="always")
+    # the errored trial is now a failure
+    assert (counted["passed"][0], counted["trials"][0]) == (TRIALS - 2, TRIALS - 1)
+
+
+@pytest.mark.parametrize(
+    ("failures", "trials"), [(0, 299), (1, 473), (2, 628), (3, 773)]
+)
+def test_the_trials_it_takes_to_show_a_pass_probability(
+    failures: int, trials: int
+) -> None:
+    assert trials_to_show(failures, 0.99, 0.95) == trials
+    assert pass_bounds(trials - failures, trials, 0.95)[0] >= 0.99
+    assert pass_bounds(trials - 1 - failures, trials - 1, 0.95)[0] < 0.99
+
+
+@pytest.mark.parametrize(
+    ("trials", "allowance"),
+    [
+        # too few to meet it, so it is said for the fewest that could
+        (96, (299, 0)),
+        (299, (299, 0)),
+        (472, (472, 0)),
+        (473, (473, 1)),
+        (627, (627, 1)),
+        (628, (628, 2)),
+    ],
+)
+def test_the_failures_a_number_of_trials_allows(
+    trials: int, allowance: tuple[int, int]
+) -> None:
+    assert pass_allowance(trials, 0.99, 0.95) == allowance
 
 
 def multiplied_job(workdir: Path, trials: int = 60) -> Path:
@@ -670,8 +712,6 @@ def test_bounds_are_tabled_and_drawn_on_the_histogram(tmp_path: Path) -> None:
 
     table = entries_of(records, "outputs", "tables", "percentile_bounds")
     row = "height (inch)"
-    # the job has no requirement, so nothing says which trials met a limit
-    assert table[row, "probability within limits"] == "no limits"
     assert table[row, "share of trials"] == "90%"
     assert table[row, "stays under (95% confidence)"] == "96"
     assert table[row, "stays over (95% confidence)"] == "5"
@@ -684,14 +724,59 @@ def test_bounds_are_tabled_and_drawn_on_the_histogram(tmp_path: Path) -> None:
     assert (drawn["90% stay under"], drawn["90% stay over"]) == (96.0, 5.0)
 
 
-def test_the_probability_of_meeting_limits_is_tabled_with_its_range(job: Path) -> None:
-    records = generate_records(trial_folder(job, 0), confidence=0.9)
+def test_each_requirement_is_tabled_with_whether_it_is_met(job: Path) -> None:
+    easy = entries_of(
+        generate_records(trial_folder(job, 0), coverage=0.5, confidence=0.8),
+        "outputs",
+        "tables",
+        "pass_rates",
+    )
+    hard = entries_of(
+        generate_records(trial_folder(job, 0), coverage=0.999, confidence=0.8),
+        "outputs",
+        "tables",
+        "pass_rates",
+    )
 
-    table = entries_of(records, "outputs", "tables", "percentile_bounds")
-    rate = read_job_table(job).pass_rates().row(0, named=True)
-    row = "height (inch)"
-    assert table[row, "probability within limits"] == f"{rate['pass_rate']:.1%}"
-    assert " to " in str(table[row, "its range (90% confidence)"])
+    assert easy["always", "verdict at 50%"] == "met"
+    assert easy["always", "to meet it"] == ""
+    # none failed, so the bound is the confidence's root of the trials, rounded down
+    least = float(easy["always", "at least (80% confidence)"])
+    assert 0 <= 0.2 ** (1 / (TRIALS - 2)) - least < 1e-6
+    assert hard["always", "verdict at 99.9%"] == "not met"
+    # 0.999 to the 1609th is just under 0.2
+    assert hard["always", "to meet it"] == f"{1609 - (TRIALS - 2)} more passes"
+    assert hard["always", "errored, left out"] == 1
+    # `height` fails far too often for more trials to help
+    assert hard["height", "to meet it"] == "falls short"
+    # with half the trials having to pass, most of them may fail, and 99.9% allows none of so few
+    assert float(easy["always", "failures allowed"]) > 0
+    assert hard["always", "passes needed"] == "1609 of 1609"
+
+
+@pytest.mark.parametrize(("failures", "of_trials"), [(0, 299), (1, 473), (2, 628)])
+def test_allowing_failures_takes_more_trials(
+    job: Path, failures: int, of_trials: int
+) -> None:
+    table = read_job_table(job)
+
+    rate = table.pass_rates(0.99, 0.95, allowed_failures=failures).row(
+        by_predicate=pl.col("requirement") == "always", named=True
+    )
+
+    assert (rate["of_trials"], rate["allowed"]) == (of_trials, failures)
+    # none has failed yet, so all that are allowed may be among those still to run
+    assert (rate["more"], rate["more_failures"]) == (of_trials - (TRIALS - 2), failures)
+
+
+def test_a_requirement_already_met_asks_for_nothing_more(job: Path) -> None:
+    table = read_job_table(job)
+
+    rate = table.pass_rates(0.5, 0.8, allowed_failures=100).row(
+        by_predicate=pl.col("requirement") == "always", named=True
+    )
+
+    assert (rate["verdict"], rate["of_trials"]) == ("met", TRIALS - 2)
 
 
 def test_a_bound_there_are_too_few_trials_for_says_so(tmp_path: Path) -> None:

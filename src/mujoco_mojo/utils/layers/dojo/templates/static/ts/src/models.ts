@@ -391,8 +391,45 @@ export interface MetricBound {
   trials: number;
   // ended trials the bound says nothing about
   left_out: number;
-  // the trials that met the limits, or null without limits
-  within: Share | null;
+}
+
+// a requirement is met, or is not: open while there are too few trials to tell, missed when they show it falls short
+export type Verdict = "met" | "open" | "missed";
+
+export interface RequirementRate {
+  requirement: string;
+  passed: number;
+  trials: number;
+  pass_rate: number;
+  // the least and the most the probability of passing is, each by itself at the confidence asked for
+  lower_bound: number;
+  upper_bound: number;
+  // finished trials that gave the requirement no verdict
+  no_verdict: number;
+  // how many of `of_trials` could fail and still meet it. `of_trials` is `trials`, or when even all of those
+  // passing would not meet it, the fewest that could
+  of_trials: number;
+  allowed: number;
+  verdict: Verdict;
+  // further trials that would meet it, for an open one, and how many of those may fail
+  more: number | null;
+  more_failures: number | null;
+}
+
+export interface RequirementsReport {
+  reason: string;
+  coverage: number;
+  confidence: number;
+  // the fewest failures the trials needed are planned around, and the fewest trials that can meet it with them
+  allowed_failures: number;
+  needed: number;
+  // the random trials counted, and what could fail, as for a requirement
+  trials: number;
+  of_trials: number;
+  allowed: number;
+  errored: number;
+  errors_fail: boolean;
+  requirements: RequirementRate[];
 }
 
 export interface BoundsReport {

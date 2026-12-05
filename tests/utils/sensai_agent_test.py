@@ -582,6 +582,38 @@ class TestJobAgent:
         assert "speed: failed in 1 of 1 trials" in everything
         assert "  too fast" in one
 
+    def test_a_probability_is_taken_in_percent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        job = make_job(tmp_path, {}, n_trial=2)
+        job.update_trial(
+            TrialStatus(
+                trial_num=0,
+                completion=Completion.SUCCESS,
+                requirements=[RequirementResult(name="speed", passed=True, message="")],
+            ),
+            save=False,
+        )
+        asked: list[tuple[Any, ...]] = []
+
+        def described(job: JobStatus, *args: Any) -> str:
+            asked.append(args)
+            return "judged"
+
+        monkeypatch.setattr(job_report, "describe_requirements", described)
+
+        self.ask(
+            make_deps(None, job=job),
+            "get_requirement_results",
+            probability=99.73,
+            confidence=90,
+        )
+
+        ((_, probability, confidence, errors_fail, allowed_failures),) = asked
+        assert (probability, confidence) == (pytest.approx(0.9973), 0.9)
+        assert errors_fail is False
+        assert allowed_failures is None
+
     def test_the_configuration_is_told(self, tmp_path: Path) -> None:
         text = self.ask(
             make_deps(None, job=self.job(tmp_path)), "get_job_configuration"

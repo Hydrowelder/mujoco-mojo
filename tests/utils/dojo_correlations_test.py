@@ -537,13 +537,94 @@ def test_bounds_take_any_probability_and_confidence(
     )
     (bound,) = report["metrics"]
     assert bound["under"] is not None
-    within = bound["within"]
-    assert within["trials"] == 69
-    assert within["probability"] == pytest.approx(within["count"] / 69)
-    assert within["low"] < within["probability"] < within["high"]
-    wider = client.get("/mosaic/api/bounds", params={"confidence": 0.99}).json()
-    surer = wider["metrics"][0]["within"]
-    assert surer["low"] < within["low"] and surer["high"] > within["high"]
+
+
+@pytest.mark.parametrize(
+    ("coverage", "verdict"), [(0.2, "met"), (0.5, "open"), (0.99, "missed")]
+)
+def test_a_requirement_is_judged_against_the_probability_asked(
+    client: TestClient, paired: JobStatus, coverage: float, verdict: str
+) -> None:
+    # about half the trials pass
+    report = client.get(
+        "/mosaic/api/requirements", params={"coverage": coverage}
+    ).json()
+
+    (rate,) = report["requirements"]
+    assert (rate["requirement"], rate["trials"]) == ("range", 69)
+    assert rate["lower_bound"] < rate["pass_rate"] < rate["upper_bound"]
+    assert rate["verdict"] == verdict
+    assert (rate["more"] is not None) == (verdict == "open")
+    assert report["trials"] == 69
+    assert (report["of_trials"], report["allowed"]) == (
+        rate["of_trials"],
+        rate["allowed"],
+    )
+    # 99% takes 299 trials, more than there are
+    assert rate["of_trials"] == (299 if coverage == 0.99 else 69)
+    # met exactly when there are the trials and no more failed than are allowed
+    assert (verdict == "met") == (
+        rate["of_trials"] == 69 and 69 - rate["passed"] <= rate["allowed"]
+    )
+
+
+def test_failures_to_allow_set_the_trials_it_takes(
+    client: TestClient, paired: JobStatus
+) -> None:
+    params = {"coverage": 0.99, "allowed_failures": 2}
+    report = client.get("/mosaic/api/requirements", params=params).json()
+
+    assert (report["allowed_failures"], report["needed"]) == (2, 628)
+    assert (report["of_trials"], report["allowed"]) == (628, 2)
+
+
+def test_requirements_default_to_the_probability_the_bounds_use(
+    client: TestClient, paired: JobStatus
+) -> None:
+    report = client.get("/mosaic/api/requirements").json()
+    bounds = client.get("/mosaic/api/bounds").json()
+
+    assert (report["coverage"], report["needed"]) == (bounds["coverage"], 59)
+
+
+def test_the_settings_give_the_probability_and_confidence_asked_of_a_job(
+    client: TestClient, paired: JobStatus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__PASS_PROBABILITY", "0.8")
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__CONFIDENCE", "0.9")
+
+    report = client.get("/mosaic/api/requirements").json()
+    bounds = client.get("/mosaic/api/bounds").json()
+    asked = client.get("/mosaic/api/requirements", params={"coverage": 0.5}).json()
+
+    for found in (report, bounds):
+        assert (found["coverage"], found["confidence"]) == (0.8, 0.9)
+    # what is typed outranks the setting
+    assert (asked["coverage"], asked["confidence"]) == (0.5, 0.9)
+
+
+def test_errored_trials_can_be_counted_as_failures(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = make_job(tmp_path)
+    folder = tmp_path / "trials" / f"trial_{TRIALS}"
+    folder.mkdir()
+    (folder / TRIAL_STATUS_FNAME).write_text(
+        TrialStatus(trial_num=TRIALS, completion=Completion.ERROR).model_dump_json()
+    )
+    monkeypatch.setattr(shared, "CURRENT_JOB", job)
+
+    left = client.get("/mosaic/api/requirements").json()
+    counted = client.get(
+        "/mosaic/api/requirements", params={"errors_fail": True}
+    ).json()
+
+    assert left["errored"] == counted["errored"] == 1
+    (before,), (after,) = left["requirements"], counted["requirements"]
+    assert (after["passed"], after["trials"]) == (
+        before["passed"],
+        before["trials"] + 1,
+    )
 
 
 def test_a_value_asked_about_gets_its_probability(

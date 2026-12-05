@@ -17,9 +17,9 @@ import {
   saveBoundsChoice,
   shareInput,
   trialsText,
+  typedFailures,
   typedShare,
   valuesQuery,
-  withinChip,
   withValue,
   type BoundsChoice,
   type HistogramColors,
@@ -44,7 +44,6 @@ const bound = (over: Partial<MetricBound> = {}): MetricBound => ({
   over: 1,
   trials: 60,
   left_out: 0,
-  within: share,
   ...over,
 });
 
@@ -57,7 +56,14 @@ const values = (over: Partial<MetricValues> = {}): MetricValues => ({
   ...over,
 });
 
-const none: BoundsChoice = { coverage: null, confidence: null, metric: null, values: {} };
+const none: BoundsChoice = {
+  coverage: null,
+  confidence: null,
+  metric: null,
+  values: {},
+  errorsFail: false,
+  failures: null,
+};
 
 const toMillimeters = { unit: "mm", scale: 1000, offset: 0 };
 
@@ -81,7 +87,7 @@ describe("the bounds' help", () => {
       "99% of trials should stay under this value, with 95% confidence. It needs at least 299 trials.",
     );
     expect(boundHelp(0.9973, 0.9, 853).over).toContain("99.73% of trials should stay over this value, with 90%");
-    expect(boundHelp(0.9, 0.99, 44).within).toContain("at 99% confidence");
+    expect(boundHelp(0.9, 0.99, 44).at).toContain("at 99% confidence");
   });
 });
 
@@ -99,6 +105,17 @@ describe("a probability or confidence as typed", () => {
     expect(typedShare("100")).toBeUndefined();
     expect(typedShare("-5")).toBeUndefined();
     expect(typedShare("9 +")).toBeUndefined();
+  });
+});
+
+describe("a number of failures as typed", () => {
+  it("is a whole number from none up, and waits while it is not", () => {
+    expect(typedFailures("2")).toBe(2);
+    expect(typedFailures("0")).toBe(0);
+    expect(typedFailures("")).toBeNull();
+    expect(typedFailures("1.5")).toBeUndefined();
+    expect(typedFailures("-1")).toBeUndefined();
+    expect(typedFailures("20000")).toBeUndefined();
   });
 });
 
@@ -130,12 +147,6 @@ describe("a bound's chip", () => {
     expect(boundChip(bound(), "under")).toBe("badge-success");
     expect(boundChip(bound(), "over")).toBe("badge-failure");
     expect(boundChip(bound({ column: { ...column, upper: null } }), "under")).toBe("badge-plain");
-  });
-
-  it("colors a probability by whether its range reaches the one asked for", () => {
-    expect(withinChip(share, 0.7)).toBe("badge-success");
-    expect(withinChip(share, 0.8)).toBe("badge-error");
-    expect(withinChip(share, 0.95)).toBe("badge-failure");
   });
 });
 

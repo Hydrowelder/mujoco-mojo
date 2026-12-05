@@ -37,7 +37,10 @@ from mujoco_mojo.utils.job_table import (
     PAIRING_ADDS,
     JobColumn,
     JobTable,
+    default_confidence,
+    further_trials_text,
     read_job_table,
+    rounded_down,
     trade_off_levels,
 )
 from mujoco_mojo.utils.log import get_logger
@@ -117,7 +120,9 @@ def generate_records(
     max_plots: int = 20,
     include_terminated: bool = False,
     coverage: float | None = None,
-    confidence: float = CONFIDENCE,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
     renderer: trendify.Rastered | trendify.Vector | None = None,
     grid: trendify.Grid | None = None,
     tag_prefix: trendify.Tag | trendify.Tags = "outputs",
@@ -138,8 +143,10 @@ def generate_records(
         min_correlation: The size a rank correlation has to reach for its pair to get a plot of its own. `None` is the size that stands out from chance for the number of trials.
         max_plots: The most pair plots to draw, taken strongest first. The plots of what a rank correlation misses are counted apart.
         include_terminated: Also use the metrics of trials a requirement terminated, which were measured over a shorter run.
-        coverage: The share of all possible trials each metric's bounds hold, between 0 and 1. `None` is the highest of 0.99, 0.95 and 0.9 the job has the trials for.
-        confidence: How sure to be of those bounds, and of the range of each metric's probability of meeting its limits.
+        coverage: The share of all possible trials each metric's bounds hold, and that has to pass each requirement for it to be met, between 0 and 1. `None` is `JobTable.default_coverage`, which the `statistics.pass_probability` setting decides.
+        confidence: How sure to be of those bounds and of each requirement's verdict. `None` is the `statistics.confidence` setting.
+        errors_fail: Count each errored trial as a failure of every requirement. Otherwise pass rates leave them out.
+        allowed_failures: The fewest failures to plan the trials of a requirement not yet met around. `None` is the `statistics.allowed_failures` setting.
         renderer: `trendify.Rastered()` for an image, the default, or `trendify.Vector()` for an SVG.
         grid: The grid of the plots with axes. `None` is trendify's MATLAB theme, and `trendify.Grid()` has none.
         tag_prefix: What each tag starts with, which sets the folder. A tuple nests folders, and a list writes every record under each prefix.
@@ -193,15 +200,23 @@ def generate_records(
         return []
 
     records: trendify.RecordList = []
+    if confidence is None:
+        confidence = default_confidence()
+    if coverage is None:
+        coverage = table.default_coverage(confidence, include_terminated)
     rates = {
-        row["requirement"]: row for row in table.pass_rates().iter_rows(named=True)
+        row["requirement"]: row
+        for row in table.pass_rates(
+            coverage, confidence, errors_fail, allowed_failures
+        ).iter_rows(named=True)
     }
     _add_trial_table(records, table, table.sampled(include_terminated), look)
     # by itself, so the spread under the other table stays one of random draws
     _add_trial_table(
         records, table, table.nominal(include_terminated), look, name="nominal"
     )
-    _add_pass_rate_table(records, rates, look)
+    left_out = 0 if errors_fail else table.errored()
+    _add_pass_rate_table(records, rates, coverage, confidence, left_out, look)
     bounds = {
         row["metric"]: row
         for row in table.percentile_bounds(
@@ -580,17 +595,40 @@ def _add_trial_table(
 
 
 def _add_pass_rate_table(
-    records: trendify.RecordList, rates: dict[str, dict[str, Any]], look: _Look
+    records: trendify.RecordList,
+    rates: dict[str, dict[str, Any]],
+    coverage: float,
+    confidence: float,
+    left_out: int,
+    look: _Look,
 ) -> None:
+    """The table `tables/pass_rates` of how often each requirement passed, and whether it is met: passes as often as `coverage` asks."""
     tags = look.tags("tables", "pass_rates")
     for name, rate in rates.items():
-        for col, value in (
-            ("passed", rate["passed"]),
-            ("trials", rate["trials"]),
+        to_meet = "falls short" if rate["verdict"] == "missed" else ""
+        if rate["more"] is not None:
+            to_meet = further_trials_text(rate["more"], rate["more_failures"])
+        needed = rate["of_trials"] - rate["allowed"]
+        values: list[tuple[str, float | str]] = [
+            ("passed", float(rate["passed"])),
+            ("trials", float(rate["trials"])),
+            ("passes needed", f"{needed} of {rate['of_trials']}"),
+            ("failures allowed", float(rate["allowed"])),
             ("pass rate", round(rate["pass_rate"], 4)),
-            (f"at least ({CONFIDENCE:.0%} confidence)", round(rate["lower_bound"], 4)),
-        ):
-            _entry(records, tags, name, col, float(value))
+            (
+                f"at least ({_share(confidence)} confidence)",
+                rounded_down(rate["lower_bound"]),
+            ),
+            (
+                f"verdict at {_share(coverage)}",
+                "met" if rate["verdict"] == "met" else "not met",
+            ),
+            ("to meet it", to_meet),
+        ]
+        if left_out:
+            values.append(("errored, left out", float(left_out)))
+        for col, value in values:
+            _entry(records, tags, name, col, value)
 
 
 def _add_correlation_table(
@@ -820,7 +858,7 @@ def _share(coverage: float) -> str:
 def _add_bounds_table(
     records: trendify.RecordList, table: JobTable, bounds: dict[str, Any], look: _Look
 ) -> None:
-    """The table `tables/percentile_bounds` of what a share of all possible trials stays under and over for each metric, and how likely a trial is to meet its limits."""
+    """The table `tables/percentile_bounds` of what a share of all possible trials stays under and over for each metric."""
     tags = look.tags("tables", "percentile_bounds")
     for metric in table.of_kind("metric"):
         bound = bounds[metric.name]
@@ -831,15 +869,7 @@ def _add_bounds_table(
             else f"{bound[side]:.6g}"
             for side in ("under", "over")
         }
-        within = ("no limits", "")
-        if bound["judged"] is not None:
-            within = (
-                f"{bound['passed'] / bound['judged']:.1%}",
-                f"{bound['within_low']:.1%} to {bound['within_high']:.1%}",
-            )
         for col, value in (
-            ("probability within limits", within[0]),
-            (f"its range ({sure})", within[1]),
             ("share of trials", _share(bound["coverage"])),
             (f"stays under ({sure})", written["under"]),
             (f"stays over ({sure})", written["over"]),
@@ -894,7 +924,7 @@ def _add_histogram(
         )
     title = metric.name
     if rate := rates.get(metric.name):
-        title += f"\npassed {rate['passed']} of {rate['trials']} trials, at least {rate['lower_bound']:.1%} at {CONFIDENCE:.0%} confidence"
+        title += f"\npassed {rate['passed']} of {rate['trials']} trials, at least {_share(rounded_down(rate['lower_bound']))} at {_share(bound['confidence'])} confidence"
     if bound["under"] is not None:
         share = _share(bound["coverage"])
         for side in ("under", "over"):

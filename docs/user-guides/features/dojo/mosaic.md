@@ -26,6 +26,21 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.
 
+### Requirements
+
+Type the **Probability** a requirement has to pass with and the **Confidence** you need, and each one is met or not met. **At least** is the lowest pass probability the trials support, one-sided, and a requirement is met when it reaches yours. For one that isn't, **To meet it** counts the passes still needed, or says it falls short. With no failures, 99% at 95% confidence takes 299 trials. Choose that number before you run, since adding trials until a requirement is met overstates the confidence.
+
+It also shows the trials counted, and how many have to pass, or may fail, at your probability and confidence. Raise **Allow failures** to see what it takes to tolerate that many. For 99% at 95%, allowing none takes 299 trials, one takes 473 and two take 628. Errored trials have no verdict and are left out unless you count them as failures. The nominal trial is never counted.
+
+If you have your own targets, set them as defaults in the Dojo's settings under **Statistics**, or in a project's `.mujoco-mojo/settings.toml`. The metric bounds, [post-processing](../../workflow/post-processing.md) and SensAI start from them too.
+
+``` toml
+[statistics]
+pass_probability = 0.9973
+confidence = 0.9
+allowed_failures = 2
+```
+
 ### Correlations
 
 Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column.
@@ -54,7 +69,7 @@ For each metric, the pairs of inputs that explain most of it together are ranked
 
 ### Metric Bounds
 
-Each metric with limits gets the probability that a trial meets them, with its confidence interval, and every metric gets the values a share of all possible trials should stay under and over. Type the **Probability** and **Confidence** you need, or open a metric and type a value to get the probability of landing under it. Higher ones take more trials, such as 299 for 99% at 95% confidence.
+Every metric gets the values a share of all possible trials should stay under and over, at the same **Probability** and **Confidence** as the requirements. Open a metric and type a value to get the probability of landing under it, with its range. Higher shares take more trials, such as 299 for 99% at 95% confidence.
 
 ---
 
