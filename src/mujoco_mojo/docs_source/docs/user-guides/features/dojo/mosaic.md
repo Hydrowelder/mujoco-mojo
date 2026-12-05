@@ -34,11 +34,27 @@ An optimization's design variables are not in the matrix, since the optimizer ch
 
 Click a cell to plot its trials, with failures marked and a metric's limits drawn. Click a point in the plot that is displayed to open [that trial's detail page](trial-details.md#trial-execution).
 
+**Any effect** switches the matrix to how much each output depends on each input in any way, which also finds what a rank correlation misses, such as a best value in the middle.
+
 The correlations leave out errored trials, the metrics of trials a requirement terminated, and the nominal trial, since it was chosen rather than drawn at random. A cell's plot still shows the nominal trial, as a star. [Post-processing](../../workflow/post-processing.md#plot-what-you-measured) saves the same statistics as images and CSV files.
 
 ### Curve Fits
 
 A metric's plot can also have fitted curves drawn over it, with their equations, R², and where they cross the metric's limits. **Through** forces them through a point, such as an intercept physics requires.
+
+### Rules of Thumb
+
+For each metric, and each requirement without one, a short formula shows how the inputs work together, as a sum or a scaling law such as `stiffness^0.5 / mass^0.5`. It comes with what each input is worth against the strongest one and, where there are limits, the condition for passing and how many trials that condition gets right.
+
+Terms (each input, its square and the product of each pair, or the factors of a scaling law) are added one at a time while each clearly beats chance, and the result is judged on trials held out from the search. **How this was found**, under each rule, lists the steps of that search.
+
+### Input Pairs
+
+For each metric, the pairs of inputs that explain most of it together are ranked. **Inputs together** ranks groups of up to six instead. A bigger search takes longer, so the table shows its progress and fills in when it's done. Where there are too many groups to try them all, they're grown from the best smaller ones, and a last input that adds no more than chance would is marked. Click a row to map how its first two trade off, with lines at the metric's limits and at a value you type.
+
+### Metric Bounds
+
+Each metric with limits gets the probability that a trial meets them, with its confidence interval, and every metric gets the values a share of all possible trials should stay under and over. Type the **Probability** and **Confidence** you need, or open a metric and type a value to get the probability of landing under it. Higher ones take more trials, such as 299 for 99% at 95% confidence.
 
 ---
 

@@ -1,20 +1,69 @@
 // the Mosaic's correlation matrix: the order of its rows, how each cell looks, and the plot of one pair
 
-import type { Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../models";
+import type { AnyEffect, Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../models";
 import { escapeHtml } from "./html";
 
-// a correlation at least this strong fills its cell with enough color to take the dark text, in either theme
+// a cell colored at least this deeply takes the dark text, in either theme
 const FILLED = 0.65;
 
-// the inputs, strongest first: against the output `sortKey`, or against any output without one. an input with no
-// correlation to sort by goes last
-export function rankedInputs(report: CorrelationReport, sortKey: string | null): CorrelationColumn[] {
+interface Strength {
+  input: string;
+  output: string;
+  size: number;
+}
+
+// the inputs, strongest first: against the output `sortKey`, or against any output without one. an input with
+// nothing to sort by goes last
+function strongestFirst(inputs: CorrelationColumn[], entries: Strength[], sortKey: string | null): CorrelationColumn[] {
   const strength = new Map<string, number>();
-  for (const pair of report.pairs) {
-    if (sortKey !== null && pair.output !== sortKey) continue;
-    strength.set(pair.input, Math.max(strength.get(pair.input) ?? 0, Math.abs(pair.r)));
+  for (const entry of entries) {
+    if (sortKey !== null && entry.output !== sortKey) continue;
+    strength.set(entry.input, Math.max(strength.get(entry.input) ?? 0, entry.size));
   }
-  return [...report.inputs].sort((a, b) => (strength.get(b.key) ?? -1) - (strength.get(a.key) ?? -1));
+  return [...inputs].sort((a, b) => (strength.get(b.key) ?? -1) - (strength.get(a.key) ?? -1));
+}
+
+export function rankedInputs(report: CorrelationReport, sortKey: string | null): CorrelationColumn[] {
+  const entries = report.pairs.map((p) => ({ input: p.input, output: p.output, size: Math.abs(p.r) }));
+  return strongestFirst(report.inputs, entries, sortKey);
+}
+
+// what the matrix measures: the steady rise or fall of a rank correlation, or any effect at all
+export type MatrixView = "trend" | "any";
+
+export const MATRIX_VIEWS: { view: MatrixView; label: string }[] = [
+  { view: "trend", label: "Trend (Spearman)" },
+  { view: "any", label: "Any effect (HSIC)" },
+];
+
+export const VIEW_HELP: Record<MatrixView, string> = {
+  trend: "Whether the output rises or falls as the input rises. It misses effects like a best value in the middle.",
+  any: "Whether the input changes the output at all, including its scatter. It has no direction, so check the plot.",
+};
+
+export const VIEW_NOTES: Record<MatrixView, string> = {
+  trend:
+    "Rank correlation of each input with each metric and requirement. Cyan rises with the input, rose falls, and gray is no stronger than chance. Click a cell to plot its trials, or a column heading to sort by it.",
+  any: "How much each metric and requirement depends on each input, from 0 to 1. Gray is no more than chance. Click a cell to plot its trials, or a column heading to sort by it.",
+};
+
+const VIEW_STORAGE_KEY = "mojo:correlation-view";
+
+export function loadMatrixView(): MatrixView {
+  try {
+    return localStorage.getItem(VIEW_STORAGE_KEY) === "any" ? "any" : "trend";
+  } catch {
+    return "trend";
+  }
+}
+
+export function saveMatrixView(view: MatrixView): MatrixView {
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, view);
+  } catch {
+    // the page still shows it
+  }
+  return view;
 }
 
 const PAIR_STORAGE_KEY = "mojo:correlation-pair";
@@ -120,16 +169,61 @@ export interface GridRow {
   cells: GridCell[];
 }
 
-// the matrix as the page draws it: a row for each input in `rankedInputs` order, a cell for each output
-export function correlationGrid(report: CorrelationReport, sortKey: string | null): GridRow[] {
-  const pairs = new Map(report.pairs.map((pair) => [`${pair.input}\n${pair.output}`, pair]));
-  return rankedInputs(report, sortKey).map((input) => ({
+// one color, deeper the more the output depends on the input. gray when no more than chance gives
+export function anyEffectLook(
+  effect: AnyEffect | undefined,
+  input: CorrelationColumn,
+  output: CorrelationColumn,
+): CellLook {
+  if (!effect) {
+    return {
+      text: "-",
+      style: "",
+      classes: "bg-chip/20 text-ink-muted",
+      title: `${input.label} and ${output.label} have too few trials, or do not both vary`,
+    };
+  }
+  const text = effect.strength.toFixed(2);
+  const title = `${output.label} on ${input.label}: ${text} over ${effect.trials} trials`;
+  const p = effect.p_value < 0.001 ? "p < 0.001" : `p = ${effect.p_value.toFixed(3)}`;
+  if (!effect.stands_out) {
+    return { text, style: "", classes: "bg-chip/20 text-ink-muted", title: `${title}, within what chance gives (${p})` };
+  }
+  // the strength grows like a squared correlation, so its root colors it on the same footing as the trend view
+  const depth = Math.sqrt(Math.min(Math.max(effect.strength, 0), 1));
+  return {
+    text,
+    style: `background-color: color-mix(in srgb, var(--color-correlation-any) ${Math.round(depth * 100)}%, transparent)`,
+    classes: depth >= FILLED ? "text-on-accent" : "text-ink-strong",
+    title: `${title} (${p})`,
+  };
+}
+
+function grid<T extends { input: string; output: string }>(
+  inputs: CorrelationColumn[],
+  outputs: CorrelationColumn[],
+  entries: T[],
+  look: (entry: T | undefined, input: CorrelationColumn, output: CorrelationColumn) => CellLook,
+): GridRow[] {
+  const found = new Map(entries.map((entry) => [`${entry.input}\n${entry.output}`, entry]));
+  return inputs.map((input) => ({
     input,
-    cells: report.outputs.map((output) => {
-      const pair = pairs.get(`${input.key}\n${output.key}`);
-      return { ...cellLook(pair, input, output), output, found: pair !== undefined };
+    cells: outputs.map((output) => {
+      const entry = found.get(`${input.key}\n${output.key}`);
+      return { ...look(entry, input, output), output, found: entry !== undefined };
     }),
   }));
+}
+
+// the matrix as the page draws it: a row for each input in `rankedInputs` order, a cell for each output
+export function correlationGrid(report: CorrelationReport, sortKey: string | null): GridRow[] {
+  return grid(rankedInputs(report, sortKey), report.outputs, report.pairs, cellLook);
+}
+
+// the same rows and columns, filled with any effect and ranked by it
+export function anyEffectGrid(report: CorrelationReport, effects: AnyEffect[], sortKey: string | null): GridRow[] {
+  const entries = effects.map((e) => ({ input: e.input, output: e.output, size: e.strength }));
+  return grid(strongestFirst(report.inputs, entries, sortKey), report.outputs, effects, anyEffectLook);
 }
 
 // theme colors resolved by the caller
@@ -143,6 +237,12 @@ export interface PairColors {
   tooltipBg: string;
   tooltipFont: string;
 }
+
+// the nominal trial on a plot: a star larger than the trials, drawn over everything else so it is not lost among them
+export const nominalStar = (color: string) => ({
+  marker: { color, symbol: "star", size: 18 },
+  zorder: 10,
+});
 
 // one cell's trials: the output against the input, with passes and failures told apart by color and marker, a
 // metric's limits as dashed lines, and the nominal trial as a star. a requirement's two outcomes are two rows. each
@@ -190,7 +290,7 @@ export function pairFigure(points: PairPoints, colors: PairColors): { traces: ob
           x: [nominal.x],
           y: [upward(nominal.y)],
           customdata: [nominal.trial],
-          marker: { color: colors.nominal, symbol: "star", size: 14 },
+          ...nominalStar(colors.nominal),
           hovertemplate: `${["%{customdata} (nominal, not counted)", ...values].join("<br>")}<extra></extra>`,
         },
       ]

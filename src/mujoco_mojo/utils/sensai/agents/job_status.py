@@ -52,8 +52,12 @@ get_trial_inputs(trial_num=12)
 - get_input_outliers: the trials that drew one input far from its mean. \
 get_input_outliers(distribution="wind_speed", min_sigma=2)
 - get_metric_results: the metrics, numbers measured at the end of each trial; with a name, \
-its highest and lowest trials. get_metric_results(metric="")
-- get_correlations: which sampled inputs move the metrics and requirements. \
+its highest and lowest trials, the probability it meets its limits and what nearly all \
+trials should stay within; with a value too, how likely a trial is to be under or over it. \
+get_metric_results(metric="touchdown_speed", value=2.5)
+- get_correlations: which sampled inputs move the metrics and requirements, also in ways a \
+correlation misses; with a metric or requirement named, a formula for how the inputs work \
+together on it, when trials pass, and which two inputs explain it. \
 get_correlations(name="touchdown_speed", count=5)
 
 Rules:
@@ -68,6 +72,9 @@ look at trials one at a time with get_trial_inputs. An input that is not measure
 is measured by its percentile instead, and the tool says so: tell the user that too.
 - For what the job measured call get_metric_results, and for what drives or affects a \
 result call get_correlations. Say when a correlation is no stronger than chance.
+- For how inputs work together, or what combination of them gives a result, call \
+get_correlations with the metric's name, and give its formula and pass condition exactly \
+as written, with their $ signs, which typesets them.
 - Answer in a few short sentences or a short list, with the exact numbers and trial numbers \
 the tools gave, in the units they gave. If a tool says there is no job, or nothing yet, say \
 that plainly.
@@ -368,23 +375,26 @@ async def get_input_outliers(
 
 
 @job_status_agent.tool
-async def get_metric_results(ctx: RunContext[SensAIDeps], metric: str = "") -> str:
+async def get_metric_results(
+    ctx: RunContext[SensAIDeps], metric: str = "", value: float | None = None
+) -> str:
     """
-    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials and the ones that failed.
+    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the probability of meeting its limits, and the values a share of all possible trials should stay under and over.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
         metric: Leave it out for every metric. To look into one, its name or part of it, such as "touchdown_speed".
+        value: With a metric, a value of it in its unit, such as 2.5, to get how likely a trial is to be at or under it and over it. Leave it out otherwise.
 
     Returns:
         The metrics with their numbers, and for a named one the trial numbers behind them.
 
     """
-    logger.info("SensAI get_metric_results: %r", metric)
+    logger.info("SensAI get_metric_results: %r value=%s", metric, value)
     job = ctx.deps.job_status
     if job is None:
         return NO_JOB
-    return await asyncio.to_thread(metric_report.describe_metrics, job, metric)
+    return await asyncio.to_thread(metric_report.describe_metrics, job, metric, value)
 
 
 @job_status_agent.tool
@@ -392,7 +402,7 @@ async def get_correlations(
     ctx: RunContext[SensAIDeps], name: str = "", count: int = 5
 ) -> str:
     """
-    Returns which sampled inputs move the results: the rank correlation of each input with each metric and requirement, strongest first, saying which are no stronger than chance. These are the numbers of the Mosaic page's correlation matrix.
+    Returns which sampled inputs move the results: the rank correlation of each input with each metric and requirement, strongest first, saying which are no stronger than chance, and the clear effects a correlation misses. With a metric or requirement named, also a rule of thumb, a formula for how the inputs work together on it and the condition for passing, and which two inputs together explain most of a metric. These are the numbers of the Mosaic page.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.

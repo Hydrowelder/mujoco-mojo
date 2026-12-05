@@ -117,6 +117,40 @@
   .badge-disabled {
     @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
   }
+  /* a number in the tiles' chip with no outcome to color it by, such as a bound on a metric without limits */
+  .badge-plain {
+    @apply badge bg-well dark:bg-well/50 border border-control text-ink-body shadow-md;
+  }
+
+  /* ── Tables with rounded rows (the Mosaic) ─────────────────────────── */
+  /* a row's color is on its cells, whose outer corners are rounded and padded. the line above a row is a
+     background and not a border, so the rounding trims it instead of bending it */
+  .row-table {
+    @apply border-separate border-spacing-0;
+  }
+  .row-table :is(th, td):first-child {
+    @apply pl-3;
+  }
+  .row-table :is(th, td):last-child {
+    @apply pr-3;
+  }
+  .row-table tbody td {
+    background-image: linear-gradient(var(--color-subtle), var(--color-subtle));
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+  }
+  .row-table tbody td:first-child {
+    @apply rounded-l-lg;
+  }
+  .row-table tbody td:last-child {
+    @apply rounded-r-lg;
+  }
+  .row-table tbody tr.row-picked > td {
+    @apply bg-accent-500/10;
+  }
+  .row-table tbody tr.row-clickable:hover > td {
+    @apply bg-control;
+  }
 }
 
 /* --- 1. View Transitions (Chrome/Edge Only) --- */

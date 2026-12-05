@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from . import output_statistics as output_statistics
 
 _LOADED_ON_USE = ("input_histograms", "job_table", "output_statistics")
-"""Modules that import Trendify or SciPy's statistics, which are slow to import and no simulation needs."""
+"""Modules for reading a job's results, which import Trendify among other things no simulation needs."""
 
 
 def __getattr__(name: str) -> Any:

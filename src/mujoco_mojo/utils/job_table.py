@@ -6,6 +6,10 @@ table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
 table.data  # a Polars DataFrame
 table.correlations()
 table.pass_rates()
+table.any_effects()
+table.rule("metric:peak_height")
+table.input_pairs("metric:peak_height")
+table.percentile_bounds(coverage=0.99)
 ```
 """
 
@@ -13,6 +17,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,9 +25,11 @@ import numpy as np
 import polars as pl
 import stochas
 from pydantic import BaseModel, ConfigDict
-from scipy import stats
 
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM, ureg
+from mujoco_mojo.utils.curve_fits import Level
+from mujoco_mojo.utils.dependence import any_effects
+from mujoco_mojo.utils.input_groups import GroupSearch
 from mujoco_mojo.utils.layers.dojo.trial_dists import (
     extract_sampled_labels,
     extract_sampled_values,
@@ -31,6 +38,7 @@ from mujoco_mojo.utils.layers.dojo.trial_dists import (
     sampled_values_in_dist_unit,
 )
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.rules import MIN_TRIALS, Rule, find_pass_rule, find_rule
 from mujoco_mojo.utils.statusing import (
     TRIAL_STATUS_FNAME,
     Completion,
@@ -41,22 +49,35 @@ from mujoco_mojo.utils.statusing import (
 __all__ = [
     "CONFIDENCE",
     "DESIGN_VARIABLES_NOTE",
+    "PAIRING_ADDS",
     "JobColumn",
     "JobTable",
     "noise_floor",
     "read_job_table",
+    "share_interval",
+    "trade_off_levels",
+    "trials_needed",
 ]
 
 logger = get_logger(__name__)
 
 CONFIDENCE = 0.95
-"""Confidence of the lower bound on a pass rate, and of the noise floor of a correlation."""
+"""Confidence of the bound on a pass rate and on a percentile. A correlation or dependence stands out from chance when unrelated columns would reach it less often than `1 - CONFIDENCE`."""
 
 DESIGN_VARIABLES_NOTE = "Design variables are left out, since the optimizer chooses them rather than drawing them at random."
 """What to say beside an optimization's correlations, which are of the inputs it drew from distributions."""
 
 MAX_INPUT_SIZE = 12
 """The most numbers one draw of an input can hold and still get a column for each. A larger one, such as a noise history, is left out."""
+
+PAIRING_ADDS = 0.05
+"""How much more of a metric two inputs have to explain together than the better one alone for the pair to be worth a look."""
+
+# the shares of all trials a percentile bound is given for when none is asked for, the first there are trials for
+_USUAL_COVERAGES = (0.99, 0.95, 0.9)
+
+# where a trade-off's lines are drawn on a metric without limits, when no value is asked for
+_GUIDE_QUANTILES = (0.1, 0.5, 0.9)
 
 type Kind = Literal["input", "metric", "requirement"]
 
@@ -74,6 +95,37 @@ PASS_RATE_SCHEMA = {
     "trials": pl.Int64,
     "pass_rate": pl.Float64,
     "lower_bound": pl.Float64,
+}
+
+ANY_EFFECT_SCHEMA = {
+    "input": pl.String,
+    "output": pl.String,
+    "strength": pl.Float64,
+    "p_value": pl.Float64,
+    "trials": pl.Int64,
+}
+
+INPUT_PAIR_SCHEMA = {
+    "first": pl.String,
+    "second": pl.String,
+    "together": pl.Float64,
+    "alone": pl.Float64,
+    "trials": pl.Int64,
+}
+
+PERCENTILE_SCHEMA = {
+    "metric": pl.String,
+    "coverage": pl.Float64,
+    "confidence": pl.Float64,
+    "under": pl.Float64,
+    "over": pl.Float64,
+    "trials": pl.Int64,
+    "needed": pl.Int64,
+    "left_out": pl.Int64,
+    "passed": pl.Int64,
+    "judged": pl.Int64,
+    "within_low": pl.Float64,
+    "within_high": pl.Float64,
 }
 
 
@@ -114,9 +166,54 @@ class JobColumn(BaseModel):
 
 def noise_floor(trials: int) -> float:
     """The size a rank correlation of this many trials has to reach to stand out from chance, at `CONFIDENCE`. Unrelated columns exceed it about one time in twenty."""
+    from scipy import stats
+
     if trials < 2:
         return math.inf
     return float(stats.norm.ppf(0.5 + CONFIDENCE / 2)) / math.sqrt(trials - 1)
+
+
+def trials_needed(coverage: float, confidence: float = CONFIDENCE) -> int:
+    """The fewest trials that can bound the share `coverage` of all possible ones, with a confidence of `confidence`."""
+    for name, value in (("coverage", coverage), ("confidence", confidence)):
+        if not 0 < value < 1:
+            raise ValueError(f"A {name} is between 0 and 1, not {value}")
+    return math.ceil(math.log(1 - confidence) / math.log(coverage))
+
+
+def share_interval(
+    count: int, trials: int, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """The range the probability of something lies in, with a confidence of `confidence`, when it happened in `count` of `trials` random trials (Clopper-Pearson, both sides)."""
+    from scipy import stats
+
+    if not 0 < confidence < 1:
+        raise ValueError(f"A confidence is between 0 and 1, not {confidence}")
+    tail = (1 - confidence) / 2
+    low = float(stats.beta.ppf(tail, count, trials - count + 1)) if count else 0.0
+    high = (
+        float(stats.beta.ppf(1 - tail, count + 1, trials - count))
+        if count < trials
+        else 1.0
+    )
+    return low, high
+
+
+def trade_off_levels(
+    lower: float | None,
+    upper: float | None,
+    values: Sequence[float],
+    target: float | None = None,
+) -> list[Level]:
+    """The values of a metric worth a line on a map of two inputs: its limits and `target`, or without any of them a few of the values measured."""
+    asked = (("lower limit", lower), ("upper limit", upper), ("target", target))
+    levels = [Level(name=name, y=at) for name, at in asked if at is not None]
+    if levels or len(values) == 0:
+        return levels
+    return [
+        Level(name="guide", y=float(f"{at:.3g}"))
+        for at in np.quantile(values, _GUIDE_QUANTILES)
+    ]
 
 
 class JobTable(BaseModel):
@@ -175,6 +272,10 @@ class JobTable(BaseModel):
             pl.col("trial") != NOMINAL_TRIAL_NUM
         )
 
+    def numeric_inputs(self) -> list[JobColumn]:
+        """The inputs that draw numbers, which the statistics of inputs are of."""
+        return [c for c in self.of_kind("input") if self.data[c.key].dtype.is_float()]
+
     def correlations(self, include_terminated: bool = False) -> pl.DataFrame:
         """
         The Spearman rank correlation of each numeric input with each metric and requirement, where a pass counts as 1 and a fail as 0.
@@ -188,8 +289,10 @@ class JobTable(BaseModel):
             Columns `input` and `output` (column keys), `r`, `trials`, and `noise_floor`, the size `r` has to reach to stand out from chance.
 
         """
+        from scipy import stats
+
         rows: list[dict[str, Any]] = []
-        inputs = [c for c in self.of_kind("input") if self.data[c.key].dtype.is_float()]
+        inputs = self.numeric_inputs()
         for output in [*self.of_kind("metric"), *self.of_kind("requirement")]:
             trials = self.sampled(include_terminated or output.kind == "requirement")
             for source in inputs:
@@ -217,6 +320,205 @@ class JobTable(BaseModel):
                 )
         return pl.DataFrame(rows, schema=CORRELATION_SCHEMA)
 
+    def any_effects(self, include_terminated: bool = False) -> pl.DataFrame:
+        """
+        How much each metric and requirement depends on each numeric input in any way, of which `correlations` only sees a steady rise or fall. See `mujoco_mojo.utils.dependence`.
+
+        Args:
+            include_terminated: Also use terminated trials for metrics. Requirements always use them.
+
+        Returns:
+            Columns `input` and `output` (column keys), `strength` from 0 to 1, `p_value`, and `trials`. A pair is left out with fewer than `dependence.MIN_TRIALS` trials, or when either never changes.
+
+        """
+        rows: list[dict[str, Any]] = []
+        inputs = self.numeric_inputs()
+        for output in [*self.of_kind("metric"), *self.of_kind("requirement")]:
+            trials = self.sampled(include_terminated or output.kind == "requirement")
+            found = any_effects(
+                [trials[source.key].to_numpy() for source in inputs],
+                trials[output.key].cast(pl.Float64).to_numpy(),
+            )
+            rows.extend(
+                {"input": source.key, "output": output.key, **effect.model_dump()}
+                for source, effect in zip(inputs, found)
+                if effect is not None
+            )
+        return pl.DataFrame(rows, schema=ANY_EFFECT_SCHEMA)
+
+    def group_search(
+        self, metric: str, size: int = 2, include_terminated: bool = False
+    ) -> GroupSearch:
+        """
+        A search for the groups of numeric inputs that explain most of a metric, by a low order surface fitted over each group. Nothing is fitted until it is advanced. See `mujoco_mojo.utils.input_groups`.
+
+        Args:
+            metric: Column key of the metric, such as `metric:peak_height`.
+            size: How many inputs a group has.
+            include_terminated: Also use the metrics of terminated trials.
+
+        """
+        trials = self.sampled(include_terminated)
+        return GroupSearch(
+            inputs={c.key: trials[c.key].to_numpy() for c in self.numeric_inputs()},
+            values=trials[metric].to_numpy(),
+            size=size,
+            chance=1 - CONFIDENCE,
+        )
+
+    def input_pairs(
+        self, metric: str, include_terminated: bool = False
+    ) -> pl.DataFrame:
+        """
+        How much of a metric's variation each two numeric inputs explain together, by a low order surface fitted over the pair. See `mujoco_mojo.utils.curve_fits.explained_share`.
+
+        Args:
+            metric: Column key of the metric, such as `metric:peak_height`.
+            include_terminated: Also use the metrics of terminated trials.
+
+        Returns:
+            Columns `first` and `second` (input keys), the one that explains more by itself being `first`, `together`, `alone`, which is what `first` explains by itself, and `trials`, the pair that explains most coming first. Both shares are from 0 to 1.
+
+        """
+        search = self.group_search(metric, 2, include_terminated)
+        search.advance()
+        return pl.DataFrame(
+            [
+                {
+                    "first": first,
+                    "second": second,
+                    "together": together,
+                    "alone": alone,
+                    "trials": trials,
+                }
+                for (first, second), (alone, together), trials in search.leading()
+            ],
+            schema=INPUT_PAIR_SCHEMA,
+        )
+
+    def rule(
+        self, output: str, include_terminated: bool = False
+    ) -> tuple[Rule, list[int]] | None:
+        """
+        A rule of thumb for how the numeric inputs work together on a metric or a requirement: a formula, what each input is worth in it, and where trials pass. See `mujoco_mojo.utils.rules`.
+
+        Args:
+            output: Column key of a metric or requirement, such as `metric:peak_height`.
+            include_terminated: Also use terminated trials for a metric. Requirements always use them.
+
+        Returns:
+            The rule and the trial number of each of its points, or `None` when there is no such output, too few trials, or no input explains it beyond chance.
+
+        """
+        column = next((c for c in self.columns if c.key == output), None)
+        if column is None or column.kind == "input":
+            return None
+        include_terminated = include_terminated or column.kind == "requirement"
+        known = pl.col(output).is_not_null()
+        if column.kind == "metric":
+            known = pl.col(output).is_finite()
+        trials = self.sampled(include_terminated).filter(known)
+        # an input most trials lack would leave too few of them
+        inputs = [
+            c
+            for c in self.numeric_inputs()
+            if trials[c.key].drop_nulls().n_unique() > 1
+            and trials[c.key].is_finite().sum() >= 0.9 * trials.height
+        ]
+        if not inputs:
+            return None
+        finite = [pl.col(c.key).is_finite() for c in inputs]
+        trials = trials.filter(finite)
+        if trials.height < MIN_TRIALS:
+            return None
+        across = np.column_stack([trials[c.key].to_numpy() for c in inputs])
+        names = [c.name for c in inputs]
+        first = self.nominal(include_terminated).filter(finite)
+        nominal = [first[c.key][0] for c in inputs] if first.height else None
+        if column.kind == "requirement":
+            rule = find_pass_rule(
+                across, names, trials[output].to_numpy(), nominal=nominal
+            )
+        else:
+            rule = find_rule(
+                across,
+                names,
+                trials[output].to_numpy(),
+                outcome=column.name,
+                lower=None if column.limits_vary else column.lower,
+                upper=None if column.limits_vary else column.upper,
+                nominal=nominal,
+            )
+        return None if rule is None else (rule, [int(n) for n in trials["trial"]])
+
+    def percentile_bounds(
+        self,
+        coverage: float | None = None,
+        include_terminated: bool = False,
+        confidence: float = CONFIDENCE,
+    ) -> pl.DataFrame:
+        """
+        For each metric, a value that the share `coverage` of all possible trials stays under, and one it stays over, each with a confidence of `confidence`, and for a metric with limits, the range its probability of meeting them lies in.
+
+        A bound is one of the measured values, chosen by how many there are, so nothing is assumed about how the metric is distributed. It takes at least `trials_needed(coverage, confidence)` of them.
+
+        Args:
+            coverage: The share of all possible trials a bound holds, between 0 and 1. `None` is the highest of 0.99, 0.95 and 0.9 the job has the trials for.
+            include_terminated: Also bound the metrics of terminated trials. The probability of meeting limits always counts them, as `pass_rates` does.
+            confidence: How sure to be of each bound and range, between 0 and 1.
+
+        Returns:
+            Columns `metric` (its name), `coverage`, `confidence`, `under` and `over` (null with too few trials), `trials`, `needed`, and `left_out`, which counts the ended trials besides the nominal one that a bound says nothing about: they errored, were terminated, or recorded no value. For a metric with limits, also `passed` of the `judged` trials, and `within_low` and `within_high`, the range its probability of meeting them lies in; null without limits.
+
+        """
+        from scipy import stats
+
+        if coverage is None:
+            most = self.sampled(include_terminated).height
+            coverage = next(
+                (c for c in _USUAL_COVERAGES if most >= trials_needed(c, confidence)),
+                _USUAL_COVERAGES[0],
+            )
+        needed = trials_needed(coverage, confidence)
+        ended = self.data.filter(
+            pl.col("trial") != NOMINAL_TRIAL_NUM,
+            pl.col("completion") != Completion.INCOMPLETE.value,
+        ).height
+        verdicts = {
+            row["requirement"]: row for row in self.pass_rates().iter_rows(named=True)
+        }
+        rows: list[dict[str, Any]] = []
+        for column in self.of_kind("metric"):
+            measured = self.sampled(include_terminated)[column.key].drop_nulls()
+            values = np.sort(measured.filter(measured.is_finite()).to_numpy())
+            under = over = None
+            if values.size >= needed:
+                # how far in from the largest value the bound can be taken
+                rank = int(stats.binom.ppf(confidence, values.size, coverage)) + 1
+                under = float(values[rank - 1])
+                over = float(values[values.size - rank])
+            met = verdicts.get(column.name)
+            within: tuple[float, float] | tuple[None, None] = (None, None)
+            if met:
+                within = share_interval(met["passed"], met["trials"], confidence)
+            rows.append(
+                {
+                    "metric": column.name,
+                    "coverage": coverage,
+                    "confidence": confidence,
+                    "under": under,
+                    "over": over,
+                    "trials": values.size,
+                    "needed": needed,
+                    "left_out": ended - values.size,
+                    "passed": met["passed"] if met else None,
+                    "judged": met["trials"] if met else None,
+                    "within_low": within[0],
+                    "within_high": within[1],
+                }
+            )
+        return pl.DataFrame(rows, schema=PERCENTILE_SCHEMA)
+
     def pass_rates(self) -> pl.DataFrame:
         """
         How often each requirement passed, over the sampled trials, terminated ones included.
@@ -225,6 +527,8 @@ class JobTable(BaseModel):
             Columns `requirement` (its name), `passed`, `trials`, `pass_rate`, and `lower_bound`, the least the true pass rate is at `CONFIDENCE` (Clopper-Pearson, one sided).
 
         """
+        from scipy import stats
+
         trials = self.sampled(include_terminated=True)
         rows: list[dict[str, Any]] = []
         for column in self.of_kind("requirement"):

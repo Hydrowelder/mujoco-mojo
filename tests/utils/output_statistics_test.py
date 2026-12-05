@@ -26,7 +26,7 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DISTS_FNAME,
     STUDY_DB_FNAME,
 )
-from mujoco_mojo.utils.job_table import noise_floor, read_job_table
+from mujoco_mojo.utils.job_table import noise_floor, read_job_table, trials_needed
 from mujoco_mojo.utils.output_statistics import generate_records
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
@@ -196,6 +196,92 @@ def test_pass_rates_carry_a_lower_bound(job: Path) -> None:
     assert 0 < rates["height"]["lower_bound"] < rates["height"]["pass_rate"] < 1
 
 
+def multiplied_job(workdir: Path, trials: int = 60) -> Path:
+    """A job whose `spin` is `a` times `b`, which neither moves by itself, beside an input `c` that does nothing."""
+    write_dists(workdir, [normal("a"), normal("b"), normal("c")])
+    rng = np.random.default_rng(5)
+    for number in range(trials):
+        a, b, c = (float(v) for v in rng.normal(size=3))
+        spin = a * b + 0.05 * float(rng.normal())
+        write_trial(
+            workdir,
+            number,
+            {"a": [a], "b": [b], "c": [c]},
+            metrics=[MetricResult(name="spin", value=spin)],
+        )
+    return workdir
+
+
+def test_input_pairs_put_the_two_that_explain_a_metric_first(tmp_path: Path) -> None:
+    pairs = read_job_table(multiplied_job(tmp_path)).input_pairs("metric:spin")
+
+    first = pairs.row(0, named=True)
+    assert {first["first"], first["second"]} == {"input:a", "input:b"}
+    assert first["together"] > 0.95
+    assert first["alone"] < 0.2
+    assert first["trials"] == 59
+    assert pairs.height == 3
+
+
+def test_any_effect_finds_an_input_a_rank_correlation_misses(tmp_path: Path) -> None:
+    table = read_job_table(multiplied_job(tmp_path, trials=150))
+
+    effects = {row["input"]: row for row in table.any_effects().iter_rows(named=True)}
+    correlations = {
+        row["input"]: row for row in table.correlations().iter_rows(named=True)
+    }
+    for source in ("input:a", "input:b"):
+        assert effects[source]["p_value"] < 0.001
+        # a product of the two neither rises nor falls with either, beyond a stray few tenths
+        assert abs(correlations[source]["r"]) < 0.3
+    assert effects["input:c"]["p_value"] > 0.05
+
+
+def ranked_job(workdir: Path, trials: int) -> Path:
+    """A job whose `height` takes each whole number from 1 to `trials` once, with a nominal trial and an errored one beside them."""
+    write_dists(workdir, [normal("drive")])
+    for number in range(trials + 2):
+        errored = number == trials + 1
+        write_trial(
+            workdir,
+            number,
+            {"drive": [float(number)]},
+            completion=Completion.ERROR if errored else Completion.SUCCESS,
+            metrics=[]
+            if errored
+            else [height(1000.0 if number == 0 else float(number), upper=500)],
+        )
+    return workdir
+
+
+# the ranks are those of the binomial, checked against simulation
+@pytest.mark.parametrize(
+    ("trials", "coverage", "under", "over"),
+    [(59, 0.95, 59, 1), (100, 0.9, 96, 5), (200, 0.95, 196, 5)],
+)
+def test_a_percentile_bound_is_the_measured_value_its_trials_justify(
+    tmp_path: Path, trials: int, coverage: float, under: int, over: int
+) -> None:
+    table = read_job_table(ranked_job(tmp_path, trials))
+
+    (bound,) = table.percentile_bounds(coverage).iter_rows(named=True)
+
+    assert (bound["under"], bound["over"]) == (under, over)
+    # neither the nominal trial's 1000 nor the errored trial is in it
+    assert (bound["trials"], bound["left_out"]) == (trials, 1)
+
+
+def test_too_few_trials_bound_nothing_and_say_how_many_would(tmp_path: Path) -> None:
+    table = read_job_table(ranked_job(tmp_path, 58))
+
+    (bound,) = table.percentile_bounds(0.95).iter_rows(named=True)
+
+    assert (bound["under"], bound["over"], bound["needed"]) == (None, None, 59)
+    assert trials_needed(0.99) == 299
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        table.percentile_bounds(1.0)
+
+
 def test_the_noise_floor_shrinks_with_more_trials() -> None:
     assert noise_floor(101) == pytest.approx(0.196, abs=1e-3)
     assert noise_floor(401) < noise_floor(101)
@@ -276,8 +362,15 @@ def test_only_the_first_trial_returns_the_jobs_statistics(job: Path) -> None:
         ("outputs", "tables", "trials"),
         ("outputs", "tables", "nominal"),
         ("outputs", "tables", "pass_rates"),
+        ("outputs", "tables", "percentile_bounds"),
         ("outputs", "correlation", "table"),
         ("outputs", "correlation", "matrix"),
+        ("outputs", "correlation", "any_effect", "table"),
+        ("outputs", "correlation", "any_effect", "matrix"),
+        # `drive` explains `height` by itself, so its pair with `idle` gets no map
+        ("outputs", "correlation", "pairs", "height", "table"),
+        ("outputs", "correlation", "rules", "table"),
+        ("outputs", "correlation", "rules", "height"),
         ("outputs", "histograms", "height"),
         # the metric's own plot covers its requirement against the same input
         ("outputs", "correlation", "scatter", "height", "drive"),
@@ -415,6 +508,11 @@ def test_an_optimization_gets_its_score_and_correlations_and_no_pass_rates(
         ("outputs", "objective"),
         ("outputs", "correlation", "table"),
         ("outputs", "correlation", "matrix"),
+        ("outputs", "correlation", "any_effect", "table"),
+        ("outputs", "correlation", "any_effect", "matrix"),
+        ("outputs", "correlation", "pairs", "height", "table"),
+        ("outputs", "correlation", "rules", "table"),
+        ("outputs", "correlation", "rules", "height"),
         ("outputs", "correlation", "scatter", "height", "drive"),
     }
     (scores,) = [
@@ -424,7 +522,11 @@ def test_an_optimization_gets_its_score_and_correlations_and_no_pass_rates(
     ]
     assert list(scores.x) == [0, 1, 2, 3]
     assert list(scores.y) == [5.0, 3.0, 8.0, 1.0]
-    (line,) = of_type(records, trendify.Trace2D)
+    (line,) = [
+        r
+        for r in of_type(records, trendify.Trace2D)
+        if ("outputs", "objective") in tags_of([r])
+    ]
     assert list(line.y) == best
     entries = of_type(records, trendify.TableEntry)
     scored = {e.row: e.value for e in entries if e.col == "objective score"}
@@ -466,6 +568,8 @@ def test_an_optimizations_requirement_is_correlated_without_a_pass_rate_plot(
         ("outputs", "tables", "trials"),
         ("outputs", "correlation", "table"),
         ("outputs", "correlation", "matrix"),
+        ("outputs", "correlation", "any_effect", "table"),
+        ("outputs", "correlation", "any_effect", "matrix"),
     }
 
 
@@ -477,6 +581,144 @@ def test_a_job_that_measured_nothing_gets_nothing_quietly(
 
     assert generate_records(trial_folder(tmp_path, 0)) == []
     assert caplog.text == ""
+
+
+def entries_of(
+    records: trendify.RecordList, *tag: str
+) -> dict[tuple[str, str], str | float]:
+    """The cells of one table, by row and column."""
+    return {
+        (str(e.row), str(e.col)): e.value
+        for e in of_type(records, trendify.TableEntry)
+        if tag in tags_of([e])
+    }
+
+
+def test_a_best_value_in_the_middle_is_plotted_as_what_a_rank_correlation_misses(
+    tmp_path: Path,
+) -> None:
+    write_dists(tmp_path, [normal("offset")])
+    # offsets even about zero, so `dip` neither rises nor falls with them at all
+    for number, offset in enumerate([0.0, *np.linspace(-1, 1, 60)]):
+        write_trial(
+            tmp_path,
+            number,
+            {"offset": [float(offset)]},
+            metrics=[MetricResult(name="dip", value=float(offset) ** 2)],
+        )
+
+    tags = tags_of(generate_records(trial_folder(tmp_path, 0)))
+
+    assert ("outputs", "correlation", "scatter", "dip", "offset") not in tags
+    assert (
+        "outputs",
+        "correlation",
+        "any_effect",
+        "scatter",
+        "dip",
+        "offset",
+    ) in tags
+
+
+def test_two_inputs_that_only_matter_together_are_listed_and_mapped(
+    tmp_path: Path,
+) -> None:
+    multiplied_job(tmp_path, trials=150)
+
+    records = generate_records(trial_folder(tmp_path, 0))
+
+    assert ("outputs", "correlation", "pairs", "spin", "trade_off") in tags_of(records)
+    pairs = entries_of(records, "outputs", "correlation", "pairs", "spin", "table")
+    assert float(pairs["a and b", "explained together"]) > 0.95
+    mapped = [
+        record
+        for record in records
+        if ("outputs", "correlation", "pairs", "spin", "trade_off") in tags_of([record])
+    ]
+    # a metric without limits gets lines through its middle, and its trials in thirds
+    lines = of_type(mapped, trendify.Trace2D)
+    assert {line.pen.linestyle for line in lines} == {":"}
+    assert sum(len(s.x) for s in of_type(mapped, trendify.Scatter2D)) == 150
+
+
+def test_each_outcomes_rule_is_tabled_and_plotted(job: Path) -> None:
+    records = generate_records(trial_folder(job, 0))
+
+    table = entries_of(records, "outputs", "correlation", "rules", "table")
+    row = "height (inch)"
+    # 15 plus six times `drive` stays at or under the limit of 20
+    assert " + 6·(drive " in str(table[row, "formula"])
+    assert table[row, "passes when"] == "drive ≤ 0.8333"
+    assert str(table[row, "right"]).startswith("37 of 37")
+    drawn = [
+        record
+        for record in records
+        if ("outputs", "correlation", "rules", "height") in tags_of([record])
+    ]
+    assert sum(len(s.x) for s in of_type(drawn, trendify.Scatter2D)) == TRIALS - 3
+    # the limit is drawn both across what was measured and what the rule says
+    assert {line.orientation for line in of_type(drawn, trendify.AxLine)} == {
+        trendify.LineOrientation.HORIZONTAL,
+        trendify.LineOrientation.VERTICAL,
+    }
+
+
+def test_bounds_are_tabled_and_drawn_on_the_histogram(tmp_path: Path) -> None:
+    ranked_job(tmp_path, 100)
+
+    records = generate_records(trial_folder(tmp_path, 0), coverage=0.9)
+
+    table = entries_of(records, "outputs", "tables", "percentile_bounds")
+    row = "height (inch)"
+    # the job has no requirement, so nothing says which trials met a limit
+    assert table[row, "probability within limits"] == "no limits"
+    assert table[row, "share of trials"] == "90%"
+    assert table[row, "stays under (95% confidence)"] == "96"
+    assert table[row, "stays over (95% confidence)"] == "5"
+    assert table[row, "left out"] == "1"
+    drawn = {
+        line.pen.label: line.value
+        for line in of_type(records, trendify.AxLine)
+        if ("outputs", "histograms", "height") in tags_of([line])
+    }
+    assert (drawn["90% stay under"], drawn["90% stay over"]) == (96.0, 5.0)
+
+
+def test_the_probability_of_meeting_limits_is_tabled_with_its_range(job: Path) -> None:
+    records = generate_records(trial_folder(job, 0), confidence=0.9)
+
+    table = entries_of(records, "outputs", "tables", "percentile_bounds")
+    rate = read_job_table(job).pass_rates().row(0, named=True)
+    row = "height (inch)"
+    assert table[row, "probability within limits"] == f"{rate['pass_rate']:.1%}"
+    assert " to " in str(table[row, "its range (90% confidence)"])
+
+
+def test_a_bound_there_are_too_few_trials_for_says_so(tmp_path: Path) -> None:
+    ranked_job(tmp_path, 40)
+
+    records = generate_records(trial_folder(tmp_path, 0), coverage=0.99)
+
+    table = entries_of(records, "outputs", "tables", "percentile_bounds")
+    assert table["height (inch)", "stays under (95% confidence)"] == "needs 299 trials"
+
+
+def test_trendify_renders_a_map_of_two_inputs(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    multiplied_job(tmp_path, trials=150)
+    records = generate_records(
+        trial_folder(tmp_path, 0), renderer=trendify.Rastered(dpi=40)
+    )
+    out = tmp_path_factory.mktemp("rendered")
+    with trendify.RecordStore.open(out / "records.db") as store:
+        store.write_run(trial_folder(tmp_path, 0), records)
+    trendify.render_assets(out / "records.db", out / "assets")
+
+    outputs = out / "assets" / "outputs"
+    assert (outputs / "correlation" / "pairs" / "spin" / "trade_off.jpg").is_file()
+    assert (outputs / "correlation" / "any_effect" / "matrix.jpg").is_file()
+    assert (outputs / "tables" / "percentile_bounds_pivot.csv").is_file()
 
 
 def test_trendify_renders_the_records(

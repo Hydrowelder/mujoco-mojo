@@ -1,18 +1,22 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../models";
+import type { AnyEffect, Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../models";
 import {
+  anyEffectGrid,
+  anyEffectLook,
   cellLook,
   correlationGrid,
   formatR,
   hasPair,
   headingHeight,
   headingText,
+  loadMatrixView,
   loadPairChoice,
   pairFigure,
   rankedInputs,
   savePairChoice,
+  saveMatrixView,
   standsOut,
   type PairColors,
 } from "./correlations";
@@ -200,5 +204,51 @@ describe("pairFigure", () => {
   it("writes a column name as text, not markup", () => {
     const figure = pairFigure({ ...points, input: column("input", "<b>") }, colors);
     expect(JSON.stringify(figure)).not.toContain("<b>");
+  });
+});
+
+describe("the matrix of any effect", () => {
+  const effect = (input: string, output: string, strength: number, standsOut: boolean): AnyEffect => ({
+    input: `input:${input}`,
+    output: `metric:${output}`,
+    strength,
+    p_value: standsOut ? 0.0001 : 0.4,
+    trials: 50,
+    stands_out: standsOut,
+  });
+  const input = column("input", "x");
+  const output = column("metric", "y");
+
+  afterEach(() => localStorage.clear());
+
+  it("is the view only once it has been picked", () => {
+    expect(loadMatrixView()).toBe("trend");
+    saveMatrixView("any");
+    expect(loadMatrixView()).toBe("any");
+  });
+
+  it("colors a cell deeper the stronger the effect, in a color without direction", () => {
+    const strong = anyEffectLook(effect("x", "y", 0.64, true), input, output);
+
+    expect(strong.text).toBe("0.64");
+    expect(strong.style).toContain("--color-correlation-any) 80%");
+    expect(strong.classes).toBe("text-on-accent");
+    expect(strong.title).toContain("p < 0.001");
+    expect(anyEffectLook(effect("x", "y", 0.09, true), input, output).classes).toBe("text-ink-strong");
+  });
+
+  it("leaves a cell gray when chance gives as much, and empty without enough trials", () => {
+    const weak = anyEffectLook(effect("x", "y", 0.02, false), input, output);
+
+    expect(weak.style).toBe("");
+    expect(weak.title).toContain("within what chance gives (p = 0.400)");
+    expect(anyEffectLook(undefined, input, output).text).toBe("-");
+  });
+
+  it("ranks the same rows by it", () => {
+    const rows = anyEffectGrid(report, [effect("weak", "a", 0.5, true), effect("strong", "a", 0.1, true)], null);
+
+    expect(rows.map((row) => row.input.name)).toEqual(["weak", "strong", "other", "none"]);
+    expect(rows[0]!.cells.map((cell) => cell.found)).toEqual([true, false]);
   });
 });

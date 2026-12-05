@@ -8,14 +8,17 @@ import { describe, expect, it } from "vitest";
 const dist = resolve(import.meta.dirname, "../../../dist");
 const config = readFileSync(resolve(import.meta.dirname, "../../vite.config.ts"), "utf-8");
 const pageScript = readFileSync(resolve(dist, "sensai.js"), "utf-8");
+// what SensAI and the Mosaic both typeset with, which the build keeps in a script they share
+const mathScript = readFileSync(resolve(dist, "assets/math.js"), "utf-8");
 
 describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () => {
-  it("is one script, fetched when a reply has math and not with the page", () => {
+  it("is one script, fetched when there is math to show and not with the page", () => {
     expect(existsSync(resolve(dist, "assets/katex.js"))).toBe(true);
-    // the page script reaches it through a dynamic import, which is what makes it lazy
-    expect(pageScript).toMatch(/import\(`\.\/assets\/katex\.js`\)/);
-    // and none of the other bundles hold it
-    for (const name of ["main.js", "monitor.js", "mosaic.js", "trial-viewer.js", "assets/html.js"]) {
+    // the math script reaches it through a dynamic import, which is what makes it lazy
+    expect(mathScript).toMatch(/import\(`\.\/katex\.js`\)/);
+    expect(mathScript).not.toMatch(/from\s*[`"']\.\/katex\.js/);
+    // and none of the bundles hold it
+    for (const name of ["main.js", "monitor.js", "mosaic.js", "sensai.js", "trial-viewer.js", "assets/html.js", "assets/math.js"]) {
       expect(readFileSync(resolve(dist, name), "utf-8"), name).not.toContain("KaTeX parse error");
     }
   });
@@ -28,8 +31,9 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
   it("brings no stylesheet with it", () => {
     expect(existsSync(resolve(dist, "katex.css"))).toBe(false);
     expect(readdirSync(dist).filter((name) => /^katex.*\.css$/i.test(name))).toEqual([]);
-    // the page script does not ask for one along with the script
+    // neither script asks for one along with it
     expect(pageScript).not.toContain("katex.css");
+    expect(mathScript).not.toContain(".css");
     // nor among the files any of its lazy imports preloads (CodeMirror's chunks are the only ones it has)
     const preloads = /__vite__mapDeps=.*?m\.f=\[([^\]]*)\]/.exec(pageScript)?.[1] ?? "";
     expect(preloads).not.toMatch(/\.css|katex/i);

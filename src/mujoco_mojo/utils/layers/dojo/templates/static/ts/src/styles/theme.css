@@ -201,6 +201,18 @@
   /* the Mosaic's correlations: output_statistics draws its plots in the same two */
   --color-correlation-up: var(--color-cyan-500); /* an output that rises with an input, and a passing trial */
   --color-correlation-down: var(--color-rose-500); /* one that falls, a failing trial, and a limit */
+  --color-correlation-any: var(--color-violet-500); /* an effect in any way, which has no direction */
+  --color-nominal: var(--color-secondary-600); /* the nominal trial's star and line on the Mosaic's plots, in the purple of the trial viewer's CDF */
+  --color-asked: var(--color-amber-500); /* the line at a value the user asked about, apart from the nominal's */
+  /* the third input of a Mosaic input group and on, after accent and secondary: what each adds to the bar, and its name */
+  --color-share-3: var(--color-amber-500);
+  --color-share-4: var(--color-emerald-500);
+  --color-share-5: var(--color-pink-500);
+  --color-share-6: var(--color-blue-500);
+  --color-share-ink-3: var(--color-amber-600);
+  --color-share-ink-4: var(--color-emerald-600);
+  --color-share-ink-5: var(--color-pink-600);
+  --color-share-ink-6: var(--color-blue-600);
 
   /* the curves fitted over a correlation's plot, apart from its cyan and rose points */
   --color-fit-linear: var(--color-amber-500);
@@ -292,6 +304,11 @@
   --color-chart-tooltip-font: var(--color-slate-50);
   --color-chart-annotation-bg: var(--color-slate-800);
   --color-chart-shape-label-bg: var(--color-slate-900);
+  --color-nominal: var(--color-secondary-400);
+  --color-share-ink-3: var(--color-amber-400);
+  --color-share-ink-4: var(--color-emerald-400);
+  --color-share-ink-5: var(--color-pink-400);
+  --color-share-ink-6: var(--color-blue-400);
 
   --color-code-key: var(--color-blue-400);
   --color-code-string: var(--color-emerald-400);

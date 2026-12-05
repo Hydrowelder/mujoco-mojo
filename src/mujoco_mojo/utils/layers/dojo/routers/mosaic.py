@@ -43,16 +43,30 @@ from mujoco_mojo.utils.filters.filters import RotationFilter as _RotationFilter
 from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationFilter
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
+from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
+from mujoco_mojo.utils.job_table import CONFIDENCE
 from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
 from ..correlations import (
+    AnyEffectReport,
+    BoundsReport,
     CorrelationColumn,
     CorrelationReport,
+    GroupRanking,
+    MetricValues,
     PairPoints,
+    RuleReport,
+    TradeOff,
+    any_effect_report,
+    bounds_report,
     correlation_report,
+    group_ranking,
+    metric_values,
     pair_fits,
     pair_points,
+    rule_report,
+    trade_off,
     trial_columns,
     trial_values,
 )
@@ -446,6 +460,120 @@ async def get_correlation_fits(
             status_code=404, detail=f"No pair of {source} and {output} in this job"
         )
     return report
+
+
+@router.get("/api/correlations/any-effect")
+async def get_any_effects() -> AnyEffectReport:
+    """How much each metric and requirement of the job depends on each input in any way."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return AnyEffectReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(any_effect_report, job)
+    except ValueError as exc:
+        logger.exception("Could not measure what the inputs affect")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/rules")
+async def get_rule(
+    output: str = Query(...), unit: str | None = Query(None)
+) -> RuleReport:
+    """A rule of thumb for how the inputs work together on a metric or requirement. `output` is its column key, and `unit` the unit to give a metric's rule in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        report = await asyncio.to_thread(rule_report, job, output, unit)
+    except ValueError as exc:
+        logger.warning(f"Could not find a rule for {output}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if report is None:
+        raise HTTPException(
+            status_code=404, detail=f"No metric or requirement {output} in this job"
+        )
+    return report
+
+
+@router.get("/api/pairs")
+async def get_input_groups(
+    output: str = Query(...), size: int = Query(2, ge=2, le=MAX_GROUP_SIZE)
+) -> GroupRanking:
+    """The groups of `size` inputs that explain most of one metric. `output` is its column key, such as `metric:peak_height`. Each request searches for a short while, so ask again while `searching`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        ranking = await asyncio.to_thread(group_ranking, job, output, size)
+    except ValueError as exc:
+        logger.exception("Could not rank the groups of inputs")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if ranking is None:
+        raise HTTPException(status_code=404, detail=f"No metric {output} in this job")
+    return ranking
+
+
+@router.get("/api/pairs/trade-off")
+async def get_trade_off(
+    first: str = Query(...),
+    second: str = Query(...),
+    output: str = Query(...),
+    target: float | None = Query(None, allow_inf_nan=False),
+    unit: str | None = Query(None),
+) -> TradeOff:
+    """A metric over two inputs, with the lines where a surface fitted to the trials is at the metric's limits and at `target`, a value in the recorded unit. `unit` is the unit to give the metric in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(
+            trade_off, job, first, second, output, target=target, unit=unit
+        )
+    except ValueError as exc:
+        logger.warning(f"Could not draw {output} over {first} and {second}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No inputs {first} and {second} with a metric {output} in this job",
+        )
+    return found
+
+
+@router.get("/api/bounds")
+async def get_bounds(
+    coverage: float | None = Query(None, gt=0, lt=1),
+    confidence: float = Query(CONFIDENCE, gt=0, lt=1),
+) -> BoundsReport:
+    """What the share `coverage` of all possible trials stays within, and how likely a trial is to meet its limits, for each metric, at `confidence`. Without a coverage, the highest usual one the job has the trials for."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return BoundsReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(bounds_report, job, coverage, confidence)
+    except ValueError as exc:
+        logger.exception("Could not bound the metrics")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/bounds/values")
+async def get_metric_values(
+    metric: str = Query(...),
+    at: float | None = Query(None, allow_inf_nan=False),
+    confidence: float = Query(CONFIDENCE, gt=0, lt=1),
+) -> MetricValues:
+    """What the counted trials measured of one metric, by its column key, and how likely a trial is to land at or under `at`, a value in the recorded unit."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(metric_values, job, metric, at, confidence)
+    except ValueError as exc:
+        logger.exception("Could not read a metric of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No metric {metric} in this job")
+    return found
 
 
 @router.get("/api/unit-conversions")

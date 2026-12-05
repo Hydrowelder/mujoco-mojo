@@ -42,14 +42,18 @@ A job with [metrics](../features/requirements/requirements.md#metrics) or requir
 - `correlation/table`: the same numbers as CSV files.
 - `correlation/scatter/<metric>/<input>`: each metric and input pair that stands out, with the trials that failed marked, and the nominal run as a star.
 - `correlation/pass_rate/<requirement>/<input>`: how the fraction of trials passing a requirement changes with an input.
-- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, and for a metric with limits, its pass rate and the least that rate is at 95% confidence.
+- `correlation/any_effect`: a matrix and CSV files of how much each output depends on each input in any way, and a plot of each clear effect the rank correlation misses.
+- `correlation/rules`: a table of each outcome's [rule of thumb](../features/dojo/mosaic.md#rules-of-thumb), a formula for how the inputs work together and when trials pass, and a plot of what each formula says against what was measured.
+- `correlation/pairs/<metric>`: the pairs of inputs that explain most of a metric, and a map of how the leading two trade off when it takes both.
+- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, the bounds, and for a metric with limits, its pass rate and the least that rate is at 95% confidence.
 - `tables/trials`: CSV files of the trials, with the minimum, mean, maximum, and 3 sigma of each column.
 - `tables/nominal`: the nominal run, by itself.
 - `tables/pass_rates`: how often each requirement passed.
+- `tables/percentile_bounds`: each metric's probability of meeting its limits with its confidence interval, and what a share of all possible trials should stay under and over.
 
-The [Dojo](../features/dojo/mosaic.md)'s trial list shows the matrix too, without post-processing.
+The [Dojo](../features/dojo/mosaic.md)'s trial list shows these too, without post-processing.
 
-A rank correlation finds any relationship that steadily rises or falls, straight or not, but misses one that rises and then falls. Among many inputs and outputs, about one unrelated pair in twenty stands out by chance.
+A rank correlation finds any relationship that steadily rises or falls, straight or not, but misses one that rises and then falls, which the any effect matrix finds. Among many inputs and outputs, about one unrelated pair in twenty stands out by chance in either.
 
 The statistics leave out errored trials, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
 
@@ -63,6 +67,8 @@ records.extend(
         outputs=["peak_height", "stays_upright"],
         include_terminated=True,
         max_plots=40,
+        coverage=0.9973,
+        confidence=0.9,
         tag_prefix=("results", "contact"),
     )
 )
@@ -83,6 +89,10 @@ table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
 table.data  # a Polars DataFrame with a row for each trial
 table.correlations()  # each input against each metric and requirement
 table.pass_rates()  # each with the least it is at 95% confidence
+table.any_effects()  # how much each output depends on each input in any way
+table.rule("metric:peak_height")  # a formula for how the inputs work together on it
+table.input_pairs("metric:peak_height")  # the pairs of inputs that explain it
+table.percentile_bounds(coverage=0.99, confidence=0.9)  # what 99% stay under and over
 ```
 
 ## Plot an Optimization
@@ -91,7 +101,7 @@ The optimizer chooses its design variables, so which designs were tried depends 
 
 - `objective`: each trial's objective score against its number, with the best score so far.
 - `tables/trials`: CSV files of every trial's inputs, metrics, and objective score.
-- `correlation/matrix`, `correlation/table`, and `correlation/scatter/<metric>/<input>`: as for a Monte Carlo, for the inputs drawn from distributions. Those are random in every trial, so their correlations still hold. The changing design adds scatter, which can make them look weaker.
+- `correlation`: the matrices, tables, plots, and input pairs of a Monte Carlo, for the inputs drawn from distributions. Those are random in every trial, so their effects still hold. The changing design adds scatter, which can make them look weaker.
 
 The scores come from `study.db`, which [`mujoco-mojo run optimization`](../../reference/cli.md#mujoco-mojo-run-optimization) writes in the workdir. A run with `--no-storage` saves none, so it gets no score plot. From Python, give `OptimizerConfig` that database as its `storage`.
 

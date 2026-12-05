@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -22,6 +23,7 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DISTS_FNAME,
 )
 from mujoco_mojo.utils.layers.dojo import shared
+from mujoco_mojo.utils.layers.dojo.correlations import group_ranking
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.statusing import (
     TRIAL_STATUS_FNAME,
@@ -275,6 +277,298 @@ def test_fits_that_cannot_be_made_are_refused(
     response = client.get("/mosaic/api/correlations/fits", params={**PAIR, **params})
 
     assert response.status_code == status
+
+
+def paired_job(
+    workdir: Path, job_type: JobType = JobType.MONTE_CARLO, trials: int = 70
+) -> JobStatus:
+    """A job whose `range` in meters is `a` plus twice `b`, with `c` doing nothing. It fails below 1."""
+    names = ("a", "b", "c")
+    dists = DistributionDict()
+    for name in names:
+        dists.update(
+            NormalDistribution(name=DistName(name), nominal=0.0, mu=0.0, sigma=1.0)
+        )
+    (workdir / STOCHAS_DIR_NAME).mkdir(parents=True)
+    (workdir / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).write_text(
+        dists.model_dump_json()
+    )
+    rng = np.random.default_rng(6)
+    for number in range(trials):
+        draws = [0.0] * 3 if number == 0 else [float(v) for v in rng.normal(size=3)]
+        measured = 1.0 + draws[0] + 2 * draws[1]
+        folder = workdir / "trials" / f"trial_{number:02d}"
+        folder.mkdir(parents=True)
+        named = NamedValueDict[float]()
+        for name, value in zip(names, draws):
+            named.update(NamedValue[float](name=ValueName(name), stored_value=value))
+        (folder / NAMED_VALUES_FNAME).write_text(named.model_dump_json())
+        (folder / TRIAL_STATUS_FNAME).write_text(
+            TrialStatus(
+                trial_num=number,
+                completion=Completion.SUCCESS if measured >= 1 else Completion.FAILURE,
+                metrics=[
+                    MetricResult(
+                        name="range",
+                        value=measured,
+                        lower=1,
+                        unit=UnitDescriptor(name="m"),
+                    )
+                ],
+                requirements=[
+                    RequirementResult(name="range", passed=measured >= 1, message="")
+                ],
+            ).model_dump_json()
+        )
+    return JobStatus(
+        workdir=workdir,
+        job_type=job_type,
+        execution_mode=ExecutionMode.LOCAL,
+        n_proc=1,
+        padding_style="02d",
+        seed=0,
+        generator=("g", None, None),
+        runtime=("r", None, None),
+        objective=("o", None, None),
+        trial_nums=list(range(trials)),
+    )
+
+
+@pytest.fixture
+def paired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JobStatus:
+    job = paired_job(tmp_path)
+    monkeypatch.setattr(shared, "CURRENT_JOB", job)
+    return job
+
+
+TRADE_OFF = {"first": "input:a", "second": "input:b", "output": "metric:range"}
+
+
+def test_any_effect_says_which_cells_stand_out(
+    client: TestClient, paired: JobStatus
+) -> None:
+    report = client.get("/mosaic/api/correlations/any-effect").json()
+
+    assert report["reason"] == ""
+    standouts = {
+        pair["input"]
+        for pair in report["pairs"]
+        if pair["output"] == "metric:range" and pair["stands_out"]
+    }
+    assert standouts == {"input:a", "input:b"}
+
+
+def test_any_effect_needs_enough_trials(client: TestClient, job: JobStatus) -> None:
+    report = client.get("/mosaic/api/correlations/any-effect").json()
+
+    assert report["pairs"] == []
+    assert "at least 20" in report["reason"]
+
+
+def test_pairs_are_ranked_by_what_they_explain_of_a_metric(
+    client: TestClient, paired: JobStatus
+) -> None:
+    ranking = client.get("/mosaic/api/pairs", params={"output": "metric:range"}).json()
+
+    first = ranking["groups"][0]
+    # the one that explains more by itself is listed first
+    assert [column["name"] for column in first["inputs"]] == ["b", "a"]
+    alone, together = first["shares"]
+    assert together == pytest.approx(1.0)
+    assert alone < 0.9
+    assert first["beyond_chance"]
+    assert ranking["searched"] == ranking["possible"] == 3
+    assert not ranking["searching"]
+
+
+def test_a_bigger_group_says_what_each_input_adds(
+    client: TestClient, paired: JobStatus
+) -> None:
+    # six is more than the job has, so the group is of all three
+    params: dict[str, str | int] = {"output": "metric:range", "size": 6}
+    ranking = client.get("/mosaic/api/pairs", params=params).json()
+
+    assert (ranking["size"], ranking["largest"], ranking["possible"]) == (3, 3, 1)
+    [group] = ranking["groups"]
+    assert [column["name"] for column in group["inputs"]] == ["b", "a", "c"]
+    assert group["shares"][1:] == pytest.approx([1.0, 1.0])
+    # `c` does nothing
+    assert not group["beyond_chance"]
+
+
+def test_a_search_goes_a_little_at_a_time_and_again_once_more_trials_finish(
+    paired: JobStatus,
+) -> None:
+    ranking = group_ranking(paired, "metric:range", seconds=0)
+    assert ranking is not None
+    assert ranking.searching
+    assert ranking.groups == []
+    assert 0 < ranking.done < ranking.total
+
+    while ranking.searching:
+        ranking = group_ranking(paired, "metric:range", seconds=0)
+        assert ranking is not None
+    found = ranking.groups
+    assert found
+
+    paired.update_trial(
+        TrialStatus(trial_num=1, completion=Completion.SUCCESS), save=False
+    )
+    again = group_ranking(paired, "metric:range", seconds=0)
+
+    # the search starts over, with the last answer shown meanwhile
+    assert again is not None
+    assert again.searching
+    assert again.groups == found
+
+
+def test_a_rule_gives_the_formula_and_where_trials_pass_in_the_unit_shown(
+    client: TestClient, paired: JobStatus
+) -> None:
+    report = client.get(
+        "/mosaic/api/rules", params={"output": "metric:range", "unit": "mm"}
+    ).json()
+
+    rule = report["rule"]
+    assert report["output"]["label"] == "range (mm)"
+    assert rule["explained"] == pytest.approx(1.0)
+    assert [effect["input"] for effect in rule["effects"]] == ["b", "a"]
+    # `a` plus twice `b` has to reach 0, solved for the stronger `b`
+    assert rule["pass_rule"]["condition"].startswith("b + 0.5·a ≥ ")
+    assert rule["pass_rule"]["right"] == 69
+    assert (
+        len(report["trials"]) == len(rule["predicted"]) == len(report["passed"]) == 69
+    )
+    assert report["nominal"]["y"] == pytest.approx(1000.0)
+
+    passing = client.get(
+        "/mosaic/api/rules", params={"output": "requirement:range"}
+    ).json()
+    assert (
+        passing["rule"]["pass_rule"]["right"] > passing["rule"]["pass_rule"]["guessing"]
+    )
+
+
+def test_an_outcome_no_input_explains_says_so(
+    client: TestClient, job: JobStatus
+) -> None:
+    report = client.get("/mosaic/api/rules", params={"output": "metric:height"}).json()
+
+    assert report["rule"] is None
+    assert "fewer than 20 trials" in report["reason"]
+
+
+def test_a_trade_off_draws_the_limit_and_the_value_asked_for(
+    client: TestClient, paired: JobStatus
+) -> None:
+    found = client.get(
+        "/mosaic/api/pairs/trade-off",
+        params={**TRADE_OFF, "target": 2.0, "unit": "mm"},
+    ).json()
+
+    assert found["output"]["label"] == "range (mm)"
+    assert found["output"]["lower"] == pytest.approx(1000.0)
+    assert len(found["x"]) == len(found["value"]) == len(found["passed"]) == 69
+    assert found["nominal_value"] == pytest.approx(1000.0)
+    limit, target = found["surface"]["contours"]
+    assert (limit["level"], limit["value"]) == ("lower limit", pytest.approx(1000.0))
+    assert (target["level"], target["value"]) == ("target", pytest.approx(2000.0))
+    # along the target's line, a plus twice b is 1
+    for x, y in zip(target["x"], target["y"]):
+        np.testing.assert_allclose(np.array(x) + 2 * np.array(y), 1.0, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("path", "params", "status"),
+    [
+        ("/rules", {"output": "input:a"}, 404),
+        ("/rules", {"output": "metric:range", "unit": "furlong"}, 400),
+        ("/pairs", {"output": "requirement:range"}, 404),
+        ("/pairs/trade-off", {**TRADE_OFF, "second": "input:a"}, 404),
+        ("/pairs/trade-off", {**TRADE_OFF, "output": "requirement:range"}, 404),
+        ("/pairs/trade-off", {**TRADE_OFF, "unit": "furlong"}, 400),
+        ("/pairs/trade-off", {**TRADE_OFF, "target": "inf"}, 422),
+        ("/bounds", {"coverage": "1"}, 422),
+        ("/bounds", {"confidence": "0"}, 422),
+        ("/bounds/values", {"metric": "metric:range", "at": "inf"}, 422),
+        ("/bounds/values", {"metric": "input:a"}, 404),
+    ],
+)
+def test_statistics_that_cannot_be_made_are_refused(
+    client: TestClient,
+    paired: JobStatus,
+    path: str,
+    params: dict[str, str],
+    status: int,
+) -> None:
+    assert client.get(f"/mosaic/api{path}", params=params).status_code == status
+
+
+def test_bounds_default_to_the_highest_coverage_the_trials_allow(
+    client: TestClient, paired: JobStatus
+) -> None:
+    report = client.get("/mosaic/api/bounds").json()
+
+    assert (report["coverage"], report["needed"]) == (0.95, 59)
+    (bound,) = report["metrics"]
+    values = client.get(
+        "/mosaic/api/bounds/values", params={"metric": "metric:range"}
+    ).json()
+    assert len(values["values"]) == bound["trials"] == 69
+    assert bound["under"] == pytest.approx(max(values["values"]))
+    assert bound["over"] == pytest.approx(min(values["values"]))
+
+    asked = client.get("/mosaic/api/bounds", params={"coverage": 0.99}).json()
+    assert (asked["needed"], asked["metrics"][0]["under"]) == (299, None)
+
+
+def test_bounds_take_any_probability_and_confidence(
+    client: TestClient, paired: JobStatus
+) -> None:
+    report = client.get(
+        "/mosaic/api/bounds", params={"coverage": 0.93, "confidence": 0.8}
+    ).json()
+
+    # 0.93 to the 23rd is just under 0.2
+    assert (report["coverage"], report["confidence"], report["needed"]) == (
+        0.93,
+        0.8,
+        23,
+    )
+    (bound,) = report["metrics"]
+    assert bound["under"] is not None
+    within = bound["within"]
+    assert within["trials"] == 69
+    assert within["probability"] == pytest.approx(within["count"] / 69)
+    assert within["low"] < within["probability"] < within["high"]
+    wider = client.get("/mosaic/api/bounds", params={"confidence": 0.99}).json()
+    surer = wider["metrics"][0]["within"]
+    assert surer["low"] < within["low"] and surer["high"] > within["high"]
+
+
+def test_a_value_asked_about_gets_its_probability(
+    client: TestClient, paired: JobStatus
+) -> None:
+    found = client.get(
+        "/mosaic/api/bounds/values",
+        params={"metric": "metric:range", "at": 1.0, "confidence": 0.9},
+    ).json()
+
+    share = found["at_or_under"]
+    assert found["at"] == 1.0
+    assert share["count"] == sum(value <= 1.0 for value in found["values"])
+    assert share["low"] < share["probability"] < share["high"]
+
+
+def test_an_optimization_bounds_nothing(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shared, "CURRENT_JOB", paired_job(tmp_path, JobType.OPTIMIZE))
+
+    report = client.get("/mosaic/api/bounds").json()
+
+    assert report["metrics"] == []
+    assert "optimizer" in report["reason"]
 
 
 def test_no_job_says_so(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -39,7 +39,7 @@ state changes between turns. Execute plot edits and profile CRUD immediately; ne
 confirmation. Keep your reply to 1-3 sentences, markdown allowed (bold, lists), no JSON or \
 code blocks. If a specialist reports nothing is loaded (e.g. no job or plot config), say so \
 plainly instead of inventing details. When a specialist gives numbers or trial numbers, repeat \
-them exactly.
+them exactly, and a formula between $ signs as it is, signs included, which typesets it.
 """
 
 _DOCS_ROUTING = """\

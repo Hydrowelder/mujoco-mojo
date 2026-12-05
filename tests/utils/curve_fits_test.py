@@ -8,7 +8,9 @@ from mujoco_mojo.utils.curve_fits import (
     FitKind,
     FitPoint,
     Level,
+    explained_share,
     fit_curves,
+    fit_surface,
 )
 
 X = np.linspace(0.5, 3.0, 30)
@@ -173,7 +175,95 @@ def test_a_level_outside_the_data_is_not_reached() -> None:
     assert fit.crossings[0].x == []
 
 
+@pytest.mark.parametrize(
+    ("kind", "y", "tex"),
+    [
+        (FitKind.QUADRATIC, X**2 - 3 * X + 4, "y = 1x^{2} - 3x + 4"),
+        (FitKind.EXPONENTIAL, 3 * np.exp(0.8 * X), r"y = 3\, e^{0.8x}"),
+        (FitKind.LOGARITHMIC, 4 * np.log(X) + 1, r"y = 4\, \ln x + 1"),
+        (FitKind.POWER, 5 * X**1.5, r"y = 5\, x^{1.5}"),
+    ],
+)
+def test_a_curve_is_also_written_as_tex(kind: FitKind, y: np.ndarray, tex: str) -> None:
+    (fit,) = fit_curves(X, y, [kind]).fits
+
+    assert fit.tex == tex
+
+
+def test_a_curve_held_to_a_point_is_written_about_it() -> None:
+    (fit,) = fit_curves(
+        X, 4 * np.log(X / 2) + 1, [FitKind.LOGARITHMIC], through=FitPoint(x=2, y=1)
+    ).fits
+
+    assert fit.tex == r"y = 4\, \ln\left(\frac{x}{2}\right) + 1"
+
+
 def test_values_that_never_change_have_no_r2() -> None:
     (fit,) = fit_curves(X, np.full(X.size, 2.0), [FitKind.LINEAR]).fits
 
     assert (fit.r2, fit.adjusted_r2) == (None, None)
+
+
+# a grid whose columns are centered on 1
+ACROSS, UP = (
+    side.ravel() for side in np.meshgrid(np.linspace(0, 2, 9), np.linspace(0, 2, 9))
+)
+
+
+def test_a_surface_recovers_a_plane_and_traces_where_it_is_at_a_level() -> None:
+    fit = fit_surface(
+        ACROSS,
+        UP,
+        1 + 2 * ACROSS + 3 * UP,
+        [Level(name="target", y=6.0), Level(name="far", y=100.0)],
+    )
+
+    assert fit is not None
+    assert fit.explained == pytest.approx(1.0)
+    assert fit.equation == "z = 6 + 2·(x - 1) + 3·(y - 1)"
+    assert fit.tex == ["z = 6", r"{} + 2 \cdot (x - 1)", r"{} + 3 \cdot (y - 1)"]
+    target, far = fit.contours
+    assert (target.level, target.value) == ("target", 6.0)
+    assert target.x
+    for x, y in zip(target.x, target.y):
+        np.testing.assert_allclose(1 + 2 * np.array(x) + 3 * np.array(y), 6.0)
+    assert (far.x, far.y) == ([], [])
+
+
+def test_a_surfaces_lines_stay_among_the_points() -> None:
+    x, y = np.random.default_rng(4).uniform(0, 1, (2, 400))
+    below = x + y < 1
+
+    fit = fit_surface(x[below], y[below], x[below], [Level(name="target", y=0.5)])
+
+    assert fit is not None
+    (line,) = fit.contours
+    heights = np.concatenate(line.y)
+    assert heights.min() < 0.05
+    assert heights.max() == pytest.approx(0.5, abs=0.05)
+
+
+def test_two_inputs_that_multiply_are_explained_only_together() -> None:
+    x = ACROSS - 1
+    y = UP - 1
+
+    assert explained_share(np.column_stack([x, y]), x * y) == pytest.approx(1.0)
+    assert explained_share(x[:, None], x * y) == pytest.approx(0.0, abs=0.02)
+    assert explained_share(y[:, None], y**2) == pytest.approx(1.0)
+
+
+def test_an_input_of_two_values_still_gets_a_surface() -> None:
+    switch = np.tile([0.0, 1.0], 20)
+    other = np.linspace(0, 1, 40)
+
+    fit = fit_surface(switch, other, 3 * switch + other)
+
+    assert fit is not None
+    assert fit.explained == pytest.approx(1.0)
+
+
+def test_too_few_points_or_a_value_that_never_changes_fit_no_surface() -> None:
+    few = np.arange(5.0)
+
+    assert fit_surface(few, few**2, few) is None
+    assert explained_share(ACROSS[:, None], np.ones_like(ACROSS)) is None

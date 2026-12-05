@@ -1,5 +1,5 @@
 """
-A `trendify` record generator for what a Monte Carlo measured: tables of every trial and of the pass rates, a matrix of the rank correlation of each input with each metric and requirement, a histogram of each metric, and a plot of each pair that stands out from chance.
+A `trendify` record generator for what a Monte Carlo measured: tables of every trial, of the pass rates and of the bounds on each metric, a matrix of the rank correlation of each input with each metric and requirement and one of any effect, a histogram of each metric, a plot of each pair that stands out from chance, a rule of thumb for how the inputs work together on each metric and requirement, and the pairs of inputs that explain each metric, with a map of how they trade off.
 
 An optimization gets the parts that still mean something when the optimizer chooses its designs, and a plot of its objective score.
 
@@ -22,7 +22,9 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
+from mujoco_mojo.utils.curve_fits import fit_surface
 from mujoco_mojo.utils.defaults import STUDY_DB_FNAME
+from mujoco_mojo.utils.dependence import CLEAR_P_VALUE
 from mujoco_mojo.utils.input_histograms import (
     as_tag_prefixes,
     is_first_trial,
@@ -32,11 +34,14 @@ from mujoco_mojo.utils.input_histograms import (
 from mujoco_mojo.utils.job_table import (
     CONFIDENCE,
     DESIGN_VARIABLES_NOTE,
+    PAIRING_ADDS,
     JobColumn,
     JobTable,
     read_job_table,
+    trade_off_levels,
 )
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.rules import Rule
 from mujoco_mojo.utils.statusing import JobType
 
 __all__ = ["generate_records"]
@@ -46,6 +51,10 @@ logger = get_logger(__name__)
 # cyan and rose stay apart for readers who cannot tell red from green, and the marker shapes differ too. the Dojo draws its correlations in the same two
 CYAN = trendify.Color.CYAN_500
 ROSE = trendify.Color.ROSE_500
+# an effect in any way has no direction, so it takes neither
+VIOLET = trendify.Color.VIOLET_500
+# the low, middle and high thirds of a metric, from rose to cyan as the Dojo colors a trade-off
+THIRDS = (ROSE, "#7d7b99", CYAN)
 NEUTRAL = "#efefef"
 INK = "#191919"
 MUTED = "#8a8a8a"
@@ -61,7 +70,27 @@ HEADER_LINE = 0.18
 # a pass rate is plotted against at most this many groups of an input
 MAX_GROUPS = 8
 
+# the pairs of inputs listed for each metric, and the least the leading one explains to get a map
+PAIRS_LISTED = 5
+MAPPED_SHARE = 0.5
+
+# the most characters of a pass condition on a line of a plot's title
+RULE_TITLE_CHARS = 62
+
 SCORE_LABEL = "objective score"
+
+
+class _Cell(BaseModel):
+    """One cell of a matrix."""
+
+    model_config = ConfigDict(frozen=True)
+
+    size: float
+    """What the inputs are ranked by."""
+
+    text: str
+    fill: str
+    stands_out: bool
 
 
 class _Look(BaseModel):
@@ -87,6 +116,8 @@ def generate_records(
     min_correlation: float | None = None,
     max_plots: int = 20,
     include_terminated: bool = False,
+    coverage: float | None = None,
+    confidence: float = CONFIDENCE,
     renderer: trendify.Rastered | trendify.Vector | None = None,
     grid: trendify.Grid | None = None,
     tag_prefix: trendify.Tag | trendify.Tags = "outputs",
@@ -97,7 +128,7 @@ def generate_records(
 
     The nominal trial and errored trials are left out of the statistics, and a Monte Carlo without metrics or requirements gives nothing. The nominal trial is still marked on each scatter plot, and a Monte Carlo lists it by itself in `tables/nominal`.
 
-    An optimizer chooses its design variables, so an optimization gets no pass rates or histograms. It gets a table of its trials, the nominal one included, a plot of its objective score against trial number, read from the `study.db` Optuna saves in the workdir, and the correlations of the inputs it drew from distributions, with a plot of each metric pair that stands out.
+    An optimizer chooses its design variables, so an optimization gets no pass rates, bounds or histograms. It gets a table of its trials, the nominal one included, a plot of its objective score against trial number, read from the `study.db` Optuna saves in the workdir, and the correlations and input pairs of the inputs it drew from distributions, with a plot of each metric pair that stands out.
 
     Args:
         trial_dir: A trial's folder, `<workdir>/trials/<trial>`.
@@ -105,15 +136,17 @@ def generate_records(
         categories: Categories of the inputs to correlate. An input is taken if it is in `inputs` or in one of these.
         outputs: Names of the metrics and requirements to report. `None` takes all of them.
         min_correlation: The size a rank correlation has to reach for its pair to get a plot of its own. `None` is the size that stands out from chance for the number of trials.
-        max_plots: The most pair plots to draw, taken strongest first.
+        max_plots: The most pair plots to draw, taken strongest first. The plots of what a rank correlation misses are counted apart.
         include_terminated: Also use the metrics of trials a requirement terminated, which were measured over a shorter run.
+        coverage: The share of all possible trials each metric's bounds hold, between 0 and 1. `None` is the highest of 0.99, 0.95 and 0.9 the job has the trials for.
+        confidence: How sure to be of those bounds, and of the range of each metric's probability of meeting its limits.
         renderer: `trendify.Rastered()` for an image, the default, or `trendify.Vector()` for an SVG.
         grid: The grid of the plots with axes. `None` is trendify's MATLAB theme, and `trendify.Grid()` has none.
         tag_prefix: What each tag starts with, which sets the folder. A tuple nests folders, and a list writes every record under each prefix.
         warn: Whether to log a warning for anything that looks wrong.
 
     Returns:
-        The records, tagged `(*tag_prefix, ...)`: everything about correlations under `correlation`, an optimization's score plot as `objective`, and the rest under `histograms` and `tables`.
+        The records, tagged `(*tag_prefix, ...)`: everything about the inputs' effects under `correlation`, an optimization's score plot as `objective`, and the rest under `histograms` and `tables`.
 
     """
     trial_dir = trial_dir.resolve()
@@ -169,8 +202,23 @@ def generate_records(
         records, table, table.nominal(include_terminated), look, name="nominal"
     )
     _add_pass_rate_table(records, rates, look)
+    bounds = {
+        row["metric"]: row
+        for row in table.percentile_bounds(
+            coverage, include_terminated, confidence
+        ).iter_rows(named=True)
+    }
+    _add_bounds_table(records, table, bounds, look)
     for metric in table.of_kind("metric"):
-        _add_histogram(records, table, metric, rates, include_terminated, look)
+        _add_histogram(
+            records,
+            table,
+            metric,
+            rates,
+            bounds[metric.name],
+            include_terminated,
+            look,
+        )
     _add_correlations(
         records,
         table,
@@ -195,7 +243,7 @@ def _add_correlations(
     optimized: bool,
     warn: bool,
 ) -> None:
-    """The table and matrix of the rank correlations, and a plot of each pair that stands out. An `optimized` job's pass rates depend on the designs it tried, so its requirements get no pass rate plot."""
+    """The table and matrix of the rank correlations, a plot of each pair that stands out, and the same of what they miss, with the input pairs. An `optimized` job's pass rates depend on the designs it tried, so its requirements get no pass rate plot."""
     correlations = table.correlations(include_terminated)
     if correlations.is_empty():
         return
@@ -210,10 +258,139 @@ def _add_correlations(
         metrics_only=optimized,
         warn=warn,
     ):
+        title = _correlation_title(
+            output.name if output.kind == "metric" else f"passes {output.name}",
+            source.name,
+            pair,
+        )
         if output.kind == "metric":
-            _add_scatter(records, table, source, output, pair, include_terminated, look)
+            tags = look.tags("correlation", "scatter", output.name, source.name)
+            _add_scatter(
+                records, tags, table, source, output, title, include_terminated, look
+            )
         else:
-            _add_pass_curve(records, table, source, output, pair, look)
+            tags = look.tags("correlation", "pass_rate", output.name, source.name)
+            _add_pass_curve(records, tags, table, source, output, title, look)
+    _add_any_effects(
+        records,
+        table,
+        correlations,
+        include_terminated,
+        max_plots,
+        look,
+        optimized=optimized,
+        note=note,
+        warn=warn,
+    )
+    _add_input_pairs(records, table, include_terminated, look)
+    _add_rules(records, table, include_terminated, look, optimized=optimized)
+
+
+def _add_rules(
+    records: trendify.RecordList,
+    table: JobTable,
+    include_terminated: bool,
+    look: _Look,
+    *,
+    optimized: bool,
+) -> None:
+    """The table `correlation/rules/table` of the rule of thumb for each metric and requirement that has one, and a plot of what each says against what was measured. An `optimized` job's passes depend on the designs it tried, so its requirements get none."""
+    metrics = table.of_kind("metric")
+    named = {metric.name for metric in metrics}
+    # a requirement with a metric of its own passes where the metric's rule says
+    requirements = [c for c in table.of_kind("requirement") if c.name not in named]
+    for column in [*metrics, *([] if optimized else requirements)]:
+        found = table.rule(column.key, include_terminated)
+        if found is None:
+            continue
+        rule, numbers = found
+        tags = look.tags("correlation", "rules", "table")
+        _entry(records, tags, column.label, "formula", rule.equation)
+        if column.kind == "metric":
+            explained = f"{rule.explained:.1%}"
+            _entry(records, tags, column.label, "explains (held out)", explained)
+        if judged := rule.pass_rule:
+            _entry(records, tags, column.label, "passes when", judged.condition)
+            right = f"{judged.right} of {judged.trials}"
+            _entry(records, tags, column.label, "right", right)
+            _entry(records, tags, column.label, "guessing", str(judged.guessing))
+        _entry(records, tags, column.label, "how it was found", rule.method_text())
+        _add_rule_plot(records, table, column, rule, numbers, look)
+
+
+def _add_rule_plot(
+    records: trendify.RecordList,
+    table: JobTable,
+    column: JobColumn,
+    rule: Rule,
+    numbers: list[int],
+    look: _Look,
+) -> None:
+    """What was measured against what the rule says of each trial, found without it. A pass or fail is plotted as 1 or 0 against the score, with the score that divides them."""
+    tags = look.tags("correlation", "rules", column.name)
+    predicted = np.array(rule.predicted)
+    measured = np.array(rule.measured)
+    verdict = next(
+        (c for c in table.of_kind("requirement") if c.name == column.name), None
+    )
+    if verdict is None:
+        _scatter(records, tags, predicted, measured, CYAN, "o", "trials")
+    else:
+        by_trial = dict(zip(table.data["trial"], table.data[verdict.key]))
+        passed = np.array([bool(by_trial[number]) for number in numbers])
+        _scatter(
+            records, tags, predicted[passed], measured[passed], CYAN, "o", "passed"
+        )
+        _scatter(
+            records, tags, predicted[~passed], measured[~passed], ROSE, "X", "failed"
+        )
+    if column.kind == "metric":
+        ends = np.array(
+            [min(predicted.min(), measured.min()), max(predicted.max(), measured.max())]
+        )
+        trendify.Trace2D(
+            tags=tags,
+            x=ends,
+            y=ends,
+            pen=trendify.Pen(
+                label="formula is exact", color=INK, size=1, linestyle=":"
+            ),
+        ).append_to_list(records)
+        for limit in _limits(column):
+            for orientation in (
+                trendify.LineOrientation.HORIZONTAL,
+                trendify.LineOrientation.VERTICAL,
+            ):
+                _line(records, tags, limit, orientation, "limit", ROSE, "--")
+    elif rule.pass_rule and rule.pass_rule.threshold is not None:
+        _line(
+            records,
+            tags,
+            rule.pass_rule.threshold,
+            trendify.LineOrientation.VERTICAL,
+            "divides them",
+            ROSE,
+            "--",
+        )
+    # the formula is in the table, since most are too long for a title
+    if column.kind == "metric":
+        title = f"{column.name} by its rule of thumb\nexplains {rule.explained:.1%} on held out trials"
+    else:
+        title = f"passes {column.name}"
+    if judged := rule.pass_rule:
+        condition = textwrap.fill(f"passes when {judged.condition}", RULE_TITLE_CHARS)
+        title += f"\n{condition}\nright on {judged.right} of {judged.trials} trials"
+    trendify.Format2D(
+        tags=tags,
+        title_ax=title,
+        label_x=f"{column.label} by the formula"
+        if column.kind == "metric"
+        else "score",
+        label_y=column.label if column.kind == "metric" else "passed",
+        legend=trendify.Legend(),
+        grid=look.grid,
+        renderer=look.renderer,
+    ).append_to_list(records)
 
 
 def _as_names(names: str | Collection[str] | None) -> frozenset[str] | None:
@@ -434,11 +611,11 @@ def _add_correlation_table(
         )
 
 
-def _blend(r: float) -> str:
-    """The fill of a cell: gray at no correlation, toward cyan where the output rises with the input and rose where it falls."""
+def _blend(color: str, depth: float) -> str:
+    """The fill of a cell: gray at a depth of 0 and `color` at 1."""
     start = np.array(to_rgb(NEUTRAL))
-    end = np.array(to_rgb(CYAN if r >= 0 else ROSE))
-    red, green, blue = np.rint(255 * (start + (end - start) * min(abs(r), 1.0)))
+    end = np.array(to_rgb(color))
+    red, green, blue = np.rint(255 * (start + (end - start) * min(depth, 1.0)))
     return f"#{int(red):02x}{int(green):02x}{int(blue):02x}"
 
 
@@ -482,29 +659,55 @@ def _add_matrix(
     note: str = "",
 ) -> None:
     """A cell for each input and output, colored and numbered with their rank correlation. The inputs with the strongest are at the top, and `note` follows the footnote."""
-    tags = look.tags("correlation", "matrix")
-    pairs = {
-        (pair["input"], pair["output"]): pair
-        for pair in correlations.iter_rows(named=True)
-    }
+    cells: dict[tuple[str, str], _Cell] = {}
+    for pair in correlations.iter_rows(named=True):
+        stands_out = abs(pair["r"]) >= pair["noise_floor"]
+        color = CYAN if pair["r"] >= 0 else ROSE
+        cells[pair["input"], pair["output"]] = _Cell(
+            size=abs(pair["r"]),
+            text=f"{pair['r']:+.2f}",
+            fill=_blend(color, abs(pair["r"])) if stands_out else NEUTRAL,
+            stands_out=stands_out,
+        )
+    trials = correlations["trials"].max()
+    _add_grid(
+        records,
+        table,
+        cells,
+        look.tags("correlation", "matrix"),
+        look,
+        title="Rank correlation",
+        footnote=f"Cyan: rises with the input. Rose: falls. Gray: no stronger than chance. Up to {trials} trials. {note}",
+    )
+
+
+def _add_grid(
+    records: trendify.RecordList,
+    table: JobTable,
+    cells: Mapping[tuple[str, str], _Cell],
+    tags: trendify.Tags,
+    look: _Look,
+    *,
+    title: str,
+    footnote: str,
+) -> None:
+    """A matrix of `cells`, by input and output key. The inputs with the strongest are at the top."""
     outputs = [
         column
         for column in [*table.of_kind("metric"), *table.of_kind("requirement")]
-        if any(output == column.key for _, output in pairs)
+        if any(output == column.key for _, output in cells)
     ]
     strongest: dict[str, float] = {}
-    for (source, _), pair in pairs.items():
-        strongest[source] = max(strongest.get(source, 0.0), abs(pair["r"]))
+    for (source, _), cell in cells.items():
+        strongest[source] = max(strongest.get(source, 0.0), cell.size)
     sources = sorted(
         (c for c in table.of_kind("input") if c.key in strongest),
         key=lambda c: -strongest[c.key],
     )
     rows, cols = len(sources), len(outputs)
     headers = [_wrap_name(c.label, HEADER_CHARACTERS) for c in outputs]
-    trials = max(pair["trials"] for pair in pairs.values())
     footnote = textwrap.fill(
-        f"Cyan: rises with the input. Rose: falls. Gray: no stronger than chance. Up to {trials} trials. {note}".strip(),
-        max(30, int(cols * CELL_WIDTH / CHARACTER_WIDTH)),
+        footnote.strip(), max(30, int(cols * CELL_WIDTH / CHARACTER_WIDTH))
     )
 
     # the room around the cells, in inches
@@ -528,9 +731,8 @@ def _add_matrix(
             offset=(-6, 0),
         )
         for j, output in enumerate(outputs):
-            pair = pairs.get((source.key, output.key))
-            stands_out = pair is not None and abs(pair["r"]) >= pair["noise_floor"]
-            fill = _blend(pair["r"]) if pair is not None and stands_out else NEUTRAL
+            cell = cells.get((source.key, output.key))
+            fill = NEUTRAL if cell is None else cell.fill
             trendify.Shape2D(
                 tags=tags,
                 shape=trendify.Rectangle(
@@ -544,10 +746,10 @@ def _add_matrix(
                 tags,
                 j + 0.5,
                 y + 0.5,
-                "-" if pair is None else f"{pair['r']:+.2f}",
+                "-" if cell is None else cell.text,
                 va="center",
-                # dark text reads on both colors at any strength
-                color=INK if stands_out else MUTED,
+                # dark text reads on every color at any strength
+                color=INK if cell is not None and cell.stands_out else MUTED,
             )
     for j, text in enumerate(headers):
         _text(records, tags, j + 0.5, rows, text, offset=(0, 4))
@@ -556,7 +758,7 @@ def _add_matrix(
         tags,
         cols / 2,
         rows + header / CELL_HEIGHT,
-        "Rank correlation",
+        title,
         offset=(0, 10),
         font_size=11,
     )
@@ -610,11 +812,49 @@ def _limits(column: JobColumn) -> list[float]:
     return [limit for limit in (column.lower, column.upper) if limit is not None]
 
 
+def _share(coverage: float) -> str:
+    """A share of trials as a percentage, such as `99.73%`."""
+    return f"{coverage * 100:g}%"
+
+
+def _add_bounds_table(
+    records: trendify.RecordList, table: JobTable, bounds: dict[str, Any], look: _Look
+) -> None:
+    """The table `tables/percentile_bounds` of what a share of all possible trials stays under and over for each metric, and how likely a trial is to meet its limits."""
+    tags = look.tags("tables", "percentile_bounds")
+    for metric in table.of_kind("metric"):
+        bound = bounds[metric.name]
+        sure = f"{_share(bound['confidence'])} confidence"
+        written = {
+            side: f"needs {bound['needed']} trials"
+            if bound[side] is None
+            else f"{bound[side]:.6g}"
+            for side in ("under", "over")
+        }
+        within = ("no limits", "")
+        if bound["judged"] is not None:
+            within = (
+                f"{bound['passed'] / bound['judged']:.1%}",
+                f"{bound['within_low']:.1%} to {bound['within_high']:.1%}",
+            )
+        for col, value in (
+            ("probability within limits", within[0]),
+            (f"its range ({sure})", within[1]),
+            ("share of trials", _share(bound["coverage"])),
+            (f"stays under ({sure})", written["under"]),
+            (f"stays over ({sure})", written["over"]),
+            ("trials", str(bound["trials"])),
+            ("left out", str(bound["left_out"])),
+        ):
+            _entry(records, tags, metric.label, col, value)
+
+
 def _add_histogram(
     records: trendify.RecordList,
     table: JobTable,
     metric: JobColumn,
     rates: dict[str, dict[str, Any]],
+    bound: dict[str, Any],
     include_terminated: bool,
     look: _Look,
 ) -> None:
@@ -655,6 +895,19 @@ def _add_histogram(
     title = metric.name
     if rate := rates.get(metric.name):
         title += f"\npassed {rate['passed']} of {rate['trials']} trials, at least {rate['lower_bound']:.1%} at {CONFIDENCE:.0%} confidence"
+    if bound["under"] is not None:
+        share = _share(bound["coverage"])
+        for side in ("under", "over"):
+            _line(
+                records,
+                tags,
+                bound[side],
+                trendify.LineOrientation.VERTICAL,
+                f"{share} stay {side}",
+                INK,
+                "-",
+            )
+        title += f"\n{share} of trials stay under {bound['under']:.6g}, and {share} over {bound['over']:.6g}\nat {_share(bound['confidence'])} confidence"
     if metric.limits_vary:
         title += "\nlimits differ between trials, so none are drawn"
     trendify.Format2D(
@@ -739,15 +992,15 @@ def _scatter(
 
 def _add_scatter(
     records: trendify.RecordList,
+    tags: trendify.Tags,
     table: JobTable,
     source: JobColumn,
     metric: JobColumn,
-    pair: dict[str, Any],
+    title: str,
     include_terminated: bool,
     look: _Look,
 ) -> None:
     """A metric against an input, with the trials that failed the metric's limits marked, and the nominal trial as a star."""
-    tags = look.tags("correlation", "scatter", metric.name, source.name)
     plottable = (pl.col(source.key).is_finite(), pl.col(metric.key).is_finite())
     rows = table.sampled(include_terminated).filter(*plottable)
     nominal = table.nominal(include_terminated).filter(*plottable)
@@ -786,7 +1039,7 @@ def _add_scatter(
     legend = verdict is not None or _limits(metric) or not nominal.is_empty()
     trendify.Format2D(
         tags=tags,
-        title_ax=_correlation_title(metric.name, source.name, pair),
+        title_ax=title,
         label_x=source.label,
         label_y=metric.label,
         legend=trendify.Legend() if legend else None,
@@ -797,14 +1050,14 @@ def _add_scatter(
 
 def _add_pass_curve(
     records: trendify.RecordList,
+    tags: trendify.Tags,
     table: JobTable,
     source: JobColumn,
     requirement: JobColumn,
-    pair: dict[str, Any],
+    title: str,
     look: _Look,
 ) -> None:
     """The fraction of trials that passed a requirement, over groups of an input."""
-    tags = look.tags("correlation", "pass_rate", requirement.name, source.name)
     rows = table.sampled(include_terminated=True).filter(
         pl.col(source.key).is_finite(), pl.col(requirement.key).is_not_null()
     )
@@ -828,11 +1081,229 @@ def _add_pass_curve(
     _scatter(records, tags, middles, fractions, CYAN, "o", None)
     trendify.Format2D(
         tags=tags,
-        title_ax=_correlation_title(f"passes {requirement.name}", source.name, pair),
+        title_ax=title,
         label_x=source.label,
         label_y="Fraction passed",
         lim_y=(-0.05, 1.05),
         legend=None,
+        grid=look.grid,
+        renderer=look.renderer,
+    ).append_to_list(records)
+
+
+def _add_any_effects(
+    records: trendify.RecordList,
+    table: JobTable,
+    correlations: pl.DataFrame,
+    include_terminated: bool,
+    max_plots: int,
+    look: _Look,
+    *,
+    optimized: bool,
+    note: str,
+    warn: bool,
+) -> None:
+    """The matrix and table of any effect, and a plot of each pair with a clear effect that its rank correlation does not stand out for."""
+    effects = table.any_effects(include_terminated)
+    if effects.is_empty():
+        return
+    columns = {column.key: column for column in table.columns}
+    cells: dict[tuple[str, str], _Cell] = {}
+    for effect in effects.iter_rows(named=True):
+        _entry(
+            records,
+            look.tags("correlation", "any_effect", "table"),
+            columns[effect["input"]].label,
+            columns[effect["output"]].label,
+            round(effect["strength"], 4),
+        )
+        stands_out = effect["p_value"] < 1 - CONFIDENCE
+        # the strength grows like a squared correlation, so its root colors it on the same footing
+        fill = _blend(VIOLET, math.sqrt(effect["strength"])) if stands_out else NEUTRAL
+        cells[effect["input"], effect["output"]] = _Cell(
+            size=effect["strength"],
+            text=f"{effect['strength']:.2f}",
+            fill=fill,
+            stands_out=stands_out,
+        )
+    _add_grid(
+        records,
+        table,
+        cells,
+        look.tags("correlation", "any_effect", "matrix"),
+        look,
+        title="Any effect (HSIC)",
+        footnote=f"From 0 to 1: how much the output depends on the input in any way. Gray: no more than chance. Up to {effects['trials'].max()} trials. {note}",
+    )
+
+    ranked = {
+        (pair["input"], pair["output"]): pair
+        for pair in correlations.iter_rows(named=True)
+    }
+    missed = [
+        effect
+        for effect in effects.sort("strength", descending=True).iter_rows(named=True)
+        if effect["p_value"] < CLEAR_P_VALUE
+        and (pair := ranked.get((effect["input"], effect["output"]))) is not None
+        and abs(pair["r"]) < pair["noise_floor"]
+    ]
+    # a metric's plot shows which trials passed, so its requirement needs no plot against the same input
+    measured = {
+        (effect["input"], columns[effect["output"]].name)
+        for effect in missed
+        if columns[effect["output"]].kind == "metric"
+    }
+    chosen = [
+        effect
+        for effect in missed
+        if columns[effect["output"]].kind == "metric"
+        or (
+            not optimized
+            and (effect["input"], columns[effect["output"]].name) not in measured
+        )
+    ]
+    if warn and len(chosen) > max_plots:
+        logger.warning(
+            f"{len(chosen)} inputs have an effect a rank correlation misses, and only the strongest {max_plots} are plotted. Raise `max_plots` for more"
+        )
+    for effect in chosen[:max_plots]:
+        source, output = columns[effect["input"]], columns[effect["output"]]
+        shown = output.name if output.kind == "metric" else f"passes {output.name}"
+        title = f"{shown} against {source.name}\nany effect {effect['strength']:.2f} (HSIC) over {effect['trials']} trials, which a rank correlation misses"
+        kind = "scatter" if output.kind == "metric" else "pass_rate"
+        tags = look.tags("correlation", "any_effect", kind, output.name, source.name)
+        if output.kind == "metric":
+            _add_scatter(
+                records, tags, table, source, output, title, include_terminated, look
+            )
+        else:
+            _add_pass_curve(records, tags, table, source, output, title, look)
+
+
+def _add_input_pairs(
+    records: trendify.RecordList, table: JobTable, include_terminated: bool, look: _Look
+) -> None:
+    """For each metric, a table of the pairs of inputs that explain most of it, and a map of the leading one when the two explain clearly more together than either does alone."""
+    if len(table.numeric_inputs()) < 2:
+        return
+    columns = {column.key: column for column in table.columns}
+    for metric in table.of_kind("metric"):
+        pairs = table.input_pairs(metric.key, include_terminated)
+        if pairs.is_empty():
+            continue
+        tags = look.tags("correlation", "pairs", metric.name, "table")
+        for pair in pairs.head(PAIRS_LISTED).iter_rows(named=True):
+            row = f"{columns[pair['first']].label} and {columns[pair['second']].label}"
+            _entry(records, tags, row, "explained together", round(pair["together"], 4))
+            _entry(records, tags, row, "best alone", round(pair["alone"], 4))
+        leading = pairs.row(0, named=True)
+        if (
+            leading["together"] >= MAPPED_SHARE
+            and leading["together"] - leading["alone"] >= PAIRING_ADDS
+        ):
+            _add_trade_off(
+                records,
+                table,
+                columns[leading["first"]],
+                columns[leading["second"]],
+                metric,
+                leading,
+                include_terminated,
+                look,
+            )
+
+
+def _add_trade_off(
+    records: trendify.RecordList,
+    table: JobTable,
+    first: JobColumn,
+    second: JobColumn,
+    metric: JobColumn,
+    pair: dict[str, Any],
+    include_terminated: bool,
+    look: _Look,
+) -> None:
+    """The trials over two inputs, with the lines where a surface fitted to them is at the metric's limits, or through its middle without any. Passes and failures are told apart, or else thirds of the metric."""
+    plottable = [pl.col(c.key).is_finite() for c in (first, second, metric)]
+    rows = table.sampled(include_terminated).filter(plottable)
+    nominal = table.nominal(include_terminated).filter(plottable)
+    x = rows[first.key].to_numpy()
+    y = rows[second.key].to_numpy()
+    z = rows[metric.key].to_numpy()
+    surface = fit_surface(
+        x, y, z, trade_off_levels(metric.lower, metric.upper, z.tolist())
+    )
+    if surface is None:
+        return
+    tags = look.tags("correlation", "pairs", metric.name, "trade_off")
+    verdict = next(
+        (c for c in table.of_kind("requirement") if c.name == metric.name), None
+    )
+    if verdict is None:
+        low, high = (float(v) for v in np.quantile(z, (1 / 3, 2 / 3)))
+        third = np.searchsorted([low, high], z, side="right")
+        labels = (f"under {low:.4g}", f"{low:.4g} to {high:.4g}", f"over {high:.4g}")
+        for number, (color, label) in enumerate(zip(THIRDS, labels)):
+            _scatter(
+                records, tags, x[third == number], y[third == number], color, "o", label
+            )
+    else:
+        passed = rows[verdict.key].fill_null(False).to_numpy().astype(bool)
+        _scatter(records, tags, x[passed], y[passed], CYAN, "o", "passed")
+        _scatter(records, tags, x[~passed], y[~passed], ROSE, "X", "failed")
+    _scatter(
+        records,
+        tags,
+        nominal[first.key].to_numpy(),
+        nominal[second.key].to_numpy(),
+        INK,
+        "*",
+        "nominal",
+        size=110,
+        zorder=4,
+    )
+    guides_named = False
+    for line in surface.contours:
+        guide = line.level == "guide"
+        for number, (across, up) in enumerate(zip(line.x, line.y)):
+            # the guides look alike, so the legend names them once and each carries its value
+            label = None
+            if guide and not guides_named:
+                label, guides_named = "values of the surface", True
+            elif not guide and number == 0:
+                label = f"{line.level} {line.value:.4g}"
+            trendify.Trace2D(
+                tags=tags,
+                x=np.array(across),
+                y=np.array(up),
+                pen=trendify.Pen(
+                    label=label,
+                    color=INK if guide else ROSE,
+                    size=1.5,
+                    linestyle=":" if guide else "--",
+                    zorder=5,
+                ),
+            ).append_to_list(records)
+        if guide and line.x:
+            longest = max(range(len(line.x)), key=lambda i: len(line.x[i]))
+            # near an end, clear of the nominal trial in the middle
+            at = len(line.x[longest]) * 9 // 10
+            _text(
+                records,
+                tags,
+                line.x[longest][at],
+                line.y[longest][at],
+                f"{line.value:.4g}",
+                va="bottom",
+                offset=(0, 3),
+                font_size=11,
+            )
+    trendify.Format2D(
+        tags=tags,
+        title_ax=f"{metric.name} over {first.name} and {second.name}\ntogether they explain {pair['together']:.0%} of it, the better one alone {pair['alone']:.0%}",
+        label_x=first.label,
+        label_y=second.label,
+        legend=trendify.Legend(),
         grid=look.grid,
         renderer=look.renderer,
     ).append_to_list(records)

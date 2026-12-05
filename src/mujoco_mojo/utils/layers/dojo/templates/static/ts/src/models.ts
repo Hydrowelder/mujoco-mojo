@@ -207,6 +207,8 @@ export interface Crossing {
 export interface Fit {
   kind: FitKind;
   equation: string;
+  // the equation as TeX
+  tex: string;
   r2: number | null;
   adjusted_r2: number | null;
   // for a curve held to a point, the R² of the same curve without it
@@ -240,6 +242,175 @@ export interface PairPoints {
   passed: boolean[] | null;
   // plotted and not counted, or null when the nominal trial lacks either value
   nominal: TrialPoint | null;
+}
+
+// how much one output depends on one input in any way, from 0 to 1
+export interface AnyEffect {
+  input: string;
+  output: string;
+  strength: number;
+  p_value: number;
+  trials: number;
+  // whether unrelated columns would rarely reach this strength
+  stands_out: boolean;
+}
+
+export interface AnyEffectReport {
+  reason: string;
+  pairs: AnyEffect[];
+}
+
+// one term of a rule of thumb, and the share explained with it and those before it
+export interface RuleStep {
+  term: string;
+  tex: string;
+  inputs: string[];
+  explained: number;
+}
+
+// how much a rule's formula changes as an input goes from low to high, and the change in the leading input that does
+// the same
+export interface InputEffect {
+  input: string;
+  low: number;
+  high: number;
+  effect: number;
+  matches: number | null;
+}
+
+export interface PassRule {
+  condition: string;
+  // the condition as TeX, in pieces it can be broken between
+  tex: string[];
+  right: number;
+  trials: number;
+  guessing: number;
+  // for a pass or fail, the score above which the formula calls a trial a pass
+  threshold: number | null;
+}
+
+export interface Rule {
+  equation: string;
+  // the whole formula as TeX, outcome included, in pieces it can be broken between
+  tex: string[];
+  // how the formula was found: the steps taken, in order, with the numbers of this search
+  method: string[];
+  scaling: boolean;
+  explained: number;
+  steps: RuleStep[];
+  effects: InputEffect[];
+  interactions: [string, string][];
+  pass_rule: PassRule | null;
+  measured: number[];
+  predicted: number[];
+  nominal_predicted: number | null;
+}
+
+export interface RuleReport {
+  output: CorrelationColumn;
+  reason: string;
+  rule: Rule | null;
+  trials: string[];
+  passed: boolean[] | null;
+  // at what the rule says of it across and what it measured up
+  nominal: TrialPoint | null;
+}
+
+// inputs and how much of a metric's variation they explain together, from 0 to 1
+export interface RankedGroup {
+  // the last is the one the group loses least without, and so on back to the first
+  inputs: CorrelationColumn[];
+  // what the first explains, then the first two, and so on to the whole group
+  shares: number[];
+  trials: number;
+  // whether the last input adds more than an unrelated one would be likely to
+  beyond_chance: boolean;
+}
+
+// the groups of one size, as far as the search for them has come
+export interface GroupRanking {
+  reason: string;
+  size: number;
+  largest: number;
+  // while searching, those of the search before, if there was one
+  groups: RankedGroup[];
+  searching: boolean;
+  done: number;
+  total: number;
+  searched: number;
+  possible: number;
+  // whether every group of the size is tried, and not only those grown from the best smaller ones
+  every: boolean;
+}
+
+// the pieces of the line along which a surface is at one value, none when it is not there among the trials
+export interface Contour {
+  level: string;
+  value: number;
+  x: number[][];
+  y: number[][];
+}
+
+export interface SurfaceFit {
+  equation: string;
+  tex: string[];
+  explained: number;
+  contours: Contour[];
+}
+
+// a metric over two inputs
+export interface TradeOff {
+  first: CorrelationColumn;
+  second: CorrelationColumn;
+  output: CorrelationColumn;
+  trials: string[];
+  x: number[];
+  y: number[];
+  value: number[];
+  passed: boolean[] | null;
+  nominal: TrialPoint | null;
+  nominal_value: number | null;
+  surface: SurfaceFit | null;
+}
+
+// how often something happened over the trials, and the range its probability lies in
+export interface Share {
+  count: number;
+  trials: number;
+  probability: number;
+  low: number;
+  high: number;
+}
+
+// what a share of all possible trials stays under and over
+export interface MetricBound {
+  column: CorrelationColumn;
+  limits_vary: boolean;
+  under: number | null;
+  over: number | null;
+  trials: number;
+  // ended trials the bound says nothing about
+  left_out: number;
+  // the trials that met the limits, or null without limits
+  within: Share | null;
+}
+
+export interface BoundsReport {
+  reason: string;
+  coverage: number;
+  confidence: number;
+  // the fewest trials a bound of this coverage takes
+  needed: number;
+  metrics: MetricBound[];
+}
+
+export interface MetricValues {
+  column: CorrelationColumn;
+  values: number[];
+  nominal: number | null;
+  // a value asked about, in the recorded unit, and the trials at or under it
+  at: number | null;
+  at_or_under: Share | null;
 }
 
 export interface TrialManifest {

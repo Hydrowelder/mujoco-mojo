@@ -1,4 +1,7 @@
 import type {
+  AnyEffectReport,
+  BoundsReport,
+  Contour,
   CorrelationColumn,
   CorrelationReport,
   Crossing,
@@ -8,24 +11,100 @@ import type {
   FitPoint,
   FitReport,
   JobStatus,
+  MetricBound,
   MetricConversions,
+  MetricValues,
   PairPoints,
+  GroupRanking,
+  RuleReport,
+  TradeOff,
   TrialManifest,
   UnitConversion,
   UnitGroup,
 } from './models';
+import {
+  effectText,
+  formulaText,
+  loadRuleOutput,
+  matchesText,
+  passText,
+  percentText,
+  rangeText,
+  RULE_HELP,
+  ruleFigure,
+  ruleOutputs,
+  saveRuleOutput,
+  togetherText,
+} from './lib/rules';
 import { fetchWithTimeout, fetchWithRetry } from './lib/fetch-timeout';
 import { trialOutcome } from './lib/trial-status';
 import {
+  anyEffectGrid,
   correlationGrid,
   hasPair,
   headingHeight,
   headingText,
+  loadMatrixView,
   loadPairChoice,
+  MATRIX_VIEWS,
   pairFigure,
   savePairChoice,
+  saveMatrixView,
+  VIEW_HELP,
+  VIEW_NOTES,
   type GridRow,
+  type MatrixView,
 } from './lib/correlations';
+import {
+  contourText,
+  followSearch,
+  groupBar,
+  groupRows,
+  groupTitle,
+  groupTotal,
+  groupWithoutLast,
+  loadPairsChoice,
+  loneGroupNote,
+  MAX_GROUP_SIZE,
+  openRow,
+  PAIR_HELP,
+  rankingNote,
+  savePairsChoice,
+  searchPercent,
+  searchText,
+  SHARE_COLORS,
+  shareLegend,
+  shownTarget,
+  tradeOffFigure,
+  tradeOffQuery,
+  typedTarget,
+  withTarget,
+  type GroupRow,
+} from './lib/input-pairs';
+import {
+  atText,
+  boundChip,
+  boundHelp,
+  boundsQuery,
+  boundText,
+  CHIP_TITLES,
+  convertBound,
+  convertValues,
+  histogramFigure,
+  limitText,
+  loadBoundsChoice,
+  percentText as shareText,
+  rangeText as shareRange,
+  saveBoundsChoice,
+  shareInput,
+  trialsText,
+  typedShare,
+  valuesQuery,
+  withinChip,
+  withValue,
+} from './lib/metric-bounds';
+import { showMath } from './lib/math';
+import { rememberPlace } from './lib/scroll-place';
 import {
   bestFits,
   crossingText,
@@ -70,13 +149,45 @@ import {
   type TrialValues,
 } from './lib/trial-grid';
 
-const PAIR_CHART_ID = 'correlation-pair-chart';
+// where the page's scroll position is kept for a reload
+const PLACE_KEY = 'mojo:mosaic-scroll';
 
-// the chart's element with the event methods Plotly adds to it
+const PAIR_CHART_ID = 'correlation-pair-chart';
+const TRADE_OFF_CHART_ID = 'trade-off-chart';
+const HISTOGRAM_CHART_ID = 'metric-histogram-chart';
+const HISTOGRAM_PANEL_ID = 'metric-histogram-panel';
+const RULE_CHART_ID = 'rule-chart';
+
+// the chart's element with the event methods Plotly adds to it. a point's customdata is its trial's name, or begins
+// with it
 type PlotElement = HTMLElement & {
-  on(event: string, handler: (event: { points: { customdata: string }[] }) => void): void;
+  on(event: string, handler: (event: { points: { customdata?: string | [string, number] }[] }) => void): void;
   removeAllListeners?(event: string): void;
 };
+
+// draws a figure into the element `id`, where clicking a trial's point opens the trial
+async function drawChart(id: string, figure: () => { traces: object[]; layout: object } | null) {
+  // plotly is large, so the page fetches it when the first chart is opened
+  const { default: Plotly } = await import('./lib/plotly');
+  // the chart's box has a width only once alpine has shown it
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const el = document.getElementById(id) as PlotElement | null;
+  const drawn = el && figure();
+  if (!el || !drawn) return;
+  await Plotly.react(el, drawn.traces, drawn.layout, { displayModeBar: false, responsive: true });
+  el.removeAllListeners?.('plotly_click');
+  el.on('plotly_click', (event) => {
+    const data = event.points[0]?.customdata;
+    const trial = Array.isArray(data) ? data[0] : data;
+    if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+  });
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return (await resp.json()) as T;
+}
 
 function mosaic() {
   return {
@@ -103,8 +214,33 @@ function mosaic() {
     pinInput: { x: '', y: '' },
     _fitRequest: 0,
     _loadingCorrelations: false,
+    // what the matrix measures, and any effect once it has been asked for
+    matrixView: loadMatrixView(),
+    anyEffects: null as AnyEffectReport | null,
+    // the input pairs of one metric, or bigger groups, and the map of the open pair
+    pairsChoice: loadPairsChoice(),
+    pairRanking: null as GroupRanking | null,
+    pairRankingMetric: '',
+    // the last pairs ranked, whose names a bigger group's rows show while it is searched for
+    pairStart: null as { metric: string; ranking: GroupRanking } | null,
+    pairError: '',
+    pickedGroup: null as string | null,
+    tradeOff: null as TradeOff | null,
+    targetInput: '',
+    // the bounds on the metrics, and the values of the one whose histogram is open
+    boundsChoice: loadBoundsChoice(),
+    bounds: null as BoundsReport | null,
+    histogram: null as MetricValues | null,
+    // the probability, confidence and metric value as typed
+    boundsInput: { coverage: '', confidence: '', value: '' },
+    // the outcome whose rule of thumb is shown, and the rule
+    ruleOutput: loadRuleOutput(),
+    ruleReport: null as RuleReport | null,
+    // counts the requests of each kind, so an answer overtaken by a later one is passed over
+    _requests: { effects: 0, ranking: 0, tradeOff: 0, bounds: 0, histogram: 0, rule: 0 },
 
     async init() {
+      const place = rememberPlace(PLACE_KEY);
       try {
         const statusResp = await fetchWithTimeout('/monitor/api/status/job');
         const statusData = (await statusResp.json()) as JobStatus;
@@ -127,22 +263,36 @@ function mosaic() {
         void this.refreshTable();
       });
 
-      // plotly takes its colors when it draws, so a theme toggle redraws the pair
-      new MutationObserver(() => void this.drawPair()).observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['class'],
-      });
+      // plotly takes its colors when it draws, so a theme toggle redraws the open charts
+      new MutationObserver(() => {
+        void this.drawPair();
+        void this.drawTradeOff();
+        void this.drawHistogram();
+        void this.drawRule();
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
       this.loading = false;
-      (Alpine.store('dojo') as DojoStore).setPageReady(true);
-      // reads every trial, so the page does not wait for it
-      void this.refreshTable();
+      const ready = () => (Alpine.store('dojo') as DojoStore).setPageReady(true);
+      if (place.saved === null) {
+        ready();
+        // reads every trial, so the page does not wait for it
+        void this.refreshTable();
+        return;
+      }
+      // a reload keeps the loading screen up until what was on the page is back, and opens at the same place
+      try {
+        await this.refreshTable();
+        await place.restore();
+      } finally {
+        ready();
+      }
     },
 
     // what comes from the job's table, one after the other so the Dojo reads the trials only once
     async refreshTable() {
       await this.refreshColumns();
       await this.refreshCorrelations();
+      await Promise.all([this.refreshAnyEffects(), this.refreshRule(), this.refreshPairs(), this.refreshBounds()]);
     },
 
     async refreshColumns() {
@@ -329,9 +479,7 @@ function mosaic() {
         const resp = await fetch('/mosaic/api/correlations');
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         this.correlations = (await resp.json()) as CorrelationReport;
-        const units = this.correlations.outputs.map((output) => output.unit);
-        if (this.unitGroups.length === 0 && units.some((unit) => unit)) this.unitGroups = await fetchUnitGroups();
-        this.metricConversions = await withConversions(this.metricConversions, units);
+        await this.loadUnits(this.correlations.outputs.map((output) => output.unit));
         // the open pair is read again, and a fresh page brings back the one last open if this job has it
         const open = this.selectedPair;
         const last = open ? { input: open.input.key, output: open.output.key } : loadPairChoice();
@@ -358,36 +506,149 @@ function mosaic() {
 
     correlationRows(): GridRow[] {
       if (!this.correlations) return [];
-      return correlationGrid({ ...this.correlations, outputs: this.shownOutputs() }, this.correlationSort);
+      const report = { ...this.correlations, outputs: this.shownOutputs() };
+      if (this.matrixView === 'trend') return correlationGrid(report, this.correlationSort);
+      return this.anyEffects?.pairs.length ? anyEffectGrid(report, this.anyEffects.pairs, this.correlationSort) : [];
     },
 
-    // from the unit the open pair's metric was recorded in to the one picked for it
+    matrixViews: MATRIX_VIEWS,
+    viewHelp: VIEW_HELP,
+    viewNotes: VIEW_NOTES,
+
+    async setMatrixView(view: MatrixView) {
+      this.matrixView = saveMatrixView(view);
+      await this.refreshAnyEffects();
+    },
+
+    // measured only while the matrix shows it, since it takes longer than a rank correlation
+    async refreshAnyEffects() {
+      if (this.matrixView !== 'any' || !this.correlations?.pairs.length) return;
+      const request = ++this._requests.effects;
+      try {
+        const report = await readJson<AnyEffectReport>('/mosaic/api/correlations/any-effect');
+        if (request === this._requests.effects) this.anyEffects = report;
+      } catch (e) {
+        console.error('Could not measure what the inputs affect:', e);
+      }
+    },
+
+    anyEffectStatus(): string {
+      if (this.matrixView !== 'any') return '';
+      return this.anyEffects ? this.anyEffects.reason : 'Measuring...';
+    },
+
+    async loadUnits(units: (string | null)[]) {
+      if (this.unitGroups.length === 0 && units.some((unit) => unit)) this.unitGroups = await fetchUnitGroups();
+      const found = await withConversions(this.metricConversions, units);
+      // merged, since another load may have added its own meanwhile
+      this.metricConversions = { ...this.metricConversions, ...found };
+    },
+
+    // the unit filter's groups to offer a value recorded in `recorded`
+    unitMenu(recorded: string | null | undefined): UnitGroup[] {
+      return metricUnitGroups(this.unitGroups, this.metricConversions, recorded);
+    },
+
+    hasUnitMenu(recorded: string | null | undefined): boolean {
+      return this.unitMenu(recorded).some((group) => group.units.some((unit) => unit !== recorded));
+    },
+
+    // shows a metric in another unit, in every view of it
+    async pickUnit(name: string, recorded: string | null | undefined, unit: string) {
+      if (!recorded) return;
+      this.metricUnits = pickMetricUnit(this.metricUnits, name, unit, recorded);
+      this.showPin();
+      this.showTarget();
+      this.showBoundsInput();
+      await Promise.all([this.refreshFits(), this.refreshRule(), this.refreshTradeOff(), this.drawHistogram()]);
+    },
+
+    // formulas are typeset with KaTeX, as SensAI's replies are
+    showMath(element: HTMLElement, tex: string) {
+      void showMath(element, tex);
+    },
+
+    // the rules of thumb
+
+    ruleHelp: RULE_HELP,
+    formulaText,
+    percentText,
+    passText,
+    togetherText,
+    effectText,
+    rangeText,
+    matchesText,
+
+    ruleColumns(): CorrelationColumn[] {
+      return ruleOutputs(this.correlations?.outputs ?? []);
+    },
+
+    // the outcome a rule is shown for: the remembered one, or the first
+    ruledColumn(): CorrelationColumn | undefined {
+      const columns = this.ruleColumns();
+      return columns.find((column) => column.key === this.ruleOutput) ?? columns[0];
+    },
+
+    ruleColumnLabel(column: CorrelationColumn | undefined): string {
+      return column ? headingText(this.shownColumn(column) as CorrelationColumn) : '';
+    },
+
+    // the shown rule stays until the new one arrives, as the histogram does
+    async pickRuleOutput(key: string) {
+      this.ruleOutput = saveRuleOutput(key);
+      await this.refreshRule();
+    },
+
+    async refreshRule() {
+      const column = this.ruledColumn();
+      if (!column) return;
+      const request = ++this._requests.rule;
+      try {
+        const query = new URLSearchParams({ output: column.key });
+        const unit = this.conversionOf(column)?.unit;
+        if (unit) query.set('unit', unit);
+        const report = await readJson<RuleReport>(`/mosaic/api/rules?${query.toString()}`);
+        if (request !== this._requests.rule) return;
+        this.ruleReport = report;
+      } catch (e) {
+        console.error('Could not find a rule:', e);
+        if (request === this._requests.rule && this.ruleReport?.output.key !== column.key) this.ruleReport = null;
+        return;
+      }
+      await this.drawRule();
+    },
+
+    async drawRule() {
+      if (!this.ruleReport?.rule) return;
+      await drawChart(RULE_CHART_ID, () =>
+        this.ruleReport
+          ? ruleFigure(this.ruleReport, {
+              font: themeColor('chart-text'),
+              grid: themeColor('chart-grid-major'),
+              pass: themeColor('correlation-up'),
+              fail: themeColor('correlation-down'),
+              limit: themeColor('correlation-down'),
+              line: themeColor('chart-text'),
+              nominal: themeColor('nominal'),
+              tooltipBg: themeColor('chart-tooltip-bg'),
+              tooltipFont: themeColor('chart-tooltip-font'),
+            })
+          : null,
+      );
+    },
+
+    // from the unit a metric was recorded in to the one picked for it
+    conversionOf(column: CorrelationColumn | undefined): UnitConversion | null {
+      return column ? conversionFor(this.metricConversions, column.unit, this.metricUnits[column.name]) : null;
+    },
+
     pairConversion(): UnitConversion | null {
-      const output = this.selectedPair?.output;
-      return output ? conversionFor(this.metricConversions, output.unit, this.metricUnits[output.name]) : null;
+      return this.conversionOf(this.selectedPair?.output);
     },
 
     // the open pair with its metric in the unit picked for it
     shownPair(): PairPoints | null {
       return this.selectedPair ? convertPair(this.selectedPair, this.pairConversion()) : null;
-    },
-
-    // the unit filter's groups to offer the open pair's metric, and none for a requirement
-    pairUnitMenu(): UnitGroup[] {
-      return metricUnitGroups(this.unitGroups, this.metricConversions, this.selectedPair?.output.unit);
-    },
-
-    hasPairUnitMenu(): boolean {
-      const recorded = this.selectedPair?.output.unit;
-      return this.pairUnitMenu().some((group) => group.units.some((unit) => unit !== recorded));
-    },
-
-    async pickPairUnit(unit: string) {
-      const output = this.selectedPair?.output;
-      if (!output?.unit) return;
-      this.metricUnits = pickMetricUnit(this.metricUnits, output.name, unit, output.unit);
-      this.showPin();
-      await this.refreshFits();
     },
 
     pairPinKey(): string | null {
@@ -527,39 +788,406 @@ function mosaic() {
 
     async drawPair() {
       if (!this.selectedPair) return;
-      // plotly is large, so the page fetches it when the first pair is opened
-      const { default: Plotly } = await import('./lib/plotly');
-      // the chart's box has a width only once alpine has shown it
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const el = document.getElementById(PAIR_CHART_ID) as PlotElement | null;
-      const points = this.shownPair();
-      if (!el || !points) return;
-      const scatter = pairFigure(points, {
-        font: themeColor('chart-text'),
-        grid: themeColor('chart-grid-major'),
-        pass: themeColor('correlation-up'),
-        fail: themeColor('correlation-down'),
-        limit: themeColor('correlation-down'),
-        nominal: themeColor('chart-text'),
-        tooltipBg: themeColor('chart-tooltip-bg'),
-        tooltipFont: themeColor('chart-tooltip-font'),
-      });
-      const pin = this.currentPin();
-      const { traces, layout } = withFits(
-        scatter,
-        this.fitReport,
-        pin && shownPin(pin, this.pairConversion()),
-        points.input.name,
-        {
+      await drawChart(PAIR_CHART_ID, () => {
+        const points = this.shownPair();
+        if (!points) return null;
+        const scatter = pairFigure(points, {
+          font: themeColor('chart-text'),
+          grid: themeColor('chart-grid-major'),
+          pass: themeColor('correlation-up'),
+          fail: themeColor('correlation-down'),
+          limit: themeColor('correlation-down'),
+          nominal: themeColor('nominal'),
+          tooltipBg: themeColor('chart-tooltip-bg'),
+          tooltipFont: themeColor('chart-tooltip-font'),
+        });
+        const pin = this.currentPin();
+        return withFits(scatter, this.fitReport, pin && shownPin(pin, this.pairConversion()), points.input.name, {
           fits: Object.fromEntries(FIT_KINDS.map(({ kind }) => [kind, themeColor(`fit-${kind}`)])) as Record<FitKind, string>,
           pin: themeColor('chart-text'),
-        },
+        });
+      });
+    },
+
+    // the input pairs
+
+    pairHelp: PAIR_HELP,
+    shareColors: SHARE_COLORS,
+    shareLegend,
+    groupBar,
+    groupTitle,
+    groupTotal,
+    groupWithoutLast,
+    searchPercent,
+    searchText,
+    rankingNote,
+
+    metricColumns(): CorrelationColumn[] {
+      return (this.correlations?.outputs ?? []).filter((output) => output.kind === 'metric');
+    },
+
+    showsPairs(): boolean {
+      return this.metricColumns().length > 0 && (this.correlations?.inputs.length ?? 0) >= 2;
+    },
+
+    // the metric the pairs are ranked for: the remembered one, or the first
+    pairsMetric(): CorrelationColumn | undefined {
+      const metrics = this.metricColumns();
+      return metrics.find((column) => column.key === this.pairsChoice.metric) ?? metrics[0];
+    },
+
+    shownColumn(column: CorrelationColumn | undefined): CorrelationColumn | undefined {
+      return column && convertColumn(column, this.conversionOf(column));
+    },
+
+    async pickPairsMetric(key: string) {
+      this.pairsChoice = savePairsChoice({ ...this.pairsChoice, metric: key });
+      this.showTarget();
+      await this.refreshPairs();
+    },
+
+    pairSizes(): number[] {
+      const largest = Math.min(this.correlations?.inputs.length ?? 2, MAX_GROUP_SIZE);
+      return Array.from({ length: Math.max(largest - 1, 1) }, (_, i) => i + 2);
+    },
+
+    // how many inputs a group has: the remembered count, or as many as the job has
+    pairSize(): number {
+      return Math.min(this.pairsChoice.size, this.pairSizes().at(-1) ?? 2);
+    },
+
+    async pickPairsSize(size: number) {
+      this.pairsChoice = savePairsChoice({ ...this.pairsChoice, size });
+      await this.refreshPairs();
+    },
+
+    readGroups(metric: string, size: number): Promise<GroupRanking> {
+      const query = new URLSearchParams({ output: metric, size: String(size) });
+      return readJson<GroupRanking>(`/mosaic/api/pairs?${query.toString()}`);
+    },
+
+    showGroups(metric: string, ranking: GroupRanking) {
+      this.pairRanking = ranking;
+      this.pairRankingMetric = metric;
+      this.pairError = '';
+      if (ranking.size === 2 && ranking.groups.length > 0) this.pairStart = { metric, ranking };
+    },
+
+    async refreshPairs() {
+      const metric = this.pairsMetric();
+      if (!metric || !this.showsPairs()) return;
+      const request = ++this._requests.ranking;
+      const size = this.pairSize();
+      try {
+        const ranking = await this.readGroups(metric.key, size);
+        if (request !== this._requests.ranking) return;
+        this.showGroups(metric.key, ranking);
+      } catch (e) {
+        console.error('Could not rank the input pairs:', e);
+        // what is shown may be of the metric picked before
+        if (request === this._requests.ranking) {
+          this.pairRanking = null;
+          this.tradeOff = null;
+        }
+        return;
+      }
+      // a long search carries on without holding up whatever asked for the page's statistics
+      if (this.pairRanking?.searching) void this.followPairs(metric.key, size, request);
+      // a reload keeps what is being typed
+      if (!this.tradeOff) this.showTarget();
+      await this.refreshTradeOff();
+    },
+
+    async followPairs(metric: string, size: number, request: number) {
+      const wanted = () => request === this._requests.ranking;
+      try {
+        // pairs are quick, so a bigger group's rows have names to show while it is searched for
+        if (size > 2 && this.pairRanking?.groups.length === 0 && this.pairStart?.metric !== metric) {
+          await followSearch(
+            () => this.readGroups(metric, 2),
+            wanted,
+            (ranking) => (this.pairStart = ranking.groups.length > 0 ? { metric, ranking } : this.pairStart),
+          );
+        }
+        await followSearch(
+          () => this.readGroups(metric, size),
+          wanted,
+          (ranking) => this.showGroups(metric, ranking),
+        );
+      } catch (e) {
+        console.error('Could not finish searching the inputs:', e);
+        if (wanted() && this.pairRanking) {
+          this.pairRanking = { ...this.pairRanking, searching: false };
+          this.pairError = e instanceof Error ? e.message : String(e);
+        }
+      }
+    },
+
+    pairRows(): GroupRow[] {
+      const start = this.pairStart?.metric === this.pairRankingMetric ? this.pairStart?.ranking : null;
+      return groupRows(this.pairRanking, start ?? null);
+    },
+
+    pairStatus(): string {
+      if (this.pairError) return this.pairError;
+      return this.pairRanking ? this.pairRanking.reason : 'Fitting...';
+    },
+
+    pairNote(): string {
+      return loneGroupNote(this.pairRanking?.groups ?? []);
+    },
+
+    // the open map's inputs, when this job has both
+    openInputs(): [string, string] | null {
+      const inputs = this.pairsChoice.inputs;
+      const known = new Set(this.correlations?.inputs.map((column) => column.key));
+      return inputs && inputs.every((key) => known.has(key)) ? inputs : null;
+    },
+
+    isOpenRow(row: GroupRow): boolean {
+      return openRow(this.pairRows(), this.openInputs(), this.pickedGroup) === row.key;
+    },
+
+    // the map is of a group's first two inputs
+    async openMap(row: GroupRow) {
+      const [first, second] = row.inputs;
+      if (!first || !second) return;
+      this.pickedGroup = row.key;
+      this.pairsChoice = savePairsChoice({
+        ...this.pairsChoice,
+        metric: this.pairsMetric()?.key ?? null,
+        inputs: [first.key, second.key],
+      });
+      this.showTarget();
+      await this.refreshTradeOff();
+    },
+
+    closeMap() {
+      this.pairsChoice = savePairsChoice({ ...this.pairsChoice, inputs: null });
+      this.tradeOff = null;
+    },
+
+    currentTarget(): number | undefined {
+      const name = this.pairsMetric()?.name;
+      return name === undefined ? undefined : this.pairsChoice.targets[name];
+    },
+
+    showTarget() {
+      const target = this.currentTarget();
+      this.targetInput =
+        target === undefined ? '' : String(Number(shownTarget(target, this.conversionOf(this.pairsMetric())).toPrecision(10)));
+    },
+
+    async holdTarget(target: number | null) {
+      const name = this.pairsMetric()?.name;
+      if (name === undefined) return;
+      this.pairsChoice = withTarget(this.pairsChoice, name, target);
+      this.showTarget();
+      await this.refreshTradeOff();
+    },
+
+    async applyTarget() {
+      const target = typedTarget(this.targetInput, this.conversionOf(this.pairsMetric()));
+      if (target !== undefined) await this.holdTarget(target);
+    },
+
+    async targetNominal() {
+      const shown = this.tradeOff?.nominal_value;
+      if (shown === null || shown === undefined) return;
+      const to = this.conversionOf(this.pairsMetric());
+      await this.holdTarget(to ? (shown - to.offset) / to.scale : shown);
+    },
+
+    async refreshTradeOff() {
+      const metric = this.pairsMetric();
+      const inputs = this.openInputs();
+      const request = ++this._requests.tradeOff;
+      if (!metric || !inputs) {
+        this.tradeOff = null;
+        return;
+      }
+      try {
+        const unit = this.conversionOf(metric)?.unit ?? null;
+        const query = tradeOffQuery(metric.key, inputs, this.currentTarget(), unit);
+        const found = await readJson<TradeOff>(`/mosaic/api/pairs/trade-off?${query.toString()}`);
+        if (request !== this._requests.tradeOff) return;
+        this.tradeOff = found;
+      } catch (e) {
+        console.error('Could not draw the trade-off:', e);
+        if (request === this._requests.tradeOff) this.tradeOff = null;
+        return;
+      }
+      await this.drawTradeOff();
+    },
+
+    contourText(contour: Contour): string {
+      return contourText(contour, this.tradeOff?.output.unit ?? null);
+    },
+
+    async drawTradeOff() {
+      if (!this.tradeOff) return;
+      await drawChart(TRADE_OFF_CHART_ID, () =>
+        this.tradeOff
+          ? tradeOffFigure(this.tradeOff, {
+              font: themeColor('chart-text'),
+              grid: themeColor('chart-grid-major'),
+              limit: themeColor('correlation-down'),
+              target: themeColor('chart-text'),
+              guide: themeColor('chart-text'),
+              nominal: themeColor('nominal'),
+              low: themeColor('correlation-down'),
+              high: themeColor('correlation-up'),
+              tooltipBg: themeColor('chart-tooltip-bg'),
+              tooltipFont: themeColor('chart-tooltip-font'),
+            })
+          : null,
       );
-      await Plotly.react(el, traces, layout, { displayModeBar: false, responsive: true });
-      el.removeAllListeners?.('plotly_click');
-      el.on('plotly_click', (event) => {
-        const trial = event.points[0]?.customdata;
-        if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+    },
+
+    // the metric bounds
+
+    limitText,
+    boundChip,
+    withinChip,
+    chipTitles: CHIP_TITLES,
+    boundText,
+    trialsText,
+    shareText,
+    shareRange,
+
+    boundHelp() {
+      const found = this.bounds;
+      return found
+        ? boundHelp(found.coverage, found.confidence, found.needed)
+        : { coverage: '', confidence: '', within: '', under: '', over: '', trials: '', at: '' };
+    },
+
+    // writes into the boxes what the bounds are for
+    showBoundsInput() {
+      const found = this.bounds;
+      const value = this.currentValue();
+      const to = this.conversionOf(this.openBound()?.column);
+      this.boundsInput = {
+        coverage: found ? shareInput(this.boundsChoice.coverage ?? found.coverage) : '',
+        confidence: found ? shareInput(this.boundsChoice.confidence ?? found.confidence) : '',
+        value: value === undefined ? '' : String(Number(shownTarget(value, to).toPrecision(10))),
+      };
+    },
+
+    async applyShare(which: 'coverage' | 'confidence') {
+      const share = typedShare(this.boundsInput[which]);
+      // what is not yet a percentage stays as typed
+      if (share === undefined) return;
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, [which]: share });
+      await this.refreshBounds();
+      this.showBoundsInput();
+    },
+
+    async resetShares() {
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, coverage: null, confidence: null });
+      await this.refreshBounds();
+      this.showBoundsInput();
+    },
+
+    async refreshBounds() {
+      const request = ++this._requests.bounds;
+      const first = this.bounds === null;
+      try {
+        const report = await readJson<BoundsReport>(`/mosaic/api/bounds?${boundsQuery(this.boundsChoice).toString()}`);
+        await this.loadUnits(report.metrics.map((bound) => bound.column.unit));
+        if (request !== this._requests.bounds) return;
+        this.bounds = report;
+      } catch (e) {
+        console.error('Could not bound the metrics:', e);
+        return;
+      }
+      // a reload keeps what is being typed
+      if (first) this.showBoundsInput();
+      await this.refreshHistogram();
+    },
+
+    // each metric's bounds in the unit picked for it
+    shownBounds(): MetricBound[] {
+      return (this.bounds?.metrics ?? []).map((bound) => convertBound(bound, this.conversionOf(bound.column)));
+    },
+
+    // the recorded bound of the open histogram, when this job has its metric
+    openBound(): MetricBound | undefined {
+      return this.bounds?.metrics.find((bound) => bound.column.key === this.boundsChoice.metric);
+    },
+
+    // another metric's histogram stays until the new one arrives, since a page that shrinks in between scrolls away
+    async toggleHistogram(key: string) {
+      const metric = this.boundsChoice.metric === key ? null : key;
+      this.boundsChoice = saveBoundsChoice({ ...this.boundsChoice, metric });
+      this.showBoundsInput();
+      await this.refreshHistogram();
+      // moves only when the plot is not already on screen
+      if (metric !== null) {
+        document.getElementById(HISTOGRAM_PANEL_ID)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    },
+
+    // the value asked about for the open metric, in the recorded unit
+    currentValue(): number | undefined {
+      const name = this.openBound()?.column.name;
+      return name === undefined ? undefined : this.boundsChoice.values[name];
+    },
+
+    async holdValue(value: number | null) {
+      const name = this.openBound()?.column.name;
+      if (name === undefined) return;
+      this.boundsChoice = withValue(this.boundsChoice, name, value);
+      this.showBoundsInput();
+      await this.refreshHistogram();
+    },
+
+    async applyValue() {
+      const value = typedTarget(this.boundsInput.value, this.conversionOf(this.openBound()?.column));
+      if (value !== undefined) await this.holdValue(value);
+    },
+
+    atText(): string {
+      return this.histogram ? atText(convertValues(this.histogram, this.conversionOf(this.histogram.column))) : '';
+    },
+
+    async refreshHistogram() {
+      const bound = this.openBound();
+      const request = ++this._requests.histogram;
+      if (!bound) {
+        this.histogram = null;
+        return;
+      }
+      try {
+        const query = valuesQuery(bound.column.key, this.currentValue(), this.bounds?.confidence ?? 0.95);
+        const found = await readJson<MetricValues>(`/mosaic/api/bounds/values?${query.toString()}`);
+        if (request !== this._requests.histogram) return;
+        this.histogram = found;
+      } catch (e) {
+        console.error('Could not load the metric:', e);
+        if (request === this._requests.histogram && this.histogram?.column.key !== bound.column.key) this.histogram = null;
+        return;
+      }
+      await this.drawHistogram();
+    },
+
+    async drawHistogram() {
+      if (!this.histogram) return;
+      await drawChart(HISTOGRAM_CHART_ID, () => {
+        const bound = this.openBound();
+        if (!this.histogram || !bound || !this.bounds || this.histogram.column.key !== bound.column.key) return null;
+        const to = this.conversionOf(bound.column);
+        return histogramFigure(convertValues(this.histogram, to), convertBound(bound, to), this.bounds.coverage, {
+          font: themeColor('chart-text'),
+          grid: themeColor('chart-grid-major'),
+          bar: themeColor('correlation-up'),
+          limit: themeColor('correlation-down'),
+          bound: themeColor('chart-text'),
+          nominal: themeColor('nominal'),
+          asked: themeColor('asked'),
+          tooltipBg: themeColor('chart-tooltip-bg'),
+          tooltipFont: themeColor('chart-tooltip-font'),
+        });
       });
     },
   };

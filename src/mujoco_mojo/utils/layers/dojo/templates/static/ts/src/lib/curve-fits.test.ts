@@ -23,6 +23,7 @@ const fahrenheit = { unit: "degF", scale: 1.8, offset: 32 };
 const fit: Fit = {
   kind: "linear",
   equation: "y = 2x",
+  tex: "y = 2x",
   r2: 0.8126,
   adjusted_r2: 0.8,
   free_r2: null,

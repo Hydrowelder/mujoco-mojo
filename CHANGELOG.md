@@ -11,6 +11,9 @@
     - Added `mujoco_mojo.utils.job_table.read_job_table`, which reads a job into a table of its trials' inputs, metrics, and requirements
     - Added a correlation matrix to the Dojo's trial list, where a cell opens a plot of its trials
     - A metric's plot there can overlay fitted curves, with R², where each reaches the limits, and an optional point they pass through
+    - Added rules of thumb, a short formula for how inputs work together on each metric and requirement and when trials pass
+    - Added an any effect view of the matrix, a ranking of input pairs or larger groups with maps of their trade-offs, and for each metric the probability of meeting its limits and percentile bounds, at a probability and confidence you choose
+    - Post-processing plots all of these too
     - The Dojo's trial page shows each metric's value and limits with its requirements, and metrics can be shown in other units
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
 - Improvements for SensAI

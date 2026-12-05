@@ -48,7 +48,9 @@ TRIALS = 20
 LIMIT = 20.0
 
 
-def make_job(workdir: Path, job_type: JobType = JobType.MONTE_CARLO) -> JobStatus:
+def make_job(
+    workdir: Path, job_type: JobType = JobType.MONTE_CARLO, trials: int = TRIALS
+) -> JobStatus:
     """A job whose `height` rises with `drive` and fails above a limit. `note` is a metric without limits that gives no value in trial 3. Trial 0 is the nominal run."""
     table = DistributionDict()
     table.update(
@@ -68,9 +70,9 @@ def make_job(workdir: Path, job_type: JobType = JobType.MONTE_CARLO) -> JobStatu
         generator=("generate", None, None),
         runtime=("runtime", None, None),
         objective=("objective", None, None),
-        trial_nums=list(range(TRIALS)),
+        trial_nums=list(range(trials)),
     )
-    for number in range(TRIALS):
+    for number in range(trials):
         drive = 0.0 if number == 0 else (number - 10) / 5
         height = 15.0 + 6.0 * drive
         passed = height <= LIMIT
@@ -145,6 +147,108 @@ def test_the_correlations_are_the_matrixs(tmp_path: Path) -> None:
     assert "What moves passing height:" in moved
     assert "no stronger than chance" in metric_report.describe_correlations(job, "note")
     assert "What drive moves:" in metric_report.describe_correlations(job, "drive")
+
+
+def make_grid_job(workdir: Path) -> JobStatus:
+    """A job over every pairing of `a` and `b`, each even about zero. `dip` is `a` squared and `spin` is `a` times `b`, so no input moves either steadily."""
+    table = DistributionDict()
+    for name in ("a", "b"):
+        table.update(
+            NormalDistribution(name=DistName(name), nominal=0.0, mu=0.0, sigma=1.0)
+        )
+    (workdir / STOCHAS_DIR_NAME).mkdir(parents=True)
+    (workdir / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME).write_text(
+        table.model_dump_json()
+    )
+    side = [(step - 4) / 4 for step in range(9)]
+    draws = [(0.0, 0.0), *((a, b) for a in side for b in side)]
+    job = JobStatus(
+        job_type=JobType.MONTE_CARLO,
+        execution_mode=ExecutionMode.LOCAL,
+        workdir=workdir,
+        n_proc=1,
+        padding_style="02",
+        seed=0,
+        generator=("generate", None, None),
+        runtime=("runtime", None, None),
+        objective=("objective", None, None),
+        trial_nums=list(range(len(draws))),
+    )
+    for number, (a, b) in enumerate(draws):
+        status = TrialStatus(
+            trial_num=number,
+            completion=Completion.SUCCESS,
+            metrics=[
+                MetricResult(name="dip", value=a * a),
+                MetricResult(name="spin", value=a * b),
+            ],
+        )
+        folder = job.trial_num_to_path(number)
+        folder.mkdir(parents=True)
+        named = NamedValueDict[Any]()
+        for name, value in (("a", a), ("b", b)):
+            named.update(NamedValue[Any](name=ValueName(name), stored_value=[value]))
+        (folder / NAMED_VALUES_FNAME).write_text(named.model_dump_json())
+        (folder / TRIAL_STATUS_FNAME).write_text(status.model_dump_json())
+        job.update_trial(status, save=False)
+    return job
+
+
+def test_what_a_correlation_misses_and_what_two_inputs_explain_are_said(
+    tmp_path: Path,
+) -> None:
+    job = make_grid_job(tmp_path)
+
+    said = metric_report.describe_correlations(job)
+    spin = metric_report.describe_correlations(job, "spin")
+    dip = metric_report.describe_correlations(job, "dip")
+
+    assert "Clear effects a rank correlation misses" in said
+    assert "dip on a: " in said
+    assert "Together, a and b explain 100% of spin, the better one alone 0%." in spin
+    assert "No pair of inputs explains clearly more of dip" in dip
+    # written as math the chat typesets, with how it was found beside it
+    assert r"Rule of thumb: $\text{spin} \approx " in spin
+    assert r"\text{a} \cdot \text{b}$, which explains 99." in spin
+    assert "How it was found: 1. Make 5 candidate terms from the 2 inputs" in spin
+
+
+def test_a_rule_says_when_trials_pass(tmp_path: Path) -> None:
+    said = metric_report.describe_correlations(
+        make_job(tmp_path / "job", trials=40), "height"
+    )
+
+    # 15 plus six times `drive` stays at or under 20
+    assert r"Rule of thumb: $\text{height} \approx " in said
+    assert (
+        r"Trials pass height when $\text{drive} \le 0.8333$: right on 39 of 39 trials"
+        in said
+    )
+    assert said.count("Trials pass height") == 1
+
+
+def test_a_value_asked_about_gets_the_probability_of_each_side(tmp_path: Path) -> None:
+    job = make_job(tmp_path, trials=40)
+
+    said = metric_report.describe_metrics(job, "height", value=20.0)
+
+    # 15 plus six times `drive` is at or under 20 in trials 1 to 14, of the 39 sampled
+    assert "A trial meets its limits with probability 35.9%" in said
+    assert "A trial lands at or under 20 m with probability 35.9%" in said
+    assert "and over it with probability 64.1%" in said
+
+
+def test_one_metric_comes_with_what_nearly_every_trial_stays_within(
+    tmp_path: Path,
+) -> None:
+    enough = metric_report.describe_metrics(make_grid_job(tmp_path / "grid"), "spin")
+    few = metric_report.describe_metrics(make_job(tmp_path / "few"), "height")
+
+    assert "95% of all possible trials stay under 1, and 95% over -1" in enough
+    assert (
+        "Bounding 99% of all possible trials at 95% confidence takes 299 trials, and 19 have a value."
+        in few
+    )
 
 
 @pytest.mark.parametrize("name", ["", "height", "drive"])
