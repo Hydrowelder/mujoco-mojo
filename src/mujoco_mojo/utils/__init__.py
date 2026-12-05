@@ -20,12 +20,11 @@ from .signal_metadata import ColumnMetadata, TransformType
 from .utils import is_empty_list, to_pretty_xml
 
 if TYPE_CHECKING:
-    from . import input_histograms as input_histograms
     from . import job_table as job_table
-    from . import output_statistics as output_statistics
+    from . import post_processing as post_processing
 
-_LOADED_ON_USE = ("input_histograms", "job_table", "output_statistics")
-"""Modules for reading a job's results, which import Trendify among other things no simulation needs."""
+_LOADED_ON_USE = ("job_table", "post_processing")
+"""Modules for reading a job's results, which no simulation needs."""
 
 
 def __getattr__(name: str) -> Any:

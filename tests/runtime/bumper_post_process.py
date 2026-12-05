@@ -119,9 +119,11 @@ def box_1_energy_records(
 def generate_records(trial_dir: Path) -> trendify.RecordList:
     """Returns one trial's records: its draw of each input, the job's output statistics from the first trial, and its Box 1 energy."""
     records: trendify.RecordList = []
-    records.extend(mojo.utils.input_histograms.generate_records(trial_dir))
     records.extend(
-        mojo.utils.output_statistics.generate_records(
+        mojo.utils.post_processing.input_histograms.generate_records(trial_dir)
+    )
+    records.extend(
+        mojo.utils.post_processing.output_statistics.generate_records(
             trial_dir, renderer=trendify.Vector()
         )
     )
@@ -133,7 +135,7 @@ def generate_records(trial_dir: Path) -> trendify.RecordList:
             box_1_energy_records(
                 mojo.utils.MojoDataFrame.read_parquet(telemetry),
                 mojo.utils.MojoDataFrame.read_column_metadata(telemetry),
-                once=mojo.utils.input_histograms.is_first_trial(trial_dir),
+                once=mojo.utils.post_processing.common.is_first_trial(trial_dir),
             )
         )
     return records

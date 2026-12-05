@@ -1,5 +1,5 @@
 """
-A job as a table with a row for each trial: what it drew of each input, what it measured, which requirements it passed, and how it ended. `read_job_table` reads one from a workdir, and `mujoco_mojo.utils.output_statistics` plots it with Trendify.
+A job as a table with a row for each trial: what it drew of each input, what it measured, which requirements it passed, and how it ended. `read_job_table` reads one from a workdir, and `mujoco_mojo.utils.post_processing.output_statistics` plots it with Trendify.
 
 ```python
 table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
@@ -57,6 +57,7 @@ __all__ = [
     "default_allowed_failures",
     "default_confidence",
     "further_trials_text",
+    "input_columns",
     "noise_floor",
     "pass_allowance",
     "pass_bounds",
@@ -749,16 +750,30 @@ def _add_inputs(
     if dists is None:
         return
     plotted: list[stochas.AnyDist] = list(dists.values())
-    for dist in plotted:
+    for column, drawn in input_columns(plotted, named_values):
+        columns.append(column)
+        series.append(drawn)
+
+
+def input_columns(
+    dists: Sequence[stochas.AnyDist],
+    named_values: list[dict[str, Any]],
+    *,
+    warn: bool = True,
+) -> list[tuple[JobColumn, pl.Series]]:
+    """A column for each number the trials drew of each of `dists`, with a row for each of `named_values`, in the unit the input was declared in. A permutation gets none, nor does a draw of more than `MAX_INPUT_SIZE` numbers, which `warn` says."""
+    found: list[tuple[JobColumn, pl.Series]] = []
+    for dist in dists:
         # a permutation is an ordering, which no one number stands for
         if isinstance(dist, stochas.PermutationDistribution):
             continue
         draws = [_draw(dist, named) for named in named_values]
         size = max((len(draw) for draw in draws), default=0)
         if size > MAX_INPUT_SIZE:
-            logger.warning(
-                f"{dist.name} draws {size} numbers at a time, more than the {MAX_INPUT_SIZE} that get a column each, so it is left out"
-            )
+            if warn:
+                logger.warning(
+                    f"{dist.name} draws {size} numbers at a time, more than the {MAX_INPUT_SIZE} that get a column each, so it is left out"
+                )
             continue
         categorical = isinstance(dist, stochas.CategoricalDistribution)
         unit = None if dist.unit is None else str(dist.unit)
@@ -772,15 +787,14 @@ def _add_inputs(
                 category=dist.category,
                 unit=unit,
             )
-            columns.append(column)
-            series.append(
-                pl.Series(
-                    column.key,
-                    [draw[index] if index < len(draw) else None for draw in draws],
-                    dtype=pl.String if categorical else pl.Float64,
-                    strict=False,
-                )
+            drawn = pl.Series(
+                column.key,
+                [draw[index] if index < len(draw) else None for draw in draws],
+                dtype=pl.String if categorical else pl.Float64,
+                strict=False,
             )
+            found.append((column, drawn))
+    return found
 
 
 def _converted(

@@ -25,13 +25,15 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DIR_NAME,
     STOCHAS_DISTS_FNAME,
 )
-from mujoco_mojo.utils.input_histograms import (
-    DEFAULT_COLORS,
-    InputColors,
-    generate_records,
+from mujoco_mojo.utils.post_processing.common import (
     is_first_trial,
     read_job_status,
     rice_bins,
+)
+from mujoco_mojo.utils.post_processing.input_histograms import (
+    DEFAULT_COLORS,
+    InputColors,
+    generate_records,
 )
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
@@ -120,6 +122,77 @@ def bins_of(records: trendify.RecordList) -> set[Any]:
     return {e.style.bins for e in of_type(records, trendify.HistogramEntry)}
 
 
+def tables_of(records: trendify.RecordList) -> dict[str, dict[tuple[Any, Any], Any]]:
+    """The cells of each table of inputs, by its name and then by row and column."""
+    tables: dict[str, dict[tuple[Any, Any], Any]] = {}
+    for entry in of_type(records, trendify.TableEntry):
+        (tag,) = entry.tags
+        assert isinstance(tag, tuple)
+        tables.setdefault(str(tag[-1]), {})[entry.row, entry.col] = entry.value
+    return tables
+
+
+class TestTheTableOfInputs:
+    def test_each_trial_adds_its_row_and_the_nominal_is_by_itself(
+        self, tmp_path: Path
+    ) -> None:
+        records = generate_all(uniform_job(tmp_path, [0.5, 0.1, 0.9]))
+
+        assert tables_of(records) == {
+            "nominal": {("0", "drift"): 0.5},
+            "trials": {("1", "drift"): 0.1, ("2", "drift"): 0.9},
+        }
+        assert {e.tags[0] for e in of_type(records, trendify.TableEntry)} == {
+            ("inputs", "tables", "nominal"),
+            ("inputs", "tables", "trials"),
+        }
+
+    def test_an_optimization_has_no_nominal_to_set_apart(self, tmp_path: Path) -> None:
+        workdir = uniform_job(tmp_path, [0.5, 0.1])
+        write_status(workdir, [0, 1], job_type=JobType.OPTIMIZE)
+
+        records = generate_all(workdir)
+
+        assert tables_of(records) == {
+            "trials": {("0", "drift"): 0.5, ("1", "drift"): 0.1}
+        }
+
+    def test_a_cell_is_in_the_unit_the_distribution_was_declared_in(
+        self, tmp_path: Path
+    ) -> None:
+        dist = NormalDistribution(
+            name=DistName("leg"),
+            nominal=10.0,
+            mu=10.0,
+            sigma=0.5,
+            unit=UnitSystem.si().inch,
+            display_name="Leg length",
+        )
+        workdir = write_job(tmp_path, [dist], [{"leg": (0.254, "m")}])
+
+        (entry,) = of_type(generate_all(workdir), trendify.TableEntry)
+
+        assert (entry.col, entry.unit) == ("Leg length (inch)", "inch")
+        assert entry.value == pytest.approx(10.0)
+
+    def test_a_categorical_cell_is_the_choice_drawn(self, tmp_path: Path) -> None:
+        mode = CategoricalDistribution(
+            name=DistName("mode"), choices={"slow": 0.5, "fast": 0.5}
+        )
+        workdir = write_job(tmp_path, [mode], [{"mode": "fast"}])
+
+        assert tables_of(generate_all(workdir)) == {"nominal": {("0", "mode"): "fast"}}
+
+    def test_only_the_inputs_asked_for_get_a_column(self, tmp_path: Path) -> None:
+        workdir = write_job(
+            tmp_path, [uniform("drift"), uniform("lag")], [{"drift": 0.2, "lag": 0.4}]
+        )
+
+        records = generate_all(workdir, inputs="lag")
+
+        assert tables_of(records) == {"nominal": {("0", "lag"): 0.4}}
+
+
 def test_a_continuous_input_gets_a_format_a_histogram_a_nominal_and_a_pdf(
     tmp_path: Path,
 ) -> None:
@@ -157,7 +230,8 @@ class TestTheFirstTrial:
 
         (entry,) = of_type(records, trendify.HistogramEntry)
         assert entry.value == pytest.approx(0.4)
-        assert len(records) == 1
+        assert len(of_type(records, trendify.TableEntry)) == 1
+        assert len(records) == 2
 
     def test_the_first_trial_adds_the_rest_and_its_own_draw(
         self, tmp_path: Path

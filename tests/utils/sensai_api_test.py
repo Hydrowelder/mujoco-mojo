@@ -168,8 +168,14 @@ class TestReading:
     def test_a_name_two_things_have_is_answered_with_both(self) -> None:
         text = read_api("generate_records")
 
-        assert "mujoco_mojo.utils.output_statistics.generate_records" in text
-        assert "mujoco_mojo.utils.input_histograms.generate_records" in text
+        assert (
+            "mujoco_mojo.utils.post_processing.output_statistics.generate_records"
+            in text
+        )
+        assert (
+            "mujoco_mojo.utils.post_processing.input_histograms.generate_records"
+            in text
+        )
 
     def test_a_name_that_is_not_there_is_answered_with_the_closest(self) -> None:
         text = read_api("SensorAcelerometer")

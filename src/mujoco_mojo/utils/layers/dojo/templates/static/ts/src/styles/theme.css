@@ -198,7 +198,7 @@
   --color-chart-blue: var(--color-blue-500);
   --color-chart-violet: var(--color-violet-500);
 
-  /* the Mosaic's correlations: output_statistics draws its plots in the same two */
+  /* the Mosaic's correlations: output_statistics draws its correlation matrix in the same two */
   --color-correlation-up: var(--color-cyan-500); /* an output that rises with an input, and a passing trial */
   --color-correlation-down: var(--color-rose-500); /* one that falls, a failing trial, and a limit */
   --color-correlation-any: var(--color-violet-500); /* an effect in any way, which has no direction */

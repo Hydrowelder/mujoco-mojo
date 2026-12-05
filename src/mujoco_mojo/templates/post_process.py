@@ -25,10 +25,14 @@ def trial_records(
 
 
 def generate_records(trial_dir: Path) -> trendify.RecordList:
-    """Returns every record to plot for one trial: its draw of each input for the histograms, from the first trial each input's nominal and ideal distribution and the job's output statistics, and the plots of `trial_records`."""
+    """Returns every record to plot for one trial: its draw of each input for the histograms and the table of inputs, from the first trial each input's nominal and ideal distribution and the job's output statistics, and the plots of `trial_records`."""
     records: trendify.RecordList = []
-    records.extend(mojo.utils.input_histograms.generate_records(trial_dir))
-    records.extend(mojo.utils.output_statistics.generate_records(trial_dir))
+    records.extend(
+        mojo.utils.post_processing.input_histograms.generate_records(trial_dir)
+    )
+    records.extend(
+        mojo.utils.post_processing.output_statistics.generate_records(trial_dir)
+    )
 
     # a trial that failed before its runtime saved no telemetry, so there is nothing more of it to plot
     telemetry = trial_dir / "telemetry.parquet"
@@ -65,7 +69,7 @@ def generate_records(trial_dir: Path) -> trendify.RecordList:
             named_values,
             requirements,
             distributions,
-            once=mojo.utils.input_histograms.is_first_trial(trial_dir),
+            once=mojo.utils.post_processing.common.is_first_trial(trial_dir),
         )
     )
     return records

@@ -15,7 +15,7 @@ import pytest
         "mujoco_mojo.utils.dependence",
         "mujoco_mojo.utils.rules",
         "mujoco_mojo.utils.tex",
-        "mujoco_mojo.utils.output_statistics",
+        "mujoco_mojo.utils.post_processing.output_statistics",
         "mujoco_mojo.utils.layers.dojo.main",
     ],
 )

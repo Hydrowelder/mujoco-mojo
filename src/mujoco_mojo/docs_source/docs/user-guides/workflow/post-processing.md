@@ -16,17 +16,20 @@ Each input gets a histogram of what the trials drew, a dashed line at its nomina
 
 A categorical input gets a bar for each choice, numbered as in its `choices`. Permutation inputs are left out.
 
+What each trial drew is also listed in CSV files, a row for each trial in `inputs/tables/trials` and the nominal run by itself in `inputs/tables/nominal`.
+
 ## Change What Is Drawn
 
-`post_process.py` is yours to edit. Pass options to [`generate_records`][mujoco_mojo.utils.input_histograms.generate_records].
+`post_process.py` is yours to edit. Pass options to [`generate_records`][mujoco_mojo.utils.post_processing.input_histograms.generate_records].
 
 ``` python
+inputs = mojo.utils.post_processing.input_histograms
 records.extend(
-    mojo.utils.input_histograms.generate_records(
+    inputs.generate_records(
         trial_dir,
         categories=["body", "friction"],
         bins={"mass": 20},
-        colors={**mojo.utils.input_histograms.DEFAULT_COLORS, "drawn": "black"},
+        colors={**inputs.DEFAULT_COLORS, "drawn": "black"},
         renderer=trendify.Vector(),
     )
 )
@@ -45,11 +48,13 @@ A job with [metrics](../features/requirements/requirements.md#metrics) or requir
 - `correlation/any_effect`: a matrix and CSV files of how much each output depends on each input in any way, and a plot of each clear effect the rank correlation misses.
 - `correlation/rules`: a table of each outcome's [rule of thumb](../features/dojo/mosaic.md#rules-of-thumb), a formula for how the inputs work together and when trials pass, and a plot of what each formula says against what was measured.
 - `correlation/pairs/<metric>`: the pairs of inputs that explain most of a metric, and a map of how the leading two trade off when it takes both.
-- `histograms/<metric>`: what the trials measured, with the limits, the nominal run, the bounds, and for a metric with limits, how many trials passed and the lowest pass probability that supports.
+- `metrics/<metric>`: what the trials measured, with the limits, the nominal run, the bounds, and for a metric with limits, how many trials passed and the lowest pass probability that supports.
+- `metrics/pass_rates`: how often each requirement passed, and [whether it is met](../features/dojo/mosaic.md#requirements), passing at least as often as `coverage` asks.
+- `metrics/percentile_bounds`: what a share of all possible trials should stay under and over for each metric.
 - `tables/trials`: CSV files of the trials, with the minimum, mean, maximum, and 3 sigma of each column.
 - `tables/nominal`: the nominal run, by itself.
-- `tables/pass_rates`: how often each requirement passed, and [whether it is met](../features/dojo/mosaic.md#requirements), passing at least as often as `coverage` asks.
-- `tables/percentile_bounds`: what a share of all possible trials should stay under and over for each metric.
+
+The plots share the colors of the input histograms: cyan for trials, rose for the nominal run, violet for what is computed, such as an ideal curve, a bound, or a fit, and amber for a limit and the trials that failed it.
 
 The [Dojo](../features/dojo/mosaic.md)'s trial list shows these too, without post-processing.
 
@@ -57,11 +62,11 @@ A rank correlation finds any relationship that steadily rises or falls, straight
 
 The statistics leave out errored trials, which `errors_fail=True` counts as failures in pass rates, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
 
-[`generate_records`][mujoco_mojo.utils.output_statistics.generate_records] takes options to narrow what is reported or to keep more:
+[`generate_records`][mujoco_mojo.utils.post_processing.output_statistics.generate_records] takes options to narrow what is reported or to keep more:
 
 ``` python
 records.extend(
-    mojo.utils.output_statistics.generate_records(
+    mojo.utils.post_processing.output_statistics.generate_records(
         trial_dir,
         categories=["body", "friction"],
         outputs=["peak_height", "stays_upright"],

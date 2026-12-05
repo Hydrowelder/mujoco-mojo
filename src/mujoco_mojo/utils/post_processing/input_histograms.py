@@ -1,13 +1,12 @@
 """
-A `trendify` record generator for a job's sampled inputs: a histogram of what every trial drew of each input, with the nominal marked and the ideal PDF or PMF drawn over the bars.
+A `trendify` record generator for a job's sampled inputs: a histogram of what every trial drew of each input, with the nominal marked and the ideal PDF or PMF drawn over the bars, and a table of what each trial drew.
 
-Trendify calls it once for each trial folder, `<workdir>/trials/<trial>`. Every trial adds its own draws to each input's histogram. The first trial also adds what a plot needs once, which is its format, the nominal line and the ideal curve. The curve is scaled to the number of draws and to the bin width, so it reads every trial's draws, and the other trials skip that work.
+Trendify calls it once for each trial folder, `<workdir>/trials/<trial>`. Every trial adds its own draws to each input's histogram and its own row to the table. The first trial also adds what a plot needs once, which is its format, the nominal line and the ideal curve. The curve is scaled to the number of draws and to the bin width, so it reads every trial's draws, and the other trials skip that work.
 """
 
 from __future__ import annotations
 
 import math
-import re
 import textwrap
 from collections.abc import Collection, Mapping
 from pathlib import Path
@@ -20,6 +19,8 @@ from matplotlib.colors import to_rgba
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
+from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
+from mujoco_mojo.utils.job_table import input_columns
 from mujoco_mojo.utils.layers.dojo.trial_dists import (
     extract_sampled_labels,
     extract_sampled_values,
@@ -29,11 +30,22 @@ from mujoco_mojo.utils.layers.dojo.trial_dists import (
     split_nominal,
 )
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus, JobType
+from mujoco_mojo.utils.post_processing.common import (
+    DRAWN,
+    IDEAL,
+    NOMINAL,
+    as_names,
+    as_tag_prefixes,
+    read_job_status,
+    rice_bins,
+    trial_number,
+    trial_plan,
+)
+from mujoco_mojo.utils.statusing import JobType
 
 logger = get_logger(__name__)
 
-__all__ = ["DEFAULT_COLORS", "InputColors", "generate_records", "is_first_trial"]
+__all__ = ["DEFAULT_COLORS", "InputColors", "generate_records"]
 
 # enough points that a curve looks smooth across a histogram
 CURVE_POINTS = 200
@@ -46,8 +58,6 @@ PDF_TINT = 0.12
 
 # a discrete input expected to reach more integers than this gets bars that hold several, since a bar for each would be too thin to see
 MAX_INTEGER_BARS = 100
-
-TRIAL_FOLDER = re.compile(r"trial_(\d+)$")
 
 type Bins = int | tuple[int, ...]
 """A bin count, or the edges of the bins, which trendify takes as whole numbers."""
@@ -66,11 +76,7 @@ class InputColors(TypedDict):
     """The PDF or PMF of the distribution."""
 
 
-DEFAULT_COLORS: InputColors = {
-    "drawn": trendify.Color.CYAN_600,
-    "nominal": trendify.Color.ROSE_500,
-    "ideal": trendify.Color.VIOLET_600,
-}
+DEFAULT_COLORS: InputColors = {"drawn": DRAWN, "nominal": NOMINAL, "ideal": IDEAL}
 
 
 class _Look(BaseModel):
@@ -86,14 +92,6 @@ class _Look(BaseModel):
     tag_prefixes: tuple[tuple[str | int, ...], ...]
 
 
-def as_tag_prefixes(
-    tag_prefix: trendify.Tag | trendify.Tags,
-) -> tuple[tuple[str | int, ...], ...]:
-    """The prefixes a record generator's `tag_prefix` names. A tuple is one tag and a list is several, so each place the plots go is a tuple."""
-    tags = tag_prefix if isinstance(tag_prefix, list) else [tag_prefix]
-    return tuple(tag if isinstance(tag, tuple) else (tag,) for tag in tags)
-
-
 def _pdf_fill(
     pdf_fill: trendify.FillStyle | bool, color: str
 ) -> trendify.FillStyle | None:
@@ -102,13 +100,6 @@ def _pdf_fill(
         red, green, blue, _ = to_rgba(color)
         return trendify.FillStyle(color=(red, green, blue, PDF_TINT))
     return pdf_fill or None
-
-
-def is_first_trial(trial_dir: Path) -> bool:
-    """Whether `trial_dir` is the trial that adds what a plot needs only once: the lowest numbered trial of its job, which is the nominal run, trial 0, unless the job left it out."""
-    trial_dir = trial_dir.resolve()
-    _, first = _plan(trial_dir.parent.parent, warn=False)
-    return first is not None and _trial_number(trial_dir) == first
 
 
 def generate_records(
@@ -126,7 +117,7 @@ def generate_records(
     warn: bool = True,
 ) -> trendify.RecordList:
     """
-    Returns one trial's draws as histogram entries for each input. The job's first trial also returns each input's format, nominal line and ideal curve.
+    Returns one trial's draws as histogram entries for each input and as its row of a table. The job's first trial also returns each input's format, nominal line and ideal curve.
 
     Give trendify every trial of one job and no more, since the curve is scaled to all of the draws. Permutation inputs are left out.
 
@@ -140,24 +131,25 @@ def generate_records(
         grid: The grid of each plot. `None` is trendify's MATLAB theme, and `trendify.Grid()` has none.
         pdf_fill: Shading under the ideal PDF. `True` is a light tint of the ideal color, `False` is none, and a `trendify.FillStyle` styles it, such as with a `hatch`.
         figure_size: Width and height of each plot in inches.
-        tag_prefix: What each plot's tag starts with, which sets its folder. A list writes every plot under each prefix.
+        tag_prefix: What each tag starts with, which sets its folder. A list writes every record under each prefix.
         warn: Whether to log a warning for anything that looks wrong.
 
     Returns:
-        The records, tagged `(*tag_prefix, <category>, <name>)`.
+        The records, tagged `(*tag_prefix, <category>, <name>)` for each plot and `(*tag_prefix, "tables", "trials")` for the table, where the nominal trial of a Monte Carlo is listed by itself under `"nominal"`.
 
     """
     _check_bins(bins)
-    names, kinds = _as_names(inputs), _as_names(categories)
+    names, kinds = as_names(inputs), as_names(categories)
 
     records: trendify.RecordList = []
     trial_dir = trial_dir.resolve()
     job_dir = trial_dir.parent.parent
     dists = read_distributions(job_dir)
+    status = read_job_status(job_dir, warn=False)
+    optimized = status is not None and status.job_type == JobType.OPTIMIZE
     if not dists:
         # an optimization need not draw anything, since its design variables are not distributions
-        status = read_job_status(job_dir, warn=False)
-        if warn and (status is None or status.job_type != JobType.OPTIMIZE):
+        if warn and not optimized:
             logger.warning(
                 f"No input distributions in {job_dir}, so no histograms. This reads one trial's folder, `<workdir>/trials/<trial>`, and the distributions in the workdir above it"
             )
@@ -173,7 +165,7 @@ def generate_records(
         figure_size=figure_size,
         tag_prefixes=as_tag_prefixes(tag_prefix),
     )
-    n_trial, first = _plan(job_dir, warn=warn)
+    n_trial, first = trial_plan(job_dir, warn=warn)
     plotted: list[stochas.AnyDist] = [
         dist
         for dist in dists.values()
@@ -186,7 +178,19 @@ def generate_records(
     for dist in plotted:
         _add_entries(records, dist, own, edges[dist.name], look)
 
-    if _trial_number(trial_dir) == first:
+    number = trial_number(trial_dir)
+    is_first = number == first
+    _add_row(
+        records,
+        plotted,
+        own,
+        trial_dir.name if number is None else str(number),
+        # an optimization chooses its designs, so its first is a trial like any other
+        "nominal" if number == NOMINAL_TRIAL_NUM and not optimized else "trials",
+        look,
+        warn=warn and is_first,
+    )
+    if is_first:
         if warn:
             _warn_unmatched(dists, names, kinds)
             _warn_wide(plotted, n_trial, bins)
@@ -194,27 +198,6 @@ def generate_records(
         for dist in plotted:
             _add_plot_records(records, dist, draws, edges[dist.name], look, warn=warn)
     return records
-
-
-def read_job_status(job_dir: Path, *, warn: bool = True) -> JobStatus | None:
-    """The job's `job_status.json`, or `None` when the workdir has none or it cannot be read. Only a file that is there and cannot be read is warned about, since a job without one is not wrong."""
-    path = job_dir / JOB_STATUS_FNAME
-    if not path.exists():
-        return None
-    try:
-        return JobStatus.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        if warn:
-            logger.warning(
-                f"Could not read {path} ({exc}), so the trials are counted from their folders"
-            )
-        return None
-
-
-def rice_bins(n_trials: int) -> int:
-    """Rice's rule, twice the cube root of the trial count. It needs no data, so every trial and every continuous input of a job gets the same bins, and it grows slowly enough for a Monte Carlo of thousands of trials."""
-    # the rounding keeps float noise on a perfect cube (`cbrt(27)` is a hair over 3) from adding a bin
-    return max(1, math.ceil(round(2 * math.cbrt(n_trials), 9)))
 
 
 def _check_bins(bins: int | Mapping[str, int] | None) -> None:
@@ -225,13 +208,6 @@ def _check_bins(bins: int | Mapping[str, int] | None) -> None:
         msg = f"bins must be at least 1, got {bins}"
         logger.error(msg)
         raise ValueError(msg)
-
-
-def _as_names(names: str | Collection[str] | None) -> frozenset[str] | None:
-    """The names to select, with a lone name taken as one name and not as its letters."""
-    if names is None:
-        return None
-    return frozenset([names] if isinstance(names, str) else names)
 
 
 def _selected(
@@ -256,25 +232,6 @@ def _warn_unmatched(
     present = {dist.category for dist in dists.values()}
     for kind in sorted((kinds or frozenset()) - present):
         logger.warning(f"No input is in the category {kind}")
-
-
-def _trial_number(folder: Path) -> int | None:
-    """The number in a trial folder's name, `None` for a folder that is not a trial's."""
-    found = TRIAL_FOLDER.search(folder.name)
-    return int(found[1]) if found else None
-
-
-def _plan(job_dir: Path, *, warn: bool) -> tuple[int, int | None]:
-    """How many trials the job has and the number of its first. From `job_status.json`, so a trial need not look at the others, else from the trial folders."""
-    status = read_job_status(job_dir, warn=warn)
-    if status is not None:
-        return status.n_trial, min(status.trial_nums, default=None)
-    numbers = sorted(
-        n
-        for folder in (job_dir / "trials").glob("trial_*")
-        if (n := _trial_number(folder)) is not None
-    )
-    return len(numbers), numbers[0] if numbers else None
 
 
 def _read_draws(job_dir: Path) -> list[dict[str, Any]]:
@@ -386,6 +343,25 @@ def _add_entries(
         ).append_to_list(records)
 
 
+def _add_row(
+    records: trendify.RecordList,
+    plotted: list[stochas.AnyDist],
+    named: dict[str, Any],
+    row: str,
+    table: str,
+    look: _Look,
+    *,
+    warn: bool,
+) -> None:
+    """Adds this trial's row to the table `tables/<table>`, with the columns `read_job_table` gives its inputs."""
+    tags: trendify.Tags = [(*prefix, "tables", table) for prefix in look.tag_prefixes]
+    for column, drawn in input_columns(plotted, [named], warn=warn):
+        if (value := drawn[0]) is not None:
+            trendify.TableEntry(
+                tags=tags, row=row, col=column.label, value=value, unit=column.unit
+            ).append_to_list(records)
+
+
 def _add_plot_records(
     records: trendify.RecordList,
     dist: stochas.AnyDist,
@@ -455,7 +431,7 @@ def _axis_label(dist: stochas.AnyDist) -> str:
     if isinstance(dist, stochas.CategoricalDistribution):
         # a non-breaking space keeps a number and its choice on one line when the key is wrapped
         key = ", ".join(
-            f"{i}\u00a0=\u00a0{choice}" for i, choice in enumerate(dist.choices)
+            f"{i}\xa0=\xa0{choice}" for i, choice in enumerate(dist.choices)
         )
         return textwrap.fill(f"{name} ({key})", width=LABEL_WIDTH)
     return f"{name} ({dist.unit})" if dist.unit is not None else name

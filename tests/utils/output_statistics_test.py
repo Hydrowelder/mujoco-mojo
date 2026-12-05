@@ -36,7 +36,9 @@ from mujoco_mojo.utils.job_table import (
     trials_needed,
     trials_to_show,
 )
-from mujoco_mojo.utils.output_statistics import generate_records
+from mujoco_mojo.utils.post_processing import common
+from mujoco_mojo.utils.post_processing.input_histograms import DEFAULT_COLORS
+from mujoco_mojo.utils.post_processing.output_statistics import generate_records
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
     TRIAL_STATUS_FNAME,
@@ -51,6 +53,17 @@ from mujoco_mojo.utils.statusing import (
 
 TRIALS = 40
 LIMIT = 20.0
+
+
+@pytest.fixture(autouse=True)
+def shipped_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The `[statistics]` settings as Mojo ships them, whatever the settings of the person running the tests."""
+    for name, value in (
+        ("PASS_PROBABILITY", "0"),
+        ("CONFIDENCE", "0.95"),
+        ("ALLOWED_FAILURES", "0"),
+    ):
+        monkeypatch.setenv(f"MUJOCO_MOJO_STATISTICS__{name}", value)
 
 
 def normal(name: str) -> NormalDistribution:
@@ -403,8 +416,8 @@ def test_only_the_first_trial_returns_the_jobs_statistics(job: Path) -> None:
     assert tags_of(records) == {
         ("outputs", "tables", "trials"),
         ("outputs", "tables", "nominal"),
-        ("outputs", "tables", "pass_rates"),
-        ("outputs", "tables", "percentile_bounds"),
+        ("outputs", "metrics", "pass_rates"),
+        ("outputs", "metrics", "percentile_bounds"),
         ("outputs", "correlation", "table"),
         ("outputs", "correlation", "matrix"),
         ("outputs", "correlation", "any_effect", "table"),
@@ -413,7 +426,7 @@ def test_only_the_first_trial_returns_the_jobs_statistics(job: Path) -> None:
         ("outputs", "correlation", "pairs", "height", "table"),
         ("outputs", "correlation", "rules", "table"),
         ("outputs", "correlation", "rules", "height"),
-        ("outputs", "histograms", "height"),
+        ("outputs", "metrics", "height"),
         # the metric's own plot covers its requirement against the same input
         ("outputs", "correlation", "scatter", "height", "drive"),
     }
@@ -466,7 +479,7 @@ def test_names_narrow_what_is_reported(job: Path) -> None:
     )
 
     tags = tags_of(records)
-    assert ("mine", "histograms", "height") in tags
+    assert ("mine", "metrics", "height") in tags
     assert not any("scatter" in tag for tag in tags)
 
 
@@ -485,7 +498,7 @@ def test_a_tuple_prefix_nests_and_a_list_writes_under_each(
     tags = tags_of(records)
     for prefix in prefixes:
         assert (*prefix, "correlation", "matrix") in tags
-        assert (*prefix, "histograms", "height") in tags
+        assert (*prefix, "metrics", "height") in tags
         assert (*prefix, "tables", "trials") in tags
 
 
@@ -705,12 +718,43 @@ def test_each_outcomes_rule_is_tabled_and_plotted(job: Path) -> None:
     }
 
 
+def test_a_color_means_what_it_does_on_the_input_histograms(job: Path) -> None:
+    records = generate_records(trial_folder(job, 0), coverage=0.5)
+
+    assert DEFAULT_COLORS == {
+        "drawn": common.DRAWN,
+        "nominal": common.NOMINAL,
+        "ideal": common.IDEAL,
+    }
+    (histogram,) = {e.style.color for e in of_type(records, trendify.HistogramEntry)}
+    assert histogram == common.DRAWN
+    marks = {
+        s.marker.label: s.marker.color for s in of_type(records, trendify.Scatter2D)
+    }
+    assert marks == {
+        "passed": common.DRAWN,
+        "failed": common.LIMIT,
+        "nominal": common.NOMINAL,
+    }
+    lines = {
+        line.pen.label: line.pen.color
+        for line in of_type(records, trendify.AxLine)
+        if ("outputs", "metrics", "height") in tags_of([line])
+    }
+    assert lines == {
+        "limit": common.LIMIT,
+        "nominal": common.NOMINAL,
+        "50% stay under": common.IDEAL,
+        "50% stay over": common.IDEAL,
+    }
+
+
 def test_bounds_are_tabled_and_drawn_on_the_histogram(tmp_path: Path) -> None:
     ranked_job(tmp_path, 100)
 
     records = generate_records(trial_folder(tmp_path, 0), coverage=0.9)
 
-    table = entries_of(records, "outputs", "tables", "percentile_bounds")
+    table = entries_of(records, "outputs", "metrics", "percentile_bounds")
     row = "height (inch)"
     assert table[row, "share of trials"] == "90%"
     assert table[row, "stays under (95% confidence)"] == "96"
@@ -719,7 +763,7 @@ def test_bounds_are_tabled_and_drawn_on_the_histogram(tmp_path: Path) -> None:
     drawn = {
         line.pen.label: line.value
         for line in of_type(records, trendify.AxLine)
-        if ("outputs", "histograms", "height") in tags_of([line])
+        if ("outputs", "metrics", "height") in tags_of([line])
     }
     assert (drawn["90% stay under"], drawn["90% stay over"]) == (96.0, 5.0)
 
@@ -728,13 +772,13 @@ def test_each_requirement_is_tabled_with_whether_it_is_met(job: Path) -> None:
     easy = entries_of(
         generate_records(trial_folder(job, 0), coverage=0.5, confidence=0.8),
         "outputs",
-        "tables",
+        "metrics",
         "pass_rates",
     )
     hard = entries_of(
         generate_records(trial_folder(job, 0), coverage=0.999, confidence=0.8),
         "outputs",
-        "tables",
+        "metrics",
         "pass_rates",
     )
 
@@ -784,7 +828,7 @@ def test_a_bound_there_are_too_few_trials_for_says_so(tmp_path: Path) -> None:
 
     records = generate_records(trial_folder(tmp_path, 0), coverage=0.99)
 
-    table = entries_of(records, "outputs", "tables", "percentile_bounds")
+    table = entries_of(records, "outputs", "metrics", "percentile_bounds")
     assert table["height (inch)", "stays under (95% confidence)"] == "needs 299 trials"
 
 
@@ -803,7 +847,7 @@ def test_trendify_renders_a_map_of_two_inputs(
     outputs = out / "assets" / "outputs"
     assert (outputs / "correlation" / "pairs" / "spin" / "trade_off.jpg").is_file()
     assert (outputs / "correlation" / "any_effect" / "matrix.jpg").is_file()
-    assert (outputs / "tables" / "percentile_bounds_pivot.csv").is_file()
+    assert (outputs / "metrics" / "percentile_bounds_pivot.csv").is_file()
 
 
 def test_trendify_renders_the_records(
