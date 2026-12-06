@@ -8,9 +8,11 @@ from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
     ActuatorGroup,
     Cone,
+    FrictionMix,
     Integrator,
     Jacobian,
     Solver,
+    SolverMix,
     Vec2,
     Vec3,
     Vec5,
@@ -41,6 +43,8 @@ class Option(XMLModel):
         "o_solref",
         "o_solimp",
         "o_friction",
+        "fricmix",
+        "solmix",
         "integrator",
         "cone",
         "jacobian",
@@ -135,5 +139,21 @@ class Option(XMLModel):
 
     actuatorgroupdisable: set[ActuatorGroup] | None = None
     """List of actuator groups to disable. Actuators whose group is in this list will produce no force. If they are stateful, their activation states will not be integrated. Internally this list is implemented as an integer bitfield, so values must be in the range 0 <= group <= 30. If not set, all actuator groups are enabled. See example model and associated screen-capture on the right."""
+
+    fricmix: FrictionMix = FrictionMix.MAX
+    """Rule used to combine the friction coefficients of two colliding elements (geoms or flexes) with equal priority:
+
+    - `max`: element-wise maximum `max(f1,f2)` (default).
+    - `geometric`: element-wise geometric mean `(f1 * f2) ** 0.5`.
+    - `min`: element-wise minimum `min(f1,f2)`.
+
+    See Contact parameters."""
+
+    solmix: SolverMix = SolverMix.AVERAGE
+    """Rule used to combine the solref and solimp parameters of two colliding elements (geoms or flexes) with equal priority (and compiled pair elements whose solref or solimp is left undefined); see Contact parameters for full mathematical details:
+
+    - `average`: legacy element-wise arithmetic average for standard solref and solimp, and element-wise minimum for direct or mixed-format solref (default).
+    - `series`: viscoelastic series compliance (softer surface dominates). Unifies standard and direct solref in `(k,b)` space, combines stiffness via the harmonic mean, weights the damping ratio by each surface's share of strain energy, averages deformation compliance `R` (equivalently the harmonic mean of `d0,dw`, preserving smooth `d0=0` contact onset), and averages the sigmoid shape parameters (`widthwidth`, `midpointmidpoint`, `powerpower`) arithmetically.
+    """
 
     flag: Flag = Flag()

@@ -6,7 +6,7 @@
 
 !!! note "Install Required"
 
-    Optimization requires the `optuna`, `optuna-dashboard`, and `joblib` packages. Install with `uv add mujoco-mojo[optimize]` or `pip install mujoco-mojo[optimize]`.
+    Optimization needs the `optimize` extra, which adds the `optuna`, `optuna-dashboard`, and `joblib` packages. Install it with `uv add mujoco-mojo[optimize]` or `pip install mujoco-mojo[optimize]`.
 
 ---
 

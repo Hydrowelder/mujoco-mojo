@@ -2,6 +2,7 @@
 
 ## Version 2.8.7 (2026-12-06)
 
+- Added support for [MuJoCo 4.1.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-1-0-december-1-2026)
 - Added `mujoco_mojo.utils.post_processing.input_histograms.generate_records`, a [Trendify](https://github.com/Hydrowelder/trendify) record generator that plots each input's draws with its nominal and ideal PDF or PMF, and tables them
     - Takes arguments to choose the inputs, bins, colors, renderer, grid, figure size, and tag prefix
     - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several

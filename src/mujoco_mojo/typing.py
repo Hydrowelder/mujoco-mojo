@@ -52,6 +52,7 @@ __all__ = [
     "FluidShape",
     "FrameName",
     "FrameScaling",
+    "FrictionMix",
     "Fuse",
     "GainType",
     "GeomGroup",
@@ -100,6 +101,7 @@ __all__ = [
     "SiteName",
     "Sleep",
     "Solver",
+    "SolverMix",
     "StudioGraphics",
     "TendonLimited",
     "TendonName",
@@ -607,6 +609,29 @@ class Jacobian(StrEnum):
     """Resolves to dense when the number of degrees of freedom is up to 60, and sparse over 60."""
 
 
+class FrictionMix(StrEnum):
+    """Rule used to combine the friction coefficients of two colliding geoms or flexes with equal priority."""
+
+    MAX = "max"
+    """Element-wise maximum `max(f1,f2)`."""
+
+    GEOMETRIC = "geometric"
+    """Element-wise geometric mean `(f1 * f2) ** 0.5`."""
+
+    MIN = "min"
+    """Element-wise minimum `min(f1,f2)`."""
+
+
+class SolverMix(StrEnum):
+    """Rule used to combine the solref and solimp parameters of two colliding geoms or flexes with equal priority, and of contact pairs that leave them undefined."""
+
+    AVERAGE = "average"
+    """Legacy element-wise arithmetic average for standard solref and solimp, and element-wise minimum for direct or mixed-format solref."""
+
+    SERIES = "series"
+    """Viscoelastic series compliance (softer surface dominates). Unifies standard and direct solref in `(k,b)` space, combines stiffness via the harmonic mean, weights the damping ratio by each surface's share of strain energy, averages deformation compliance `R` (equivalently the harmonic mean of `d0,dw`, preserving smooth `d0=0` contact onset), and averages the sigmoid shape parameters (`widthwidth`, `midpointmidpoint`, `powerpower`) arithmetically."""
+
+
 class Solver(StrEnum):
     """Solver algorithms for constraint resolution."""
 
@@ -828,7 +853,7 @@ class TextureBuiltInType(StrEnum):
 
 
 class Mark(StrEnum):
-    """Procedural textures can be marked with the markrgb color, on top of the colors determined by the builtin type. All markings are one-pixel wide, thus the markings appear larger and more diffuse on smaller textures."""
+    """Procedural textures can be marked with the markrgb color, on top of the colors determined by the builtin type. All markings are either one or two pixels wide, thus the markings may appear larger and more diffuse on smaller textures."""
 
     NONE = "none"
     """No marks."""
@@ -1293,11 +1318,16 @@ class OrientationInput(StrEnum):
 
 
 class CameraProjection(StrEnum):
-    """Whether the camera uses a perspective (the default) or orthographic projection. Setting this attribute to "orthographic" changes the semantic of the fovy attribute."""
+    """Projection model of a camera."""
 
     PERSPECTIVE = "perspective"
+    """Standard pinhole projection, optionally with lens distortion; see distortion."""
 
     ORTHOGRAPHIC = "orthographic"
+    """Orthographic projection. Setting this attribute to "orthographic" changes the semantics of the fovy attribute, see below. Non-zero distortion is not supported."""
+
+    FISHEYE = "fisheye"
+    """Kannala-Brandt fisheye projection; see distortion."""
 
 
 class CameraOutput(StrEnum):

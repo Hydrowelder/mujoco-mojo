@@ -20,9 +20,13 @@ __all__ = ["Spatial"]
 
 class Spatial(TendonBase):
     """
-    This element creates a spatial tendon, which is a minimum-length path passing through specified via-points and wrapping around specified obstacle geoms. The objects along the path are defined with the sub-elements site and geom below. One can also define pulleys which split the path in multiple branches. Each branch of the tendon path must start and end with a site, and if it has multiple obstacle geoms they must be separated by sites - so as to avoid the need for an iterative solver at the tendon level.
+    This element creates a spatial tendon, which is a minimum-length path passing through specified via-points and wrapping around specified obstacle geoms. The objects along the path are defined with the sub-elements site and geom below. One can also define pulleys which split the path in multiple branches. Each branch of the tendon path must start and end with a site. Obstacle geoms are either separated by sites, or form a wrapping chain of consecutive cylinders; both cases are solved without an iterative solver at the tendon level. This example illustrates a multi-branch tendon acting as a finger extensor, with a counter-weight instead of an actuator: tendon.xml. See Tendon wrapping for an overview.
+
+    A cylinder on a hinge can also act as a spool, which the tendon is anchored to and winds around by any number of turns, like the drum of a winch. See the turns attribute of the geom sub-element.
 
     A second form of wrapping is where the tendon is constrained to pass through a geom rather than wrap around it. This is enabled automatically when a sidesite is specified and its position is inside the volume of the obstacle geom.
+
+    **Visualization:** Tendon paths are visualized as in the image above, respecting the width, material and rgba attributes below. A special kind of visualization is used for unactuated 2-point tendons with range or springlength of the form [0 X], with positive X. Such tendons act like a cable, applying force only when stretched (including damped cables, whose damper does not act while slack). Therefore when not stretched, they are drawn as a catenary of length X, as in the clip on the right of this example model.
     """
 
     tag = "spatial"

@@ -16,7 +16,6 @@ class FlexCompContact(FlexContact):
         "condim",
         "priority",
         "friction",
-        "solmix",
         "solimp",
         "margin",
         "gap",

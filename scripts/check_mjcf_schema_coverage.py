@@ -5,7 +5,7 @@ to `check_mjcf_spec_coverage.py`, which scrapes and regex-parses the `XMLreferen
 docs page instead. The schema is structured and generated from/tested against the C headers,
 so it's an authoritative source rather than scraped prose -- this script reuses mojo's own
 Pydantic registry (`build_python_registry`) from the RST-based script rather than duplicating
-it, and reuses `mjcf_schema.parse_schema`/`fetch_schema` for the schema side.
+it, and reuses `mjcf_schema.schema_from_command_line`/`parse_schema` for the schema side.
 
 For every schema element it reports:
 - whether mujoco_mojo implements a class for it (matched by `tag`, after resolving `xml=`
@@ -31,13 +31,13 @@ than treating it as pass/fail. Reviewed, accepted findings can be silenced in
 `<parent>><child>`).
 
 Usage:
-    python scripts/check_mjcf_schema_coverage.py                    # fetch the schema live
+    python scripts/check_mjcf_schema_coverage.py                      # compare with the installed MuJoCo release
+    python scripts/check_mjcf_schema_coverage.py --ref main           # compare with another tag, branch, or commit
     python scripts/check_mjcf_schema_coverage.py path/to/mjcf.schema  # use a local copy
 """
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 from check_mjcf_spec_coverage import (
@@ -55,8 +55,8 @@ from mjcf_schema import (
     Attribute,
     Element,
     Schema,
-    fetch_schema,
     parse_schema,
+    schema_from_command_line,
     validate_schema,
 )
 from rich.console import Console
@@ -239,11 +239,7 @@ def _default_mismatch(
 
 
 def main() -> None:
-    if len(sys.argv) > 1:
-        text = Path(sys.argv[1]).read_text(encoding="utf-8")
-    else:
-        text = fetch_schema()
-
+    text = schema_from_command_line("Compares mujoco_mojo with MuJoCo's mjcf.schema.")
     schema = parse_schema(text)
     warnings = validate_schema(schema)
     if warnings:
