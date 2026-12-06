@@ -66,6 +66,27 @@ export function saveMatrixView(view: MatrixView): MatrixView {
   return view;
 }
 
+const CATEGORY_STORAGE_KEY = "mojo:correlation-categories";
+
+// the input categories the matrix is narrowed to, where null is all of them
+export function loadCategoryChoice(): string[] | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? "null");
+    return Array.isArray(saved) ? saved.filter((label): label is string => typeof label === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCategoryChoice(choice: string[] | null): string[] | null {
+  try {
+    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(choice));
+  } catch {
+    // the page still shows it
+  }
+  return choice;
+}
+
 const PAIR_STORAGE_KEY = "mojo:correlation-pair";
 
 // the column keys of the pair whose plot is open

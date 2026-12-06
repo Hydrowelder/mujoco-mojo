@@ -6,12 +6,12 @@ import { escapeHtml } from "./html";
 import { formatNumber } from "./metric-format";
 
 export const RULE_HELP = {
-  formula: "Inputs, their squares and products are added only while they clearly help. It holds only within the values sampled.",
-  explained: "How much of the outcome's variation the formula explains on trials it wasn't found from.",
-  pass: "Where the formula meets the limits. Each trial is judged by a formula found without it.",
-  soFar: "How much is explained once this term joins the ones above it.",
-  effect: "How the formula changes as this input goes from low to high (10th to 90th percentile), the others typical.",
-  matches: "The change in the leading input that does the same. Use it to trade one for the other.",
+  formula: "An estimate fitted to this job's trials, keeping only the inputs that clearly improve it. Trust it only for input values like those the trials drew.",
+  explained: "100% would predict every trial exactly, and 0% is no better than always guessing the average. Each trial is predicted with the formula refitted without it, so expect about this on a new one.",
+  pass: "The input values for which the formula predicts a pass. For a fair count, each trial is judged with the formula refitted without it.",
+  soFar: "How much of the differences between trials this term and those above it account for together. It is measured on the trials used to fit, so it reads a little high.",
+  effect: "How much the estimate changes as this input goes from low to high (its 10th to 90th percentile), with the others at their averages.",
+  matches: "How far the input in the first row would have to move to change the estimate by as much. Use it to trade one input for the other.",
 };
 
 const STORAGE_KEY = "mojo:rule-output";
@@ -49,7 +49,7 @@ export function formulaText(report: RuleReport): string {
 export const percentText = (share: number): string => `${(share * 100).toFixed(1)}%`;
 
 export function passText(rule: PassRule): string {
-  return `Right on ${rule.right} of ${rule.trials} trials. Calling every trial the same gets ${rule.guessing}.`;
+  return `Gets pass or fail right for ${rule.right} of ${rule.trials} trials. Always guessing the more common result would get ${rule.guessing}.`;
 }
 
 // said when what one input does depends on another

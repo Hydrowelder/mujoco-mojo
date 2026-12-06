@@ -5,7 +5,7 @@
          ══════════════════════════════════════════════════════════════════ -->
 
 {% from 'partials/_expander.html' import expander_header %}
-{% from 'partials/trial_viewer/_macros.html' import requirement_settings_icon %}
+{% from 'partials/trial_viewer/_macros.html' import grouped_options, requirement_settings_icon %}
 
 {# a metric's number, a button that picks its unit when there is another to pick, over its limits #}
 {% macro metric_number(metric_expr, value_class_expr) %}
@@ -45,21 +45,10 @@
                     class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
                     @click="pickUnit({{ metric_expr }}, recordedUnit({{ metric_expr }})); unitOpen = false"
                     x-text="`As recorded (${recordedUnit({{ metric_expr }})})`"></button>
-            <template x-for="group in metricUnitMenu({{ metric_expr }})"
-                      :key="group.label">
-                <div>
-                    <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
-                         x-text="group.label"></div>
-                    <template x-for="unit in group.units"
-                              :key="unit">
-                        <button type="button"
-                                class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle cursor-pointer"
-                                :class="unit === shownUnit({{ metric_expr }}) ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                @click="pickUnit({{ metric_expr }}, unit); unitOpen = false"
-                                x-text="unit"></button>
-                    </template>
-                </div>
-            </template>
+            {{ grouped_options("metricUnitMenu(" ~ metric_expr ~ ")", "units", "unit",
+                               active="unit === shownUnit(" ~ metric_expr ~ ")",
+                               pick="pickUnit(" ~ metric_expr ~ ", unit); unitOpen = false",
+                               size="text-xs") }}
         </div>
     </template>
 </span>

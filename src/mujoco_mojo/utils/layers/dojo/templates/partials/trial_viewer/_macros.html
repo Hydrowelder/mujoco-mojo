@@ -9,6 +9,96 @@ the table column it sizes, if it is in one #}
       x-text="{{ entry }}.dist_type.replace(/_/g, ' ')"></span>
 {% endmacro %}
 
+{# a menu's options under headings that stick to its top, as the unit menus and the input pickers list theirs. groups is
+an expression of the page, whose groups each have a label and, under items, a list. item names the loop's variable,
+which active, pick, label and key are expressions of. label and key are the item itself unless given, and an option
+with a label shows all of it on hover, since a long one is cut #}
+{% macro grouped_options(groups, items, item, active, pick, label="", key="", size="text-sm") %}
+<template x-for="(group, at) in {{ groups }}"
+          :key="at">
+    <div>
+        <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
+             x-text="group.label"></div>
+        <template x-for="{{ item }} in group.{{ items }}"
+                  :key="{{ key or item }}">
+            <button type="button"
+                    class="w-full text-left px-3 py-1 {{ size }} font-mono truncate border-b last:border-none border-subtle cursor-pointer"
+                    :class="{{ active }} ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                    {% if label %}:title="{{ label }}"{% endif %}
+                    @click="{{ pick }}"
+                    x-text="{{ label or item }}"></button>
+        </template>
+    </div>
+</template>
+{% endmacro %}
+
+{# a button that opens checkboxes to narrow a list by, with All and None, as the distributions table's columns and the
+correlation matrix have. options, selected (null is all), counts, toggle, pick_all, pick_none and label are expressions
+of the page. item names the loop's variable, which toggle and label use. noun is what the button counts, and width sizes
+the menu #}
+{% macro facet_filter(options, selected, counts, toggle, pick_all, pick_none, noun, item, label="", width="w-44") %}
+<div class="w-full px-1 py-1 relative"
+     x-data="{ open: false, coords: { top: 0, left: 0 } }"
+     @click.away="open = false">
+    <button type="button"
+            x-ref="facetButton"
+            @click="const r = $refs.facetButton.getBoundingClientRect(); coords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; open = !open"
+            class="w-full inline-flex items-center justify-between gap-1 bg-well border border-control rounded-md px-1.5 py-1 text-xs font-mono text-ink-strong">
+        <span class="truncate"
+              x-text="{{ selected }} === null
+              ? {{ options }}.length + ' {{ noun }}'
+              : {{ selected }}.length === 1 ? (({{ item }}) => {{ label or item }})({{ selected }}[0])
+              : {{ selected }}.length + ' / ' + {{ options }}.length"></span>
+        <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+             :class="open ? 'rotate-180' : ''"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="3"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M19 9l-7 7-7-7" />
+        </svg>
+    </button>
+    <template x-teleport="body">
+        <div x-show="open"
+             @click.stop
+             @click.away="open = false"
+             :style="`position:absolute; top:${coords.top}px; left:${coords.left}px;`"
+             class="bg-surface border border-line rounded-lg shadow-2xl overflow-hidden z-350 {{ width }}"
+             style="display:none;">
+            <div class="flex items-center gap-1 px-2 py-1 border-b border-subtle">
+                <button type="button"
+                        @click.stop="{{ pick_all }}"
+                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-accent-600 dark:text-accent-400 hover:bg-accent-500/10">
+                    All
+                </button>
+                <button type="button"
+                        @click.stop="{{ pick_none }}"
+                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-danger-500 hover:bg-danger-500/10">
+                    None
+                </button>
+            </div>
+            <div class="max-h-56 overflow-y-auto overscroll-contain custom-scrollbar">
+                <template x-for="{{ item }} in {{ options }}"
+                          :key="{{ item }}">
+                    <label class="flex items-center gap-2 cursor-pointer px-3 py-1.5 text-sm font-mono text-ink-strong hover:bg-chip">
+                        <input type="checkbox"
+                               :checked="{{ selected }} === null || {{ selected }}.includes({{ item }})"
+                               @click.stop="{{ toggle }}"
+                               class="rounded w-3 h-3 border-control accent-accent-500" />
+                        <span class="flex-1 truncate"
+                              x-text="{{ label or item }}"></span>
+                        <span class="text-xs text-ink-muted tabular-nums"
+                              x-text="{{ counts }}[{{ item }}] ?? 0"></span>
+                    </label>
+                </template>
+            </div>
+        </div>
+    </template>
+</div>
+{% endmacro %}
+
 {# Small hover-info icon showing a PlotConfig field's Pydantic Field
 description as a tooltip - used next to Plot Editor labels (_chart.html)
 so each control's exact semantics (units, valid range, what "None" does,

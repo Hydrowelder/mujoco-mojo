@@ -11,10 +11,12 @@ import {
   hasPair,
   headingHeight,
   headingText,
+  loadCategoryChoice,
   loadMatrixView,
   loadPairChoice,
   pairFigure,
   rankedInputs,
+  saveCategoryChoice,
   savePairChoice,
   saveMatrixView,
   standsOut,
@@ -73,6 +75,27 @@ describe("the open pair", () => {
   it("is only reopened in a job that has it", () => {
     expect(hasPair(report, choice)).toBe(true);
     expect(hasPair(report, { ...choice, input: "input:none" })).toBe(false);
+  });
+});
+
+describe("the input categories picked", () => {
+  afterEach(() => localStorage.clear());
+
+  it("are all of them until some are picked, and are remembered", () => {
+    expect(loadCategoryChoice()).toBeNull();
+    saveCategoryChoice(["body", "control"]);
+    expect(loadCategoryChoice()).toEqual(["body", "control"]);
+    saveCategoryChoice([]);
+    expect(loadCategoryChoice()).toEqual([]);
+    saveCategoryChoice(null);
+    expect(loadCategoryChoice()).toBeNull();
+  });
+
+  it("are not read from storage that holds something else", () => {
+    for (const stored of ["not json", "null", '{"body": true}', '"body"']) {
+      localStorage.setItem("mojo:correlation-categories", stored);
+      expect(loadCategoryChoice()).toBeNull();
+    }
   });
 });
 

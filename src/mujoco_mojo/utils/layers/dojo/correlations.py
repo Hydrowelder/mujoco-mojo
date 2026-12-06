@@ -106,6 +106,8 @@ class CorrelationColumn(BaseModel):
     kind: Kind
     name: str
     label: str
+    category: str | None = None
+    """Category of an input, which the page lists inputs under."""
     unit: str | None = None
     lower: float | None = None
     upper: float | None = None
@@ -118,6 +120,7 @@ class CorrelationColumn(BaseModel):
             kind=column.kind,
             name=column.name,
             label=column.label,
+            category=column.category,
             unit=column.unit,
             lower=column.lower,
             upper=column.upper,

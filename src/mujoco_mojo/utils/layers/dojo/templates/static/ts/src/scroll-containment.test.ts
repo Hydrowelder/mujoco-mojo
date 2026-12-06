@@ -61,8 +61,8 @@ describe("the scrollers that sit over the page do not scroll it when they reach 
     expect(list).toContain("overscroll-contain");
   });
 
-  it("the lists of the distributions' column filters", () => {
-    const lists = tagsWith(distributions, "max-h-56 overflow-y-auto");
+  it("the lists of the checkbox filters, as on the distributions' columns", () => {
+    const lists = tagsWith(read("trial_viewer/_macros.html"), "max-h-56 overflow-y-auto");
     expect(lists.length).toBeGreaterThan(0);
     for (const list of lists) expect(list).toContain("overscroll-contain");
   });

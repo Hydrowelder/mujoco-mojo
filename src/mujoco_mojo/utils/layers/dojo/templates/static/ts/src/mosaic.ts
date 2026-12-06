@@ -46,10 +46,12 @@ import {
   hasPair,
   headingHeight,
   headingText,
+  loadCategoryChoice,
   loadMatrixView,
   loadPairChoice,
   MATRIX_VIEWS,
   pairFigure,
+  saveCategoryChoice,
   savePairChoice,
   saveMatrixView,
   VIEW_HELP,
@@ -187,6 +189,8 @@ import {
   type Zoom,
 } from './lib/input-draws';
 import { revealSection } from './lib/toc';
+import { categoryFacet, categoryGroups, sortGroups, type CategoryFacet, type ColumnGroup } from './lib/column-groups';
+import { toggleFacet } from './lib/dist-table';
 
 // where the page's scroll position is kept for a reload
 const PLACE_KEY = 'mojo:mosaic-scroll';
@@ -263,6 +267,7 @@ function mosaic() {
     _picks: { sort: 0, failed: 0 },
     correlations: null as CorrelationReport | null,
     correlationSort: null as string | null,
+    correlationCategories: loadCategoryChoice(),
     selectedPair: null as PairPoints | null,
     // the unit picked for each metric, shared with the trial page, and the unit filter's groups and conversions
     metricUnits: loadMetricUnits(),
@@ -482,12 +487,12 @@ function mosaic() {
       return column.kind === 'requirement' ? column.name : convertColumn(column, this.columnConversion(column)).label;
     },
 
-    sortOptions() {
-      const columns = this.columns.filter((c) => c.kind !== 'requirement');
-      return [
-        { key: '', label: 'Trial number', kind: '' },
-        ...columns.map((c) => ({ key: c.key, label: this.columnLabel(c.key), kind: c.kind })),
-      ];
+    sortGroups(): ColumnGroup[] {
+      return sortGroups(this.columns);
+    },
+
+    inputGroups(): ColumnGroup[] {
+      return categoryGroups(this.inputColumns());
     },
 
     requirementOptions() {
@@ -744,9 +749,22 @@ function mosaic() {
       return headingHeight(this.shownOutputs());
     },
 
+    correlationFacet(): CategoryFacet {
+      return categoryFacet(this.correlations?.inputs ?? [], this.correlationCategories);
+    },
+
+    toggleCorrelationCategory(category: string) {
+      const { picked, options } = this.correlationFacet();
+      this.pickCorrelationCategories(toggleFacet(picked, options, category));
+    },
+
+    pickCorrelationCategories(choice: string[] | null) {
+      this.correlationCategories = saveCategoryChoice(choice);
+    },
+
     correlationRows(): GridRow[] {
       if (!this.correlations) return [];
-      const report = { ...this.correlations, outputs: this.shownOutputs() };
+      const report = { ...this.correlations, inputs: this.correlationFacet().inputs, outputs: this.shownOutputs() };
       if (this.matrixView === 'trend') return correlationGrid(report, this.correlationSort);
       return this.anyEffects?.pairs.length ? anyEffectGrid(report, this.anyEffects.pairs, this.correlationSort) : [];
     },

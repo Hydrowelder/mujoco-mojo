@@ -92,7 +92,9 @@ describe("a rule in words", () => {
   });
 
   it("counts what the pass rule gets right against guessing", () => {
-    expect(passText(rule.pass_rule!)).toBe("Right on 94 of 96 trials. Calling every trial the same gets 81.");
+    expect(passText(rule.pass_rule!)).toBe(
+      "Gets pass or fail right for 94 of 96 trials. Always guessing the more common result would get 81.",
+    );
   });
 
   it("writes an input's range, effect, and what it trades for", () => {

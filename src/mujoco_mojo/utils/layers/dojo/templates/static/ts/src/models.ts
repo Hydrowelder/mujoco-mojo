@@ -152,6 +152,8 @@ export interface CorrelationColumn {
   kind: "input" | "metric" | "requirement";
   name: string;
   label: string;
+  // of an input, which pickers list inputs under
+  category?: string | null;
   unit: string | null;
   lower: number | null;
   upper: number | null;

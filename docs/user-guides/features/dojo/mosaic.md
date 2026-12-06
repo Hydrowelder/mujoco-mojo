@@ -24,13 +24,19 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 - **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
 - **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
-- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The arrow beside it reverses the order. A trial with no value goes last.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories. The arrow beside it reverses the order. A trial with no value goes last.
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.
 
 ### Input Distributions
 
-**Input Distributions** shows what the trials drew of one input as a histogram, with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
+<figure markdown="span">
+    ![Input distributions section](../../../assets/user-guides/light-input-distributions.jpg#only-light){ width="85%" height="auto" }
+    ![Input distributions section](../../../assets/user-guides/dark-input-distributions.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Input Distributions</b> for the stiffness of one spring, with what the trials drew under its distribution.</figcaption>
+</figure>
+
+**Input Distributions** shows what the trials drew of one input, picked from a list under their categories, as a histogram with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
 
 The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
 
@@ -57,7 +63,7 @@ allowed_failures = 2
 
 ### Correlations
 
-Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column.
+Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column. Where the inputs have more than one category, **Input categories** picks which of them the matrix lists, any number at once.
 
 An optimization's design variables are not in the matrix, since the optimizer chooses them rather than drawing them at random. [Morph](morph.md) shows which of them mattered. An optimization that draws nothing from a distribution has no matrix.
 
@@ -87,7 +93,7 @@ A metric's plot can also have fitted curves drawn over it, with their equations,
 
 For each metric, and each requirement without one, a short formula shows how the inputs work together, as a sum or a scaling law such as `stiffness^0.5 / mass^0.5`. It comes with what each input is worth against the strongest one and, where there are limits, the condition for passing and how many trials that condition gets right.
 
-Terms (each input, its square and the product of each pair, or the factors of a scaling law) are added one at a time while each clearly beats chance, and the result is judged on trials held out from the search. **How this was found**, under each rule, lists the steps of that search.
+Terms (each input, its square and the product of each pair, or the factors of a scaling law) are added one at a time while each clearly beats chance. The rule is then tested on trials left out while fitting, so its figures show what to expect on a new trial. **How this was found**, under each rule, lists the steps of that search.
 
 ### Input Pairs
 

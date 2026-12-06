@@ -690,6 +690,20 @@ def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
     return panel
 
 
+@shot(
+    "input-distributions",
+    path="/mosaic",
+    storage={"mojo:input-distribution": "input:pz_stiffness"},
+)
+def input_distributions(page: Page, save: Save) -> None:
+    """The Mosaic's Input Distributions section: the histogram of what the trials drew of one input under its distribution, and the table of the trials with what each drew."""
+    save(
+        statistics_section(
+            page, "Input Distributions", "#input-draws-chart .main-svg", "tbody tr"
+        )
+    )
+
+
 @shot("requirements", path="/mosaic")
 def requirements(page: Page, save: Save) -> None:
     """The Mosaic's Requirements section: how many are met, what meeting one takes of the trials counted, a verdict for each, and the choice to count the errored trial."""

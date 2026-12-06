@@ -9,7 +9,7 @@
 
 {% block content %}
 {% from 'partials/_expander.html' import expander_header %}
-{% from 'partials/trial_viewer/_macros.html' import dist_type_badge, field_help_icon, requirement_settings_icon %}
+{% from 'partials/trial_viewer/_macros.html' import dist_type_badge, facet_filter, field_help_icon, grouped_options, requirement_settings_icon %}
 
 {# a section's heading and body. the caller is the body, icon the path of the heading's, and badge an expression of the
    page for what the heading says of the section #}
@@ -160,21 +160,9 @@
                 class="w-full text-left px-3 py-1 text-sm font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
                 @click="pickUnit({{ name }}, {{ recorded }}, {{ recorded }})"
                 x-text="`As recorded (${ {{ recorded }} })`"></button>
-        <template x-for="group in unitMenu({{ recorded }})"
-                  :key="group.label">
-            <div>
-                <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
-                     x-text="group.label"></div>
-                <template x-for="unit in group.units"
-                          :key="unit">
-                    <button type="button"
-                            class="w-full text-left px-3 py-1 text-sm font-mono border-b last:border-none border-subtle cursor-pointer"
-                            :class="unit === {{ shown }} ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                            @click="pickUnit({{ name }}, {{ recorded }}, unit)"
-                            x-text="unit"></button>
-                </template>
-            </div>
-        </template>
+        {{ grouped_options("unitMenu(" ~ recorded ~ ")", "units", "unit",
+                           active="unit === " ~ shown,
+                           pick="pickUnit(" ~ name ~ ", " ~ recorded ~ ", unit)") }}
     </div>
 </div>
 {% endmacro %}
@@ -301,19 +289,15 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
-                            <template x-for="option in sortOptions()"
-                                      :key="option.key">
-                                <button type="button"
-                                        class="dropdown-option flex justify-between items-center gap-3"
-                                        :class="option.key === view.sort ? 'dropdown-option-active' : ''"
-                                        :title="option.label"
-                                        @click="sortBy(option.key); open = false">
-                                    <span class="truncate"
-                                          x-text="option.label"></span>
-                                    <span class="text-xs text-ink-muted"
-                                          x-text="option.kind"></span>
-                                </button>
-                            </template>
+                            <button type="button"
+                                    class="w-full text-left px-3 py-1 text-sm font-mono italic border-b border-subtle cursor-pointer"
+                                    :class="view.sort === '' ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                    @click="sortBy(''); open = false">Trial number</button>
+                            {{ grouped_options("sortGroups()", "columns", "column",
+                                               active="column.key === view.sort",
+                                               pick="sortBy(column.key); open = false",
+                                               label="columnLabel(column.key)",
+                                               key="column.key") }}
                         </div>
                     </div>
                     <button type="button"
@@ -464,15 +448,11 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
-                            <template x-for="column in inputColumns()"
-                                      :key="column.key">
-                                <button type="button"
-                                        class="dropdown-option truncate"
-                                        :class="column.key === shownInput()?.key ? 'dropdown-option-active' : ''"
-                                        :title="columnLabel(column.key)"
-                                        @click="pickInput(column.key); open = false"
-                                        x-text="columnLabel(column.key)"></button>
-                            </template>
+                            {{ grouped_options("inputGroups()", "columns", "column",
+                                               active="column.key === shownInput()?.key",
+                                               pick="pickInput(column.key); open = false",
+                                               label="columnLabel(column.key)",
+                                               key="column.key") }}
                         </div>
                     </div>
                 </div>
@@ -703,13 +683,27 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 {{ field_help_icon("viewHelp[choice.view]", teleport=True, large=True) }}
                             </span>
                         </template>
+                        <div class="flex items-center gap-1.5"
+                             x-show="correlationFacet().options.length > 1">
+                            <span class="field-label">Input categories</span>
+                            <div class="w-56">
+                                {{ facet_filter("correlationFacet().options", "correlationFacet().picked",
+                                                "correlationFacet().counts", toggle="toggleCorrelationCategory(category)",
+                                                pick_all="pickCorrelationCategories(null)",
+                                                pick_none="pickCorrelationCategories([])", noun="categories", item="category",
+                                                width="w-56") }}
+                            </div>
+                        </div>
                     </div>
                     <p class="text-sm text-ink-secondary"
                        x-text="viewNotes[matrixView]"></p>
                     <p class="text-sm text-ink-secondary font-mono italic"
                        x-show="anyEffectStatus()"
                        x-text="anyEffectStatus()"></p>
-                    <div class="overflow-auto max-h-[60vh] custom-scrollbar">
+                    <p class="text-sm text-ink-secondary font-mono italic"
+                       x-show="correlationFacet().inputs.length === 0">No input categories are picked.</p>
+                    <div class="overflow-auto max-h-[60vh] custom-scrollbar"
+                         x-show="correlationFacet().inputs.length > 0">
                         {# the gaps between cells are padding inside them, not border spacing, so the pinned headings
                            have no seams for the cells scrolling under them to show through #}
                         <table class="text-sm font-mono border-separate border-spacing-0">
@@ -893,7 +887,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         {% call collapsible("Rules of Thumb",
                             icon="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5") %}
         <div class="card shadow-xl p-6 space-y-4">
-            <p class="text-sm text-ink-secondary">A short formula for how the inputs work together on an outcome, and where trials pass.</p>
+            <p class="text-sm text-ink-secondary">A short formula that estimates an outcome from the inputs. Where the outcome can pass or fail, it also says which input values pass.</p>
             <div class="flex flex-wrap items-center gap-2">
                 <span class="field-label">Outcome</span>
                 <div class="relative w-80"
@@ -954,7 +948,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </div>
                     <div class="flex items-center gap-2 text-sm text-ink-secondary"
                          x-show="ruleReport?.output.kind === 'metric'">
-                        <span x-text="`Explains ${percentText(ruleReport?.rule?.explained ?? 0)} on held-out trials.`"></span>
+                        <span x-text="`Accounts for ${percentText(ruleReport?.rule?.explained ?? 0)} of the differences between trials, tested on trials it was not fitted to.`"></span>
                         {{ field_help_icon("ruleHelp.explained", teleport=True, large=True) }}
                     </div>
                     <div class="rounded-lg border border-accent-500/40 bg-canvas px-3 py-2 space-y-1"
@@ -986,7 +980,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     <th class="py-1 pr-4">Input</th>
                                     <th class="py-1 pr-4 whitespace-nowrap">Low to high</th>
                                     <th class="py-1 pr-4 whitespace-nowrap">Effect {{ field_help_icon("ruleHelp.effect", teleport=True, large=True) }}</th>
-                                    <th class="py-1 whitespace-nowrap">Same as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
+                                    <th class="py-1 whitespace-nowrap">Same effect as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1011,8 +1005,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <table class="row-table w-full text-sm font-mono">
                             <thead>
                                 <tr class="text-left text-ink-secondary">
-                                    <th class="py-1 pr-4">Term, as added</th>
-                                    <th class="py-1 w-1/2 whitespace-nowrap">Explained so far {{ field_help_icon("ruleHelp.soFar", teleport=True, large=True) }}</th>
+                                    <th class="py-1 pr-4">Term, in the order added</th>
+                                    <th class="py-1 w-1/2 whitespace-nowrap">Accounted for so far {{ field_help_icon("ruleHelp.soFar", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1036,7 +1030,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
                 <div id="rule-chart"
                      class="h-96 w-full"></div>
-                <p class="text-sm text-ink-muted">Each point is placed by a formula found without it. Click a point to open its trial.</p>
+                <p class="text-sm text-ink-muted">Each point is a trial: across is the estimate from the formula refitted without it, and up is what happened. Click a point to open the trial.</p>
                 <div class="space-y-2 border-t border-line dark:border-subtle pt-3">
                     <h3 class="field-label">How this was found</h3>
                     <ol class="list-decimal pl-5 space-y-1.5 text-sm text-ink-body">
