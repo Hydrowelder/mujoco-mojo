@@ -16,6 +16,8 @@ Mosaic opens on a tile for every trial that wrote telemetry. The tiles are color
     <figcaption>The <b>Mosaic</b> landing page. Trials that failed a requirement or raised an error stand out from the successes.</figcaption>
 </figure>
 
+Each section of the page, the tiles included, collapses when you click its heading, and stays as you left it.
+
 ### Finding Trials
 
 The controls above the tiles narrow and reorder them, and the tiles stay one grid:
@@ -25,6 +27,12 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 - **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The arrow beside it reverses the order. A trial with no value goes last.
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.
+
+### Input Distributions
+
+**Input Distributions** shows what the trials drew of one input as a histogram, with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
+
+The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
 
 ### Requirements
 

@@ -4,6 +4,7 @@
          trialStatus is available.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
 {% from 'partials/trial_viewer/_macros.html' import requirement_settings_icon %}
 
 {# a metric's number, a button that picks its unit when there is another to pick, over its limits #}
@@ -71,43 +72,20 @@
 <div class="pt-6"
      data-toc="Trial Execution"
      @mojo-reveal="if (!open) toggle()"
-     x-data="{
-         open: localStorage.getItem('mojo:trial-status:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:trial-status:open', this.open ? '1' : '0'); } catch {}
-         }
-     }"
+     x-data="mojoExpander('mojo:trial-status:open')"
      x-show="trialStatus !== null">
     <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
 
         <!-- section header -->
         <div class="px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Trial Execution
-                </span>
-
-                <!-- completion badge -->
-                <template x-if="trialStatus">
-                    <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"
-                          :class="{ 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400': trialStatus.completion === 'success', 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400': trialStatus.completion === 'failure' || trialStatus.completion === 'terminated', 'bg-warning-100 dark:bg-warning-900/50 text-warning-700 dark:text-warning-400': trialStatus.completion === 'error', 'bg-chip text-ink-secondary': trialStatus.completion === 'incomplete' }"
-                          x-text="trialStatus.completion.toUpperCase()"></span>
-                </template>
-            </button>
+            {% call expander_header("Trial Execution") %}
+            <!-- completion badge -->
+            <template x-if="trialStatus">
+                <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"
+                      :class="{ 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400': trialStatus.completion === 'success', 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400': trialStatus.completion === 'failure' || trialStatus.completion === 'terminated', 'bg-warning-100 dark:bg-warning-900/50 text-warning-700 dark:text-warning-400': trialStatus.completion === 'error', 'bg-chip text-ink-secondary': trialStatus.completion === 'incomplete' }"
+                      x-text="trialStatus.completion.toUpperCase()"></span>
+            </template>
+            {% endcall %}
         </div>
 
         <!-- collapsible body: grid-template-rows 0fr<->1fr "emerge" animation,

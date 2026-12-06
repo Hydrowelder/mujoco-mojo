@@ -178,9 +178,9 @@ import {
   distPlot,
   hasTooltipContent,
   paramsHtml,
+  themeDistColors,
   tooltipMinWidth,
   tooltipPosition,
-  type DistColors,
 } from "./lib/dist-plot";
 import {
   csvFileName,
@@ -1260,33 +1260,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const paramsEl = document.getElementById("dist-pdf-params");
       if (!chartEl) return;
 
-      const isDark = this.theme === "dark";
-      const bg = themeColor("surface");
-      const textColor = themeColor("ink-muted");
-      const curveColor = isDark
-        ? themeColor("accent-500")
-        : themeColor("accent-600");
-      const cdfColor = isDark
-        ? themeColor("secondary-400")
-        : themeColor("secondary-600");
-      const fillColor = isDark
-        ? themeColorAlpha("accent-500", 0.12)
-        : themeColorAlpha("accent-600", 0.1);
-      // matches the "sampled value" legend swatch in _distributions.html
-      // (bg-danger-500): was a hardcoded true-red hex here previously, one
-      // shade off from the rose the legend actually shows.
-      const sampledColor = themeColor("danger");
-
-      const colors: DistColors = {
-        bg,
-        text: textColor,
-        curve: curveColor,
-        cdf: cdfColor,
-        fill: fillColor,
-        sampled: sampledColor,
-        nominal: themeColor("ink-muted"),
-      };
-      const plot = distPlot(entry, colors);
+      const plot = distPlot(entry, themeDistColors(this.theme === "dark"));
       if (!plot) {
         // no chart - hide the chart element so the tooltip is params-only
         chartEl.style.display = "none";

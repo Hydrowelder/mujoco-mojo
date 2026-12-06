@@ -4,6 +4,8 @@
          shown as a sortable / filterable / resizable table.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
+
 <!-- pt-8 (padding, not margin) on the outer div guarantees clearance
      before the divider below, immune to margin-collapsing with whatever
      sibling section precedes this one - a plain mt-8 here previously let
@@ -14,41 +16,18 @@
 <div class="pt-6"
      data-toc="Logs"
      @mojo-reveal="if (!open) toggle()"
-     x-data="{
-         open: localStorage.getItem('mojo:trial-logs:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:trial-logs:open', this.open ? '1' : '0'); } catch {}
-         }
-     }"
+     x-data="mojoExpander('mojo:trial-logs:open')"
      x-show="logEntries.length > 0 || logFilename">
     <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
 
         <!-- section header -->
         <div class="px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Logs
-                </span>
-
-                <!-- source file + entry count -->
-                <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full bg-chip text-ink-secondary"
-                      x-show="logFilename"
-                      x-text="logFilename + ' · ' + filteredLogEntries.length + '/' + logEntries.length"></span>
-            </button>
+            {% call expander_header("Logs") %}
+            <!-- source file + entry count -->
+            <span class="expander-badge"
+                  x-show="logFilename"
+                  x-text="logFilename + ' · ' + filteredLogEntries.length + '/' + logEntries.length"></span>
+            {% endcall %}
         </div>
 
         <!-- collapsible body: grid-template-rows 0fr<->1fr "emerge" animation,

@@ -70,6 +70,14 @@ function scrollToSection(section: HTMLElement): void {
   section.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 }
 
+// opens a section if it is collapsed, and brings it to the top of the window
+export function revealSection(section: HTMLElement): void {
+  section.dispatchEvent(new CustomEvent(REVEAL_EVENT));
+  scrollToSection(section);
+  // a section that was collapsed adds the height the page may have lacked to scroll this far
+  window.setTimeout(() => scrollToSection(section), REVEAL_MS);
+}
+
 const dojo = (): DojoStore => Alpine.store("dojo") as DojoStore;
 
 export function tableOfContents() {
@@ -205,10 +213,7 @@ export function tableOfContents() {
       if (!section) return;
       this.jumpedTo = title;
       this.current = title;
-      section.dispatchEvent(new CustomEvent(REVEAL_EVENT));
-      scrollToSection(section);
-      // a section that was collapsed adds the height the page may have lacked to scroll this far
-      window.setTimeout(() => scrollToSection(section), REVEAL_MS);
+      revealSection(section);
       this.dismiss();
     },
 

@@ -74,6 +74,13 @@ describe("arrangeTrials", () => {
     expect(arrange({ failed: "requirement:height" }, { verdicts })).toEqual(["trial_01"]);
     expect(arrange({ failed: "requirement:height" })).toEqual(trials);
   });
+
+  it("shows the one value of the sorted column chosen", () => {
+    const sorted = { trial_00: "wood", trial_01: "steel", trial_10: "wood" };
+    expect(arrange({ sort: "input:name", choice: "wood" }, { sorted })).toEqual(["trial_00", "trial_10"]);
+    // a choice belongs to a column, so without one it narrows nothing
+    expect(arrange({ choice: "wood" }, { sorted })).toEqual(trials);
+  });
 });
 
 describe("enteredTrial", () => {
@@ -104,6 +111,13 @@ describe("the remembered view", () => {
   it("counts as filtered once anything could hide a trial", () => {
     expect(isFiltered({ ...defaultView(), sort: "metric:height", descending: true })).toBe(false);
     expect(isFiltered({ ...defaultView(), max: "1" })).toBe(true);
+    expect(isFiltered({ ...defaultView(), choice: "wood" })).toBe(true);
+  });
+
+  it("keeps views under other keys apart", () => {
+    saveView({ ...defaultView(), choice: "wood" }, "other");
+    expect(loadView("other").choice).toBe("wood");
+    expect(loadView()).toEqual(defaultView());
   });
 });
 

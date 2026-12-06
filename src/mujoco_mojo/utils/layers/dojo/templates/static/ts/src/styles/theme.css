@@ -204,6 +204,8 @@
   --color-correlation-any: var(--color-violet-500); /* an effect in any way, which has no direction */
   --color-nominal: var(--color-secondary-600); /* the nominal trial's star and line on the Mosaic's plots, in the purple of the trial viewer's CDF */
   --color-asked: var(--color-amber-500); /* the line at a value the user asked about, apart from the nominal's */
+  --color-drawn: var(--color-success); /* the histogram of what trials drew of an input, on the Mosaic */
+  --color-drawn-nominal: var(--color-rose-500); /* the nominal value on that chart */
   /* the third input of a Mosaic input group and on, after accent and secondary: what each adds to the bar, and its name */
   --color-share-3: var(--color-amber-500);
   --color-share-4: var(--color-emerald-500);

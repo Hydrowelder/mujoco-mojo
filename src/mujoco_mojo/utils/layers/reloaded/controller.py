@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
 
     from mujoco_mojo.stochas import NamedValue
-    from mujoco_mojo.utils.statusing import RequirementResult
+    from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 logger = get_logger(__name__)
 
@@ -397,6 +397,8 @@ class ControllerStatus:
     """Whether named values can be pinned, which they cannot for a model loaded from a saved config."""
     requirements: tuple[RequirementView, ...] = ()
     """The requirements of the run in progress as they stand, or the verdicts of the last run."""
+    metrics: "tuple[MetricResult, ...]" = ()
+    """The metrics of the last run, which are measured as it ends."""
 
 
 def requirement_lines(results: "list[RequirementResult]") -> list[str]:
@@ -413,6 +415,20 @@ def requirement_lines(results: "list[RequirementResult]") -> list[str]:
         *(
             f"  [red]{escape(result.name)}[/red]: {escape(result.message)}"
             for result in failed
+        ),
+    ]
+
+
+def metric_lines(results: "list[MetricResult]") -> list[str]:
+    """What the log says about a run's metrics, as rich markup: each one's value and what was said about it. Nothing for a run that registered none."""
+    if not results:
+        return []
+    return [
+        "[bold]Metrics[/bold]",
+        *(
+            f"  {escape(result.name)}: {escape(result.value_text)}"
+            + (f" [dim]({escape(result.message)})[/dim]" if result.message else "")
+            for result in results
         ),
     ]
 
@@ -615,6 +631,7 @@ class ReloadedSession(Protocol):
     named_values: "dict[str, NamedValue[NDArray]]"
     file_overrides: frozenset[str]
     requirement_results: "list[RequirementResult]"
+    metric_results: "list[MetricResult]"
     objective_score: float | None
 
     def requirement_states(self) -> list[rt.RequirementState]: ...
@@ -747,6 +764,7 @@ class ReloadedController:
                 named_values=self._named_value_views(),
                 pinnable=bool(self.session.generator),
                 requirements=self._requirement_views(),
+                metrics=tuple(self.session.metric_results),
             )
 
     def _requirement_views(self) -> tuple[RequirementView, ...]:
@@ -844,7 +862,7 @@ class ReloadedController:
             ),
             (
                 "requirements",
-                "Show the requirements of the run in place of the log, as they stand while it goes and their verdicts once it ends",
+                "Show the requirements of the run in place of the log, as they stand while it goes and their verdicts once it ends, with its metrics",
             ),
             ("dojo", "Print the command that opens the Dojo for this session"),
             ("explain <cmd>", "Say what a command would do, without running it"),
@@ -895,7 +913,7 @@ class ReloadedController:
         if raw == "values":
             return "Shows the named values."
         if raw == "requirements":
-            return "Shows the requirements."
+            return "Shows the requirements and metrics."
 
         target = self._explain_target(text)
         if target is not None:
@@ -2081,6 +2099,7 @@ class ReloadedController:
             position = self.session.run_control.position
             self.session.run_control.reset()
             results = list(self.session.requirement_results)
+            metrics = list(self.session.metric_results)
             failed = [result.name for result in results if not result.passed]
             # a run that went to its end is judged by its requirements, as the runner judges a trial
             if failed and outcome in (Outcome.SUCCESS, Outcome.SATISFIED):
@@ -2099,9 +2118,9 @@ class ReloadedController:
                 self._last_score = score
 
         self._log(message)
-        # a stop or an error cut the run short, so its requirements say nothing about it
+        # a stop or an error cut the run short, so its requirements and metrics say nothing about it
         if outcome not in (Outcome.STOPPED, Outcome.FAILED):
-            for line in requirement_lines(results):
+            for line in (*requirement_lines(results), *metric_lines(metrics)):
                 self._log(line)
         if score is not None:
             self._log(score_line(score, prior))

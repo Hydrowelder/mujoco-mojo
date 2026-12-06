@@ -1,0 +1,38 @@
+{# the header of a section that collapses (styles/expander.css). the section holds the state, from mojoExpander(), and
+   the caller, if there is one, is what the header shows at its far end. icon is the path of one drawn before the title #}
+{% macro expander_header(title, classes="", icon="") %}
+<button type="button"
+        class="expander-header{% if classes %} {{ classes }}{% endif %}"
+        :aria-expanded="open"
+        @mousedown.prevent="toggle()"
+        @keydown.enter.prevent="toggle()"
+        @keydown.space.prevent="toggle()">
+    <span class="flex items-center gap-2">
+        <svg class="expander-chevron"
+             :class="open ? '' : '-rotate-90'"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2.5"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M19 9l-7 7-7-7" />
+        </svg>
+        {% if icon %}
+        <svg class="w-6 h-6 shrink-0 pointer-events-none"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2.5"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="{{ icon }}" />
+        </svg>
+        {% endif %}
+        {{ title }}
+    </span>
+    {% if caller %}
+    {{ caller() }}
+    {% endif %}
+</button>
+{% endmacro %}

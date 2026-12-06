@@ -4,6 +4,8 @@
          read-only Python tab with the plot as Trendify records
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
+
 <!-- JSON editor. pt-8 (padding, not margin) on the outer div guarantees
      clearance before the divider below, immune to margin-collapsing with
      whatever sibling section precedes this one - see _trial_logs.html's
@@ -12,49 +14,29 @@
      data-toc="Configuration"
      @mojo-reveal="if (!open) toggle()"
      x-data="{
-         open: localStorage.getItem('mojo:json-editor:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:json-editor:open', this.open ? '1' : '0'); } catch {}
-         },
+         ...mojoExpander('mojo:json-editor:open'),
          init() { this.$nextTick(() => this.initCodeMirror(this.$refs.cmHost)); }
      }">
     <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
         <div class="px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Configuration
+            {% call expander_header("Configuration") %}
+            <div class="flex items-center gap-3">
+                <span x-show="!isValidJson"
+                      class="text-base font-bold text-danger-500 font-mono flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-danger-500 animate-pulse"></span> Syntax Error
                 </span>
-                <div class="flex items-center gap-3">
-                    <span x-show="!isValidJson"
-                          class="text-base font-bold text-danger-500 font-mono flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-danger-500 animate-pulse"></span> Syntax Error
-                    </span>
 
-                    <span x-show="isValidJson && !isValidConfig"
-                          class="text-base font-bold text-warning-500 font-mono flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-warning-500"></span> Config Error
-                    </span>
+                <span x-show="isValidJson && !isValidConfig"
+                      class="text-base font-bold text-warning-500 font-mono flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-warning-500"></span> Config Error
+                </span>
 
-                    <span x-show="isValidJson && isValidConfig"
-                          class="text-base font-bold text-success-500 font-mono flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-success-500"></span> Live
-                    </span>
-                </div>
-            </button>
+                <span x-show="isValidJson && isValidConfig"
+                      class="text-base font-bold text-success-500 font-mono flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-success-500"></span> Live
+                </span>
+            </div>
+            {% endcall %}
         </div>
 
         <template x-if="configErrors.length > 0 && isValidJson">

@@ -50,6 +50,7 @@ from textual.widgets import (
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.arguments import ValueKind, ValueToken
 from mujoco_mojo.utils.log import TerminalFilter
+from mujoco_mojo.utils.statusing import MetricResult, limits_text
 
 from .backends.base import ViewerBackend
 from .controller import (
@@ -1333,9 +1334,10 @@ class ValuesPane(ScrollingPane):
 REQUIREMENTS_INTRO = (
     "[dim]The requirements the runtime registers: where each stands while a run goes, updated as it is checked, "
     "and its verdict once the run ends. A live check that fails once fails the run. "
+    "Metrics are measured as the run ends, and are listed below. "
     "The log also says how they went after each run.[/dim]"
 )
-"""What the requirements pane says above its table."""
+"""What the requirements pane says above its tables."""
 
 VERDICT_LOOKS: dict[RequirementVerdict, tuple[str, str]] = {
     "passed": ("✓", f"bold {SUCCESS}"),
@@ -1376,20 +1378,54 @@ def render_requirements(requirements: tuple[RequirementView, ...]) -> Renderable
     return table
 
 
+def render_metrics(metrics: tuple[MetricResult, ...]) -> RenderableType:
+    """The requirements pane's table of metrics: a mark for one with limits, the name, the value, the limits, and what the metric said."""
+    table = Table(box=None, expand=True, pad_edge=False, header_style=str(INK_MUTED))
+    table.add_column("", no_wrap=True)
+    table.add_column("metric", no_wrap=True, max_width=40)
+    table.add_column("value", no_wrap=True, justify="right")
+    table.add_column("limits", no_wrap=True)
+    table.add_column("message", ratio=1)
+    for metric in metrics:
+        verdict: RequirementVerdict = "passed" if metric.passed else "failed"
+        mark, style = VERDICT_LOOKS["at end" if metric.passed is None else verdict]
+        table.add_row(
+            Text(mark, style=style),
+            Text(metric.name, style=f"bold {INK_STRONG}"),
+            Text(metric.value_text, style=INK_BODY),
+            Text(
+                limits_text(metric.lower, metric.upper, metric.unit_suffix),
+                style=INK_SECONDARY,
+            ),
+            Text(metric.message, style=INK_BODY),
+        )
+    return table
+
+
 class RequirementsPane(Vertical):
-    """The pane that lists the requirements of the run in progress as they stand, and the last run's verdicts. It has nothing to click, so it is one table redrawn in place."""
+    """The pane that lists the requirements of the run in progress as they stand, and the last run's verdicts and metrics. It has nothing to click, so its tables are redrawn in place."""
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="pane-scroll", can_focus=False):
             yield Static(render_markup(REQUIREMENTS_INTRO), classes="table-help")
             yield Static(render_requirements(()), id="requirements-table")
+            metrics = Static(id="metrics-table")
+            metrics.display = False
+            yield metrics
 
     def show(self, status: ControllerStatus) -> None:
         try:
             table = self.query_one("#requirements-table", Static)
+            metrics = self.query_one("#metrics-table", Static)
         except NoMatches:
             return
         table.update(render_requirements(status.requirements))
+        # metrics alone do not need to be told there are no requirements
+        table.display = bool(status.requirements) or not status.metrics
+        metrics.display = bool(status.metrics)
+        metrics.set_class(table.display, "below-requirements")
+        if status.metrics:
+            metrics.update(render_metrics(status.metrics))
         live = status.state is not RunState.IDLE and bool(status.requirements)
         self.border_subtitle = "live" if live else None
 

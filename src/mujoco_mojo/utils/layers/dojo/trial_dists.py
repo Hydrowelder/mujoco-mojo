@@ -1,7 +1,7 @@
 """
 A trial's sampled inputs set against the distributions they were drawn from.
 
-The Dojo's distributions panel (`routers/mosaic.py`) and SensAI's job agent (`utils/sensai/tools/dist_report.py`) both read a job's saved distributions and a trial's saved draws. What a draw is in the unit its distribution was declared in, its z-score, and the nominal are worked out here, once, so the two cannot disagree.
+The Dojo's distributions panel (`routers/mosaic.py`), the Mosaic's input distributions (`correlations.py`) and SensAI's job agent (`utils/sensai/tools/dist_report.py`) all read a job's saved distributions and a trial's saved draws. What a draw is in the unit its distribution was declared in, its z-score, the nominal, and the data a distribution is charted from are worked out here, once, so they cannot disagree.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ logger = get_logger(__name__)
 
 __all__ = [
     "WITH_MU_AND_SIGMA",
+    "dist_entry",
     "extract_sampled_labels",
     "extract_sampled_values",
     "in_unit",
@@ -189,3 +190,162 @@ def extract_sampled_labels(named_raw: dict[str, Any], name: str) -> list[str] | 
     if isinstance(sv, list) and sv and all(isinstance(v, str) for v in sv):
         return [v for v in sv if isinstance(v, str)]
     return None
+
+
+def _extract_sampled_permutations(
+    named_raw: dict[str, Any], name: str
+) -> list[list[Any]] | None:
+    """Pull every drawn permutation out of a NamedValue's stored_value, where each draw is itself a list of items."""
+    entry = named_raw.get(name) or named_raw.get("root", {}).get(name)
+    if entry is None:
+        return None
+    sv = entry.get("stored_value")
+    if isinstance(sv, list) and sv and all(isinstance(row, list) for row in sv):
+        return sv
+    return None
+
+
+def _chart_data(dist: stochas.AnyDist) -> dict[str, Any]:
+    """
+    Return chart data for a distribution.
+
+    Categorical distributions are detected by duck-typing `choices` and rendered
+    as a bar chart. Permutations expose `items` but have no meaningful density to
+    plot, so only params are shown. All other distributions get a PDF/PMF trace
+    plus a CDF trace on a secondary y-axis.
+    """
+    import numpy as np
+
+    choices = getattr(dist, "choices", None)
+    if isinstance(choices, dict):
+        labels = [str(k) for k in choices]
+        probs = [float(v) for v in choices.values()]
+        return {
+            "chart_type": "categorical",
+            "pdf_x": [],
+            "pdf_y": [],
+            "cdf_x": [],
+            "cdf_y": [],
+            "cat_labels": labels,
+            "cat_probs": probs,
+            "is_discrete": True,
+        }
+
+    if getattr(dist, "items", None) is not None:
+        return {
+            "chart_type": "permutation",
+            "pdf_x": [],
+            "pdf_y": [],
+            "cdf_x": [],
+            "cdf_y": [],
+            "cat_labels": [],
+            "cat_probs": [],
+            "is_discrete": True,
+        }
+
+    n = 200
+    try:
+        if isinstance(dist, stochas.DiscreteDistribution):
+            k_low = int(dist.ppf(0.001))
+            k_high = max(int(dist.ppf(0.999)), k_low + 1)
+            k = np.arange(k_low, k_high + 1)
+            pdf_y = np.asarray(dist.pmf(k), dtype=float)
+            cdf_y = np.asarray(dist.cdf(k), dtype=float)
+            xs = [float(v) for v in k]
+            return {
+                "chart_type": "discrete",
+                "pdf_x": xs,
+                "pdf_y": pdf_y.tolist(),
+                "cdf_x": xs,
+                "cdf_y": cdf_y.tolist(),
+                "cat_labels": [],
+                "cat_probs": [],
+                "is_discrete": True,
+            }
+        if isinstance(dist, stochas.CauchyDistribution):
+            x_low = dist.theta - 5 * dist.sigma
+            x_high = dist.theta + 5 * dist.sigma
+        else:
+            x_low = float(dist.ppf(0.001))
+            x_high = float(dist.ppf(0.999))
+        x = np.linspace(x_low, x_high, n)
+        pdf_y = np.asarray(dist.pdf(x), dtype=float)
+        cdf_y = np.asarray(dist.cdf(x), dtype=float)
+        return {
+            "chart_type": "continuous",
+            "pdf_x": x.tolist(),
+            "pdf_y": pdf_y.tolist(),
+            "cdf_x": x.tolist(),
+            "cdf_y": cdf_y.tolist(),
+            "cat_labels": [],
+            "cat_probs": [],
+            "is_discrete": False,
+        }
+    except Exception:
+        return {
+            "chart_type": "none",
+            "pdf_x": [],
+            "pdf_y": [],
+            "cdf_x": [],
+            "cdf_y": [],
+            "cat_labels": [],
+            "cat_probs": [],
+            "is_discrete": dist.is_discrete,
+        }
+
+
+def dist_entry(dist: stochas.AnyDist, named_raw: dict[str, Any]) -> dict[str, Any]:
+    """
+    A distribution as the Dojo shows it: its parameters, nominal and chart data, with what `named_raw` drew of it.
+
+    Args:
+        dist: The distribution.
+        named_raw: What one trial drew, from `read_named_values`. When empty, nothing is sampled.
+
+    Returns:
+        The entry, in the shape of the page's `DistEntry`.
+
+    """
+    chart = _chart_data(dist)
+    is_permutation = chart["chart_type"] == "permutation"
+    # permutations store each draw as a list of items (a 2D array overall), so
+    # the flat-scalar/flat-label extractors below don't apply to them
+    sampled_values = (
+        None if is_permutation else sampled_values_in_dist_unit(named_raw, dist)
+    )
+    sampled = sampled_values[0] if sampled_values else None
+    sampled_labels = (
+        None if is_permutation else extract_sampled_labels(named_raw, dist.name)
+    )
+    sampled_permutations = (
+        _extract_sampled_permutations(named_raw, dist.name) if is_permutation else None
+    )
+    z_score, percentile = z_and_percentile(dist, sampled)
+    # nominal may be any type T (float, str, list...); expose as a
+    # scalar float when possible, or as a string label (e.g. for
+    # categorical nominals like "class_A"), mirroring sampled_value /
+    # sampled_labels
+    nominal, nominal_label = split_nominal(dist.nominal if dist.has_nominal else None)
+    return {
+        "name": dist.name,
+        "dist_type": dist.dist_type,
+        "category": dist.category,
+        "units": str(dist.unit) if dist.unit is not None else "unset",
+        "nominal": nominal,
+        "nominal_label": nominal_label,
+        "sampled_value": sampled,
+        "sampled_values": sampled_values,
+        "sampled_labels": sampled_labels,
+        "sampled_permutations": sampled_permutations,
+        "z_score": z_score,
+        "percentile": percentile,
+        "is_discrete": chart["is_discrete"],
+        "chart_type": chart["chart_type"],
+        "pdf_x": chart["pdf_x"],
+        "pdf_y": chart["pdf_y"],
+        "cdf_x": chart["cdf_x"],
+        "cdf_y": chart["cdf_y"],
+        "cat_labels": chart["cat_labels"],
+        "cat_probs": chart["cat_probs"],
+        "params": {k: safe_param(v) for k, v in dist.table_params.items()},
+    }

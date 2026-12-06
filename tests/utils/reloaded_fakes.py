@@ -26,7 +26,7 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
     RunState,
 )
 from mujoco_mojo.utils.layers.reloaded.session import OnReloadCallback
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 from mujoco_mojo.visualization import ArrowConfig, LineConfig
 
 
@@ -59,6 +59,7 @@ class FakeSession:
     named_values: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
     file_overrides: frozenset[str] = frozenset()
     requirement_results: list[RequirementResult] = field(default_factory=list)
+    metric_results: list[MetricResult] = field(default_factory=list)
     objective_score: float | None = None
     live_requirements: list[rt.RequirementState] = field(default_factory=list)
     """What `requirement_states` gives, which a test sets as a run goes."""
@@ -80,6 +81,7 @@ class FakeSession:
     ) -> MjState:
         # like the real session, the results are the current run's
         self.requirement_results = []
+        self.metric_results = []
         self.objective_score = None
         self.live_requirements = []
         self.calls.append(use_runtime)

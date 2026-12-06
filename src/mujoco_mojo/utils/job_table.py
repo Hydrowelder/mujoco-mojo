@@ -188,6 +188,9 @@ class JobColumn(BaseModel):
     category: str | None = None
     """Category of an input."""
 
+    distribution: str | None = None
+    """Name of the distribution an input's column holds draws of."""
+
     unit: str | None = None
     """Unit of the column's numbers, which for an input is the unit its distribution was declared in."""
 
@@ -814,6 +817,7 @@ def input_columns(
                 name=f"{dist.name}{suffix}",
                 label=shown if unit is None else f"{shown} ({unit})",
                 category=dist.category,
+                distribution=dist.name,
                 unit=unit,
             )
             drawn = pl.Series(

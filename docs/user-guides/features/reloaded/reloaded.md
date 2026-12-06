@@ -68,7 +68,7 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 | `pin gain=0.3`, `pin gain`          | Hold a [named value](#pinning-values) at a value, or at the one it has, from the next `gen` or `run`, in place of its draw.                                        |
 | `unpin gain`                        | Let a pinned value be drawn again.                                                                                                                                 |
 | `sensai`, `log`, `args`, `values`   | Show SensAI's conversation, the log, the arguments, or the named values in the pane.                                                                               |
-| `requirements`                      | Show the [requirements](#watching-requirements) in the pane.                                                                                                       |
+| `requirements`                      | Show the [requirements](#watching-requirements) and metrics in the pane.                                                                                           |
 | `sensai compact`                    | Summarize the conversation with SensAI so far.                                                                                                                     |
 | `sensai clear`                      | Start a new conversation with SensAI.                                                                                                                              |
 | `sensai stop`                       | Stop SensAI while it is [answering](#asking-sensai) or summarizing.                                                                                                |
@@ -140,6 +140,8 @@ The **Requirements** pane follows them as the run goes. Show it by clicking **Re
 | `at end`    | It is only checked once the run ends.                                                        |
 
 Beside the verdict are how often it is checked, the simulation time of the verdict, and what the check said. Once the run ends, the pane shows each requirement's verdict for the run.
+
+[Metrics](../requirements/requirements.md#metrics) are measured as the run ends. The log lists each one's value, and the pane shows them under the requirements with their limits and anything the metric said. One with a limit is also a requirement, so its verdict is among them too.
 
 End-of-trial requirements read the run's telemetry, so Reloaded records it for them even with `record` off. Those runs write it to the `.unrecorded` folder in the workdir, so a recorded trial's files are left as they were.
 

@@ -15,7 +15,8 @@
     - Added an any effect view of the matrix, and a ranking of input pairs or larger groups with maps of their trade-offs
     - Added a met or not met verdict for each requirement, with the trials it takes for the failures you allow, and percentile bounds on each metric, at a probability and confidence you choose, with defaults in the new `[statistics]` settings
     - Post-processing plots all of these too
-    - The Dojo's trial page shows each metric's value and limits with its requirements, and metrics can be shown in other units
+    - The Dojo's trial page and Reloaded show each metric's value and limits with its requirements, and metrics can be shown in other units
+- Added input distributions to the Dojo's trial list, with a histogram and a table of each input's draws
 - `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
 - Improvements for SensAI
     - Added a Stop button to the Dojo's chat, and `sensai stop` to Reloaded

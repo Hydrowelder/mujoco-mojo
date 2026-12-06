@@ -1,3 +1,14 @@
+{# the type of a distribution, colored by whether it is discrete. entry is an expression of the page, and column names
+the table column it sizes, if it is in one #}
+{% macro dist_type_badge(entry, column="") %}
+<span {% if column %}data-distcol-content="{{ column }}"{% endif %}
+      class="px-1.5 py-0.5 rounded text-xs font-semibold uppercase tracking-wide whitespace-nowrap"
+      :class="{{ entry }}.is_discrete
+      ? 'bg-secondary-100 dark:bg-secondary-900/40 text-secondary-700 dark:text-secondary-300'
+      : 'bg-accent-100 dark:bg-accent-900/40 text-accent-700 dark:text-accent-300'"
+      x-text="{{ entry }}.dist_type.replace(/_/g, ' ')"></span>
+{% endmacro %}
+
 {# Small hover-info icon showing a PlotConfig field's Pydantic Field
 description as a tooltip - used next to Plot Editor labels (_chart.html)
 so each control's exact semantics (units, valid range, what "None" does,

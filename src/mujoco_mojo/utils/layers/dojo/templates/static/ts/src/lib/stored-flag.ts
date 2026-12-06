@@ -1,11 +1,12 @@
-// a yes-or-no choice kept in storage as "1" or "0": false when nothing is saved
+// a yes-or-no choice kept in storage as "1" or "0": the fallback when nothing is saved
 // or storage cannot be read, and a failed write is ignored
 
-export function loadFlag(key: string): boolean {
+export function loadFlag(key: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === "1";
   } catch {
-    return false;
+    return fallback;
   }
 }
 

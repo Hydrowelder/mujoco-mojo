@@ -11,6 +11,7 @@ import type {
   FitKind,
   FitPoint,
   FitReport,
+  InputDraws,
   JobStatus,
   MetricBound,
   MetricConversions,
@@ -156,6 +157,7 @@ import {
   loadView,
   OUTCOMES,
   saveView,
+  toggledOutcomes,
   trialNumber,
   valueText,
   type GridData,
@@ -163,6 +165,28 @@ import {
   type Outcome,
   type TrialValues,
 } from './lib/trial-grid';
+import {
+  barAt,
+  BY_VALUE,
+  chartClicked,
+  clickedLimits,
+  inputBars,
+  inputRows,
+  INPUT_VIEW_KEY,
+  isCategorical,
+  loadInputPick,
+  NO_LIMITS,
+  saveInputPick,
+  statText,
+  tilesView,
+  zoomAfter,
+  zoomedView,
+  type ChartClick,
+  type InputBar,
+  type InputRow,
+  type Zoom,
+} from './lib/input-draws';
+import { revealSection } from './lib/toc';
 
 // where the page's scroll position is kept for a reload
 const PLACE_KEY = 'mojo:mosaic-scroll';
@@ -172,16 +196,35 @@ const TRADE_OFF_CHART_ID = 'trade-off-chart';
 const HISTOGRAM_CHART_ID = 'metric-histogram-chart';
 const HISTOGRAM_PANEL_ID = 'metric-histogram-panel';
 const RULE_CHART_ID = 'rule-chart';
+const INPUT_CHART_ID = 'input-draws-chart';
+const TRIALS_SECTION = '[data-toc="Available Trials"]';
 
-// the chart's element with the event methods Plotly adds to it. a point's customdata is its trial's name, or begins
-// with it
+// a clicked point. a trial's has its name as customdata, or begins it with that
+interface ChartPoint {
+  customdata?: string | [string, number];
+  x?: unknown;
+}
+
+// the chart's element with the event methods Plotly adds to it
 type PlotElement = HTMLElement & {
-  on(event: string, handler: (event: { points: { customdata?: string | [string, number] }[] }) => void): void;
+  on(event: 'plotly_click', handler: (event: { points: ChartPoint[] }) => void): void;
+  on(event: 'plotly_relayout', handler: (event: Record<string, unknown>) => void): void;
   removeAllListeners?(event: string): void;
 };
 
-// draws a figure into the element `id`, where clicking a trial's point opens the trial
-async function drawChart(id: string, figure: () => { traces: object[]; layout: object } | null) {
+function openTrial(point: ChartPoint) {
+  const data = point.customdata;
+  const trial = Array.isArray(data) ? data[0] : data;
+  if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+}
+
+// draws a figure into the element `id`, where clicking a trial's point opens the trial unless `clicked` says else
+async function drawChart(
+  id: string,
+  figure: () => { traces: object[]; layout: object } | null,
+  clicked: (point: ChartPoint) => void = openTrial,
+  relaid?: (event: Record<string, unknown>) => void,
+) {
   // plotly is large, so the page fetches it when the first chart is opened
   const { default: Plotly } = await import('./lib/plotly');
   // the chart's box has a width only once alpine has shown it
@@ -192,10 +235,12 @@ async function drawChart(id: string, figure: () => { traces: object[]; layout: o
   await Plotly.react(el, drawn.traces, drawn.layout, { displayModeBar: false, responsive: true });
   el.removeAllListeners?.('plotly_click');
   el.on('plotly_click', (event) => {
-    const data = event.points[0]?.customdata;
-    const trial = Array.isArray(data) ? data[0] : data;
-    if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+    const point = event.points[0];
+    if (point) clicked(point);
   });
+  if (!relaid) return;
+  el.removeAllListeners?.('plotly_relayout');
+  el.on('plotly_relayout', relaid);
 }
 
 async function readJson<T>(url: string): Promise<T> {
@@ -253,8 +298,19 @@ function mosaic() {
     // the outcome whose rule of thumb is shown, and the rule
     ruleOutput: loadRuleOutput(),
     ruleReport: null as RuleReport | null,
+    // the input whose draws are shown, what was drawn of it, and how its table is filtered and ordered
+    inputPick: loadInputPick(),
+    inputDraws: null as InputDraws | null,
+    // the distribution's parameters, as the trial page writes them
+    inputParams: '',
+    inputView: loadView(INPUT_VIEW_KEY),
+    // what its chart is zoomed to, how many times the zoom was dropped, and the click that may begin a double-click
+    inputZoom: null as Zoom | null,
+    _zoomResets: 0,
+    _chartClick: null as ChartClick | null,
+    byValue: BY_VALUE,
     // counts the requests of each kind, so an answer overtaken by a later one is passed over
-    _requests: { effects: 0, ranking: 0, tradeOff: 0, requirements: 0, bounds: 0, histogram: 0, rule: 0 },
+    _requests: { effects: 0, ranking: 0, tradeOff: 0, requirements: 0, bounds: 0, histogram: 0, rule: 0, input: 0 },
 
     async init() {
       const place = rememberPlace(PLACE_KEY);
@@ -289,6 +345,7 @@ function mosaic() {
         void this.drawTradeOff();
         void this.drawHistogram();
         void this.drawRule();
+        void this.drawInput();
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
       this.loading = false;
@@ -313,6 +370,7 @@ function mosaic() {
       await this.refreshColumns();
       await this.refreshCorrelations();
       await Promise.all([
+        this.refreshInput(),
         this.refreshRequirements(),
         this.refreshAnyEffects(),
         this.refreshRule(),
@@ -385,7 +443,7 @@ function mosaic() {
 
     async sortBy(key: string) {
       // limits belong to the column they were typed for
-      await this.pick('sort', key, { sort: key, min: '', max: '' });
+      await this.pick('sort', key, { sort: key, ...NO_LIMITS });
     },
 
     async showFailing(key: string) {
@@ -393,8 +451,7 @@ function mosaic() {
     },
 
     toggleOutcome(outcome: Outcome) {
-      const asked = this.view.outcomes;
-      this.setView({ outcomes: asked.includes(outcome) ? asked.filter((o) => o !== outcome) : [...asked, outcome] });
+      this.setView({ outcomes: toggledOutcomes(this.view.outcomes, outcome) });
     },
 
     outcomeOf(): (trial: string) => Outcome {
@@ -405,9 +462,10 @@ function mosaic() {
       return (trial) => trialOutcome(trialNumber(trial), errors, failures);
     },
 
-    outcomeCount(outcome: Outcome): number {
+    // counts every trial unless given those to count
+    outcomeCount(outcome: Outcome, trials?: string[]): number {
       const outcomeOf = this.outcomeOf();
-      return this.trials.filter((trial) => outcomeOf(trial) === outcome).length;
+      return (trials ?? this.trials).filter((trial) => outcomeOf(trial) === outcome).length;
     },
 
     // the conversion into the unit picked for a column, which only a metric can have
@@ -496,6 +554,162 @@ function mosaic() {
       } finally {
         if (showLoading) this.loading = false;
       }
+    },
+
+    // the input distributions
+
+    statText,
+    valueText,
+
+    inputColumns(): CorrelationColumn[] {
+      return this.columns.filter((c) => c.kind === 'input');
+    },
+
+    // the input picked if this job has it, else the first
+    shownInput(): CorrelationColumn | undefined {
+      const inputs = this.inputColumns();
+      return inputs.find((c) => c.key === this.inputPick) ?? inputs[0];
+    },
+
+    async pickInput(key: string) {
+      if (key === this.shownInput()?.key) return;
+      this.inputPick = saveInputPick(key);
+      this.inputView = { ...this.inputView, ...NO_LIMITS };
+      saveView(this.inputView, INPUT_VIEW_KEY);
+      this.dropZoom();
+      await this.refreshInput();
+    },
+
+    // another input's draws stay until the new ones arrive, since a page that shrinks in between scrolls away
+    async refreshInput() {
+      const column = this.shownInput();
+      const request = ++this._requests.input;
+      if (!column) {
+        this.inputDraws = null;
+        return;
+      }
+      try {
+        const query = new URLSearchParams({ column: column.key });
+        // the chart's code is fetched on first use, as plotly is
+        const [found, { paramsHtml }] = await Promise.all([
+          readJson<InputDraws>(`/mosaic/api/inputs/draws?${query.toString()}`),
+          import('./lib/input-figure'),
+        ]);
+        if (request !== this._requests.input) return;
+        if (found.column.key !== this.inputDraws?.column.key) this.dropZoom();
+        this.inputDraws = found;
+        this.inputParams = paramsHtml(found.distribution);
+      } catch (e) {
+        console.error('Could not load the draws of the input:', e);
+        if (request === this._requests.input && this.inputDraws?.column.key !== column.key) this.inputDraws = null;
+        return;
+      }
+      await this.drawInput();
+    },
+
+    categoricalInput(): boolean {
+      return this.inputDraws !== null && isCategorical(this.inputDraws);
+    },
+
+    inputBars(): InputBar[] {
+      return this.inputDraws ? inputBars(this.inputDraws) : [];
+    },
+
+    // the trials the table can list: those with a tile that drew the input
+    inputTrials(): string[] {
+      const drew = new Set(this.inputDraws?.draws.map((draw) => draw.trial));
+      return this.trials.filter((trial) => drew.has(trial));
+    },
+
+    inputRows(): InputRow[] {
+      if (!this.inputDraws) return [];
+      return inputRows(this.trials, this.inputDraws, this.inputView, this.outcomeOf(), this.inputZoom);
+    },
+
+    setInputView(change: Partial<GridView>) {
+      this.inputView = { ...this.inputView, ...change };
+      saveView(this.inputView, INPUT_VIEW_KEY);
+      // the chart shows the limits, and nothing else of the view
+      if (['min', 'max', 'choice'].some((key) => key in change)) void this.drawInput();
+    },
+
+    resetInputView() {
+      this.dropZoom();
+      this.setInputView(defaultView());
+    },
+
+    inputViewChanged(): boolean {
+      const { sort, descending } = this.inputView;
+      return this.inputZoom !== null || isFiltered(this.inputView) || sort !== '' || descending;
+    },
+
+    // the chart keeps its zoom through a redraw until it is told that this one was dropped
+    dropZoom() {
+      this.inputZoom = null;
+      this._zoomResets++;
+    },
+
+    resetInputZoom() {
+      this.dropZoom();
+      void this.drawInput();
+    },
+
+    toggleInputOutcome(outcome: Outcome) {
+      this.setInputView({ outcomes: toggledOutcomes(this.inputView.outcomes, outcome) });
+    },
+
+    // a heading clicked again reverses its order
+    sortInputRows(sort: string) {
+      this.setInputView({ sort, descending: this.inputView.sort === sort && !this.inputView.descending });
+    },
+
+    clickInputBar(x: unknown) {
+      const bar = barAt(this.inputBars(), x);
+      if (bar) this.setInputView(clickedLimits(this.inputView, bar));
+    },
+
+    clickInputChart(x: unknown) {
+      const bar = barAt(this.inputBars(), x);
+      if (!bar) return;
+      const { limits, click } = chartClicked(this.inputView, bar, this._chartClick, Date.now());
+      this._chartClick = click;
+      this.setInputView(limits);
+    },
+
+    // gives the tiles the table's filter, so they show the same trials
+    async showInTiles() {
+      const column = this.shownInput();
+      if (!column || !this.inputDraws) return;
+      const view = zoomedView(this.inputView, this.inputDraws, this.inputZoom);
+      await this.pick('sort', column.key, tilesView(view, column.key));
+      const tiles = document.querySelector<HTMLElement>(TRIALS_SECTION);
+      if (tiles) revealSection(tiles);
+    },
+
+    async drawInput() {
+      if (!this.inputDraws) return;
+      const { inputFigure, themeDistColors } = await import('./lib/input-figure');
+      await drawChart(
+        INPUT_CHART_ID,
+        () => {
+          if (!this.inputDraws) return null;
+          const colors = {
+            ...themeDistColors(document.documentElement.classList.contains('dark')),
+            sampled: themeColor('drawn'),
+            nominal: themeColor('drawn-nominal'),
+            text: themeColor('chart-text'),
+            grid: themeColor('chart-grid-major'),
+            picked: themeColor('ink-muted'),
+            tooltipBg: themeColor('chart-tooltip-bg'),
+            tooltipFont: themeColor('chart-tooltip-font'),
+          };
+          return inputFigure(this.inputDraws, this.inputView, colors, this._zoomResets);
+        },
+        (point) => this.clickInputChart(point.x),
+        (event) => {
+          this.inputZoom = zoomAfter(this.inputZoom, event);
+        },
+      );
     },
 
     async refreshCorrelations() {

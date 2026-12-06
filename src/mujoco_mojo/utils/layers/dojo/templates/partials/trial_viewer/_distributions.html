@@ -4,6 +4,9 @@
          distributions with per-trial sampled values and a PDF/PMF hover chart.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
+{% from 'partials/trial_viewer/_macros.html' import dist_type_badge %}
+
 <!-- pt-8 (padding, not margin) on the outer div guarantees clearance
      before the divider below, immune to margin-collapsing with whatever
      sibling section precedes this one - see _trial_logs.html's identical
@@ -11,40 +14,18 @@
 <div class="pt-6"
      data-toc="Distributions"
      @mojo-reveal="if (!open) toggle()"
-     x-data="{
-         open: localStorage.getItem('mojo:dists:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:dists:open', this.open ? '1' : '0'); } catch {}
-         }
-     }"
+     x-data="mojoExpander('mojo:dists:open')"
      x-show="dists.length > 0">
     <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
 
         <!-- section header -->
         <div class="px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Distributions
-                </span>
-                <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full bg-chip text-ink-secondary"
-                      x-text="filteredDists.length === dists.length
-                      ? `${dists.length} parameter${dists.length === 1 ? '' : 's'}`
-                      : `${filteredDists.length}/${dists.length} parameters`"></span>
-            </button>
+            {% call expander_header("Distributions") %}
+            <span class="expander-badge"
+                  x-text="filteredDists.length === dists.length
+                  ? `${dists.length} parameter${dists.length === 1 ? '' : 's'}`
+                  : `${filteredDists.length}/${dists.length} parameters`"></span>
+            {% endcall %}
         </div>
 
         <!-- collapsible body: grid-template-rows 0fr<->1fr "emerge" animation,
@@ -446,12 +427,7 @@
                                 <!-- type badge -->
                                 <span :style="{ width: distColWidths.dist_type + 'px' }"
                                       class="shrink-0 px-3 py-2 overflow-hidden">
-                                    <span data-distcol-content="dist_type"
-                                          class="px-1.5 py-0.5 rounded text-xs font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          :class="entry.is_discrete
-                                      ? 'bg-secondary-100 dark:bg-secondary-900/40 text-secondary-700 dark:text-secondary-300'
-                                      : 'bg-accent-100 dark:bg-accent-900/40 text-accent-700 dark:text-accent-300'"
-                                          x-text="entry.dist_type.replace(/_/g, ' ')"></span>
+                                    {{ dist_type_badge("entry", column="dist_type") }}
                                 </span>
                                 <div class="w-1.5 shrink-0"></div>
 

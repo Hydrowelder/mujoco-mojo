@@ -108,6 +108,31 @@ def job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JobStatus:
     return job
 
 
+def test_an_input_gives_its_distribution_and_each_trial_s_draw(
+    client: TestClient, job: JobStatus
+) -> None:
+    found = client.get(
+        "/mosaic/api/inputs/draws", params={"column": "input:drive"}
+    ).json()
+
+    assert found["column"]["key"] == "input:drive"
+    assert found["distribution"]["chart_type"] == "continuous"
+    assert len(found["distribution"]["pdf_x"]) == len(found["distribution"]["pdf_y"])
+    assert found["distribution"]["sampled_values"] is None
+    assert [d["value"] for d in found["draws"]] == [float(n) for n in range(TRIALS)]
+    # only the nominal trial's value was chosen rather than drawn
+    assert [d["trial"] for d in found["draws"] if d["nominal"]] == ["trial_00"]
+    third = found["draws"][2]
+    assert third["z_score"] == pytest.approx(2.0)
+    assert third["percentile"] == pytest.approx(97.7)
+
+
+def test_draws_are_of_inputs_only(client: TestClient, job: JobStatus) -> None:
+    for column in ("metric:height", "input:missing"):
+        response = client.get("/mosaic/api/inputs/draws", params={"column": column})
+        assert response.status_code == 404
+
+
 def test_the_matrix_correlates_each_input_with_each_output(
     client: TestClient, job: JobStatus
 ) -> None:

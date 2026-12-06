@@ -1,10 +1,12 @@
 // the distribution tooltip of the trial viewer, moved out of trial-viewer.ts
 // so it can be tested without an alpine component: where the tooltip sits, how
 // wide it is, the chart it draws for each kind of distribution, and the
-// parameter list under it.
+// parameter list under it. the mosaic draws the same chart under its
+// histograms of an input.
 
 import type { DistEntry } from "../models";
 import { escapeHtml } from "./html";
+import { themeColor, themeColorAlpha } from "./theme-colors";
 
 // the theme colors the tooltip chart uses, resolved by the caller
 export interface DistColors {
@@ -17,6 +19,20 @@ export interface DistColors {
   // the value(s) this trial sampled
   sampled: string;
   nominal: string;
+}
+
+// the chart's colors as the theme has them now
+export function themeDistColors(dark: boolean): DistColors {
+  return {
+    bg: themeColor("surface"),
+    text: themeColor("ink-muted"),
+    curve: themeColor(dark ? "accent-500" : "accent-600"),
+    cdf: themeColor(dark ? "secondary-400" : "secondary-600"),
+    fill: dark ? themeColorAlpha("accent-500", 0.12) : themeColorAlpha("accent-600", 0.1),
+    // matches the "sampled value" legend swatch in _distributions.html
+    sampled: themeColor("danger"),
+    nominal: themeColor("ink-muted"),
+  };
 }
 
 // a distribution with neither a chart nor parameters has nothing to show

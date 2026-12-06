@@ -1,4 +1,4 @@
-"""What the Mosaic shows from the job's table: whether each requirement is met, the correlation matrix and its pair plots, the rules of thumb for each outcome, the groups of inputs that explain a metric and a pair's trade-off, the bounds on each metric, and the values its tiles are sorted and filtered by."""
+"""What the Mosaic shows from the job's table: what the trials drew of each input, whether each requirement is met, the correlation matrix and its pair plots, the rules of thumb for each outcome, the groups of inputs that explain a metric and a pair's trade-off, the bounds on each metric, and the values its tiles are sorted and filtered by."""
 
 from __future__ import annotations
 
@@ -9,10 +9,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 from pydantic import BaseModel, Field
 
+from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.utils.curve_fits import (
     FitKind,
     FitPoint,
@@ -44,6 +46,7 @@ from mujoco_mojo.utils.rules import MIN_TRIALS as MIN_RULE_TRIALS
 from mujoco_mojo.utils.rules import Rule
 from mujoco_mojo.utils.statusing import JobStatus, JobType
 
+from .trial_dists import dist_entry, read_distributions, z_and_percentile
 from .unit_conversions import unit_conversions
 
 __all__ = [
@@ -54,6 +57,8 @@ __all__ = [
     "CorrelationColumn",
     "CorrelationReport",
     "GroupRanking",
+    "InputDraw",
+    "InputDraws",
     "MetricBound",
     "MetricValues",
     "PairPoints",
@@ -69,6 +74,7 @@ __all__ = [
     "cached_table",
     "correlation_report",
     "group_ranking",
+    "input_draws",
     "metric_values",
     "pair_fits",
     "pair_points",
@@ -116,6 +122,31 @@ class CorrelationColumn(BaseModel):
             lower=column.lower,
             upper=column.upper,
         )
+
+
+class InputDraw(BaseModel):
+    """What one trial drew of an input."""
+
+    trial: str
+    """The trial folder's name."""
+
+    value: float | str
+    """The number drawn, in the unit the input was declared in, or a categorical input's choice."""
+
+    z_score: float | None = None
+    percentile: float | None = None
+    nominal: bool = False
+    """Whether it is the nominal trial, which was not drawn at random."""
+
+
+class InputDraws(BaseModel):
+    """An input's distribution and what each trial drew of it."""
+
+    column: CorrelationColumn
+    distribution: dict[str, Any]
+    """The distribution with nothing sampled, as `trial_dists.dist_entry` gives it."""
+
+    draws: list[InputDraw]
 
 
 class Correlation(BaseModel):
@@ -432,6 +463,42 @@ def trial_values(job: JobStatus, key: str) -> dict[str, float | bool | str] | No
         if value is not None
         and not (isinstance(value, float) and not math.isfinite(value))
     }
+
+
+def input_draws(job: JobStatus, key: str) -> InputDraws | None:
+    """The distribution of the input in the column `key` and what each trial of `job` drew of it, or `None` when `job` has no such input. A trial that drew nothing, or a number that is not finite, is left out."""
+    table = cached_table(job)
+    column = next((c for c in table.of_kind("input") if c.key == key), None)
+    if column is None:
+        return None
+    dists = read_distributions(job.workdir)
+    dist = next(
+        (d for d in (dists or {}).values() if d.name == column.distribution), None
+    )
+    if dist is None:
+        return None
+
+    draws: list[InputDraw] = []
+    for number, value in zip(table.data["trial"], table.data[key], strict=True):
+        if value is None or (isinstance(value, float) and not math.isfinite(value)):
+            continue
+        z_score, percentile = z_and_percentile(
+            dist, value if isinstance(value, float) else None
+        )
+        draws.append(
+            InputDraw(
+                trial=job.trial_num_to_path(number).name,
+                value=value,
+                z_score=z_score,
+                percentile=percentile,
+                nominal=number == NOMINAL_TRIAL_NUM,
+            )
+        )
+    return InputDraws(
+        column=CorrelationColumn.of(column),
+        distribution=dist_entry(dist, {}),
+        draws=draws,
+    )
 
 
 def correlation_report(job: JobStatus) -> CorrelationReport:

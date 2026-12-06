@@ -4,6 +4,8 @@
          for scrubbing. Canvas miniplayer mirrors the active source.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
+
 <!-- pt-8 (padding, not margin) on the outer div guarantees clearance
      before the divider below, immune to margin-collapsing with whatever
      sibling section precedes this one - see _trial_logs.html's identical
@@ -13,11 +15,7 @@
      @mojo-reveal="if (!open) toggle()"
      x-show="mediaFiles.length > 0"
      x-data="{
-         open: localStorage.getItem('mojo:media-player:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:media-player:open', this.open ? '1' : '0'); } catch {}
-         },
+         ...mojoExpander('mojo:media-player:open'),
          isVideo(f) {
              if (!f) return false;
              const ext = f.toLowerCase();
@@ -35,24 +33,7 @@
          button is flex-1 (not w-full) so it still absorbs the full click
          area of everything BUT the controls themselves. -->
         <div class="flex items-center justify-between px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header flex-1">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Animation
-                </span>
-            </button>
+            {{ expander_header("Animation", classes="flex-1") }}
 
             <div class="flex items-center gap-2 shrink-0">
                 <!-- miniplayer toggle -->

@@ -39,6 +39,7 @@ declare global {
     trialViewer(trialId: string, externalUrl: string, showQuickFilters: boolean): object;
     monitor(): object;
     mosaic(): object;
+    mojoExpander(storageKey: string): object;
     sensai(): object;
     sensaiMsgData(role: string): object;
     settingsDropdown(): object;

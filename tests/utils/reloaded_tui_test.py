@@ -34,7 +34,7 @@ from textual.widgets import (
 import mujoco_mojo.runtime as rt
 import mujoco_mojo.utils.layers.reloaded.tui as tui_module
 from mujoco_mojo.stochas import NamedValue, ValueName
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.layers.reloaded import sensai as reloaded_sensai
@@ -2026,9 +2026,9 @@ class TestTheValuesPane:
         run(scenario())
 
 
-def requirements_text(app: ReloadedApp) -> str:
+def requirements_text(app: ReloadedApp, table: str = "#requirements-table") -> str:
     console = Console(width=120, record=True, file=io.StringIO())
-    console.print(app.query_one("#requirements-table", Static).content)
+    console.print(app.query_one(table, Static).content)
     return console.export_text()
 
 
@@ -2156,6 +2156,32 @@ class TestTheRequirementsPane:
         assert "upright" in text and "every 10 steps" in text and "t=0.250" in text
         assert "tilt [bold] 40" in text
         assert "arrives" in text and "at end" in text
+
+    def test_metrics_are_listed_once_a_run_ends(self, tmp_path: Path) -> None:
+        def measured(s: FakeSession) -> None:
+            s.metric_results = [
+                MetricResult(name="peak", value=13.0, upper=12.0, message="[too] high"),
+                MetricResult(name="settle", value=1.5),
+            ]
+
+        session = FakeSession(generation_behavior=measured)
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "requirements", "requirements-pane")
+                metrics = app.query_one("#metrics-table", Static)
+                assert not metrics.display
+
+                await pilot.press("f2")
+                await wait_until(pilot, lambda: metrics.display)
+                text = requirements_text(app, "#metrics-table")
+                for shown in ("peak", "13", "must be <= 12", "[too] high", "settle"):
+                    assert shown in text
+                # metrics alone are not headed by there being no requirements
+                assert not app.query_one("#requirements-table").display
+
+        run(scenario())
 
     def test_it_follows_a_run_live_and_shows_the_verdicts_once_it_ends(
         self, tmp_path: Path

@@ -228,6 +228,24 @@ export interface FitReport {
   unavailable: Partial<Record<FitKind, string>>;
 }
 
+// what one trial drew of an input
+export interface InputDraw {
+  trial: string;
+  // the number drawn, in the unit the input was declared in, or a categorical input's choice
+  value: number | string;
+  z_score: number | null;
+  percentile: number | null;
+  // the nominal trial, which was not drawn at random
+  nominal: boolean;
+}
+
+// an input's distribution, with nothing sampled, and what each trial drew of it
+export interface InputDraws {
+  column: CorrelationColumn;
+  distribution: DistEntry;
+  draws: InputDraw[];
+}
+
 // one trial's point on a pair's plot
 export interface TrialPoint {
   trial: string;

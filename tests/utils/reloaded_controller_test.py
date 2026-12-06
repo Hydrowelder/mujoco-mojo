@@ -16,7 +16,7 @@ from rich.text import Text
 
 import mujoco_mojo.runtime as rt
 from mujoco_mojo.stochas import NamedValue, ValueName
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 import mujoco_mojo.utils.layers.reloaded.watcher as watcher_module
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
 from mujoco_mojo.utils.layers.reloaded.controller import (
@@ -2155,6 +2155,28 @@ def test_requirements_that_all_pass_say_so(
     assert "✓ 1 of 1 requirement passed." in shown(log)
 
 
+def test_each_metric_is_logged_and_listed_after_a_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    def measured(s: FakeSession) -> None:
+        s.metric_results = [
+            MetricResult(name="peak [z]", value=9.81234567),
+            MetricResult(name="settle", value=None, message="never settled"),
+        ]
+
+    session.behavior = measured
+    controller.submit("run")
+    wait_idle(controller)
+
+    lines = shown(log)
+    start = lines.index("Metrics")
+    assert lines[start + 1 : start + 3] == [
+        "  peak [z]: 9.81235",
+        "  settle: no value (never settled)",
+    ]
+    assert [m.name for m in controller.status().metrics] == ["peak [z]", "settle"]
+
+
 def test_each_score_is_shown_beside_the_one_before_it(
     controller: ReloadedController, session: FakeSession, log: EventLog
 ) -> None:
@@ -2387,7 +2409,7 @@ def test_pins_cannot_change_while_a_run_is_in_progress(
         ("unpin", "Unpins a named value, e.g. unpin friction."),
         ("unpin gain", "gain is not pinned."),
         ("values", "Shows the named values."),
-        ("requirements", "Shows the requirements."),
+        ("requirements", "Shows the requirements and metrics."),
     ],
 )
 def test_the_hint_says_what_a_pin_would_do(

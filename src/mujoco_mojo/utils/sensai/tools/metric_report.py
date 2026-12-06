@@ -30,9 +30,9 @@ from mujoco_mojo.utils.layers.dojo.correlations import (
     metric_values,
     rule_report,
 )
-from mujoco_mojo.utils.statusing import JobStatus
+from mujoco_mojo.utils.statusing import JobStatus, limits_text
 
-from .job_report import limits_text, pick_name, trial_numbers
+from .job_report import pick_name, trial_numbers
 
 __all__ = ["describe_correlations", "describe_metrics"]
 

@@ -56,8 +56,15 @@ describe("the sections the table of contents lists", () => {
 
   // a jump to a collapsed section would otherwise land on its closed header
   it("opens a collapsible section that is jumped to", () => {
-    const collapsible = marked.flatMap((t) => t.sections).filter((s) => s.tag.includes("toggle()"));
-    expect(collapsible.length).toBe(5);
+    const collapsible = marked.flatMap((t) => t.sections).filter((s) => s.tag.includes("mojoExpander("));
+    // five on the trial viewer and seven on the Mosaic
+    expect(collapsible.length).toBe(12);
     for (const { tag } of collapsible) expect(tag, tag).toContain(`@${REVEAL_EVENT}="if (!open) toggle()"`);
+  });
+
+  it("gives every collapsible section a storage key of its own", () => {
+    const keys = marked.flatMap((t) => t.sections).flatMap((s) => /mojoExpander\('([^']*)'\)/.exec(s.tag)?.[1] ?? []);
+    expect(keys.length).toBe(12);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

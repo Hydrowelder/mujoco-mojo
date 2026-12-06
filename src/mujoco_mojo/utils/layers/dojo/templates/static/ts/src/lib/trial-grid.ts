@@ -29,6 +29,8 @@ export interface GridView {
   // limits on the sorted column, as typed
   min: string;
   max: string;
+  // the one value of the sorted column shown, such as a categorical input's choice, or ""
+  choice: string;
 }
 
 export const defaultView = (): GridView => ({
@@ -39,16 +41,17 @@ export const defaultView = (): GridView => ({
   failed: "",
   min: "",
   max: "",
+  choice: "",
 });
 
 // kept for the tab, so going back from a trial finds the grid as it was left
 const STORAGE_KEY = "mojo:mosaic-view";
 
-export function loadView(): GridView {
+export function loadView(storageKey = STORAGE_KEY): GridView {
   const view = defaultView();
   try {
-    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null") as Partial<GridView> | null;
-    for (const key of ["search", "sort", "failed", "min", "max"] as const) {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as Partial<GridView> | null;
+    for (const key of ["search", "sort", "failed", "min", "max", "choice"] as const) {
       const value = saved?.[key];
       if (typeof value === "string") view[key] = value;
     }
@@ -60,9 +63,9 @@ export function loadView(): GridView {
   return view;
 }
 
-export function saveView(view: GridView): void {
+export function saveView(view: GridView, storageKey = STORAGE_KEY): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(view));
+    sessionStorage.setItem(storageKey, JSON.stringify(view));
   } catch {
     // the page still holds the view
   }
@@ -72,7 +75,12 @@ export const trialNumber = (trial: string): number => Number(trial.split("_").po
 
 // whether anything may be hiding trials
 export const isFiltered = (view: GridView): boolean =>
-  [view.search, view.failed, view.min, view.max].some((text) => text.trim() !== "") || view.outcomes.length > 0;
+  [view.search, view.failed, view.min, view.max, view.choice].some((text) => text.trim() !== "") ||
+  view.outcomes.length > 0;
+
+// the outcomes picked once `outcome` is clicked
+export const toggledOutcomes = (picked: readonly Outcome[], outcome: Outcome): Outcome[] =>
+  picked.includes(outcome) ? picked.filter((o) => o !== outcome) : [...picked, outcome];
 
 export interface GridData {
   outcomeOf: (trial: string) => Outcome;
@@ -97,6 +105,7 @@ export function arrangeTrials(trials: readonly string[], view: GridView, data: G
     if (needle && !trial.toLowerCase().includes(needle)) return false;
     if (view.outcomes.length > 0 && !view.outcomes.includes(data.outcomeOf(trial))) return false;
     if (view.failed && verdicts && verdicts[trial] !== false) return false;
+    if (view.choice && view.sort && sorted && String(sorted[trial]) !== view.choice) return false;
     if (min === null && max === null) return true;
     const value = sorted?.[trial];
     return typeof value === "number" && (min === null || value >= min) && (max === null || value <= max);

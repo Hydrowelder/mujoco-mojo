@@ -27,6 +27,7 @@ from mujoco_mojo.utils.statusing import (
     JobType,
     MetricResult,
     TrialStatus,
+    limits_text,
 )
 
 from mujoco_mojo.utils.layers.dojo.correlations import requirements_report
@@ -51,7 +52,6 @@ __all__ = [
     "describe_trial_log",
     "error_line",
     "fmt_duration",
-    "limits_text",
     "now",
     "pick_name",
     "running_trials",
@@ -192,28 +192,10 @@ def _one_line(text: str, limit: int = _REASON_LENGTH) -> str:
     return " ".join(text.split())[:limit]
 
 
-def limits_text(lower: float | None, upper: float | None, unit: str) -> str:
-    """A metric's limits, as `must be >= 2 m and <= 3 m`, or empty without any. `unit` is written after each number as it is given."""
-    limits = " and ".join(
-        f"{sign} {limit:g}{unit}"
-        for sign, limit in ((">=", lower), ("<=", upper))
-        if limit is not None
-    )
-    return f"must be {limits}" if limits else ""
-
-
-def _metric_value(metric: MetricResult) -> str:
-    if metric.value is None:
-        return "no value"
-    unit = f" {metric.unit}" if metric.unit else ""
-    return f"{metric.value:.6g}{unit}"
-
-
 def _metric_text(metric: MetricResult) -> str:
     """One trial's metric: its value, its limits, and what its function said."""
-    unit = f" {metric.unit}" if metric.unit else ""
-    text = _metric_value(metric)
-    if limits := limits_text(metric.lower, metric.upper, unit):
+    text = metric.value_text
+    if limits := limits_text(metric.lower, metric.upper, metric.unit_suffix):
         text += f" ({limits})"
     return f"{text}, {_one_line(metric.message)}" if metric.message else text
 
@@ -900,7 +882,7 @@ def describe_comparison(job: JobStatus, trial_nums: list[int], at: datetime) -> 
         lines.append("  metrics:")
         for name in metrics:
             values = ", ".join(
-                f"trial {n} {_metric_value(per[name]) if name in per else 'not measured'}"
+                f"trial {n} {per[name].value_text if name in per else 'not measured'}"
                 for n, per in measured.items()
             )
             lines.append(f"    {name}: {values}")

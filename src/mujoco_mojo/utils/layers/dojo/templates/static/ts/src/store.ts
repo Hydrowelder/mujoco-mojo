@@ -13,6 +13,7 @@ import { themeColor } from "./lib/theme-colors";
 import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
+import { expander } from "./lib/expander";
 import { installSideScroll } from "./lib/wheel-scroll";
 import {
   isPlotlyPrefix,
@@ -83,6 +84,8 @@ window.notifTimeAgo = notifTimeAgo;
 window.themeColor = themeColor;
 window.settingsDropdown = settingsDropdown;
 window.tableOfContents = tableOfContents;
+// the state of every section that collapses
+window.mojoExpander = expander;
 
 // _settings_panel.html's color-picker wiring isn't bundled TS either (it's
 // built per-field at runtime from the schema, unlike _macros.html's

@@ -8,7 +8,123 @@
 {% endblock %}
 
 {% block content %}
-{% from 'partials/trial_viewer/_macros.html' import field_help_icon, requirement_settings_icon %}
+{% from 'partials/_expander.html' import expander_header %}
+{% from 'partials/trial_viewer/_macros.html' import dist_type_badge, field_help_icon, requirement_settings_icon %}
+
+{# a section's heading and body. the caller is the body, icon the path of the heading's, and badge an expression of the
+   page for what the heading says of the section #}
+{% macro collapsible(title, icon, badge="") %}
+<h2>
+    {% call expander_header(title, classes="text-xl text-accent-500 tracking-tight hover:text-accent-400", icon=icon) %}
+    {% if badge %}
+    <span class="expander-badge"
+          x-text="{{ badge }}"></span>
+    {% endif %}
+    {% endcall %}
+</h2>
+<div class="expander-body-wrap expander-spill"
+     :class="open ? 'expander-open' : ''">
+    <div class="expander-body">
+        {# padding and not a margin under the heading, so it goes away with the body #}
+        <div class="pt-4">
+            {{ caller() }}
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{# the box that finds a trial by its name. value is an expression of the page, set the method that changes its view #}
+{% macro trial_search(value, set, enter="") %}
+<div class="relative w-full sm:w-56">
+    <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted pointer-events-none"
+         fill="none"
+         stroke="currentColor"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+    </svg>
+    <input type="text"
+           class="input-search input-field-canvas"
+           placeholder="Find a trial"
+           aria-label="Find a trial"
+           :value="{{ value }}"
+           @input="{{ set }}({ search: $event.target.value })"
+           {% if enter %}@keydown.enter="{{ enter }}"{% endif %} />
+    <button type="button"
+            class="input-clear-btn"
+            x-show="{{ value }}"
+            x-cloak
+            @click="{{ set }}({ search: '' })"
+            title="Clear the search"
+            aria-label="Clear the search">&times;</button>
+</div>
+{% endmacro %}
+
+{# a chip for each outcome, colored as the tiles it shows are. once one is picked, those left out are dimmed. trials,
+   when given, are those counted in place of every trial #}
+{% macro outcome_chips(picked, toggle, trials="") %}
+<template x-for="choice in outcomeChoices"
+          :key="choice.outcome">
+    <button type="button"
+            class="h-9 px-3 gap-2 hover:scale-100"
+            :class="[`badge-${choice.outcome}`, {{ picked }}.includes(choice.outcome) ? 'ring-2 ring-accent-500 border-accent-500' : {{ picked }}.length ? 'opacity-50' : '']"
+            :aria-pressed="{{ picked }}.includes(choice.outcome)"
+            :title="`Show ${choice.label.toLowerCase()} trials, along with any other outcome picked`"
+            @click="{{ toggle }}(choice.outcome)">
+        <span x-text="choice.label"></span>
+        <span class="font-black"
+              x-text="outcomeCount(choice.outcome{% if trials %}, {{ trials }}{% endif %})"></span>
+    </button>
+</template>
+{% endmacro %}
+
+{# the least and greatest value shown, as typed #}
+{% macro limit_inputs(show, view, set) %}
+<div class="flex items-center gap-2"
+     x-show="{{ show }}"
+     x-cloak>
+    <span class="field-label">Between</span>
+    <div class="w-28">
+        <input type="text"
+               class="input-text input-field-canvas h-9"
+               placeholder="min"
+               aria-label="Least value shown"
+               :value="{{ view }}.min"
+               @input="{{ set }}({ min: $event.target.value })" />
+    </div>
+    <span class="field-label">and</span>
+    <div class="w-28">
+        <input type="text"
+               class="input-text input-field-canvas h-9"
+               placeholder="max"
+               aria-label="Greatest value shown"
+               :value="{{ view }}.max"
+               @input="{{ set }}({ max: $event.target.value })" />
+    </div>
+</div>
+{% endmacro %}
+
+{# a heading of the table of an input's draws, which orders its rows and shows which way #}
+{% macro draw_heading(sort, label) %}
+<button type="button"
+        class="inline-flex items-center gap-1 font-bold cursor-pointer hover:text-accent-500"
+        @click="sortInputRows({{ sort }})">
+    <span x-text="{{ label }}"></span>
+    <svg class="w-3 h-3 shrink-0 transition-transform"
+         x-show="inputView.sort === {{ sort }}"
+         :class="inputView.descending ? 'rotate-180' : ''"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="3"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M12 19V5m0 0l-6 6m6-6l6 6" />
+    </svg>
+</button>
+{% endmacro %}
 
 {# the unit filter's menu, for showing a metric in another unit here and on the trial page. each argument is an
    expression of the page: the metric's name, the unit it was recorded in, and the unit it is shown in #}
@@ -146,62 +262,19 @@ percentage, text_expr the number, and the caller's elements are the filled parts
      class="space-y-8"
      x-cloak>
     <section x-show="trials.length > 0"
-             data-toc="Available Trials">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-            </svg>
-            Available Trials
-        </h2>
+             data-toc="Available Trials"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:trials:open')">
+        {% call collapsible("Available Trials",
+                            icon="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z",
+                            badge="`${trials.length} trial${trials.length === 1 ? '' : 's'}`") %}
 
         {# narrow and order the tiles (lib/trial-grid.ts). they stay one grid, the mosaic of the job #}
         <div class="space-y-2 mb-3">
             <div class="flex flex-wrap items-center gap-2">
-                <div class="relative w-full sm:w-56">
-                    <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted pointer-events-none"
-                         fill="none"
-                         stroke="currentColor"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="2"
-                              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                    </svg>
-                    <input type="text"
-                           class="input-search input-field-canvas"
-                           placeholder="Find a trial"
-                           aria-label="Find a trial"
-                           :value="view.search"
-                           @input="setView({ search: $event.target.value })"
-                           @keydown.enter="openEntered()" />
-                    <button type="button"
-                            class="input-clear-btn"
-                            x-show="view.search"
-                            x-cloak
-                            @click="setView({ search: '' })"
-                            title="Clear the search"
-                            aria-label="Clear the search">&times;</button>
-                </div>
+                {{ trial_search("view.search", "setView", enter="openEntered()") }}
 
-                {# colored as the tiles they show are. once one is picked, those left out are dimmed #}
-                <template x-for="choice in outcomeChoices"
-                          :key="choice.outcome">
-                    <button type="button"
-                            class="h-9 px-3 gap-2 hover:scale-100"
-                            :class="[`badge-${choice.outcome}`, view.outcomes.includes(choice.outcome) ? 'ring-2 ring-accent-500 border-accent-500' : view.outcomes.length ? 'opacity-50' : '']"
-                            :aria-pressed="view.outcomes.includes(choice.outcome)"
-                            :title="`Show ${choice.label.toLowerCase()} trials, along with any other outcome picked`"
-                            @click="toggleOutcome(choice.outcome)">
-                        <span x-text="choice.label"></span>
-                        <span class="font-black"
-                              x-text="outcomeCount(choice.outcome)"></span>
-                    </button>
-                </template>
+                {{ outcome_chips("view.outcomes", "toggleOutcome") }}
 
                 <div class="flex items-center gap-2 sm:ml-auto">
                     <span class="field-label">Sort by</span>
@@ -303,28 +376,18 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
 
                 {# limits on the value the tiles are sorted by, in the unit shown #}
-                <div class="flex items-center gap-2"
-                     x-show="canLimit()"
-                     x-cloak>
-                    <span class="field-label">Between</span>
-                    <div class="w-28">
-                        <input type="text"
-                               class="input-text input-field-canvas h-9"
-                               placeholder="min"
-                               aria-label="Least value shown"
-                               :value="view.min"
-                               @input="setView({ min: $event.target.value })" />
-                    </div>
-                    <span class="field-label">and</span>
-                    <div class="w-28">
-                        <input type="text"
-                               class="input-text input-field-canvas h-9"
-                               placeholder="max"
-                               aria-label="Greatest value shown"
-                               :value="view.max"
-                               @input="setView({ max: $event.target.value })" />
-                    </div>
-                </div>
+                {{ limit_inputs("canLimit()", "view", "setView") }}
+
+                {# the one value of a categorical input the tiles were narrowed to, from the table of its draws #}
+                <button type="button"
+                        class="btn-secondary h-9 px-3 rounded-md text-sm font-mono cursor-pointer"
+                        x-show="view.choice && view.sort"
+                        x-cloak
+                        title="Show every value"
+                        @click="setView({ choice: '' })">
+                    <span x-text="`Only ${view.choice}`"></span>
+                    <span class="ml-2 font-black">&times;</span>
+                </button>
 
                 <div class="flex items-center gap-3 ml-auto text-sm font-mono text-ink-secondary">
                     <span x-text="waiting() ? '' : `${shownTrials().length} of ${trials.length} trials`"></span>
@@ -361,6 +424,162 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </template>
             </div>
         </div>
+        {% endcall %}
+    </section>
+
+    {# what the trials drew of one input, against its distribution, and the trials behind it (lib/input-draws.ts) #}
+    <section x-show="inputColumns().length > 0"
+             data-toc="Input Distributions"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:inputs:open')">
+        {% call collapsible("Input Distributions",
+                            icon="M3 20h18M3 17c4 0 4-12 9-12s5 12 9 12",
+                            badge="`${inputColumns().length} input${inputColumns().length === 1 ? '' : 's'}`") %}
+        <div class="card shadow-xl p-6 space-y-4">
+            <p class="text-sm text-ink-secondary">What the trials drew of an input, against its distribution. Zoom the chart or click a bar to narrow the trials listed, and double-click to zoom back out.</p>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="flex items-center gap-2">
+                    <span class="field-label">Input</span>
+                    <div class="relative w-80"
+                         x-data="{ open: false }"
+                         @click.away="open = false">
+                        <button type="button"
+                                class="dropdown-trigger-sm h-9"
+                                :aria-expanded="open"
+                                @click="open = !open">
+                            <span class="truncate"
+                                  x-text="columnLabel(shownInput()?.key)"></span>
+                            <svg class="dropdown-chevron"
+                                 :class="open ? 'rotate-180' : ''"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="3"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div x-show="open"
+                             x-cloak
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                            <template x-for="column in inputColumns()"
+                                      :key="column.key">
+                                <button type="button"
+                                        class="dropdown-option truncate"
+                                        :class="column.key === shownInput()?.key ? 'dropdown-option-active' : ''"
+                                        :title="columnLabel(column.key)"
+                                        @click="pickInput(column.key); open = false"
+                                        x-text="columnLabel(column.key)"></button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                {# what the trial page's table of distributions says of it #}
+                <template x-if="inputDraws">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-mono text-ink-body">
+                        {{ dist_type_badge("inputDraws.distribution") }}
+                        <span class="text-ink-secondary"
+                              x-text="inputDraws.distribution.category"></span>
+                        <span><span class="text-ink-muted">nominal:</span>
+                            <span x-text="inputDraws.distribution.nominal !== null ? valueText(inputDraws.distribution.nominal) : (inputDraws.distribution.nominal_label ?? '-')"></span></span>
+                        <span class="flex flex-wrap gap-x-4"
+                              x-html="inputParams"></span>
+                    </div>
+                </template>
+            </div>
+
+            <p class="text-ink-secondary font-mono italic"
+               x-show="inputDraws && inputBars().length === 0"
+               x-cloak>No trial has drawn this input yet.</p>
+            <div id="input-draws-chart"
+                 class="h-96 w-full"
+                 x-show="inputBars().length > 0"></div>
+
+            {# the table's filter, which is its own: the tiles take it only when asked #}
+            <div class="space-y-2 border-t border-line dark:border-subtle pt-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    {{ trial_search("inputView.search", "setInputView") }}
+                    {{ outcome_chips("inputView.outcomes", "toggleInputOutcome", trials="inputTrials()") }}
+                    <button type="button"
+                            class="btn-primary h-9 px-3 rounded-md text-sm font-bold cursor-pointer sm:ml-auto"
+                            title="Sort the tiles by this input and show the trials listed here"
+                            @click="showInTiles()">Show in Available Trials</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    {{ limit_inputs("!categoricalInput()", "inputView", "setInputView") }}
+                    <div class="flex flex-wrap items-center gap-1"
+                         x-show="categoricalInput()"
+                         x-cloak>
+                        <span class="field-label mr-1">Value</span>
+                        <template x-for="bar in categoricalInput() ? inputBars() : []"
+                                  :key="bar.x">
+                            <button type="button"
+                                    class="px-3 py-1 rounded-md text-sm font-bold font-mono cursor-pointer"
+                                    :class="inputView.choice === bar.x ? 'bg-accent-500 text-white' : 'btn-secondary'"
+                                    :aria-pressed="inputView.choice === bar.x"
+                                    @click="clickInputBar(bar.x)"
+                                    x-text="bar.x"></button>
+                        </template>
+                    </div>
+                    <div class="flex items-center gap-3 ml-auto text-sm font-mono text-ink-secondary">
+                        <button type="button"
+                                class="btn-secondary h-9 px-3 rounded-md text-sm font-mono cursor-pointer"
+                                x-show="inputZoom"
+                                x-cloak
+                                title="Zoom back out"
+                                @click="resetInputZoom()">
+                            <span x-text="inputZoom ? `Zoomed: ${valueText(inputZoom[0])} to ${valueText(inputZoom[1])}` : ''"></span>
+                            <span class="ml-2 font-black">&times;</span>
+                        </button>
+                        <span x-text="`${inputRows().length} of ${inputTrials().length} trials`"></span>
+                        <button type="button"
+                                class="font-bold uppercase tracking-widest text-accent-500 hover:underline cursor-pointer"
+                                x-show="inputViewChanged()"
+                                x-cloak
+                                @click="resetInputView()">Reset</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overflow-auto max-h-96 custom-scrollbar">
+                <table class="row-table w-full text-sm font-mono">
+                    <thead class="sticky top-0 z-10 bg-surface">
+                        <tr class="text-left text-ink-secondary">
+                            <th class="py-1 pr-4">{{ draw_heading("''", "'Trial'") }}</th>
+                            <th class="py-1 pr-4">{{ draw_heading("byValue", "columnLabel(shownInput()?.key)") }}</th>
+                            <th class="py-1 whitespace-nowrap">Stat</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="row in inputRows()"
+                                  :key="row.trial">
+                            <tr class="text-ink-body">
+                                <td class="py-1.5 pr-4 whitespace-nowrap">
+                                    <a :href="`/mosaic/${row.trial}`"
+                                       class="px-2"
+                                       :class="`badge-${row.outcome}`"
+                                       x-text="row.trial"></a>
+                                    <span class="ml-2 text-ink-muted"
+                                          x-show="row.nominal">nominal</span>
+                                </td>
+                                <td class="py-1.5 pr-4 tabular-nums wrap-anywhere"
+                                    x-text="valueText(row.value)"></td>
+                                <td class="py-1.5 tabular-nums whitespace-nowrap"
+                                    :class="Math.abs(row.z_score ?? 0) > 2 ? 'text-warning-600 dark:text-warning-400' : ''"
+                                    x-text="statText(row)"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+                <p class="py-2 text-sm text-ink-secondary font-mono italic"
+                   x-show="inputDraws && inputRows().length === 0"
+                   x-cloak>No trial matches.</p>
+            </div>
+        </div>
+        {% endcall %}
     </section>
 
     <template x-if="!loading && trials.length === 0">
@@ -371,19 +590,12 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# whether each requirement is met: the trials show it passes at least as often as asked #}
     <section x-show="requirements && requirements.requirements.length > 0"
-             data-toc="Requirements">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-            </svg>
-            Requirements
-        </h2>
-
+             data-toc="Requirements"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:requirements:open')">
+        {% call collapsible("Requirements",
+                            icon="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4",
+                            badge="`${requirements?.requirements.length ?? 0} requirement${requirements?.requirements.length === 1 ? '' : 's'}`") %}
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">Whether each requirement passes at least as often as you need.</p>
             {{ share_inputs(for_requirements=True) }}
@@ -459,23 +671,15 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 Choose how many trials to run before running them, since adding more until a requirement is met overstates the confidence.
             </p>
         </div>
+        {% endcall %}
     </section>
 
     {# the correlation of each input with each metric and requirement, and the trials of the cell clicked #}
     <section x-show="correlations !== null"
-             data-toc="Correlations">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M4 20h16M4 20V4m3 12l4-5 3 2 5-7" />
-            </svg>
-            Correlations
-        </h2>
-
+             data-toc="Correlations"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:correlations:open')">
+        {% call collapsible("Correlations", icon="M4 20h16M4 20V4m3 12l4-5 3 2 5-7") %}
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-ink-secondary font-mono italic"
                x-show="correlations?.reason"
@@ -678,23 +882,16 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
             </div>
         </div>
+        {% endcall %}
     </section>
 
     {# a formula for how the inputs work together on each outcome, and where trials pass #}
     <section x-show="ruleColumns().length > 0"
-             data-toc="Rules of Thumb">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" />
-            </svg>
-            Rules of Thumb
-        </h2>
-
+             data-toc="Rules of Thumb"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:rules:open')">
+        {% call collapsible("Rules of Thumb",
+                            icon="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5") %}
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">A short formula for how the inputs work together on an outcome, and where trials pass.</p>
             <div class="flex flex-wrap items-center gap-2">
@@ -851,23 +1048,16 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
             </div>
         </div>
+        {% endcall %}
     </section>
 
     {# which two inputs explain most of a metric, and how they trade off #}
     <section x-show="showsPairs()"
-             data-toc="Input Pairs">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-            </svg>
-            Input Pairs
-        </h2>
-
+             data-toc="Input Pairs"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:pairs:open')">
+        {% call collapsible("Input Pairs",
+                            icon="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1") %}
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">
                 How much of a metric's variation inputs explain together. Click a row to see how its first two trade off.
@@ -1083,23 +1273,17 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </dl>
             </div>
         </div>
+        {% endcall %}
     </section>
 
     {# what nearly every possible trial stays within, for each metric #}
     <section x-show="bounds && bounds.metrics.length > 0"
-             data-toc="Metric Bounds">
-        <h2 class="text-xl font-black text-accent-500 mb-4 flex items-center uppercase tracking-tight">
-            <svg class="w-6 h-6 mr-2 stroke-current"
-                 fill="none"
-                 viewBox="0 0 24 24"
-                 stroke-width="2.5">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M4 4v16M20 4v16M8 16v-4m4 4V8m4 8v-6" />
-            </svg>
-            Metric Bounds
-        </h2>
-
+             data-toc="Metric Bounds"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:bounds:open')">
+        {% call collapsible("Metric Bounds",
+                            icon="M4 4v16M20 4v16M8 16v-4m4 4V8m4 8v-6",
+                            badge="`${bounds?.metrics.length ?? 0} metric${bounds?.metrics.length === 1 ? '' : 's'}`") %}
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">
                 What a share of all possible trials should stay under and over, for each metric. Click a metric to see its histogram
@@ -1187,6 +1371,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                      class="h-96 w-full"></div>
             </div>
         </div>
+        {% endcall %}
     </section>
 </div>
 {% endblock %}

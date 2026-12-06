@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, TypedDict, get_args
 
 import polars as pl
-import stochas
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
@@ -53,6 +52,7 @@ from ..correlations import (
     CorrelationColumn,
     CorrelationReport,
     GroupRanking,
+    InputDraws,
     MetricValues,
     PairPoints,
     RequirementsReport,
@@ -62,6 +62,7 @@ from ..correlations import (
     bounds_report,
     correlation_report,
     group_ranking,
+    input_draws,
     metric_values,
     pair_fits,
     pair_points,
@@ -73,13 +74,9 @@ from ..correlations import (
 )
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
+    dist_entry,
     read_distributions,
     read_named_values,
-    safe_param,
-    extract_sampled_labels,
-    sampled_values_in_dist_unit,
-    split_nominal,
-    z_and_percentile,
 )
 from ..plot_config import PlotProfile as _PlotProfile
 from ..plot_config import PlotProfileTab as _PlotProfileTab
@@ -391,6 +388,22 @@ async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool |
     if values is None:
         raise HTTPException(status_code=404, detail=f"No column {column} in this job")
     return values
+
+
+@router.get("/api/inputs/draws")
+async def get_input_draws(column: str = Query(...)) -> InputDraws:
+    """An input's distribution and what each trial drew of it. `column` is its column key, such as `input:mass`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(input_draws, job, column)
+    except ValueError as exc:
+        logger.exception("Could not read the draws of an input")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No input {column} in this job")
+    return found
 
 
 @router.get("/api/correlations")
@@ -1691,108 +1704,6 @@ async def get_trial_media_file(trial_id: str, filename: str) -> FileResponse:
     )
 
 
-def _chart_data(dist: stochas.AnyDist) -> dict[str, Any]:
-    """
-    Return chart data for the distribution tooltip.
-
-    Categorical distributions are detected by duck-typing `choices` and rendered
-    as a bar chart. Permutations expose `items` but have no meaningful density to
-    plot, so only params are shown. All other distributions get a PDF/PMF trace
-    plus a CDF trace on a secondary y-axis.
-    """
-    import numpy as np
-
-    choices = getattr(dist, "choices", None)
-    if isinstance(choices, dict):
-        labels = [str(k) for k in choices]
-        probs = [float(v) for v in choices.values()]
-        return {
-            "chart_type": "categorical",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": labels,
-            "cat_probs": probs,
-            "is_discrete": True,
-        }
-
-    if getattr(dist, "items", None) is not None:
-        return {
-            "chart_type": "permutation",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": True,
-        }
-
-    n = 200
-    try:
-        if isinstance(dist, stochas.DiscreteDistribution):
-            k_low = int(dist.ppf(0.001))
-            k_high = max(int(dist.ppf(0.999)), k_low + 1)
-            k = np.arange(k_low, k_high + 1)
-            pdf_y = np.asarray(dist.pmf(k), dtype=float)
-            cdf_y = np.asarray(dist.cdf(k), dtype=float)
-            xs = [float(v) for v in k]
-            return {
-                "chart_type": "discrete",
-                "pdf_x": xs,
-                "pdf_y": pdf_y.tolist(),
-                "cdf_x": xs,
-                "cdf_y": cdf_y.tolist(),
-                "cat_labels": [],
-                "cat_probs": [],
-                "is_discrete": True,
-            }
-        if isinstance(dist, stochas.CauchyDistribution):
-            x_low = dist.theta - 5 * dist.sigma
-            x_high = dist.theta + 5 * dist.sigma
-        else:
-            x_low = float(dist.ppf(0.001))
-            x_high = float(dist.ppf(0.999))
-        x = np.linspace(x_low, x_high, n)
-        pdf_y = np.asarray(dist.pdf(x), dtype=float)
-        cdf_y = np.asarray(dist.cdf(x), dtype=float)
-        return {
-            "chart_type": "continuous",
-            "pdf_x": x.tolist(),
-            "pdf_y": pdf_y.tolist(),
-            "cdf_x": x.tolist(),
-            "cdf_y": cdf_y.tolist(),
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": False,
-        }
-    except Exception:
-        return {
-            "chart_type": "none",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": dist.is_discrete,
-        }
-
-
-def _extract_sampled_permutations(
-    named_raw: dict[str, Any], name: str
-) -> list[list[Any]] | None:
-    """Pull every drawn permutation out of a NamedValue's stored_value, where each draw is itself a list of items."""
-    entry = named_raw.get(name) or named_raw.get("root", {}).get(name)
-    if entry is None:
-        return None
-    sv = entry.get("stored_value")
-    if isinstance(sv, list) and sv and all(isinstance(row, list) for row in sv):
-        return sv
-    return None
-
-
 @router.get("/{trial_id}/dists")
 async def get_trial_dists(trial_id: str) -> dict[str, Any]:
     """Returns per-trial distribution configs merged with sampled values and PDF/PMF data."""
@@ -1814,62 +1725,9 @@ async def get_trial_dists(trial_id: str) -> dict[str, Any]:
     named_raw = read_named_values(trial_dir)
 
     loop = asyncio.get_running_loop()
-
-    def _build_entries() -> list[dict[str, Any]]:
-        entries = []
-        for dist in dist_dict.values():
-            chart = _chart_data(dist)
-            is_permutation = chart["chart_type"] == "permutation"
-            # permutations store each draw as a list of items (a 2D array overall), so
-            # the flat-scalar/flat-label extractors below don't apply to them
-            sampled_values = (
-                None if is_permutation else sampled_values_in_dist_unit(named_raw, dist)
-            )
-            sampled = sampled_values[0] if sampled_values else None
-            sampled_labels = (
-                None if is_permutation else extract_sampled_labels(named_raw, dist.name)
-            )
-            sampled_permutations = (
-                _extract_sampled_permutations(named_raw, dist.name)
-                if is_permutation
-                else None
-            )
-            z_score, percentile = z_and_percentile(dist, sampled)
-            # nominal may be any type T (float, str, list...); expose as a
-            # scalar float when possible, or as a string label (e.g. for
-            # categorical nominals like "class_A"), mirroring sampled_value /
-            # sampled_labels
-            nominal, nominal_label = split_nominal(
-                dist.nominal if dist.has_nominal else None
-            )
-            entries.append(
-                {
-                    "name": dist.name,
-                    "dist_type": dist.dist_type,
-                    "category": dist.category,
-                    "units": str(dist.unit) if dist.unit is not None else "unset",
-                    "nominal": nominal,
-                    "nominal_label": nominal_label,
-                    "sampled_value": sampled,
-                    "sampled_values": sampled_values,
-                    "sampled_labels": sampled_labels,
-                    "sampled_permutations": sampled_permutations,
-                    "z_score": z_score,
-                    "percentile": percentile,
-                    "is_discrete": chart["is_discrete"],
-                    "chart_type": chart["chart_type"],
-                    "pdf_x": chart["pdf_x"],
-                    "pdf_y": chart["pdf_y"],
-                    "cdf_x": chart["cdf_x"],
-                    "cdf_y": chart["cdf_y"],
-                    "cat_labels": chart["cat_labels"],
-                    "cat_probs": chart["cat_probs"],
-                    "params": {k: safe_param(v) for k, v in dist.table_params.items()},
-                }
-            )
-        return entries
-
-    entries = await loop.run_in_executor(None, _build_entries)
+    entries = await loop.run_in_executor(
+        None, lambda: [dist_entry(dist, named_raw) for dist in dist_dict.values()]
+    )
     return {"entries": entries}
 
 

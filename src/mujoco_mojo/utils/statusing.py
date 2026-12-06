@@ -37,6 +37,7 @@ __all__ = [
     "RequirementResult",
     "StepStatus",
     "TrialStatus",
+    "limits_text",
 ]
 
 logger = get_logger(__name__)
@@ -137,6 +138,16 @@ class RequirementResult(MojoBaseModel):
     """Whether the check stopped being re-evaluated once it first passed."""
 
 
+def limits_text(lower: float | None, upper: float | None, unit: str) -> str:
+    """A metric's limits, as `must be >= 2 m and <= 3 m`, or empty without any. `unit` is written after each number as it is given."""
+    limits = " and ".join(
+        f"{sign} {limit:g}{unit}"
+        for sign, limit in ((">=", lower), ("<=", upper))
+        if limit is not None
+    )
+    return f"must be {limits}" if limits else ""
+
+
 class MetricResult(MojoBaseModel):
     """A number measured at the end of a trial."""
 
@@ -168,6 +179,18 @@ class MetricResult(MojoBaseModel):
         return (self.lower is None or self.value >= self.lower) and (
             self.upper is None or self.value <= self.upper
         )
+
+    @property
+    def unit_suffix(self) -> str:
+        """The unit as it follows a number, such as ` inch`, or empty without one."""
+        return f" {self.unit}" if self.unit else ""
+
+    @property
+    def value_text(self) -> str:
+        """`value` to six digits with its unit, or `no value`."""
+        if self.value is None:
+            return "no value"
+        return f"{self.value:.6g}{self.unit_suffix}"
 
 
 class StepStatus(MojoBaseModel):
