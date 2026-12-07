@@ -56,6 +56,7 @@
 - The berthing and tennis racket examples start from keys in their models instead of setting their start in code
     - Berthing's start poses are keys named `home_<name>`, so Reloaded's key dropdown and a MuJoCo viewer's key picker switch between them
     - The tennis racket's spin is its initial key, `spin`
+- Added a new foosball example
 - Docs updates
     - Documented the `examples` extra
     - Added setting a body's velocity during a run to the Keyframes guide

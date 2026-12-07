@@ -21,6 +21,7 @@ class ExampleName(StrEnum):
     BOXES_AND_SPRINGS = "boxes-and-springs"
     BOXES_AND_SPRINGS_OPTIMIZATION = "boxes-and-springs-optimization"
     TENNIS_RACKET = "tennis-racket"
+    FOOSBALL = "foosball"
 
 
 class Example(BaseModel):
@@ -65,6 +66,10 @@ EXAMPLES: dict[ExampleName, Example] = {
     ExampleName.TENNIS_RACKET: Example(
         module="mujoco_mojo.examples.tennis_racket.simulation",
         summary="A racket spun about its middle axis, which flips over and over (the tennis racket theorem).",
+    ),
+    ExampleName.FOOSBALL: Example(
+        module="mujoco_mojo.examples.foosball.simulation",
+        summary="A foosball table with a ball served from either side at a random angle and speed, and eight rods of figures that slide and rotate.",
     ),
 }
 """Every example, by name."""
