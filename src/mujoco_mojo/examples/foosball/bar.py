@@ -1,3 +1,4 @@
+import math
 from typing import TYPE_CHECKING, Self
 
 import numpy as np
@@ -6,10 +7,12 @@ from pydantic import model_validator
 import mujoco_mojo as mojo
 
 from .meta import (
+    TIMESTEP,
     BarDensity,
     BarDimension,
     BarFriction,
     BarPos,
+    BarServo,
     FigureDimension,
     Side,
     TableDimension,
@@ -19,9 +22,16 @@ if TYPE_CHECKING:
     from .table import Table
 
 
+# figures are a collision class of their own, so they pass through each other but still hit the ball and the table, which are in the default one
+FIGURE_CONTYPE = 2
+FIGURE_CONAFFINITY = 1
+
+
 class Figure(mojo.UserData):
     torso: mojo.GeomBox
     head: mojo.GeomSphere
+    y: float
+    """Where the figure sits along the bar's axis when the bar is centered."""
 
     @classmethod
     def new(
@@ -38,6 +48,8 @@ class Figure(mojo.UserData):
             / 2,
             pose=mojo.PoseQuat(pos=np.array((x, y, z_feet + torso_height / 2 * 1.01))),
             density=BarDensity.FIGURE,
+            contype=FIGURE_CONTYPE,
+            conaffinity=FIGURE_CONAFFINITY,
             rgba=side.color.rgba,
         )
         head = mojo.GeomSphere(
@@ -49,10 +61,12 @@ class Figure(mojo.UserData):
                 )
             ),
             density=BarDensity.FIGURE,
+            contype=FIGURE_CONTYPE,
+            conaffinity=FIGURE_CONAFFINITY,
             rgba=side.color.rgba,
         )
         body.geoms.extend((torso, head))
-        return cls(torso=torso, head=head)
+        return cls(torso=torso, head=head, y=y)
 
 
 class Bar(mojo.UserData):
@@ -60,12 +74,22 @@ class Bar(mojo.UserData):
     pos: BarPos
     body: mojo.Body
     players: list[Figure]
+    x: float
+    """Where the bar lies along the table. Kept here because working it out from `pos` converts units, which is too slow to do every step."""
+    travel: float
+    """How far the bar can slide either way from center."""
+    slide: mojo.Joint
+    slide_servo: mojo.ActuatorPosition
+    """Moves the bar along its axis, commanded by the position it should be at."""
+    rotate_servo: mojo.ActuatorPosition
+    """Turns the bar about its axis, commanded by the angle it should be at."""
 
     @classmethod
     def new(cls, table: Table, side: Side, pos: BarPos) -> Self:
         # the rod lies across the table, centered on it, and sticks out of both side walls
         x = side.sign * pos.distance_to_centerfield
         z = TableDimension.THICKNESS / 2 + BarDimension.ROD_HEIGHT
+        travel = pos.travel
 
         # the handle is on the side's own side of the table, a grip with a wider cap at the end
         end = side.sign * pos.length / 2
@@ -74,26 +98,28 @@ class Bar(mojo.UserData):
         # past the rod's end by a hair, so the two end faces are not coplanar
         cap_end = end + side.sign * 0.02 * BarDimension.HANDLE_CAP_LENGTH
 
+        slide = mojo.Joint(
+            name=mojo.JointName(f"{side}_{pos}_bar_slide"),
+            type=mojo.JointType.SLIDE,
+            axis=np.array((0, 1, 0)),
+            # the bar stops where its outermost figure meets the side wall
+            range=np.array((-travel, travel)),
+            frictionloss=BarFriction.SLIDE,
+        )
+        rotate = mojo.Joint(
+            name=mojo.JointName(f"{side}_{pos}_bar_rotate"),
+            type=mojo.JointType.HINGE,
+            axis=np.array((0, 1, 0)),
+            frictionloss=BarFriction.ROTATE,
+            # the body's frame is the table's, so the axis is put through the rod
+            pos=mojo.Pos(np.array((x, 0, z))),
+        )
+
         body = mojo.Body(
             name=mojo.BodyName(f"{side}_{pos}_bar"),
             # the figures' weight is below the rod, so without this the bar would swing like a pendulum
             gravcomp=1,
-            joints=[
-                mojo.Joint(
-                    name=mojo.JointName(f"{side}_{pos}_bar_slide"),
-                    type=mojo.JointType.SLIDE,
-                    axis=np.array((0, 1, 0)),
-                    frictionloss=BarFriction.SLIDE,
-                ),
-                mojo.Joint(
-                    name=mojo.JointName(f"{side}_{pos}_bar_rotate"),
-                    type=mojo.JointType.HINGE,
-                    axis=np.array((0, 1, 0)),
-                    frictionloss=BarFriction.ROTATE,
-                    # the body's frame is the table's, so the axis is put through the rod
-                    pos=mojo.Pos(np.array((x, 0, z))),
-                ),
-            ],
+            joints=[slide, rotate],
             # geoms so the bar has the mass a moving body needs, but with no collisions, since the
             # rod passes through the side walls
             sites=[
@@ -132,7 +158,36 @@ class Bar(mojo.UserData):
             )
             for i in range(pos.n_figures)
         ]
-        return cls(pos=pos, side=side, body=body, players=players)
+        # a delayed command is read back from a history, which has to reach back as far as the delay
+        history = math.ceil(BarServo.DELAY / TIMESTEP) + 2
+        slide_servo = mojo.ActuatorPosition(
+            name=mojo.ActuatorName(f"{side}_{pos}_bar_slide_servo"),
+            joint=slide.name,
+            kp=BarServo.SLIDE_KP,
+            kv=BarServo.SLIDE_KV,
+            ctrlrange=np.array((-travel, travel)),
+            delay=BarServo.DELAY,
+            nsample=history,
+        )
+        rotate_servo = mojo.ActuatorPosition(
+            name=mojo.ActuatorName(f"{side}_{pos}_bar_rotate_servo"),
+            joint=rotate.name,
+            kp=BarServo.ROTATE_KP,
+            kv=BarServo.ROTATE_KV,
+            delay=BarServo.DELAY,
+            nsample=history,
+        )
+        return cls(
+            pos=pos,
+            side=side,
+            body=body,
+            players=players,
+            x=x,
+            travel=travel,
+            slide=slide,
+            slide_servo=slide_servo,
+            rotate_servo=rotate_servo,
+        )
 
     @model_validator(mode="after")
     def count_players(self) -> Self:

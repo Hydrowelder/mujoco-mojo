@@ -11,6 +11,8 @@ WALL_COLOR = mojo.utils.Color.STONE_950.rgba
 
 class Table(mojo.UserData):
     body: mojo.Body
+    goal_zones: dict[Side, mojo.SiteBox]
+    """The volume behind each goal mouth, by the side that defends it."""
 
     @classmethod
     def add_side_wall(cls, body: mojo.Body, side: Side) -> None:
@@ -243,6 +245,48 @@ class Table(mojo.UserData):
         return
 
     @classmethod
+    def add_goal_zone(cls, body: mojo.Body, side: Side) -> mojo.SiteBox:
+        """
+        Adds the volume the ball is in once it has gone through a side's goal mouth, as a faint box that is not part of any collision.
+
+        Args:
+            body (mojo.Body): The table body to attach to.
+            side (Side): Which side defends the goal.
+
+        """
+        goal_line = TableDimension.LENGTH / 2 - TableDimension.THICKNESS / 2
+        # the mouth runs from the playing surface up to the goal height above the underside of the table
+        height = TableDimension.GOAL_HEIGHT - TableDimension.THICKNESS
+
+        zone = mojo.SiteBox(
+            name=mojo.SiteName(f"{side}_goal_zone"),
+            size=np.array(
+                (TableDimension.GOAL_ZONE_DEPTH, TableDimension.GOAL_WIDTH, height)
+            )
+            / 2,
+            pose=mojo.PoseEuler(
+                pos=np.array(
+                    (
+                        side.sign * (goal_line + TableDimension.GOAL_ZONE_DEPTH / 2),
+                        0,
+                        TableDimension.GOAL_HEIGHT / 2,
+                    )
+                )
+            ),
+            rgba=np.append(side.color.rgba[:3], 0.25),
+        )
+        body.sites.append(zone)
+        return zone
+
+    def goal_against(self, point: np.ndarray, state: mojo.MjState) -> Side | None:
+        """The side whose goal zone the point is in, which is the side that has been scored on."""
+        for side, zone in self.goal_zones.items():
+            half = state.model.site_size[zone.get_id(state.model)]
+            if np.all(np.abs(point - zone.rt_pos(state)) <= half):
+                return side
+        return None
+
+    @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         assert mojo_model.mjcf.worldbody
 
@@ -271,9 +315,10 @@ class Table(mojo.UserData):
         cls.add_goal_wall(body, Side.YELLOW)
 
         cls.add_field_markings(body)
+        goal_zones = {side: cls.add_goal_zone(body, side) for side in Side}
 
         mojo_model.mjcf.worldbody.bodies.append(body)
-        return cls(body=body)
+        return cls(body=body, goal_zones=goal_zones)
 
 
 if __name__ == "__main__":

@@ -40,19 +40,27 @@ class Ball(mojo.UserData):
 
         # The ball is rolled in from the serving side's wall toward the other wall, at a slight
         # angle off straight across the table
-        angle = float(
-            mojo_model.sample_dist(
-                _angle_dist := mojo.NormalDistribution(
-                    name=mojo.DistName("serve_angle"),
-                    display_name="Serve Angle",
-                    nominal=1.0,
-                    mu=0.0,
-                    sigma=4.0,
-                    unit=US.degree,
-                    category="initial_condition",
+        _angle_dist = None
+        angle = None
+        for attempt in mojo_model.transaction(retry_on=ValueError):
+            with attempt:
+                angle = float(
+                    attempt.sample_dist(
+                        _angle_dist := mojo.NormalDistribution(
+                            name=mojo.DistName("serve_angle"),
+                            display_name="Serve Angle",
+                            nominal=2.0,
+                            mu=0.0,
+                            sigma=4.0,
+                            unit=US.degree,
+                            category="initial_condition",
+                        )
+                    ).squeeze()
                 )
-            ).squeeze()
-        )
+
+                assert _angle_dist.unit
+                if abs(angle / _angle_dist.unit) < 1:
+                    raise ValueError("Angle was too small, retrying")
 
         # starts one ball diameter in from the serving side's wall, at the middle of the table
         serve_y = TableDimension.WIDTH / 2 - TableDimension.THICKNESS / 2
@@ -78,7 +86,7 @@ class Ball(mojo.UserData):
             ).squeeze()
         )
 
-        assert _speed_dist.unit and _angle_dist.unit
+        assert _speed_dist.unit and angle and _angle_dist and _angle_dist.unit
         logger.info(
             f"{_speed_dist.display_name}={serve_speed / _speed_dist.unit:.2f} {_speed_dist.unit}"
         )
