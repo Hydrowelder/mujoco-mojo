@@ -45,6 +45,7 @@ __all__ = [
     "describe_ranking",
     "describe_recent",
     "describe_requirements",
+    "describe_requirements_in_percent",
     "describe_running",
     "describe_summary",
     "describe_timeline",
@@ -492,6 +493,33 @@ def trials_that_missed(job: JobStatus, requirement: str) -> list[int] | str:
             if result.name == wanted and not result.passed
         }
     )
+
+
+def describe_requirements_in_percent(
+    job: JobStatus,
+    name: str = "",
+    probability: float | None = None,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
+) -> str:
+    """`describe_requirements` as a model asks for it, with the probability and confidence in percent, and a value it refuses answered with why."""
+    try:
+        return describe_requirements(
+            job,
+            name,
+            None if probability is None else _share(probability),
+            None if confidence is None else _share(confidence),
+            errors_fail,
+            allowed_failures,
+        )
+    except ValueError as exc:
+        return str(exc)
+
+
+def _share(percent: float) -> float:
+    """A percentage as a share. A model that sends a share, under 1, is taken at its word."""
+    return percent / 100 if percent >= 1 else percent
 
 
 def describe_requirements(

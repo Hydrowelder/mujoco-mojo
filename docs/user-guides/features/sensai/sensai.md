@@ -11,6 +11,8 @@
 
     Where the guides do not cover something, such as an argument of a model element, SensAI looks it up in the Python API of the version of Mojo you have installed.
 
+    Other assistants, such as Claude Code, can [use SensAI's docs and job tools](#using-it-from-another-assistant) too.
+
 ---
 
 ## Setting it up
@@ -131,6 +133,33 @@ All four are on by default. Reloaded only uses `docs`, so with that one off, its
 [sensai.features]
 plot = false
 ```
+
+---
+
+## Using it from another assistant
+
+An assistant that speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), such as Claude Code, can use SensAI's docs and job tools itself. It can then look up how to use your installed version of Mojo, and report on a job's progress, errors, logs, requirements, metrics and correlations with the same numbers the Dojo shows. The tools only read, and they cannot change your plot.
+
+Install the `sensai` extra as above, then register the `mujoco-mojo mcp` command with your assistant. With Claude Code in a `uv` project, run this from the project's folder:
+
+``` bash linenums="0"
+claude mcp add mujoco-mojo -- uv run mujoco-mojo mcp
+```
+
+Most other assistants take the same command in a JSON file:
+
+``` json
+{
+    "mcpServers": {
+        "mujoco-mojo": {
+            "command": "uv",
+            "args": ["run", "mujoco-mojo", "mcp"]
+        }
+    }
+}
+```
+
+Then ask about a job by its working folder, such as "why did the trials in `./workdir` fail?". You need no Dojo running, and no model, key or `[sensai]` setting, since your assistant does the thinking. What the tools return, which can include trial logs, goes to the model behind that assistant.
 
 ---
 

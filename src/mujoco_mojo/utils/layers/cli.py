@@ -1974,6 +1974,30 @@ def run_dojo(
     uvicorn.run(dojo_app, host=host, port=port, log_level="critical")
 
 
+@cli_app.command(name="mcp")
+def run_mcp() -> None:
+    """
+    [bold yellow]Serve SensAI's docs and job tools to an AI assistant over MCP.[/bold yellow]
+
+    The assistant starts this command and talks to it over stdin and stdout, so register it with the assistant instead of running it yourself, such as with [bold cyan]claude mcp add mujoco-mojo -- mujoco-mojo mcp[/bold cyan]. It needs the [bold cyan]sensai[/bold cyan] extra, but no model or API key.
+    """
+    from mujoco_mojo.meta import MCP_LOG_FILE
+
+    # stdout carries the protocol, so log to a file only, and before the server sets up logging of its own
+    setup_logger(terminal=False, log_file=MCP_LOG_FILE)
+
+    try:
+        from mujoco_mojo.utils.sensai.mcp_server import server
+    except ModuleNotFoundError as e:
+        typer.echo(
+            f'{e}. Install the sensai extra: pip install "mujoco-mojo[sensai]"',
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    server.run("stdio")
+
+
 @run_app.command(name="optimization")
 def run_optimizer(
     ctx: typer.Context,

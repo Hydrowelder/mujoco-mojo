@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased Version (2026-12-XX)
+
+- Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
+
 ## Version 2.8.7 (2026-12-06)
 
 - Added support for [MuJoCo 4.1.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-1-0-december-1-2026)

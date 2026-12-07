@@ -69,6 +69,9 @@ FAVICONS_DIR: Final[Path] = CACHE_DIR / "favicons"
 CHANGELOG_CACHE_FILE: Final[Path] = CACHE_DIR / "changelog_cache.md"
 """The last changelog fetched successfully from GitHub, kept as the raw text so a later parser change still reads it. `load_changelog` falls back to it, marked as possibly out of date, when GitHub cannot be reached."""
 
+MCP_LOG_FILE: Final[Path] = STATE_DIR / "mcp.log"
+"""The log of `mujoco-mojo mcp`. It is not in the current folder like other logs, since an assistant may start the server somewhere that cannot be written to."""
+
 LAST_SEEN_VERSION_FILE: Final[Path] = STATE_DIR / "last_seen_changelog_version.txt"
 """The latest changelog version the user has acknowledged, by closing the Dojo's What's Changed window on it. Read fresh on every `GET /changelog/data` request, not cached in memory, so marking it seen takes effect at once, for a later page load and across a restart of the Dojo."""
 

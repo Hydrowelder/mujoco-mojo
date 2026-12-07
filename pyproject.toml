@@ -79,6 +79,7 @@ mesh-decomp = ["coacd>=1.0.7"]
 optimize = ["optuna>=4.8.0", "joblib>=1.5.3", "optuna-dashboard>=0.20.0"]
 sensai = [
     "griffelib>=2.0",
+    "mcp>=2.2.0",
     "pydantic-ai>=2.75.0",
     "pydantic-ai-harness>=0.75.0",
     "requests>=2.32.5",

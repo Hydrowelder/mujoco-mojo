@@ -189,23 +189,15 @@ async def get_requirement_results(
     job = ctx.deps.job_status
     if job is None:
         return NO_JOB
-    try:
-        return await asyncio.to_thread(
-            job_report.describe_requirements,
-            job,
-            requirement,
-            None if probability is None else _share(probability),
-            None if confidence is None else _share(confidence),
-            errors_fail,
-            allowed_failures,
-        )
-    except ValueError as exc:
-        return str(exc)
-
-
-def _share(percent: float) -> float:
-    """A percentage as a share. A model that sends a share, under 1, is taken at its word."""
-    return percent / 100 if percent >= 1 else percent
+    return await asyncio.to_thread(
+        job_report.describe_requirements_in_percent,
+        job,
+        requirement,
+        probability,
+        confidence,
+        errors_fail,
+        allowed_failures,
+    )
 
 
 @job_status_agent.tool

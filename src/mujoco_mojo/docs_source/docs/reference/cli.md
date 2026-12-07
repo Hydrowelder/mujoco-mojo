@@ -9,6 +9,7 @@ Every `mujoco-mojo` command with its arguments and options. Add `--help` to any 
 | [`mujoco-mojo init`](#mujoco-mojo-init)         | Initialize a new empty mujoco-mojo project.                                                        |
 | [`mujoco-mojo reloaded`](#mujoco-mojo-reloaded) | Run a development session in a terminal UI, with the model shown in a MuJoCo viewer.               |
 | [`mujoco-mojo dojo`](#mujoco-mojo-dojo)         | Launch the Mojo Dojo to monitor the progress of a running job.                                     |
+| [`mujoco-mojo mcp`](#mujoco-mojo-mcp)           | Serve SensAI's docs and job tools to an AI assistant over MCP.                                     |
 | [`mujoco-mojo run`](#mujoco-mojo-run)           | Execution commands for various Mojo generators and solvers (Monte Carlo, optimization, etc.).      |
 | [`mujoco-mojo settings`](#mujoco-mojo-settings) | Manage global mujoco-mojo settings (`~/.config/mujoco-mojo/settings.toml` on Linux).               |
 | [`mujoco-mojo docs`](#mujoco-mojo-docs)         | Find the documentation that ships with this version of mujoco-mojo, and build and browse its site. |
@@ -100,6 +101,16 @@ mujoco-mojo dojo [OPTIONS] WORKDIR
 | `--password`, `-pw` | text    | none        | Enable Basic Auth protection                                                                                                                                                                                                 |
 | `--verbose`, `-v`   | count   | `0`         | Increase verbosity (can be repeated, e.g., -vv for DEBUG).                                                                                                                                                                   |
 | `--quiet`, `-q`     | count   | `0`         | Decrease verbosity (can be repeated, e.g., -qq for ERROR).                                                                                                                                                                   |
+
+## `mujoco-mojo mcp`
+
+Serve SensAI's docs and job tools to an AI assistant over MCP.
+
+The assistant starts this command and talks to it over stdin and stdout, so register it with the assistant instead of running it yourself, such as with `claude mcp add mujoco-mojo -- mujoco-mojo mcp`. It needs the `sensai` extra, but no model or API key.
+
+``` bash linenums="0"
+mujoco-mojo mcp [OPTIONS]
+```
 
 ## `mujoco-mojo run`
 
