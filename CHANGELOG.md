@@ -61,6 +61,7 @@
     - Documented the `examples` extra
     - Added setting a body's velocity during a run to the Keyframes guide
     - Added a Post-Processing guide, linked from the Running Jobs and Init guides
+- Security patches
 
 ## Version 2.8.6 (2026-11-29)
 
