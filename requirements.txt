@@ -1848,9 +1848,9 @@ starlette==1.6.0 \
     # via
     #   fastapi
     #   sse-starlette
-stochas==2.2.9 \
-    --hash=sha256:8fffa0c36723e24907974ed0b1f5742654d0251b1bca70026d77b1c61a9cfc70 \
-    --hash=sha256:e6bbb026b4311db9403aca0a8318983d50ce47f0c69713e04d8af78701598a6f
+stochas==2.3.1 \
+    --hash=sha256:c5c9fd9d083c08ad77a4c98a64ce287d04681c58dec05dc4cbc54639785e06dd \
+    --hash=sha256:d90b0b8f47f0b7736f5a8b9daa3dd0adb2c2c03285eb3bfd9ef6de9dbe4f75e4
     # via mujoco-mojo
 tabulate==0.10.0 \
     --hash=sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d \
