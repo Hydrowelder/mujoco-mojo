@@ -19,6 +19,7 @@ from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
 from textual.containers import VerticalScroll
+from textual.css.query import NoMatches
 from textual.pilot import Pilot
 from textual.strip import Strip
 from textual.content import Content
@@ -996,7 +997,11 @@ def test_the_key_picker_lists_the_keys_and_sets_the_one_picked(tmp_path: Path) -
         return app.query_one("#field-key", KeyField).query_one(Select)
 
     def shown() -> str:
-        return str(select().query_one("#label", Static).render())
+        # between a rebuild removing the picker and the new one mounting there is none, which a poll can land in
+        try:
+            return str(select().query_one("#label", Static).render())
+        except NoMatches:
+            return ""
 
     async def scenario() -> None:
         async with app.run_test(size=(140, 30)) as pilot:
