@@ -68,6 +68,7 @@ nav:
               - 7-DOF Arm: user-guides/examples/berthing/7-dof-arm.md
               - Mission Runtime: user-guides/examples/berthing/mission.md
           - Tennis Racket Theorem: user-guides/examples/tennis-racket/tennis-racket.md
+          - Foosball: user-guides/examples/foosball/foosball.md
 
       - Developer:
           - user-guides/developer/developer.md

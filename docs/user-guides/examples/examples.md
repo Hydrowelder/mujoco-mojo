@@ -19,6 +19,7 @@ Every example in these guides ships with Mojo, in the `mujoco_mojo.examples` pac
 | `boxes-and-springs`              | Two boxes joined by springs, with randomized inputs for a Monte Carlo study.                | [Generate Script](../workflow/generate-script.md)        |
 | `boxes-and-springs-optimization` | Two boxes joined by springs, with an objective to tune them in an optimization study.       | [Optimization](../features/optimization/optimization.md) |
 | `tennis-racket`                  | A racket spun about its middle axis, which flips over and over (the tennis racket theorem). | [Tennis Racket Theorem](tennis-racket/tennis-racket.md)  |
+| `foosball`                       | A foosball table with a ball and eight rods of figures that slide and rotate.               | [Foosball](foosball/foosball.md)                         |
 
 Open one in [Reloaded](../features/reloaded/reloaded.md) by its name:
 

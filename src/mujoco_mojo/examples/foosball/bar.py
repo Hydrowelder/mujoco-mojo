@@ -22,11 +22,6 @@ if TYPE_CHECKING:
     from .table import Table
 
 
-# figures are a collision class of their own, so they pass through each other but still hit the ball and the table, which are in the default one
-FIGURE_CONTYPE = 2
-FIGURE_CONAFFINITY = 1
-
-
 class Figure(mojo.UserData):
     torso: mojo.GeomBox
     head: mojo.GeomSphere
@@ -48,8 +43,6 @@ class Figure(mojo.UserData):
             / 2,
             pose=mojo.PoseQuat(pos=np.array((x, y, z_feet + torso_height / 2 * 1.01))),
             density=BarDensity.FIGURE,
-            contype=FIGURE_CONTYPE,
-            conaffinity=FIGURE_CONAFFINITY,
             rgba=side.color.rgba,
         )
         head = mojo.GeomSphere(
@@ -61,8 +54,6 @@ class Figure(mojo.UserData):
                 )
             ),
             density=BarDensity.FIGURE,
-            contype=FIGURE_CONTYPE,
-            conaffinity=FIGURE_CONAFFINITY,
             rgba=side.color.rgba,
         )
         body.geoms.extend((torso, head))

@@ -42,6 +42,7 @@ class Ball(mojo.UserData):
         # angle off straight across the table
         _angle_dist = None
         angle = None
+        # --8<-- [start:redraw]
         for attempt in mojo_model.transaction(retry_on=ValueError):
             with attempt:
                 angle = float(
@@ -61,6 +62,7 @@ class Ball(mojo.UserData):
                 assert _angle_dist.unit
                 if abs(angle / _angle_dist.unit) < 1:
                     raise ValueError("Angle was too small, retrying")
+        # --8<-- [end:redraw]
 
         # starts one ball diameter in from the serving side's wall, at the middle of the table
         serve_y = TableDimension.WIDTH / 2 - TableDimension.THICKNESS / 2
