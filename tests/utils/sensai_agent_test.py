@@ -11,6 +11,7 @@ import logging
 from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,6 +28,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai import ModelAPIError
+from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
 from pydantic_ai.models import Model
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import (
@@ -35,7 +37,9 @@ from pydantic_ai.models.function import (
     DeltaToolCalls,
     FunctionModel,
 )
+from starlette.types import ASGIApp, Message, Scope
 
+import mujoco_mojo as mojo
 from mujoco_mojo import MojoModel
 from mujoco_mojo.stochas import DistName, NormalDistribution
 from mujoco_mojo.settings import (
@@ -243,6 +247,8 @@ JOB_TOOLS = (
     "get_input_distributions",
     "get_trial_inputs",
     "get_input_outliers",
+    "get_metric_results",
+    "get_correlations",
 )
 NO_JOB = "No job is currently loaded."
 NOW = datetime(2026, 3, 1, 12, 0, 0, tzinfo=UTC)
@@ -350,6 +356,8 @@ class TestJobAgent:
             ("get_input_distributions", {}),
             ("get_trial_inputs", {"trial_num": 1}),
             ("get_input_outliers", {"distribution": "wind"}),
+            ("get_metric_results", {}),
+            ("get_correlations", {}),
         ],
     )
     def test_every_tool_says_so_when_no_job_is_loaded(
@@ -575,6 +583,38 @@ class TestJobAgent:
 
         assert "speed: failed in 1 of 1 trials" in everything
         assert "  too fast" in one
+
+    def test_a_probability_is_taken_in_percent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        job = make_job(tmp_path, {}, n_trial=2)
+        job.update_trial(
+            TrialStatus(
+                trial_num=0,
+                completion=Completion.SUCCESS,
+                requirements=[RequirementResult(name="speed", passed=True, message="")],
+            ),
+            save=False,
+        )
+        asked: list[tuple[Any, ...]] = []
+
+        def described(job: JobStatus, *args: Any) -> str:
+            asked.append(args)
+            return "judged"
+
+        monkeypatch.setattr(job_report, "describe_requirements", described)
+
+        self.ask(
+            make_deps(None, job=job),
+            "get_requirement_results",
+            probability=99.73,
+            confidence=90,
+        )
+
+        ((_, probability, confidence, errors_fail, allowed_failures),) = asked
+        assert (probability, confidence) == (pytest.approx(0.9973), 0.9)
+        assert errors_fail is False
+        assert allowed_failures is None
 
     def test_the_configuration_is_told(self, tmp_path: Path) -> None:
         text = self.ask(
@@ -898,7 +938,13 @@ class TestDocsAgent:
 
         run_docs_agent(FunctionModel(look))
 
-        assert set(tools) == {"search_docs", "read_docs", "read_settings"}
+        assert set(tools) == {
+            "search_docs",
+            "read_docs",
+            "search_api",
+            "read_api",
+            "read_settings",
+        }
         for name, parameters in tools.items():
             for parameter, schema in parameters.items():
                 assert "such as" in schema.get("description", ""), (name, parameter)
@@ -927,6 +973,61 @@ class TestDocsAgent:
         run_docs_agent(scripted(call("read_settings", section="dojo"), say("done")))
 
         assert "SensAI read_settings 'dojo'" in caplog.text
+
+    def test_a_search_of_the_api_lists_names_with_what_they_are(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+
+        seen = self.results(call("search_api", query="accelerometer sensor"))
+
+        assert str(seen[0]).startswith(
+            "1. mojo.SensorAccelerometer (class): This element creates a 3-axis"
+        )
+        assert "SensAI search_api 'accelerometer sensor':" in caplog.text
+
+    def test_a_search_of_the_api_that_matches_nothing_says_so(self) -> None:
+        seen = self.results(call("search_api", query="zzzqqq"))
+
+        assert "Nothing in the Python API matches" in str(seen[0])
+
+    def test_a_class_of_the_api_is_read_with_how_to_import_it(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+
+        seen = self.results(call("read_api", name="mojo.SensorAccelerometer"))
+
+        assert "import mujoco_mojo as mojo" in str(seen[0])
+        assert "site: SiteName (required)" in str(seen[0])
+        assert "SensAI read_api: mojo.SensorAccelerometer" in caplog.text
+
+    @staticmethod
+    def prompt() -> str:
+        prompts: list[str] = []
+
+        def look(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            prompts.append(instructions(messages))
+            return ModelResponse(parts=[TextPart("ok")])
+
+        run_docs_agent(FunctionModel(look))
+        return prompts[0]
+
+    def test_it_is_told_to_turn_to_the_api_and_to_write_like_the_docs(self) -> None:
+        prompt = self.prompt()
+
+        assert "use search_api and read_api" in prompt
+        assert "Write your answer in the style of the Mojo docs" in prompt
+
+    def test_the_example_answer_it_is_shown_builds_a_model(self) -> None:
+        """The model copies the example, so it has to be code that works."""
+        code = self.prompt().split("```python\n")[1].split("```")[0]
+        box = mojo.Body(name=mojo.BodyName("box"))
+        mjcf = mojo.Mujoco(worldbody=mojo.WorldBody(bodies=[box]))
+
+        exec(code, {"mojo": mojo, "box": box, "mojo_model": SimpleNamespace(mjcf=mjcf)})
+
+        assert mjcf.prep_for_sim().model.sensor("imu_acc").dim.item() == 3
 
 
 class TestEditingThePlot:
@@ -1747,6 +1848,45 @@ class TestReadingThePlot:
         assert "toUnit" in seen[1]
 
 
+class TestTheTrendifyScript:
+    def test_the_script_is_kept_for_the_reply_and_the_model_is_told_not_to_write_it(
+        self,
+    ) -> None:
+        config = make_config()
+        deps = make_deps(config)
+        told: list[Any] = []
+
+        def finish(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return ModelResponse(parts=[TextPart("It plots one signal.")])
+
+        run_plot_agent(scripted(call("get_trendify_script"), finish), deps)
+
+        assert deps.trendify_script == config.to_trendify_script()
+        assert deps.current_plot_config == config
+        assert "shown to the user under your reply" in told[0]
+        assert "Do not write it out" in told[0]
+
+    def test_there_is_no_script_when_no_plot_is_loaded(self) -> None:
+        deps = make_deps(None)
+        told: list[Any] = []
+
+        def finish(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return ModelResponse(parts=[TextPart("Nothing to write.")])
+
+        run_plot_agent(scripted(call("get_trendify_script"), finish), deps)
+
+        assert deps.trendify_script is None
+        assert told == ["No plot config is currently loaded."]
+
+    def test_the_prompt_names_the_tool(self) -> None:
+        tools, prompt = TestWhatTheModelIsTold.offered_tools_and_prompt()
+
+        assert "get_trendify_script" in tools
+        assert "never write it out" in prompt
+
+
 class TestProfiles:
     @pytest.fixture(autouse=True)
     def profiles(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -2456,6 +2596,148 @@ class TestChatRoute:
         assert data["compacted"] is False
         assert data["conversation"] == history
 
+    @staticmethod
+    async def post_and_hang_up(
+        app: ASGIApp, path: str, payload: dict[str, Any], hang_up: asyncio.Event
+    ) -> None:
+        """Posts `payload` to `app` and closes the connection once `hang_up` is set, as the chat's Stop button does."""
+        sent = False
+
+        async def receive() -> Message:
+            nonlocal sent
+            if not sent:
+                sent = True
+                body = json.dumps(payload).encode()
+                return {"type": "http.request", "body": body, "more_body": False}
+            await hang_up.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(_message: Message) -> None:
+            pass
+
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"content-type", b"application/json")],
+            "client": ("127.0.0.1", 1),
+            "server": ("127.0.0.1", 80),
+        }
+        await asyncio.wait_for(app(scope, receive, send), 5)
+
+    def test_a_chat_request_the_browser_drops_stops_the_model(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stopped: list[bool] = []
+
+        async def scenario() -> None:
+            writing, ended = asyncio.Event(), asyncio.Event()
+
+            async def stream(
+                _messages: list[ModelMessage], _info: AgentInfo
+            ) -> AsyncIterator[str]:
+                yield "Type "
+                writing.set()
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    stopped.append(True)
+                    raise
+                finally:
+                    ended.set()
+
+            monkeypatch.setattr(
+                sensai_router,
+                "build_fallback_model",
+                lambda: FunctionModel(stream_function=stream),
+            )
+            await self.post_and_hang_up(
+                client.app, "/sensai/chat", {"message": "hi"}, writing
+            )
+            await asyncio.wait_for(ended.wait(), 5)
+
+        asyncio.run(scenario())
+
+        assert stopped == [True]
+
+    def test_a_summary_the_browser_drops_stops_the_model(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stopped: list[bool] = []
+
+        async def scenario() -> None:
+            asked, ended = asyncio.Event(), asyncio.Event()
+
+            async def summarize(
+                _messages: list[ModelMessage], _info: AgentInfo
+            ) -> ModelResponse:
+                asked.set()
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    stopped.append(True)
+                    raise
+                finally:
+                    ended.set()
+                return ModelResponse(parts=[TextPart("summary")])
+
+            monkeypatch.setattr(
+                sensai_router,
+                "build_fallback_model",
+                lambda: FunctionModel(summarize),
+            )
+            history = [
+                entry
+                for number in range(4)
+                for entry in (
+                    {"role": "user", "content": f"question {number}"},
+                    {"role": "assistant", "content": f"answer {number}"},
+                )
+            ]
+            await self.post_and_hang_up(
+                client.app, "/sensai/compact", {"message_history": history}, asked
+            )
+            await asyncio.wait_for(ended.wait(), 5)
+
+        asyncio.run(scenario())
+
+        assert stopped == [True]
+
+    def test_the_open_trial_goes_to_the_chat_agent_and_the_specialist(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        told: list[str] = []
+
+        def route(messages: list[ModelMessage]) -> ModelResponse:
+            told.append(instructions(messages))
+            return call("ask_job_status_agent", request="how did this trial do?")(
+                messages
+            )
+
+        def look(messages: list[ModelMessage]) -> ModelResponse:
+            told.append(instructions(messages))
+            return ModelResponse(parts=[TextPart("It passed.")])
+
+        model = self.router_model([route, say("It passed.")], [look])
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+
+        response = client.post(
+            "/sensai/chat", json={"message": "how did this go?", "trial_num": 12}
+        )
+
+        assert response.status_code == 200
+        assert len(told) == 2
+        assert all(
+            '"this trial" or "the current trial" means trial 12' in t for t in told
+        )
+        assert "Trial: none open" not in told[0]
+
     def test_compact_is_refused_while_sensai_is_off(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -2489,6 +2771,66 @@ class TestChatRoute:
             )
             == expected
         )
+
+    def test_the_script_goes_under_the_reply_as_a_python_block(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="script"), say("Here it is.")],
+            [call("get_trendify_script"), say("It plots one signal.")],
+        )
+
+        data = self.chat(client, monkeypatch, model, message="give me the script")
+
+        script = make_config().to_trendify_script()
+        said, block, use = data["message"].partition(
+            f"```python\n{script.rstrip()}\n```"
+        )
+        assert said == "Here it is.\n\n"
+        assert block
+        assert "`*velocity_records(df, column_metadata, once=once)`" in use
+        assert "**Export > Trendify Script** copies the same code." in use
+        assert data["plot_config_update"] is None
+
+    @pytest.mark.parametrize(
+        "made_up",
+        [
+            "```python\nfrom trendify import Invented\n\nInvented().show()\n```",
+            "  ```\nfrom trendify import Invented\n  ```",
+            # a block the model never closed would swallow the real one under it
+            "```python\nfrom trendify import Invented",
+        ],
+    )
+    def test_code_the_model_made_up_is_taken_out_of_a_reply_with_the_script(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, made_up: str
+    ) -> None:
+        model = self.router_model(
+            [
+                call("ask_plot_config_agent", request="script"),
+                say(f"Here is how:\n\n{made_up}"),
+            ],
+            [call("get_trendify_script"), say("It plots one signal.")],
+        )
+
+        data = self.chat(client, monkeypatch, model, message="how do I plot this?")
+
+        script = make_config().to_trendify_script()
+        assert data["message"].startswith(
+            f"Here is how:\n\n```python\n{script.rstrip()}\n```\n\n"
+        )
+        assert "Invented" not in data["message"]
+
+    def test_a_reply_that_was_not_about_the_script_has_no_block(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="rename"), say("Renamed it.")],
+            [call("edit_plot_config", changes={"title": "hello"}), say("Renamed.")],
+        )
+
+        data = self.chat(client, monkeypatch, model)
+
+        assert data["message"] == "Renamed it."
 
     def test_the_descriptions_in_the_request_reach_the_signal_search(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2819,8 +3161,31 @@ class TestChatRoute:
             client, monkeypatch, FunctionModel(whole, stream_function=cut_off)
         )
 
-        assert detail.startswith("The reply was cut off: 503 UNAVAILABLE")
+        assert detail.startswith("The reply was cut off.\n\n503 UNAVAILABLE")
         assert detail.endswith("What the model had written:\n\nFirst")
+
+    def test_a_providers_response_is_not_shown(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def whole(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+            return ModelResponse(parts=[TextPart("never sent")])
+
+        async def refuse(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            raise ModelHTTPError.for_category(
+                ModelUnavailableError,
+                status_code=503,
+                model_name="gemini-flash",
+                body={"error": {"code": 503, "message": "high demand"}},
+            )
+            yield ""
+
+        detail = self.chat_error(
+            client, monkeypatch, FunctionModel(whole, stream_function=refuse)
+        )
+
+        assert detail == "No response from model.\n\ngemini-flash: high demand"
 
     def test_a_model_that_fails_before_writing_anything_is_an_error(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2838,7 +3203,7 @@ class TestChatRoute:
             client, monkeypatch, FunctionModel(whole, stream_function=refuse)
         )
 
-        assert detail == "No response from model: 503 UNAVAILABLE: high demand"
+        assert detail == "No response from model.\n\n503 UNAVAILABLE: high demand"
 
     @pytest.mark.parametrize(
         ("ask", "tool", "args", "while_", "advice", "not_said"),
@@ -3115,7 +3480,8 @@ class TestChatRoute:
 
         assert "ask_docs_agent" in tools
         assert "go to ask_docs_agent" in prompt
-        assert "pass it on as it is" in prompt
+        assert "reply with it word for word" in prompt
+        assert "Your limits on length and code blocks do not apply to it" in prompt
         assert "turned off" not in prompt
 
     def test_the_chat_agent_keeps_its_instructions_after_the_first_message(

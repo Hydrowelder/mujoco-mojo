@@ -13,16 +13,18 @@ that imports `parse_schema`/`fetch_schema` from here, mirroring how `check_mjcf_
 separates spec-parsing from the mojo-registry diff.
 
 Usage:
-    python scripts/mjcf_schema.py                      # fetch the schema from GitHub
+    python scripts/mjcf_schema.py                      # fetch the installed MuJoCo release's schema
+    python scripts/mjcf_schema.py --ref main            # fetch another tag, branch, or commit
     python scripts/mjcf_schema.py path/to/mjcf.schema   # parse a local copy instead
 """
 
 from __future__ import annotations
 
+import argparse
 import re
-import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +39,9 @@ from rich.progress import (
 )
 from rich.table import Table
 
-SCHEMA_URL = "https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/src/xml/mjcf.schema"
+SCHEMA_URL = (
+    "https://raw.githubusercontent.com/google-deepmind/mujoco/{ref}/src/xml/mjcf.schema"
+)
 
 console = Console(soft_wrap=True)
 
@@ -213,23 +217,29 @@ class Schema:
 # ---------------------------------------------------------------------------------------------
 
 
-def fetch_schema(url: str = SCHEMA_URL) -> str:
+def fetch_schema(ref: str | None = None) -> str:
     """
-    Downloads the schema file, showing a rich progress bar keyed off Content-Length.
+    Downloads the schema file at a MuJoCo tag, branch, or commit, showing a rich progress bar keyed off Content-Length.
+
+    The default is the tag of the installed MuJoCo release.
 
     Requests identity encoding: GitHub gzips the response by default, and requests
     transparently decompresses each chunk before it reaches us, so Content-Length (the
     compressed size) would otherwise undercount against the bytes we actually measure.
     """
+    ref = ref or metadata.version("mujoco")
     response = requests.get(
-        url, stream=True, timeout=30, headers={"Accept-Encoding": "identity"}
+        SCHEMA_URL.format(ref=ref),
+        stream=True,
+        timeout=30,
+        headers={"Accept-Encoding": "identity"},
     )
     response.raise_for_status()
     total = int(response.headers.get("content-length", 0))
 
     chunks: list[bytes] = []
     with Progress(
-        TextColumn("[bold blue]Downloading mjcf.schema"),
+        TextColumn(f"[bold blue]Downloading mjcf.schema ({ref})"),
         BarColumn(),
         DownloadColumn(),
         TransferSpeedColumn(),
@@ -615,12 +625,27 @@ def _print_summary(schema: Schema, warnings: list[str]) -> None:
         console.print("[bold green]No consistency warnings.[/bold green]")
 
 
-def main() -> None:
-    if len(sys.argv) > 1:
-        text = Path(sys.argv[1]).read_text(encoding="utf-8")
-    else:
-        text = fetch_schema()
+def schema_from_command_line(description: str) -> str:
+    """The text of the schema the command line asks for: a local file, or a download (see `fetch_schema`)."""
+    parser = argparse.ArgumentParser(description=description)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        help="a local mjcf.schema to read instead of downloading one",
+    )
+    source.add_argument(
+        "--ref",
+        help="the MuJoCo tag, branch, or commit to download, such as main (default: the installed release)",
+    )
+    args = parser.parse_args()
+    path: Path | None = args.path
+    return path.read_text(encoding="utf-8") if path else fetch_schema(args.ref)
 
+
+def main() -> None:
+    text = schema_from_command_line("Parses MuJoCo's mjcf.schema.")
     schema = parse_schema(text)
     warnings = validate_schema(schema)
     _print_summary(schema, warnings)

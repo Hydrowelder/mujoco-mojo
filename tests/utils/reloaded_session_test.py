@@ -1,3 +1,4 @@
+import importlib
 import json
 import logging
 import re
@@ -8,7 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import mujoco
@@ -897,6 +898,22 @@ def runtime(mojo_model, rm, state, limit=1.0):
 
 def score(mojo_model, telemetry, state, limit=1.0):
     return float(pl.read_parquet(telemetry)[TIME_COLUMN_NAME].max()) * 10
+
+
+def measured(mojo_model, rm, state):
+    rm.add_metric(lambda m, s, df: s.data.time, name="end_time", upper=1.0)
+    with rm:
+        for _ in range(10):
+            rm.step(state)
+
+
+def breaks(mojo_model, rm, state):
+    mojo_model.sample_dist(
+        mojo.NormalDistribution(
+            name=mojo.DistName("late"), nominal=1.0, mu=1.0, sigma=0.1
+        )
+    )
+    raise RuntimeError("broke")
 """
 
 
@@ -934,6 +951,33 @@ def test_requirements_are_checked_and_recorded_with_the_trial(
     status = trial_status(checked)
     assert status["completion"] == "success"
     assert [r["name"] for r in status["requirements"]] == ["ran_long", "under_limit"]
+
+
+def test_metrics_are_recorded_with_the_trial_and_listed_with_the_requirements(
+    checked: MojoReloaded,
+) -> None:
+    checked.runtime = "checked_sim.measured"
+    checked.record = True
+    run_once(checked)
+
+    status = trial_status(checked)
+    [metric] = status["metrics"]
+    assert (metric["name"], metric["value"]) == ("end_time", pytest.approx(0.02))
+    assert [(r["name"], r["passed"]) for r in status["requirements"]] == [
+        ("end_time", True)
+    ]
+    assert [s.name for s in checked.requirement_states()] == ["end_time"]
+
+
+def test_what_a_runtime_draws_is_saved_when_it_raises(checked: MojoReloaded) -> None:
+    checked.runtime = "checked_sim.breaks"
+
+    with pytest.raises(RuntimeError, match="broke"):
+        run_once(checked)
+
+    saved = json.loads((checked.trial_dir_for(0) / NAMED_VALUES_FNAME).read_text())
+    assert "late" in saved
+    assert "late" in checked.named_values
 
 
 def test_a_failing_live_requirement_ends_the_run_and_the_trial_is_terminated(
@@ -1039,3 +1083,237 @@ def test_requirement_states_follow_the_last_run(checked: MojoReloaded) -> None:
 
     run_once(checked, use_runtime=False)
     assert checked.requirement_states() == []
+
+
+def test_a_reload_follows_a_module_that_is_imported_only_for_a_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = tmp_path / "reload_value_pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "meta.py").write_text("UNITS = 1\n")
+    (package / "table.py").write_text("from .meta import UNITS\n")
+    (package / "sim.py").write_text(
+        "from .meta import UNITS\nfrom .table import UNITS as T\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    try:
+        sim = importlib.import_module("reload_value_pkg.sim")
+
+        # table asks for a name that only exists after meta is reloaded
+        (package / "meta.py").write_text("UNITS = 1\nNAME = 'table'\n")
+        (package / "table.py").write_text("from .meta import NAME, UNITS\n")
+        session_module.recursive_reload(sim, tmp_path)
+
+        assert sys.modules["reload_value_pkg.table"].NAME == "table"
+    finally:
+        for name in [n for n in sys.modules if n.startswith("reload_value_pkg")]:
+            del sys.modules[name]
+
+
+@pytest.mark.parametrize(
+    ("name", "is_library"),
+    [
+        ("mujoco_mojo", True),
+        ("mujoco_mojo.utils.layers.cli", True),
+        ("stochas", True),
+        ("stochas.unit_system", True),
+        ("mujoco_mojo.examples", False),
+        ("mujoco_mojo.examples.foosball.meta", False),
+        ("mujoco_mojo_extras", False),
+        ("stochastic_model", False),
+        ("foosball.meta", False),
+    ],
+)
+def test_a_reload_treats_mojo_itself_as_a_library_but_not_its_examples(
+    name: str, is_library: bool, tmp_path: Path
+) -> None:
+    source = tmp_path / "module.py"
+    source.write_text("")
+    module = ModuleType(name)
+    module.__file__ = str(source)
+
+    # the file is under the project root, as Mojo's own source is in its checkout
+    assert session_module._is_project_module(module, tmp_path) is not is_library
+
+
+def test_a_reload_does_not_reload_the_mojo_module_that_a_value_came_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "unit_user.py").write_text("US = None\n")
+    # a stand-in for `stochas.unit_system`, whose source is under the project root in Mojo's checkout
+    units_file = tmp_path / "fake_units.py"
+    units_file.write_text("")
+    units = ModuleType("stochas.fake_units")
+    units.__file__ = str(units_file)
+    monkeypatch.setitem(sys.modules, "stochas.fake_units", units)
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    class Descriptor:
+        pass
+
+    Descriptor.__module__ = "stochas.fake_units"
+    try:
+        user = importlib.import_module("unit_user")
+        # `US` points at the module of its class, not at the file that made it
+        vars(user)["US"] = Descriptor()
+
+        # reloading the stand-in would raise, as it has no spec to be found by
+        session_module.recursive_reload(user, tmp_path)
+
+        assert sys.modules["stochas.fake_units"] is units
+    finally:
+        sys.modules.pop("unit_user", None)
+
+
+def test_the_functions_are_listed_by_role(checked: MojoReloaded) -> None:
+    assert checked.function_paths() == {
+        "generator": "checked_sim.generate",
+        "runtime": "checked_sim.runtime",
+        "objective": None,
+    }
+
+
+def test_a_new_runtime_is_used_by_the_next_run(checked: MojoReloaded) -> None:
+    checked.set_function("runtime", "checked_sim.measured")
+    run_once(checked)
+
+    assert [r.name for r in checked.requirement_results] == ["end_time"]
+
+
+def test_a_runtime_can_be_added_to_a_session_that_started_without_one(
+    checked: MojoReloaded,
+) -> None:
+    checked.runtime = None
+    run_once(checked)
+    assert checked.requirement_results == []
+
+    checked.set_function("runtime", "checked_sim.measured")
+    run_once(checked)
+
+    assert [r.name for r in checked.requirement_results] == ["end_time"]
+
+
+def test_a_new_objective_scores_the_next_run(checked: MojoReloaded) -> None:
+    checked.set_function("objective", "checked_sim.score")
+    run_once(checked)
+
+    assert checked.objective == "checked_sim.score"
+    assert checked.objective_score == pytest.approx(2.0, abs=0.05)
+
+
+def test_a_new_generator_is_taken(checked: MojoReloaded, tmp_path: Path) -> None:
+    (tmp_path / "other_sim.py").write_text(
+        "def build(mojo_model, overrides):\n    return mojo_model\n"
+    )
+    try:
+        checked.set_function("generator", "other_sim.build")
+    finally:
+        sys.modules.pop("other_sim", None)
+
+    assert checked.generator == "other_sim.build"
+
+
+@pytest.mark.parametrize("role", ["runtime", "objective"])
+def test_the_runtime_and_the_objective_can_be_removed(
+    checked: MojoReloaded, role: Any
+) -> None:
+    checked.objective = "checked_sim.score"
+
+    checked.set_function(role, None)
+
+    assert checked.function_paths()[role] is None
+
+
+def test_the_generator_cannot_be_removed(checked: MojoReloaded) -> None:
+    with pytest.raises(ValueError, match="generator is needed"):
+        checked.set_function("generator", None)
+
+    assert checked.generator == "checked_sim.generate"
+
+
+def test_a_session_that_loads_a_saved_config_has_no_generator_to_change(
+    checked: MojoReloaded, tmp_path: Path
+) -> None:
+    checked.generator = None
+    checked.config_path = tmp_path / "config.json"
+
+    with pytest.raises(ValueError, match="saved config"):
+        checked.set_function("generator", "checked_sim.generate")
+
+    assert checked.generator is None
+
+
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("no_such_module.fn", "Could not find module"),
+        ("checked_sim.no_such_function", "not found"),
+        ("checked_sim.TIME_COLUMN_NAME", "not callable"),
+        ("checked_sim", "Could not find module"),
+    ],
+)
+def test_a_path_that_does_not_load_is_refused_and_changes_nothing(
+    checked: MojoReloaded,
+    path: str,
+    reason: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    before = checked.function_paths()
+
+    with pytest.raises(ValueError, match=reason):
+        checked.set_function("objective", path)
+
+    assert checked.function_paths() == before
+    # a refused path is reported to the caller, not printed or turned into an exit
+    assert capsys.readouterr().out == ""
+
+
+def test_a_module_that_fails_to_import_is_refused_with_its_error(
+    checked: MojoReloaded, tmp_path: Path
+) -> None:
+    (tmp_path / "broken_sim.py").write_text("raise RuntimeError('does not import')\n")
+    try:
+        with pytest.raises(ValueError, match="does not import"):
+            checked.set_function("runtime", "broken_sim.runtime")
+    finally:
+        sys.modules.pop("broken_sim", None)
+
+    assert checked.runtime == "checked_sim.runtime"
+
+
+def test_a_path_in_use_by_another_function_is_refused(checked: MojoReloaded) -> None:
+    with pytest.raises(ValueError, match="assigned to both"):
+        checked.set_function("objective", "checked_sim.runtime")
+
+    assert checked.objective is None
+
+
+def test_giving_a_function_the_path_it_already_has_is_allowed(
+    checked: MojoReloaded,
+) -> None:
+    checked.set_function("runtime", "checked_sim.runtime")
+
+    assert checked.runtime == "checked_sim.runtime"
+
+
+def test_two_functions_with_one_path_fail_validation() -> None:
+    with pytest.raises(ValueError, match="assigned to both 'runtime' and 'objective'"):
+        session_module.check_distinct_functions(
+            {"generator": "a.b", "runtime": "a.c", "objective": "a.c"}
+        )
+
+    session_module.check_distinct_functions(
+        {"generator": "a.b", "runtime": None, "objective": None}
+    )
+
+
+def test_a_job_status_names_the_functions_the_last_run_used(
+    checked: MojoReloaded,
+) -> None:
+    checked.record = True
+    checked.set_function("runtime", "checked_sim.measured")
+    run_once(checked)
+
+    status = json.loads((checked.workdir / JOB_STATUS_FNAME).read_text())
+    assert status["runtime"][0] == "measured"

@@ -41,6 +41,7 @@ from ..defaults import (
     DEFAULT_RUNTIME,
     DEFAULT_SEED,
     DEFAULT_WORKDIR,
+    STUDY_DB_FNAME,
 )
 
 if TYPE_CHECKING:
@@ -109,19 +110,21 @@ def _setup_cli_logging(verbose: int, quiet: int) -> logging.Logger:
 
 @overload
 def _load_func(
-    path: str, _return_module: Literal[False] = False
+    path: str, _return_module: Literal[False] = False, *, quiet: bool = False
 ) -> Callable[..., Any]: ...
 @overload
 def _load_func(
-    path: str, _return_module: Literal[True]
+    path: str, _return_module: Literal[True], *, quiet: bool = False
 ) -> tuple[Callable[..., Any], ModuleType]: ...
 def _load_func(
-    path: str, _return_module: bool = False
+    path: str, _return_module: bool = False, *, quiet: bool = False
 ) -> Callable[..., Any] | tuple[Callable[..., Any], ModuleType]:
     """
     Helper to dynamically import user logic, supporting classes and methods.
 
     If `_return_module` is set, returns a `(obj, module)` tuple, where `module` is the importable module the dotted path resolved against (e.g. a package `__init__` re-exporting a class), as opposed to the module the attribute is actually defined in. Reloading that module is what's needed to pick up re-exported names after an edit.
+
+    A path that cannot be loaded is printed and ends the command, unless `quiet` is set, which raises a `ValueError` with the reason instead and prints nothing, for a caller that carries on.
     """
     if "." not in sys.path:
         sys.path.insert(0, ".")
@@ -151,6 +154,10 @@ def _load_func(
             break
 
     if import_error is not None:
+        if quiet:
+            raise ValueError(
+                f"Failed to import module for `{path}`: {import_error}"
+            ) from import_error
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] Failed to import module for [bold green]`{path}`[/bold green]: {import_error}"
@@ -163,6 +170,8 @@ def _load_func(
         raise typer.Exit(code=1)
 
     if mod is None or attr_parts is None:
+        if quiet:
+            raise ValueError(f"Could not find module for `{path}`")
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] Could not find module for [bold green]`{path}`[/bold green]"
@@ -176,6 +185,8 @@ def _load_func(
         for part in attr_parts:
             obj = getattr(obj, part)
     except AttributeError as e:
+        if quiet:
+            raise ValueError(f"`{path}` not found: {e}") from e
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] [bold green]`{path}`[/bold green] not found: {e}"
@@ -184,6 +195,10 @@ def _load_func(
         raise typer.Exit(code=1)
 
     if not callable(obj):
+        if quiet:
+            raise ValueError(
+                f"`{path}` resolved to a {type(obj).__name__}, which is not callable."
+            )
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] [bold green]`{path}`[/bold green] resolved to a "
@@ -1293,6 +1308,8 @@ def init_project(
     [bold yellow]Initialize a new empty mujoco-mojo project.[/bold yellow]
 
     Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]run.sh[/bold cyan] and [bold cyan]reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
+
+    It also writes [bold cyan]post_process.py[/bold cyan], which plots the job's inputs and what it measured with Trendify, and [bold cyan]post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone).
     """
     import os
     from importlib.resources import files
@@ -1335,13 +1352,36 @@ def init_project(
     if agents_written:
         agents_dest.write_text(agents_text, encoding="utf-8")
 
-    shown = [py_dest, run_dest, reloaded_dest]
+    # not among the conflicts either: a project often has its own post-processing, and it is the user's
+    post_notes = {
+        "post_process.py": "plot the inputs and outputs with Trendify",
+        "post_process.sh": "run Trendify on the workdir",
+    }
+    post_written = [p for p in map(Path, post_notes) if not p.exists()]
+    for dest in post_written:
+        dest.write_text(
+            tmpl.joinpath(dest.name).read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        if dest.suffix == ".sh":
+            os.chmod(dest, 0o755)
+
+    shown = [py_dest, run_dest, reloaded_dest, *post_written]
     if agents_written:
         shown.append(agents_dest)
     w = max(len(str(p)) for p in shown)
+    post_lines = "".join(
+        f"  [bold cyan]{str(p).ljust(w)}[/bold cyan]  - {post_notes[p.name]}\n"
+        for p in post_written
+    )
     agents_line = (
         f"  [bold cyan]{str(agents_dest).ljust(w)}[/bold cyan]  - points coding agents at the guides\n"
         if agents_written
+        else ""
+    )
+    plot_hint = (
+        "\n\n[white]Then plot the results:[/white]\n"
+        "    [bold yellow]bash post_process.sh[/bold yellow]"
+        if Path("post_process.sh") in post_written
         else ""
     )
     console.print(
@@ -1350,9 +1390,11 @@ def init_project(
             f"  [bold cyan]{str(py_dest).ljust(w)}[/bold cyan]  - simulation stubs\n"
             f"  [bold cyan]{str(run_dest).ljust(w)}[/bold cyan]  - run the campaign\n"
             f"  [bold cyan]{str(reloaded_dest).ljust(w)}[/bold cyan]  - interactive viewer\n"
+            f"{post_lines}"
             f"{agents_line}\n"
             f"[white]Get started:[/white]\n"
-            f"    [bold yellow]bash run.sh[/bold yellow]",
+            f"    [bold yellow]bash run.sh[/bold yellow]"
+            f"{plot_hint}",
             title="[cyan]Mojo Init[/cyan]",
             expand=False,
             border_style="cyan",
@@ -1895,7 +1937,7 @@ def run_dojo(
     if job.job_type == JobType.OPTIMIZE:
         from mujoco_mojo.utils.layers.dojo.routers.morph import mount_optuna_engine
 
-        db_path = f"sqlite:///{workdir / 'study.db'}"
+        db_path = f"sqlite:///{workdir / STUDY_DB_FNAME}"
         try:
             mount_optuna_engine(dojo_app, db_path)
         except ModuleNotFoundError as e:
@@ -2031,7 +2073,7 @@ def run_optimizer(
         study_name=study_name,
         direction=direction,
         sampler=sampler,
-        storage=f"sqlite:///{workdir / 'study.db'}" if storage else None,
+        storage=f"sqlite:///{workdir / STUDY_DB_FNAME}" if storage else None,
         resume=resume,
         evals_per_trial=evals_per_trial,
         refine_search_factor=refine_search_factor,

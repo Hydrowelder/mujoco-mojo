@@ -5,6 +5,7 @@
 @import "./expander.css";
 @import "./inputs.css";
 @import "./overlay.css";
+@import "./tooltips.css";
 
 /* Tailwind's content scanner otherwise never reaches the Jinja templates --
    they're siblings of this ts/ directory, not descendants of it, so nothing
@@ -91,31 +92,52 @@
     @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default;
   }
 
-  /* Add positioning + width classes per usage: absolute top-full mt-2 w-80 etc. */
-  .tooltip-panel {
-    @apply panel absolute top-full mt-2 invisible group-hover:visible opacity-0 group-hover:opacity-100 transition-all z-300;
-  }
-
-  /* ── Signal Lab keyboard-shortcut badge (appears below toolbar buttons) ── */
-  .lab-kbd-tip {
-    @apply pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1 px-2 py-1
-           rounded-md bg-neutral text-white text-sm font-mono
-           whitespace-nowrap invisible group-hover:visible opacity-0 group-hover:opacity-100
-           transition-opacity z-800;
-  }
-
   /* ── Trial number badges ───────────────────────────────────────────── */
   .badge-success {
-    @apply badge bg-success-50 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-600 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-100 dark:hover:bg-success-800/50;
+    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
   }
   .badge-failure {
-    @apply badge bg-danger-50 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-600 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-100 dark:hover:bg-danger-800/50;
+    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
   }
   .badge-error {
-    @apply badge bg-warning-50 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-600 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-100 dark:hover:bg-warning-800/50;
+    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
   }
   .badge-disabled {
     @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
+  }
+  /* a number in the tiles' chip with no outcome to color it by, such as a bound on a metric without limits */
+  .badge-plain {
+    @apply badge bg-well dark:bg-well/50 border border-control text-ink-body shadow-md;
+  }
+
+  /* ── Tables with rounded rows (the Mosaic) ─────────────────────────── */
+  /* a row's color is on its cells, whose outer corners are rounded and padded. the line above a row is a
+     background and not a border, so the rounding trims it instead of bending it */
+  .row-table {
+    @apply border-separate border-spacing-0;
+  }
+  .row-table :is(th, td):first-child {
+    @apply pl-3;
+  }
+  .row-table :is(th, td):last-child {
+    @apply pr-3;
+  }
+  .row-table tbody td {
+    background-image: linear-gradient(var(--color-subtle), var(--color-subtle));
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+  }
+  .row-table tbody td:first-child {
+    @apply rounded-l-lg;
+  }
+  .row-table tbody td:last-child {
+    @apply rounded-r-lg;
+  }
+  .row-table tbody tr.row-picked > td {
+    @apply bg-accent-500/10;
+  }
+  .row-table tbody tr.row-clickable:hover > td {
+    @apply bg-control;
   }
 }
 
@@ -264,4 +286,21 @@ kbd {
 .no-spin::-webkit-outer-spin-button,
 .no-spin::-webkit-inner-spin-button {
   appearance: none;
+}
+
+/* --- 7. Table of Contents (partials/_toc.html) --- */
+/* a section jumped to stops short of the window's top edge */
+[data-toc] {
+  scroll-margin-top: 0.75rem;
+}
+
+/* room for the sidebar where lib/toc.ts puts it beside the page. a centered page (72rem at most) moves over only
+   as far as its own margin falls short. unlayered, to win over the page's centering utilities */
+[data-toc-room] {
+  margin-left: max(12rem, calc(50% - 36rem));
+}
+
+/* a full-width entry shrinking on click reads as a wobble, as an expander header does */
+.toc-entry:active {
+  transform: none;
 }

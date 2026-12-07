@@ -4,6 +4,7 @@ Tests for Reloaded's `sensai` command: how the controller reads it and reports t
 No real model is called. The controller's tests replace `ask`, and `ask`'s own tests give the docs agent a scripted `FunctionModel`.
 """
 
+import asyncio
 import json
 import re
 import threading
@@ -47,6 +48,7 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
     ControllerEvent,
     ReloadedController,
     RunState,
+    SensAIBusyEvent,
     SensAIClearedEvent,
     SensAIContextEvent,
     SensAIEvent,
@@ -97,6 +99,7 @@ class Asked(BaseModel):
         history: Sequence[ModelMessage] = (),
         on_text: Callable[[str], None] | None = None,
         on_progress: Callable[[str], None] | None = None,
+        stop: threading.Event | None = None,
     ) -> sensai.Answer:
         self.questions.append(question)
         self.histories.append(message_texts(history))
@@ -230,7 +233,9 @@ class TestTheCommand:
     ) -> None:
         compacted: list[list[str]] = []
 
-        def compact(history: Sequence[ModelMessage]) -> sensai.Compacted:
+        def compact(
+            history: Sequence[ModelMessage], stop: threading.Event | None = None
+        ) -> sensai.Compacted:
             compacted.append(message_texts(history))
             return sensai.Compacted(
                 history=[ModelRequest(parts=[UserPromptPart("summary")])],
@@ -285,6 +290,7 @@ class TestTheCommand:
             history: Sequence[ModelMessage] = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> sensai.Answer:
             if on_text is not None:
                 on_text("Half an ")
@@ -335,7 +341,9 @@ class TestTheCommand:
         monkeypatch.setattr(
             sensai,
             "compact",
-            lambda history: sensai.Compacted(history=list(history), context=GAUGE),
+            lambda history, stop=None: sensai.Compacted(
+                history=list(history), context=GAUGE
+            ),
         )
         ask_and_wait(controller, "how do I pause?")
         controller.submit("sensai compact")
@@ -355,6 +363,7 @@ class TestTheCommand:
             history: Sequence[ModelMessage] = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> sensai.Answer:
             histories.append(message_texts(history))
             raise sensai.NoAnswer("no model")
@@ -425,6 +434,93 @@ class TestTheCommand:
         wait_for_said(log, "Use `pause`.")
         assert asked.questions == ["first"]
 
+    @pytest.mark.parametrize("command", ["sensai stop", "stop"])
+    def test_an_answer_can_be_stopped_and_is_not_remembered(
+        self,
+        controller: ReloadedController,
+        log: EventLog,
+        monkeypatch: pytest.MonkeyPatch,
+        command: str,
+    ) -> None:
+        def waits(
+            question: str,
+            history: Sequence[ModelMessage] = (),
+            on_text: Callable[[str], None] | None = None,
+            on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
+        ) -> sensai.Answer:
+            assert stop is not None and stop.wait(5)
+            raise sensai.Stopped("Half an ")
+
+        monkeypatch.setattr(sensai, "ask", waits)
+        controller.submit("sensai how do I pause?")
+        assert controller.describe(command) == "Stops SensAI."
+        controller.submit(command)
+        wait_until_answered(controller)
+
+        # what had been written stays above the word that it stopped
+        assert [e.message for e in said(log.events)][-2:] == [
+            "Half an ",
+            "[dim]Stopped.[/dim]",
+        ]
+        assert SensAIBusyEvent(False) == log.events[-1]
+        fake = Asked()
+        monkeypatch.setattr(sensai, "ask", fake)
+        ask_and_wait(controller, "and step?")
+        assert fake.histories == [[]]
+
+    def test_a_summary_can_be_stopped_and_leaves_the_conversation(
+        self,
+        controller: ReloadedController,
+        log: EventLog,
+        asked: Asked,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def waits(
+            history: Sequence[ModelMessage], stop: threading.Event | None = None
+        ) -> sensai.Compacted:
+            assert stop is not None and stop.wait(5)
+            raise sensai.Stopped
+
+        monkeypatch.setattr(sensai, "compact", waits)
+        ask_and_wait(controller, "how do I pause?")
+        controller.submit("sensai compact")
+        controller.submit("sensai stop")
+        wait_for_said(log, "Stopped summarizing.")
+        wait_until_answered(controller)
+        ask_and_wait(controller, "and step?")
+
+        assert asked.histories[-1] == ["how do I pause?", "Use `pause`."]
+
+    def test_stop_with_sensai_idle_says_so(
+        self, controller: ReloadedController, log: EventLog
+    ) -> None:
+        controller.submit("sensai stop")
+
+        wait_for_said(log, "SensAI is not working on anything.")
+
+    def test_stop_during_a_run_stops_the_run_and_not_sensai(
+        self,
+        controller: ReloadedController,
+        session: FakeSession,
+        asked: Asked,
+    ) -> None:
+        asked.release = threading.Event()
+        release = threading.Event()
+        session.generation_behavior = lambda s: release.wait(5)
+        controller.submit("sensai how do I pause?")
+        controller.submit("gen")
+        assert session.started.wait(5)
+
+        controller.submit("stop")
+
+        assert session.stop_event.is_set()
+        assert controller.sensai_busy
+        release.set()
+        wait_idle(controller)
+        asked.release.set()
+        wait_until_answered(controller)
+
     def test_no_answer_is_said_with_its_reason(
         self,
         controller: ReloadedController,
@@ -436,6 +532,7 @@ class TestTheCommand:
             history: Sequence[ModelMessage] = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> sensai.Answer:
             raise sensai.NoAnswer("SensAI is off [really].")
 
@@ -455,6 +552,7 @@ class TestTheCommand:
             history: Sequence[ModelMessage] = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> sensai.Answer:
             raise RuntimeError("settings file is broken")
 
@@ -546,6 +644,7 @@ class TestTheCommand:
             "sensai",
             "sensai compact",
             "sensai clear",
+            "sensai stop",
             "log",
         ):
             assert name in names
@@ -812,14 +911,14 @@ class TestAsk:
     def test_what_goes_with_every_request_counts_toward_the_summary(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The conversation and the docs agent's instructions (about 1,100 tokens, which the estimate of a request's text does count) are under half of a 3,000-token window, but the provider counted 2,000 for the request the last answer came from, the tool definitions included, which no estimate of text sees."""
+        """The conversation and the docs agent's instructions (about 1,800 tokens, which the estimate of a request's text does count) are under half of a 6,000-token window, but the provider counted 4,000 for the request the last answer came from, the tool definitions included, which no estimate of text sees."""
 
         def ask_after(usage: RequestUsage) -> list[str]:
             sent: list[str] = []
             use(
                 monkeypatch,
                 SensAISettings(enabled=True, compact_at=0.5),
-                self.summarizing(sent, window=3_000),
+                self.summarizing(sent, window=6_000),
             )
             # more than the latest ten messages a summary keeps, so there is something to summarize
             history = [
@@ -834,7 +933,7 @@ class TestAsk:
             sensai.ask("and step?", history)
             return sent
 
-        assert ask_after(RequestUsage(input_tokens=2_000, output_tokens=5)) == [
+        assert ask_after(RequestUsage(input_tokens=4_000, output_tokens=5)) == [
             "summary",
             "answer",
         ]
@@ -932,6 +1031,51 @@ class TestAsk:
         assert "503 overloaded" in str(raised.value)
         assert "What the model had written:\n\nType pau" in str(raised.value)
 
+    def test_setting_stop_ends_the_wait_for_the_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stop = threading.Event()
+        cancelled = threading.Event()
+
+        async def stream(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            yield "Type "
+            try:
+                await asyncio.sleep(30)
+            finally:
+                cancelled.set()
+
+        use(
+            monkeypatch,
+            SensAISettings(enabled=True),
+            FunctionModel(stream_function=stream),
+        )
+
+        with pytest.raises(sensai.Stopped) as raised:
+            sensai.ask("how do I pause?", on_text=lambda _: stop.set(), stop=stop)
+
+        assert raised.value.written == "Type "
+        assert cancelled.is_set()
+
+    def test_a_summary_asked_to_stop_is_not_made(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sent: list[str] = []
+        use(monkeypatch, SensAISettings(enabled=True), self.summarizing(sent))
+        stop = threading.Event()
+        stop.set()
+        history = [
+            message
+            for number in range(4)
+            for message in exchange(f"question {number}", f"answer {number}")
+        ]
+
+        with pytest.raises(sensai.Stopped):
+            sensai.compact(history, stop=stop)
+
+        assert sent == []
+
     def test_a_model_that_fails_is_reported_in_one_line(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -941,7 +1085,7 @@ class TestAsk:
         use(monkeypatch, SensAISettings(enabled=True), streaming(fail))
 
         with pytest.raises(
-            sensai.NoAnswer, match="No answer from the model: 503 overloaded"
+            sensai.NoAnswer, match=r"No answer from the model\.\n\n503 overloaded"
         ):
             sensai.ask("hi")
 
@@ -971,6 +1115,16 @@ class TestProgressLabel:
                 'Reading "Pausing" in a/b.md...',
             ),
             ("read_settings", {}, "Listing the settings..."),
+            (
+                "search_api",
+                {"query": "accelerometer"},
+                'Searching the Python API for "accelerometer"...',
+            ),
+            (
+                "read_api",
+                {"name": "mojo.Body"},
+                "Reading mojo.Body in the Python API...",
+            ),
             (
                 "read_settings",
                 {"section": "sensai"},

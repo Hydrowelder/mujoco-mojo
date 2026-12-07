@@ -59,6 +59,7 @@ _mesh_attr = (
     "normal",
     "texcoord",
     "face",
+    "facetexcoord",
     "refpos",
     "refquat",
     "smoothnormal",
@@ -81,6 +82,7 @@ class MeshAttributes(TypedDict):
     normal: NotRequired[tuple[tuple[float, float, float], ...] | None]
     texcoord: NotRequired[tuple[tuple[float, float], ...] | None]
     face: NotRequired[tuple[tuple[int, int, int], ...] | None]
+    facetexcoord: NotRequired[tuple[tuple[int, int, int], ...] | None]
     refpos: NotRequired[Vec3]
     refquat: NotRequired[Vec4]
     material: NotRequired[MaterialName | None]
@@ -132,10 +134,13 @@ class MeshBase(XMLModel, ABC):
     """Vertex 3D normal data. If specified, the number of normals must equal the number of vertices. The model compiler normalizes the normals automatically."""
 
     texcoord: tuple[tuple[float, float], ...] | None = None
-    """Vertex 2D texture coordinates, which are numbers between 0 and 1. If specified, the number of texture coordinate pairs must equal the number of vertices."""
+    """2D texture coordinates, which are numbers between 0 and 1. If facetexcoord is omitted, the number of texture coordinate pairs must equal the number of vertices."""
 
     face: tuple[tuple[int, int, int], ...] | None = None
     """Faces of the mesh. Each face is a sequence of 3 vertex indices, in counter-clockwise order. The indices must be integers between 0 and nvert-1."""
+
+    facetexcoord: tuple[tuple[int, int, int], ...] | None = None
+    """Texture coordinate indices for each face corner, corresponding to face. Each index must be an integer between 0 and ntexcoord-1. If omitted, texture coordinates are assumed to be per-vertex and indexed by face."""
 
     refpos: Vec3 = np.array((0, 0, 0))
     """Reference position relative to which the 3D vertex coordinates are defined. This vector is subtracted from the positions."""

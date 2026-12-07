@@ -33,6 +33,7 @@ EXAMPLES: tuple[ExampleName, ...] = (
     ExampleName.VLR,
     ExampleName.BERTHING,
     ExampleName.TENNIS_RACKET,
+    ExampleName.FOOSBALL,
 )
 
 

@@ -1,11 +1,11 @@
 /* Collapsible-section header/chevron/body treatment, shared by every
-   expander in Dojo (trial-viewer's Logs/Distributions sections, the
+   expander in Dojo (the sections of the trial viewer and the Mosaic, the
    settings panel's section/subgroup toggles, ...). Combine .expander-header
    with layout/sizing utilities per call site (w-full, text-xs, normal-case,
-   ...) - this only carries what's common across all of them. The Alpine
-   wiring itself (x-show, x-transition:*, @mousedown.prevent="toggle()",
-   :class for the chevron's rotation) stays inline per usage, since that's
-   behavior, not style. */
+   ...) - this only carries what's common across all of them. A page section
+   takes its state from mojoExpander() (lib/expander.ts) and its header from
+   partials/_expander.html. The others wire their own, since that's behavior,
+   not style. */
 
 @layer components {
   /* w-full + justify-between so the header is clickable across the entire
@@ -22,6 +22,11 @@
 
   .expander-chevron {
     @apply w-4 h-4 transition-transform duration-150 pointer-events-none;
+  }
+
+  /* what a header says of its section, at its far end */
+  .expander-badge {
+    @apply text-sm font-bold font-mono px-2 py-0.5 rounded-full bg-chip text-ink-secondary;
   }
 
   /* Outer grid wrapper for the collapsible body. grid-template-rows
@@ -50,6 +55,17 @@
      overflow-hidden + min-h-0 is what actually lets the track clip it. */
   .expander-body {
     @apply overflow-hidden min-h-0;
+  }
+
+  /* for a body whose menus and shadows reach past its edge. it stops clipping
+     once it has opened, and clips again as soon as it starts to close */
+  .expander-spill > .expander-body {
+    @apply min-w-0;
+    transition-property: overflow;
+    transition-behavior: allow-discrete;
+  }
+  .expander-spill.expander-open > .expander-body {
+    @apply overflow-visible delay-200;
   }
 }
 

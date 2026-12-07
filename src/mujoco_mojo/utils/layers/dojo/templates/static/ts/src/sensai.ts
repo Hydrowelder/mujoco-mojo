@@ -17,11 +17,14 @@ import {
   createSseParser,
   enabledFromSettings,
   finalToolCalls,
+  followTop,
   fullBubbleHeight,
   groupExchanges,
   headerTooltip,
   historyFileName,
   isAtBottom,
+  isPastReplyStart,
+  keepsFollowing,
   lastUserIndex,
   latestQuestion,
   loadOpen,
@@ -39,6 +42,7 @@ import {
   saveOpen,
   saveSensAITabs,
   savePinned,
+  stoppedReply,
   tabsExport,
   titleFromMessage,
   toolCallTooltip,
@@ -105,12 +109,19 @@ function sensai() {
     // the place it holds the list at
     _holdPlace: null as number | null,
     atBottom: true,
+    // whether the list keeps up with what a running request adds to it: so once it is
+    // at its end, and no longer once it is scrolled up (see keepsFollowing)
+    following: true,
+    _lastScrollTop: 0,
     hasNewResponse: false,
     _revealQueue: "",
     _revealTimer: null as number | null,
     _abort: null as AbortController | null,
+    _compactAbort: null as AbortController | null,
     // the listener that takes in the chats another browser tab saves, kept to remove it
     _onStorage: null as ((event: StorageEvent) => void) | null,
+    // the listener that saves where the list is as the page goes, kept to remove it
+    _onPageHide: null as (() => void) | null,
     _draining: null as Promise<void> | null,
     headerTooltip,
     toolCallsTitle,
@@ -174,6 +185,8 @@ function sensai() {
         if (event.key === TABS_KEY) this._adoptSavedChats();
       };
       window.addEventListener("storage", this._onStorage);
+      this._onPageHide = () => this._savePlace();
+      window.addEventListener("pagehide", this._onPageHide);
       (this as unknown as AlpineMagics).$watch("input", () => {
         const el = (this as unknown as AlpineMagics).$refs["inputArea"];
         if (el) this.resize(el);
@@ -192,7 +205,7 @@ function sensai() {
       // neither shown nor animated (the saved choice is kept for when it is on)
       if (this.enabled !== false && loadOpen()) {
         this.open = true;
-        this._showWindow();
+        this._showWindow(this.activeTab?.scrollTop !== undefined);
       }
 
       // keeps this FAB in sync with sensai.enabled if the user flips it
@@ -222,14 +235,25 @@ function sensai() {
       this._stopPlaceholder();
     },
 
-    // what happens when the window comes up, from a click or from being left open
-    _showWindow() {
+    // what happens when the window comes up, from a click or from being left open. it
+    // goes to the last prompt, unless `putBack` asks for the place the open chat has
+    // saved, which is where a page loaded with the window open left it
+    _showWindow(putBack = false) {
       this.hasNewResponse = false;
-      this._scrollToLastPrompt();
+      if (!putBack) this._scrollToLastPrompt();
       this._startPlaceholder();
+      this._layOutMessages(putBack);
+    },
+
+    // lays the messages out once they are on the screen, and then puts the list back
+    // where the open chat left it when `putBack` asks for that
+    _layOutMessages(putBack: boolean) {
+      const magics = this as unknown as AlpineMagics;
       // dispatch after next tick so the panel is back in layout flow and scrollHeights are valid
-      void (this as unknown as AlpineMagics).$nextTick(() => {
+      void magics.$nextTick(() => {
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
+        // after the messages have laid themselves out, which changes the height of the list
+        if (putBack) void magics.$nextTick(() => this._restoreScroll());
       });
     },
 
@@ -239,6 +263,8 @@ function sensai() {
       this._stopPlaceholder();
       if (this._onStorage) window.removeEventListener("storage", this._onStorage);
       this._onStorage = null;
+      if (this._onPageHide) window.removeEventListener("pagehide", this._onPageHide);
+      this._onPageHide = null;
     },
 
     // ---- the placeholder ----
@@ -311,21 +337,39 @@ function sensai() {
       const tab = blankTab(this.tabs);
       this.tabs.push(tab);
       this.switchTab(tab.id);
+      // a new chat is for typing in, so its box takes the focus
+      const magics = this as unknown as AlpineMagics;
+      void magics.$nextTick(() => magics.$refs["inputArea"]?.focus());
     },
 
     switchTab(id: string) {
       if (id === this.activeId || !this.tabs.some((t) => t.id === id)) return;
       const from = this.activeTab;
-      if (from) {
-        from.draft = this.input;
-        // where its list is now, which it gets back when it is shown again. every
-        // chat is shown in the same list, so nothing else would keep it
-        const list = (this as unknown as AlpineMagics).$refs["messages"];
-        if (list) from.scrollTop = this._holdPlace ?? list.scrollTop;
-      }
+      if (from) from.draft = this.input;
+      this._rememberPlace();
       this.renamingId = null;
       this.activeId = id;
       this._showActiveTab();
+    },
+
+    // records on the open chat where its list is now, which it gets back when it is
+    // shown again. every chat is shown in the same list, so nothing else would keep it
+    _rememberPlace() {
+      const tab = this.activeTab;
+      const list = (this as unknown as AlpineMagics).$refs["messages"];
+      if (tab && list) tab.scrollTop = this._holdPlace ?? list.scrollTop;
+    },
+
+    // saves the open chat's place as the page goes, for the next one to put the list
+    // back. a closed window has no list on the screen to read
+    _savePlace() {
+      if (!this.open) return;
+      const showing = this.activeId;
+      // another browser tab's chats first, so that saving does not undo them
+      this._adoptSavedChats();
+      if (this.activeId !== showing) return;
+      this._rememberPlace();
+      this._saveTabs();
     },
 
     // what changes when another chat comes to the front: its unsent text goes
@@ -342,12 +386,7 @@ function sensai() {
       this.atBottom = true;
       this.hasNewResponse = false;
       this._saveTabs();
-      const magics = this as unknown as AlpineMagics;
-      void magics.$nextTick(() => {
-        window.dispatchEvent(new CustomEvent("sensai-remeasure"));
-        // after the messages have laid themselves out, which changes the height of the list
-        void magics.$nextTick(() => this._restoreScroll());
-      });
+      this._layOutMessages(true);
     },
 
     // puts the list where the open chat left it (the top for one that was never
@@ -357,6 +396,8 @@ function sensai() {
       if (!list) return;
       const place = rememberedScroll(this.activeTab);
       this._putListAt(list, place);
+      this.following = this.atBottom;
+      this._lastScrollTop = list.scrollTop;
       this._holdListAt(list, place);
     },
 
@@ -439,10 +480,37 @@ function sensai() {
       this._saveTabs();
     },
 
-    // takes a chat's request off the queue, or stops it if it is the one running
+    // takes a chat's request off the queue, or stops it if it is the one running, and
+    // stops a summary of it
     _cancel(id: string) {
       this.queue = this.queue.filter((q) => q !== id);
       if (this.runningId === id) this._abort?.abort();
+      if (this.compactingId === id) this._compactAbort?.abort();
+    },
+
+    // stops what SensAI is doing for the open chat, which its Stop button asks for. the
+    // server stops working on a request or a summary the browser drops
+    stop() {
+      const tab = this.activeTab;
+      if (!tab) return;
+      const waiting = this.isQueued(tab.id);
+      this._cancel(tab.id);
+      // a request that had started says it was stopped itself, once it has wound down
+      if (waiting) {
+        this._noteStopped(tab);
+        this._saveTabs();
+        window.dispatchEvent(new CustomEvent("sensai-remeasure"));
+      }
+    },
+
+    // puts the reply of a stopped message in its chat, with whatever there was of it. a
+    // chat that was closed is gone, and a message already answered needs none
+    _noteStopped(tab: SensAITab, written = "", calls: SensAIToolCall[] = []) {
+      const open = this.tabs.some((t) => t.id === tab.id);
+      if (!open || tab.messages[tab.messages.length - 1]?.role !== "user") return;
+      const show = this._followReply(tab);
+      tab.messages.push(stoppedReply(written, calls, Date.now()));
+      show();
     },
 
     // ---- sending ----
@@ -531,6 +599,7 @@ function sensai() {
               (Alpine.store("dojo") as DojoStore).columnManifest,
               (Alpine.store("dojo") as DojoStore).versus,
               tab.context,
+              (Alpine.store("dojo") as DojoStore).trialNum,
             ),
           ),
           signal: controller.signal,
@@ -560,6 +629,9 @@ function sensai() {
         }
       } finally {
         this._abort = null;
+        if (controller.signal.aborted) {
+          this._noteStopped(tab, this.streamingContent + this._revealQueue, this.toolCalls);
+        }
         this._saveTabs();
         this.streaming = false;
         this.streamingContent = "";
@@ -577,6 +649,8 @@ function sensai() {
       const tab = this.activeTab;
       if (!tab || tab.messages.length === 0 || this.isBusy(tab.id)) return;
       this.compactingId = tab.id;
+      const controller = new AbortController();
+      this._compactAbort = controller;
       const note = (content: string, error = false) =>
         tab.messages.push({ role: "assistant", content, ...(error ? { error: true } : {}), ts: Date.now() });
       try {
@@ -584,6 +658,7 @@ function sensai() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message_history: conversationOf(tab) }),
+          signal: controller.signal,
         });
         if (!response.ok) {
           let detail = "Could not summarize the conversation.";
@@ -604,8 +679,10 @@ function sensai() {
           note("Nothing to summarize yet: the conversation is only its first and latest questions.");
         }
       } catch {
-        note("Network error. Please try again.", true);
+        if (controller.signal.aborted) note("Stopped summarizing. The conversation is as it was.");
+        else note("Network error. Please try again.", true);
       } finally {
+        this._compactAbort = null;
         this.compactingId = null;
         this._saveTabs();
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
@@ -629,6 +706,7 @@ function sensai() {
           this.thinkingLabel = payload.label;
         } else if (eventType === "tool_start" || eventType === "tool_end") {
           this.toolCalls = applyToolEvent(this.toolCalls, eventType, payload);
+          if (tab.id === this.activeId) this._keepUp();
         } else if (eventType === "text_delta" && typeof payload.delta === "string") {
           if (!this.streaming) {
             this.streaming = true;
@@ -637,6 +715,7 @@ function sensai() {
           this._revealQueue += payload.delta;
           this._startReveal();
         } else if (eventType === "result") {
+          const show = this._followReply(tab);
           this._flushReveal();
           const content = resultContent(payload.message, this.streamingContent);
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
@@ -681,7 +760,9 @@ function sensai() {
           this.toolCalls = [];
           this.streaming = false;
           this.streamingContent = "";
+          show();
         } else if (eventType === "error") {
+          const show = this._followReply(tab);
           this._flushReveal();
           // what it tried before it failed is the most useful thing to show with the error
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
@@ -696,6 +777,7 @@ function sensai() {
           this.toolCalls = [];
           this.streaming = false;
           this.streamingContent = "";
+          show();
         }
       } catch { /* ignore */ }
     },
@@ -735,6 +817,7 @@ function sensai() {
     },
 
     onScroll(el: HTMLElement) {
+      this._noteScroll(el);
       this.atBottom = isAtBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
       if (this.atBottom) this.hasNewResponse = false;
     },
@@ -744,7 +827,69 @@ function sensai() {
       const el = (this as unknown as AlpineMagics).$refs["messages"];
       if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       this.atBottom = true;
+      this.following = true;
       this.hasNewResponse = false;
+    },
+
+    // ---- keeping up with a request ----
+
+    // takes in where the list has been scrolled to, which decides whether it keeps up
+    _noteScroll(list: HTMLElement) {
+      this.following = keepsFollowing(this.following, this._lastScrollTop, list);
+      this._lastScrollTop = list.scrollTop;
+    },
+
+    // how far the list is scrolled when the start of the reply being written is right
+    // below its question, which stays at the top; null while the open chat has none
+    _replyStart(list: HTMLElement): number | null {
+      if (!this.streaming || this.runningId !== this.activeId) return null;
+      const reply = list.querySelector<HTMLElement>("[data-sensai-streaming]");
+      if (!reply) return null;
+      const questions = list.querySelectorAll<HTMLElement>('[data-role="user"]');
+      const question = questions[questions.length - 1]?.offsetHeight ?? 0;
+      const top = promptScrollTop(list.getBoundingClientRect().top, list.scrollTop, reply.getBoundingClientRect().top);
+      return Math.max(0, top - question);
+    },
+
+    // after something was added to the chat being worked on: once it is on the page, a
+    // list that is keeping up is taken to it
+    _keepUp() {
+      const magics = this as unknown as AlpineMagics;
+      void magics.$nextTick(() => {
+        const list = magics.$refs["messages"];
+        if (!list || !this.open) return;
+        // takes in a scroll the browser has not reported yet, so it is not undone
+        this._noteScroll(list);
+        if (this.following) {
+          const top = followTop(list.scrollTop, list.scrollHeight - list.clientHeight, this._replyStart(list));
+          if (top > list.scrollTop) {
+            this._stopHold();
+            list.scrollTop = top;
+            this._lastScrollTop = list.scrollTop;
+          }
+        }
+        // what was added below the view brings up the scroll button
+        this.atBottom = isAtBottom(list.scrollHeight, list.scrollTop, list.clientHeight);
+      });
+    },
+
+    // call before a reply takes the place of what showed while it was worked on, and what
+    // it returns once it has: a list that was keeping up shows the reply from its start,
+    // or stays at its end for a user who had gone on past that start
+    _followReply(tab: SensAITab): () => void {
+      const list = (this as unknown as AlpineMagics).$refs["messages"];
+      const leave = () => undefined;
+      if (!list || !this.open || tab.id !== this.activeId) return leave;
+      this._noteScroll(list);
+      if (!this.following) return leave;
+      const start = this._replyStart(list);
+      if (start === null || !isPastReplyStart(list.scrollTop, start)) return () => this._scrollToLastPrompt();
+      return () => {
+        // the list may be moved as what was showing goes away, which is not the user
+        this.following = true;
+        this._lastScrollTop = 0;
+        this._keepUp();
+      };
     },
 
     _saveTabs() {
@@ -791,6 +936,9 @@ function sensai() {
       const top = where
         ? promptScrollTop(list.getBoundingClientRect().top, list.scrollTop, where.getBoundingClientRect().top) + lead
         : list.scrollHeight;
+      // set by where it is going, since the smooth scroll takes a while to get there
+      this.following = isAtBottom(list.scrollHeight, top, list.clientHeight);
+      this._lastScrollTop = list.scrollTop;
       list.scrollTo({ top, behavior: "smooth" });
     },
 
@@ -813,7 +961,7 @@ function sensai() {
         const step = revealStep(this._revealQueue.length);
         this.streamingContent += this._revealQueue.slice(0, step);
         this._revealQueue = this._revealQueue.slice(step);
-        if (this.open && this.atBottom) this._scrollToLastPrompt();
+        if (this.runningId === this.activeId) this._keepUp();
       }, 16);
     },
 

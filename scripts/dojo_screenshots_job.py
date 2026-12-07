@@ -7,7 +7,7 @@ The jobs that the Dojo documentation screenshots show, so that every screenshot 
     python scripts/dojo_screenshots_job.py optimize ./shots-opt
     mujoco-mojo dojo ./shots-mc
 
-The Monte Carlo job is the docs' own example (`mujoco_mojo.examples.boxes_and_springs.simulation`: two boxes joined by springs) with three additions so the Monitor and the Mosaic have something to show in every state: trials 3 and 8 fail a requirement, trial 6 raises an error halfway through its run, and a live requirement records its verdicts as a signal. The optimization job is the docs' optimization example (`mujoco_mojo.examples.boxes_and_springs_optimization.simulation`) with fewer trials, which fills the Morph tab.
+The Monte Carlo job is the docs' own example (`mujoco_mojo.examples.boxes_and_springs.simulation`: two boxes joined by springs) with additions so the Monitor and the Mosaic have something to show in every state: trials 3 and 8 fail a requirement, trial 6 raises an error halfway through its run, a live requirement records its verdicts as a signal, and metrics measured at the end of each trial, some with limits, give the Mosaic its statistics. The optimization job is the docs' optimization example (`mujoco_mojo.examples.boxes_and_springs_optimization.simulation`) with fewer trials, which fills the Morph tab.
 """
 
 from __future__ import annotations
@@ -21,17 +21,23 @@ import mujoco_mojo.examples.boxes_and_springs.simulation as base
 import mujoco_mojo.examples.boxes_and_springs_optimization.simulation as optimization
 import mujoco_mojo.runtime as rt
 
-N_TRIAL = 12
-"""Trials in the Monte Carlo job: the nominal trial `trial_00` and eleven sampled ones."""
+N_TRIAL = 100
+"""Trials in the Monte Carlo job: the nominal trial `trial_00` and 99 sampled ones, enough to judge a requirement at 95% probability and confidence. Any more and the trial folders would be numbered with three digits."""
 
 N_OPTIMIZATION_TRIAL = 30
 """Trials in the optimization job, enough for the optimization history to show a trend."""
 
 FAILING_TRIALS = frozenset({3, 8})
-"""The trials that fail the requirement, so the failed list and the yellow tiles are not empty."""
+"""The trials that fail `peak_force_in_limits`, so which they are is the same on every machine."""
 
 ERROR_TRIAL = 6
 """The trial that raises an error halfway through its run, which is what an errored tile and the Errors card show."""
+
+SLOWEST_SEPARATION = 2.3
+"""The least the boxes have to move apart at, in m/s."""
+
+FASTEST_SPIN = 0.5
+"""The most `box1` may be left turning at, in rad/s. Most trials keep under it, but too few to show 95% of all would."""
 
 SEED = 42
 
@@ -45,6 +51,11 @@ generate = base.generate
 """The docs example's model: two boxes and the springs between them. It leaves out its skybox when the images are not there, which they are not in the repository."""
 
 
+def last_value(df: mojo.utils.MojoDataFrame, signal: str) -> float:
+    """A signal at the end of the trial."""
+    return float(df[signal].to_numpy()[-1])
+
+
 def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
@@ -52,8 +63,9 @@ def runtime(
     *args: object,
     **kwargs: object,
 ) -> mojo.MojoModel:
-    """The docs example's run, with two requirements and one trial that breaks halfway through."""
+    """The docs example's run, with two requirements, three metrics and one trial that breaks halfway through. The metrics with limits are requirements too."""
     trial = trial_number(mojo_model)
+    us = base.US
 
     def stays_in_family(
         mojo_model: mojo.MojoModel,
@@ -74,6 +86,40 @@ def runtime(
 
     runtime_manager.add_requirement(stays_in_family, name="peak_force_in_limits")
     runtime_manager.add_requirement(always_passes, name="boxes_stay_apart", every=100)
+
+    @runtime_manager.metric(unit=us["m/s"], lower=SLOWEST_SEPARATION * us["m/s"])
+    def separation_speed(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None = None,
+    ) -> float:
+        """How fast the boxes move apart."""
+        assert df is not None
+        return last_value(df, "Bodies/box2/xvelp:x") - last_value(
+            df, "Bodies/box1/xvelp:x"
+        )
+
+    @runtime_manager.metric(unit=us["rad/s"], upper=FASTEST_SPIN * us["rad/s"])
+    def spin_rate(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None = None,
+    ) -> float:
+        """How fast the uneven springs leave box 1 turning."""
+        assert df is not None
+        return last_value(df, "Bodies/box1/xvelr:m")
+
+    @runtime_manager.metric(unit=us.J)
+    def kinetic_energy(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None = None,
+    ) -> float:
+        """The kinetic energy the springs gave both boxes."""
+        assert df is not None
+        return last_value(df, "Bodies/box1:ke_total") + last_value(
+            df, "Bodies/box2:ke_total"
+        )
 
     with runtime_manager as rm:
         handoff = mojo_model.get_user_data(base.Handoff)
@@ -120,7 +166,7 @@ def run_monte_carlo(workdir: Path) -> None:
         generator=generate,
         runtime=runtime,
         workdir=workdir,
-        config=mojo.utils.MonteCarloConfig(n_trial=N_TRIAL, n_proc=1, resume=False),
+        config=mojo.utils.MonteCarloConfig(n_trial=N_TRIAL, n_proc=4, resume=False),
         seed=SEED,
     ).run(clean_workdir=True)
 

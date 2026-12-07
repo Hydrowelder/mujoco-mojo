@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, assert_never
 
 from rich.markup import escape
 
@@ -31,18 +31,21 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
 
     from mujoco_mojo.stochas import NamedValue
-    from mujoco_mojo.utils.statusing import RequirementResult
+    from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 logger = get_logger(__name__)
 
 __all__ = [
     "COMMAND_SUGGESTIONS",
+    "FUNCTION_ROLES",
     "ArgumentKey",
     "ArgumentView",
     "ControllerEvent",
     "ControllerStatus",
     "EventSink",
     "ExitEvent",
+    "FunctionRole",
+    "FunctionView",
     "HelpEvent",
     "LogEvent",
     "NamedValueView",
@@ -52,6 +55,7 @@ __all__ = [
     "ReloadedSession",
     "RequirementView",
     "RunState",
+    "SensAIBusyEvent",
     "SensAIClearedEvent",
     "SensAIContextEvent",
     "SensAIEvent",
@@ -63,6 +67,7 @@ __all__ = [
     "argument_label",
     "connection_lines",
     "control_states",
+    "function_role",
     "read_run_target",
     "speed_label",
 ]
@@ -92,6 +97,8 @@ COMMAND_SUGGESTIONS = (
     "arg ",
     "args",
     "kwarg ",
+    "function ",
+    "functions",
     "pin ",
     "unpin ",
     "values",
@@ -139,6 +146,8 @@ _COMMAND_WORDS = (
     "arg",
     "args",
     "kwarg",
+    "function",
+    "functions",
     "pin",
     "unpin",
     "values",
@@ -153,6 +162,7 @@ _TAKES_ARGUMENT = (
     "key",
     "arg",
     "kwarg",
+    "function",
     "pin",
     "unpin",
 )
@@ -273,6 +283,34 @@ class ArgumentView:
         return cls(key, repr(value), type_name(value), tuple(value_tokens(value)))
 
 
+type FunctionRole = Literal["generator", "runtime", "objective"]
+"""Which of the session's functions: the one that builds the model, the one that runs it, or the one that scores each run."""
+
+FUNCTION_ROLES: tuple[FunctionRole, ...] = ("generator", "runtime", "objective")
+"""The functions in the order the functions pane lists them."""
+
+
+def function_role(word: str) -> FunctionRole | None:
+    """The function `word` names, in any case, or `None` when it names none."""
+    return next((role for role in FUNCTION_ROLES if role == word.strip().lower()), None)
+
+
+@dataclass(frozen=True)
+class FunctionView:
+    """One of the session's functions, as the functions pane lists it."""
+
+    role: FunctionRole
+    path: str | None
+    """The function's import path. `None` for a runtime or objective the session has none of, and for the generator of a session loaded from a saved config."""
+    editable: bool
+    """Whether it can be given a path. The generator of a session loaded from a saved config cannot."""
+
+    @property
+    def removable(self) -> bool:
+        """Whether it can be taken away: the runtime and the objective when set, and never the generator."""
+        return self.role != "generator" and self.path is not None
+
+
 type ValueOrigin = Literal["drawn", "file", "pinned"]
 """Where a named value of the last model came from: drawn by the generator, set by the overrides file, or pinned during the session."""
 
@@ -388,6 +426,8 @@ class ControllerStatus:
     """The name of the last model's key marked `initial`, or `None` if no key is."""
     arguments: tuple[ArgumentView, ...] = ()
     """The positional arguments in order, then the keyword ones, that the next gen or run passes to the generator and the runtime."""
+    functions: tuple[FunctionView, ...] = ()
+    """The generator, the runtime, and the objective, in that order, that the next gen or run calls."""
     last_score: float | None = None
     """What the objective gave the most recent run, or `None` when it was not scored."""
     named_values: tuple[NamedValueView, ...] = ()
@@ -396,6 +436,8 @@ class ControllerStatus:
     """Whether named values can be pinned, which they cannot for a model loaded from a saved config."""
     requirements: tuple[RequirementView, ...] = ()
     """The requirements of the run in progress as they stand, or the verdicts of the last run."""
+    metrics: "tuple[MetricResult, ...]" = ()
+    """The metrics of the last run, which are measured as it ends."""
 
 
 def requirement_lines(results: "list[RequirementResult]") -> list[str]:
@@ -412,6 +454,20 @@ def requirement_lines(results: "list[RequirementResult]") -> list[str]:
         *(
             f"  [red]{escape(result.name)}[/red]: {escape(result.message)}"
             for result in failed
+        ),
+    ]
+
+
+def metric_lines(results: "list[MetricResult]") -> list[str]:
+    """What the log says about a run's metrics, as rich markup: each one's value and what was said about it. Nothing for a run that registered none."""
+    if not results:
+        return []
+    return [
+        "[bold]Metrics[/bold]",
+        *(
+            f"  {escape(result.name)}: {escape(result.value_text)}"
+            + (f" [dim]({escape(result.message)})[/dim]" if result.message else "")
+            for result in results
         ),
     ]
 
@@ -498,11 +554,12 @@ class StatusEvent:
     status: ControllerStatus
 
 
-Pane = Literal["log", "sensai", "args", "values", "requirements"]
-"""What the terminal UI's one pane shows: the log, the conversation with SensAI, the arguments, the named values, or the requirements."""
+Pane = Literal["log", "sensai", "functions", "args", "values", "requirements"]
+"""What the terminal UI's one pane shows: the log, the conversation with SensAI, the functions, the arguments, the named values, or the requirements."""
 
 _PANE_COMMANDS: dict[str, Pane] = {
     "log": "log",
+    "functions": "functions",
     "args": "args",
     "values": "values",
     "requirements": "requirements",
@@ -559,6 +616,13 @@ class SensAIContextEvent:
 
 
 @dataclass(frozen=True)
+class SensAIBusyEvent:
+    """SensAI started or finished working on an answer or a summary, for the terminal UI to offer to stop it meanwhile."""
+
+    busy: bool
+
+
+@dataclass(frozen=True)
 class HelpEvent:
     """The user asked for the command list."""
 
@@ -579,6 +643,7 @@ ControllerEvent = (
     | SensAIContextEvent
     | SensAIStreamEvent
     | SensAIProgressEvent
+    | SensAIBusyEvent
 )
 EventSink = Callable[[ControllerEvent], None]
 
@@ -602,13 +667,17 @@ class ReloadedSession(Protocol):
     args: list[Any]
     kwargs: dict[str, Any]
     generator: str | None
+    objective: str | None
     pins: "dict[str, NamedValue[NDArray]]"
     named_values: "dict[str, NamedValue[NDArray]]"
     file_overrides: frozenset[str]
     requirement_results: "list[RequirementResult]"
+    metric_results: "list[MetricResult]"
     objective_score: float | None
 
     def requirement_states(self) -> list[rt.RequirementState]: ...
+
+    def set_function(self, role: FunctionRole, path: str | None) -> None: ...
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
@@ -667,6 +736,10 @@ class ReloadedController:
     _sensai_thread: threading.Thread | None = field(
         default=None, init=False, repr=False
     )
+    _sensai_stop: threading.Event = field(
+        default_factory=threading.Event, init=False, repr=False
+    )
+    """Stops the answer or summary SensAI is working on. Each has an event of its own."""
     _pointed_to_sensai: bool = field(default=False, init=False, repr=False)
     _sensai_history: "list[ModelMessage]" = field(
         default_factory=list, init=False, repr=False
@@ -730,11 +803,37 @@ class ReloadedController:
                     *(ArgumentView.of(i, v) for i, v in enumerate(self.session.args)),
                     *(ArgumentView.of(k, v) for k, v in self.session.kwargs.items()),
                 ),
+                functions=self._function_views(),
                 last_score=self._last_score,
                 named_values=self._named_value_views(),
                 pinnable=bool(self.session.generator),
                 requirements=self._requirement_views(),
+                metrics=tuple(self.session.metric_results),
             )
+
+    def _function_path(self, role: FunctionRole) -> str | None:
+        """The import path the session has for `role`, or `None` when it has none."""
+        match role:
+            case "generator":
+                return self.session.generator
+            case "runtime":
+                return self.session.runtime
+            case "objective":
+                return self.session.objective
+            case _:
+                assert_never(role)
+
+    def _function_views(self) -> tuple[FunctionView, ...]:
+        # a session loaded from a saved config has no generator, and cannot be given one
+        saved_config = self.session.generator is None
+        return tuple(
+            FunctionView(
+                role,
+                self._function_path(role),
+                editable=not (role == "generator" and saved_config),
+            )
+            for role in FUNCTION_ROLES
+        )
 
     def _requirement_views(self) -> tuple[RequirementView, ...]:
         """The last run's verdicts once it has them, and otherwise where each requirement stands, as it does during a run and after one that ended without verdicts."""
@@ -820,6 +919,18 @@ class ReloadedController:
                 "Show the arguments in place of the log, to add, edit, or remove them. They apply from the next gen or run",
             ),
             (
+                "function <role> <path>",
+                "Give the generator, runtime, or objective another import path, as in function runtime sim.runtime. It is imported first, and nothing changes if it does not load. It applies from the next gen or run",
+            ),
+            (
+                "function <role> none",
+                "Remove the runtime or the objective, which the generator cannot do without",
+            ),
+            (
+                "functions",
+                "Show the generator, runtime, and objective in place of the log, to change or remove them",
+            ),
+            (
                 "pin <name>=<value>",
                 "Hold a named value at a value from the next gen or run, in place of its draw and of an --overrides file",
             ),
@@ -831,7 +942,7 @@ class ReloadedController:
             ),
             (
                 "requirements",
-                "Show the requirements of the run in place of the log, as they stand while it goes and their verdicts once it ends",
+                "Show the requirements of the run in place of the log, as they stand while it goes and their verdicts once it ends, with its metrics",
             ),
             ("dojo", "Print the command that opens the Dojo for this session"),
             ("explain <cmd>", "Say what a command would do, without running it"),
@@ -842,6 +953,10 @@ class ReloadedController:
             ("sensai", "Show the SensAI pane in place of the log"),
             ("sensai compact", "Summarize the conversation with SensAI so far"),
             ("sensai clear", "Start a new conversation with SensAI"),
+            (
+                "sensai stop",
+                "Stop SensAI while it works. The stop key does too while its pane shows",
+            ),
             ("log", "Show the log in place of SensAI"),
             (_words("stop"), "Abort the run in progress"),
             (_words("help"), "Show this list"),
@@ -862,7 +977,9 @@ class ReloadedController:
         if question is not None:
             if not question:
                 return "Shows SensAI's pane."
-            if self._sensai_busy():
+            if question.lower() == "stop":
+                return "Stops SensAI." if self.sensai_busy else "SensAI is not working."
+            if self.sensai_busy:
                 return "SensAI is still on the last question."
             if question.lower() == "clear":
                 return "Starts a new conversation."
@@ -873,10 +990,12 @@ class ReloadedController:
             return "Shows the log."
         if raw == "args":
             return "Shows the arguments."
+        if raw == "functions":
+            return "Shows the functions."
         if raw == "values":
             return "Shows the named values."
         if raw == "requirements":
-            return "Shows the requirements."
+            return "Shows the requirements and metrics."
 
         target = self._explain_target(text)
         if target is not None:
@@ -913,7 +1032,11 @@ class ReloadedController:
             case ("help", ""):
                 return "Opens help."
             case ("stop", ""):
-                return "Nothing is running to stop."
+                return (
+                    "Stops SensAI."
+                    if self.sensai_busy
+                    else "Nothing is running to stop."
+                )
             case ("pause", ""):
                 return "Nothing is running to pause."
             case ("step", _):
@@ -936,6 +1059,8 @@ class ReloadedController:
                 return self._describe_arg(self._original_argument(text))
             case ("kwarg", _):
                 return self._describe_kwarg(self._original_argument(text))
+            case ("function", _):
+                return self._describe_function(self._original_argument(text))
             case ("pin", _):
                 return self._describe_pin(self._original_argument(text))
             case ("unpin", _):
@@ -1092,6 +1217,26 @@ class ReloadedController:
             return f"Replaces {name} with {value!r} ({type_name(value)})."
         return f"Adds {_assignment(name, value)}."
 
+    def _describe_function(self, text: str) -> str:
+        if text == "":
+            return "Sets a function, e.g. function runtime sim.runtime."
+        word, _, path = text.partition(" ")
+        role = function_role(word)
+        if role is None:
+            return "Use function generator, runtime, or objective, then a path."
+        path = path.strip()
+        if path == "":
+            return f"Give the {role}'s import path, e.g. function {role} sim.{role}."
+        if role == "generator" and self.session.generator is None:
+            return "A saved config has no generator to change."
+        if path.lower() in ("none", "null"):
+            if role == "generator":
+                return "The generator cannot be removed."
+            if self._function_path(role) is None:
+                return f"There is no {role} to remove."
+            return f"Removes the {role}."
+        return f"Sets the {role} to {path}."
+
     def _describe_pin(self, text: str) -> str:
         if text == "":
             return "Pins a named value, e.g. pin friction=0.3."
@@ -1156,8 +1301,9 @@ class ReloadedController:
         self._emit_status()
 
     def shutdown(self) -> None:
-        """Stops the watcher and any run in progress. Safe to call more than once."""
+        """Stops the watcher, SensAI, and any run in progress. Safe to call more than once."""
         self._stop_watcher()
+        self._sensai_stop.set()
         with self._lock:
             thread = self._job_thread
             busy = self._state is not RunState.IDLE
@@ -1197,6 +1343,8 @@ class ReloadedController:
         match (command, arg):
             case ("quit", ""):
                 self._emit(ExitEvent())
+            case ("stop", "") if self.sensai_busy:
+                self.stop_sensai()
             case ("stop", ""):
                 self._refuse("[dim]No run is currently in progress.[/dim]")
             case ("pause", ""):
@@ -1223,6 +1371,8 @@ class ReloadedController:
                 self.add_arg(self._original_argument(text))
             case ("kwarg", _) if arg:
                 self.set_kwarg(self._original_argument(text))
+            case ("function", _) if arg:
+                self.function(self._original_argument(text))
             case ("pin", _) if arg:
                 self.pin(self._original_argument(text))
             case ("unpin", _) if arg:
@@ -1336,18 +1486,49 @@ class ReloadedController:
         word = text.strip().partition(" ")[0]
         return len(word) >= 4 and closest_command(word) is not None
 
-    def _sensai_busy(self) -> bool:
+    @property
+    def sensai_busy(self) -> bool:
+        """Whether SensAI is working on an answer or a summary."""
         thread = self._sensai_thread
         return thread is not None and thread.is_alive()
+
+    def _start_sensai(self, job: Callable[[threading.Event], None]) -> None:
+        """Runs `job` on a thread of its own, handing it the event that stops it. Call it with the lock held."""
+        stop = threading.Event()
+
+        def work() -> None:
+            self._emit(SensAIBusyEvent(True))
+            try:
+                job(stop)
+            finally:
+                self._emit(SensAIBusyEvent(False))
+
+        self._sensai_stop = stop
+        self._sensai_thread = threading.Thread(
+            target=work, daemon=True, name="reloaded-sensai"
+        )
+        self._sensai_thread.start()
+
+    def stop_sensai(self) -> None:
+        """Stops the answer or summary SensAI is working on, which leaves the conversation as it was before."""
+        with self._lock:
+            busy = self.sensai_busy
+            if busy:
+                self._sensai_stop.set()
+        if not busy:
+            self._say("[dim]SensAI is not working on anything.[/dim]")
 
     def ask_sensai(self, question: str) -> None:
         """
         Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
 
-        No question only shows the pane, `compact` summarizes the conversation so far and `clear` starts a new one.
+        No question only shows the pane, `stop` stops what SensAI is working on, `compact` summarizes the conversation so far and `clear` starts a new one.
         """
         self._emit(ShowPaneEvent("sensai"))
         if not question:
+            return
+        if question.lower() == "stop":
+            self.stop_sensai()
             return
         if question.lower() == "clear":
             self._clear_sensai()
@@ -1356,22 +1537,18 @@ class ReloadedController:
             self._compact_sensai()
             return
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             if not busy:
                 history = list(self._sensai_history)
-                self._sensai_thread = threading.Thread(
-                    target=self._sensai_job,
-                    args=(question, history),
-                    daemon=True,
-                    name="reloaded-sensai",
+                self._start_sensai(
+                    lambda stop: self._sensai_job(question, history, stop)
                 )
-                self._sensai_thread.start()
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
 
     def _clear_sensai(self) -> None:
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             if not busy:
                 self._sensai_history.clear()
         if busy:
@@ -1384,22 +1561,18 @@ class ReloadedController:
 
     def _compact_sensai(self) -> None:
         with self._lock:
-            busy = self._sensai_busy()
+            busy = self.sensai_busy
             history = list(self._sensai_history)
             if not busy and history:
-                self._sensai_thread = threading.Thread(
-                    target=self._compact_job,
-                    args=(history,),
-                    daemon=True,
-                    name="reloaded-sensai",
-                )
-                self._sensai_thread.start()
+                self._start_sensai(lambda stop: self._compact_job(history, stop))
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
         elif not history:
             self._say("[dim]Nothing to summarize yet.[/dim]")
 
-    def _compact_job(self, history: "list[ModelMessage]") -> None:
+    def _compact_job(
+        self, history: "list[ModelMessage]", stop: threading.Event
+    ) -> None:
         self._say("[dim]Summarizing the conversation...[/dim]")
         try:
             from . import sensai
@@ -1407,7 +1580,10 @@ class ReloadedController:
             self._say(_SENSAI_MISSING)
             return
         try:
-            compacted = sensai.compact(history)
+            compacted = sensai.compact(history, stop=stop)
+        except sensai.Stopped:
+            self._say("[dim]Stopped summarizing. The conversation is as it was.[/dim]")
+            return
         except sensai.NoAnswer as exc:
             self._say(f"[bold red]SensAI:[/bold red] {escape(str(exc))}")
             return
@@ -1429,7 +1605,9 @@ class ReloadedController:
         context = compacted.context
         self._emit(SensAIContextEvent(context.fraction, not context.known_window))
 
-    def _sensai_job(self, question: str, history: "list[ModelMessage]") -> None:
+    def _sensai_job(
+        self, question: str, history: "list[ModelMessage]", stop: threading.Event
+    ) -> None:
         self._emit(SensAIEvent(question, question=True))
         self._say("[dim]Asking SensAI...[/dim]")
         try:
@@ -1440,13 +1618,17 @@ class ReloadedController:
             return
         answer = None
         failure = "[bold red]SensAI failed.[/bold red]"
+        written = ""
         try:
             answer = sensai.ask(
                 question,
                 history,
                 on_text=lambda text: self._emit(SensAIStreamEvent(text)),
                 on_progress=lambda label: self._emit(SensAIProgressEvent(label)),
+                stop=stop,
             )
+        except sensai.Stopped as exc:
+            written, failure = exc.written, "[dim]Stopped.[/dim]"
         except sensai.NoAnswer as exc:
             failure = f"[bold red]SensAI:[/bold red] {escape(str(exc))}"
         except Exception as exc:
@@ -1456,6 +1638,10 @@ class ReloadedController:
         # what was shown as it came gives way to the answer, or to why there is none
         self._emit(SensAIStreamEvent(None))
         if answer is None:
+            if written:
+                # part of an answer that was being read stays after it is stopped
+                self._say("[bold]SensAI[/bold]")
+                self._emit(SensAIEvent(written, markdown=True))
             self._say(failure)
             return
         with self._lock:
@@ -1690,6 +1876,54 @@ class ReloadedController:
                 f"[bold red]There is no argument {escape(argument_label(key))}.[/bold red]"
             )
         return found
+
+    def function(self, text: str) -> None:
+        """Gives a function another import path, as `text` writes it: the generator, runtime, or objective, then the path or `none`, as in `runtime sim.runtime`. Refused during a run."""
+        word, _, path = text.strip().partition(" ")
+        role = function_role(word)
+        if role is None:
+            self._refuse(
+                "[bold red]Invalid function.[/bold red] Use: function <generator|runtime|objective> <import path>, "
+                "or none to remove the runtime or the objective"
+            )
+            return
+        self.set_function(role, path)
+
+    def set_function(self, role: FunctionRole, text: str) -> None:
+        """Gives `role` the function at the import path `text` from the next gen or run on, or removes the runtime or the objective when `text` is empty, `none`, or `null`. The path is imported first, so one that does not load changes nothing. Refused while a run is in progress."""
+        if not self._idle_or_hint():
+            return
+        path = text.strip()
+        removing = path.lower() in ("", "none", "null")
+        before = self._function_path(role)
+        if removing and before is None and role != "generator":
+            self._refuse(f"[bold red]There is no {role} to remove.[/bold red]")
+            return
+        try:
+            self.session.set_function(role, None if removing else path)
+        except ValueError as e:
+            self._refuse(
+                f"[bold red]The {role} was not changed.[/bold red] {escape(str(e))}"
+            )
+            return
+        if removing:
+            self._log(f"[dim]Removed the {role}.[/dim]")
+            if role == "runtime":
+                # Enter would otherwise repeat a run that has nothing to run
+                with self._lock:
+                    self._last_command = "gen"
+        else:
+            follow = (
+                " Type [bold]run[/bold] to try it."
+                if role == "runtime" and before is None
+                else ""
+            )
+            self._log(f"[dim]The {role} is now {escape(path)}.{follow}[/dim]")
+        self._emit_status()
+
+    def remove_function(self, role: FunctionRole) -> None:
+        """Removes the runtime or the objective, which a row's remove button in the functions pane asks for. Refused during a run."""
+        self.set_function(role, "none")
 
     def pin(self, text: str) -> None:
         """Holds the named value `text` writes as `name=value` at that value from the next gen or run on, in place of its draw and of the overrides file, or a `name` alone at the value it has. Refused during a run, and for a model loaded from a saved config."""
@@ -2019,6 +2253,7 @@ class ReloadedController:
             position = self.session.run_control.position
             self.session.run_control.reset()
             results = list(self.session.requirement_results)
+            metrics = list(self.session.metric_results)
             failed = [result.name for result in results if not result.passed]
             # a run that went to its end is judged by its requirements, as the runner judges a trial
             if failed and outcome in (Outcome.SUCCESS, Outcome.SATISFIED):
@@ -2037,9 +2272,9 @@ class ReloadedController:
                 self._last_score = score
 
         self._log(message)
-        # a stop or an error cut the run short, so its requirements say nothing about it
+        # a stop or an error cut the run short, so its requirements and metrics say nothing about it
         if outcome not in (Outcome.STOPPED, Outcome.FAILED):
-            for line in requirement_lines(results):
+            for line in (*requirement_lines(results), *metric_lines(metrics)):
                 self._log(line)
         if score is not None:
             self._log(score_line(score, prior))

@@ -1,3 +1,104 @@
+{# the type of a distribution, colored by whether it is discrete. entry is an expression of the page, and column names
+the table column it sizes, if it is in one #}
+{% macro dist_type_badge(entry, column="") %}
+<span {% if column %}data-distcol-content="{{ column }}"{% endif %}
+      class="px-1.5 py-0.5 rounded text-xs font-semibold uppercase tracking-wide whitespace-nowrap"
+      :class="{{ entry }}.is_discrete
+      ? 'bg-secondary-100 dark:bg-secondary-900/40 text-secondary-700 dark:text-secondary-300'
+      : 'bg-accent-100 dark:bg-accent-900/40 text-accent-700 dark:text-accent-300'"
+      x-text="{{ entry }}.dist_type.replace(/_/g, ' ')"></span>
+{% endmacro %}
+
+{# a menu's options under headings that stick to its top, as the unit menus and the input pickers list theirs. groups is
+an expression of the page, whose groups each have a label and, under items, a list. item names the loop's variable,
+which active, pick, label and key are expressions of. label and key are the item itself unless given, and an option
+with a label shows all of it on hover, since a long one is cut #}
+{% macro grouped_options(groups, items, item, active, pick, label="", key="", size="text-sm") %}
+<template x-for="(group, at) in {{ groups }}"
+          :key="at">
+    <div>
+        <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
+             x-text="group.label"></div>
+        <template x-for="{{ item }} in group.{{ items }}"
+                  :key="{{ key or item }}">
+            <button type="button"
+                    class="w-full text-left px-3 py-1 {{ size }} font-mono truncate border-b last:border-none border-subtle cursor-pointer"
+                    :class="{{ active }} ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                    {% if label %}:title="{{ label }}"{% endif %}
+                    @click="{{ pick }}"
+                    x-text="{{ label or item }}"></button>
+        </template>
+    </div>
+</template>
+{% endmacro %}
+
+{# a button that opens checkboxes to narrow a list by, with All and None, as the distributions table's columns and the
+correlation matrix have. options, selected (null is all), counts, toggle, pick_all, pick_none and label are expressions
+of the page. item names the loop's variable, which toggle and label use. noun is what the button counts, and width sizes
+the menu #}
+{% macro facet_filter(options, selected, counts, toggle, pick_all, pick_none, noun, item, label="", width="w-44") %}
+<div class="w-full px-1 py-1 relative"
+     x-data="{ open: false, coords: { top: 0, left: 0 } }"
+     @click.away="open = false">
+    <button type="button"
+            x-ref="facetButton"
+            @click="const r = $refs.facetButton.getBoundingClientRect(); coords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; open = !open"
+            class="w-full inline-flex items-center justify-between gap-1 bg-well border border-control rounded-md px-1.5 py-1 text-xs font-mono text-ink-strong">
+        <span class="truncate"
+              x-text="{{ selected }} === null
+              ? {{ options }}.length + ' {{ noun }}'
+              : {{ selected }}.length === 1 ? (({{ item }}) => {{ label or item }})({{ selected }}[0])
+              : {{ selected }}.length + ' / ' + {{ options }}.length"></span>
+        <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+             :class="open ? 'rotate-180' : ''"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="3"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M19 9l-7 7-7-7" />
+        </svg>
+    </button>
+    <template x-teleport="body">
+        <div x-show="open"
+             @click.stop
+             @click.away="open = false"
+             :style="`position:absolute; top:${coords.top}px; left:${coords.left}px;`"
+             class="bg-surface border border-line rounded-lg shadow-2xl overflow-hidden z-350 {{ width }}"
+             style="display:none;">
+            <div class="flex items-center gap-1 px-2 py-1 border-b border-subtle">
+                <button type="button"
+                        @click.stop="{{ pick_all }}"
+                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-accent-600 dark:text-accent-400 hover:bg-accent-500/10">
+                    All
+                </button>
+                <button type="button"
+                        @click.stop="{{ pick_none }}"
+                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-danger-500 hover:bg-danger-500/10">
+                    None
+                </button>
+            </div>
+            <div class="max-h-56 overflow-y-auto overscroll-contain custom-scrollbar">
+                <template x-for="{{ item }} in {{ options }}"
+                          :key="{{ item }}">
+                    <label class="flex items-center gap-2 cursor-pointer px-3 py-1.5 text-sm font-mono text-ink-strong hover:bg-chip">
+                        <input type="checkbox"
+                               :checked="{{ selected }} === null || {{ selected }}.includes({{ item }})"
+                               @click.stop="{{ toggle }}"
+                               class="rounded w-3 h-3 border-control accent-accent-500" />
+                        <span class="flex-1 truncate"
+                              x-text="{{ label or item }}"></span>
+                        <span class="text-xs text-ink-muted tabular-nums"
+                              x-text="{{ counts }}[{{ item }}] ?? 0"></span>
+                    </label>
+                </template>
+            </div>
+        </div>
+    </template>
+</div>
+{% endmacro %}
+
 {# Small hover-info icon showing a PlotConfig field's Pydantic Field
 description as a tooltip - used next to Plot Editor labels (_chart.html)
 so each control's exact semantics (units, valid range, what "None" does,
@@ -19,7 +120,9 @@ font-normal on the tooltip's own text counteracts the uppercase/
 tracking-widest styling every caller's <label> already has - CSS
     text-transform inherits into this icon's tooltip since it's nested
     inside that same label. #}
-    {% macro field_help_icon(help_expr, teleport=False) %}
+    {# large (teleported icons only) is a bigger icon and panel, kept on screen: it stays inside the window's
+    right edge and opens upward in the lower half. #}
+    {% macro field_help_icon(help_expr, teleport=False, large=False) %}
     {% if teleport %}
     {# Same icon/tooltip, but for a spot nested inside a scrolling ancestor
     (e.g. _series_panel.html's X-Axis filter panel, whose filter stack is a
@@ -34,10 +137,10 @@ tracking-widest styling every caller's <label> already has - CSS
     longer a CSS sibling of the icon. #}
     <span class="cursor-help relative inline-flex"
           x-show="{{ help_expr }}"
-          x-data="{ _tOpen: false, _tCoords: { top: 0, left: 0 } }"
-          @mouseenter="const r = $el.getBoundingClientRect(); _tCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; _tOpen = true"
+          x-data="{ _tOpen: false, _tAbove: false, _tCoords: { top: 0, left: 0 } }"
+          @mouseenter="const r = $el.getBoundingClientRect(); _tAbove = {{ 'r.top > window.innerHeight / 2' if large else 'false' }}; _tCoords = { top: _tAbove ? r.top - 4 : r.bottom + 4, left: {{ 'Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 336))' if large else 'r.left' }} }; _tOpen = true"
           @mouseleave="_tOpen = false">
-        <svg class="w-3 h-3 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
+        <svg class="{{ 'w-4 h-4' if large else 'w-3 h-3' }} text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
              fill="none"
              stroke="currentColor"
              viewBox="0 0 24 24">
@@ -47,26 +150,17 @@ tracking-widest styling every caller's <label> already has - CSS
                   d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <template x-teleport="body">
-            <div x-show="_tOpen"
-                 :style="`position:absolute;top:${_tCoords.top}px;left:${_tCoords.left}px;`"
-                 class="panel w-56 z-800 pointer-events-none normal-case tracking-normal font-normal text-xs text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
-                 style="display:none;"
+            {# fixed, so one left hidden never makes the page longer. a click in it, as when selecting its text,
+            must not close the popover that holds the icon #}
+            <div :class="_tOpen ? 'tooltip-shown' : 'tooltip-hidden'"
+                 @click.stop
+                 :style="`top:${_tCoords.top}px;left:${_tCoords.left}px;translate:${_tAbove ? '0 -100%' : 'none'};`"
+                 class="panel fixed {{ 'w-80 text-sm' if large else 'w-56 text-xs' }} z-800 normal-case tracking-normal font-normal text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
                  x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
         </template>
     </span>
     {% else %}
-    {# peer/peer-hover (not group/group-hover) deliberately - group-hover keeps
-    the tooltip open as long as the mouse is anywhere inside the shared
-    .group ancestor, which includes the tooltip panel itself once it's
-    open, so moving the mouse onto the tooltip (or just past the icon
-    toward it) kept it stuck open instead of dismissing. peer scopes the
-    hover state to the icon element alone: the tooltip is a later sibling
-    reacting to peer-hover, not a descendant of a hovered container, so it
-    only shows while the pointer is directly over the icon.
-    pointer-events-none on the tooltip is the other half of that - without
-    it, the moment the tooltip appears under the cursor (its mt-2 offset is
-    small) the pointer can end up "over" the tooltip itself, which would
-    otherwise flicker the peer's own :hover state right at that boundary. #}
+    {# peer-hover, so the icon alone opens it and not whatever surrounds the icon #}
     <span class="cursor-help relative inline-flex"
           x-show="{{ help_expr }}">
         <svg class="peer w-3 h-3 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
@@ -87,10 +181,53 @@ tracking-widest styling every caller's <label> already has - CSS
         renderer here instead of standing up a second one; md-inline-code
         (main.css) mirrors _settings_panel.html's own tooltip styling so a
         code span reads identically in both places. #}
-        <div class="tooltip-panel peer-hover:visible peer-hover:opacity-100 pointer-events-none left-1/2 -translate-x-1/2 w-56 normal-case tracking-normal font-normal text-xs text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
+        <div class="tooltip-panel peer-hover:tooltip-shown left-1/2 -translate-x-1/2 w-56 normal-case tracking-normal font-normal text-xs text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
              x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
     </span>
     {% endif %}
+    {% endmacro %}
+
+    {# how a requirement was checked (every, terminate, latch), shown on hover on the trial page and the Mosaic.
+    rows_expr is an Alpine expression for lib/requirement-settings.ts's rows. The panel is teleported to <body>
+    (not CSS group-hover) so it escapes a table that clips it. It hangs left of the icon, for one at the right of
+    its row, or with align_left right of it. #}
+    {% macro requirement_settings_icon(rows_expr, align_left=False) %}
+    <div class="shrink-0 mt-0.5"
+         x-data="{ infoOpen: false, infoCoords: { top: 0, left: 0 } }">
+        <svg x-ref="infoIcon"
+             @mouseenter="const r = $refs.infoIcon.getBoundingClientRect(); infoCoords = { top: r.bottom + 6, left: {{ 'r.left' if align_left else 'r.right - 224' }} }; infoOpen = true"
+             @mouseleave="infoOpen = false"
+             class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors duration-150"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             viewBox="0 0 24 24">
+            <circle cx="12"
+                    cy="12"
+                    r="10" />
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 16v-4m0-4h.01" />
+        </svg>
+        <template x-teleport="body">
+            <div :class="infoOpen ? 'tooltip-shown' : 'tooltip-hidden'"
+                 @click.stop
+                 :style="`top:${infoCoords.top}px;left:${infoCoords.left}px;`"
+                 class="panel fixed w-56 z-800 text-xs font-normal normal-case tracking-normal">
+                <div class="space-y-1.5">
+                    <template x-for="row in {{ rows_expr }}"
+                              :key="row.label">
+                        <div class="flex justify-between items-center gap-3">
+                            <span class="text-ink-muted"
+                                  x-text="row.label"></span>
+                            <span :class="row.tone"
+                                  x-text="row.value"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+    </div>
     {% endmacro %}
 
     {# Per-field "reset to default" icon - the same affordance and icon (a

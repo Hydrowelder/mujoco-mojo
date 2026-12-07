@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { renderMarkdown } from "./markdown";
 
+const NEW_TAB = ' target="_blank" rel="noopener noreferrer"';
+
 describe("renderMarkdown", () => {
   it("renders ordinary markdown", () => {
     expect(renderMarkdown("plain **bold** and _italic_")).toBe("<p>plain <strong>bold</strong> and <em>italic</em></p>\n");
@@ -64,7 +66,7 @@ describe("renderMarkdown", () => {
       expect(renderMarkdown("- item <b>bold</b>")).toBe("<ul>\n<li>item &lt;b&gt;bold&lt;/b&gt;</li>\n</ul>\n");
       expect(renderMarkdown("> quote <i>x</i>")).toContain("<p>quote &lt;i&gt;x&lt;/i&gt;</p>");
       expect(renderMarkdown("[**bold** <i>x</i>](https://a.b)")).toBe(
-        '<p><a href="https://a.b"><strong>bold</strong> &lt;i&gt;x&lt;/i&gt;</a></p>\n',
+        `<p><a href="https://a.b"${NEW_TAB}><strong>bold</strong> &lt;i&gt;x&lt;/i&gt;</a></p>\n`,
       );
     });
 
@@ -86,25 +88,30 @@ describe("renderMarkdown", () => {
   });
 
   describe("a link in a reply", () => {
-    it("keeps a web, mail, same-site or fragment address", () => {
-      expect(renderMarkdown("[x](https://a.b/c)")).toBe('<p><a href="https://a.b/c">x</a></p>\n');
-      expect(renderMarkdown("[x](http://a.b)")).toBe('<p><a href="http://a.b">x</a></p>\n');
+    it("opens a web or same-site address in a new tab", () => {
+      expect(renderMarkdown("[x](https://a.b/c)")).toBe(`<p><a href="https://a.b/c"${NEW_TAB}>x</a></p>\n`);
+      expect(renderMarkdown("[x](http://a.b)")).toBe(`<p><a href="http://a.b"${NEW_TAB}>x</a></p>\n`);
+      expect(renderMarkdown("[x](/trial/3)")).toBe(`<p><a href="/trial/3"${NEW_TAB}>x</a></p>\n`);
+    });
+
+    it("keeps a mail or fragment address in the same tab", () => {
       expect(renderMarkdown("[x](mailto:a@b.c)")).toBe('<p><a href="mailto:a@b.c">x</a></p>\n');
-      expect(renderMarkdown("[x](/trial/3)")).toBe('<p><a href="/trial/3">x</a></p>\n');
       expect(renderMarkdown("[x](#top)")).toBe('<p><a href="#top">x</a></p>\n');
     });
 
     it("keeps an address of any case of scheme", () => {
-      expect(renderMarkdown("[x](HTTPS://a.b)")).toBe('<p><a href="HTTPS://a.b">x</a></p>\n');
+      expect(renderMarkdown("[x](HTTPS://a.b)")).toBe(`<p><a href="HTTPS://a.b"${NEW_TAB}>x</a></p>\n`);
     });
 
     it("writes an ampersand in the address as an entity", () => {
-      expect(renderMarkdown("[x](https://a.b/c?q=1&r=2)")).toBe('<p><a href="https://a.b/c?q=1&amp;r=2">x</a></p>\n');
+      expect(renderMarkdown("[x](https://a.b/c?q=1&r=2)")).toBe(
+        `<p><a href="https://a.b/c?q=1&amp;r=2"${NEW_TAB}>x</a></p>\n`,
+      );
     });
 
     it("keeps its title, escaped", () => {
       expect(renderMarkdown('[x](/trial/3 "a \\"t\\" <b>")')).toBe(
-        '<p><a href="/trial/3" title="a &quot;t&quot; &lt;b&gt;">x</a></p>\n',
+        `<p><a href="/trial/3" title="a &quot;t&quot; &lt;b&gt;"${NEW_TAB}>x</a></p>\n`,
       );
     });
 
@@ -128,8 +135,10 @@ describe("renderMarkdown", () => {
     });
 
     it("keeps an autolink and a bare web address", () => {
-      expect(renderMarkdown("<https://a.b>")).toBe('<p><a href="https://a.b">https://a.b</a></p>\n');
-      expect(renderMarkdown("www.example.com")).toBe('<p><a href="http://www.example.com">www.example.com</a></p>\n');
+      expect(renderMarkdown("<https://a.b>")).toBe(`<p><a href="https://a.b"${NEW_TAB}>https://a.b</a></p>\n`);
+      expect(renderMarkdown("www.example.com")).toBe(
+        `<p><a href="http://www.example.com"${NEW_TAB}>www.example.com</a></p>\n`,
+      );
     });
   });
 

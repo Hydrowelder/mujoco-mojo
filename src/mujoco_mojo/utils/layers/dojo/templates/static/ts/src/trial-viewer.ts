@@ -79,6 +79,22 @@ import {
   trialPollAction,
   type TrialStep,
 } from "./lib/trial-status";
+import { settingRows } from "./lib/requirement-settings";
+import {
+  messageInUnit,
+  metricLimitText as trialMetricLimitText,
+  metricNamed as trialMetricNamed,
+  metricsWithoutRequirement as trialMetricsWithoutRequirement,
+  metricValueText as trialMetricValueText,
+} from "./lib/metric-format";
+import {
+  conversionFor,
+  convertMetric,
+  loadMetricUnits,
+  metricUnitGroups,
+  pickMetricUnit,
+  withConversions,
+} from "./lib/metric-units";
 import { newYAxisConfig, reorderYAxes, usedStyles, withoutYAxis, yRangeToggles } from "./lib/y-axes";
 import { applyRangeBound, rangeBoundText, resolveAxisRange as resolveRange } from "./lib/axis-range";
 import {
@@ -162,9 +178,9 @@ import {
   distPlot,
   hasTooltipContent,
   paramsHtml,
+  themeDistColors,
   tooltipMinWidth,
   tooltipPosition,
-  type DistColors,
 } from "./lib/dist-plot";
 import {
   csvFileName,
@@ -175,6 +191,13 @@ import {
   plotExportSize,
   plotImageFormat,
 } from "./lib/export";
+import {
+  SCRIPT_REFRESH_MS,
+  fetchTrendifyScript,
+  loadConfigTab,
+  saveConfigTab,
+  type ConfigTab,
+} from "./lib/trendify-script";
 import {
   activeColumns,
   needsRefFrameMigration,
@@ -252,6 +275,7 @@ import { loadLiteGraph } from "./lib/litegraph-loader";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
 import {
   attachVerticalResizeHandle,
+  editorContentHeight,
   restorePersistedHeight,
 } from "./lib/resize";
 import { collectSchemaDiagnostics } from "./lib/schema-validate";
@@ -268,6 +292,8 @@ import type {
   FilterSchema,
   JobStatus,
   LogEntry,
+  MetricConversions,
+  MetricResult,
   PlotConfig,
   Shape,
   TrialDataResponse,
@@ -276,6 +302,7 @@ import type {
   TrialMediaFile,
   TrialMediaResponse,
   TrialStatus,
+  UnitGroup,
   YAxisConfig,
 } from "./models";
 
@@ -290,6 +317,16 @@ const _cm: {
   editor: null,
   updating: false,
   debounce: null,
+};
+
+// the Python tab's read-only editor and the timer that waits for the plot to stop changing before it asks for a new
+// script, kept outside Alpine for the same reason
+const _script: {
+  view: EditorView | null;
+  timer: ReturnType<typeof setTimeout> | null;
+} = {
+  view: null,
+  timer: null,
 };
 
 // the plot's element, which plotly gives a `_fullLayout` once it has drawn
@@ -400,13 +437,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     columns: [] as string[],
     rotateableVectors: [] as string[],
     columnMetadata: {} as Record<string, ColumnMeta>,
-    // the tooltip over a signal in the pickers, or null when none is showing
+    // the tooltip over a signal in the pickers, or null once dismissed. it is
+    // not `open` after the pointer leaves the row, while it lingers and goes
     signalTip: null as {
       html: string;
       left: number;
       top: number;
       flip: boolean;
       maxWidth: number;
+      open: boolean;
     } | null,
     discoveryId: 0,
     // the signal color cycle, from PLOT_COLORS in plot_config.py through the
@@ -425,6 +464,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     config: JSON.parse(JSON.stringify(DEFAULT_CONFIG)) as PlotConfig,
 
     // --- JSON EDITOR STATE ---
+    // which tab of the configuration panel shows, and the Trendify script its Python tab has
+    configTab: loadConfigTab(),
+    trendifyScript: "",
+    trendifyScriptError: "",
     configRaw: "",
     isValidJson: true,
     isValidConfig: true,
@@ -778,6 +821,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // --- TRIAL STATUS ---
     trialStatus: null as TrialStatus | null,
     _trialStatusPoll: null as ReturnType<typeof setTimeout> | null,
+    // the unit picked for each metric, and the unit filter's conversions from each recorded unit
+    metricUnits: loadMetricUnits(),
+    metricConversions: {} as MetricConversions,
 
     // --- DISTRIBUTIONS ---
     dists: [] as DistEntry[],
@@ -1022,6 +1068,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const resp = await fetch(`/monitor/api/status/trial/${this.warpId}`);
         if (!resp.ok) return;
         this.trialStatus = (await resp.json()) as TrialStatus;
+        void this.loadMetricConversions();
       } catch {
         // dojo offline - leave existing status in place
       }
@@ -1055,6 +1102,63 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     stepTextClass(stepName: TrialStep): string {
       return trialStepTextClass(this.trialStatus, stepName);
+    },
+
+    requirementSettingRows: settingRows,
+
+    metricNamed(name: string): MetricResult | null {
+      return trialMetricNamed(this.trialStatus, name);
+    },
+
+    metricsWithoutRequirement(): MetricResult[] {
+      return trialMetricsWithoutRequirement(this.trialStatus);
+    },
+
+    async loadMetricConversions() {
+      const units = this.trialStatus?.metrics?.map((metric) => metric.unit?.name) ?? [];
+      this.metricConversions = await withConversions(this.metricConversions, units);
+    },
+
+    // `metric` in the unit picked for it
+    shownMetric(metric: MetricResult): MetricResult {
+      return convertMetric(metric, conversionFor(this.metricConversions, metric.unit?.name, this.metricUnits[metric.name]));
+    },
+
+    // the template asks only for a metric it has found
+    metricValueText(metric: MetricResult | null): string {
+      return metric ? trialMetricValueText(this.shownMetric(metric)) : "";
+    },
+
+    metricLimitText(metric: MetricResult | null): string {
+      return metric ? trialMetricLimitText(this.shownMetric(metric)) : "";
+    },
+
+    shownUnit(metric: MetricResult | null): string {
+      return metric ? (this.shownMetric(metric).unit?.name ?? "") : "";
+    },
+
+    recordedUnit(metric: MetricResult | null): string {
+      return metric?.unit?.name ?? "";
+    },
+
+    hasUnitMenu(metric: MetricResult | null): boolean {
+      const recorded = this.recordedUnit(metric);
+      return this.metricUnitMenu(metric).some((group) => group.units.some((unit) => unit !== recorded));
+    },
+
+    // the unit filter's groups to offer the metric, from the filter schemas the page already has
+    metricUnitMenu(metric: MetricResult | null): UnitGroup[] {
+      const groups = this.getFilterSchema("unit")?.unit_groups;
+      return metricUnitGroups(groups, this.metricConversions, metric?.unit?.name);
+    },
+
+    pickUnit(metric: MetricResult | null, unit: string) {
+      if (metric?.unit) this.metricUnits = pickMetricUnit(this.metricUnits, metric.name, unit, metric.unit.name);
+    },
+
+    requirementMessage(name: string, message: string): string {
+      const metric = this.metricNamed(name);
+      return messageInUnit(message, metric, metric && this.shownMetric(metric));
     },
 
     async fetchTrialLogs() {
@@ -1103,10 +1207,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           height: window.innerHeight,
         }),
         maxWidth: SIGNAL_TIP_WIDTH,
+        open: true,
       };
     },
 
+    // the pointer left the row: the tip stays long enough to be moved onto
     hideSignalTip() {
+      if (this.signalTip) this.signalTip.open = false;
+    },
+
+    dismissSignalTip() {
       this.signalTip = null;
     },
 
@@ -1133,13 +1243,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       tooltip.style.left = `${pos.left}px`;
       tooltip.style.top = `${pos.top}px`;
       tooltip.style.display = "block";
+      tooltip.classList.replace("tooltip-hidden", "tooltip-shown");
       void this._renderDistTooltipPlot(entry);
     },
 
     hideDistTooltip() {
       this._distTooltipEntry = null;
       const tooltip = document.getElementById("dist-pdf-tooltip");
-      if (tooltip) tooltip.style.display = "none";
+      tooltip?.classList.replace("tooltip-shown", "tooltip-hidden");
     },
 
     async _renderDistTooltipPlot(entry: DistEntry) {
@@ -1149,33 +1260,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const paramsEl = document.getElementById("dist-pdf-params");
       if (!chartEl) return;
 
-      const isDark = this.theme === "dark";
-      const bg = themeColor("surface");
-      const textColor = themeColor("ink-muted");
-      const curveColor = isDark
-        ? themeColor("accent-500")
-        : themeColor("accent-600");
-      const cdfColor = isDark
-        ? themeColor("secondary-400")
-        : themeColor("secondary-600");
-      const fillColor = isDark
-        ? themeColorAlpha("accent-500", 0.12)
-        : themeColorAlpha("accent-600", 0.1);
-      // matches the "sampled value" legend swatch in _distributions.html
-      // (bg-danger-500): was a hardcoded true-red hex here previously, one
-      // shade off from the rose the legend actually shows.
-      const sampledColor = themeColor("danger");
-
-      const colors: DistColors = {
-        bg,
-        text: textColor,
-        curve: curveColor,
-        cdf: cdfColor,
-        fill: fillColor,
-        sampled: sampledColor,
-        nominal: themeColor("ink-muted"),
-      };
-      const plot = distPlot(entry, colors);
+      const plot = distPlot(entry, themeDistColors(this.theme === "dark"));
       if (!plot) {
         // no chart - hide the chart element so the tooltip is params-only
         chartEl.style.display = "none";
@@ -2058,6 +2143,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         : "light";
       const currentNum = trialNumber(this.trialId);
       this.warpId = isNaN(currentNum) ? null : currentNum;
+      // tells SensAI which trial is being looked at, before anything else loads
+      (Alpine.store("dojo") as DojoStore).trialNum = isNaN(currentNum) ? null : currentNum;
       void this.fetchTrialStatus();
       void this.fetchTrialLogs();
       void this.fetchMediaFiles();
@@ -2214,6 +2301,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // may need to run for a restored tab's uncached columns completes
         // before the render below ever starts.
         await this._initPlotTabs(useSharedLink);
+        if (this.configTab === "python") void this.refreshTrendifyScript();
 
         void this.$nextTick(() => {
           this.pushHistory();
@@ -2392,6 +2480,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             dialogOpen,
             isTextInput,
             labOpen: this.labOpen,
+            textSelected: !!window.getSelection()?.toString(),
           })) {
             if (shortcut.preventDefault) e.preventDefault();
             if (shortcut.stopPropagation) e.stopPropagation();
@@ -2727,6 +2816,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.configErrors = this.validateConfig(value);
         this.isValidConfig = this.configErrors.length === 0;
         this.isValidJson = true;
+        if (this.configTab === "python") this.scheduleScriptRefresh();
 
         if (!this.isEditingRaw) {
           this.configRaw = JSON.stringify(value, null, 4);
@@ -3556,17 +3646,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    // Forces an immediate Plotly resize of the main chart. initChartResize's
-    // own resize handling only fires from its drag handle (a height change);
-    // this covers width changes from elsewhere, e.g. _chart.html's x-init
-    // watches $store.dojo.isFullscreen and calls this, since that toggle
-    // changes the page's own max-width rather than anything the drag handle
-    // observes. Referenced by name (not a bare `Plotly` global) because
-    // that inline Alpine expression isn't bundled TS and can't reach the
-    // module-scoped Plotly import in lib/plotly.ts.
-    resizeMainPlot() {
-      const plotEl = document.getElementById("plot-area");
-      if (plotEl && plotEl.offsetParent !== null) Plotly.Plots.resize(plotEl);
+    // resizes the main chart, and redraws what lies over it, after a change of the
+    // page's width that the drag handle of initChartResize does not see: _chart.html
+    // calls it when fullscreen or a pinned table of contents changes
+    refitMainPlot() {
+      void this.$nextTick(() => {
+        const plotEl = document.getElementById("plot-area");
+        if (plotEl && plotEl.offsetParent !== null) Plotly.Plots.resize(plotEl);
+        requestAnimationFrame(() => {
+          this._renderFrameMarkers();
+          this._syncOverlayVisibility();
+        });
+      });
     },
 
     initChartResize(hostEl: HTMLElement | undefined) {
@@ -3612,9 +3703,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async initCodeMirror(hostEl: HTMLElement) {
       if (!hostEl || _cm.editor) return;
       // fetched here and not with the page, so the plot does not wait for them
-      const [cm, { jsonPathAt, jsonRangeForPath }] = await Promise.all([
+      const [cm, { jsonPathAt, jsonRangeForPath }, { indentedWrapping }] = await Promise.all([
         loadCodeMirror(),
         import("./lib/json-editor"),
+        import("./lib/wrap-indent"),
       ]);
       if (_cm.editor) return;
       const {
@@ -3636,6 +3728,13 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       // Restore persisted height before creating the editor so it sizes correctly.
       restorePersistedHeight(hostEl, "mojo:json-editor:height");
 
+      // the space beside the text is each line's own and not the content's, so a line's highlight runs from the gutter
+      // across the editor. the property keeps a wrapped line's indent clear of that space
+      const spacing = EditorView.theme({
+        ".cm-content": { padding: "1rem 0" },
+        ".cm-line": { "--cm-line-padding-left": "1rem", padding: "0 1rem" },
+      });
+
       // --- themes (base chrome only; highlight handled separately) ---
       const darkTheme = EditorView.theme(
         {
@@ -3651,7 +3750,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             lineHeight: "1.625",
           },
           ".cm-content": {
-            padding: "1rem",
             caretColor: themeColor("accent-500"),
           },
           ".cm-cursor": { borderLeftColor: themeColor("accent-500") },
@@ -3723,7 +3821,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             lineHeight: "1.625",
           },
           ".cm-content": {
-            padding: "1rem",
             caretColor: themeColor("accent-600"),
           },
           ".cm-cursor": { borderLeftColor: themeColor("accent-600") },
@@ -3733,10 +3830,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             borderRight: `1px solid ${themeColor("slate-200")}`,
           },
           ".cm-activeLineGutter": {
-            backgroundColor: themeColorAlpha("slate-100", 0.6),
+            backgroundColor: themeColorAlpha("slate-300", 0.6),
           },
           ".cm-activeLine": {
-            backgroundColor: themeColorAlpha("slate-100", 0.5),
+            // a darker step at less opacity than the gutter's, to come out the same shade on white and let a selection show
+            backgroundColor: themeColorAlpha("slate-400", 0.3),
           },
           ".cm-selectionBackground": {
             backgroundColor: `${themeColorAlpha("accent-500", 0.4)} !important`,
@@ -3867,6 +3965,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         doc: this.configRaw,
         extensions: [
           basicSetup,
+          indentedWrapping,
+          spacing,
           json(),
           lintGutter(),
           linter(jsonParseLinter()),
@@ -3897,14 +3997,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       attachVerticalResizeHandle(hostEl, {
         storageKey: "mojo:json-editor:height",
         minHeight: 128,
-        getResetHeight: () => {
-          // .cm-scroller fills the host at 100% height, so its scrollHeight
-          // equals the panel height when content is shorter (useless for
-          // shrinking). .cm-content has natural height matching actual content.
-          const content = hostEl.querySelector<HTMLElement>(".cm-content");
-          if (!content) return undefined;
-          return Math.max(128, content.offsetHeight) + "px";
-        },
+        getResetHeight: () => editorContentHeight(hostEl),
       });
 
       // Swap theme when dark mode toggles.
@@ -4138,6 +4231,77 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       document.body.removeChild(link);
       this.downloadOpen = false;
       this.notify("Configuration JSON Exported", "success");
+    },
+
+    // the Python function that draws this plot as Trendify records, written by the server from the config, copied to
+    // paste into a post_process.py
+    async copyTrendifyScript() {
+      this.downloadOpen = false;
+      try {
+        const script = await fetchTrendifyScript(this.config);
+        await this.copyToClipboard(script, "Trendify script copied!");
+      } catch (e) {
+        console.error("Trendify script export failed", e);
+        this.notify(e instanceof Error ? e.message : "Trendify script export failed", "error");
+      }
+    },
+
+    setConfigTab(tab: ConfigTab) {
+      this.configTab = tab;
+      saveConfigTab(tab);
+      if (tab === "python") void this.refreshTrendifyScript();
+      // the JSON editor was hidden while the other tab showed, so it measures itself again
+      else _cm.editor?.requestMeasure();
+    },
+
+    scheduleScriptRefresh() {
+      if (_script.timer) clearTimeout(_script.timer);
+      _script.timer = setTimeout(() => void this.refreshTrendifyScript(), SCRIPT_REFRESH_MS);
+    },
+
+    async refreshTrendifyScript() {
+      try {
+        this.trendifyScript = await fetchTrendifyScript(this.config);
+        this.trendifyScriptError = "";
+      } catch (e) {
+        this.trendifyScriptError = e instanceof Error ? e.message : "The script could not be written.";
+      }
+      await this.showTrendifyScript();
+    },
+
+    // the Python tab's read-only editor: made the first time the tab has a script to show, then given each new one
+    async showTrendifyScript() {
+      const host = document.getElementById("trendify-script-host");
+      if (!host || this.configTab !== "python" || !this.trendifyScript) return;
+      const { showScript } = await import("./lib/code-view");
+      const view = _script.view;
+      if (view) {
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: this.trendifyScript } });
+        view.requestMeasure();
+        return;
+      }
+      restorePersistedHeight(host, "mojo:trendify-script:height");
+      _script.view = showScript(host, this.trendifyScript);
+      attachVerticalResizeHandle(host, {
+        storageKey: "mojo:trendify-script:height",
+        minHeight: 128,
+        getResetHeight: () => editorContentHeight(host),
+      });
+    },
+
+    // Collapse and Expand of the configuration panel, for whichever editor shows
+    async foldConfig(fold: boolean) {
+      const python = this.configTab === "python";
+      const view = python ? _script.view : _cm.editor;
+      if (!view) return;
+      const { foldAll, unfoldAll } = await loadCodeMirror();
+      if (!fold) unfoldAll(view);
+      else if (python) foldAll(view);
+      else (await import("./lib/json-editor")).collapseToTopKeys(view);
+    },
+
+    copyTrendifyScriptShown() {
+      void this.copyToClipboard(this.trendifyScript, "Trendify script copied!");
     },
 
     // fetched fresh rather than assembled from local state, so it matches what

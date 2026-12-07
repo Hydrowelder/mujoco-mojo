@@ -5,6 +5,8 @@
                 · per-signal style config (color, line, marker, scale)
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/trial_viewer/_macros.html' import grouped_options %}
+
 <!-- series selections -->
 <!-- gated on !loading/!errorState (the one-time initial page boot), not on
      `data` - data legitimately goes null for a moment whenever a plot tab
@@ -421,21 +423,10 @@
                                                                     class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control">
                                                                 - select -
                                                             </button>
-                                                            <template x-for="group in getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[config.xAxis.col]?.dimension)"
-                                                                      :key="group.label">
-                                                                <div>
-                                                                    <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
-                                                                         x-text="group.label"></div>
-                                                                    <template x-for="unit in group.units"
-                                                                              :key="unit">
-                                                                        <button @click="setFilterParamOnTemp(temp, fi, param.name, unit); isDirty = true; uOpen = false"
-                                                                                :class="f[param.name] === unit ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                                                                class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle"
-                                                                                x-text="unit">
-                                                                        </button>
-                                                                    </template>
-                                                                </div>
-                                                            </template>
+                                                            {{ grouped_options("getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[config.xAxis.col]?.dimension)", "units", "unit",
+                                                                               active="f[param.name] === unit",
+                                                                               pick="setFilterParamOnTemp(temp, fi, param.name, unit); isDirty = true; uOpen = false",
+                                                                               size="text-xs") }}
                                                         </div>
                                                     </template>
                                                 </div>
@@ -1629,21 +1620,10 @@
                                                                                     class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control">
                                                                                 - select -
                                                                             </button>
-                                                                            <template x-for="group in getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[col]?.dimension)"
-                                                                                      :key="group.label">
-                                                                                <div>
-                                                                                    <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
-                                                                                         x-text="group.label"></div>
-                                                                                    <template x-for="unit in group.units"
-                                                                                              :key="unit">
-                                                                                        <button @click="setFilterParamOnTemp(temp, fi, param.name, unit); isDirty = true; uOpen = false"
-                                                                                                :class="f[param.name] === unit ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                                                                                class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle"
-                                                                                                x-text="unit">
-                                                                                        </button>
-                                                                                    </template>
-                                                                                </div>
-                                                                            </template>
+                                                                            {{ grouped_options("getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[col]?.dimension)", "units", "unit",
+                                                                                               active="f[param.name] === unit",
+                                                                                               pick="setFilterParamOnTemp(temp, fi, param.name, unit); isDirty = true; uOpen = false",
+                                                                                               size="text-xs") }}
                                                                         </div>
                                                                     </div>
                                                                 </template>
@@ -1863,15 +1843,20 @@
 <!-- the tooltip over a signal in the x/y (and reference-frame) pickers, filled
      by showSignalTip: the signal's name in bold, then its description in
      italics. it is teleported so the pickers' scrolling lists cannot clip it,
-     and a press, a key or a scroll dismisses it, since a row that closes or
-     scrolls away under the pointer sends no mouseleave -->
+     and a press, a key or a scroll elsewhere dismisses it, since a row that
+     closes or scrolls away under the pointer sends no mouseleave. a press or
+     a click in it stays in it, so its text can be selected without closing the
+     picker, and the keys that copy it leave it open -->
 <template x-teleport="body">
     <div x-show="signalTip"
-         @mousedown.window="hideSignalTip()"
-         @keydown.window="hideSignalTip()"
-         @scroll.window.capture="hideSignalTip()"
-         :style="signalTip ? `left:${signalTip.left}px;top:${signalTip.top}px;max-width:${signalTip.maxWidth}px;${signalTip.flip ? 'transform:translateX(-100%);' : ''}` : ''"
-         class="panel p-2! fixed z-800 w-max pointer-events-none text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
+         :class="signalTip?.open ? 'tooltip-shown' : 'tooltip-hidden'"
+         @mousedown.stop
+         @click.stop
+         @mousedown.window="dismissSignalTip()"
+         @keydown.window="if (!$event.ctrlKey && !$event.metaKey) dismissSignalTip()"
+         @scroll.window.capture="dismissSignalTip()"
+         :style="signalTip ? `left:${signalTip.left}px;top:${signalTip.top}px;max-width:${signalTip.maxWidth}px;${signalTip.flip ? 'translate:-100%;' : ''}` : ''"
+         class="panel p-2! fixed z-800 w-max text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
          style="display:none;"
          x-html="signalTip?.html ?? ''"></div>
 </template>

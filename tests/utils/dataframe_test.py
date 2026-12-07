@@ -9,7 +9,7 @@ from mujoco_mojo.typing import BodyName, SignalCategory
 from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame, unit_conversion
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
-from mujoco_mojo.utils.filters import AnyFilter, ScaleFilter
+from mujoco_mojo.utils.filters import AnyFilter, RotationFilter, ScaleFilter
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata, TransformType
 
 
@@ -861,6 +861,101 @@ def test_with_filter_map(sample_data: MojoDataFrame) -> None:
     assert mapped["Bodies/racket/nutation_deg"][0] == 12.0
     # Unmapped columns should be identical
     assert mapped["Bodies/racket/xpos:x"][0] == 1.0
+
+
+def _frame_with_a_quarter_turn() -> MojoDataFrame:
+    """A body that has turned a quarter turn about z, and a velocity and a position in the world frame."""
+    quarter = float(np.sin(np.pi / 4))
+    return MojoDataFrame.from_dict(
+        {
+            TIME_COLUMN_NAME: [0.0, 1.0],
+            "B/quat:x": [0.0, 0.0],
+            "B/quat:y": [0.0, 0.0],
+            "B/quat:z": [quarter, quarter],
+            "B/quat:w": [quarter, quarter],
+            "B/xpos:x": [5.0, 5.0],
+            "B/xpos:y": [2.0, 2.0],
+            "B/xpos:z": [0.0, 0.0],
+            "V/vel:x": [1.0, 1.0],
+            "V/vel:y": [0.0, 0.0],
+            "V/vel:z": [0.0, 0.0],
+            "V/pos:x": [6.0, 6.0],
+            "V/pos:y": [2.0, 2.0],
+            "V/pos:z": [0.0, 0.0],
+        }
+    )
+
+
+_FRAME = RotationFilter(quat_col="B/quat", origin_col="B/xpos", invert=True)
+_VECTOR_COLUMNS = ["V/vel:x", "V/vel:y", "V/vel:z"]
+_POINT_COLUMNS = ["V/pos:x", "V/pos:y", "V/pos:z"]
+_FRAME_META = {
+    **{c: ColumnMetadata(transform_type=TransformType.VECTOR) for c in _VECTOR_COLUMNS},
+    **{c: ColumnMetadata(transform_type=TransformType.POINT) for c in _POINT_COLUMNS},
+}
+
+
+def test_with_filter_map_rotates_a_vector_into_a_frame() -> None:
+    """A rotation reads its siblings and the frame's quaternion from the frame as it was, so every component is rotated by the same turn."""
+    df = _frame_with_a_quarter_turn()
+
+    rotated = df.mojo.with_filter_map(
+        {c: [_FRAME] for c in _VECTOR_COLUMNS}, column_metadata=_FRAME_META
+    )
+
+    # the world's +x is the body's -y after a quarter turn about z
+    assert rotated.select(_VECTOR_COLUMNS).row(0) == pytest.approx((0.0, -1.0, 0.0))
+
+
+def test_with_filter_map_moves_a_position_to_the_frame_origin_too() -> None:
+    df = _frame_with_a_quarter_turn()
+
+    moved = df.mojo.with_filter_map(
+        {c: [_FRAME] for c in _POINT_COLUMNS}, column_metadata=_FRAME_META
+    )
+
+    # (6, 2) is (1, 0) from the origin (5, 2), which is (0, -1) in the body's frame
+    assert moved.select(_POINT_COLUMNS).row(0) == pytest.approx((0.0, -1.0, 0.0))
+
+
+def test_with_filter_map_only_rotates_a_column_with_no_tag() -> None:
+    """Without tags every column is a free vector, so a position keeps its place relative to the world's origin."""
+    df = _frame_with_a_quarter_turn()
+
+    rotated = df.mojo.with_filter_map({c: [_FRAME] for c in _POINT_COLUMNS})
+
+    # (6, 2, 0) turned by the same quarter turn
+    assert rotated.select(_POINT_COLUMNS).row(0) == pytest.approx((2.0, -6.0, 0.0))
+
+
+def test_with_filter_map_applies_a_step_after_a_rotation_to_its_result() -> None:
+    df = _frame_with_a_quarter_turn()
+    stack: list[AnyFilter] = [_FRAME, ScaleFilter(factor=2.0, offset=0.0)]
+
+    rotated = df.mojo.with_filter_map(
+        {c: stack for c in _VECTOR_COLUMNS}, column_metadata=_FRAME_META
+    )
+
+    assert rotated.select(_VECTOR_COLUMNS).row(0) == pytest.approx((0.0, -2.0, 0.0))
+
+
+def test_with_filter_map_skips_a_filter_that_is_switched_off() -> None:
+    df = _frame_with_a_quarter_turn()
+    off = ScaleFilter(factor=100.0, offset=0.0, enabled=False)
+
+    kept = df.mojo.with_filter_map({"V/vel:x": [off]})
+
+    assert kept["V/vel:x"].to_list() == [1.0, 1.0]
+
+
+def test_with_filters_passes_the_metadata_on() -> None:
+    df = _frame_with_a_quarter_turn()
+
+    rotated = df.mojo.with_filters(
+        [_FRAME], columns=_POINT_COLUMNS, column_metadata=_FRAME_META
+    )
+
+    assert rotated.select(_POINT_COLUMNS).row(0) == pytest.approx((0.0, -1.0, 0.0))
 
 
 def _unit_frame() -> MojoDataFrame:

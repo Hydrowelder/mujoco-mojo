@@ -590,6 +590,21 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
     return mojo_model
 
 
+def last_value(df: mojo.utils.MojoDataFrame, column: str) -> float:
+    """A signal at the end of the trial."""
+    return float(df[column].to_numpy()[-1])
+
+
+def between_boxes(df: mojo.utils.MojoDataFrame, signal: str) -> float:
+    """The size of the difference between the two boxes in a vector signal, at the end of the trial."""
+    difference = [
+        last_value(df, f"Bodies/box2/{signal}:{axis}")
+        - last_value(df, f"Bodies/box1/{signal}:{axis}")
+        for axis in "xyz"
+    ]
+    return float(np.linalg.norm(difference))
+
+
 def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
@@ -697,6 +712,64 @@ def runtime(
             ):
                 return False, f"inside failure window at t={t:.3f}"
             return True, f"outside failure window at t={t:.3f}"
+
+        # numbers measured at the end of each trial, for post-processing to correlate with the inputs. the ones with limits are requirements too
+
+        @rm.metric(unit=us["m/s"], lower=2.48 * us["m/s"])
+        def separation_speed(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None = None,
+        ) -> float:
+            """How fast the boxes move apart."""
+            assert df is not None
+            return between_boxes(df, "xvelp")
+
+        @rm.metric(unit=us["deg/s"], upper=23 * us["deg/s"])
+        def box1_spin_rate(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None = None,
+        ) -> float:
+            """How fast the uneven springs leave box 1 turning."""
+            assert df is not None
+            return last_value(df, "Bodies/box1/xvelr:m")
+
+        @rm.metric(unit=us.ms, upper=710 * us.ms)
+        def pz_release_time(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None = None,
+        ) -> tuple[float | None, str]:
+            """When the +z spring stops pushing."""
+            assert df is not None
+            released = df.filter(df["Loads/pz_spring/force:m"] <= 0)
+            if released.is_empty():
+                return None, "the +z spring never let go"
+            t = float(released["time"].to_numpy()[0])
+            return t, f"+z spring let go at t={t:.3f} s"
+
+        @rm.metric(unit=us.ft)
+        def separation_distance(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None = None,
+        ) -> float:
+            """How far apart the boxes end up."""
+            assert df is not None
+            return between_boxes(df, "xpos")
+
+        @rm.metric(unit=us.J)
+        def kinetic_energy(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None = None,
+        ) -> float:
+            """The kinetic energy the springs gave both boxes."""
+            assert df is not None
+            return last_value(df, "Bodies/box1:ke_total") + last_value(
+                df, "Bodies/box2:ke_total"
+            )
 
         # Run for 2 seconds
         while state.data.time < 2.0:

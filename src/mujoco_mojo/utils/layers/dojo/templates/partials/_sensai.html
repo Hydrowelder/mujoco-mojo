@@ -215,12 +215,28 @@
     color: var(--color-ink-strong);
   }
 
+  /* the Trial Viewer's Python tab shows a whole script, in a box whose height is dragged as the JSON editor's is */
+  .sensai-cm-block.sensai-cm-tall .cm-editor {
+    max-height: none;
+  }
+
   .sensai-cm-block .cm-editor.cm-focused {
     outline: 1px dotted var(--color-ink-muted);
   }
 
   .sensai-cm-block .cm-scroller {
     font-size: 0.75rem;
+  }
+
+  /* the Python tab shares its place with the JSON editor, so it takes that editor's type and corners */
+  .sensai-cm-block.sensai-cm-tall {
+    border-radius: 0.75rem;
+  }
+
+  .sensai-cm-block.sensai-cm-tall .cm-scroller {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.875rem;
+    line-height: 1.625;
   }
 
   /* CodeMirror's classHighlighter gives each token a tok-* class */
@@ -257,6 +273,34 @@
 
   .sensai-cm-block .tok-invalid {
     color: var(--color-danger);
+  }
+
+  /* a whole script in the trial viewer's Python tab has line numbers and a gutter to fold it with, in the same tokens */
+  .sensai-cm-block .cm-gutters {
+    background: transparent;
+    color: var(--color-ink-muted);
+    border-right: 1px solid var(--color-subtle);
+  }
+
+  .sensai-cm-block .cm-activeLine {
+    background: var(--color-code-line);
+  }
+
+  .sensai-cm-block .cm-activeLineGutter {
+    background: var(--color-code-line);
+    color: var(--color-ink-strong);
+  }
+
+  .sensai-cm-block .cm-foldGutter .cm-gutterElement {
+    cursor: pointer;
+  }
+
+  .sensai-cm-block .cm-foldPlaceholder {
+    background: var(--color-chip);
+    border: 1px solid var(--color-subtle);
+    color: var(--color-ink-strong);
+    border-radius: 0.25rem;
+    padding: 0 0.375rem;
   }
 
   /* the copy button, over the top right of a block. it has a fill of its own so the code
@@ -344,7 +388,7 @@
                     d="M12 16v-4m0-4h.01" />
             </svg>
           </span>
-          <div class="panel p-3! absolute left-0 top-full mt-2 w-64 z-300 pointer-events-none invisible opacity-0 transition-opacity group-hover/info:visible group-hover/info:opacity-100 group-focus-within/info:visible group-focus-within/info:opacity-100 text-xs font-normal normal-case tracking-normal leading-relaxed text-ink-body">
+          <div class="panel p-3! tooltip-hidden group-hover/info:tooltip-shown group-focus-within/info:tooltip-shown absolute left-0 top-full mt-2 w-64 z-300 text-xs font-normal normal-case tracking-normal leading-relaxed text-ink-body">
             {{ sensai_disclosure }}
           </div>
         </div>
@@ -499,6 +543,8 @@
                     <span x-text="msg.role === 'user' ? 'You' : 'SensAI'"></span>
                     <span>·</span>
                     <span x-text="notifTimeAgo(msg.ts, $store.dojo.notifTick)"></span>
+                    <span x-show="msg.stopped"
+                          class="text-warning-500">· stopped</span>
                     <svg x-show="!single"
                          class="w-2.5 h-2.5 ml-0.5 transition-transform duration-200"
                          :class="open ? '' : '-rotate-90'"
@@ -610,6 +656,7 @@
               <!-- streaming bubble — shown while model is generating tokens -->
               <div x-show="streaming && isRunning(activeId)"
                    x-cloak
+                   data-sensai-streaming
                    class="flex flex-col gap-0.5 items-start">
                 <div class="text-xs font-mono text-ink-muted px-1">SensAI</div>
                 <div class="max-w-[85%] rounded-xl px-3 py-2 text-sm leading-relaxed bg-surface border border-subtle text-ink-strong">
@@ -679,10 +726,11 @@
                   rows="1"
                   :placeholder="placeholder"
                   class="input-field flex-1 resize-none overscroll-contain px-3 py-2 leading-snug text-base"></textarea>
-        <button @click="send()"
-                :disabled="isBusy(activeId) || !input.trim()"
+        <button x-show="!isBusy(activeId)"
+                @click="send()"
+                :disabled="!input.trim()"
                 class="btn-icon shrink-0 transition-all"
-                :class="(isBusy(activeId) || !input.trim()) ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
+                :class="!input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
                 title="Send (Enter)">
           <svg class="w-4 h-4"
                fill="none"
@@ -692,6 +740,23 @@
                   stroke-linejoin="round"
                   stroke-width="2"
                   d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+          </svg>
+        </button>
+        <!-- takes the send button's place while this chat is being worked on or waits its turn -->
+        <button x-show="isBusy(activeId)"
+                x-cloak
+                @click="stop()"
+                class="btn-icon btn-danger shrink-0"
+                title="Stop SensAI"
+                aria-label="Stop SensAI">
+          <svg class="w-4 h-4"
+               fill="currentColor"
+               viewBox="0 0 24 24">
+            <rect x="6"
+                  y="6"
+                  width="12"
+                  height="12"
+                  rx="2" />
           </svg>
         </button>
       </div>
@@ -711,9 +776,9 @@
     </div>
   </div>
 
-  <!-- FAB button -->
+  <!-- FAB button. no `card`, whose white background would win over btn-primary's fill and hide the icon -->
   <button @click="toggle()"
-          class="btn relative w-11 h-11 rounded-full card flex items-center justify-center"
+          class="btn relative w-11 h-11 rounded-full shadow-lg flex items-center justify-center"
           :class="open ? 'btn-primary' : 'btn-secondary'"
           title="SensAI">
     <svg class="w-5 h-5 transition-colors duration-200"

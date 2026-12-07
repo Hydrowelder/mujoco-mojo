@@ -164,6 +164,10 @@ RequirementsPane {
     margin-bottom: 1;
 }
 
+#metrics-table.below-requirements {
+    margin-top: 1;
+}
+
 .table-header,
 TableRow {
     height: 1;

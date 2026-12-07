@@ -2,7 +2,7 @@
 
 !!! abstract
 
-    The **SensAI chat** is [SensAI](../sensai/sensai.md) in the Dojo. Ask it about your job (_which trial took the longest?_), what your trials were sampled from (_what is the wind speed drawn from?_), tell it to change your plot (_plot the x position of box2 and make it red_) or to compare trials in [versus mode](mosaic.md#versus-mode) (_compare the trials where wind speed was 2 or more standard deviations out_), ask what a trial recorded, ask how to do something in Mojo (_how do I add a requirement?_), or ask what a setting does (_how do I start the Dojo in fullscreen?_). It answers in plain language, using the same data the Dojo shows you.
+    The **SensAI chat** is [SensAI](../sensai/sensai.md) in the Dojo. Ask it about your job (_which trial took the longest?_), what your trials were sampled from (_what is the wind speed drawn from?_), what they [measured](../requirements/requirements.md#metrics) and what moves it (_what drives the touchdown speed?_), tell it to change your plot (_plot the x position of box2 and make it red_), ask for the plot as a Trendify script (_give me the code for this plot_) or to compare trials in [versus mode](mosaic.md#versus-mode) (_compare the trials where wind speed was 2 or more standard deviations out_), ask what a trial recorded, ask how to do something in Mojo (_how do I add a requirement?_), or ask what a setting does (_how do I start the Dojo in fullscreen?_). It answers in plain language, using the same data the Dojo shows you.
 
     [Set SensAI up](../sensai/sensai.md#setting-it-up) first, and a sparkle button appears at the bottom right of every Dojo page. SensAI can make mistakes, so please verify its answers and any changes it makes before relying on them.
 
@@ -10,7 +10,7 @@
 
 ## The chat window
 
-Press the sparkle button to open the chat. Type and press ++enter++ (++shift+enter++ for a new line). While it works, the window shows what it is doing, and the reply follows.
+Press the sparkle button to open the chat. Type and press ++enter++ (++shift+enter++ for a new line). While it works, the window shows what it is doing, and the reply follows. On a trial's page SensAI knows which trial you are looking at, so you can ask why "this trial" failed.
 
 <figure markdown="span">
     ![SensAI chat](../../../assets/user-guides/light-sensai-chat.jpg#only-light){ width="60%" height="auto" }

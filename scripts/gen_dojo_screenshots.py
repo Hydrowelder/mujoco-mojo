@@ -122,9 +122,9 @@ PAGE_CSS = f"""
 }}
 kbd, .number-input {{ font-family: {FONT_MONO}; }}
 .js-plotly-plot text {{ font-family: {FONT_MONO} !important; }}
-button[title="SensAI"] {{ visibility: hidden !important; }}
+button[title="SensAI"], button[title="Table of contents"], button[title="Back to top"] {{ visibility: hidden !important; }}
 """
-"""The style added to every page. The theme's monospace variables are set on the root, `kbd` and the number inputs name a font of their own, and Plotly draws its text in the generic `monospace` family, which only a rule on its text can change. The SensAI button floats in a corner of the window, so it would land inside any tall or whole-page picture; the chat shot shows it again."""
+"""The style added to every page. The theme's monospace variables are set on the root, `kbd` and the number inputs name a font of their own, and Plotly draws its text in the generic `monospace` family, which only a rule on its text can change. The SensAI, table of contents and back to top buttons float in the corners of the window, so they would land inside any tall or whole-page picture; the chat shot shows SensAI's again."""
 
 STYLE_SCRIPT = (
     "if (window.top === window) {"
@@ -332,7 +332,9 @@ def new_page(
     )
     if now is not None:
         context.clock.set_fixed_time(now)
-    context.add_init_script(seed_storage({"theme": theme, **(storage or {})}))
+    # the table of contents sidebar would take width from every shot
+    seeded = {"theme": theme, "mojo-toc-collapsed": "1", **(storage or {})}
+    context.add_init_script(seed_storage(seeded))
     context.add_init_script(STYLE_SCRIPT)
     if not celebrates:
         context.add_init_script(CELEBRATED_SCRIPT)
@@ -670,11 +672,100 @@ def notifications(page: Page, save: Save) -> None:
 
 @shot("trial-list", path="/mosaic")
 def trial_list(page: Page, save: Save) -> None:
-    """The Mosaic landing page: a tile for every trial, colored by how it ended."""
+    """The top of the Mosaic landing page: the header, and a tile for every trial, colored by how it ended."""
     wait_ready(page)
     page.wait_for_selector('a[href^="/mosaic/trial_"]')
     page.wait_for_timeout(500)
-    save(page)
+    # the statistics under the tiles have shots of their own
+    save(page.locator("header"), page.locator('section[data-toc="Available Trials"]'))
+
+
+def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
+    """A section of the Mosaic's statistics, by its name in the table of contents, once each of `drawn` (selectors within it) is on the page. The statistics are read from every trial after the page is ready."""
+    wait_ready(page)
+    panel = page.locator(f'section[data-toc="{name}"]')
+    for selector in drawn:
+        panel.locator(selector).first.wait_for(timeout=60_000)
+    page.wait_for_timeout(900)
+    return panel
+
+
+@shot(
+    "input-distributions",
+    path="/mosaic",
+    storage={"mojo:input-distribution": "input:pz_stiffness"},
+)
+def input_distributions(page: Page, save: Save) -> None:
+    """The Mosaic's Input Distributions section: the histogram of what the trials drew of one input under its distribution, and the table of the trials with what each drew."""
+    save(
+        statistics_section(
+            page, "Input Distributions", "#input-draws-chart .main-svg", "tbody tr"
+        )
+    )
+
+
+@shot("requirements", path="/mosaic")
+def requirements(page: Page, save: Save) -> None:
+    """The Mosaic's Requirements section: how many are met, what meeting one takes of the trials counted, a verdict for each, and the choice to count the errored trial."""
+    save(statistics_section(page, "Requirements", "tbody tr"))
+
+
+@shot(
+    "correlations",
+    path="/mosaic",
+    storage={
+        "mojo:correlation-pair": json.dumps(
+            {"input": "input:pz_stroke", "output": "metric:spin_rate"}
+        ),
+        "mojo:curve-fits": json.dumps({"kinds": ["linear"], "pins": {}}),
+    },
+)
+def correlations(page: Page, save: Save) -> None:
+    """The Mosaic's correlation matrix with one pair's plot open, its limit and failures marked, and a line fitted to it."""
+    save(
+        statistics_section(
+            page, "Correlations", "#correlation-pair-chart .main-svg", "math"
+        )
+    )
+
+
+@shot(
+    "rules-of-thumb",
+    path="/mosaic",
+    storage={"mojo:rule-output": "metric:spin_rate"},
+)
+def rules_of_thumb(page: Page, save: Save) -> None:
+    """The rule of thumb for a metric with a limit: its formula, when trials pass, what each input is worth, and the formula against what was measured."""
+    save(statistics_section(page, "Rules of Thumb", "#rule-chart .main-svg", "math"))
+
+
+@shot(
+    "input-pairs",
+    path="/mosaic",
+    storage={
+        "mojo:input-pairs": json.dumps(
+            {
+                "metric": "metric:spin_rate",
+                "inputs": ["input:pz_stroke", "input:mz_stroke"],
+                "targets": {},
+                "size": 2,
+            }
+        )
+    },
+)
+def input_pairs(page: Page, save: Save) -> None:
+    """The pairs of inputs that explain most of a metric, and the map of how the leading two trade off against its limit."""
+    save(statistics_section(page, "Input Pairs", "#trade-off-chart .main-svg", "math"))
+
+
+@shot(
+    "metric-bounds",
+    path="/mosaic",
+    storage={"mojo:metric-bounds": json.dumps({"metric": "metric:spin_rate"})},
+)
+def metric_bounds(page: Page, save: Save) -> None:
+    """What nearly all trials stay under and over for each metric, and the histogram of one with its limit and bounds."""
+    save(statistics_section(page, "Metric Bounds", "#metric-histogram-chart .main-svg"))
 
 
 @shot(
@@ -827,6 +918,24 @@ def polar(page: Page, save: Save) -> None:
 
 
 @shot(
+    "trendify-script",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={**plot_config(), "mojo:json-editor:tab": "python"},
+)
+def trendify_script(page: Page, save: Save) -> None:
+    """The Configuration section under the plot on its Trendify (Python) tab: the plot written as a function, beside the JSON tab."""
+    plot_ready(page)
+    panel = page.locator('div[data-toc="Configuration"]')
+    panel.scroll_into_view_if_needed()
+    # the script is asked of the server once the tab shows, and the editor that holds it is loaded on first use
+    panel.locator("#trendify-script-host .cm-line", has_text="def ").first.wait_for(
+        timeout=30_000
+    )
+    page.wait_for_timeout(900)
+    save(panel)
+
+
+@shot(
     "distributions",
     path=f"/mosaic/{TRIAL_SAMPLED}",
     storage={**plot_config(), "mojo:dists:open": "1"},
@@ -941,7 +1050,7 @@ def signal_lab(page: Page, save: Save) -> None:
                         },
                         {
                             "role": "assistant",
-                            "content": "Trials **3** and **8** failed `peak_force_in_limits` (peak force over the limit). The other ten finished without a failure, and trial 6 errored.",
+                            "content": "Nine trials failed a requirement. Trials **3** and **8** failed `peak_force_in_limits` (peak force over the limit), and **8** trials failed `spin_rate` by spinning faster than 0.5 rad/s: 3, 22, 38, 54, 68, 75, 79 and 95. Another 90 passed everything, and trial 6 errored.",
                             "routed_to": "job_status",
                             "model": "gemini-3.5-flash-lite",
                             "tool_calls": [
@@ -951,7 +1060,7 @@ def signal_lab(page: Page, save: Save) -> None:
                                     "agent": "chat",
                                     "args": "request='which trials failed a requirement'",
                                     "status": "ok",
-                                    "result": "Trials 3 and 8 failed",
+                                    "result": "9 trials failed a requirement",
                                 },
                                 {
                                     "id": 2,
@@ -959,7 +1068,7 @@ def signal_lab(page: Page, save: Save) -> None:
                                     "agent": "job_status",
                                     "args": "",
                                     "status": "ok",
-                                    "result": "peak_force_in_limits: 2 of 12 failed",
+                                    "result": "spin_rate: failed in 8 of 99 trials; peak_force_in_limits: failed in 2 of 99 trials",
                                 },
                             ],
                             "ts": 2,
@@ -1189,7 +1298,7 @@ def take(session: Session, chosen: Shot, theme: Theme) -> None:
             )
 
 
-FULL_PAGE = {"monitor-view", "trial-list"}
+FULL_PAGE = {"monitor-view"}
 """The shots of a whole page, long enough to scroll. The rest are the window as it is."""
 
 

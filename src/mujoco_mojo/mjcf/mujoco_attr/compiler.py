@@ -72,7 +72,7 @@ class Compiler(XMLModel):
     """A valid diagonal inertia matrix must satisfy A+B>=C for all permutations of the three diagonal elements. Some poorly designed models violate this constraint, which will normally result in a compile error. If this attribute is set to "true", the compiler will silently set all three diagonal elements to their average value whenever the above condition is violated."""
 
     strippath: bool = False
-    """When this attribute is "true", the parser will remove any path information in file names specified in the model. This is useful for loading models created on a different system using a different directory structure.
+    """When this attribute is "true", the parser will remove any path information in file names specified in the model. This is useful for loading models created on a different system using a different directory structure. File names that match a registered resource provider (for example custom://path/to/file.obj) are not filesystem paths and are left untouched, so the provider receives the full name.
 
     Like the directories below, it is turned off in the saved XML when assets are bundled."""
 

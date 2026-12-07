@@ -13,6 +13,13 @@ export interface ResizeHandleOptions {
   getResetHeight?: () => string | undefined;
 }
 
+/** The height that fits the CodeMirror editor in `hostEl` to its document, for a handle's double-click reset. `.cm-scroller` fills the host, so only `.cm-content` has the document's own height. */
+export function editorContentHeight(hostEl: HTMLElement, minHeight = 128): string | undefined {
+  const content = hostEl.querySelector<HTMLElement>(".cm-content");
+  if (!content) return undefined;
+  return Math.max(minHeight, content.offsetHeight) + "px";
+}
+
 /** Apply a previously persisted height to `hostEl`, if one was saved. */
 export function restorePersistedHeight(hostEl: HTMLElement, storageKey: string): void {
   const saved = localStorage.getItem(storageKey);

@@ -292,6 +292,12 @@ For more advanced reporting, see the guide on the [Dojo Dashboard](../../feature
 
 ---
 
+## Post-Processing
+
+To check that the trials drew what you meant them to, see the [Post-Processing](../post-processing.md) guide.
+
+---
+
 !!! success
 
     Your job is now running! To keep an eye on your telemetry while the trials are still processing, move on to the [Dojo Dashboard](../../features/dojo/dojo.md) guide to learn about real-time monitoring and rapid data analysis.

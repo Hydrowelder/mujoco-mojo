@@ -24,6 +24,7 @@ const ctx = (over: Partial<ShortcutContext> = {}): ShortcutContext => ({
   dialogOpen: false,
   isTextInput: false,
   labOpen: false,
+  textSelected: false,
   ...over,
 });
 
@@ -88,6 +89,10 @@ describe("ctrl or cmd + c", () => {
     expect(actions(key("c", CTRL), ctx())).toEqual([]);
     expect(actions(key("c", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
     expect(actions(key("c"), ctx({ labOpen: true }))).toEqual([]);
+  });
+
+  it("copies selected text, with the lab open too", () => {
+    expect(actions(key("c", CTRL), ctx({ labOpen: true, textSelected: true }))).toEqual([]);
   });
 });
 

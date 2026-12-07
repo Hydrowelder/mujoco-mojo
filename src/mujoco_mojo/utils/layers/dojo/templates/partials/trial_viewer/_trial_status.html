@@ -4,48 +4,77 @@
          trialStatus is available.
          ══════════════════════════════════════════════════════════════════ -->
 
+{% from 'partials/_expander.html' import expander_header %}
+{% from 'partials/trial_viewer/_macros.html' import grouped_options, requirement_settings_icon %}
+
+{# a metric's number, a button that picks its unit when there is another to pick, over its limits #}
+{% macro metric_number(metric_expr, value_class_expr) %}
+<span class="block"
+      x-data="{ unitOpen: false, unitCoords: { top: 0, left: 0 } }">
+    <button type="button"
+            x-ref="unitButton"
+            class="flex items-center gap-1 text-left font-bold tabular-nums wrap-break-word enabled:cursor-pointer enabled:hover:text-accent-500"
+            :class="{{ value_class_expr }}"
+            :disabled="!hasUnitMenu({{ metric_expr }})"
+            :title="hasUnitMenu({{ metric_expr }}) ? 'Show in another unit' : ''"
+            @click="const r = $refs.unitButton.getBoundingClientRect(); unitCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; unitOpen = !unitOpen">
+        <span x-text="metricValueText({{ metric_expr }})"></span>
+        <svg x-show="hasUnitMenu({{ metric_expr }})"
+             class="w-2.5 h-2.5 shrink-0"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="3"
+                  d="M19 9l-7 7-7-7" />
+        </svg>
+    </button>
+    <span class="block text-xs text-ink-muted"
+          x-text="metricLimitText({{ metric_expr }})"></span>
+    <!-- the unit filter's menu, teleported to <body> so it escapes the table's overflow-hidden clipping -->
+    <template x-teleport="body">
+        <div x-show="unitOpen"
+             x-transition
+             @click.away="unitOpen = false"
+             @keydown.escape.window="unitOpen = false"
+             :style="`position:absolute;top:${unitCoords.top}px;left:${unitCoords.left}px;width:14rem;`"
+             class="bg-surface border border-line rounded-lg shadow-2xl z-800 max-h-72 overflow-y-auto custom-scrollbar"
+             style="display:none;">
+            <button type="button"
+                    class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
+                    @click="pickUnit({{ metric_expr }}, recordedUnit({{ metric_expr }})); unitOpen = false"
+                    x-text="`As recorded (${recordedUnit({{ metric_expr }})})`"></button>
+            {{ grouped_options("metricUnitMenu(" ~ metric_expr ~ ")", "units", "unit",
+                               active="unit === shownUnit(" ~ metric_expr ~ ")",
+                               pick="pickUnit(" ~ metric_expr ~ ", unit); unitOpen = false",
+                               size="text-xs") }}
+        </div>
+    </template>
+</span>
+{% endmacro %}
+
 <!-- pt-8 (padding, not margin) on the outer div guarantees clearance
      before the divider below, immune to margin-collapsing with whatever
      sibling section precedes this one - see _trial_logs.html's identical
      comment for the full reasoning. -->
 <div class="pt-6"
-     x-data="{
-         open: localStorage.getItem('mojo:trial-status:open') !== '0',
-         toggle() {
-             this.open = !this.open;
-             try { localStorage.setItem('mojo:trial-status:open', this.open ? '1' : '0'); } catch {}
-         }
-     }"
+     data-toc="Trial Execution"
+     @mojo-reveal="if (!open) toggle()"
+     x-data="mojoExpander('mojo:trial-status:open')"
      x-show="trialStatus !== null">
     <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
 
         <!-- section header -->
         <div class="px-2">
-            <button @mousedown.prevent="toggle()"
-                    @keydown.enter.prevent="toggle()"
-                    @keydown.space.prevent="toggle()"
-                    class="expander-header">
-                <span class="flex items-center gap-2">
-                    <svg class="expander-chevron"
-                         :class="open ? '' : '-rotate-90'"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2.5"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Trial Execution
-                </span>
-
-                <!-- completion badge -->
-                <template x-if="trialStatus">
-                    <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"
-                          :class="{ 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400': trialStatus.completion === 'success', 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400': trialStatus.completion === 'failure' || trialStatus.completion === 'terminated', 'bg-warning-100 dark:bg-warning-900/50 text-warning-700 dark:text-warning-400': trialStatus.completion === 'error', 'bg-chip text-ink-secondary': trialStatus.completion === 'incomplete' }"
-                          x-text="trialStatus.completion.toUpperCase()"></span>
-                </template>
-            </button>
+            {% call expander_header("Trial Execution") %}
+            <!-- completion badge -->
+            <template x-if="trialStatus">
+                <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"
+                      :class="{ 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400': trialStatus.completion === 'success', 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400': trialStatus.completion === 'failure' || trialStatus.completion === 'terminated', 'bg-warning-100 dark:bg-warning-900/50 text-warning-700 dark:text-warning-400': trialStatus.completion === 'error', 'bg-chip text-ink-secondary': trialStatus.completion === 'incomplete' }"
+                      x-text="trialStatus.completion.toUpperCase()"></span>
+            </template>
+            {% endcall %}
         </div>
 
         <!-- collapsible body: grid-template-rows 0fr<->1fr "emerge" animation,
@@ -94,12 +123,13 @@
                     </div>
                 </template>
 
-                <!-- requirements table -->
-                <template x-if="trialStatus && trialStatus.requirements && trialStatus.requirements.length > 0">
+                <!-- requirements table, with each metric's number beside its requirement or in a row of its own -->
+                <template x-if="trialStatus && (trialStatus.requirements?.length > 0 || trialStatus.metrics?.length > 0)">
                     <div>
                         <div class="flex items-center justify-between px-2 mb-1.5">
                             <span class="text-xs font-black uppercase text-ink-muted tracking-widest">Requirements</span>
                             <span class="text-xs font-bold font-mono px-2 py-0.5 rounded-full"
+                                  x-show="trialStatus.requirements.length > 0"
                                   :class="trialStatus.requirements_passed
                               ? 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400'
                               : 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400'"
@@ -126,69 +156,38 @@
                                           :title="'Decided at simulation time ' + req.decided_at.toFixed(6) + 's'"
                                           x-text="`t=${req.decided_at.toFixed(3)}s`"></span>
 
+                                    <!-- the number behind the verdict, for a metric with limits -->
+                                    <span class="w-44 shrink-0 wrap-break-word"
+                                          x-show="trialStatus.metrics?.length > 0">
+                                        <template x-if="metricNamed(req.name)">
+                                            {{ metric_number("metricNamed(req.name)", "req.passed ? 'text-ink-strong' : 'text-danger-600 dark:text-danger-400'") }}
+                                        </template>
+                                    </span>
+
                                     <!-- message -->
                                     <span class="flex-1 text-sm wrap-break-word"
                                           :class="req.passed ? 'text-ink-secondary' : 'text-danger-600 dark:text-danger-400'"
-                                          x-text="req.message"></span>
+                                          x-text="requirementMessage(req.name, req.message)"></span>
 
-                                    <!-- config metadata (every/terminate/latch), shown on hover.
-                                 Teleported to <body> (not CSS group-hover) so the popover can
-                                 escape this table's overflow-hidden/rounded-corner clipping. -->
-                                    <div class="shrink-0 mt-0.5"
-                                         x-data="{ infoOpen: false, infoCoords: { top: 0, left: 0 } }">
-                                        <svg x-ref="infoIcon"
-                                             @mouseenter="const r = $refs.infoIcon.getBoundingClientRect(); infoCoords = { top: r.bottom + window.scrollY + 6, left: r.right + window.scrollX - 224 }; infoOpen = true"
-                                             @mouseleave="infoOpen = false"
-                                             class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors duration-150"
-                                             fill="none"
-                                             stroke="currentColor"
-                                             stroke-width="2"
-                                             viewBox="0 0 24 24">
-                                            <circle cx="12"
-                                                    cy="12"
-                                                    r="10" />
-                                            <path stroke-linecap="round"
-                                                  stroke-linejoin="round"
-                                                  d="M12 16v-4m0-4h.01" />
-                                        </svg>
-                                        <template x-teleport="body">
-                                            <div x-show="infoOpen"
-                                                 x-transition
-                                                 @mouseenter="infoOpen = true"
-                                                 @mouseleave="infoOpen = false"
-                                                 :style="`position:absolute;top:${infoCoords.top}px;left:${infoCoords.left}px;width:14rem;`"
-                                                 class="panel z-800 text-xs font-normal normal-case tracking-normal"
-                                                 style="display:none;">
-                                                <div class="space-y-1.5">
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Every</span>
-                                                        <span class="text-ink-body"
-                                                              x-text="req.every !== null ? `${req.every} steps` : 'end of trial only'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Terminate on fail</span>
-                                                        <span :class="req.terminate_on_fail ? 'text-danger-500 dark:text-danger-400' : 'text-ink-secondary'"
-                                                              x-text="req.terminate_on_fail ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Terminate on pass</span>
-                                                        <span :class="req.terminate_on_pass ? 'text-success-500 dark:text-success-400' : 'text-ink-secondary'"
-                                                              x-text="req.terminate_on_pass ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Latch on fail</span>
-                                                        <span :class="req.latch_on_fail ? 'text-accent-500 dark:text-accent-400' : 'text-ink-secondary'"
-                                                              x-text="req.latch_on_fail ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                    <div class="flex justify-between items-center gap-3">
-                                                        <span class="text-ink-muted">Latch on pass</span>
-                                                        <span :class="req.latch_on_pass ? 'text-accent-500 dark:text-accent-400' : 'text-ink-secondary'"
-                                                              x-text="req.latch_on_pass ? 'yes' : 'no'"></span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </template>
-                                    </div>
+                                    {{ requirement_settings_icon("requirementSettingRows(req)") }}
+                                </div>
+                            </template>
+
+                            <!-- metrics without limits, which have a number and no verdict -->
+                            <template x-for="metric in metricsWithoutRequirement()"
+                                      :key="'metric:' + metric.name">
+                                <div class="flex items-start gap-3 px-4 py-2.5">
+                                    <span class="w-2 h-2 rounded-full shrink-0 mt-1.5 bg-control"></span>
+                                    <span class="w-36 shrink-0 text-ink-strong font-bold wrap-break-word"
+                                          x-text="metric.name"></span>
+                                    <span class="w-20 shrink-0 text-ink-muted text-xs mt-0.5">metric</span>
+                                    <span class="w-44 shrink-0 wrap-break-word">
+                                        {{ metric_number("metric", "'text-ink-strong'") }}
+                                    </span>
+                                    <span class="flex-1 text-sm text-ink-secondary wrap-break-word"
+                                          x-text="metric.message"></span>
+                                    <!-- keeps the columns level with the rows that have an info icon -->
+                                    <span class="w-4 shrink-0"></span>
                                 </div>
                             </template>
 

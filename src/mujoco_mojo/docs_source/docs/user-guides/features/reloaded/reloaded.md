@@ -39,11 +39,11 @@ The `reloaded` command is highly flexible, allowing you to specify different vie
 
 ## The Terminal UI
 
-Once Reloaded is running, your terminal becomes a command center with a status bar and a row of control buttons at the top, a pane in the middle that shows the log of everything that happens, your conversation with [SensAI](#asking-sensai), the [arguments](#changing-arguments) your functions are passed, the [named values](#pinning-values) of the model, or its [requirements](#watching-requirements), and a command line at the bottom. You can trigger reloads and control simulation speed without restarting the process.
+Once Reloaded is running, your terminal becomes a command center with a status bar and a row of control buttons at the top, a pane in the middle that shows the log of everything that happens, your conversation with [SensAI](#asking-sensai), the [functions](#changing-functions) it runs, the [arguments](#changing-arguments) they are passed, the [named values](#pinning-values) of the model, or its [requirements](#watching-requirements), and a command line at the bottom. You can trigger reloads and control simulation speed without restarting the process.
 
 ### Commands
 
-Type a command and press ++enter++. Press ++tab++ to complete the one you are typing (`explain hel` becomes `explain help`), and use ++up++ and ++down++ to step through earlier commands. With nothing to complete, ++tab++ shows the next pane: the log, [SensAI](#asking-sensai), the [arguments](#changing-arguments), the [named values](#pinning-values), then the [requirements](#watching-requirements).
+Type a command and press ++enter++. Press ++tab++ to complete the one you are typing (`explain hel` becomes `explain help`), and use ++up++ and ++down++ to step through earlier commands. With nothing to complete, ++tab++ shows the next pane: the log, [SensAI](#asking-sensai), the [functions](#changing-functions), the [arguments](#changing-arguments), the [named values](#pinning-values), then the [requirements](#watching-requirements).
 
 | Command                             | Action                                                                                                                                                             |
 | :---------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,12 +65,16 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 | `sensai how do I seed?`             | Ask [SensAI](#asking-sensai) how to use Mojo. Its answer shows in the pane, in place of the log.                                                                   |
 | `arg 1.5`                           | Add a positional argument for the generator and runtime, read as `--arg` reads it. Applies from the next `gen` or `run`.                                           |
 | `kwarg mode='fast'`                 | Add a keyword argument, or change the one with that name, read as `--kwarg` reads it.                                                                              |
+| `function runtime sim.fast`         | Set the import path of the generator, runtime, or objective, which can add a runtime or objective. Applies from the next `gen` or `run`.                           |
+| `function objective none`           | Remove the runtime or the objective. The generator cannot be removed.                                                                                              |
 | `pin gain=0.3`, `pin gain`          | Hold a [named value](#pinning-values) at a value, or at the one it has, from the next `gen` or `run`, in place of its draw.                                        |
 | `unpin gain`                        | Let a pinned value be drawn again.                                                                                                                                 |
 | `sensai`, `log`, `args`, `values`   | Show SensAI's conversation, the log, the arguments, or the named values in the pane.                                                                               |
-| `requirements`                      | Show the [requirements](#watching-requirements) in the pane.                                                                                                       |
+| `functions`                         | Show the [functions](#changing-functions) in the pane.                                                                                                             |
+| `requirements`                      | Show the [requirements](#watching-requirements) and metrics in the pane.                                                                                           |
 | `sensai compact`                    | Summarize the conversation with SensAI so far.                                                                                                                     |
 | `sensai clear`                      | Start a new conversation with SensAI.                                                                                                                              |
+| `sensai stop`                       | Stop SensAI while it is [answering](#asking-sensai) or summarizing.                                                                                                |
 | `stop`, `halt`, `abort`             | Abort the run in progress.                                                                                                                                         |
 | `help`, `h`, `?`                    | Show every command and key.                                                                                                                                        |
 | `quit`                              | Close the viewer and Reloaded. It is the only word that does, so `stop` is the one that ends a run.                                                                |
@@ -81,17 +85,31 @@ When a command is not understood or not carried out, such as a seed that is not 
 
 ### Asking SensAI
 
-With [SensAI](../sensai/sensai.md) set up, type `sensai` and a question, such as `sensai how do I add a requirement?`. The pane switches from the log to SensAI, and the answer comes from the Mojo docs, usually ending with a link to the page it used (hold ++ctrl++ and click to open it in most terminals). A run can go on meanwhile.
+With [SensAI](../sensai/sensai.md) set up, type `sensai` and a question, such as `sensai how do I add a requirement?`. The pane switches from the log to SensAI, and the answer comes from the Mojo docs and Python API, usually ending with a link to what it used (hold ++ctrl++ and click to open it in most terminals). A run can go on meanwhile.
 
-SensAI is not a code assistant. It does not see your project, your code or the run in progress, only the docs.
+SensAI is not a code assistant. It does not see your project, your code or the run in progress, only Mojo's own docs and Python API.
 
-- **Switching:** the pane's title reads **Log · SensAI · Args · Values · Requirements**. Click a name, press ++tab++ with nothing to complete, or type `log` or `sensai`, to show it. An answer that comes in while the log shows puts a dot beside SensAI.
+- **Switching:** the pane's title reads **Log · SensAI · Functions · Args · Values · Requirements**. Click a name, press ++tab++ with nothing to complete, or type `log` or `sensai`, to show it. An answer that comes in while the log shows puts a dot beside SensAI.
 - **Asking in SensAI's pane:** the command box is titled **Ask SensAI**, so type the question without `sensai`. A line that is one of Reloaded's commands still runs, and the hint beside the command line says which it will be. Enter on an empty line does nothing there.
 - **Follow-up questions:** SensAI remembers the conversation, so you can ask "and in the Dojo?". Once it fills most of the model's context window, SensAI summarizes its earlier part and goes on from the summary (see [long conversations](../sensai/sensai.md#long-conversations)). `sensai compact` summarizes it now, and `sensai clear` starts over. The bottom edge of the pane shows how much of the context window the conversation takes up, and clicking **compact** there summarizes it.
 - It answers one question at a time and names the model that answered.
+- To stop it partway, press ++esc++ while its pane shows, click **stop** at the bottom edge of the pane, or type `sensai stop`.
 - A sparkle at the right end of the status bar shows while SensAI is on. Hover it for a reminder that AI can make mistakes.
 - With `sensai.features.docs` off, SensAI says so.
 - `explain` is not AI: it only describes Reloaded's own commands.
+
+### Changing Functions
+
+The **Functions** pane lists the import paths of your generator, runtime, and objective, so you can swap one, add a runtime to a session that started without one, or drop one, all without restarting Reloaded. Show it by clicking **Functions** in the pane's title, pressing ++tab++, or typing `functions`.
+
+Each function has a row: a button to remove it, its name, its import path (`none` for a runtime or objective the session does not have), and what it does.
+
+- **Changing:** click a path to edit it. ++enter++ applies it and ++esc++ cancels. The command box is titled **Set a function**, so you can also type `runtime=sim.fast_runtime`, or `objective=sim.score` to add one, and `function runtime sim.fast_runtime` works from any pane.
+- **Removing:** click the ✕ beside the runtime or the objective, or type `function runtime none`. The generator has no ✕, since there would be no model to build.
+
+The path is imported before it is accepted, so one that does not import, does not exist, or is not callable is refused with the reason and the old function stays. A path cannot be used for two functions at once. With no runtime, `gen` is all there is to do, and the Run button and `run` come back when you add one.
+
+A change applies from the next `gen` or `run`, and the rows are locked while a run goes. A session loaded with [`--config`](#loading-a-saved-model-config) has no generator, so its generator row cannot be edited.
 
 ### Changing Arguments
 
@@ -138,6 +156,8 @@ The **Requirements** pane follows them as the run goes. Show it by clicking **Re
 | `at end`    | It is only checked once the run ends.                                                        |
 
 Beside the verdict are how often it is checked, the simulation time of the verdict, and what the check said. Once the run ends, the pane shows each requirement's verdict for the run.
+
+[Metrics](../requirements/requirements.md#metrics) are measured as the run ends. The log lists each one's value, and the pane shows them under the requirements with their limits and anything the metric said. One with a limit is also a requirement, so its verdict is among them too.
 
 End-of-trial requirements read the run's telemetry, so Reloaded records it for them even with `record` off. Those runs write it to the `.unrecorded` folder in the workdir, so a recorded trial's files are left as they were.
 

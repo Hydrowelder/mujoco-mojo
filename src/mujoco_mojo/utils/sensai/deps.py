@@ -35,6 +35,9 @@ class SensAIDeps:
     trace: ToolTrace | None = None
     """Where the tool calls of this message are recorded for the chat to show, or None when nothing is watching. The chat agent hands it to each specialist's run, which is how a specialist's own tool calls are seen."""
 
+    trendify_script: str | None = None
+    """The Python function that draws the plot as Trendify records, once the plot agent's `get_trendify_script` has made it. The router puts it under the reply as a code block, so the model never has to write it out."""
+
     versus: VersusState | None = None
     """Versus mode as the trial viewer has it, or None when the message did not come from a trial viewer. `set_versus` replaces it, and the router sends the browser the new one if it differs."""
 
@@ -49,3 +52,12 @@ class SensAIDeps:
 
     features: SensAIFeatures = field(default_factory=SensAIFeatures)
     """`sensai.features`: which specialists the chat agent is offered."""
+
+    trial_num: int | None = None
+    """The trial the user has open in the trial viewer, or None when the message did not come from one."""
+
+    def open_trial_note(self) -> str | None:
+        """What an agent is told about the trial the user is looking at, or None when none is open."""
+        if self.trial_num is None:
+            return None
+        return f'The user is looking at trial {self.trial_num} in the trial viewer, so "this trial" or "the current trial" means trial {self.trial_num}.'

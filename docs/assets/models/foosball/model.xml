@@ -1,0 +1,222 @@
+<?xml version="1.0" ?>
+<mujoco>
+  <option integrator="implicitfast">
+    <flag/>
+  </option>
+  <statistic meansize="0.1"/>
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.2 0.2549019607843137 0.3333333333333333" rgb2="0.00784313725490196 0.023529411764705882 0.09019607843137255" width="16" height="16"/>
+  </asset>
+  <worldbody>
+    <light name="sun" type="directional" pos="0 0 0" dir="-0.4 0.4 -0.8"/>
+    <body name="table" pos="0 0 0" quat="1 0 0 0">
+      <geom name="floor" type="box" condim="3" pos="0 0 0" quat="1 0 0 0" rgba="0.10196078431372549 0.1803921568627451 0.0196078431372549 1.0" size="0.6095999999999999 0.3429 0.009524999999999999"/>
+      <geom name="black_side_wall" type="box" condim="3" pos="0.0 0.3429 0.044449999999999996" euler="0 0 180" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.6191249999999999 0.009524999999999999 0.053974999999999995"/>
+      <geom name="yellow_side_wall" type="box" condim="3" pos="0.0 -0.3429 0.044449999999999996" euler="0 0 0" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.6191249999999999 0.009524999999999999 0.053974999999999995"/>
+      <geom name="black_goal_left_post" type="box" condim="3" pos="0.6095999999999999 -0.22463125 0.044449999999999996" euler="0 0 180" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.11826874999999999 0.053974999999999995"/>
+      <geom name="black_goal_right_post" type="box" condim="3" pos="0.6095999999999999 0.22463125 0.044449999999999996" euler="0 0 180" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.11826874999999999 0.053974999999999995"/>
+      <geom name="black_goal_top" type="box" condim="3" pos="0.6095999999999999 0.0 0.08254999999999998" euler="0 0 180" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.1063625 0.015875"/>
+      <geom name="yellow_goal_left_post" type="box" condim="3" pos="-0.6095999999999999 0.22463125 0.044449999999999996" euler="0 0 0" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.11826874999999999 0.053974999999999995"/>
+      <geom name="yellow_goal_right_post" type="box" condim="3" pos="-0.6095999999999999 -0.22463125 0.044449999999999996" euler="0 0 0" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.11826874999999999 0.053974999999999995"/>
+      <geom name="yellow_goal_top" type="box" condim="3" pos="-0.6095999999999999 0.0 0.08254999999999998" euler="0 0 0" rgba="0.047058823529411764 0.0392156862745098 0.03529411764705882 1.0" size="0.009524999999999999 0.1063625 0.015875"/>
+      <site name="centerfield" type="box" pos="0 0 0" quat="1 0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.3429 0.009620249999999999"/>
+      <site name="black_goal_inner_box_front" type="box" pos="0.47942499999999993 0.0 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.0936625 0.009620249999999999"/>
+      <site name="black_goal_inner_box_left" type="box" pos="0.5365749999999999 -0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0635 0.00635 0.009620249999999999"/>
+      <site name="black_goal_inner_box_right" type="box" pos="0.5365749999999999 0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0635 0.00635 0.009620249999999999"/>
+      <site name="black_goal_outer_box_front" type="box" pos="0.35242499999999993 0.0 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.1905 0.009620249999999999"/>
+      <site name="black_goal_outer_box_left" type="box" pos="0.4730749999999999 -0.19685 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.127 0.00635 0.009620249999999999"/>
+      <site name="black_goal_outer_box_right" type="box" pos="0.4730749999999999 0.19685 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.127 0.00635 0.009620249999999999"/>
+      <site name="yellow_goal_inner_box_front" type="box" pos="-0.47942499999999993 0.0 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.0936625 0.009620249999999999"/>
+      <site name="yellow_goal_inner_box_left" type="box" pos="-0.5365749999999999 0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0635 0.00635 0.009620249999999999"/>
+      <site name="yellow_goal_inner_box_right" type="box" pos="-0.5365749999999999 -0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0635 0.00635 0.009620249999999999"/>
+      <site name="yellow_goal_outer_box_front" type="box" pos="-0.35242499999999993 0.0 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.1905 0.009620249999999999"/>
+      <site name="yellow_goal_outer_box_left" type="box" pos="-0.4730749999999999 0.19685 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.127 0.00635 0.009620249999999999"/>
+      <site name="yellow_goal_outer_box_right" type="box" pos="-0.4730749999999999 -0.19685 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.127 0.00635 0.009620249999999999"/>
+      <site name="black_dot_0" type="cylinder" pos="-0.2238375 -0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_dot_1" type="cylinder" pos="-0.2238375 -0.06879166666666667 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_dot_2" type="cylinder" pos="-0.2238375 -0.03757083333333333 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_dot_3" type="cylinder" pos="-0.2238375 -3.469446951953614e-18 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0127 0.009620249999999999"/>
+      <site name="black_dot_4" type="cylinder" pos="-0.2238375 0.037570833333333324 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_dot_5" type="cylinder" pos="-0.2238375 0.06879166666666665 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_dot_6" type="cylinder" pos="-0.2238375 0.10001249999999998 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_0" type="cylinder" pos="0.2238375 -0.1000125 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_1" type="cylinder" pos="0.2238375 -0.06879166666666667 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_2" type="cylinder" pos="0.2238375 -0.03757083333333333 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_3" type="cylinder" pos="0.2238375 -3.469446951953614e-18 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.0127 0.009620249999999999"/>
+      <site name="yellow_dot_4" type="cylinder" pos="0.2238375 0.037570833333333324 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_5" type="cylinder" pos="0.2238375 0.06879166666666665 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="yellow_dot_6" type="cylinder" pos="0.2238375 0.10001249999999998 0.0" euler="0 0 0" rgba="1.0 1.0 1.0 1.0" size="0.00635 0.009620249999999999"/>
+      <site name="black_goal_zone" type="box" pos="0.6191249999999999 0.0 0.038099999999999995" euler="0 0 0" rgba="0.0 0.0 0.0 0.25" size="0.019049999999999997 0.1063625 0.028574999999999996"/>
+      <site name="yellow_goal_zone" type="box" pos="-0.6191249999999999 0.0 0.038099999999999995" euler="0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 0.25" size="0.019049999999999997 0.1063625 0.028574999999999996"/>
+      <camera name="top_down_camera" pos="0.0 0.0 1.2191999999999998" quat="1.0 0.0 0.0 0.0"/>
+      <camera name="ball_camera" mode="targetbody" target="ball" pos="0.0 -0.3429 0.6095999999999999" quat="1 0 0 0"/>
+      <body name="black_goalie_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="black_goalie_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.10858499999999997 0.10858499999999997" frictionloss="0.2"/>
+        <joint name="black_goalie_bar_rotate" pos="0.5222875 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="black_goalie_figure_0_torso" type="box" condim="3" density="1050.0" pos="0.5222875 -0.206375 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_goalie_figure_0_head" type="sphere" condim="3" density="1050.0" pos="0.5222875 -0.206375 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_goalie_figure_1_torso" type="box" condim="3" density="1050.0" pos="0.5222875 0.0 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_goalie_figure_1_head" type="sphere" condim="3" density="1050.0" pos="0.5222875 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_goalie_figure_2_torso" type="box" condim="3" density="1050.0" pos="0.5222875 0.206375 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_goalie_figure_2_head" type="sphere" condim="3" density="1050.0" pos="0.5222875 0.206375 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <site name="black_goalie_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="0.5222875 -0.52705 0.0889 0.5222875 0.52705 0.0889"/>
+        <site name="black_goalie_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.015875" fromto="0.5222875 0.41275 0.0889 0.5222875 0.51435 0.0889"/>
+        <site name="black_goalie_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.019049999999999997" fromto="0.5222875 0.51435 0.0889 0.5222875 0.527304 0.0889"/>
+      </body>
+      <body name="black_defense_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="black_defense_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.19430999999999998 0.19430999999999998" frictionloss="0.2"/>
+        <joint name="black_defense_bar_rotate" pos="0.37306249999999996 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="black_defense_figure_0_torso" type="box" condim="3" density="1050.0" pos="0.37306249999999996 -0.12065 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_defense_figure_0_head" type="sphere" condim="3" density="1050.0" pos="0.37306249999999996 -0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_defense_figure_1_torso" type="box" condim="3" density="1050.0" pos="0.37306249999999996 0.12065 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_defense_figure_1_head" type="sphere" condim="3" density="1050.0" pos="0.37306249999999996 0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <site name="black_defense_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="0.37306249999999996 -0.6143624999999999 0.0889 0.37306249999999996 0.6143624999999999 0.0889"/>
+        <site name="black_defense_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.015875" fromto="0.37306249999999996 0.5000625 0.0889 0.37306249999999996 0.6016624999999999 0.0889"/>
+        <site name="black_defense_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.019049999999999997" fromto="0.37306249999999996 0.6016624999999999 0.0889 0.37306249999999996 0.6146164999999999 0.0889"/>
+      </body>
+      <body name="black_midfield_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="black_midfield_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.07365999999999999 0.07365999999999999" frictionloss="0.2"/>
+        <joint name="black_midfield_bar_rotate" pos="0.0746125 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="black_midfield_figure_0_torso" type="box" condim="3" density="1050.0" pos="0.0746125 -0.2413 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_midfield_figure_0_head" type="sphere" condim="3" density="1050.0" pos="0.0746125 -0.2413 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_midfield_figure_1_torso" type="box" condim="3" density="1050.0" pos="0.0746125 -0.12065 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_midfield_figure_1_head" type="sphere" condim="3" density="1050.0" pos="0.0746125 -0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_midfield_figure_2_torso" type="box" condim="3" density="1050.0" pos="0.0746125 0.0 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_midfield_figure_2_head" type="sphere" condim="3" density="1050.0" pos="0.0746125 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_midfield_figure_3_torso" type="box" condim="3" density="1050.0" pos="0.0746125 0.12065 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_midfield_figure_3_head" type="sphere" condim="3" density="1050.0" pos="0.0746125 0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_midfield_figure_4_torso" type="box" condim="3" density="1050.0" pos="0.0746125 0.2413 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_midfield_figure_4_head" type="sphere" condim="3" density="1050.0" pos="0.0746125 0.2413 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <site name="black_midfield_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="0.0746125 -0.4937125 0.0889 0.0746125 0.4937125 0.0889"/>
+        <site name="black_midfield_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.015875" fromto="0.0746125 0.3794125 0.0889 0.0746125 0.4810125 0.0889"/>
+        <site name="black_midfield_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.019049999999999997" fromto="0.0746125 0.4810125 0.0889 0.0746125 0.4939665 0.0889"/>
+      </body>
+      <body name="black_forward_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="black_forward_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.13081 0.13081" frictionloss="0.2"/>
+        <joint name="black_forward_bar_rotate" pos="-0.2238375 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="black_forward_figure_0_torso" type="box" condim="3" density="1050.0" pos="-0.2238375 -0.18414999999999998 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_forward_figure_0_head" type="sphere" condim="3" density="1050.0" pos="-0.2238375 -0.18414999999999998 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_forward_figure_1_torso" type="box" condim="3" density="1050.0" pos="-0.2238375 0.0 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_forward_figure_1_head" type="sphere" condim="3" density="1050.0" pos="-0.2238375 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <geom name="black_forward_figure_2_torso" type="box" condim="3" density="1050.0" pos="-0.2238375 0.18414999999999998 0.0550291" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="black_forward_figure_2_head" type="sphere" condim="3" density="1050.0" pos="-0.2238375 0.18414999999999998 0.10922000000000001" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.0127"/>
+        <site name="black_forward_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="-0.2238375 -0.5508625 0.0889 -0.2238375 0.5508625 0.0889"/>
+        <site name="black_forward_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.015875" fromto="-0.2238375 0.4365625 0.0889 -0.2238375 0.5381625 0.0889"/>
+        <site name="black_forward_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.0 0.0 0.0 1.0" size="0.019049999999999997" fromto="-0.2238375 0.5381625 0.0889 -0.2238375 0.5511165 0.0889"/>
+      </body>
+      <body name="yellow_goalie_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="yellow_goalie_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.10858499999999997 0.10858499999999997" frictionloss="0.2"/>
+        <joint name="yellow_goalie_bar_rotate" pos="-0.5222875 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="yellow_goalie_figure_0_torso" type="box" condim="3" density="1050.0" pos="-0.5222875 -0.206375 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_goalie_figure_0_head" type="sphere" condim="3" density="1050.0" pos="-0.5222875 -0.206375 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_goalie_figure_1_torso" type="box" condim="3" density="1050.0" pos="-0.5222875 0.0 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_goalie_figure_1_head" type="sphere" condim="3" density="1050.0" pos="-0.5222875 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_goalie_figure_2_torso" type="box" condim="3" density="1050.0" pos="-0.5222875 0.206375 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_goalie_figure_2_head" type="sphere" condim="3" density="1050.0" pos="-0.5222875 0.206375 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <site name="yellow_goalie_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="-0.5222875 -0.52705 0.0889 -0.5222875 0.52705 0.0889"/>
+        <site name="yellow_goalie_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.015875" fromto="-0.5222875 -0.41275 0.0889 -0.5222875 -0.51435 0.0889"/>
+        <site name="yellow_goalie_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.019049999999999997" fromto="-0.5222875 -0.51435 0.0889 -0.5222875 -0.527304 0.0889"/>
+      </body>
+      <body name="yellow_defense_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="yellow_defense_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.19430999999999998 0.19430999999999998" frictionloss="0.2"/>
+        <joint name="yellow_defense_bar_rotate" pos="-0.37306249999999996 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="yellow_defense_figure_0_torso" type="box" condim="3" density="1050.0" pos="-0.37306249999999996 -0.12065 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_defense_figure_0_head" type="sphere" condim="3" density="1050.0" pos="-0.37306249999999996 -0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_defense_figure_1_torso" type="box" condim="3" density="1050.0" pos="-0.37306249999999996 0.12065 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_defense_figure_1_head" type="sphere" condim="3" density="1050.0" pos="-0.37306249999999996 0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <site name="yellow_defense_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="-0.37306249999999996 -0.6143624999999999 0.0889 -0.37306249999999996 0.6143624999999999 0.0889"/>
+        <site name="yellow_defense_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.015875" fromto="-0.37306249999999996 -0.5000625 0.0889 -0.37306249999999996 -0.6016624999999999 0.0889"/>
+        <site name="yellow_defense_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.019049999999999997" fromto="-0.37306249999999996 -0.6016624999999999 0.0889 -0.37306249999999996 -0.6146164999999999 0.0889"/>
+      </body>
+      <body name="yellow_midfield_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="yellow_midfield_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.07365999999999999 0.07365999999999999" frictionloss="0.2"/>
+        <joint name="yellow_midfield_bar_rotate" pos="-0.0746125 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="yellow_midfield_figure_0_torso" type="box" condim="3" density="1050.0" pos="-0.0746125 -0.2413 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_midfield_figure_0_head" type="sphere" condim="3" density="1050.0" pos="-0.0746125 -0.2413 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_midfield_figure_1_torso" type="box" condim="3" density="1050.0" pos="-0.0746125 -0.12065 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_midfield_figure_1_head" type="sphere" condim="3" density="1050.0" pos="-0.0746125 -0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_midfield_figure_2_torso" type="box" condim="3" density="1050.0" pos="-0.0746125 0.0 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_midfield_figure_2_head" type="sphere" condim="3" density="1050.0" pos="-0.0746125 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_midfield_figure_3_torso" type="box" condim="3" density="1050.0" pos="-0.0746125 0.12065 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_midfield_figure_3_head" type="sphere" condim="3" density="1050.0" pos="-0.0746125 0.12065 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_midfield_figure_4_torso" type="box" condim="3" density="1050.0" pos="-0.0746125 0.2413 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_midfield_figure_4_head" type="sphere" condim="3" density="1050.0" pos="-0.0746125 0.2413 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <site name="yellow_midfield_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="-0.0746125 -0.4937125 0.0889 -0.0746125 0.4937125 0.0889"/>
+        <site name="yellow_midfield_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.015875" fromto="-0.0746125 -0.3794125 0.0889 -0.0746125 -0.4810125 0.0889"/>
+        <site name="yellow_midfield_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.019049999999999997" fromto="-0.0746125 -0.4810125 0.0889 -0.0746125 -0.4939665 0.0889"/>
+      </body>
+      <body name="yellow_forward_bar" pos="0 0 0" quat="1 0 0 0" gravcomp="1.0">
+        <joint name="yellow_forward_bar_slide" type="slide" pos="0 0 0" axis="0 1 0" range="-0.13081 0.13081" frictionloss="0.2"/>
+        <joint name="yellow_forward_bar_rotate" pos="0.2238375 0.0 0.0889" axis="0 1 0" frictionloss="0.002"/>
+        <geom name="yellow_forward_figure_0_torso" type="box" condim="3" density="1050.0" pos="0.2238375 -0.18414999999999998 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_forward_figure_0_head" type="sphere" condim="3" density="1050.0" pos="0.2238375 -0.18414999999999998 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_forward_figure_1_torso" type="box" condim="3" density="1050.0" pos="0.2238375 0.0 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_forward_figure_1_head" type="sphere" condim="3" density="1050.0" pos="0.2238375 0.0 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <geom name="yellow_forward_figure_2_torso" type="box" condim="3" density="1050.0" pos="0.2238375 0.18414999999999998 0.0550291" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.01651 0.015875 0.04191"/>
+        <geom name="yellow_forward_figure_2_head" type="sphere" condim="3" density="1050.0" pos="0.2238375 0.18414999999999998 0.10922000000000001" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.0127"/>
+        <site name="yellow_forward_bar" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.8313725490196079 0.8313725490196079 0.8470588235294118 1.0" size="0.007873999999999999" fromto="0.2238375 -0.5508625 0.0889 0.2238375 0.5508625 0.0889"/>
+        <site name="yellow_forward_bar_handle_grip" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.015875" fromto="0.2238375 -0.4365625 0.0889 0.2238375 -0.5381625 0.0889"/>
+        <site name="yellow_forward_bar_handle_cap" type="cylinder" pos="0 0 0" quat="1 0 0 0" rgba="0.9607843137254902 0.6196078431372549 0.043137254901960784 1.0" size="0.019049999999999997" fromto="0.2238375 -0.5381625 0.0889 0.2238375 -0.5511165 0.0889"/>
+      </body>
+    </body>
+    <body name="ball" pos="0.0 0.0 0.0508" quat="1 0 0 0">
+      <freejoint/>
+      <geom name="ball_geom" type="sphere" condim="3" priority="1" solref="0.006 0.3" pos="0 0 0" quat="1 0 0 0" rgba="0.27058823529411763 0.0392156862745098 0.0392156862745098 1.0" size="0.0175"/>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="black_goalie_bar" body2="black_defense_bar"/>
+    <exclude body1="black_goalie_bar" body2="black_midfield_bar"/>
+    <exclude body1="black_goalie_bar" body2="black_forward_bar"/>
+    <exclude body1="black_goalie_bar" body2="yellow_goalie_bar"/>
+    <exclude body1="black_goalie_bar" body2="yellow_defense_bar"/>
+    <exclude body1="black_goalie_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="black_goalie_bar" body2="yellow_forward_bar"/>
+    <exclude body1="black_defense_bar" body2="black_midfield_bar"/>
+    <exclude body1="black_defense_bar" body2="black_forward_bar"/>
+    <exclude body1="black_defense_bar" body2="yellow_goalie_bar"/>
+    <exclude body1="black_defense_bar" body2="yellow_defense_bar"/>
+    <exclude body1="black_defense_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="black_defense_bar" body2="yellow_forward_bar"/>
+    <exclude body1="black_midfield_bar" body2="black_forward_bar"/>
+    <exclude body1="black_midfield_bar" body2="yellow_goalie_bar"/>
+    <exclude body1="black_midfield_bar" body2="yellow_defense_bar"/>
+    <exclude body1="black_midfield_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="black_midfield_bar" body2="yellow_forward_bar"/>
+    <exclude body1="black_forward_bar" body2="yellow_goalie_bar"/>
+    <exclude body1="black_forward_bar" body2="yellow_defense_bar"/>
+    <exclude body1="black_forward_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="black_forward_bar" body2="yellow_forward_bar"/>
+    <exclude body1="yellow_goalie_bar" body2="yellow_defense_bar"/>
+    <exclude body1="yellow_goalie_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="yellow_goalie_bar" body2="yellow_forward_bar"/>
+    <exclude body1="yellow_defense_bar" body2="yellow_midfield_bar"/>
+    <exclude body1="yellow_defense_bar" body2="yellow_forward_bar"/>
+    <exclude body1="yellow_midfield_bar" body2="yellow_forward_bar"/>
+  </contact>
+  <actuator>
+    <position name="black_goalie_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.10858499999999997 0.10858499999999997" joint="black_goalie_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="black_goalie_bar_rotate_servo" nsample="52" delay="0.1" joint="black_goalie_bar_rotate" kv="0.03"/>
+    <position name="black_defense_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.19430999999999998 0.19430999999999998" joint="black_defense_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="black_defense_bar_rotate_servo" nsample="52" delay="0.1" joint="black_defense_bar_rotate" kv="0.03"/>
+    <position name="black_midfield_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.07365999999999999 0.07365999999999999" joint="black_midfield_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="black_midfield_bar_rotate_servo" nsample="52" delay="0.1" joint="black_midfield_bar_rotate" kv="0.03"/>
+    <position name="black_forward_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.13081 0.13081" joint="black_forward_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="black_forward_bar_rotate_servo" nsample="52" delay="0.1" joint="black_forward_bar_rotate" kv="0.03"/>
+    <position name="yellow_goalie_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.10858499999999997 0.10858499999999997" joint="yellow_goalie_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="yellow_goalie_bar_rotate_servo" nsample="52" delay="0.1" joint="yellow_goalie_bar_rotate" kv="0.03"/>
+    <position name="yellow_defense_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.19430999999999998 0.19430999999999998" joint="yellow_defense_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="yellow_defense_bar_rotate_servo" nsample="52" delay="0.1" joint="yellow_defense_bar_rotate" kv="0.03"/>
+    <position name="yellow_midfield_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.07365999999999999 0.07365999999999999" joint="yellow_midfield_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="yellow_midfield_bar_rotate_servo" nsample="52" delay="0.1" joint="yellow_midfield_bar_rotate" kv="0.03"/>
+    <position name="yellow_forward_bar_slide_servo" nsample="52" delay="0.1" ctrlrange="-0.13081 0.13081" joint="yellow_forward_bar_slide" kp="500.0" kv="20.0"/>
+    <position name="yellow_forward_bar_rotate_servo" nsample="52" delay="0.1" joint="yellow_forward_bar_rotate" kv="0.03"/>
+  </actuator>
+  <keyframe>
+    <key name="black_serving" qpos="0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.29837499999999995 0.0508 1.0 0.0 0.0 0.0" qvel="0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.01772894432487049 -0.5076905401257007 0.0 0.0 0.0 0.0"/>
+    <key name="yellow_serving" qpos="0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 -0.29837499999999995 0.0508 1.0 0.0 0.0 0.0" qvel="0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.01772894432487049 0.5076905401257007 0.0 0.0 0.0 0.0"/>
+  </keyframe>
+  <visual>
+    <scale/>
+  </visual>
+</mujoco>

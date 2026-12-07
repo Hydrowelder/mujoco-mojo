@@ -1,5 +1,68 @@
 # Changelog
 
+## Version 2.8.7 (2026-12-06)
+
+- Added support for [MuJoCo 4.1.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-1-0-december-1-2026)
+- Added `mujoco_mojo.utils.post_processing.input_histograms.generate_records`, a [Trendify](https://github.com/Hydrowelder/trendify) record generator that plots each input's draws with its nominal and ideal PDF or PMF, and tables them
+    - Takes arguments to choose the inputs, bins, colors, renderer, grid, figure size, and tag prefix
+    - Plots a categorical input as a bar for each choice, and gives a discrete input that reaches over 100 integers bars that hold several
+    - Warns about what looks wrong, such as a name that matches no input, unless `warn=False`
+- Added metrics, numbers measured at the end of a trial with `rm.metric`, with optional units and pass/fail limits
+    - Added `mujoco_mojo.utils.post_processing.output_statistics.generate_records`, a Trendify record generator for the correlations, histograms, and pass rates of a job's metrics and requirements, and an optimization's objective score
+    - Added `mujoco_mojo.utils.job_table.read_job_table`, which reads a job into a table of its trials' inputs, metrics, and requirements
+    - Added a correlation matrix to the Dojo's trial list, where a cell opens a plot of its trials
+    - A metric's plot there can overlay fitted curves, with R², where each reaches the limits, and an optional point they pass through
+    - Added rules of thumb, a short formula for how inputs work together on each metric and requirement and when trials pass
+    - Added an any effect view of the matrix, and a ranking of input pairs or larger groups with maps of their trade-offs
+    - Added a met or not met verdict for each requirement, with the trials it takes for the failures you allow, and percentile bounds on each metric, at a probability and confidence you choose, with defaults in the new `[statistics]` settings
+    - Post-processing plots all of these too
+    - The Dojo's trial page and Reloaded show each metric's value and limits with its requirements, and metrics can be shown in other units
+- Added input distributions to the Dojo's trial list, with a histogram and a table of each input's draws
+- `mujoco-mojo init` writes `post_process.py` and `post_process.sh` to plot a job's inputs and results with Trendify
+- Improvements for SensAI
+    - Added a Stop button to the Dojo's chat, and `sensai stop` to Reloaded
+    - Knows which trial is open in the Dojo's trial viewer
+    - Reports a job's metrics and which inputs they correlate with
+    - Looks up classes and arguments the guides don't cover in the Python API, and writes how-to answers in the style of the docs
+    - Fixed a model provider's error showing as its raw response
+    - Fixed saying no job was loaded when asked about signals with no trial open
+- Fixes for trials that end early
+    - Fixed named values added during a runtime being lost when a requirement ended the trial early or the runtime raised
+    - Fixed optimization treating a trial that `terminate_on_pass` ended as failed, and aborting when the nominal trial ended early
+    - Fixed distribution tables not being written when every trial ended early or raised
+- Improvements to video labels
+    - `VideoRecorder.frame_label` can return a list of labels
+    - Labels can be placed by name, such as `top_right`, where labels sharing a name stack, or pinned to a body, site, geom or point with `follow`
+    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing and justification
+    - Added `VideoRecorder.frame_overlay` to draw anything else on a frame
+    - Long lines wrap, with `max_width` to set how wide a label may be
+    - Text between dollar signs is drawn as an equation
+    - The default font is now DejaVu, which has Greek letters and math symbols
+    - A label with no position now goes to the `top_left`, and default sizes grow with frames taller than 480 pixels
+    - Fixed a label off the edge of the frame stopping the run or painting over the picture
+    - Fixed transparent text and border colors drawing opaque
+    - Misspelled label keys are warned about, and a label's box keeps its height whatever its letters
+    - Labels draw much faster on large frames
+- Added Trendify Script to the Dojo's export options, a Python function that recreates the open plot as Trendify records
+    - The configuration at the bottom of the page has a read-only Trendify (Python) tab with the same function
+    - SensAI can write the plot as a Trendify script
+    - Added `PlotConfig.to_trendify_script`, which writes it
+- `MojoDataFrame.with_filter_map` and `with_filters` now apply rotations, translations, and other filters that read more than their own column, and skip a filter that is switched off
+- Fixed the Dojo's Chat History export showing the Config JSON description
+- Added a Functions pane to Reloaded to change the generator, runtime, and objective, or add and remove the runtime and objective, without a restart
+- Fixed Reloaded keeping the old copy of a module that is imported only for its values, such as `US`
+- Added a table of contents to the Dojo, a collapsible sidebar that jumps to a section of the page and links to the docs, and a back to top button
+- The Mosaic's trial tiles can be searched, filtered by outcome, requirement, or value, and sorted by a metric or an input
+- The berthing and tennis racket examples start from keys in their models instead of setting their start in code
+    - Berthing's start poses are keys named `home_<name>`, so Reloaded's key dropdown and a MuJoCo viewer's key picker switch between them
+    - The tennis racket's spin is its initial key, `spin`
+- Added a new foosball example
+- Docs updates
+    - Documented the `examples` extra
+    - Added setting a body's velocity during a run to the Keyframes guide
+    - Added a Post-Processing guide, linked from the Running Jobs and Init guides
+- Security patches
+
 ## Version 2.8.6 (2026-11-29)
 
 - Added SensAI to Reloaded: the `sensai` command answers questions about using Mojo from the docs

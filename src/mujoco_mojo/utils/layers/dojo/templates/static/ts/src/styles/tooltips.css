@@ -1,0 +1,83 @@
+/* how a tooltip appears: once the pointer has rested a moment it fades in as it grows to full size,
+   and it stays long enough after the pointer leaves to be moved onto, so its text can be copied.
+   change it here for every one. one shown on hover is a .tooltip-panel, or is tooltip-hidden with a
+   variant of tooltip-shown, and one a script opens swaps those two classes. the text of a title
+   attribute is drawn by the browser, out of reach of these */
+:root {
+  --tooltip-from-scale: 0.95;
+  --tooltip-wait: 100ms;
+  --tooltip-in: 150ms;
+  --tooltip-out: 75ms;
+  --tooltip-linger: 300ms;
+  --tooltip-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* how much of a tooltip there is, from 0 to 1. an open one draws --tooltip-appear and a closing one
+   --tooltip-stay, which is full as soon as it starts to open. a delayed transition holds its value,
+   so with only one of them a tooltip left while appearing would wait there half shown */
+@property --tooltip-appear {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --tooltip-stay {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* `scale` and not `transform`, so a tooltip placed by a translate stays in its place */
+@utility tooltip-hidden {
+  --tooltip-appear: 0;
+  --tooltip-stay: 0;
+  visibility: hidden;
+  opacity: var(--tooltip-stay);
+  scale: calc(var(--tooltip-from-scale) + (1 - var(--tooltip-from-scale)) * var(--tooltip-stay));
+  cursor: auto;
+  user-select: text;
+  transition:
+    --tooltip-stay var(--tooltip-out) var(--tooltip-ease) var(--tooltip-linger),
+    --tooltip-appear 0s linear calc(var(--tooltip-linger) + var(--tooltip-out)),
+    visibility 0s linear calc(var(--tooltip-linger) + var(--tooltip-out));
+
+  /* the pointer on it keeps it open, with no wait. one already gone takes no pointer */
+  &:hover {
+    --tooltip-wait: 0s;
+    @apply tooltip-shown;
+  }
+}
+
+@utility tooltip-shown {
+  --tooltip-appear: 1;
+  --tooltip-stay: 1;
+  visibility: visible;
+  opacity: var(--tooltip-appear);
+  scale: calc(var(--tooltip-from-scale) + (1 - var(--tooltip-from-scale)) * var(--tooltip-appear));
+  transition:
+    --tooltip-appear var(--tooltip-in) var(--tooltip-ease) var(--tooltip-wait),
+    --tooltip-stay 0s linear var(--tooltip-wait),
+    visibility 0s linear var(--tooltip-wait);
+
+  /* where one's display has just been set, there is no hidden state to move from */
+  @starting-style {
+    --tooltip-appear: 0;
+    --tooltip-stay: 0;
+    visibility: hidden;
+  }
+}
+
+@layer components {
+  /* add position and width classes per use */
+  .tooltip-panel {
+    @apply panel tooltip-hidden group-hover:tooltip-shown absolute top-full mt-2 z-300;
+  }
+
+  /* the signal lab's keyboard shortcut, below a toolbar button. it has nothing to copy, so it takes
+     no pointer and leaves at once */
+  .lab-kbd-tip {
+    --tooltip-linger: 0s;
+    @apply tooltip-hidden group-hover:tooltip-shown pointer-events-none absolute top-full left-1/2 -translate-x-1/2
+           mt-1 px-2 py-1 rounded-md bg-neutral text-white text-sm font-mono whitespace-nowrap z-800;
+  }
+}

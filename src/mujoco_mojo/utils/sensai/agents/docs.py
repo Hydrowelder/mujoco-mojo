@@ -1,4 +1,4 @@
-"""SensAI domain agent for questions about how to use MuJoCo Mojo, answered from the docs that ship with the package. It reads no dashboard or session state, so it runs the same in the Dojo and in Reloaded."""
+"""SensAI domain agent for questions about how to use MuJoCo Mojo, answered from the docs that ship with the package and the Python API of the installed package. It reads no dashboard or session state, so it runs the same in the Dojo and in Reloaded."""
 
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ from pydantic_ai import Agent
 
 from mujoco_mojo.utils.log import get_logger
 
+from ..tools.api_catalog import listed
+from ..tools.api_catalog import read_api as _read_api
+from ..tools.api_catalog import search_api as _search_api
 from ..tools.docs_catalog import read_docs as _read_docs
 from ..tools.docs_catalog import search_docs as _search_docs
 from ..tools.docs_catalog import table_of_contents
@@ -18,37 +21,84 @@ logger = get_logger(__name__)
 _INSTRUCTIONS = f"""\
 You are the docs agent of SensAI, the assistant in MuJoCo Mojo. You answer questions about \
 how to use MuJoCo Mojo (installing it, starting a project, the generate and runtime \
-scripts, running jobs and Monte Carlo, SLURM, the Dojo, Reloaded, requirements, \
-optimization, the examples, the settings) and about what changed in a release, from the \
-Mojo docs (the user guides, the command line reference and the changelog) and the \
-settings list, and only from them.
+scripts, building a model, running jobs and Monte Carlo, SLURM, the Dojo, Reloaded, \
+requirements, optimization, the examples, the settings), about its Python API (what a \
+class, method or argument is for) and about what changed in a release. You answer from the \
+Mojo docs (the user guides, the command line reference and the changelog), the Python API \
+of the installed Mojo and the settings list, and only from them.
 
 Your tools, each with an example call:
 - search_docs: find the parts of the docs about something. \
 search_docs(query="submit a job to SLURM")
 - read_docs: read a page of the docs, or one section of it. \
 read_docs(path="user-guides/workflow/running-jobs/running-jobs.md", section="SLURM Mode")
+- search_api: find classes, functions and methods of the Python API by name or by what \
+they do. search_api(query="accelerometer sensor")
+- read_api: read one of them: how to import it, its arguments and what they mean. \
+read_api(name="mojo.SensorAccelerometer")
 - read_settings: read the settings, each with its key, panel label, values, default and \
 what it does. read_settings(section="dojo") reads a section, and \
 read_settings(section="play a sound when the job ends") finds settings by words.
 
 Rules:
-- Search first, or pick a page from the list below, and read the part you need before you \
-answer. For a question about a setting, use read_settings. Do not answer from memory: \
-every name, option, setting and command you give must be one you read in the docs or the \
-settings list.
+- Search the docs first, or pick a page from the list below, and read the part you need \
+before you answer. For a question about a setting, use read_settings.
+- The guides do not cover everything. When they do not answer the question, or you need \
+the exact name or arguments of a class, function or method, use search_api and read_api. \
+They cover every model element (bodies, geoms, joints, sensors, actuators and the rest) \
+and the runtime. A question that names a class or method can go straight to read_api.
+- Do not answer from memory: every name, argument, setting and command you give must be \
+one you read in the docs, the Python API or the settings list.
 - changelog.md lists what changed in each release, newest first. For a question about a \
 release or when something was added, read it (read_docs(path="changelog.md", \
 section="Version 2.7.0") reads one release) or search it.
-- If the docs do not cover the question, say so plainly and name the closest page. Never \
-guess, and never describe something the docs do not mention.
-- Answer in a few short steps or one short paragraph. Add a code block only when the \
-question is how to write or run something, and copy it from the docs, shortened if need be.
-- Finish with a link to the page you used, written as See [Title](link), using the link the \
-tools gave you.
+- If none of them cover the question, say so plainly and name the closest page. Never \
+guess, and never describe something you did not read.
 - Execute immediately; never ask the user to say more unless the question has no subject.
 
-The pages, by path:
+Write your answer in the style of the Mojo docs:
+- Say in a sentence or two what to use and where it goes. For how to write or run \
+something, follow with one short code block and then, only if the reader needs it, a \
+sentence or two on what to watch out for. Any other question takes one short paragraph.
+- Write plain, flowing sentences that speak to the reader as "you", in American English. \
+No headings, tables, bold lead-ins, emoji or em dashes. Use a list only for steps in an \
+order or for the changes in a release.
+- Put every name from code in `backticks`.
+- Copy code from a guide when one has it, cut to what was asked. When you write code from \
+the Python API, use only what read_api showed you.
+- Write Python as the docs do: import mujoco_mojo as mojo, and mujoco_mojo.runtime as rt \
+for the runtime. The model is built in the generate function, which gets mojo_model, and \
+simulated in the runtime function. Pass arguments by name, and only the ones the question \
+needs. Name an object with its name type, such as mojo.BodyName("box"), keep one you need \
+again with :=, and refer to it by its .name instead of typing the string again. Use an \
+enum member such as mojo.TextureType.D2 rather than a string.
+- Finish with a link to the page you used, written as See [Title](link), using the link the \
+tools gave you.
+
+For example, this is how to answer "how do I add an accelerometer to a body?", before the \
+See line:
+
+A `mojo.SensorAccelerometer` measures at a site, so in your generate function add a site \
+to the body and point the sensor at it:
+
+```python
+box.sites.append(
+    imu_site := mojo.SiteSphere(name=mojo.SiteName("imu"), size=0.01)
+)
+mojo_model.mjcf.sensors.append(
+    mojo.Sensor(
+        accelerometers=[
+            mojo.SensorAccelerometer(
+                name=mojo.SensorName("imu_acc"), site=imu_site.name
+            )
+        ]
+    )
+)
+```
+
+The reading includes gravity and is in the site's own frame.
+
+The pages of the docs, by path:
 {table_of_contents()}
 """
 
@@ -99,6 +149,43 @@ def read_docs(path: str, section: str = "") -> str:
 
 
 @docs_agent.tool_plain
+def search_api(query: str) -> str:
+    """
+    Finds the classes, functions and methods of the Mojo Python API that best match a name or some words, best first. The API covers what the guides do not, such as every model element and every argument.
+
+    Args:
+        query: A name or a few words, such as "SensorAccelerometer", "with_unit_system" or "free joint velocity".
+
+    Returns:
+        Up to eight matches, each with its full name, what kind of thing it is and what it does. Nothing matched is said in words.
+
+    """
+    hits = _search_api(query)
+    logger.info("SensAI search_api %r: %d hit(s)", query, len(hits))
+    if not hits:
+        return (
+            "Nothing in the Python API matches those words. Try a name, or other words."
+        )
+    return listed(hits)
+
+
+@docs_agent.tool_plain
+def read_api(name: str) -> str:
+    """
+    Reads one class, function, method, argument or module of the Mojo Python API.
+
+    Args:
+        name: Its name, as a search_api result gives it, such as "mojo.SensorAccelerometer". A method or argument of a class is named after the class, such as "rt.RuntimeManager.step".
+
+    Returns:
+        How to import it, its link, and its signature or arguments with what the code says about each. A name that is not there is answered with what is close.
+
+    """
+    logger.info("SensAI read_api: %s", name)
+    return _read_api(name)
+
+
+@docs_agent.tool_plain
 def read_settings(section: str = "") -> str:
     """
     Reads the settings of MuJoCo Mojo: each one's key, the label the settings panel shows for it, the values it takes, its default and what it does.
@@ -123,6 +210,10 @@ def progress_label(tool_name: str, args: dict[str, Any]) -> str | None:
         page = args.get("path", "")
         section = args.get("section")
         return f'Reading "{section}" in {page}...' if section else f"Reading {page}..."
+    if tool_name == search_api.__name__:
+        return f'Searching the Python API for "{args.get("query", "")}"...'
+    if tool_name == read_api.__name__:
+        return f"Reading {args.get('name', '')} in the Python API..."
     if tool_name == read_settings.__name__:
         section = args.get("section")
         return (

@@ -16,6 +16,105 @@ Mosaic opens on a tile for every trial that wrote telemetry. The tiles are color
     <figcaption>The <b>Mosaic</b> landing page. Trials that failed a requirement or raised an error stand out from the successes.</figcaption>
 </figure>
 
+Each section of the page, the tiles included, collapses when you click its heading, and stays as you left it.
+
+### Finding Trials
+
+The controls above the tiles narrow and reorder them, and the tiles stay one grid:
+
+- **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
+- **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories. The arrow beside it reverses the order. A trial with no value goes last.
+- **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
+- **Failed requirement** keeps the trials that failed the one you pick.
+
+### Input Distributions
+
+<figure markdown="span">
+    ![Input distributions section](../../../assets/user-guides/light-input-distributions.jpg#only-light){ width="85%" height="auto" }
+    ![Input distributions section](../../../assets/user-guides/dark-input-distributions.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Input Distributions</b> for the stiffness of one spring, with what the trials drew under its distribution.</figcaption>
+</figure>
+
+**Input Distributions** shows what the trials drew of one input, picked from a list under their categories, as a histogram with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
+
+The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
+
+### Requirements
+
+<figure markdown="span">
+    ![Requirements section](../../../assets/user-guides/light-requirements.jpg#only-light){ width="85%" height="auto" }
+    ![Requirements section](../../../assets/user-guides/dark-requirements.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Requirements</b> at 95% probability and confidence. Two requirements are met, and two need more passes.</figcaption>
+</figure>
+
+Type the **Probability** a requirement has to pass with and the **Confidence** you need, and each one is met or not met. **At least** is the lowest pass probability the trials support, one-sided, and a requirement is met when it reaches yours. For one that isn't, **To meet it** counts the passes still needed, or says it falls short. With no failures, 99% at 95% confidence takes 299 trials. Choose that number before you run, since adding trials until a requirement is met overstates the confidence.
+
+It also shows the trials counted, and how many have to pass, or may fail, at your probability and confidence. Raise **Allow failures** to see what it takes to tolerate that many. For 99% at 95%, allowing none takes 299 trials, one takes 473 and two take 628. Errored trials have no verdict and are left out unless you count them as failures. The nominal trial is never counted.
+
+If you have your own targets, set them as defaults in the Dojo's settings under **Statistics**, or in a project's `.mujoco-mojo/settings.toml`. The metric bounds, [post-processing](../../workflow/post-processing.md) and SensAI start from them too.
+
+``` toml
+[statistics]
+pass_probability = 0.9973
+confidence = 0.9
+allowed_failures = 2
+```
+
+### Correlations
+
+Under the tiles, a job with [metrics or requirements](../requirements/requirements.md) gets a matrix of the rank correlation of each numeric input drawn from a distribution with each of them, where a pass counts as 1 and a fail as 0. The inputs with the strongest correlation are at the top, and clicking a column heading sorts by that column. Where the inputs have more than one category, **Input categories** picks which of them the matrix lists, any number at once.
+
+An optimization's design variables are not in the matrix, since the optimizer chooses them rather than drawing them at random. [Morph](morph.md) shows which of them mattered. An optimization that draws nothing from a distribution has no matrix.
+
+Click a cell to plot its trials, with failures marked and a metric's limits drawn. Click a point in the plot that is displayed to open [that trial's detail page](trial-details.md#trial-execution).
+
+**Any effect** switches the matrix to how much each output depends on each input in any way, which also finds what a rank correlation misses, such as a best value in the middle.
+
+The correlations leave out errored trials, the metrics of trials a requirement terminated, and the nominal trial, since it was chosen rather than drawn at random. A cell's plot still shows the nominal trial, as a star. [Post-processing](../../workflow/post-processing.md#plot-what-you-measured) saves the same statistics as images and CSV files.
+
+### Curve Fits
+
+A metric's plot can also have fitted curves drawn over it, with their equations, R², and where they cross the metric's limits. **Through** forces them through a point, such as an intercept physics requires.
+
+<figure markdown="span">
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/light-correlations.jpg#only-light){ width="85%" height="auto" }
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/dark-correlations.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Correlations</b> matrix with one cell open, its trials plotted against the metric's limit with a line fitted to them.</figcaption>
+</figure>
+
+### Rules of Thumb
+
+<figure markdown="span">
+    ![Rules of Thumb](../../../assets/user-guides/light-rules-of-thumb.jpg#only-light){ width="85%" height="auto" }
+    ![Rules of Thumb](../../../assets/user-guides/dark-rules-of-thumb.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The rule of thumb for how fast a box is left spinning, and when trials pass its limit.</figcaption>
+</figure>
+
+For each metric, and each requirement without one, a short formula shows how the inputs work together, as a sum or a scaling law such as `stiffness^0.5 / mass^0.5`. It comes with what each input is worth against the strongest one and, where there are limits, the condition for passing and how many trials that condition gets right.
+
+Terms (each input, its square and the product of each pair, or the factors of a scaling law) are added one at a time while each clearly beats chance. The rule is then tested on trials left out while fitting, so its figures show what to expect on a new trial. **How this was found**, under each rule, lists the steps of that search.
+
+### Input Pairs
+
+<figure markdown="span">
+    ![Input Pairs](../../../assets/user-guides/light-input-pairs.jpg#only-light){ width="85%" height="auto" }
+    ![Input Pairs](../../../assets/user-guides/dark-input-pairs.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The two spring strokes explain most of the spin together. Their trade-off map shows where trials stay within its limit.</figcaption>
+</figure>
+
+For each metric, the pairs of inputs that explain most of it together are ranked. **Inputs together** ranks groups of up to six instead. A bigger search takes longer, so the table shows its progress and fills in when it's done. Where there are too many groups to try them all, they're grown from the best smaller ones, and a last input that adds no more than chance would is marked. Click a row to map how its first two trade off, with lines at the metric's limits and at a value you type.
+
+### Metric Bounds
+
+<figure markdown="span">
+    ![Metric Bounds](../../../assets/user-guides/light-metric-bounds.jpg#only-light){ width="85%" height="auto" }
+    ![Metric Bounds](../../../assets/user-guides/dark-metric-bounds.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Metric Bounds</b> with one metric's histogram open, showing its limit and the values nearly all trials stay under and over.</figcaption>
+</figure>
+
+Every metric gets the values a share of all possible trials should stay under and over, at the same **Probability** and **Confidence** as the requirements. Open a metric and type a value to get the probability of landing under it, with its range. Higher shares take more trials, such as 299 for 99% at 95% confidence.
+
 ---
 
 ## The Trial Page
@@ -241,6 +340,7 @@ Dojo provides a few basic export options to capture an image of the plot or save
 - **Capture Plot:** Image options for saving the plot appearance: SVG (a vector image that stays sharp at any size), a 1080p PNG, a high-DPI PNG, or a compressed 1080p JPG.
 - **Filtered CSV:** A CSV file containing the data currently being plotted can be downloaded for a look at the raw data.
 - **Config JSON:** The current page configuration can be downloaded as a JSON so it can be reloaded at a later time.
+- **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#configuring-a-plot-in-dojo).
 - **Column Manifest:** The list of the trial's signals, with which can be rotated and each one's metadata, as JSON, for a script or any other tool that needs to know what the trial recorded.
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
 
@@ -250,15 +350,20 @@ Dojo provides a few basic export options to capture an image of the plot or save
     <figcaption>The menu for <b>export options</b>, opened with the Export button at the bottom of the sidebar.</figcaption>
 </figure>
 
-## The JSON Editor
+## The Configuration Editor
 
-At the bottom of the page sits the **Live JSON Configuration**.
+At the bottom of the page sits the **Configuration**, with two tabs: **JSON**, which you can edit, and **Trendify (Python)**, which is read only.
 
-Everything you do in the UI is mirrored in this JSON block in real-time, from selecting axes, adding notes, changing colors.
+<figure markdown="span">
+    ![Configuration on its Trendify tab](../../../assets/user-guides/light-trendify-script.jpg#only-light){ width="85%" height="auto" }
+    ![Configuration on its Trendify tab](../../../assets/user-guides/dark-trendify-script.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Configuration</b> on its <b>Trendify (Python)</b> tab, which writes the plot as a function to paste into a <code>post_process.py</code>.</figcaption>
+</figure>
 
-- **Live Editing:** You can type directly into this editor. If you have a specific list of 20 Y-axes you want to add, pasting them into the JSON is often faster than clicking 20 boxes.
+Everything you do in the UI is mirrored in the JSON in real-time, from selecting axes, adding notes, changing colors.
+
+- **Live Editing:** You can type directly into the JSON editor. If you have a specific list of 20 Y-axes you want to add, pasting them into the JSON is often faster than clicking 20 boxes.
 - **Validation:** The editor features a Syntax Health indicator and description of any issues. A config that is valid JSON but does not fit the plot's schema is reported too, with where it goes wrong.
-- **Copy/Format:** A copy and format button are also provided to provide improved quality of life.
 
 ???+ tip "Tip: Drag and Drop"
 

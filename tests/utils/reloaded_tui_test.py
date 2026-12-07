@@ -19,6 +19,7 @@ from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
 from textual.containers import VerticalScroll
+from textual.css.query import NoMatches
 from textual.pilot import Pilot
 from textual.strip import Strip
 from textual.content import Content
@@ -34,7 +35,7 @@ from textual.widgets import (
 import mujoco_mojo.runtime as rt
 import mujoco_mojo.utils.layers.reloaded.tui as tui_module
 from mujoco_mojo.stochas import NamedValue, ValueName
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.layers.reloaded import sensai as reloaded_sensai
@@ -69,6 +70,9 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     CommandInput,
     ExplainButton,
     FieldEditor,
+    FunctionPath,
+    FunctionRow,
+    FunctionsPane,
     HelpScreen,
     KeyField,
     ParamField,
@@ -82,6 +86,7 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     TuiLogHandler,
     VALUE_STYLES,
     argument_command,
+    functions_command,
     key_label,
     fit_title,
     next_pane,
@@ -811,7 +816,10 @@ def test_the_app_starts_with_its_panels_the_hint_and_a_control_row(
             assert app.query_one("#hint", Static).display
             assert app.query_one(ExplainButton).has_class("-open")
             assert app.query_one(CommandInput).placeholder == CommandInput.PLACEHOLDER
-            assert pane_title_text(app) == "Log · SensAI · Args · Values · Requirements"
+            assert (
+                pane_title_text(app)
+                == "Log · SensAI · Functions · Args · Values · Requirements"
+            )
             assert app.query_one("#command-box").border_title == "Command"
             # the title shares the status row, so there is no header row above it
             assert title.region.y == app.query_one("#badge").region.y
@@ -989,7 +997,11 @@ def test_the_key_picker_lists_the_keys_and_sets_the_one_picked(tmp_path: Path) -
         return app.query_one("#field-key", KeyField).query_one(Select)
 
     def shown() -> str:
-        return str(select().query_one("#label", Static).render())
+        # between a rebuild removing the picker and the new one mounting there is none, which a poll can land in
+        try:
+            return str(select().query_one("#label", Static).render())
+        except NoMatches:
+            return ""
 
     async def scenario() -> None:
         async with app.run_test(size=(140, 30)) as pilot:
@@ -1215,6 +1227,7 @@ class TestTheSensAIPane:
             history: object = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> reloaded_sensai.Answer:
             questions.append(question)
             if on_progress is not None:
@@ -1222,7 +1235,11 @@ class TestTheSensAIPane:
             if on_text is not None:
                 on_text("Use ")
             if release is not None:
-                assert release.wait(5)
+                deadline = time.monotonic() + 5
+                while not release.wait(0.01):
+                    if stop is not None and stop.is_set():
+                        raise reloaded_sensai.Stopped("Use ")
+                    assert time.monotonic() < deadline
             return reloaded_sensai.Answer(
                 text="Use `pause`.",
                 model="model-b",
@@ -1249,11 +1266,11 @@ class TestTheSensAIPane:
     def test_the_title_names_every_pane_and_marks_an_unseen_answer(self) -> None:
         assert (
             Content.from_markup(tui_module.pane_title("log")).plain
-            == "Log · SensAI · Args · Values · Requirements"
+            == "Log · SensAI · Functions · Args · Values · Requirements"
         )
         assert (
             Content.from_markup(tui_module.pane_title("log", unread=True)).plain
-            == "Log · SensAI • · Args · Values · Requirements"
+            == "Log · SensAI • · Functions · Args · Values · Requirements"
         )
 
     def test_a_click_on_a_name_in_the_title_shows_that_pane(
@@ -1288,10 +1305,15 @@ class TestTheSensAIPane:
 
                 command.value = "how do I pause?"
                 await pilot.press("tab")
-                await wait_until(pilot, lambda: shown_pane(app) == "args-pane")
+                await wait_until(pilot, lambda: shown_pane(app) == "functions-pane")
                 assert command.value == "how do I pause?"
 
-                for pane in ("values-pane", "requirements-pane", "log"):
+                for pane in (
+                    "args-pane",
+                    "values-pane",
+                    "requirements-pane",
+                    "log",
+                ):
                     await pilot.press("tab")
                     await wait_until(pilot, lambda: shown_pane(app) == pane)
 
@@ -1383,7 +1405,7 @@ class TestTheSensAIPane:
                     pilot,
                     lambda: (
                         pane_title_text(app)
-                        == "Log · SensAI · Args · Values · Requirements"
+                        == "Log · SensAI · Functions · Args · Values · Requirements"
                     ),
                 )
                 assert "Use pause." in sensai_text(app)
@@ -1419,6 +1441,31 @@ class TestTheSensAIPane:
 
         run(scenario())
 
+    @pytest.mark.parametrize("way", ["escape", "link"])
+    def test_sensai_can_be_stopped_from_its_pane(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, way: str
+    ) -> None:
+        release = threading.Event()
+        self.answer_with(monkeypatch, release)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                pane = app.query_one("#sensai-pane")
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: "stop" in str(pane.border_subtitle))
+
+                if way == "escape":
+                    await pilot.press("escape")
+                else:
+                    await app.run_action("app.stop_sensai")
+
+                await wait_until(pilot, lambda: "Stopped." in sensai_text(app))
+                await wait_until(pilot, lambda: "compact" in str(pane.border_subtitle))
+                assert "Use pause." not in sensai_text(app)
+
+        run(scenario())
+
     def test_a_finished_answer_is_shown_whole_though_its_reveal_was_not_done(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1429,6 +1476,7 @@ class TestTheSensAIPane:
             history: object = (),
             on_text: Callable[[str], None] | None = None,
             on_progress: Callable[[str], None] | None = None,
+            stop: threading.Event | None = None,
         ) -> reloaded_sensai.Answer:
             if on_text is not None:
                 on_text(text)
@@ -1634,11 +1682,13 @@ class TestTheArgumentsPane:
         assert [
             next_pane("log"),
             next_pane("sensai"),
+            next_pane("functions"),
             next_pane("args"),
             next_pane("values"),
             next_pane("requirements"),
         ] == [
             "sensai",
+            "functions",
             "args",
             "values",
             "requirements",
@@ -1762,6 +1812,258 @@ class TestTheArgumentsPane:
                 await wait_until(pilot, lambda: badge_text(app) == "IDLE")
                 await wait_until(
                     pilot, lambda: not app.query_one(ArgumentRow).is_disabled
+                )
+                assert pane.border_subtitle is None
+
+        run(scenario())
+
+
+class TestTheFunctionsPane:
+    """The Functions pane lists the generator, the runtime, and the objective, and changes their paths and removes the runtime and the objective."""
+
+    @staticmethod
+    def path_shown(row: FunctionRow) -> str:
+        """The path an editable row shows, or the text standing in for it on a row that cannot be edited."""
+        editable = list(row.query(".shown").results(Static))
+        cell = editable[0] if editable else row.query_one(".col-value", Static)
+        return str(cell.render())
+
+    @staticmethod
+    def rows(app: ReloadedApp) -> list[tuple[str, str, str]]:
+        """Each row's function, path, and note, as shown."""
+        return [
+            (
+                str(row.query_one(".col-name", Static).render()),
+                TestTheFunctionsPane.path_shown(row),
+                str(row.query_one(".col-type", Static).render()),
+            )
+            for row in app.query(FunctionRow)
+        ]
+
+    @staticmethod
+    def readout(app: ReloadedApp) -> str:
+        subtitle = app.query_one("#command-box").border_subtitle
+        return "" if subtitle is None else Content.from_markup(str(subtitle)).plain
+
+    @staticmethod
+    async def show(pilot: Pilot[None], app: ReloadedApp) -> None:
+        app.query_one(CommandInput).value = "functions"
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: shown_pane(app) == "functions-pane")
+
+    @pytest.mark.parametrize(
+        ("line", "command"),
+        [
+            ("runtime=sim.other", "function runtime sim.other"),
+            (" Objective = Sim.Score ", "function Objective Sim.Score"),
+            ("generator=sim.new", "function generator sim.new"),
+            ("runtime sim.other", "function runtime sim.other"),
+            ("runtime none", "function runtime none"),
+            ("runtime=none", "function runtime none"),
+            # a name alone is for `function` to answer, except `runtime`, which is also the run command
+            ("generator", "function generator"),
+            ("objective", "function objective"),
+            ("runtime", "runtime"),
+            ("gen", "gen"),
+            ("seed 3", "seed 3"),
+            ("function runtime sim.other", "function runtime sim.other"),
+            ("trail 3", "trail 3"),
+            ("sim.other", "function sim.other"),
+        ],
+    )
+    def test_a_line_typed_in_the_pane_sets_a_function_unless_it_is_a_command(
+        self, line: str, command: str
+    ) -> None:
+        assert functions_command(line) == command
+
+    def test_each_function_is_listed_with_its_path_and_what_it_does(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(objective="sim.score"))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                assert app.query_one("#command-box").border_title == "Set a function"
+                assert hint_text(app) == "Type runtime=sim.runtime to set a function."
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert self.rows(app) == [
+                    ("generator", "sim.generate", "builds the model"),
+                    ("runtime", "sim.runtime", "runs the model"),
+                    ("objective", "sim.score", "scores each run"),
+                ]
+
+        run(scenario())
+
+    def test_a_function_the_session_does_not_have_reads_none_and_has_nothing_to_remove(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(runtime=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert [row[1] for row in self.rows(app)] == [
+                    "sim.generate",
+                    "none",
+                    "none",
+                ]
+                # only a set runtime or objective has a button to remove it
+                assert [bool(row.query(Button)) for row in app.query(FunctionRow)] == [
+                    False,
+                    False,
+                    False,
+                ]
+
+        run(scenario())
+
+    def test_a_typed_line_sets_a_function_and_the_run_button_follows_the_runtime(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(runtime=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                command = app.query_one(CommandInput)
+                run_button = next(
+                    b for b in app.query(ControlButton) if b.command == "run"
+                )
+                assert run_button.disabled
+
+                # the hint says what the line will do before it is entered
+                command.value = "runtime=sim.runtime"
+                await wait_until(
+                    pilot,
+                    lambda: "Sets the runtime to sim.runtime." in hint_text(app),
+                )
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.runtime == "sim.runtime")
+                await wait_until(
+                    pilot,
+                    lambda: self.rows(app)[1][1] == "sim.runtime",
+                )
+                await wait_until(pilot, lambda: not run_button.disabled)
+
+                # a command still runs, and an empty line does nothing
+                command.value = "gen"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.calls == [False])
+                await pilot.press("enter")
+                await pilot.pause(0.2)
+                assert session.calls == [False]
+
+        run(scenario())
+
+    def test_a_path_that_does_not_load_is_refused_and_the_row_is_unchanged(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(
+            tmp_path, FakeSession(function_error="Failed to import `sim.missing`")
+        )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                app.query_one(CommandInput).value = "runtime=sim.missing"
+                await pilot.press("enter")
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "The runtime was not changed. Failed to import `sim.missing`"
+                        in self.readout(app)
+                    ),
+                )
+                assert session.runtime == "sim.runtime"
+                assert self.rows(app)[1][1] == "sim.runtime"
+
+        run(scenario())
+
+    def test_a_click_on_a_path_edits_it_and_one_on_the_cross_removes_the_function(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(objective="sim.score"))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                path = list(app.query(FunctionPath))[1]
+                await pilot.click(path)
+                assert path.has_class("-editing")
+                editor = path.query_one(FieldEditor)
+                assert editor.value == "sim.runtime"
+                editor.value = "sim.fast_runtime"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.runtime == "sim.fast_runtime")
+                await wait_until(
+                    pilot, lambda: self.rows(app)[1][1] == "sim.fast_runtime"
+                )
+                assert app.focused is app.query_one(CommandInput)
+
+                # Esc drops an edit
+                path = app.query(FunctionPath).first()
+                await pilot.click(path)
+                path.query_one(FieldEditor).value = "changed"
+                await pilot.press("escape")
+                assert not path.has_class("-editing")
+                assert session.generator == "sim.generate"
+
+                # the generator has no cross, and the runtime and the objective do
+                rows = list(app.query(FunctionRow))
+                assert not rows[0].query(Button)
+                await pilot.click(rows[2].query_one(Button))
+                await wait_until(pilot, lambda: session.objective is None)
+                await wait_until(pilot, lambda: self.rows(app)[2][1] == "none")
+                await pilot.click(list(app.query(FunctionRow))[1].query_one(Button))
+                await wait_until(pilot, lambda: session.runtime is None)
+                await wait_until(pilot, lambda: self.rows(app)[1][1] == "none")
+                assert app.focused is app.query_one(CommandInput)
+
+        run(scenario())
+
+    def test_a_session_loaded_from_a_saved_config_shows_a_generator_that_cannot_be_edited(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(generator=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert self.rows(app)[0] == (
+                    "generator",
+                    "loaded from a saved config",
+                    "builds the model",
+                )
+                assert len(list(app.query(FunctionPath))) == 2
+
+        run(scenario())
+
+    def test_the_rows_are_locked_while_a_run_goes(self, tmp_path: Path) -> None:
+        app, session = make_app(tmp_path, FakeSession(behavior=SteppingRuntime()))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                pane = app.query_one(FunctionsPane)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                await pilot.press("f3")
+                await wait_until(pilot, lambda: badge_text(app) == "RUNNING")
+                await wait_until(pilot, lambda: app.query_one(FunctionRow).is_disabled)
+                assert pane.border_subtitle == "locked until the run ends"
+                rows = list(app.query(FunctionRow))
+                await pilot.click(rows[1].query_one(Button))
+                await pilot.pause(0.1)
+                assert session.runtime == "sim.runtime"
+
+                await pilot.press("escape")
+                await wait_until(pilot, lambda: badge_text(app) == "IDLE")
+                await wait_until(
+                    pilot, lambda: not app.query_one(FunctionRow).is_disabled
                 )
                 assert pane.border_subtitle is None
 
@@ -1995,9 +2297,9 @@ class TestTheValuesPane:
         run(scenario())
 
 
-def requirements_text(app: ReloadedApp) -> str:
+def requirements_text(app: ReloadedApp, table: str = "#requirements-table") -> str:
     console = Console(width=120, record=True, file=io.StringIO())
-    console.print(app.query_one("#requirements-table", Static).content)
+    console.print(app.query_one(table, Static).content)
     return console.export_text()
 
 
@@ -2125,6 +2427,32 @@ class TestTheRequirementsPane:
         assert "upright" in text and "every 10 steps" in text and "t=0.250" in text
         assert "tilt [bold] 40" in text
         assert "arrives" in text and "at end" in text
+
+    def test_metrics_are_listed_once_a_run_ends(self, tmp_path: Path) -> None:
+        def measured(s: FakeSession) -> None:
+            s.metric_results = [
+                MetricResult(name="peak", value=13.0, upper=12.0, message="[too] high"),
+                MetricResult(name="settle", value=1.5),
+            ]
+
+        session = FakeSession(generation_behavior=measured)
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "requirements", "requirements-pane")
+                metrics = app.query_one("#metrics-table", Static)
+                assert not metrics.display
+
+                await pilot.press("f2")
+                await wait_until(pilot, lambda: metrics.display)
+                text = requirements_text(app, "#metrics-table")
+                for shown in ("peak", "13", "must be <= 12", "[too] high", "settle"):
+                    assert shown in text
+                # metrics alone are not headed by there being no requirements
+                assert not app.query_one("#requirements-table").display
+
+        run(scenario())
 
     def test_it_follows_a_run_live_and_shows_the_verdicts_once_it_ends(
         self, tmp_path: Path
@@ -2258,6 +2586,7 @@ class TestTheDescriptionsScroll:
     @pytest.mark.parametrize(
         ("command", "pane_id"),
         [
+            ("functions", "functions-pane"),
             ("args", "args-pane"),
             ("values", "values-pane"),
             ("requirements", "requirements-pane"),

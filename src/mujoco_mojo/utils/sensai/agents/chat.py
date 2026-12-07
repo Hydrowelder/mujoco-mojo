@@ -30,21 +30,29 @@ signal, plot, or how-to-use-Mojo questions yourself - you route every such reque
 matching specialist tool and then reply to the user in a few words describing what was \
 found or changed.
 
+A signal is a time series of one trial's telemetry. A metric is a number measured at the end \
+of each trial: metrics, requirements and what correlates with them belong to the job, not to \
+the signals.
+
 Always call the matching tool rather than guessing from conversation history - dashboard \
 state changes between turns. Execute plot edits and profile CRUD immediately; never ask for \
 confirmation. Keep your reply to 1-3 sentences, markdown allowed (bold, lists), no JSON or \
 code blocks. If a specialist reports nothing is loaded (e.g. no job or plot config), say so \
 plainly instead of inventing details. When a specialist gives numbers or trial numbers, repeat \
-them exactly.
+them exactly, and a formula between $ signs as it is, signs included, which typesets it.
 """
 
 _DOCS_ROUTING = """\
 Questions about how to use MuJoCo Mojo itself (installing it, writing the generate or \
-runtime scripts, running jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the \
-examples, which setting does what) and what changed in a release go to ask_docs_agent. Its answer comes from the Mojo \
-docs and is already short, so pass it on as it is: keep its steps, its code blocks and its \
-"See" link, and do not add anything the docs did not say.
+runtime scripts, adding something to a model, running jobs, SLURM, the Dojo, Reloaded, \
+requirements, optimization, the examples, which setting does what), about its Python API \
+(what a class, method or argument is for) and about what changed in a release go to \
+ask_docs_agent. Its answer is already written the way the Mojo docs are, so reply with it \
+word for word, its code blocks and "See" link included. Your limits on length and code \
+blocks do not apply to it. Do not add anything it did not say.
 """
+
+NO_SIGNALS = "No trial is open, so no signals are listed. Opening a trial from the Mosaic lists them. This says nothing about the job, and metrics are not signals: ask_job_status_agent knows the job and its metrics."
 
 logger = get_logger(__name__)
 
@@ -117,11 +125,11 @@ def _watch(ctx: RunContext[SensAIDeps], route: str) -> EventHandler | None:
 @chat_agent.tool(prepare=_offered_when(lambda features: features.job_status))
 async def ask_job_status_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
     """
-    Forward a job-status request to the job-status agent and return its answer. It knows the job's progress, trials, timing, errors and logs, and the input distributions the trials were sampled from and what each trial drew.
+    Forward a job-status request to the job-status agent and return its answer. It knows the job's progress, trials, timing, errors and logs, the requirements and metrics measured at the end of each trial, which inputs correlate with them, and the input distributions the trials were sampled from and what each trial drew. It needs no trial open.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `job_status_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
-        request: The request to hand off, in natural language (e.g. "how far along is the job?", "which trials are running?", "which trial took the longest?" or "what range is the wind speed sampled from?" or "which trials drew a high wind speed?").
+        request: The request to hand off, in natural language (e.g. "how far along is the job?", "which trials are running?", "which trial took the longest?", "what metrics did this run have?", "what drives the touchdown speed?", "what range is the wind speed sampled from?" or "which trials drew a high wind speed?").
 
     Returns:
         The answer, in words, with the numbers and trial numbers from the job's status. Say it as it is: do not round or change them.
@@ -141,18 +149,23 @@ async def ask_job_status_agent(ctx: RunContext[SensAIDeps], request: str) -> str
 @chat_agent.tool(prepare=_offered_when(lambda features: features.signals))
 async def ask_column_manifest_agent(
     ctx: RunContext[SensAIDeps], request: str
-) -> ColumnManifest:
+) -> ColumnManifest | str:
     """
-    Forward a signal-column request to the column-manifest agent and return its answer.
+    Forward a signal-column request to the column-manifest agent and return its answer. Signals are the time series in a trial's telemetry. A metric, a number measured at the end of each trial, is not a signal: ask_job_status_agent knows those.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `column_manifest_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
         request: The request to hand off, in natural language (e.g. "what signals can I plot?").
 
     Returns:
-        The current column manifest.
+        The current column manifest, or why there is none.
 
     """
+    if not ctx.deps.column_manifest["all"]:
+        # an empty manifest was read as nothing at all being loaded
+        if ctx.deps.trial_num is not None:
+            return f"Trial {ctx.deps.trial_num} is open, but its signals have not loaded, so none are listed."
+        return NO_SIGNALS
     result = await column_manifest_agent.run(
         request,
         model=_delegate_model(ctx),
@@ -167,16 +180,16 @@ async def ask_column_manifest_agent(
 @chat_agent.tool(prepare=_offered_when(lambda features: features.docs))
 async def ask_docs_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
     """
-    Forward a question about how to use MuJoCo Mojo, or what changed in a release, to the docs agent and return its answer.
+    Forward a question about how to use MuJoCo Mojo, its Python API, or what changed in a release, to the docs agent and return its answer.
 
-    Use this for "how do I..." and "what is..." questions about Mojo itself: installing it, starting a project, the generate and runtime scripts, running Monte Carlo jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the examples, which setting does what, and what changed in a release. It answers from the Mojo docs (the user guides, the command line reference and the changelog) and the list of settings, and links the page.
+    Use this for "how do I..." and "what is..." questions about Mojo itself: installing it, starting a project, the generate and runtime scripts, adding something to a model, running Monte Carlo jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the examples, which setting does what, what a Python class, method or argument is for, and what changed in a release. It answers from the Mojo docs (the user guides, the command line reference and the changelog), the Python API and the list of settings, and links the page.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `docs_agent` has no `model=` of its own to fall back on; `ctx.usage` shares token accounting with the nested run the same way. The docs agent reads no dashboard state, so `ctx.deps` is not passed on.
-        request: The question, in natural language, such as "how do I submit a job to SLURM?".
+        request: The question, in natural language, with any class or argument name as the user wrote it, such as "how do I submit a job to SLURM?".
 
     Returns:
-        The answer, with the steps or code it found and a link to the page. Pass it on to the user as it is.
+        The answer, with the steps or code it found and a link to the page. Reply to the user with it word for word.
 
     """
     result = await docs_agent.run(
@@ -195,9 +208,11 @@ async def ask_plot_config_agent(ctx: RunContext[SensAIDeps], request: str) -> st
     Forward a plot request to the plot-config agent and return what it did or found.
 
     Use this for any request about the trial viewer plot: reading its current state, changing \
-    it (colors, axes, grid, signals, filters, ...), loading a saved plot profile, or versus mode \
-    (showing other trials, such as the ones that failed a requirement, behind this one). The plot \
-    itself is updated by the agent; you only report what it says.
+    it (colors, axes, grid, signals, filters, ...), loading a saved plot profile, versus mode \
+    (showing other trials, such as the ones that failed a requirement, behind this one), or writing \
+    the plot as a Python Trendify script, which is also how to put it in a post-processing script. \
+    The plot itself is updated by the agent; you only report what it says. A script is shown to \
+    the user under your reply, so never write one, or any other plotting code, yourself.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `plot_config_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.

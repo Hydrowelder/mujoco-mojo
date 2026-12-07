@@ -1,10 +1,10 @@
 import pytest
 
+from mujoco_mojo.utils.dataframe import origin_for_positions_only
 from mujoco_mojo.utils.filters import RotationFilter, ScaleFilter
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
     _column_metadata_fields,
     _is_enum_column,
-    _origin_for_positions_only,
 )
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -17,14 +17,14 @@ def _frame_filter() -> RotationFilter:
 
 def test_origin_is_kept_for_position_columns() -> None:
     f = _frame_filter()
-    assert _origin_for_positions_only(f, "point") is f
+    assert origin_for_positions_only(f, "point") is f
 
 
 @pytest.mark.parametrize("transform_type", ["vector", "quaternion", None])
 def test_origin_is_dropped_for_everything_else(transform_type: str | None) -> None:
     """Free vectors, and columns with no tag (older runs, custom signals, lab outputs), are only rotated."""
     f = _frame_filter()
-    result = _origin_for_positions_only(f, transform_type)
+    result = origin_for_positions_only(f, transform_type)
     assert isinstance(result, RotationFilter)
     assert result.origin_col is None
     assert result.quat_col == "Bodies/B/quat"
@@ -33,7 +33,7 @@ def test_origin_is_dropped_for_everything_else(transform_type: str | None) -> No
 
 def test_other_filters_are_untouched() -> None:
     f = ScaleFilter(factor=2.0, offset=0.0)
-    assert _origin_for_positions_only(f, None) is f
+    assert origin_for_positions_only(f, None) is f
 
 
 def test_a_column_with_an_enumeration_map_is_an_enum_column() -> None:

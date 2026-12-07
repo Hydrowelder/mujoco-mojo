@@ -28,19 +28,20 @@ class Camera(XMLModel):
     attributes = (
         "name",
         "class_",
-        "projection",
-        "fovy",
-        "ipd",
-        "resolution",
-        "pose",
         "mode",
         "target",
+        "projection",
+        "fovy",
+        "resolution",
+        "output",
+        "sensorsize",
         "focal",
         "focalpixel",
         "principal",
         "principalpixel",
-        "output",
-        "sensorsize",
+        "distortion",
+        "ipd",
+        "pose",
         "user",
     )
 
@@ -65,25 +66,19 @@ class Camera(XMLModel):
     """When the camera mode is "targetbody" or "targetbodycom", this attribute becomes required. It specifies which body should be targeted by the camera. In all other modes this attribute is ignored."""
 
     projection: CameraProjection = CameraProjection.PERSPECTIVE
-    """Whether the camera uses a perspective projection (the default) or an orthographic projection. Setting this attribute changes the semantic of the fovy attribute, see below."""
+    """Projection model of the camera:
+
+    - `perspective`: Standard pinhole projection, optionally with lens distortion; see distortion.
+
+    - `orthographic`: Orthographic projection. Setting this attribute to "orthographic" changes the semantics of the fovy attribute, see below. Non-zero distortion is not supported.
+
+    - `fisheye`: Kannala-Brandt fisheye projection; see distortion."""
 
     fovy: float = 45
-    """Vertical field-of-view of the camera. If the camera uses a perspective projection, the field-of-view is expressed in degrees, regardless of the global compiler/angle setting. If the camera uses an orthographic projection, the field-of-view is expressed in units of length; note that in this case the default of 45 is too large for most scenes and should likely be reduced. In either case, the horizontal field of view is computed automatically given the window size and the vertical field of view."""
+    """Vertical field-of-view of the camera. If the camera uses a perspective projection, the field-of-view is expressed in degrees, regardless of the global compiler/angle setting. If the camera uses an orthographic projection, the field-of-view is expressed in units of length; note that in this case the default of 45 is too large for most scenes and should likely be reduced. In either case, the horizontal field of view is computed automatically given the window size and the vertical field of view. When projection is fisheye or distortion is non-zero, fovy sets the pinhole focal length applied to distorted normalized coordinates rather than the actual optical field of view. Specifying sensorsize with focal or focalpixel is recommended for fisheye cameras."""
 
     resolution: tuple[int, int] = (1, 1)
     """Resolution of the camera in pixels [width height]. Note that these values are not used for rendering since those dimensions are determined by the size of the rendering context. This attribute serves as a convenient location to save the required resolution when creating a context."""
-
-    focal: Vec2 = np.array((0, 0))
-    """Focal length of the camera in length units. It is mutually exclusive with fovy. See Cameras for details."""
-
-    focalpixel: tuple[int, int] = (0, 0)
-    """Focal length of the camera in pixel units. If both focal and focalpixel are specified, the former is ignored."""
-
-    principal: Vec2 = np.array((0, 0))
-    """Offset of the principal point of the camera with respect to the camera center in length units. It is mutually exclusive with fovy."""
-
-    principalpixel: Vec2 = np.array((0, 0))
-    """Offset of the principal point of the camera with respect to the camera center in pixel units. If both principal and principalpixel are specified, the former is ignored."""
 
     output: CameraOutput = CameraOutput.RGB
     """Types of output images supported by the camera.
@@ -97,6 +92,29 @@ class Camera(XMLModel):
 
     sensorsize: Vec2 = np.array((0, 0))
     """Size of the camera sensor in length units. It is mutually exclusive with fovy. If specified, resolution and focal are required."""
+
+    focal: Vec2 = np.array((0, 0))
+    """Focal length of the camera in length units. It is mutually exclusive with fovy. See Cameras for details."""
+
+    focalpixel: tuple[int, int] = (0, 0)
+    """Focal length of the camera in pixel units. If both focal and focalpixel are specified, the former is ignored."""
+
+    principal: Vec2 = np.array((0, 0))
+    """Offset of the principal point of the camera with respect to the camera center in length units. It is mutually exclusive with fovy."""
+
+    principalpixel: Vec2 = np.array((0, 0))
+    """Offset of the principal point of the camera with respect to the camera center in pixel units. If both principal and principalpixel are specified, the former is ignored."""
+
+    distortion: VecN | None = None
+    """Lens distortion coefficients for the camera's projection model. Up to 8 values can be given; unspecified trailing values default to 0, or inherit from the default class if one is set. Pass explicit trailing zeros to clear inherited coefficients. Coefficient ordering matches OpenCV's `distCoeffs` and `cv::fisheye` `D` vectors, so OpenCV calibration output can be used directly.
+
+    - For `perspective`, these are the Brown-Conrady radial-tangential coefficients with OpenCV's rational extension `k1 k2 p1 p2 k3 k4 k5 k6`; all zeros gives a standard pinhole camera.
+    - For `fisheye`, these are the Kannala-Brandt coefficients `k1 k2 k3 k4`; all zeros gives an ideal equidistant fisheye.
+    - For `orthographic`, non-zero coefficients are not allowed.
+
+    For distorted perspective and fisheye cameras, sensorsize, focal, principal, and fovy map distorted normalized image coordinates to pixels, as in OpenCV. OpenCV's principal point (cx, cy) is measured in pixels from the center of the top-left pixel with y pointing down, so for an image of width W and height H, principalpixel is ((W-1)/2 - cx, (H-1)/2 - cy).
+
+    Lens distortion is currently ignored by the classic OpenGL renderer and by camera sensors, and attaching a rangefinder or camprojection sensor to a fisheye camera is rejected at compile time."""
 
     ipd: float = 0.068
     """Inter-pupilary distance. This attribute only has an effect during stereoscopic rendering. It specifies the distance between the left and right viewpoints. Each viewpoint is shifted by +/- half of the distance specified here, along the X axis of the camera frame."""

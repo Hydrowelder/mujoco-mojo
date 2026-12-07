@@ -1,0 +1,236 @@
+// the table of contents (partials/_toc.html): a sidebar down the left of a page that lists the page's sections and
+// jumps to one. a section is any element marked `data-toc="<its name>"`. the button back to the top of the page,
+// beside the sidebar's own, lives here too.
+//
+// the sidebar sits beside the page, shown unless collapsed. fullscreen and narrow windows keep the whole width for
+// the page, so there it starts collapsed and opens over the page
+
+import type { DojoStore } from "../models";
+import type { AlpineMagics } from "../types/global";
+import { loadFlag, saveFlag } from "./stored-flag";
+
+export const COLLAPSED_KEY = "mojo-toc-collapsed";
+
+// a narrower window than this has no width to give a sidebar
+export const WIDE_QUERY = "(min-width: 64rem)";
+
+// a page with fewer sections than this has nothing to jump between, so it gets no table of contents
+export const MIN_SECTIONS = 2;
+
+// a section is being read once its top is within this many pixels of the top of the window
+export const READING_LINE = 120;
+
+// a page scrolled further than this many pixels offers a way back to its top
+export const TOP_AFTER = 300;
+
+// a little longer than a collapsed section takes to open (styles/expander.css)
+export const REVEAL_MS = 250;
+
+// sent to a section that is jumped to, so that a collapsed one can open
+export const REVEAL_EVENT = "mojo-reveal";
+
+// how far the window is scrolled, how far it can be, and how tall it is
+export interface PageScroll {
+  y: number;
+  max: number;
+  viewHeight: number;
+}
+
+// the marked sections that are drawn, in page order
+export function shownSections(root: ParentNode): HTMLElement[] {
+  // a hidden element, or one inside a hidden element, has no boxes
+  return [...root.querySelectorAll<HTMLElement>("[data-toc]")].filter((el) => el.getClientRects().length > 0);
+}
+
+const titleOf = (section: HTMLElement): string => section.dataset["toc"] ?? "";
+
+// the index of the section being read, given the top of each in the window and the one last jumped to.
+//
+// that is the last section to have passed the reading line. a page's final sections may be too short to ever
+// reach it, so once the page can scroll no further it is the one jumped to if that is in view, else the last
+export function currentSection(tops: readonly number[], page: PageScroll, jumpedTo: number): number {
+  // a pixel of slack, since a zoomed page scrolls to a fraction short of its end
+  if (page.y >= page.max - 1) {
+    const top = tops[jumpedTo];
+    if (top !== undefined && top >= 0 && top < page.viewHeight) return jumpedTo;
+    // a page too short to scroll is at its end and its start at once
+    if (page.y > 0) return tops.length - 1;
+  }
+  let current = 0;
+  tops.forEach((top, i) => {
+    if (top <= READING_LINE) current = i;
+  });
+  return current;
+}
+
+const scrollBehavior = (): ScrollBehavior =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+function scrollToSection(section: HTMLElement): void {
+  section.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+}
+
+// opens a section if it is collapsed, and brings it to the top of the window
+export function revealSection(section: HTMLElement): void {
+  section.dispatchEvent(new CustomEvent(REVEAL_EVENT));
+  scrollToSection(section);
+  // a section that was collapsed adds the height the page may have lacked to scroll this far
+  window.setTimeout(() => scrollToSection(section), REVEAL_MS);
+}
+
+const dojo = (): DojoStore => Alpine.store("dojo") as DojoStore;
+
+export function tableOfContents() {
+  return {
+    // the saved choice for the sidebar beside the page
+    collapsed: false,
+    // whether it is open over the page, which is never saved
+    overlaid: false,
+    wide: true,
+    // whether the page is far enough down to offer a way back to its top
+    scrolled: false,
+    titles: [] as string[],
+    current: "",
+    jumpedTo: "",
+    _frame: null as number | null,
+    _stop: null as AbortController | null,
+
+    get available(): boolean {
+      return this.titles.length >= MIN_SECTIONS;
+    },
+
+    // whether the sidebar belongs beside the page rather than over it
+    get beside(): boolean {
+      return this.wide && !dojo().isFullscreen;
+    },
+
+    get open(): boolean {
+      return this.beside ? !this.collapsed : this.overlaid;
+    },
+
+    init() {
+      this.collapsed = loadFlag(COLLAPSED_KEY);
+      const stop = new AbortController();
+      this._stop = stop;
+      const wide = window.matchMedia(WIDE_QUERY);
+      this.wide = wide.matches;
+      wide.addEventListener(
+        "change",
+        () => {
+          this.wide = wide.matches;
+          this._relayout();
+        },
+        { signal: stop.signal },
+      );
+      (this as unknown as AlpineMagics).$watch("$store.dojo.isFullscreen", () => this._relayout());
+      window.addEventListener(
+        "scroll",
+        () => {
+          this.scrolled = window.scrollY > TOP_AFTER;
+          if (this.open) this._schedule();
+        },
+        { passive: true, signal: stop.signal },
+      );
+      // capture, to run ahead of base.html's escape handler, which leaves fullscreen
+      window.addEventListener("keydown", (e) => this._onKey(e), { capture: true, signal: stop.signal });
+      // sections come and go with x-show and x-if, which changes the height of the page's contents
+      const content = document.getElementById("page-content");
+      if (content && typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => this._schedule());
+        observer.observe(content);
+        stop.signal.addEventListener("abort", () => observer.disconnect());
+      }
+      this._schedule();
+    },
+
+    // called by Alpine when the component is removed from the page
+    destroy() {
+      this._stop?.abort();
+      if (this._frame !== null) cancelAnimationFrame(this._frame);
+      this._frame = null;
+    },
+
+    // refreshes on the next frame, once however many changes asked for it
+    _schedule() {
+      if (this._frame !== null) return;
+      this._frame = requestAnimationFrame(() => {
+        this._frame = null;
+        this.refresh();
+      });
+    },
+
+    // reads the page's sections again, and which of them is being read
+    refresh() {
+      const sections = shownSections(document);
+      const titles = sections.map(titleOf);
+      // assigned only on a change, so the list is not redrawn on every scroll
+      if (titles.join("\n") !== this.titles.join("\n")) this.titles = titles;
+      this.scrolled = window.scrollY > TOP_AFTER;
+      const page = {
+        y: window.scrollY,
+        max: document.documentElement.scrollHeight - window.innerHeight,
+        viewHeight: window.innerHeight,
+      };
+      const tops = sections.map((el) => el.getBoundingClientRect().top);
+      this.current = titles[currentSection(tops, page, titles.indexOf(this.jumpedTo))] ?? "";
+      this._makeRoom();
+    },
+
+    // tells the page whether to keep room beside itself for the sidebar
+    _makeRoom() {
+      const store = dojo();
+      const docked = this.beside && this.open && this.available;
+      if (store.tocDocked === docked) return;
+      store.tocDocked = docked;
+      // plots follow only the window's width, so they are told it changed once the page has its new one
+      void (this as unknown as AlpineMagics).$nextTick(() => window.dispatchEvent(new Event("resize")));
+    },
+
+    // for a change of fullscreen or window width, which may move the sidebar beside the page or over it
+    _relayout() {
+      this.overlaid = false;
+      this._makeRoom();
+      this._schedule();
+    },
+
+    toggle() {
+      if (this.beside) {
+        this.collapsed = !this.collapsed;
+        saveFlag(COLLAPSED_KEY, this.collapsed);
+      } else {
+        this.overlaid = !this.overlaid;
+      }
+      this.refresh();
+    },
+
+    // closes a sidebar that is over the page. one beside it stays
+    dismiss() {
+      this.overlaid = false;
+    },
+
+    jump(title: string) {
+      const section = shownSections(document).find((el) => titleOf(el) === title);
+      if (!section) return;
+      this.jumpedTo = title;
+      this.current = title;
+      revealSection(section);
+      this.dismiss();
+    },
+
+    toTop() {
+      this.jumpedTo = "";
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      this.dismiss();
+    },
+
+    _onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape" || !this.overlaid || !this.available) return;
+      const { dialog, changelogOpen, settingsOpen } = dojo();
+      // a window over the page takes the key first
+      if (dialog.show || changelogOpen || settingsOpen) return;
+      this.dismiss();
+      // one press closes one thing: without this it would also leave fullscreen
+      e.stopPropagation();
+    },
+  };
+}

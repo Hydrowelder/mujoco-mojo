@@ -180,9 +180,97 @@ def label(state: mojo.MjState) -> rt.LabelConfig:
 
     The trigger stays off until the ball first comes within 0.6 m of the floor, so the first frame of the example video is at t = 0.43 s. The label shows the simulation time, so the start is easy to see.
 
-- `frame_label` is a function of the state that returns the text to burn into the frame, along with optional `position`, `color`, `background_color` and `font_size` (a `LabelConfig`). Here it is the time and the height.
+- `frame_label` is a function of the state that returns the text to burn into the frame. Here it is the time and the height. [Labels](#labels) covers what else it can do.
 
 The recorder is made only in the nominal trial, `mojo_model.is_nominal`. A Monte Carlo job runs many trials, and filming every one would cost time and disk for videos nobody watches. The Reloaded `record` command also turns recording off (see [Reloaded](../reloaded/reloaded.md)).
+
+---
+
+## Labels
+
+`frame_label` returns one [`LabelConfig`][mujoco_mojo.runtime.frame_labels.LabelConfig], a dictionary or list of dictionaries with a `text`. A list is drawn in order, so a later label covers an earlier one where they overlap.
+
+### Placing a Label
+
+`position` is a name: `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom` or `bottom_right`. A named label stays against its side whatever the picture size and however long the text is, and `margin` is its distance from the edge. It can also be the pixel coordinate of the text's top left, such as `(60, 150)`.
+
+Labels that share a name stack one under another, in the order of the list:
+
+``` python
+def label(state: mojo.MjState) -> list[rt.LabelConfig]:
+    return [
+        {"text": f"t = {state.data.time:.2f} s"},
+        {"text": f"height = {height(state):.2f} m"},
+        {"text": "NOMINAL", "position": "top_right", "bold": True},
+    ]
+```
+
+### Following an Object
+
+`follow` pins a label to a body, site, geom or point in the world, and the label moves with it in the video. `position` then says which side of the target the label is on, and `margin` is its distance from the target. A pixel `position` is an offset from the target instead.
+
+``` python
+{
+    "text": "ball",
+    "follow": scene.ball,
+    "position": "right",
+    "margin": 30
+}
+```
+
+The label is drawn over the picture, so it still shows when something is in front of its target. It is left out while the target is behind the camera. Labels on the same side of the same target stack.
+
+### Wrapping Long Text
+
+A line too wide for its label breaks at its spaces, and a word too wide by itself is cut. A named label wraps before it runs out of the picture, and `max_width` sets a narrower limit on how wide its box may be. A label with a pixel `position` or with `follow` only wraps when it has a `max_width`. A `\n` in the text always starts a new line.
+
+``` python
+{
+    "text": "The arm waits here until the target stops tumbling",
+    "position": "bottom",
+    "max_width": 240
+}
+```
+
+### Equations
+
+What sits between dollar signs is drawn as an equation with matplotlib's [math text](https://matplotlib.org/stable/users/explain/text/mathtext.html), which reads most LaTeX math. Write the string as a raw string, `r"..."`, so Python leaves the backslashes alone, and double the braces of the math in an f-string:
+
+``` python
+{"text": rf"$\omega_{{max}}$ = {omega_max:.2f} rad/s"}
+```
+
+- The dollar signs have to hug the equation, so text such as `costs $5 and $10` stays as written. `\$` is always a plain dollar sign.
+- An equation that cannot be read is shown as written, with a warning in the log.
+- An equation is never split by wrapping.
+- Equations keep their own math letters whatever the font of the label, so use `\mathbf{}` inside one for bold.
+- A new equation takes a few milliseconds to draw, and one seen recently is reused. Keep numbers that change on every frame outside the dollar signs, as above.
+
+### Styling
+
+``` python
+# the text
+{"text": "FAIL", "color": mojo.utils.Color.RED_500.rgba, "font_size": 24}
+{"text": "FAIL", "bold": True, "italic": True}
+{"text": "t = 1.23 s", "monospace": True}
+{"text": "FAIL", "font_path": "fonts/my_font.ttf"}
+
+# an outline around each letter, readable without a box
+{"text": "FAIL", "stroke_color": mojo.utils.Color.BLACK.rgba, "stroke_width": 2}
+
+# a box around the text
+{"text": "FAIL", "background_color": mojo.utils.Color.SLATE_900.with_alpha(0.7)}
+{"text": "FAIL", "border_color": mojo.utils.Color.WHITE.rgba, "border_width": 2}
+{"text": "FAIL", "border_color": mojo.utils.Color.WHITE.rgba, "corner_radius": 6, "padding": 8}
+
+# multiple lines, justified "left", "center", "right" or "justify"
+{"text": "first line\nsecond", "justify": "right", "line_spacing": 8}
+
+# distance from the edge of the picture
+{"text": "FAIL", "position": "bottom_right", "margin": 30}
+```
+
+Colors are RGB or RGBA from 0 to 1, and a color with an alpha below 1 lets the picture through. The built-in font has Greek letters and math symbols such as `θ`, `ω` and `≤`. Sizes are in pixels, and a misspelled key is ignored with a warning in the log.
 
 ---
 
@@ -219,6 +307,24 @@ rt.Tracer(
     If you need a trail, keep `duration` short and raise `record_decimation`. These times are from a small scene, so yours will differ.
 
 `duration` is how far back the trail reaches, and the trail fades toward its oldest end. `color` and `width` style it, and `record_decimation` records a point only every few steps, which keeps the trail short on a fine timestep. The default color is the `visualization.trace_line` setting.
+
+### Drawing Anything Else
+
+`frame_overlay` is a function for what labels cannot do, such as a logo or a progress bar. It is given the state and the frame as a [Pillow](https://pillow.readthedocs.io) image, with the labels already on it, and draws on that image:
+
+``` python
+from PIL import Image, ImageDraw
+
+
+def progress_bar(state: mojo.MjState, image: Image.Image) -> None:
+    done = min(state.data.time / 2.0, 1.0)
+    ImageDraw.Draw(image, "RGBA").rectangle(
+        (0, image.height - 6, image.width * done, image.height),
+        fill=(255, 255, 255, 180),
+    )
+```
+
+Pass it to the recorder as `frame_overlay=progress_bar`.
 
 ---
 

@@ -30,6 +30,18 @@ export const KATEX_OPTIONS: KatexOptions = {
 // KaTeX, with no stylesheet: MathML needs none
 export const loadKatex = fetchedOnce<Katex>(async () => (await import("katex")).default);
 
+// typesets `tex` into `element` in a line, for a formula a page shows outside a reply. the source shows if KaTeX
+// cannot be loaded. the element remembers what it was last asked for, so a slow load does not overwrite a newer one
+export async function showMath(element: HTMLElement, tex: string, load: () => Promise<Katex> = loadKatex): Promise<void> {
+  element.dataset["tex"] = tex;
+  try {
+    const katex = await load();
+    if (element.dataset["tex"] === tex) katex.render(tex, element, KATEX_OPTIONS);
+  } catch {
+    if (element.dataset["tex"] === tex) element.textContent = tex;
+  }
+}
+
 // typesets each placeholder in `container` that has not been done, and says
 // whether it did any (so what is shown can be measured again, since math is
 // taller than its source). each is marked at once, so two calls close together

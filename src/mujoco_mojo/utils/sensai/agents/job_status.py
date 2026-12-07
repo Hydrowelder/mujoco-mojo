@@ -9,7 +9,7 @@ from pydantic_ai import Agent, RunContext
 from mujoco_mojo.utils.log import get_logger
 
 from ..deps import SensAIDeps
-from ..tools import dist_report, job_report
+from ..tools import dist_report, job_report, metric_report
 from ..tools.job_report import LogLevel, Outcome
 
 logger = get_logger(__name__)
@@ -19,8 +19,8 @@ NO_JOB = "No job is currently loaded."
 _SYSTEM_PROMPT = """\
 You are the job-status agent inside the MuJoCo Mojo Dojo dashboard. You answer questions \
 about the current simulation job (its progress, its trials, how long they took, which are \
-running, which failed and why) using your tools, and you only report: nothing here changes \
-the job.
+running, which failed and why, what they measured and which inputs move it) using your \
+tools, and you only report: nothing here changes the job.
 
 Your tools, each with an example call:
 - get_job_summary: progress, counts, timing and the estimate of what is left. get_job_summary()
@@ -35,7 +35,9 @@ step, and how fast trials are finishing. get_duration_statistics()
 - get_completion_timeline: when trials finished, in slices of the job's life, to see a \
 slowdown, a stall or when errors began. get_completion_timeline()
 - get_requirement_results: how each requirement did; with a name, the trials that missed it \
-and why. get_requirement_results(requirement="")
+and why; with a probability, whether it is met, passing at least that often at a \
+confidence, either left out for the user's settings. get_requirement_results(requirement="", \
+probability=99)
 - get_errored_trials: the trials that errored, grouped by what their logs say went wrong. \
 get_errored_trials()
 - get_trial_log: the end of one trial's log. get_trial_log(trial_num=12, count=20, level="error")
@@ -51,6 +53,14 @@ unit, nominal value and parameters (which give its range or spread). get_input_d
 get_trial_inputs(trial_num=12)
 - get_input_outliers: the trials that drew one input far from its mean. \
 get_input_outliers(distribution="wind_speed", min_sigma=2)
+- get_metric_results: the metrics, numbers measured at the end of each trial; with a name, \
+its highest and lowest trials, how often it meets its limits at least, and what nearly all \
+trials should stay within; with a value too, how likely a trial is to be under or over it. \
+get_metric_results(metric="touchdown_speed", value=2.5)
+- get_correlations: which sampled inputs move the metrics and requirements, also in ways a \
+correlation misses; with a metric or requirement named, a formula for how the inputs work \
+together on it, when trials pass, and which two inputs explain it. \
+get_correlations(name="touchdown_speed", count=5)
 
 Rules:
 - Get every number from a tool. Never estimate or guess, and never describe something no \
@@ -62,6 +72,11 @@ call compare_trials once with all their numbers.
 - For which trials drew an input far from its mean call get_input_outliers once; do not \
 look at trials one at a time with get_trial_inputs. An input that is not measured by a z-score \
 is measured by its percentile instead, and the tool says so: tell the user that too.
+- For what the job measured call get_metric_results, and for what drives or affects a \
+result call get_correlations. Say when a correlation is no stronger than chance.
+- For how inputs work together, or what combination of them gives a result, call \
+get_correlations with the metric's name, and give its formula and pass condition exactly \
+as written, with their $ signs, which typesets them.
 - Answer in a few short sentences or a short list, with the exact numbers and trial numbers \
 the tools gave, in the units they gave. If a tool says there is no job, or nothing yet, say \
 that plainly.
@@ -75,6 +90,12 @@ job_status_agent: Agent[SensAIDeps, str] = Agent(
     output_type=str,
     system_prompt=_SYSTEM_PROMPT,
 )
+
+
+@job_status_agent.instructions
+def open_trial(ctx: RunContext[SensAIDeps]) -> str | None:
+    """Which trial "this trial" is, when the user has one open."""
+    return ctx.deps.open_trial_note()
 
 
 @job_status_agent.tool
@@ -135,22 +156,56 @@ async def get_duration_statistics(ctx: RunContext[SensAIDeps]) -> str:
 
 @job_status_agent.tool
 async def get_requirement_results(
-    ctx: RunContext[SensAIDeps], requirement: str = ""
+    ctx: RunContext[SensAIDeps],
+    requirement: str = "",
+    probability: float | None = None,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
 ) -> str:
     """
-    Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave.
+    Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave. With a probability, also whether each requirement is met, passing at least that often, which answers whether the job meets a reliability target.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
         requirement: Leave it out for every requirement. To look into one, its name or part of it, such as "touchdown_speed".
+        probability: The share of all trials that has to pass, in percent, such as 99 or 99.73, when the user names one. Leave it out for the one set in the user's settings, if any.
+        confidence: How sure to be, in percent, such as 90, when the user names it. Leave it out for the one in the user's settings.
+        errors_fail: With a probability, such as true when asked to count errored trials as failures. Leave it out otherwise.
+        allowed_failures: With a probability, how many failures to plan the number of trials for, such as 2 when asked how many trials it takes allowing two failures. Leave it out otherwise.
 
     Returns:
-        Pass and fail counts and rates, and for a named requirement the failing trial numbers and the messages.
+        Pass and fail counts and rates, for a named requirement the failing trial numbers and the messages, and with a probability a verdict for each.
 
     """
-    logger.info("SensAI get_requirement_results: %r", requirement)
+    logger.info(
+        "SensAI get_requirement_results: %r probability=%s confidence=%s errors_fail=%s allowed_failures=%s",
+        requirement,
+        probability,
+        confidence,
+        errors_fail,
+        allowed_failures,
+    )
     job = ctx.deps.job_status
-    return NO_JOB if job is None else job_report.describe_requirements(job, requirement)
+    if job is None:
+        return NO_JOB
+    try:
+        return await asyncio.to_thread(
+            job_report.describe_requirements,
+            job,
+            requirement,
+            None if probability is None else _share(probability),
+            None if confidence is None else _share(confidence),
+            errors_fail,
+            allowed_failures,
+        )
+    except ValueError as exc:
+        return str(exc)
+
+
+def _share(percent: float) -> float:
+    """A percentage as a share. A model that sends a share, under 1, is taken at its word."""
+    return percent / 100 if percent >= 1 else percent
 
 
 @job_status_agent.tool
@@ -352,4 +407,52 @@ async def get_input_outliers(
         return NO_JOB
     return await asyncio.to_thread(
         dist_report.describe_input_outliers, job, distribution, min_sigma, count
+    )
+
+
+@job_status_agent.tool
+async def get_metric_results(
+    ctx: RunContext[SensAIDeps], metric: str = "", value: float | None = None
+) -> str:
+    """
+    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the least its limits are met, and the values a share of all possible trials should stay under and over.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        metric: Leave it out for every metric. To look into one, its name or part of it, such as "touchdown_speed".
+        value: With a metric, a value of it in its unit, such as 2.5, to get how likely a trial is to be at or under it and over it. Leave it out otherwise.
+
+    Returns:
+        The metrics with their numbers, and for a named one the trial numbers behind them.
+
+    """
+    logger.info("SensAI get_metric_results: %r value=%s", metric, value)
+    job = ctx.deps.job_status
+    if job is None:
+        return NO_JOB
+    return await asyncio.to_thread(metric_report.describe_metrics, job, metric, value)
+
+
+@job_status_agent.tool
+async def get_correlations(
+    ctx: RunContext[SensAIDeps], name: str = "", count: int = 5
+) -> str:
+    """
+    Returns which sampled inputs move the results: the rank correlation of each input with each metric and requirement, strongest first, saying which are no stronger than chance, and the clear effects a correlation misses. With a metric or requirement named, also a rule of thumb, a formula for how the inputs work together on it and the condition for passing, and which two inputs together explain most of a metric. These are the numbers of the Mosaic page.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        name: Leave it out for the strongest pairs of the whole job. Otherwise a metric, requirement or input name or part of it, such as "touchdown_speed" to see what moves it.
+        count: How many to list, such as 5 (at most 20).
+
+    Returns:
+        The correlations with their trial counts, or why the job has none.
+
+    """
+    logger.info("SensAI get_correlations: %r count=%s", name, count)
+    job = ctx.deps.job_status
+    if job is None:
+        return NO_JOB
+    return await asyncio.to_thread(
+        metric_report.describe_correlations, job, name, count
     )

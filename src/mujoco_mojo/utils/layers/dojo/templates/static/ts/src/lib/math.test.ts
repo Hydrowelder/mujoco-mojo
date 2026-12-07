@@ -5,7 +5,7 @@ import type { KatexOptions } from "katex";
 
 import { renderMarkdown } from "./markdown";
 import { fetchedOnce } from "./fetched-once";
-import { KATEX_OPTIONS, loadKatex, renderMath, type Katex } from "./math";
+import { KATEX_OPTIONS, loadKatex, renderMath, showMath, type Katex } from "./math";
 
 // the Dojo's pages have a doctype, so they are in the browser's standards mode, which KaTeX needs and
 // checks once, when it is loaded. happy-dom reports no mode, which KaTeX takes for quirks mode and then
@@ -31,6 +31,40 @@ function standIn() {
 
 afterEach(() => {
   document.body.innerHTML = "";
+});
+
+describe("showMath", () => {
+  it("typesets a formula into its element, in a line and with the narrow options", async () => {
+    const element = document.createElement("span");
+    const { load, render } = standIn();
+
+    await showMath(element, "y = 2x", load);
+
+    expect(element.textContent).toBe("[y = 2x]");
+    expect(render.mock.calls[0]![2]).toBe(KATEX_OPTIONS);
+  });
+
+  it("shows the source when the typesetter cannot be loaded", async () => {
+    const element = document.createElement("span");
+
+    await showMath(element, "y = 2x", () => Promise.reject(new Error("offline")));
+
+    expect(element.textContent).toBe("y = 2x");
+  });
+
+  it("keeps what was asked for last, however the loads finish", async () => {
+    const element = document.createElement("span");
+    const { katex } = standIn();
+    let release = () => {};
+    const slow = () => new Promise<Katex>((resolve) => (release = () => resolve(katex)));
+
+    const first = showMath(element, "old", slow);
+    await showMath(element, "new", () => Promise.resolve(katex));
+    release();
+    await first;
+
+    expect(element.textContent).toBe("[new]");
+  });
 });
 
 describe("renderMath with a stand-in typesetter", () => {

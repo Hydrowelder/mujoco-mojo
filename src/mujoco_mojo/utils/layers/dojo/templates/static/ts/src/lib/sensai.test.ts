@@ -23,6 +23,10 @@ import {
   defaultTabTitle,
   enabledFromSettings,
   finalToolCalls,
+  followTop,
+  isPastReplyStart,
+  keepsFollowing,
+  stoppedReply,
   historyExport,
   headerTooltip,
   historyFileName,
@@ -298,6 +302,80 @@ describe("chatHistory", () => {
   });
 });
 
+describe("keeping up with a request", () => {
+  const list = (scrollTop: number) => ({ scrollHeight: 1000, scrollTop, clientHeight: 400 });
+
+  it("starts or goes on at the very end, however the list got there", () => {
+    expect(keepsFollowing(false, 0, list(600))).toBe(true);
+    // contents that shrink move the list back and leave it at its end
+    expect(keepsFollowing(false, 900, list(600))).toBe(true);
+  });
+
+  it("ends as soon as the list is moved up from the end, even a little", () => {
+    expect(keepsFollowing(true, 600, list(590))).toBe(false);
+    expect(keepsFollowing(true, 600, list(100))).toBe(false);
+  });
+
+  it("starts again when the list is scrolled down to near the end", () => {
+    expect(keepsFollowing(false, 100, list(580))).toBe(true);
+    expect(keepsFollowing(false, 100, list(300))).toBe(false);
+  });
+
+  it("is unchanged by contents that grow under a list that does not move", () => {
+    expect(keepsFollowing(true, 300, list(300))).toBe(true);
+    expect(keepsFollowing(false, 300, list(300))).toBe(false);
+  });
+
+  it("goes to the end while no reply is being written", () => {
+    expect(followTop(300, 600, null)).toBe(600);
+  });
+
+  it("stops where the start of the reply being written reaches the top", () => {
+    expect(followTop(300, 600, 450)).toBe(450);
+    expect(followTop(300, 420, 450)).toBe(420);
+    // already held there, give or take the browser rounding a position
+    expect(followTop(450.5, 600, 450)).toBe(450);
+  });
+
+  it("goes to the end for a user who has gone on past the start of the reply", () => {
+    expect(isPastReplyStart(500, 450)).toBe(true);
+    expect(followTop(500, 600, 450)).toBe(600);
+  });
+});
+
+describe("stoppedReply", () => {
+  const call = (id: number, status: SensAIToolCall["status"]): SensAIToolCall => ({
+    id,
+    name: "edit_signal",
+    agent: "plot_config",
+    args: "{}",
+    status,
+  });
+
+  it("keeps what was written, with the calls that never returned marked as failed", () => {
+    expect(stoppedReply("Half an", [call(1, "ok"), call(2, "running")], 5)).toEqual({
+      role: "assistant",
+      content: "Half an",
+      stopped: true,
+      tool_calls: [call(1, "ok"), call(2, "failed")],
+      ts: 5,
+    });
+  });
+
+  it("says so when nothing had been written, and lists no calls when there were none", () => {
+    const reply = stoppedReply("", [], 5);
+
+    expect(reply.content).toBe("Stopped before there was an answer.");
+    expect(reply).not.toHaveProperty("tool_calls");
+  });
+
+  it("is marked as stopped in the exported history", () => {
+    const out = historyExport([stoppedReply("", [], 5)], new Date(0)) as { messages: object[] };
+
+    expect(out.messages[0]).toMatchObject({ stopped: true });
+  });
+});
+
 describe("chatRequestBody", () => {
   it("is the message, the history, and the plot config", () => {
     const body = chatRequestBody("what now", [msg({ content: "earlier" }), msg({ content: "what now" })], '{"title":"T"}', null);
@@ -310,7 +388,13 @@ describe("chatRequestBody", () => {
       column_metadata: {},
       current_plot_config_json: '{"title":"T"}',
       versus: null,
+      trial_num: null,
     });
+  });
+
+  it("sends the trial the user is looking at, trial 0 included", () => {
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, 12)).toMatchObject({ trial_num: 12 });
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, 0)).toMatchObject({ trial_num: 0 });
   });
 
   it("sends null when there is no stored plot config", () => {

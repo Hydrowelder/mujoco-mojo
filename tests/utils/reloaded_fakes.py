@@ -21,12 +21,13 @@ from mujoco_mojo.utils.layers.reloaded.backends.base import (
 )
 from mujoco_mojo.utils.layers.reloaded.controller import (
     ControllerEvent,
+    FunctionRole,
     LogEvent,
     ReloadedController,
     RunState,
 )
 from mujoco_mojo.utils.layers.reloaded.session import OnReloadCallback
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 from mujoco_mojo.visualization import ArrowConfig, LineConfig
 
 
@@ -55,10 +56,14 @@ class FakeSession:
     args: list[Any] = field(default_factory=list)
     kwargs: dict[str, Any] = field(default_factory=dict)
     generator: str | None = "sim.generate"
+    objective: str | None = None
+    function_error: str | None = None
+    """When set, `set_function` refuses with this reason, as the real session does for a path that does not import."""
     pins: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
     named_values: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
     file_overrides: frozenset[str] = frozenset()
     requirement_results: list[RequirementResult] = field(default_factory=list)
+    metric_results: list[MetricResult] = field(default_factory=list)
     objective_score: float | None = None
     live_requirements: list[rt.RequirementState] = field(default_factory=list)
     """What `requirement_states` gives, which a test sets as a run goes."""
@@ -75,11 +80,19 @@ class FakeSession:
     def requirement_states(self) -> list[rt.RequirementState]:
         return list(self.live_requirements)
 
+    def set_function(self, role: FunctionRole, path: str | None) -> None:
+        if self.function_error is not None:
+            raise ValueError(self.function_error)
+        if path is None and role == "generator":
+            raise ValueError("A generator is needed to build the model.")
+        setattr(self, role, path)
+
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
     ) -> MjState:
         # like the real session, the results are the current run's
         self.requirement_results = []
+        self.metric_results = []
         self.objective_score = None
         self.live_requirements = []
         self.calls.append(use_runtime)

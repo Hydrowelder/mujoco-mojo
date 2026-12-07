@@ -19,6 +19,7 @@ __all__ = [
     "NAMED_VALUES_FNAME",
     "STOCHAS_DIR_NAME",
     "STOCHAS_DISTS_FNAME",
+    "STUDY_DB_FNAME",
     "TIME_COLUMN_NAME",
 ]
 
@@ -48,6 +49,8 @@ DEFAULT_OP_SAMPLER: Final = Sampler.TPE
 DEFAULT_OP_EVALS_PER_TRIAL: Final = 1
 DEFAULT_OP_REFINE_SEARCH_FACTOR: Final = None
 DEFAULT_OP_PRUNE_FAILED_TRIALS: Final = True
+STUDY_DB_FNAME: Final = "study.db"
+"""Filename of the Optuna study database the command line writes in an optimization's workdir."""
 
 # run defaults
 DEFAULT_RESUME: Final = True

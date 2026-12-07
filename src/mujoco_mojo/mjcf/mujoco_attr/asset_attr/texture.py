@@ -258,7 +258,7 @@ class TextureBuiltIn(TextureBase):
     """The second color used for procedural texture generation."""
 
     mark: Mark = Mark.NONE
-    """Procedural textures can be marked with the markrgb color, on top of the colors determined by the builtin type. "edge" means that the edges of all texture images are marked. "cross" means that a cross is marked in the middle of each image. "random" means that randomly chosen pixels are marked. All markings are one-pixel wide, thus the markings appear larger and more diffuse on smaller textures."""
+    """Procedural textures can be marked with the markrgb color, on top of the colors determined by the builtin type. "edge" means that the edges of all texture images are marked. "cross" means that a cross is marked in the middle of each image. "random" means that randomly chosen pixels are marked. All markings are either one or two pixels wide, thus the markings may appear larger and more diffuse on smaller textures."""
 
     markrgb: Vec3 = np.array((0, 0, 0))
     """The color used for procedural texture markings."""

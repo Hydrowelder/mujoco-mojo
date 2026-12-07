@@ -1,0 +1,2 @@
+function e(e,t=!1){try{let n=localStorage.getItem(e);return n===null?t:n===`1`}catch{return t}}function t(e,t){try{localStorage.setItem(e,t?`1`:`0`)}catch{}}export{t as n,e as t};
+//# sourceMappingURL=stored-flag.js.map

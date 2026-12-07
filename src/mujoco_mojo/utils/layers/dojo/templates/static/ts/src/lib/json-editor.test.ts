@@ -1,7 +1,9 @@
+// @vitest-environment happy-dom
+import { foldedRanges } from "@codemirror/language";
 import { describe, expect, it } from "vitest";
 
-import { EditorState, json } from "./codemirror";
-import { jsonPathAt, jsonRangeForPath } from "./json-editor";
+import { EditorState, EditorView, basicSetup, json, unfoldAll } from "./codemirror";
+import { collapseToTopKeys, jsonPathAt, jsonRangeForPath } from "./json-editor";
 
 const stateOf = (doc: string) => EditorState.create({ doc, extensions: [json()] });
 
@@ -74,5 +76,42 @@ describe("jsonRangeForPath", () => {
 
   it("returns null for a key in an empty document", () => {
     expect(jsonRangeForPath(stateOf(""), ["a"])).toBeNull();
+  });
+});
+
+describe("collapseToTopKeys", () => {
+  const config = { title: "T", yAxes: { ax1: { color: "#fff" } }, shapes: [1, 2], annotations: [], grid: "all" };
+
+  function collapsed(doc: string): { view: EditorView; folded: string[] } {
+    const view = new EditorView({ state: EditorState.create({ doc, extensions: [basicSetup, json()] }) });
+    collapseToTopKeys(view);
+    const folded: string[] = [];
+    foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => {
+      folded.push(view.state.sliceDoc(from, to).replace(/\s+/g, ""));
+    });
+    return { view, folded };
+  }
+
+  it("folds each value under the document's braces, and leaves the document itself open", () => {
+    const { view, folded } = collapsed(JSON.stringify(config, null, 4));
+
+    expect(folded).toEqual(['"ax1":{"color":"#fff"}', "1,2"]);
+    view.destroy();
+  });
+
+  it("is undone by unfolding everything", () => {
+    const { view } = collapsed(JSON.stringify(config, null, 4));
+
+    unfoldAll(view);
+
+    expect(foldedRanges(view.state).size).toBe(0);
+    view.destroy();
+  });
+
+  it("does nothing to a document with nothing under its braces", () => {
+    const { view, folded } = collapsed(JSON.stringify({ title: "T" }, null, 4));
+
+    expect(folded).toEqual([]);
+    view.destroy();
   });
 });

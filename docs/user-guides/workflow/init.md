@@ -20,16 +20,22 @@ With no flags, the command generates a standard Monte Carlo project. Pass `--opt
 
 Running [`mujoco-mojo init`](../../reference/cli.md#mujoco-mojo-init) produces these files in the current directory:
 
-| File            | Purpose                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `simulation.py` | Simulation stubs: [`UserData`][mujoco_mojo.mojo_model.UserData], `generate`, and `runtime` |
-| `run.sh`        | Pre-configured shell script to launch the campaign                                         |
-| `reloaded.sh`   | Shell script to open the interactive viewer                                                |
-| `AGENTS.md`     | Tells coding assistants where the Mojo guides are (see below)                              |
+| File              | Purpose                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `simulation.py`   | Simulation stubs: [`UserData`][mujoco_mojo.mojo_model.UserData], `generate`, and `runtime` |
+| `run.sh`          | Pre-configured shell script to launch the campaign                                         |
+| `reloaded.sh`     | Shell script to open the interactive viewer                                                |
+| `post_process.py` | The records Trendify plots: the inputs and what the job measured                           |
+| `post_process.sh` | Shell script that runs the Trendify command line on the workdir                            |
+| `AGENTS.md`       | Tells coding assistants where the Mojo guides are (see below)                              |
 
-Both shell scripts are made executable and resolve their paths relative to their own location, so they can be invoked from any working directory.
+The shell scripts are made executable and resolve their paths relative to their own location, so they can be invoked from any working directory. An existing `post_process.py` or `post_process.sh` is left alone, since a project often has its own.
 
 It also creates a `.mujoco-mojo/` folder holding the project's settings file (`settings.toml`) and a schema that gives TOML-aware editors completion for it. If you have no global settings file yet, `init` asks whether to create one with the defaults. See [Where the Project File Lives](running-jobs/running-jobs.md#where-the-project-file-lives) for how project settings are found.
+
+### Plotting the Results
+
+After the job has run, `bash post_process.sh` plots a histogram of each input of the job, and how its metrics and requirements came out. For an optimization, it plots each trial's objective score, a table of the trials, and how the inputs drawn from distributions correlate with the metrics and requirements. See [Post-Processing](post-processing.md).
 
 ### For Coding Assistants
 

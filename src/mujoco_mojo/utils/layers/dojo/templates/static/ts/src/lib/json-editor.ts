@@ -1,10 +1,35 @@
-// helpers that map between a position in the JSON editor's document and a path
-// through the config it holds. both read CodeMirror's own Lezer parse tree
+// helpers for the JSON editor's document. the ones that map between a position and
+// a path through the config it holds read CodeMirror's own Lezer parse tree
 // rather than any text or regex approach, which would be fragile against
 // nested strings, escaped quotes, and so on.
 
-import { syntaxTree, type EditorState, type SyntaxNode } from "./codemirror";
+import {
+  foldEffect,
+  foldable,
+  syntaxTree,
+  type EditorState,
+  type EditorView,
+  type StateEffect,
+  type SyntaxNode,
+} from "./codemirror";
 import type { SchemaPathSegment } from "./schema-validate";
+
+// folds each value inside the document's own braces, so its top-level keys stay on show. CodeMirror's foldAll would
+// fold the whole document into one `{...}`
+export function collapseToTopKeys(view: EditorView): void {
+  const { doc } = view.state;
+  const effects: StateEffect<unknown>[] = [];
+  // from the second line, past the opening brace of the document
+  for (let n = 2; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    const range = foldable(view.state, line.from, line.to);
+    if (!range) continue;
+    effects.push(foldEffect.of(range));
+    // what is inside the fold stays as it is
+    n = doc.lineAt(range.to).number;
+  }
+  if (effects.length > 0) view.dispatch({ effects });
+}
 
 // JSON editor hover tooltips (initCodeMirror's hoverTooltip extension) - the
 // path of JSON object keys enclosing document position `pos`, read from

@@ -108,16 +108,20 @@ export interface StepStatus {
   elapsed: number | null;
 }
 
-export interface RequirementResult {
-  name: string;
-  passed: boolean;
-  message: string;
-  decided_at: number;
+// the settings a requirement was registered with. `every` is null for a check only at the end of a trial
+export interface RequirementSettings {
   every: number | null;
   terminate_on_fail: boolean;
   terminate_on_pass: boolean;
   latch_on_fail: boolean;
   latch_on_pass: boolean;
+}
+
+export interface RequirementResult extends RequirementSettings {
+  name: string;
+  passed: boolean;
+  message: string;
+  decided_at: number;
 }
 
 export interface TrialStatus {
@@ -129,6 +133,352 @@ export interface TrialStatus {
   solving: StepStatus;
   requirements: RequirementResult[];
   requirements_passed: boolean | null;
+  metrics: MetricResult[];
+}
+
+// a number measured at the end of a trial. `value` and the limits are already in `unit`
+export interface MetricResult {
+  name: string;
+  value: number | null;
+  unit: { name: string } | null;
+  lower: number | null;
+  upper: number | null;
+  message: string;
+}
+
+// an input, metric, or requirement of the Mosaic's correlation matrix. `key` is unique, such as `input:mass`
+export interface CorrelationColumn {
+  key: string;
+  kind: "input" | "metric" | "requirement";
+  name: string;
+  label: string;
+  // of an input, which pickers list inputs under
+  category?: string | null;
+  unit: string | null;
+  lower: number | null;
+  upper: number | null;
+}
+
+// a conversion into `unit`. `converted = value * scale + offset`
+export interface UnitConversion {
+  unit: string;
+  scale: number;
+  offset: number;
+}
+
+// what a value recorded in one unit can be shown in. `dimension` picks the unit filter's groups to offer
+export interface UnitConversions {
+  dimension: string | null;
+  conversions: UnitConversion[];
+}
+
+// by the unit a value was recorded in
+export type MetricConversions = Record<string, UnitConversions>;
+
+export interface Correlation {
+  input: string;
+  output: string;
+  r: number;
+  trials: number;
+  // the size `r` has to reach to stand out from chance
+  noise_floor: number;
+}
+
+export interface CorrelationReport {
+  // why there is nothing to show, or empty
+  reason: string;
+  // what the matrix leaves out that a reader might look for, or empty
+  note: string;
+  inputs: CorrelationColumn[];
+  outputs: CorrelationColumn[];
+  pairs: Correlation[];
+}
+
+// the shapes of curve the Mosaic fits to a pair
+export type FitKind = "linear" | "quadratic" | "cubic" | "exponential" | "logarithmic" | "power";
+
+// a point every curve passes through
+export interface FitPoint {
+  x: number;
+  y: number;
+}
+
+// each x, within the data, at which a curve is at a level such as a limit
+export interface Crossing {
+  level: string;
+  y: number;
+  x: number[];
+}
+
+export interface Fit {
+  kind: FitKind;
+  equation: string;
+  // the equation as TeX
+  tex: string;
+  r2: number | null;
+  adjusted_r2: number | null;
+  // for a curve held to a point, the R² of the same curve without it
+  free_r2: number | null;
+  x: number[];
+  y: number[];
+  crossings: Crossing[];
+}
+
+export interface FitReport {
+  fits: Fit[];
+  // why each kind the data cannot take cannot be fitted
+  unavailable: Partial<Record<FitKind, string>>;
+}
+
+// what one trial drew of an input
+export interface InputDraw {
+  trial: string;
+  // the number drawn, in the unit the input was declared in, or a categorical input's choice
+  value: number | string;
+  z_score: number | null;
+  percentile: number | null;
+  // the nominal trial, which was not drawn at random
+  nominal: boolean;
+}
+
+// an input's distribution, with nothing sampled, and what each trial drew of it
+export interface InputDraws {
+  column: CorrelationColumn;
+  distribution: DistEntry;
+  draws: InputDraw[];
+}
+
+// one trial's point on a pair's plot
+export interface TrialPoint {
+  trial: string;
+  x: number;
+  y: number;
+  passed: boolean | null;
+}
+
+// the trials behind one cell of the matrix
+export interface PairPoints {
+  input: CorrelationColumn;
+  output: CorrelationColumn;
+  trials: string[];
+  x: number[];
+  y: number[];
+  passed: boolean[] | null;
+  // plotted and not counted, or null when the nominal trial lacks either value
+  nominal: TrialPoint | null;
+}
+
+// how much one output depends on one input in any way, from 0 to 1
+export interface AnyEffect {
+  input: string;
+  output: string;
+  strength: number;
+  p_value: number;
+  trials: number;
+  // whether unrelated columns would rarely reach this strength
+  stands_out: boolean;
+}
+
+export interface AnyEffectReport {
+  reason: string;
+  pairs: AnyEffect[];
+}
+
+// one term of a rule of thumb, and the share explained with it and those before it
+export interface RuleStep {
+  term: string;
+  tex: string;
+  inputs: string[];
+  explained: number;
+}
+
+// how much a rule's formula changes as an input goes from low to high, and the change in the leading input that does
+// the same
+export interface InputEffect {
+  input: string;
+  low: number;
+  high: number;
+  effect: number;
+  matches: number | null;
+}
+
+export interface PassRule {
+  condition: string;
+  // the condition as TeX, in pieces it can be broken between
+  tex: string[];
+  right: number;
+  trials: number;
+  guessing: number;
+  // for a pass or fail, the score above which the formula calls a trial a pass
+  threshold: number | null;
+}
+
+export interface Rule {
+  equation: string;
+  // the whole formula as TeX, outcome included, in pieces it can be broken between
+  tex: string[];
+  // how the formula was found: the steps taken, in order, with the numbers of this search
+  method: string[];
+  scaling: boolean;
+  explained: number;
+  steps: RuleStep[];
+  effects: InputEffect[];
+  interactions: [string, string][];
+  pass_rule: PassRule | null;
+  measured: number[];
+  predicted: number[];
+  nominal_predicted: number | null;
+}
+
+export interface RuleReport {
+  output: CorrelationColumn;
+  reason: string;
+  rule: Rule | null;
+  trials: string[];
+  passed: boolean[] | null;
+  // at what the rule says of it across and what it measured up
+  nominal: TrialPoint | null;
+}
+
+// inputs and how much of a metric's variation they explain together, from 0 to 1
+export interface RankedGroup {
+  // the last is the one the group loses least without, and so on back to the first
+  inputs: CorrelationColumn[];
+  // what the first explains, then the first two, and so on to the whole group
+  shares: number[];
+  trials: number;
+  // whether the last input adds more than an unrelated one would be likely to
+  beyond_chance: boolean;
+}
+
+// the groups of one size, as far as the search for them has come
+export interface GroupRanking {
+  reason: string;
+  size: number;
+  largest: number;
+  // while searching, those of the search before, if there was one
+  groups: RankedGroup[];
+  searching: boolean;
+  done: number;
+  total: number;
+  searched: number;
+  possible: number;
+  // whether every group of the size is tried, and not only those grown from the best smaller ones
+  every: boolean;
+}
+
+// the pieces of the line along which a surface is at one value, none when it is not there among the trials
+export interface Contour {
+  level: string;
+  value: number;
+  x: number[][];
+  y: number[][];
+}
+
+export interface SurfaceFit {
+  equation: string;
+  tex: string[];
+  explained: number;
+  contours: Contour[];
+}
+
+// a metric over two inputs
+export interface TradeOff {
+  first: CorrelationColumn;
+  second: CorrelationColumn;
+  output: CorrelationColumn;
+  trials: string[];
+  x: number[];
+  y: number[];
+  value: number[];
+  passed: boolean[] | null;
+  nominal: TrialPoint | null;
+  nominal_value: number | null;
+  surface: SurfaceFit | null;
+}
+
+// how often something happened over the trials, and the range its probability lies in
+export interface Share {
+  count: number;
+  trials: number;
+  probability: number;
+  low: number;
+  high: number;
+}
+
+// what a share of all possible trials stays under and over
+export interface MetricBound {
+  column: CorrelationColumn;
+  limits_vary: boolean;
+  under: number | null;
+  over: number | null;
+  trials: number;
+  // ended trials the bound says nothing about
+  left_out: number;
+}
+
+// a requirement is met, or is not: open while there are too few trials to tell, missed when they show it falls short
+export type Verdict = "met" | "open" | "missed";
+
+// a requirement's settings across a job's trials. `varies` names those that differ between trials, whose value
+// here is the first's
+export interface CheckSettings extends RequirementSettings {
+  varies: string[];
+}
+
+export interface RequirementRate {
+  checks: CheckSettings | null;
+  requirement: string;
+  passed: number;
+  trials: number;
+  pass_rate: number;
+  // the least and the most the probability of passing is, each by itself at the confidence asked for
+  lower_bound: number;
+  upper_bound: number;
+  // finished trials that gave the requirement no verdict
+  no_verdict: number;
+  // how many of `of_trials` could fail and still meet it. `of_trials` is `trials`, or when even all of those
+  // passing would not meet it, the fewest that could
+  of_trials: number;
+  allowed: number;
+  verdict: Verdict;
+  // further trials that would meet it, for an open one, and how many of those may fail
+  more: number | null;
+  more_failures: number | null;
+}
+
+export interface RequirementsReport {
+  reason: string;
+  coverage: number;
+  confidence: number;
+  // the fewest failures the trials needed are planned around, and the fewest trials that can meet it with them
+  allowed_failures: number;
+  needed: number;
+  // the random trials counted, and what could fail, as for a requirement
+  trials: number;
+  of_trials: number;
+  allowed: number;
+  errored: number;
+  errors_fail: boolean;
+  requirements: RequirementRate[];
+}
+
+export interface BoundsReport {
+  reason: string;
+  coverage: number;
+  confidence: number;
+  // the fewest trials a bound of this coverage takes
+  needed: number;
+  metrics: MetricBound[];
+}
+
+export interface MetricValues {
+  column: CorrelationColumn;
+  values: number[];
+  nominal: number | null;
+  // a value asked about, in the recorded unit, and the trials at or under it
+  at: number | null;
+  at_or_under: Share | null;
 }
 
 export interface TrialManifest {
@@ -293,11 +643,16 @@ export interface DojoStore extends SettingsPanelState {
   isPageReady: boolean;
   isFullscreen: boolean;
   overlayCount: number;
+  // whether the page keeps room beside itself for the table of contents sidebar (lib/toc.ts)
+  tocDocked: boolean;
   // set by the trial viewer, null on every other page
   columnManifest: ColumnManifest | null;
   // versus mode as the trial viewer has it, which SensAI sends with a message
   // and changes through a reply; null on every other page
   versus: VersusState | null;
+  // the number of the trial open in the trial viewer, which SensAI sends with a
+  // message; null on every other page
+  trialNum: number | null;
   loadStartTime: number;
   isComplete: boolean;
   isMuted: boolean;

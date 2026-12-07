@@ -17,15 +17,20 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from mujoco_mojo.settings import MujocoMojoSettings
+from mujoco_mojo.utils.job_table import further_trials_text, rounded_down
 from mujoco_mojo.utils.statusing import (
     FAILED_COMPLETIONS,
     TIMED_COMPLETIONS,
     Completion,
     JobStatus,
     JobType,
+    MetricResult,
     TrialStatus,
+    limits_text,
 )
 
+from mujoco_mojo.utils.layers.dojo.correlations import requirements_report
 from mujoco_mojo.utils.layers.dojo.trial_log import find_log_file, parse_log_file
 
 __all__ = [
@@ -48,6 +53,7 @@ __all__ = [
     "error_line",
     "fmt_duration",
     "now",
+    "pick_name",
     "running_trials",
     "trial_log",
 ]
@@ -184,6 +190,14 @@ def _plural(nums: list[int]) -> str:
 
 def _one_line(text: str, limit: int = _REASON_LENGTH) -> str:
     return " ".join(text.split())[:limit]
+
+
+def _metric_text(metric: MetricResult) -> str:
+    """One trial's metric: its value, its limits, and what its function said."""
+    text = metric.value_text
+    if limits := limits_text(metric.lower, metric.upper, metric.unit_suffix):
+        text += f" ({limits})"
+    return f"{text}, {_one_line(metric.message)}" if metric.message else text
 
 
 def trial_log(job: JobStatus, trial_num: int) -> list[dict[str, Any]] | None:
@@ -443,8 +457,8 @@ def describe_errored(job: JobStatus) -> str:
     return "\n".join(lines)
 
 
-def _pick_requirement(names: list[str], name: str) -> str | None:
-    """The requirement `name` means: the one with exactly that name (ignoring case), else the only one whose name contains it, else None."""
+def pick_name(names: list[str], name: str) -> str | None:
+    """The one of `names` that `name` means: the one with exactly that name (ignoring case), else the only one containing it, else None."""
     wanted = name.strip().lower()
     exact = [n for n in names if n.lower() == wanted]
     partial = [n for n in names if wanted in n.lower()]
@@ -467,7 +481,7 @@ def trials_that_missed(job: JobStatus, requirement: str) -> list[int] | str:
         return sorted(job.error_trial_nums)
     if not names:
         return "No requirement results yet: none were registered, or no trial has finished."
-    wanted = exact[0] if exact else _pick_requirement(names, requirement)
+    wanted = exact[0] if exact else pick_name(names, requirement)
     if wanted is None:
         return f"No requirement is named '{requirement}'. The requirements are: {', '.join(names)}."
     return sorted(
@@ -480,8 +494,17 @@ def trials_that_missed(job: JobStatus, requirement: str) -> list[int] | str:
     )
 
 
-def describe_requirements(job: JobStatus, name: str = "") -> str:
-    """How each requirement did across the trials; for one named requirement, which trials missed it and the reasons given."""
+def describe_requirements(
+    job: JobStatus,
+    name: str = "",
+    probability: float | None = None,
+    confidence: float | None = None,
+    errors_fail: bool = False,
+    allowed_failures: int | None = None,
+) -> str:
+    """How each requirement did across the trials; for one named requirement, which trials missed it and the reasons given. With a probability, a share from 0 to 1, asked for or set as `statistics.pass_probability`, also whether it is met, and what it takes allowing `allowed_failures`."""
+    if probability is None:
+        probability = MujocoMojoSettings().statistics.pass_probability or None
     summary = job.requirement_summary
     if not summary:
         return "No requirement results yet: none were registered, or no trial has finished."
@@ -492,9 +515,13 @@ def describe_requirements(job: JobStatus, name: str = "") -> str:
             f"  {r['name']}: failed in {r['n_failed']} of {r['n_trials']} trials (pass rate {r['pass_rate']:.1%})"
             for r in ordered
         ]
+        if probability is not None:
+            lines += _shown(
+                job, None, probability, confidence, errors_fail, allowed_failures
+            )
         return "\n".join(lines)
     names = [r["name"] for r in summary]
-    wanted = _pick_requirement(names, name)
+    wanted = pick_name(names, name)
     if wanted is None:
         return f"No requirement is named '{name}'. The requirements are: {', '.join(names)}."
     row = next(r for r in summary if r["name"] == wanted)
@@ -514,7 +541,54 @@ def describe_requirements(job: JobStatus, name: str = "") -> str:
             f"  {text or '(no message)'}" + (f" ({n} trials)" if n > 1 else "")
             for text, n in reasons.most_common(_MAX_REASONS)
         ]
+    if probability is not None:
+        lines += _shown(
+            job, wanted, probability, confidence, errors_fail, allowed_failures
+        )
     return "\n".join(lines)
+
+
+def _shown(
+    job: JobStatus,
+    name: str | None,
+    probability: float,
+    confidence: float | None,
+    errors_fail: bool,
+    allowed_failures: int | None,
+) -> list[str]:
+    """Whether each requirement, or the one named, is met: passes at least this often. These are the numbers of the Mosaic page."""
+    report = requirements_report(
+        job, probability, confidence, errors_fail, allowed_failures
+    )
+    if report.reason:
+        return [report.reason]
+    asked = f"{report.coverage * 100:g}%"
+    sure = f"{report.confidence * 100:g}%"
+    errored = ""
+    if report.errored:
+        how = "counted as failures" if report.errors_fail else "left out"
+        errored = f" Errored trials, {how}: {report.errored}."
+    allowing = "no failures"
+    if report.allowed_failures:
+        allowing = f"failures allowed: {report.allowed_failures}"
+    lines = [
+        f"Whether at least {asked} of all trials pass, with {sure} confidence, from the random trials (the nominal left out).{errored} With {allowing} it takes {report.needed} trials. This holds for a number of trials chosen beforehand."
+    ]
+    for rate in report.requirements:
+        if name is not None and rate.requirement != name:
+            continue
+        least = f"{rounded_down(rate.lower_bound) * 100:g}%"
+        verdict = "met" if rate.verdict == "met" else "not met"
+        text = f"  {rate.requirement}: {verdict}. Passed {rate.passed} of {rate.trials}, so at least {least}."
+        text += f" It takes {rate.of_trials - rate.allowed} passes of {rate.of_trials} (failures allowed: {rate.allowed})."
+        if rate.more is not None and rate.more_failures is not None:
+            text += (
+                f" To meet it: {further_trials_text(rate.more, rate.more_failures)}."
+            )
+        elif rate.verdict == "missed":
+            text += " The trials show it falls short."
+        lines.append(text)
+    return lines
 
 
 def describe_configuration(job: JobStatus) -> str:
@@ -573,6 +647,9 @@ def describe_trial(job: JobStatus, trial_num: int, at: datetime) -> str:
             + (f": {_one_line(r.message)}" if r.message else "")
             for r in status.requirements
         ]
+    if status.metrics:
+        lines.append("  metrics:")
+        lines += [f"    {m.name}: {_metric_text(m)}" for m in status.metrics]
     return "\n".join(lines)
 
 
@@ -798,6 +875,17 @@ def describe_comparison(job: JobStatus, trial_nums: list[int], at: datetime) -> 
         lines.append(
             f"  requirements that are the same in every trial: {', '.join(same)}"
         )
+    measured = {n: {m.name: m for m in s.metrics} for n, s in statuses.items()}
+    if metrics := list(
+        dict.fromkeys(name for per in measured.values() for name in per)
+    ):
+        lines.append("  metrics:")
+        for name in metrics:
+            values = ", ".join(
+                f"trial {n} {per[name].value_text if name in per else 'not measured'}"
+                for n, per in measured.items()
+            )
+            lines.append(f"    {name}: {values}")
     for n, s in statuses.items():
         if s.completion == Completion.ERROR:
             cause = _cause(job, n)

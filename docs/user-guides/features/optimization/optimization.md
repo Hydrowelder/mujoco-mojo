@@ -6,7 +6,7 @@
 
 !!! note "Install Required"
 
-    Optimization requires the `optuna`, `optuna-dashboard`, and `joblib` packages. Install with `uv add mujoco-mojo[optimize]` or `pip install mujoco-mojo[optimize]`.
+    Optimization needs the `optimize` extra, which adds the `optuna`, `optuna-dashboard`, and `joblib` packages. Install it with `uv add mujoco-mojo[optimize]` or `pip install mujoco-mojo[optimize]`.
 
 ---
 
@@ -116,6 +116,8 @@ Open the finished (or running) job in the [Dojo](../dojo/dojo.md) with [`mujoco-
 It also has a **Morph** tab, which a Monte Carlo job does not. [Morph](../dojo/morph.md) shows the history of your optimization using [`optuna-dashboard`](https://github.com/optuna/optuna-dashboard): how the score improved, which design variables mattered, and where the search looked.
 
 Morph reads the study's storage database, which an optimization job writes to its workdir by default. Running with `--no-storage` turns it off.
+
+To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../workflow/init.md) comes with `post_process.sh`, which reads the same database. See [Plot an Optimization](../../workflow/post-processing.md#plot-an-optimization).
 
 ---
 

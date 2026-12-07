@@ -50,6 +50,7 @@ from textual.widgets import (
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.arguments import ValueKind, ValueToken
 from mujoco_mojo.utils.log import TerminalFilter
+from mujoco_mojo.utils.statusing import MetricResult, limits_text
 
 from .backends.base import ViewerBackend
 from .controller import (
@@ -59,6 +60,8 @@ from .controller import (
     ControllerEvent,
     ControllerStatus,
     ExitEvent,
+    FunctionRole,
+    FunctionView,
     HelpEvent,
     LogEvent,
     NamedValueView,
@@ -68,6 +71,7 @@ from .controller import (
     RequirementVerdict,
     RequirementView,
     RunState,
+    SensAIBusyEvent,
     SensAIClearedEvent,
     SensAIContextEvent,
     SensAIEvent,
@@ -78,6 +82,7 @@ from .controller import (
     ValueOrigin,
     argument_label,
     control_states,
+    function_role,
     key_options,
     speed_label,
 )
@@ -161,14 +166,14 @@ _EXTRA_KEY_HELP = [
     ("Click key", "Pick the key every run starts from"),
     ("Click watch, record", "Switch it on or off"),
     (
-        "Click Log, SensAI, Args, Values, Requirements",
-        "Show the log, the conversation with SensAI, the arguments, the named values, or the requirements",
+        "Click Log, SensAI, Functions, Args, Values, Requirements",
+        "Show the log, the conversation with SensAI, the functions, the arguments, the named values, or the requirements",
     ),
     (
-        "Click a value in Args or Values",
-        "Edit the argument, or pin the value. Enter applies and Esc cancels",
+        "Click a value in Functions, Args or Values",
+        "Edit the function's path or the argument, or pin the value. Enter applies and Esc cancels",
     ),
-    ("Click ✕ in Args", "Remove the argument"),
+    ("Click ✕ in Functions or Args", "Remove the runtime, objective, or argument"),
     (
         "Click ○ pin or ● pinned in Values",
         "Hold the value where it is, or let it be drawn again",
@@ -419,6 +424,7 @@ def format_record(record: logging.LogRecord, width: int | None = None) -> Text:
 PANES: tuple[tuple[Pane, str], ...] = (
     ("log", "Log"),
     ("sensai", "SensAI"),
+    ("functions", "Functions"),
     ("args", "Args"),
     ("values", "Values"),
     ("requirements", "Requirements"),
@@ -428,6 +434,7 @@ PANES: tuple[tuple[Pane, str], ...] = (
 PANE_IDS: dict[Pane, str] = {
     "log": "log",
     "sensai": "sensai-pane",
+    "functions": "functions-pane",
     "args": "args-pane",
     "values": "values-pane",
     "requirements": "requirements-pane",
@@ -437,6 +444,7 @@ PANE_IDS: dict[Pane, str] = {
 COMMAND_BOX_TITLES: dict[Pane, str] = {
     "log": "Command",
     "sensai": "Ask SensAI",
+    "functions": "Set a function",
     "args": "Add argument",
     "values": "Pin a value",
     "requirements": "Command",
@@ -507,13 +515,19 @@ def percent_label(fraction: float) -> str:
     return f"{percent:.1f}%" if percent < 10 else f"{percent:.0f}%"
 
 
-def context_subtitle(fraction: float | None, estimated: bool = False) -> str:
-    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it."""
-    compact = f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
+def context_subtitle(
+    fraction: float | None, estimated: bool = False, busy: bool = False
+) -> str:
+    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
+    link = (
+        f"[@click=app.stop_sensai][{DANGER}]stop[/][/]"
+        if busy
+        else f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
+    )
     if fraction is None:
-        return compact
+        return link
     approximately = "~" if estimated else ""
-    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {compact}"
+    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {link}"
 
 
 def sensai_intro(enabled: bool) -> Text:
@@ -552,6 +566,36 @@ def argument_command(line: str) -> str:
     if ReloadedController.is_command(line) or ReloadedController.is_typo(line):
         return line
     return f"arg {line.strip()}"
+
+
+FUNCTIONS_HELP = (
+    "[dim]The functions the next gen or run calls. Type [bold]runtime=sim.runtime[/bold] to give one another import path, "
+    "or click a path to edit it. A path is imported first, so one that does not load changes nothing. "
+    "Click [bold]✕[/bold] to remove the runtime or the objective, which are optional. The generator cannot be removed.[/dim]"
+)
+"""What the functions pane says above its table."""
+
+FUNCTION_ROLE_NOTES: dict[FunctionRole, str] = {
+    "generator": "builds the model",
+    "runtime": "runs the model",
+    "objective": "scores each run",
+}
+"""What each function does, as the functions pane's last column says."""
+
+
+def functions_command(line: str) -> str:
+    """The command a line typed while the functions pane shows stands for: `runtime=sim.runtime` or `runtime sim.runtime` sets that function, one of Reloaded's commands, or a typo of one (`ReloadedController.is_typo`), runs as it is, and anything else goes to `function`, which says how it is written. A function's name alone is left to `function` too, unless it is also a command (`runtime` is the run command's other name)."""
+    name, equals, path = line.partition("=")
+    if equals and function_role(name) is not None:
+        return f"function {name.strip()} {path.strip()}"
+    word, _, rest = line.strip().partition(" ")
+    if function_role(word) is not None and (
+        rest.strip() or not ReloadedController.is_command(line)
+    ):
+        return f"function {line.strip()}"
+    if ReloadedController.is_command(line) or ReloadedController.is_typo(line):
+        return line
+    return f"function {line.strip()}"
 
 
 VALUES_HELP = (
@@ -984,6 +1028,35 @@ class PinValue(EditableValue):
         self.post_message(self.Edited(self.value_name, text))
 
 
+class FunctionPath(EditableValue):
+    """A function's import path, which an edit replaces. A function the session has none of reads `none`, and an edit gives it a path."""
+
+    class Edited(Message):
+        """An edit was committed with Enter."""
+
+        def __init__(self, role: FunctionRole, text: str) -> None:
+            super().__init__()
+            self.role = role
+            self.text = text
+
+    def __init__(self, function: FunctionView) -> None:
+        super().__init__(function.path or "", ())
+        self.role = function.role
+        self._unset = function.path is None
+
+    def compose(self) -> ComposeResult:
+        shown = (
+            Text("none", style=INK_MUTED)
+            if self._unset
+            else Text(self._raw, style=INK_STRONG)
+        )
+        yield Static(shown, classes="shown")
+        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+
+    def commit(self, text: str) -> None:
+        self.post_message(self.Edited(self.role, text))
+
+
 class TableRow(Horizontal):
     """A row of a table pane, one cell per column. Like `ParamField`, it only reports what was done to it, and the app passes that on to the controller."""
 
@@ -1023,6 +1096,51 @@ class ArgumentRow(TableRow):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         self.post_message(self.Removed(self.argument.key))
+
+
+class FunctionRow(TableRow):
+    """One function in the functions pane: the button that removes it, when it can be removed, its name, its import path, and what it does."""
+
+    class Removed(Message):
+        """The function's remove button was clicked."""
+
+        def __init__(self, role: FunctionRole) -> None:
+            super().__init__()
+            self.role = role
+
+    def __init__(self, function: FunctionView, widths: tuple[int, int]) -> None:
+        """`widths` are the name and note columns' widths."""
+        super().__init__()
+        self.function = function
+        self.widths = widths
+
+    def compose(self) -> ComposeResult:
+        function = self.function
+        if function.removable:
+            yield RemoveButton(f"Remove the {function.role}")
+        else:
+            # keeps the name under its heading when there is nothing to remove
+            yield Static(classes="col-remove")
+        yield table_cell(
+            Text(function.role, style=f"bold {INK_STRONG}"),
+            "col-name",
+            self.widths[0],
+            function.role,
+        )
+        if function.editable:
+            yield FunctionPath(function)
+        else:
+            yield table_cell(
+                Text("loaded from a saved config", style=INK_MUTED), "col-value"
+            )
+        note = FUNCTION_ROLE_NOTES[function.role]
+        yield table_cell(
+            Text(note, style=INK_SECONDARY), "col-type", self.widths[1], note
+        )
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.post_message(self.Removed(self.function.role))
 
 
 class PinToggle(Button):
@@ -1237,6 +1355,32 @@ class ArgumentsPane(TablePane):
         self.border_subtitle = "locked until the run ends" if self.locked else None
 
 
+class FunctionsPane(TablePane):
+    """The pane that lists the generator, the runtime, and the objective, locked during a run."""
+
+    INTRO = FUNCTIONS_HELP
+
+    functions: reactive[tuple[FunctionView, ...]] = reactive((), recompose=True)
+    """The functions listed, from the session's status."""
+
+    def table(self) -> tuple[list[Column], list[TableRow]]:
+        widths = (
+            column_width("function", (f.role for f in self.functions)),
+            column_width("what it does", FUNCTION_ROLE_NOTES.values()),
+        )
+        columns: list[Column] = [
+            ("function", "col-name", widths[0]),
+            ("import path", "col-value", None),
+            ("what it does", "col-type", widths[1]),
+        ]
+        return columns, [FunctionRow(f, widths) for f in self.functions]
+
+    def show(self, status: ControllerStatus) -> None:
+        self.functions = status.functions
+        self.locked = status.state is not RunState.IDLE
+        self.border_subtitle = "locked until the run ends" if self.locked else None
+
+
 class ValuesPane(ScrollingPane):
     """The pane that lists the named values of the last model in a table for each category, with a list of the categories beside them to go to. It is locked during a run and for a model loaded from a saved config."""
 
@@ -1326,9 +1470,10 @@ class ValuesPane(ScrollingPane):
 REQUIREMENTS_INTRO = (
     "[dim]The requirements the runtime registers: where each stands while a run goes, updated as it is checked, "
     "and its verdict once the run ends. A live check that fails once fails the run. "
+    "Metrics are measured as the run ends, and are listed below. "
     "The log also says how they went after each run.[/dim]"
 )
-"""What the requirements pane says above its table."""
+"""What the requirements pane says above its tables."""
 
 VERDICT_LOOKS: dict[RequirementVerdict, tuple[str, str]] = {
     "passed": ("✓", f"bold {SUCCESS}"),
@@ -1369,20 +1514,54 @@ def render_requirements(requirements: tuple[RequirementView, ...]) -> Renderable
     return table
 
 
+def render_metrics(metrics: tuple[MetricResult, ...]) -> RenderableType:
+    """The requirements pane's table of metrics: a mark for one with limits, the name, the value, the limits, and what the metric said."""
+    table = Table(box=None, expand=True, pad_edge=False, header_style=str(INK_MUTED))
+    table.add_column("", no_wrap=True)
+    table.add_column("metric", no_wrap=True, max_width=40)
+    table.add_column("value", no_wrap=True, justify="right")
+    table.add_column("limits", no_wrap=True)
+    table.add_column("message", ratio=1)
+    for metric in metrics:
+        verdict: RequirementVerdict = "passed" if metric.passed else "failed"
+        mark, style = VERDICT_LOOKS["at end" if metric.passed is None else verdict]
+        table.add_row(
+            Text(mark, style=style),
+            Text(metric.name, style=f"bold {INK_STRONG}"),
+            Text(metric.value_text, style=INK_BODY),
+            Text(
+                limits_text(metric.lower, metric.upper, metric.unit_suffix),
+                style=INK_SECONDARY,
+            ),
+            Text(metric.message, style=INK_BODY),
+        )
+    return table
+
+
 class RequirementsPane(Vertical):
-    """The pane that lists the requirements of the run in progress as they stand, and the last run's verdicts. It has nothing to click, so it is one table redrawn in place."""
+    """The pane that lists the requirements of the run in progress as they stand, and the last run's verdicts and metrics. It has nothing to click, so its tables are redrawn in place."""
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="pane-scroll", can_focus=False):
             yield Static(render_markup(REQUIREMENTS_INTRO), classes="table-help")
             yield Static(render_requirements(()), id="requirements-table")
+            metrics = Static(id="metrics-table")
+            metrics.display = False
+            yield metrics
 
     def show(self, status: ControllerStatus) -> None:
         try:
             table = self.query_one("#requirements-table", Static)
+            metrics = self.query_one("#metrics-table", Static)
         except NoMatches:
             return
         table.update(render_requirements(status.requirements))
+        # metrics alone do not need to be told there are no requirements
+        table.display = bool(status.requirements) or not status.metrics
+        metrics.display = bool(status.metrics)
+        metrics.set_class(table.display, "below-requirements")
+        if status.metrics:
+            metrics.update(render_metrics(status.metrics))
         live = status.state is not RunState.IDLE and bool(status.requirements)
         self.border_subtitle = "live" if live else None
 
@@ -1738,6 +1917,9 @@ class ReloadedApp(App[None]):
         self._quitting = False
         self._sensai = sensai
         self._sensai_unread = False
+        # whether SensAI is working, and how full its context window is, which the bottom edge of its pane shows
+        self._sensai_working = False
+        self._sensai_context: tuple[float | None, bool] = (None, False)
         self._requirements_mark: bool | None = None
         self._problem_timer: Timer | None = None
         # what SensAI has done and written of the answer it is working on, how much
@@ -1783,7 +1965,7 @@ class ReloadedApp(App[None]):
             self._controller.has_runtime,
             id="controls",
         )
-        # one pane, which shows the log, the conversation with SensAI, the arguments, the named values, or the requirements; its title switches it
+        # one pane, which shows the log, the conversation with SensAI, the functions, the arguments, the named values, or the requirements; its title switches it
         with ContentSwitcher(initial=PANE_IDS["log"], id="panes"):
             yield SelectableLog(
                 id=PANE_IDS["log"], wrap=True, highlight=False, max_lines=10_000
@@ -1795,6 +1977,7 @@ class ReloadedApp(App[None]):
                 )
                 with VerticalScroll(id=SENSAI_LIVE):
                     yield Static(id=f"{SENSAI_LIVE}-text")
+            yield FunctionsPane(id=PANE_IDS["functions"])
             yield ArgumentsPane(id=PANE_IDS["args"])
             yield ValuesPane(id=PANE_IDS["values"])
             yield RequirementsPane(id=PANE_IDS["requirements"])
@@ -1902,6 +2085,12 @@ class ReloadedApp(App[None]):
     def on_argument_row_removed(self, message: ArgumentRow.Removed) -> None:
         self._controller.remove_argument(message.key)
 
+    def on_function_path_edited(self, message: FunctionPath.Edited) -> None:
+        self._controller.set_function(message.role, message.text)
+
+    def on_function_row_removed(self, message: FunctionRow.Removed) -> None:
+        self._controller.remove_function(message.role)
+
     def on_pin_value_edited(self, message: PinValue.Edited) -> None:
         self._controller.edit_named_value(message.name, message.text)
 
@@ -1946,9 +2135,13 @@ class ReloadedApp(App[None]):
                     sensai.clear()
                     sensai.write(sensai_intro(self._sensai))
             case SensAIContextEvent(fraction=fraction, estimated=estimated):
-                pane = self._find(Widget, f"#{PANE_IDS['sensai']}")
-                if pane is not None:
-                    pane.border_subtitle = context_subtitle(fraction, estimated)
+                self._sensai_context = (fraction, estimated)
+                self._refresh_sensai_subtitle()
+            case SensAIBusyEvent(busy=busy):
+                self._sensai_working = busy
+                self._refresh_sensai_subtitle()
+                # what the typed line would do depends on whether SensAI is free
+                self._refresh_explain()
 
     def on_print(self, event: events.Print) -> None:
         text = event.text.rstrip("\n")
@@ -1969,7 +2162,22 @@ class ReloadedApp(App[None]):
         )
 
     def action_submit(self, command: str) -> None:
+        # the stop key stops what is in front: SensAI while its pane shows and it is working, and the run otherwise
+        if (
+            command == "stop"
+            and self._shown_pane() == "sensai"
+            and self._controller.sensai_busy
+        ):
+            self._controller.stop_sensai()
+            return
         self._controller.submit(command)
+
+    def action_stop_sensai(self) -> None:
+        """Stops what SensAI is working on, which the `stop` at the bottom of its pane asks for."""
+        self._controller.stop_sensai()
+        command = self._find(CommandInput)
+        if command is not None:
+            command.focus()
 
     def action_toggle_pause(self) -> None:
         self._controller.toggle_pause()
@@ -1985,7 +2193,7 @@ class ReloadedApp(App[None]):
             command.focus()
 
     def action_show_pane(self, pane: str) -> None:
-        """Shows the log, SensAI's conversation, the arguments, the named values, or the requirements in the pane, which the pane's title and the `log`, `sensai`, `args`, `values`, and `requirements` commands ask for."""
+        """Shows the log, SensAI's conversation, the functions, the arguments, the named values, or the requirements in the pane, which the pane's title and the `log`, `sensai`, `functions`, `args`, `values`, and `requirements` commands ask for."""
         switcher = self._find(ContentSwitcher, "#panes")
         if switcher is None:
             return
@@ -2112,7 +2320,7 @@ class ReloadedApp(App[None]):
         """
         What a line typed into the command box is for the controller, or `None` when it is nothing.
 
-        While SensAI's pane shows, a line that is not one of Reloaded's commands is a question for it, so `sensai` need not be typed. While the arguments show, a line adds an argument (`argument_command`), and while the named values show, `name=value` pins one (`values_command`). In any of them, an empty line does nothing rather than run the last command again.
+        While SensAI's pane shows, a line that is not one of Reloaded's commands is a question for it, so `sensai` need not be typed. While the functions show, `name=path` sets a function (`functions_command`), while the arguments show, a line adds an argument (`argument_command`), and while the named values show, `name=value` pins one (`values_command`). In any of them, an empty line does nothing rather than run the last command again.
         """
         shown = self._shown_pane()
         # the requirements are watched while a run goes, so typing there is as in the log
@@ -2120,6 +2328,8 @@ class ReloadedApp(App[None]):
             return value
         if not value.strip():
             return None
+        if shown == "functions":
+            return functions_command(value)
         if shown == "args":
             return argument_command(value)
         if shown == "values":
@@ -2136,6 +2346,8 @@ class ReloadedApp(App[None]):
         text = self._routed(command.value)
         if text is not None:
             sentence = self._controller.describe(text)
+        elif self._shown_pane() == "functions":
+            sentence = "Type runtime=sim.runtime to set a function."
         elif self._shown_pane() == "args":
             sentence = "Type name=value, or a value, to add it."
         elif self._shown_pane() == "values":
@@ -2152,6 +2364,14 @@ class ReloadedApp(App[None]):
             widget = self._find(Widget, f"#{PANE_IDS[pane]}")
             if widget is not None:
                 widget.border_title = title
+
+    def _refresh_sensai_subtitle(self) -> None:
+        pane = self._find(Widget, f"#{PANE_IDS['sensai']}")
+        if pane is not None:
+            fraction, estimated = self._sensai_context
+            pane.border_subtitle = context_subtitle(
+                fraction, estimated, self._sensai_working
+            )
 
     def _pane_width(self) -> int:
         """How wide the pane's text is: its log's, inside the border and beside the scrollbar. Both logs share the place, so the one shown has the width and the hidden one has none."""
@@ -2238,6 +2458,10 @@ class ReloadedApp(App[None]):
             return
         if self._shown_pane() == "sensai":
             command.placeholder = "Ask SensAI a question, or type a command"
+        elif self._shown_pane() == "functions":
+            command.placeholder = (
+                "Type runtime=sim.runtime to set a function, or type a command"
+            )
         elif self._shown_pane() == "args":
             command.placeholder = (
                 "Type name=value or a value to add an argument, or type a command"
@@ -2262,6 +2486,9 @@ class ReloadedApp(App[None]):
         controls = self._find(ControlBar)
         if controls is not None:
             controls.show(status.state, self._controller.has_runtime)
+        functions = self._find(FunctionsPane)
+        if functions is not None:
+            functions.show(status)
         arguments = self._find(ArgumentsPane)
         if arguments is not None:
             arguments.show(status)

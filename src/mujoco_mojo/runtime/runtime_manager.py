@@ -13,6 +13,7 @@ import mujoco
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime.load import Load
+from mujoco_mojo.runtime.metric import MetricFn
 from mujoco_mojo.runtime.requirements_manager import (
     RequirementFn,
     RequirementsManager,
@@ -23,10 +24,10 @@ from mujoco_mojo.runtime.run_control import RunControl
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.runtime.tracer import Tracer
 from mujoco_mojo.runtime.video_recorder import VideoRecorder
-from mujoco_mojo.stochas import BaseDict
+from mujoco_mojo.stochas import BaseDict, UnitDescriptor
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity import Proximity
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 from mujoco_mojo.visualization import ArrowConfig, LineConfig
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ class RuntimeManager:
     _viewer_lock: Callable[[], AbstractContextManager[Any]] | None = None
     _skip_recording: bool = False
     _needs_telemetry: bool = False
-    """Captures telemetry while `_skip_recording` is set, for an objective that reads it once the run ends. Registered requirements do the same on their own."""
+    """Captures telemetry while `_skip_recording` is set, for an objective that reads it once the run ends. Registered requirements and metrics do the same on their own."""
     _stop_event: threading.Event | None = None
     _run_control: RunControl | None = None
 
@@ -91,17 +92,21 @@ class RuntimeManager:
         return self.requirements.results
 
     @property
+    def metric_results(self) -> list[MetricResult]:
+        return self.requirements.metric_results
+
+    @property
     def recording(self) -> bool:
         """Whether telemetry and video frames are currently being captured (the `reloaded` `record` setting flips this via `_skip_recording`). Runtime code can check this before doing optional recording work that `step()` doesn't already gate, e.g. registering a `VideoRecorder` or calling `snapshot`."""
         return not self._skip_recording
 
     @property
     def _capturing_telemetry(self) -> bool:
-        """Whether this step's signals are captured: while recording, and otherwise when something reads them once the run ends, as end-of-trial requirements and an objective do."""
+        """Whether this step's signals are captured: while recording, and otherwise when something reads them once the run ends, as end-of-trial requirements, metrics, and an objective do."""
         return (
             self.recording
             or self._needs_telemetry
-            or bool(self.requirements._requirements)
+            or self.requirements.has_end_of_trial_checks
         )
 
     def set_playback_speed(self, speed: float) -> None:
@@ -135,7 +140,7 @@ class RuntimeManager:
         )
         if (
             controlled_exit
-            and self.requirements._requirements
+            and self.requirements.has_end_of_trial_checks
             and self._mojo_model is not None
             and self.signal_manager is not None
             and self._last_state is not None
@@ -303,6 +308,60 @@ class RuntimeManager:
             latch_on_pass=latch_on_pass,
             post_result=post_result,
         )
+
+    # --- metrics API ---
+
+    def add_metric(
+        self,
+        fn: MetricFn,
+        *,
+        name: str | None = None,
+        unit: UnitDescriptor | None = None,
+        lower: float | None = None,
+        upper: float | None = None,
+    ) -> None:
+        """
+        Register a number measured at the end of the trial. Results are collected in `metric_results` and written to `metrics.json` alongside the trial telemetry. A metric with a limit is also a requirement, so its verdict is in `requirement_results` too.
+
+        Args:
+            fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> float | None` returning the number in model units, or `None` when there is none to give. It can return `(value, message)` instead, and the message is saved with the result and, for a metric with limits, is the requirement's message. `state` is the last simulation state and `df` the full trial telemetry.
+            name: Label for this metric in results. Defaults to `fn.__name__` when omitted or empty. No requirement or other metric may have it.
+            unit: Unit the value and limits are recorded in, such as `mojo_model.us.inch`. Mojo converts them from model units, so `fn`, `lower` and `upper` stay in model units. The unit's dimension is not checked against the number. `None` records the numbers as they are.
+            lower: Least passing value, in model units.
+            upper: Greatest passing value, in model units.
+
+        """
+        self.requirements.add_metric(
+            fn,
+            name=name,
+            unit=unit,
+            lower=lower,
+            upper=upper,
+            unit_system=None if self._mojo_model is None else self._mojo_model.us,
+        )
+
+    def metric(
+        self,
+        name: str | None = None,
+        *,
+        unit: UnitDescriptor | None = None,
+        lower: float | None = None,
+        upper: float | None = None,
+    ) -> Callable[[MetricFn], MetricFn]:
+        """
+        Decorator form of `add_metric`, which documents the arguments. Returns the function unchanged.
+
+        Example:
+            `@rm.metric(unit=us.inch, upper=12 * us.inch)`
+            `def peak_height(mojo_model, state, df): return df["Bodies/Robot/xpos:z"].max()`
+
+        """
+
+        def _wrap(fn: MetricFn) -> MetricFn:
+            self.add_metric(fn, name=name, unit=unit, lower=lower, upper=upper)
+            return fn
+
+        return _wrap
 
     def last_passed(
         self, name_or_fn: str | RequirementFn, state: MjState

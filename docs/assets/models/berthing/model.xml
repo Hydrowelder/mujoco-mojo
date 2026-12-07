@@ -30,7 +30,7 @@
     <mesh name="visitor_fixture_mesh" builtin="cylinder" params="9 9 9 0.0375 0.0375 0.05625 3"/>
   </asset>
   <worldbody>
-    <camera name="overview" fovy="20.0" pos="2.0 -16.0 7.0" quat="1 0 0 0" mode="targetbodycom" target="wrist_roll"/>
+    <camera name="overview" mode="targetbodycom" target="wrist_roll" fovy="20.0" pos="2.0 -16.0 7.0" quat="1 0 0 0"/>
     <light name="sun" type="directional" pos="0 0 0" dir="-0.4 0.4 -0.8"/>
     <body name="station" pos="0 0 0" quat="1 0 0 0">
       <geom name="station_geom" type="mesh" contype="0" condim="3" mass="400000.0" pos="0.0 0.0 0.0" euler="-90 0 0" rgba="0.39215686274509803 0.4549019607843137 0.5450980392156862 0.3" mesh="station_mesh"/>

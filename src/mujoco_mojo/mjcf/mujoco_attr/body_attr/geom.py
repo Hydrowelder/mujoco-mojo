@@ -103,7 +103,6 @@ _geom_attr = (
     "mass",
     "density",
     "shellinertia",
-    "solmix",
     "solref",
     "solimp",
     "margin",
@@ -164,7 +163,7 @@ class GeomBase(XMLModel, ABC):
     """This attribute specifies an integer group to which the geom belongs. The only effect on the physics is at compile time, when body masses and inertias are inferred from geoms selected based on their group; see inertiagrouprange attribute of compiler. At runtime this attribute is used by the visualizer to enable and disable the rendering of entire geom groups. By default, groups 0, 1 and 2 are visible, while all other groups are invisible. The group attribute can also be used as a tag for custom computations."""
 
     priority: int = 0
-    """The geom priority determines how the properties of two colliding geoms are combined to form the properties of the contact. This interacts with the solmix attribute. See Contact parameters."""
+    """The geom priority determines how the properties of two colliding geoms are combined to form the properties of the contact. This interacts with option/fricmix and option/solmix. See Contact parameters."""
 
     material: MaterialName | None = None
     """If specified, this attribute applies a material to the geom. Otherwise, if unspecified and the type of the geom is a mesh the compiler will apply the mesh asset material if present.
@@ -175,7 +174,7 @@ class GeomBase(XMLModel, ABC):
     """Instead of creating material assets and referencing them, this attribute can be used to set color and transparency only. This is not as flexible as the material mechanism, but is more convenient and is often sufficient. If the value of this attribute is different from the internal default, it takes precedence over the material."""
 
     friction: Vec3 = np.array((1, 0.005, 0.0001))
-    """Contact friction parameters for dynamically generated contact pairs. The first number is the sliding friction, acting along both axes of the tangent plane. The second number is the torsional friction, acting around the contact normal. The third number is the rolling friction, acting around both axes of the tangent plane. The friction parameters for the contact pair are combined depending on the solmix and priority attributes, as explained in Contact parameters. See the general Contact section for descriptions of the semantics of this attribute."""
+    """Contact friction parameters for dynamically generated contact pairs. The first number is the sliding friction, acting along both axes of the tangent plane. The second number is the torsional friction, acting around the contact normal. The third number is the rolling friction, acting around both axes of the tangent plane. The friction parameters for the contact pair are combined depending on option/fricmix and priority, as explained in Contact parameters. See the general Contact section for descriptions of the semantics of this attribute."""
 
     mass: float | None = None
     """If this attribute is specified, the density attribute below is ignored and the geom density is computed from the given mass, using the geom shape and the assumption of uniform density. The computed density is then used to obtain the geom inertia. Recall that the geom mass and inertia are only used during compilation, to infer the body mass and inertia if necessary. At runtime only the body inertial properties affect the simulation; the geom mass and inertia are not saved in mjModel."""
@@ -186,11 +185,8 @@ class GeomBase(XMLModel, ABC):
     shellinertia: bool = False
     """If true, the geom's inertia is computed assuming that all the mass is concentrated on the surface. In this case density is interpreted as surface rather than volumetric density. This attribute only applies to primitive geoms and is ignored for meshes. Surface inertia for meshes can be specified by setting the asset/mesh/inertia attribute to "shell"."""
 
-    solmix: float = 1
-    """This attribute specifies the weight used for averaging of contact parameters, and interacts with the priority attribute. See Contact parameters."""
-
     solref: Vec2 = SOLREF_DEFAULT
-    """Constraint solver parameters for contact simulation. See Solver parameters."""
+    """Constraint solver parameters for contact simulation. Equal-priority pairs combine these parameters according to option/solmix. See Solver parameters and Contact parameters."""
 
     solimp: Vec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for contact simulation. See Solver parameters."""

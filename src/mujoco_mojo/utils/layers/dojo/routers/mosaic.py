@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, TypedDict, get_args
 
 import polars as pl
-import stochas
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
@@ -22,6 +21,7 @@ from mujoco_mojo.typing import SignalCategory
 from mujoco_mojo.utils.dataframe import (
     ColumnManifest,
     MojoDataFrame,
+    origin_for_positions_only,
     unit_conversion,
 )
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME as _TIME_COLUMN_NAME
@@ -41,22 +41,47 @@ from mujoco_mojo.utils.filters.filters import FilterType as _FilterType
 from mujoco_mojo.utils.filters.filters import RotationFilter as _RotationFilter
 from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationFilter
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
+from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
+from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 
 from .. import shared
+from ..correlations import (
+    AnyEffectReport,
+    BoundsReport,
+    CorrelationColumn,
+    CorrelationReport,
+    GroupRanking,
+    InputDraws,
+    MetricValues,
+    PairPoints,
+    RequirementsReport,
+    RuleReport,
+    TradeOff,
+    any_effect_report,
+    bounds_report,
+    correlation_report,
+    group_ranking,
+    input_draws,
+    metric_values,
+    pair_fits,
+    pair_points,
+    requirements_report,
+    rule_report,
+    trade_off,
+    trial_columns,
+    trial_values,
+)
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
+    dist_entry,
     read_distributions,
     read_named_values,
-    safe_param,
-    extract_sampled_labels,
-    sampled_values_in_dist_unit,
-    split_nominal,
-    z_and_percentile,
 )
 from ..plot_config import PlotProfile as _PlotProfile
 from ..plot_config import PlotProfileTab as _PlotProfileTab
 from ..trial_log import find_log_file, parse_log_file
+from ..unit_conversions import UnitConversions, unit_conversions
 
 logger = get_logger(__name__)
 
@@ -82,23 +107,6 @@ _UNIT_SYSTEMS: dict[str, _UnitSystem] = {
     "ips": _UnitSystem.ips(),
     "fff": _UnitSystem.fff(),
 }
-
-
-def _origin_for_positions_only(
-    f: _AnyFilter, transform_type: TransformType | str | None
-) -> _AnyFilter:
-    """
-    Drops a rotation filter's frame origin unless the column is tagged as a position.
-
-    The dojo gives every series in a reference frame the same (quaternion, origin) pair, but only positions should be translated to the origin: velocities, forces and other free vectors are only rotated. Columns with no tag (older runs, custom signals, lab outputs) are treated as free vectors, which is the behavior before frames had an origin.
-    """
-    if (
-        isinstance(f, _RotationFilter)
-        and f.origin_col
-        and transform_type != TransformType.POINT
-    ):
-        return f.model_copy(update={"origin_col": None})
-    return f
 
 
 def _json_safe_list(series: pl.Series) -> list[Any]:
@@ -352,6 +360,269 @@ async def get_valid_trials() -> dict[str, list[str]]:
     return {"trials": valid_trials}
 
 
+@router.get("/api/trials/columns")
+async def get_trial_columns() -> list[CorrelationColumn]:
+    """The inputs, metrics, and requirements the Mosaic's tiles can be sorted and filtered by."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return []
+    try:
+        # reading every trial is too slow for the event loop
+        return await asyncio.to_thread(trial_columns, job)
+    except ValueError as exc:
+        logger.exception("Could not read the job's columns")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/trials/values")
+async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool | str]:
+    """Each trial's value in one column, such as `metric:peak_height`, by trial folder name."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        values = await asyncio.to_thread(trial_values, job, column)
+    except ValueError as exc:
+        logger.exception("Could not read a column of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if values is None:
+        raise HTTPException(status_code=404, detail=f"No column {column} in this job")
+    return values
+
+
+@router.get("/api/inputs/draws")
+async def get_input_draws(column: str = Query(...)) -> InputDraws:
+    """An input's distribution and what each trial drew of it. `column` is its column key, such as `input:mass`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(input_draws, job, column)
+    except ValueError as exc:
+        logger.exception("Could not read the draws of an input")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No input {column} in this job")
+    return found
+
+
+@router.get("/api/correlations")
+async def get_correlations() -> CorrelationReport:
+    """The rank correlation of each input of the job with each metric and requirement."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return CorrelationReport(reason="No job loaded.")
+    try:
+        # reading every trial is too slow for the event loop
+        return await asyncio.to_thread(correlation_report, job)
+    except ValueError as exc:
+        logger.exception("Could not correlate the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/correlations/pair")
+async def get_correlation_pair(
+    source: str = Query(...), output: str = Query(...)
+) -> PairPoints:
+    """The trials behind one cell of the correlation matrix. `source` and `output` are column keys, such as `input:mass` and `metric:peak_height`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        points = await asyncio.to_thread(pair_points, job, source, output)
+    except ValueError as exc:
+        logger.exception("Could not read the trials of a correlation")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if points is None:
+        raise HTTPException(
+            status_code=404, detail=f"No pair of {source} and {output} in this job"
+        )
+    return points
+
+
+@router.get("/api/correlations/fits")
+async def get_correlation_fits(
+    source: str = Query(...),
+    output: str = Query(...),
+    fit: list[FitKind] = Query([]),
+    through_x: float | None = Query(None, allow_inf_nan=False),
+    through_y: float | None = Query(None, allow_inf_nan=False),
+    unit: str | None = Query(None),
+) -> FitReport:
+    """Curves fitted to a metric's plot against an input. `through_x` and `through_y`, given together, are a point every curve passes through, its value in the recorded unit, and `unit` is the unit to fit the metric in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    if (through_x is None) != (through_y is None):
+        raise HTTPException(
+            status_code=422, detail="A point takes both through_x and through_y"
+        )
+    through = (
+        None
+        if through_x is None or through_y is None
+        else FitPoint(x=through_x, y=through_y)
+    )
+    try:
+        report = await asyncio.to_thread(
+            pair_fits, job, source, output, fit, through=through, unit=unit
+        )
+    except ValueError as exc:
+        logger.warning(f"Could not fit {output} against {source}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if report is None:
+        raise HTTPException(
+            status_code=404, detail=f"No pair of {source} and {output} in this job"
+        )
+    return report
+
+
+@router.get("/api/correlations/any-effect")
+async def get_any_effects() -> AnyEffectReport:
+    """How much each metric and requirement of the job depends on each input in any way."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return AnyEffectReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(any_effect_report, job)
+    except ValueError as exc:
+        logger.exception("Could not measure what the inputs affect")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/rules")
+async def get_rule(
+    output: str = Query(...), unit: str | None = Query(None)
+) -> RuleReport:
+    """A rule of thumb for how the inputs work together on a metric or requirement. `output` is its column key, and `unit` the unit to give a metric's rule in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        report = await asyncio.to_thread(rule_report, job, output, unit)
+    except ValueError as exc:
+        logger.warning(f"Could not find a rule for {output}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if report is None:
+        raise HTTPException(
+            status_code=404, detail=f"No metric or requirement {output} in this job"
+        )
+    return report
+
+
+@router.get("/api/pairs")
+async def get_input_groups(
+    output: str = Query(...), size: int = Query(2, ge=2, le=MAX_GROUP_SIZE)
+) -> GroupRanking:
+    """The groups of `size` inputs that explain most of one metric. `output` is its column key, such as `metric:peak_height`. Each request searches for a short while, so ask again while `searching`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        ranking = await asyncio.to_thread(group_ranking, job, output, size)
+    except ValueError as exc:
+        logger.exception("Could not rank the groups of inputs")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if ranking is None:
+        raise HTTPException(status_code=404, detail=f"No metric {output} in this job")
+    return ranking
+
+
+@router.get("/api/pairs/trade-off")
+async def get_trade_off(
+    first: str = Query(...),
+    second: str = Query(...),
+    output: str = Query(...),
+    target: float | None = Query(None, allow_inf_nan=False),
+    unit: str | None = Query(None),
+) -> TradeOff:
+    """A metric over two inputs, with the lines where a surface fitted to the trials is at the metric's limits and at `target`, a value in the recorded unit. `unit` is the unit to give the metric in."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(
+            trade_off, job, first, second, output, target=target, unit=unit
+        )
+    except ValueError as exc:
+        logger.warning(f"Could not draw {output} over {first} and {second}: {exc}")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No inputs {first} and {second} with a metric {output} in this job",
+        )
+    return found
+
+
+@router.get("/api/requirements")
+async def get_requirements(
+    coverage: float | None = Query(None, gt=0, lt=1),
+    confidence: float | None = Query(None, gt=0, lt=1),
+    errors_fail: bool = Query(False),
+    allowed_failures: int | None = Query(None, ge=0, le=10_000),
+) -> RequirementsReport:
+    """Whether each requirement is met: passes at least as often as `coverage`, with a confidence of `confidence`, counting errored trials as failures with `errors_fail`, and saying what it takes to allow `allowed_failures`. What is left out comes from the `statistics` settings."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return RequirementsReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(
+            requirements_report,
+            job,
+            coverage,
+            confidence,
+            errors_fail,
+            allowed_failures,
+        )
+    except ValueError as exc:
+        logger.exception("Could not judge the requirements")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/bounds")
+async def get_bounds(
+    coverage: float | None = Query(None, gt=0, lt=1),
+    confidence: float | None = Query(None, gt=0, lt=1),
+) -> BoundsReport:
+    """What the share `coverage` of all possible trials stays within, for each metric, at `confidence`. Either left out comes from the `statistics` settings."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return BoundsReport(reason="No job loaded.")
+    try:
+        return await asyncio.to_thread(bounds_report, job, coverage, confidence)
+    except ValueError as exc:
+        logger.exception("Could not bound the metrics")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/bounds/values")
+async def get_metric_values(
+    metric: str = Query(...),
+    at: float | None = Query(None, allow_inf_nan=False),
+    confidence: float | None = Query(None, gt=0, lt=1),
+) -> MetricValues:
+    """What the counted trials measured of one metric, by its column key, and how likely a trial is to land at or under `at`, a value in the recorded unit."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        raise HTTPException(status_code=503, detail="No job loaded")
+    try:
+        found = await asyncio.to_thread(metric_values, job, metric, at, confidence)
+    except ValueError as exc:
+        logger.exception("Could not read a metric of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No metric {metric} in this job")
+    return found
+
+
+@router.get("/api/unit-conversions")
+async def get_unit_conversions(
+    unit: list[str] = Query([]),
+) -> dict[str, UnitConversions]:
+    """The conversions from each `unit` into the unit filter's units, for showing a metric recorded in it."""
+    return {name: unit_conversions(name) for name in unit}
+
+
 @router.get("/{trial_id}", response_class=HTMLResponse)
 async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     """Land here when clicking a trial."""
@@ -525,6 +796,22 @@ async def get_plot_config_schema() -> dict[str, Any]:
     return _PlotConfig.model_json_schema(
         schema_generator=GenerateJsonSchemaWithDefaults
     )
+
+
+@router.post("/api/plot-config/trendify-script")
+async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
+    """
+    Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
+
+    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
+    """
+    try:
+        return {"script": config.to_trendify_script()}
+    except Exception as exc:
+        logger.exception("Could not write the Trendify script")
+        raise HTTPException(
+            status_code=500, detail=f"{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -1243,7 +1530,7 @@ async def get_trial_data(
                 if filter_list and col in data:
                     series = pl.Series(name=col, values=data[col], dtype=pl.Float64)
                     for f in filter_list:
-                        f = _origin_for_positions_only(f, _transform_type_of(col))
+                        f = origin_for_positions_only(f, _transform_type_of(col))
                         ctx = f.apply_with_context(series, exec_df)
                         if ctx is not None:
                             series = ctx
@@ -1261,7 +1548,7 @@ async def get_trial_data(
                 if series.dtype != pl.Float64:
                     series = series.cast(pl.Float64)
                 for f in filter_list:
-                    f = _origin_for_positions_only(f, _transform_type_of(col))
+                    f = origin_for_positions_only(f, _transform_type_of(col))
                     # context-aware filters (e.g. derivative/integral wrt another col)
                     ctx = f.apply_with_context(series, df)
                     if ctx is not None:
@@ -1417,108 +1704,6 @@ async def get_trial_media_file(trial_id: str, filename: str) -> FileResponse:
     )
 
 
-def _chart_data(dist: stochas.AnyDist) -> dict[str, Any]:
-    """
-    Return chart data for the distribution tooltip.
-
-    Categorical distributions are detected by duck-typing `choices` and rendered
-    as a bar chart. Permutations expose `items` but have no meaningful density to
-    plot, so only params are shown. All other distributions get a PDF/PMF trace
-    plus a CDF trace on a secondary y-axis.
-    """
-    import numpy as np
-
-    choices = getattr(dist, "choices", None)
-    if isinstance(choices, dict):
-        labels = [str(k) for k in choices]
-        probs = [float(v) for v in choices.values()]
-        return {
-            "chart_type": "categorical",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": labels,
-            "cat_probs": probs,
-            "is_discrete": True,
-        }
-
-    if getattr(dist, "items", None) is not None:
-        return {
-            "chart_type": "permutation",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": True,
-        }
-
-    n = 200
-    try:
-        if isinstance(dist, stochas.DiscreteDistribution):
-            k_low = int(dist.ppf(0.001))
-            k_high = max(int(dist.ppf(0.999)), k_low + 1)
-            k = np.arange(k_low, k_high + 1)
-            pdf_y = np.asarray(dist.pmf(k), dtype=float)
-            cdf_y = np.asarray(dist.cdf(k), dtype=float)
-            xs = [float(v) for v in k]
-            return {
-                "chart_type": "discrete",
-                "pdf_x": xs,
-                "pdf_y": pdf_y.tolist(),
-                "cdf_x": xs,
-                "cdf_y": cdf_y.tolist(),
-                "cat_labels": [],
-                "cat_probs": [],
-                "is_discrete": True,
-            }
-        if isinstance(dist, stochas.CauchyDistribution):
-            x_low = dist.theta - 5 * dist.sigma
-            x_high = dist.theta + 5 * dist.sigma
-        else:
-            x_low = float(dist.ppf(0.001))
-            x_high = float(dist.ppf(0.999))
-        x = np.linspace(x_low, x_high, n)
-        pdf_y = np.asarray(dist.pdf(x), dtype=float)
-        cdf_y = np.asarray(dist.cdf(x), dtype=float)
-        return {
-            "chart_type": "continuous",
-            "pdf_x": x.tolist(),
-            "pdf_y": pdf_y.tolist(),
-            "cdf_x": x.tolist(),
-            "cdf_y": cdf_y.tolist(),
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": False,
-        }
-    except Exception:
-        return {
-            "chart_type": "none",
-            "pdf_x": [],
-            "pdf_y": [],
-            "cdf_x": [],
-            "cdf_y": [],
-            "cat_labels": [],
-            "cat_probs": [],
-            "is_discrete": dist.is_discrete,
-        }
-
-
-def _extract_sampled_permutations(
-    named_raw: dict[str, Any], name: str
-) -> list[list[Any]] | None:
-    """Pull every drawn permutation out of a NamedValue's stored_value, where each draw is itself a list of items."""
-    entry = named_raw.get(name) or named_raw.get("root", {}).get(name)
-    if entry is None:
-        return None
-    sv = entry.get("stored_value")
-    if isinstance(sv, list) and sv and all(isinstance(row, list) for row in sv):
-        return sv
-    return None
-
-
 @router.get("/{trial_id}/dists")
 async def get_trial_dists(trial_id: str) -> dict[str, Any]:
     """Returns per-trial distribution configs merged with sampled values and PDF/PMF data."""
@@ -1540,62 +1725,9 @@ async def get_trial_dists(trial_id: str) -> dict[str, Any]:
     named_raw = read_named_values(trial_dir)
 
     loop = asyncio.get_running_loop()
-
-    def _build_entries() -> list[dict[str, Any]]:
-        entries = []
-        for dist in dist_dict.values():
-            chart = _chart_data(dist)
-            is_permutation = chart["chart_type"] == "permutation"
-            # permutations store each draw as a list of items (a 2D array overall), so
-            # the flat-scalar/flat-label extractors below don't apply to them
-            sampled_values = (
-                None if is_permutation else sampled_values_in_dist_unit(named_raw, dist)
-            )
-            sampled = sampled_values[0] if sampled_values else None
-            sampled_labels = (
-                None if is_permutation else extract_sampled_labels(named_raw, dist.name)
-            )
-            sampled_permutations = (
-                _extract_sampled_permutations(named_raw, dist.name)
-                if is_permutation
-                else None
-            )
-            z_score, percentile = z_and_percentile(dist, sampled)
-            # nominal may be any type T (float, str, list...); expose as a
-            # scalar float when possible, or as a string label (e.g. for
-            # categorical nominals like "class_A"), mirroring sampled_value /
-            # sampled_labels
-            nominal, nominal_label = split_nominal(
-                dist.nominal if dist.has_nominal else None
-            )
-            entries.append(
-                {
-                    "name": dist.name,
-                    "dist_type": dist.dist_type,
-                    "category": dist.category,
-                    "units": str(dist.unit) if dist.unit is not None else "unset",
-                    "nominal": nominal,
-                    "nominal_label": nominal_label,
-                    "sampled_value": sampled,
-                    "sampled_values": sampled_values,
-                    "sampled_labels": sampled_labels,
-                    "sampled_permutations": sampled_permutations,
-                    "z_score": z_score,
-                    "percentile": percentile,
-                    "is_discrete": chart["is_discrete"],
-                    "chart_type": chart["chart_type"],
-                    "pdf_x": chart["pdf_x"],
-                    "pdf_y": chart["pdf_y"],
-                    "cdf_x": chart["cdf_x"],
-                    "cdf_y": chart["cdf_y"],
-                    "cat_labels": chart["cat_labels"],
-                    "cat_probs": chart["cat_probs"],
-                    "params": {k: safe_param(v) for k, v in dist.table_params.items()},
-                }
-            )
-        return entries
-
-    entries = await loop.run_in_executor(None, _build_entries)
+    entries = await loop.run_in_executor(
+        None, lambda: [dist_entry(dist, named_raw) for dist in dist_dict.values()]
+    )
     return {"entries": entries}
 
 

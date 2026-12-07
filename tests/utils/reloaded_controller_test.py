@@ -16,13 +16,14 @@ from rich.text import Text
 
 import mujoco_mojo.runtime as rt
 from mujoco_mojo.stochas import NamedValue, ValueName
-from mujoco_mojo.utils.statusing import RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 import mujoco_mojo.utils.layers.reloaded.watcher as watcher_module
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
 from mujoco_mojo.utils.layers.reloaded.controller import (
     COMMAND_SUGGESTIONS,
     LogEvent,
     ArgumentView,
+    FunctionView,
     RequirementView,
     ExitEvent,
     HelpEvent,
@@ -33,6 +34,8 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
     ShowPaneEvent,
     StatusEvent,
     connection_lines,
+    control_states,
+    function_role,
     key_options,
     speed_label,
 )
@@ -2110,6 +2113,252 @@ def test_arg_kwarg_and_args_are_commands_and_take_what_follows_them() -> None:
     assert not ReloadedController.is_command("args please")
 
 
+# --- functions ---
+
+
+def test_the_status_lists_the_generator_the_runtime_and_the_objective(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.objective = "sim.score"
+
+    assert controller.status().functions == (
+        FunctionView("generator", "sim.generate", editable=True),
+        FunctionView("runtime", "sim.runtime", editable=True),
+        FunctionView("objective", "sim.score", editable=True),
+    )
+    assert [f.removable for f in controller.status().functions] == [False, True, True]
+
+
+def test_a_function_that_is_not_set_is_listed_without_a_path_and_cannot_be_removed(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.runtime = None
+
+    runtime, objective = controller.status().functions[1:]
+
+    assert (runtime.path, runtime.removable) == (None, False)
+    assert (objective.path, objective.removable) == (None, False)
+
+
+def test_a_session_loaded_from_a_saved_config_has_a_generator_that_cannot_be_edited(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.generator = None
+
+    generator, runtime, _ = controller.status().functions
+
+    assert (generator.path, generator.editable) == (None, False)
+    assert runtime.editable
+
+
+def test_function_gives_a_function_another_path_as_it_was_typed(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("function Objective Sim.Score")
+    controller.submit("function generator sim.other_generate")
+    controller.submit("function RUNTIME sim.other_runtime")
+
+    assert (session.generator, session.runtime, session.objective) == (
+        "sim.other_generate",
+        "sim.other_runtime",
+        "Sim.Score",
+    )
+    assert [(f.role, f.path) for f in controller.status().functions] == [
+        ("generator", "sim.other_generate"),
+        ("runtime", "sim.other_runtime"),
+        ("objective", "Sim.Score"),
+    ]
+    assert "The objective is now Sim.Score." in shown(log)
+
+
+def test_a_new_function_applies_from_the_next_run(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    seen: list[tuple[str | None, str | None]] = []
+    session.generation_behavior = lambda s: seen.append((s.generator, s.runtime))
+
+    controller.submit("function generator sim.other_generate")
+    controller.submit("function runtime sim.other_runtime")
+    controller.submit("run")
+    wait_idle(controller)
+
+    assert seen == [("sim.other_generate", "sim.other_runtime")]
+
+
+def test_the_runtime_and_the_objective_can_be_removed_and_the_run_button_follows(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.objective = "sim.score"
+    assert controller.status().last_command == "run"
+    assert control_states(RunState.IDLE, controller.has_runtime)["run"]
+
+    controller.submit("function runtime none")
+    controller.remove_function("objective")
+
+    assert (session.runtime, session.objective) == (None, None)
+    assert not controller.has_runtime
+    assert not control_states(RunState.IDLE, controller.has_runtime)["run"]
+    # Enter would otherwise repeat a run with nothing to run
+    assert controller.status().last_command == "gen"
+    assert "Removed the runtime." in shown(log)
+    assert "Removed the objective." in shown(log)
+
+
+def test_a_runtime_added_to_a_session_without_one_can_be_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.runtime = None
+    assert not control_states(RunState.IDLE, controller.has_runtime)["run"]
+
+    controller.submit("function runtime sim.runtime")
+    controller.submit("run")
+    wait_idle(controller)
+
+    assert controller.has_runtime
+    assert session.calls == [True]
+    assert "The runtime is now sim.runtime. Type run to try it." in shown(log)
+
+
+@pytest.mark.parametrize("word", ["none", "null", "NONE"])
+def test_none_removes_a_function_however_it_is_written(
+    controller: ReloadedController, session: FakeSession, word: str
+) -> None:
+    controller.submit(f"function runtime {word}")
+
+    assert session.runtime is None
+
+
+def test_a_function_that_cannot_be_removed_or_is_not_there_is_refused(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("function generator none")
+    controller.submit("function objective none")
+
+    assert session.generator == "sim.generate"
+    assert session.objective is None
+    messages = shown(log)
+    assert any("A generator is needed to build the model." in m for m in messages)
+    assert "There is no objective to remove." in messages
+
+
+def test_a_path_the_session_refuses_changes_nothing_and_says_why(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    session.function_error = "Failed to import module for `sim.missing`: no module"
+
+    controller.submit("function runtime sim.missing")
+
+    assert session.runtime == "sim.runtime"
+    messages = [m for m in shown(log) if "was not changed" in m]
+    assert messages == [
+        "The runtime was not changed. Failed to import module for `sim.missing`: no module"
+    ]
+    assert any(isinstance(e, LogEvent) and e.problem for e in log.events)
+
+
+def test_function_without_a_known_function_says_how_it_is_written(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    controller.submit("function jumper sim.x")
+
+    assert (session.generator, session.runtime) == ("sim.generate", "sim.runtime")
+    assert any("Invalid function." in m for m in shown(log))
+    assert any(isinstance(e, LogEvent) and e.problem for e in log.events)
+
+
+def test_functions_cannot_change_while_a_run_is_in_progress(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.submit("function runtime sim.other")
+    controller.remove_function("runtime")
+
+    assert session.runtime == "sim.runtime"
+    assert sum("run is in progress" in m for m in log.messages()) == 2
+
+    release.set()
+    wait_idle(controller)
+
+
+def test_the_functions_command_shows_the_functions_even_during_a_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    release = threading.Event()
+    session.generation_behavior = lambda s: release.wait(5)
+    controller.submit("gen")
+    assert session.started.wait(5)
+
+    controller.submit("functions")
+
+    assert ShowPaneEvent("functions") in log.events
+    release.set()
+    wait_idle(controller)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("function", "Sets a function, e.g. function runtime sim.runtime."),
+        (
+            "function jumper",
+            "Use function generator, runtime, or objective, then a path.",
+        ),
+        (
+            "function runtime",
+            "Give the runtime's import path, e.g. function runtime sim.runtime.",
+        ),
+        ("function runtime sim.other", "Sets the runtime to sim.other."),
+        ("function Runtime Sim.Other", "Sets the runtime to Sim.Other."),
+        ("function runtime none", "Removes the runtime."),
+        ("function objective none", "There is no objective to remove."),
+        ("function generator none", "The generator cannot be removed."),
+        ("functions", "Shows the functions."),
+    ],
+)
+def test_the_hint_says_what_a_function_command_would_do(
+    controller: ReloadedController, text: str, expected: str
+) -> None:
+    assert controller.describe(text) == expected
+
+
+def test_the_hint_says_a_saved_config_has_no_generator_to_change(
+    controller: ReloadedController, session: FakeSession
+) -> None:
+    session.generator = None
+
+    assert (
+        controller.describe("function generator sim.other")
+        == "A saved config has no generator to change."
+    )
+
+
+def test_function_and_functions_are_commands_and_the_help_lists_them(
+    controller: ReloadedController,
+) -> None:
+    assert ReloadedController.is_command("function runtime sim.runtime")
+    assert ReloadedController.is_command("functions")
+    assert not ReloadedController.is_command("functions please")
+    assert {"function ", "functions"} <= set(COMMAND_SUGGESTIONS)
+    assert {"functions", "function <role> <path>"} <= {
+        command for command, _ in controller.help_entries()
+    }
+    assert ReloadedController.did_you_mean("funtion runtime sim.runtime") == (
+        "function runtime sim.runtime"
+    )
+
+
+def test_function_role_reads_a_name_in_any_case_and_nothing_else() -> None:
+    assert function_role("Generator") == "generator"
+    assert function_role(" runtime ") == "runtime"
+    assert function_role("OBJECTIVE") == "objective"
+    assert function_role("run") is None
+    assert function_role("") is None
+
+
 # --- what a run reports ---
 
 
@@ -2153,6 +2402,28 @@ def test_requirements_that_all_pass_say_so(
 
     assert controller.status().last_outcome is Outcome.SUCCESS
     assert "✓ 1 of 1 requirement passed." in shown(log)
+
+
+def test_each_metric_is_logged_and_listed_after_a_run(
+    controller: ReloadedController, session: FakeSession, log: EventLog
+) -> None:
+    def measured(s: FakeSession) -> None:
+        s.metric_results = [
+            MetricResult(name="peak [z]", value=9.81234567),
+            MetricResult(name="settle", value=None, message="never settled"),
+        ]
+
+    session.behavior = measured
+    controller.submit("run")
+    wait_idle(controller)
+
+    lines = shown(log)
+    start = lines.index("Metrics")
+    assert lines[start + 1 : start + 3] == [
+        "  peak [z]: 9.81235",
+        "  settle: no value (never settled)",
+    ]
+    assert [m.name for m in controller.status().metrics] == ["peak [z]", "settle"]
 
 
 def test_each_score_is_shown_beside_the_one_before_it(
@@ -2387,7 +2658,7 @@ def test_pins_cannot_change_while_a_run_is_in_progress(
         ("unpin", "Unpins a named value, e.g. unpin friction."),
         ("unpin gain", "gain is not pinned."),
         ("values", "Shows the named values."),
-        ("requirements", "Shows the requirements."),
+        ("requirements", "Shows the requirements and metrics."),
     ],
 )
 def test_the_hint_says_what_a_pin_would_do(
