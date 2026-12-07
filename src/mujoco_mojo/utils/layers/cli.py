@@ -110,19 +110,21 @@ def _setup_cli_logging(verbose: int, quiet: int) -> logging.Logger:
 
 @overload
 def _load_func(
-    path: str, _return_module: Literal[False] = False
+    path: str, _return_module: Literal[False] = False, *, quiet: bool = False
 ) -> Callable[..., Any]: ...
 @overload
 def _load_func(
-    path: str, _return_module: Literal[True]
+    path: str, _return_module: Literal[True], *, quiet: bool = False
 ) -> tuple[Callable[..., Any], ModuleType]: ...
 def _load_func(
-    path: str, _return_module: bool = False
+    path: str, _return_module: bool = False, *, quiet: bool = False
 ) -> Callable[..., Any] | tuple[Callable[..., Any], ModuleType]:
     """
     Helper to dynamically import user logic, supporting classes and methods.
 
     If `_return_module` is set, returns a `(obj, module)` tuple, where `module` is the importable module the dotted path resolved against (e.g. a package `__init__` re-exporting a class), as opposed to the module the attribute is actually defined in. Reloading that module is what's needed to pick up re-exported names after an edit.
+
+    A path that cannot be loaded is printed and ends the command, unless `quiet` is set, which raises a `ValueError` with the reason instead and prints nothing, for a caller that carries on.
     """
     if "." not in sys.path:
         sys.path.insert(0, ".")
@@ -152,6 +154,10 @@ def _load_func(
             break
 
     if import_error is not None:
+        if quiet:
+            raise ValueError(
+                f"Failed to import module for `{path}`: {import_error}"
+            ) from import_error
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] Failed to import module for [bold green]`{path}`[/bold green]: {import_error}"
@@ -164,6 +170,8 @@ def _load_func(
         raise typer.Exit(code=1)
 
     if mod is None or attr_parts is None:
+        if quiet:
+            raise ValueError(f"Could not find module for `{path}`")
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] Could not find module for [bold green]`{path}`[/bold green]"
@@ -177,6 +185,8 @@ def _load_func(
         for part in attr_parts:
             obj = getattr(obj, part)
     except AttributeError as e:
+        if quiet:
+            raise ValueError(f"`{path}` not found: {e}") from e
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] [bold green]`{path}`[/bold green] not found: {e}"
@@ -185,6 +195,10 @@ def _load_func(
         raise typer.Exit(code=1)
 
     if not callable(obj):
+        if quiet:
+            raise ValueError(
+                f"`{path}` resolved to a {type(obj).__name__}, which is not callable."
+            )
         logger = get_logger(__name__)
         console.print(
             f"[bold red]Error:[/bold red] [bold green]`{path}`[/bold green] resolved to a "

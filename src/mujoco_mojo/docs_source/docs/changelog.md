@@ -49,6 +49,8 @@
     - Added `PlotConfig.to_trendify_script`, which writes it
 - `MojoDataFrame.with_filter_map` and `with_filters` now apply rotations, translations, and other filters that read more than their own column, and skip a filter that is switched off
 - Fixed the Dojo's Chat History export showing the Config JSON description
+- Added a Functions pane to Reloaded to change the generator, runtime, and objective, or add and remove the runtime and objective, without a restart
+- Fixed Reloaded keeping the old copy of a module that is imported only for its values, such as `US`
 - Added a table of contents to the Dojo, a collapsible sidebar that jumps to a section of the page and links to the docs, and a back to top button
 - The Mosaic's trial tiles can be searched, filtered by outcome, requirement, or value, and sorted by a metric or an input
 - The berthing and tennis racket examples start from keys in their models instead of setting their start in code

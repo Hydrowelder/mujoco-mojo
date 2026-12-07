@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, assert_never
 
 from rich.markup import escape
 
@@ -37,12 +37,15 @@ logger = get_logger(__name__)
 
 __all__ = [
     "COMMAND_SUGGESTIONS",
+    "FUNCTION_ROLES",
     "ArgumentKey",
     "ArgumentView",
     "ControllerEvent",
     "ControllerStatus",
     "EventSink",
     "ExitEvent",
+    "FunctionRole",
+    "FunctionView",
     "HelpEvent",
     "LogEvent",
     "NamedValueView",
@@ -64,6 +67,7 @@ __all__ = [
     "argument_label",
     "connection_lines",
     "control_states",
+    "function_role",
     "read_run_target",
     "speed_label",
 ]
@@ -93,6 +97,8 @@ COMMAND_SUGGESTIONS = (
     "arg ",
     "args",
     "kwarg ",
+    "function ",
+    "functions",
     "pin ",
     "unpin ",
     "values",
@@ -140,6 +146,8 @@ _COMMAND_WORDS = (
     "arg",
     "args",
     "kwarg",
+    "function",
+    "functions",
     "pin",
     "unpin",
     "values",
@@ -154,6 +162,7 @@ _TAKES_ARGUMENT = (
     "key",
     "arg",
     "kwarg",
+    "function",
     "pin",
     "unpin",
 )
@@ -274,6 +283,34 @@ class ArgumentView:
         return cls(key, repr(value), type_name(value), tuple(value_tokens(value)))
 
 
+type FunctionRole = Literal["generator", "runtime", "objective"]
+"""Which of the session's functions: the one that builds the model, the one that runs it, or the one that scores each run."""
+
+FUNCTION_ROLES: tuple[FunctionRole, ...] = ("generator", "runtime", "objective")
+"""The functions in the order the functions pane lists them."""
+
+
+def function_role(word: str) -> FunctionRole | None:
+    """The function `word` names, in any case, or `None` when it names none."""
+    return next((role for role in FUNCTION_ROLES if role == word.strip().lower()), None)
+
+
+@dataclass(frozen=True)
+class FunctionView:
+    """One of the session's functions, as the functions pane lists it."""
+
+    role: FunctionRole
+    path: str | None
+    """The function's import path. `None` for a runtime or objective the session has none of, and for the generator of a session loaded from a saved config."""
+    editable: bool
+    """Whether it can be given a path. The generator of a session loaded from a saved config cannot."""
+
+    @property
+    def removable(self) -> bool:
+        """Whether it can be taken away: the runtime and the objective when set, and never the generator."""
+        return self.role != "generator" and self.path is not None
+
+
 type ValueOrigin = Literal["drawn", "file", "pinned"]
 """Where a named value of the last model came from: drawn by the generator, set by the overrides file, or pinned during the session."""
 
@@ -389,6 +426,8 @@ class ControllerStatus:
     """The name of the last model's key marked `initial`, or `None` if no key is."""
     arguments: tuple[ArgumentView, ...] = ()
     """The positional arguments in order, then the keyword ones, that the next gen or run passes to the generator and the runtime."""
+    functions: tuple[FunctionView, ...] = ()
+    """The generator, the runtime, and the objective, in that order, that the next gen or run calls."""
     last_score: float | None = None
     """What the objective gave the most recent run, or `None` when it was not scored."""
     named_values: tuple[NamedValueView, ...] = ()
@@ -515,11 +554,12 @@ class StatusEvent:
     status: ControllerStatus
 
 
-Pane = Literal["log", "sensai", "args", "values", "requirements"]
-"""What the terminal UI's one pane shows: the log, the conversation with SensAI, the arguments, the named values, or the requirements."""
+Pane = Literal["log", "sensai", "functions", "args", "values", "requirements"]
+"""What the terminal UI's one pane shows: the log, the conversation with SensAI, the functions, the arguments, the named values, or the requirements."""
 
 _PANE_COMMANDS: dict[str, Pane] = {
     "log": "log",
+    "functions": "functions",
     "args": "args",
     "values": "values",
     "requirements": "requirements",
@@ -627,6 +667,7 @@ class ReloadedSession(Protocol):
     args: list[Any]
     kwargs: dict[str, Any]
     generator: str | None
+    objective: str | None
     pins: "dict[str, NamedValue[NDArray]]"
     named_values: "dict[str, NamedValue[NDArray]]"
     file_overrides: frozenset[str]
@@ -635,6 +676,8 @@ class ReloadedSession(Protocol):
     objective_score: float | None
 
     def requirement_states(self) -> list[rt.RequirementState]: ...
+
+    def set_function(self, role: FunctionRole, path: str | None) -> None: ...
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
@@ -760,12 +803,37 @@ class ReloadedController:
                     *(ArgumentView.of(i, v) for i, v in enumerate(self.session.args)),
                     *(ArgumentView.of(k, v) for k, v in self.session.kwargs.items()),
                 ),
+                functions=self._function_views(),
                 last_score=self._last_score,
                 named_values=self._named_value_views(),
                 pinnable=bool(self.session.generator),
                 requirements=self._requirement_views(),
                 metrics=tuple(self.session.metric_results),
             )
+
+    def _function_path(self, role: FunctionRole) -> str | None:
+        """The import path the session has for `role`, or `None` when it has none."""
+        match role:
+            case "generator":
+                return self.session.generator
+            case "runtime":
+                return self.session.runtime
+            case "objective":
+                return self.session.objective
+            case _:
+                assert_never(role)
+
+    def _function_views(self) -> tuple[FunctionView, ...]:
+        # a session loaded from a saved config has no generator, and cannot be given one
+        saved_config = self.session.generator is None
+        return tuple(
+            FunctionView(
+                role,
+                self._function_path(role),
+                editable=not (role == "generator" and saved_config),
+            )
+            for role in FUNCTION_ROLES
+        )
 
     def _requirement_views(self) -> tuple[RequirementView, ...]:
         """The last run's verdicts once it has them, and otherwise where each requirement stands, as it does during a run and after one that ended without verdicts."""
@@ -851,6 +919,18 @@ class ReloadedController:
                 "Show the arguments in place of the log, to add, edit, or remove them. They apply from the next gen or run",
             ),
             (
+                "function <role> <path>",
+                "Give the generator, runtime, or objective another import path, as in function runtime sim.runtime. It is imported first, and nothing changes if it does not load. It applies from the next gen or run",
+            ),
+            (
+                "function <role> none",
+                "Remove the runtime or the objective, which the generator cannot do without",
+            ),
+            (
+                "functions",
+                "Show the generator, runtime, and objective in place of the log, to change or remove them",
+            ),
+            (
                 "pin <name>=<value>",
                 "Hold a named value at a value from the next gen or run, in place of its draw and of an --overrides file",
             ),
@@ -910,6 +990,8 @@ class ReloadedController:
             return "Shows the log."
         if raw == "args":
             return "Shows the arguments."
+        if raw == "functions":
+            return "Shows the functions."
         if raw == "values":
             return "Shows the named values."
         if raw == "requirements":
@@ -977,6 +1059,8 @@ class ReloadedController:
                 return self._describe_arg(self._original_argument(text))
             case ("kwarg", _):
                 return self._describe_kwarg(self._original_argument(text))
+            case ("function", _):
+                return self._describe_function(self._original_argument(text))
             case ("pin", _):
                 return self._describe_pin(self._original_argument(text))
             case ("unpin", _):
@@ -1133,6 +1217,26 @@ class ReloadedController:
             return f"Replaces {name} with {value!r} ({type_name(value)})."
         return f"Adds {_assignment(name, value)}."
 
+    def _describe_function(self, text: str) -> str:
+        if text == "":
+            return "Sets a function, e.g. function runtime sim.runtime."
+        word, _, path = text.partition(" ")
+        role = function_role(word)
+        if role is None:
+            return "Use function generator, runtime, or objective, then a path."
+        path = path.strip()
+        if path == "":
+            return f"Give the {role}'s import path, e.g. function {role} sim.{role}."
+        if role == "generator" and self.session.generator is None:
+            return "A saved config has no generator to change."
+        if path.lower() in ("none", "null"):
+            if role == "generator":
+                return "The generator cannot be removed."
+            if self._function_path(role) is None:
+                return f"There is no {role} to remove."
+            return f"Removes the {role}."
+        return f"Sets the {role} to {path}."
+
     def _describe_pin(self, text: str) -> str:
         if text == "":
             return "Pins a named value, e.g. pin friction=0.3."
@@ -1267,6 +1371,8 @@ class ReloadedController:
                 self.add_arg(self._original_argument(text))
             case ("kwarg", _) if arg:
                 self.set_kwarg(self._original_argument(text))
+            case ("function", _) if arg:
+                self.function(self._original_argument(text))
             case ("pin", _) if arg:
                 self.pin(self._original_argument(text))
             case ("unpin", _) if arg:
@@ -1770,6 +1876,54 @@ class ReloadedController:
                 f"[bold red]There is no argument {escape(argument_label(key))}.[/bold red]"
             )
         return found
+
+    def function(self, text: str) -> None:
+        """Gives a function another import path, as `text` writes it: the generator, runtime, or objective, then the path or `none`, as in `runtime sim.runtime`. Refused during a run."""
+        word, _, path = text.strip().partition(" ")
+        role = function_role(word)
+        if role is None:
+            self._refuse(
+                "[bold red]Invalid function.[/bold red] Use: function <generator|runtime|objective> <import path>, "
+                "or none to remove the runtime or the objective"
+            )
+            return
+        self.set_function(role, path)
+
+    def set_function(self, role: FunctionRole, text: str) -> None:
+        """Gives `role` the function at the import path `text` from the next gen or run on, or removes the runtime or the objective when `text` is empty, `none`, or `null`. The path is imported first, so one that does not load changes nothing. Refused while a run is in progress."""
+        if not self._idle_or_hint():
+            return
+        path = text.strip()
+        removing = path.lower() in ("", "none", "null")
+        before = self._function_path(role)
+        if removing and before is None and role != "generator":
+            self._refuse(f"[bold red]There is no {role} to remove.[/bold red]")
+            return
+        try:
+            self.session.set_function(role, None if removing else path)
+        except ValueError as e:
+            self._refuse(
+                f"[bold red]The {role} was not changed.[/bold red] {escape(str(e))}"
+            )
+            return
+        if removing:
+            self._log(f"[dim]Removed the {role}.[/dim]")
+            if role == "runtime":
+                # Enter would otherwise repeat a run that has nothing to run
+                with self._lock:
+                    self._last_command = "gen"
+        else:
+            follow = (
+                " Type [bold]run[/bold] to try it."
+                if role == "runtime" and before is None
+                else ""
+            )
+            self._log(f"[dim]The {role} is now {escape(path)}.{follow}[/dim]")
+        self._emit_status()
+
+    def remove_function(self, role: FunctionRole) -> None:
+        """Removes the runtime or the objective, which a row's remove button in the functions pane asks for. Refused during a run."""
+        self.set_function(role, "none")
 
     def pin(self, text: str) -> None:
         """Holds the named value `text` writes as `name=value` at that value from the next gen or run on, in place of its draw and of the overrides file, or a `name` alone at the value it has. Refused during a run, and for a model loaded from a saved config."""

@@ -69,6 +69,9 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     CommandInput,
     ExplainButton,
     FieldEditor,
+    FunctionPath,
+    FunctionRow,
+    FunctionsPane,
     HelpScreen,
     KeyField,
     ParamField,
@@ -82,6 +85,7 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     TuiLogHandler,
     VALUE_STYLES,
     argument_command,
+    functions_command,
     key_label,
     fit_title,
     next_pane,
@@ -811,7 +815,10 @@ def test_the_app_starts_with_its_panels_the_hint_and_a_control_row(
             assert app.query_one("#hint", Static).display
             assert app.query_one(ExplainButton).has_class("-open")
             assert app.query_one(CommandInput).placeholder == CommandInput.PLACEHOLDER
-            assert pane_title_text(app) == "Log · SensAI · Args · Values · Requirements"
+            assert (
+                pane_title_text(app)
+                == "Log · SensAI · Functions · Args · Values · Requirements"
+            )
             assert app.query_one("#command-box").border_title == "Command"
             # the title shares the status row, so there is no header row above it
             assert title.region.y == app.query_one("#badge").region.y
@@ -1254,11 +1261,11 @@ class TestTheSensAIPane:
     def test_the_title_names_every_pane_and_marks_an_unseen_answer(self) -> None:
         assert (
             Content.from_markup(tui_module.pane_title("log")).plain
-            == "Log · SensAI · Args · Values · Requirements"
+            == "Log · SensAI · Functions · Args · Values · Requirements"
         )
         assert (
             Content.from_markup(tui_module.pane_title("log", unread=True)).plain
-            == "Log · SensAI • · Args · Values · Requirements"
+            == "Log · SensAI • · Functions · Args · Values · Requirements"
         )
 
     def test_a_click_on_a_name_in_the_title_shows_that_pane(
@@ -1293,10 +1300,15 @@ class TestTheSensAIPane:
 
                 command.value = "how do I pause?"
                 await pilot.press("tab")
-                await wait_until(pilot, lambda: shown_pane(app) == "args-pane")
+                await wait_until(pilot, lambda: shown_pane(app) == "functions-pane")
                 assert command.value == "how do I pause?"
 
-                for pane in ("values-pane", "requirements-pane", "log"):
+                for pane in (
+                    "args-pane",
+                    "values-pane",
+                    "requirements-pane",
+                    "log",
+                ):
                     await pilot.press("tab")
                     await wait_until(pilot, lambda: shown_pane(app) == pane)
 
@@ -1388,7 +1400,7 @@ class TestTheSensAIPane:
                     pilot,
                     lambda: (
                         pane_title_text(app)
-                        == "Log · SensAI · Args · Values · Requirements"
+                        == "Log · SensAI · Functions · Args · Values · Requirements"
                     ),
                 )
                 assert "Use pause." in sensai_text(app)
@@ -1665,11 +1677,13 @@ class TestTheArgumentsPane:
         assert [
             next_pane("log"),
             next_pane("sensai"),
+            next_pane("functions"),
             next_pane("args"),
             next_pane("values"),
             next_pane("requirements"),
         ] == [
             "sensai",
+            "functions",
             "args",
             "values",
             "requirements",
@@ -1793,6 +1807,258 @@ class TestTheArgumentsPane:
                 await wait_until(pilot, lambda: badge_text(app) == "IDLE")
                 await wait_until(
                     pilot, lambda: not app.query_one(ArgumentRow).is_disabled
+                )
+                assert pane.border_subtitle is None
+
+        run(scenario())
+
+
+class TestTheFunctionsPane:
+    """The Functions pane lists the generator, the runtime, and the objective, and changes their paths and removes the runtime and the objective."""
+
+    @staticmethod
+    def path_shown(row: FunctionRow) -> str:
+        """The path an editable row shows, or the text standing in for it on a row that cannot be edited."""
+        editable = list(row.query(".shown").results(Static))
+        cell = editable[0] if editable else row.query_one(".col-value", Static)
+        return str(cell.render())
+
+    @staticmethod
+    def rows(app: ReloadedApp) -> list[tuple[str, str, str]]:
+        """Each row's function, path, and note, as shown."""
+        return [
+            (
+                str(row.query_one(".col-name", Static).render()),
+                TestTheFunctionsPane.path_shown(row),
+                str(row.query_one(".col-type", Static).render()),
+            )
+            for row in app.query(FunctionRow)
+        ]
+
+    @staticmethod
+    def readout(app: ReloadedApp) -> str:
+        subtitle = app.query_one("#command-box").border_subtitle
+        return "" if subtitle is None else Content.from_markup(str(subtitle)).plain
+
+    @staticmethod
+    async def show(pilot: Pilot[None], app: ReloadedApp) -> None:
+        app.query_one(CommandInput).value = "functions"
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: shown_pane(app) == "functions-pane")
+
+    @pytest.mark.parametrize(
+        ("line", "command"),
+        [
+            ("runtime=sim.other", "function runtime sim.other"),
+            (" Objective = Sim.Score ", "function Objective Sim.Score"),
+            ("generator=sim.new", "function generator sim.new"),
+            ("runtime sim.other", "function runtime sim.other"),
+            ("runtime none", "function runtime none"),
+            ("runtime=none", "function runtime none"),
+            # a name alone is for `function` to answer, except `runtime`, which is also the run command
+            ("generator", "function generator"),
+            ("objective", "function objective"),
+            ("runtime", "runtime"),
+            ("gen", "gen"),
+            ("seed 3", "seed 3"),
+            ("function runtime sim.other", "function runtime sim.other"),
+            ("trail 3", "trail 3"),
+            ("sim.other", "function sim.other"),
+        ],
+    )
+    def test_a_line_typed_in_the_pane_sets_a_function_unless_it_is_a_command(
+        self, line: str, command: str
+    ) -> None:
+        assert functions_command(line) == command
+
+    def test_each_function_is_listed_with_its_path_and_what_it_does(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(objective="sim.score"))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                assert app.query_one("#command-box").border_title == "Set a function"
+                assert hint_text(app) == "Type runtime=sim.runtime to set a function."
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert self.rows(app) == [
+                    ("generator", "sim.generate", "builds the model"),
+                    ("runtime", "sim.runtime", "runs the model"),
+                    ("objective", "sim.score", "scores each run"),
+                ]
+
+        run(scenario())
+
+    def test_a_function_the_session_does_not_have_reads_none_and_has_nothing_to_remove(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(runtime=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert [row[1] for row in self.rows(app)] == [
+                    "sim.generate",
+                    "none",
+                    "none",
+                ]
+                # only a set runtime or objective has a button to remove it
+                assert [bool(row.query(Button)) for row in app.query(FunctionRow)] == [
+                    False,
+                    False,
+                    False,
+                ]
+
+        run(scenario())
+
+    def test_a_typed_line_sets_a_function_and_the_run_button_follows_the_runtime(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(runtime=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                command = app.query_one(CommandInput)
+                run_button = next(
+                    b for b in app.query(ControlButton) if b.command == "run"
+                )
+                assert run_button.disabled
+
+                # the hint says what the line will do before it is entered
+                command.value = "runtime=sim.runtime"
+                await wait_until(
+                    pilot,
+                    lambda: "Sets the runtime to sim.runtime." in hint_text(app),
+                )
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.runtime == "sim.runtime")
+                await wait_until(
+                    pilot,
+                    lambda: self.rows(app)[1][1] == "sim.runtime",
+                )
+                await wait_until(pilot, lambda: not run_button.disabled)
+
+                # a command still runs, and an empty line does nothing
+                command.value = "gen"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.calls == [False])
+                await pilot.press("enter")
+                await pilot.pause(0.2)
+                assert session.calls == [False]
+
+        run(scenario())
+
+    def test_a_path_that_does_not_load_is_refused_and_the_row_is_unchanged(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(
+            tmp_path, FakeSession(function_error="Failed to import `sim.missing`")
+        )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                app.query_one(CommandInput).value = "runtime=sim.missing"
+                await pilot.press("enter")
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "The runtime was not changed. Failed to import `sim.missing`"
+                        in self.readout(app)
+                    ),
+                )
+                assert session.runtime == "sim.runtime"
+                assert self.rows(app)[1][1] == "sim.runtime"
+
+        run(scenario())
+
+    def test_a_click_on_a_path_edits_it_and_one_on_the_cross_removes_the_function(
+        self, tmp_path: Path
+    ) -> None:
+        app, session = make_app(tmp_path, FakeSession(objective="sim.score"))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                path = list(app.query(FunctionPath))[1]
+                await pilot.click(path)
+                assert path.has_class("-editing")
+                editor = path.query_one(FieldEditor)
+                assert editor.value == "sim.runtime"
+                editor.value = "sim.fast_runtime"
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.runtime == "sim.fast_runtime")
+                await wait_until(
+                    pilot, lambda: self.rows(app)[1][1] == "sim.fast_runtime"
+                )
+                assert app.focused is app.query_one(CommandInput)
+
+                # Esc drops an edit
+                path = app.query(FunctionPath).first()
+                await pilot.click(path)
+                path.query_one(FieldEditor).value = "changed"
+                await pilot.press("escape")
+                assert not path.has_class("-editing")
+                assert session.generator == "sim.generate"
+
+                # the generator has no cross, and the runtime and the objective do
+                rows = list(app.query(FunctionRow))
+                assert not rows[0].query(Button)
+                await pilot.click(rows[2].query_one(Button))
+                await wait_until(pilot, lambda: session.objective is None)
+                await wait_until(pilot, lambda: self.rows(app)[2][1] == "none")
+                await pilot.click(list(app.query(FunctionRow))[1].query_one(Button))
+                await wait_until(pilot, lambda: session.runtime is None)
+                await wait_until(pilot, lambda: self.rows(app)[1][1] == "none")
+                assert app.focused is app.query_one(CommandInput)
+
+        run(scenario())
+
+    def test_a_session_loaded_from_a_saved_config_shows_a_generator_that_cannot_be_edited(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = make_app(tmp_path, FakeSession(generator=None))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                assert self.rows(app)[0] == (
+                    "generator",
+                    "loaded from a saved config",
+                    "builds the model",
+                )
+                assert len(list(app.query(FunctionPath))) == 2
+
+        run(scenario())
+
+    def test_the_rows_are_locked_while_a_run_goes(self, tmp_path: Path) -> None:
+        app, session = make_app(tmp_path, FakeSession(behavior=SteppingRuntime()))
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                pane = app.query_one(FunctionsPane)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                await pilot.press("f3")
+                await wait_until(pilot, lambda: badge_text(app) == "RUNNING")
+                await wait_until(pilot, lambda: app.query_one(FunctionRow).is_disabled)
+                assert pane.border_subtitle == "locked until the run ends"
+                rows = list(app.query(FunctionRow))
+                await pilot.click(rows[1].query_one(Button))
+                await pilot.pause(0.1)
+                assert session.runtime == "sim.runtime"
+
+                await pilot.press("escape")
+                await wait_until(pilot, lambda: badge_text(app) == "IDLE")
+                await wait_until(
+                    pilot, lambda: not app.query_one(FunctionRow).is_disabled
                 )
                 assert pane.border_subtitle is None
 
@@ -2315,6 +2581,7 @@ class TestTheDescriptionsScroll:
     @pytest.mark.parametrize(
         ("command", "pane_id"),
         [
+            ("functions", "functions-pane"),
             ("args", "args-pane"),
             ("values", "values-pane"),
             ("requirements", "requirements-pane"),

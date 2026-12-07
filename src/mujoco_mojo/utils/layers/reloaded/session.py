@@ -1,3 +1,6 @@
+import ast
+import importlib
+import importlib.util
 import logging
 import shutil
 import sys
@@ -75,7 +78,7 @@ from .backends import (
     ViewerUnavailableError,
     check_studio_available,
 )
-from .controller import ReloadedController
+from .controller import FunctionRole, ReloadedController
 from .tui import LogBuffer, ReloadedApp, TuiLogHandler
 
 logger = get_logger(__name__)
@@ -101,12 +104,83 @@ def start_key_argument(start_key: str | None) -> KeyName | int | None:
     return int(start_key) if start_key.isdigit() else KeyName(start_key)
 
 
+def check_distinct_functions(paths: dict[str, str | None]) -> None:
+    """Raises a `ValueError` naming both roles when two of the functions in `paths`, by role, have the same import path. A role with no path is skipped."""
+    seen: dict[str, str] = {}
+    for role, path in paths.items():
+        if path is None:
+            continue
+        if path in seen:
+            raise ValueError(
+                f"'{path}' is assigned to both '{seen[path]}' and '{role}'. "
+                "Each function must be unique."
+            )
+        seen[path] = role
+
+
+_MOJO_PACKAGES = (__name__.partition(".")[0], "stochas")
+_MOJO_EXAMPLES = f"{_MOJO_PACKAGES[0]}.examples"
+
+
+def _is_mojo_library(module: types.ModuleType) -> bool:
+    """Whether a module is part of Mojo itself, which a reload must leave alone even when its source sits under the project root, as it does in Mojo's own checkout: a second copy of a class like `UnitDescriptor` is rejected by every model that was built against the first. The packaged examples are the exception, since they are written like user code."""
+    name = getattr(module, "__name__", "")
+    if name == _MOJO_EXAMPLES or name.startswith(f"{_MOJO_EXAMPLES}."):
+        return False
+    return name.partition(".")[0] in _MOJO_PACKAGES
+
+
+def _is_project_module(module: types.ModuleType, project_root: Path) -> bool:
+    """Whether a module is a file under `project_root` that is not an installed library or Mojo itself."""
+    if _is_mojo_library(module):
+        return False
+    file = getattr(module, "__file__", None)
+    if not file:
+        return False
+    path = Path(file).resolve()
+    is_library = "site-packages" in path.parts or "dist-packages" in path.parts
+    return path.is_relative_to(project_root) and not is_library
+
+
+def _imported_siblings(module: types.ModuleType) -> list[types.ModuleType]:
+    """The loaded modules that a module's source imports from its own package, which its namespace can't be trusted to lead back to since a name like `US` points at the module of its class and not at the file that made it."""
+    file = getattr(module, "__file__", None)
+    if not file:
+        return []
+    try:
+        tree = ast.parse(Path(file).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return []
+
+    package = module.__package__ or ""
+    siblings: dict[str, types.ModuleType] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        try:
+            base = importlib.util.resolve_name(
+                "." * node.level + (node.module or ""), package
+            )
+        except ImportError:
+            continue
+        for name in (base, *(f"{base}.{alias.name}" for alias in node.names)):
+            target = sys.modules.get(name)
+            if target is None or target is module:
+                continue
+            # an ancestor package is never a dependency, and an absolute import is followed only
+            # inside the importing file's own package so the library itself is left alone
+            if module.__name__.startswith(name + "."):
+                continue
+            within = name.startswith(package + ".") if package else "." not in name
+            if node.level > 0 or within:
+                siblings[name] = target
+    return list(siblings.values())
+
+
 def recursive_reload(
     module, project_root: Path, visited: set[types.ModuleType] | None = None
 ) -> None:
     """Recursively reloads modules, but only if they live inside project_root."""
-    import importlib
-
     if visited is None:
         visited = set()
 
@@ -126,44 +200,35 @@ def recursive_reload(
         module_name = module.__name__
         # find all submodules in sys modules that belong to this package
         for name, mod in list(sys.modules.items()):
-            if mod is not None and name.startswith(module_name + "."):
-                mod_file = getattr(mod, "__file__", None)
-                if mod_file:
-                    mod_path = Path(mod_file).resolve()
-                    is_local = mod_path.is_relative_to(project_root)
-                    is_library = (
-                        "site-packages" in mod_path.parts
-                        or "dist-packages" in mod_path.parts
-                    )
-                    if is_local and not is_library and mod not in visited:
-                        submoduels_to_reload.append(mod)
+            if (
+                mod is not None
+                and name.startswith(module_name + ".")
+                and mod not in visited
+                and _is_project_module(mod, project_root)
+            ):
+                submoduels_to_reload.append(mod)
 
     # recursively reload discovered submodules first
     for submod in submoduels_to_reload:
         recursive_reload(submod, project_root, visited)
 
+    # reload what the source imports before this module, so its own imports see the new code
+    for sibling in _imported_siblings(module):
+        if sibling not in visited and _is_project_module(sibling, project_root):
+            recursive_reload(sibling, project_root, visited)
+
     # check objects in module dict for cross-moduel references
     for name in list(module.__dict__.keys()):
         obj = module.__dict__[name]
         if hasattr(obj, "__module__"):
-            child_module_name = obj.__module__
-            child_module = sys.modules.get(child_module_name)
+            child_module = sys.modules.get(obj.__module__)
 
-            if child_module and child_module not in visited:
-                child_file = getattr(child_module, "__file__", None)
-
-                if child_file:
-                    child_path = Path(child_file).resolve()
-
-                    # must be inside project root AND NOT inside site-packages
-                    is_local = child_path.is_relative_to(project_root)
-                    is_library = (
-                        "site-packages" in child_path.parts
-                        or "dist-packages" in child_path.parts
-                    )
-
-                    if is_local and not is_library:
-                        recursive_reload(child_module, project_root, visited)
+            if (
+                child_module
+                and child_module not in visited
+                and _is_project_module(child_module, project_root)
+            ):
+                recursive_reload(child_module, project_root, visited)
 
     try:
         importlib.reload(module)
@@ -378,6 +443,35 @@ class MojoReloaded:
             return nullcontext()
         return trial_status.record_step(step_name=step_name)
 
+    def function_paths(self) -> dict[str, str | None]:
+        """The import path of each function by role, `None` for one the session has none of."""
+        return {
+            "generator": self.generator,
+            "runtime": self.runtime,
+            "objective": self.objective,
+        }
+
+    def set_function(self, role: FunctionRole, path: str | None) -> None:
+        """
+        Gives `role` the function at the import path `path`, which the next `generate_construct` calls, or takes the runtime or the objective away with `None`.
+
+        Raises a `ValueError` that says why when it cannot, and changes nothing then: the generator cannot be removed, or given to a session that loads a saved config, a path cannot be shared with another role, and the path has to import and be callable.
+        """
+        from ..cli import _load_func
+
+        if path is None:
+            if role == "generator":
+                raise ValueError("A generator is needed to build the model.")
+            setattr(self, role, None)
+            return
+        if role == "generator" and self.config_path:
+            raise ValueError(
+                "This session loads a saved config, so it has no generator to change."
+            )
+        check_distinct_functions({**self.function_paths(), role: path})
+        _load_func(path, quiet=True)
+        setattr(self, role, path)
+
     def validate(self) -> None:
         if self.generator and self.config_path:
             raise ValueError(
@@ -386,20 +480,7 @@ class MojoReloaded:
         elif not self.generator and not self.config_path:
             raise ValueError("A generator option or config option must be provided.")
 
-        paths = {
-            "generator": self.generator,
-            "runtime": self.runtime,
-            "objective": self.objective,
-        }
-        non_none = {k: v for k, v in paths.items() if v is not None}
-        seen: dict[str, str] = {}
-        for role, path in non_none.items():
-            if path in seen:
-                raise ValueError(
-                    f"'{path}' is assigned to both '{seen[path]}' and '{role}'. "
-                    "Each function must be unique."
-                )
-            seen[path] = role
+        check_distinct_functions(self.function_paths())
 
         if self.config_path:
             self.config_path = self.config_path.resolve()
@@ -722,7 +803,10 @@ class MojoReloaded:
                     job_status.trial_nums = sorted(
                         {*job_status.trial_nums, self.trial_num}
                     )
-                # the arguments can change between runs, so the job records the latest
+                # the functions and arguments can change between runs, so the job records the latest
+                job_status.generator = MojoRunner.inspect_protocol(gen_func)
+                job_status.runtime = MojoRunner.inspect_protocol(run_func)
+                job_status.objective = MojoRunner.inspect_protocol(objective_func)
                 job_status.args_used = describe_args(self.args)
                 job_status.kwargs_used = describe_kwargs(self.kwargs)
                 job_status.update_trial(status=trial_status)

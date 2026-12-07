@@ -21,6 +21,7 @@ from mujoco_mojo.utils.layers.reloaded.backends.base import (
 )
 from mujoco_mojo.utils.layers.reloaded.controller import (
     ControllerEvent,
+    FunctionRole,
     LogEvent,
     ReloadedController,
     RunState,
@@ -55,6 +56,9 @@ class FakeSession:
     args: list[Any] = field(default_factory=list)
     kwargs: dict[str, Any] = field(default_factory=dict)
     generator: str | None = "sim.generate"
+    objective: str | None = None
+    function_error: str | None = None
+    """When set, `set_function` refuses with this reason, as the real session does for a path that does not import."""
     pins: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
     named_values: dict[str, NamedValue[NDArray]] = field(default_factory=dict)
     file_overrides: frozenset[str] = frozenset()
@@ -75,6 +79,13 @@ class FakeSession:
 
     def requirement_states(self) -> list[rt.RequirementState]:
         return list(self.live_requirements)
+
+    def set_function(self, role: FunctionRole, path: str | None) -> None:
+        if self.function_error is not None:
+            raise ValueError(self.function_error)
+        if path is None and role == "generator":
+            raise ValueError("A generator is needed to build the model.")
+        setattr(self, role, path)
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
