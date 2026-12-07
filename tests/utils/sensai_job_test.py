@@ -37,6 +37,8 @@ from mujoco_mojo.utils.statusing import (
     TrialStatus,
 )
 
+pytestmark = pytest.mark.usefixtures("default_statistics")
+
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 """When the trials in these tests begin, and a little after it is the test's `now`."""
 

@@ -440,9 +440,9 @@ mujoco-mojo examples run [OPTIONS] NAME
 
 **Arguments**
 
-| Argument | Type                                                                                             | Description                                                                 |
-| :------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| `NAME`   | one of `vlr`, `berthing`, `boxes-and-springs`, `boxes-and-springs-optimization`, `tennis-racket` | Which example to open. mujoco-mojo examples list says what each one models. |
+| Argument | Type                                                                                                         | Description                                                                 |
+| :------- | :----------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| `NAME`   | one of `vlr`, `berthing`, `boxes-and-springs`, `boxes-and-springs-optimization`, `tennis-racket`, `foosball` | Which example to open. mujoco-mojo examples list says what each one models. |
 
 **Options**
 

@@ -35,6 +35,18 @@ def isolated_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterato
 
 
 @pytest.fixture
+def default_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Puts the `[statistics]` settings at their defaults, whatever the settings files of the machine say.
+
+    A requirement's verdict and a metric's bounds read the pass probability, the confidence and the allowed failures from the settings, so a test that counts trials or expects a verdict fails for anyone who has changed them. An environment variable outranks the files, and a test that needs other values sets its own after this.
+    """
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__PASS_PROBABILITY", "0")
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__CONFIDENCE", "0.95")
+    monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__ALLOWED_FAILURES", "0")
+
+
+@pytest.fixture
 def help_text() -> Callable[..., str]:
     """
     Returns a function that runs `mujoco-mojo <args> --help` and gives back its text without styling.

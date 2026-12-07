@@ -44,6 +44,8 @@ from mujoco_mojo.utils.statusing import (
     TrialStatus,
 )
 
+pytestmark = pytest.mark.usefixtures("default_statistics")
+
 TRIALS = 20
 LIMIT = 20.0
 
