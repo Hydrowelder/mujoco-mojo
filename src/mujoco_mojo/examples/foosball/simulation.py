@@ -12,7 +12,7 @@ from .bar import Bar
 from .cameras import Cameras
 from .controller import Controller
 from .environment import Environment
-from .meta import TIMESTEP, US, BarPos, Play, Side
+from .meta import TIMESTEP, US, BarPos, Side
 from .result import Result
 from .table import Table
 
@@ -93,22 +93,14 @@ def runtime(
         for controller in game.controllers:
             controller.register()
 
-        recorder = game.cameras.add_recorders(
-            mojo_model, state, game.table, game.ball, game.result
+        sounds = game.cameras.add_recorders(
+            mojo_model,
+            state,
+            game.table,
+            game.ball,
+            game.result,
+            bars=[bar for controller in game.controllers for bar in controller.bars],
         )
-
-        # each servo with its top speed and pitch, so sliding sounds lower than swinging
-        servos = [
-            (servo, top_speed, pitch)
-            for controller in game.controllers
-            for bar in controller.bars
-            for servo, top_speed, pitch in (
-                (bar.slide_servo, Play.SLIDE_SPEED, 220.0),
-                (bar.rotate_servo, Play.SWING_SPEED, 520.0),
-            )
-        ]
-        times = []
-        speeds = [[] for _ in servos]
 
         goal_scored = False
         ball_out_of_play = False
@@ -155,22 +147,13 @@ def runtime(
                     ended_at = state.data.time
 
             rm.step(state, clear_xfrc_applied=False)
-
-            times.append(state.data.time)
-            for (servo, _, _), heard in zip(servos, speeds, strict=True):
-                heard.append(servo.rt_velocity(state))
+            sounds.listen(state)
 
         if not (goal_scored or ball_out_of_play):
             logger.info("No goal was scored")
 
         if rm.recording:
-            # quiet enough that all the motors together stay under full scale
-            recorder.audio = [
-                servo.motor_sound(
-                    times, heard, top_speed=top_speed, frequency=pitch, volume=0.12
-                )
-                for (servo, top_speed, pitch), heard in zip(servos, speeds, strict=True)
-            ]
+            sounds.add_to_video()
 
     return mojo_model
 

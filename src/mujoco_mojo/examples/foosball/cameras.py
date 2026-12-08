@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Self
 
 import numpy as np
@@ -7,12 +8,60 @@ import numpy as np
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
 
-from .meta import US, TableDimension
+from .meta import US, Play, TableDimension
 
 if TYPE_CHECKING:
     from .ball import Ball
+    from .bar import Bar
     from .result import Result
     from .table import Table
+
+
+@dataclass
+class MotorSounds:
+    """The sound of the bars' motors on a video. A sound is made from how fast its servo moved, so the servos are listened to as the game goes and the audio is given to the recorder at the end."""
+
+    recorder: rt.VideoRecorder
+    bars: list[Bar]
+
+    _times: list[float] = field(default_factory=list, init=False)
+    _speeds: dict[str, list[float | mojo.VecN]] = field(
+        default_factory=dict, init=False
+    )
+
+    @property
+    def _voices(self) -> list[tuple[mojo.ActuatorPosition, float, float]]:
+        """Each servo with its top speed and pitch, so sliding sounds lower than swinging."""
+        return [
+            voice
+            for bar in self.bars
+            for voice in (
+                (bar.slide_servo, Play.SLIDE_SPEED, 220.0),
+                (bar.rotate_servo, Play.SWING_SPEED, 520.0),
+            )
+        ]
+
+    def listen(self, state: mojo.MjState) -> None:
+        """Notes how fast every servo is moving. Call it after each step."""
+        self._times.append(state.data.time)
+        for servo, _, _ in self._voices:
+            self._speeds.setdefault(str(servo.name), []).append(
+                servo.rt_velocity(state)
+            )
+
+    def add_to_video(self) -> None:
+        """Gives the recorder the audio. Call it before leaving the runtime manager's `with` block, which saves the video."""
+        # quiet enough that all the motors together stay under full scale
+        self.recorder.audio = [
+            servo.motor_sound(
+                self._times,
+                self._speeds[str(servo.name)],
+                top_speed=top_speed,
+                frequency=pitch,
+                volume=0.12,
+            )
+            for servo, top_speed, pitch in self._voices
+        ]
 
 
 class Cameras(mojo.UserData):
@@ -50,7 +99,9 @@ class Cameras(mojo.UserData):
         table: Table,
         ball: Ball,
         result: Result,
-    ) -> rt.VideoRecorder:
+        bars: list[Bar],
+    ) -> MotorSounds:
+        """Films the table from above. The video's sound is the motors of `bars`, which the returned `MotorSounds` listens for and adds."""
         assert self.top_down.name
 
         # --8<-- [start:recorder]
@@ -98,4 +149,4 @@ class Cameras(mojo.UserData):
             .register_to_rm()
         )
         # --8<-- [end:recorder]
-        return recorder
+        return MotorSounds(recorder, bars)

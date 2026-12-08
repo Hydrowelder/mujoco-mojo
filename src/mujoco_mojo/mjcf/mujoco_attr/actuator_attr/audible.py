@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,7 +26,7 @@ class ActuatorAudibleBase(ActuatorBase, ABC):
     def motor_sound(
         self,
         times: ArrayLike,
-        velocities: ArrayLike,
+        velocities: ArrayLike | Sequence[float | np.ndarray],
         *,
         top_speed: float | None = None,
         frequency: float = 400.0,
