@@ -10,6 +10,7 @@
     - Both show whether SensAI is using basic or RAG search
 - Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
 - Fixed Monte Carlo and optimization trials being held to real time
+- Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
 
 ## Version 2.8.7 (2026-12-06)
 

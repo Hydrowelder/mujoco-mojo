@@ -220,9 +220,12 @@ class RequirementsManager:
                 f"A requirement or metric named '{resolved_name}' has already been registered"
             )
 
-        if every:
-            every = max(0, every)
-        else:
+        if every is not None and every < 1:
+            msg = f"Requirement {resolved_name} has every={every}, which must be at least 1, or None to check only at the end of the trial"
+            logger.error(msg)
+            raise ValueError(msg)
+
+        if every is None:
             if terminate_on_fail or terminate_on_pass:
                 logger.warning(
                     f"Requirement {resolved_name} was set to terminate the simulation but its function will only be evaluated at the end of the simulation"
