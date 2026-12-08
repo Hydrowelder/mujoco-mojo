@@ -45,7 +45,8 @@
 - Improvements to video labels
     - `VideoRecorder.frame_label` can return a list of labels
     - Labels can be placed by name, such as `top_right`, where labels sharing a name stack, or pinned to a body, site, geom or point with `follow`
-    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing and justification
+    - A followed label can have a leader line to its target, and `keep_in_frame` stops it being cut off
+    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing, justification, rotation and opacity
     - Added `VideoRecorder.frame_overlay` to draw anything else on a frame
     - Long lines wrap, with `max_width` to set how wide a label may be
     - Text between dollar signs is drawn as an equation

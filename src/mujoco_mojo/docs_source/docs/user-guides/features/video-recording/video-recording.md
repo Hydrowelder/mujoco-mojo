@@ -214,11 +214,19 @@ def label(state: mojo.MjState) -> list[rt.LabelConfig]:
     "text": "ball",
     "follow": scene.ball,
     "position": "right",
-    "margin": 30
+    "margin": 30,
+    "leader_color": mojo.utils.Color.WHITE.rgba,
+    "keep_in_frame": True
 }
 ```
 
 The label is drawn over the picture, so it still shows when something is in front of its target. It is left out while the target is behind the camera. Labels on the same side of the same target stack.
+
+`leader_color` draws a line from the target to the label, which helps when `margin` sets the label well away from it, and `leader_width` sets how thick it is. With `keep_in_frame`, a label whose target nears or leaves the edge of the picture stays fully inside it.
+
+### Rotating a Label
+
+`rotation` turns a label counterclockwise by a number of degrees, along with its box, so `90` reads from bottom to top. A named label turned this way still keeps its `margin` from the edge, and one at a pixel `position` turns about the center of its box.
 
 ### Wrapping Long Text
 
@@ -268,6 +276,9 @@ What sits between dollar signs is drawn as an equation with matplotlib's [math t
 
 # distance from the edge of the picture
 {"text": "FAIL", "position": "bottom_right", "margin": 30}
+
+# the whole label faded, such as one on its way in or out
+{"text": "FAIL", "opacity": 0.5}
 ```
 
 Colors are RGB or RGBA from 0 to 1, and a color with an alpha below 1 lets the picture through. The built-in font has Greek letters and math symbols such as `θ`, `ω` and `≤`. Sizes are in pixels, and a misspelled key is ignored with a warning in the log.

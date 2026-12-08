@@ -85,17 +85,32 @@ class LabelConfig(TypedDict):
     follow: NotRequired[Traceable | Vec3]
     """A `Body`, `Site`, `Geom` or world point to pin the label to, so that it moves with it in the picture. The label draws over anything in front of the target, and is left out while the target is behind the camera."""
 
+    leader_color: NotRequired[Vec3 | Vec4 | None]
+    """Optional line from the `follow` target to the label's box, drawn under every label. Defaults to no line."""
+
+    leader_width: NotRequired[int]
+    """Width in pixels of the `leader_color` line. Defaults to `1`."""
+
+    keep_in_frame: NotRequired[bool]
+    """Whether to slide the label back inside the picture where it would be cut off, even if that covers its `follow` target. A stack moves up or down together. Defaults to `False`."""
+
     margin: NotRequired[int]
     """Gap in pixels between the label's box and the frame's edge, or the target with `follow`, when `position` is a `LabelAnchor`. A stack takes its first label's vertical margin. Defaults to `10`."""
 
     justify: NotRequired[LabelJustify]
     """How the lines of a multiline label line up. Defaults to the side a `LabelAnchor` is on (`"top_right"` gives `"right"`), or toward the target with `follow`, and to `"left"` for a pixel `position`."""
 
+    rotation: NotRequired[float]
+    """Degrees to turn the label counterclockwise, box and all, e.g. `90` to read from bottom to top. A `LabelAnchor` places the turned label by the upright rectangle around it. At a pixel `position` the label turns about the center of its box. Defaults to `0`."""
+
     color: NotRequired[Vec3 | Vec4]
     """Text color, normalized `[0, 1]` RGB(A) (e.g. `Color.WHITE.rgba`). Every label color is blended by its alpha. Defaults to opaque white."""
 
+    opacity: NotRequired[float]
+    """How solid the label is as a whole, leader line included, from `0` (unseen, but keeping its place in a stack) to `1`. Defaults to `1`."""
+
     max_width: NotRequired[int]
-    """Widest the label's box may be, in pixels, with longer lines wrapped at their spaces. A `LabelAnchor` without `follow` defaults to the width of the frame less its margins, and other labels are not wrapped."""
+    """Widest the label's box may be, in pixels along its lines, with longer lines wrapped at their spaces. A `LabelAnchor` without `follow` defaults to what fits the frame less its margins, and other labels are not wrapped."""
 
     font_size: NotRequired[int]
     """Font size in pixels. Defaults to `14`."""
@@ -182,13 +197,27 @@ class _MeasuredLabel:
     """Pixels of border around the box."""
 
     box: tuple[int, int, int, int]
-    """`(left, top, width, height)` of the label's box, relative to where its text goes."""
+    """`(left, top, width, height)` of the label's box before it is turned, relative to where its text goes."""
+
+    rotation: float
+    """Degrees the label is turned counterclockwise, from `0` up to `360`."""
+
+    footprint: tuple[int, int, int, int]
+    """`(left, top, width, height)` of the upright rectangle around the turned box, relative to where its text goes."""
 
     x: int = 0
     """Where the text goes across the frame, in pixels."""
 
     y: int = 0
     """Where the text goes down the frame, in pixels."""
+
+    target: tuple[float, float] | None = None
+    """The pixel the label follows, if it follows anything."""
+
+    @property
+    def opacity(self) -> float:
+        """How solid the label is, from `0` to `1`."""
+        return min(max(self.label.get("opacity", 1.0), 0.0), 1.0)
 
 
 def _font_file(label: LabelConfig) -> str:
@@ -403,7 +432,7 @@ def _draw_text(
 
 
 def _measure(
-    label: LabelConfig, following: bool, frame_width: int, scale: float
+    label: LabelConfig, following: bool, frame_size: tuple[int, int], scale: float
 ) -> _MeasuredLabel:
     """Resolves a label's defaults, then wraps and draws its text to find the size of its box."""
     position = label.get("position", "top" if following else "top_left")
@@ -426,10 +455,20 @@ def _measure(
         stroke_width = label.get("stroke_width", round(scale))
     font = _load_font(_font_file(label), label.get("font_size", round(14 * scale)))
     margin = label.get("margin", round(10 * scale))
+    rotation = label.get("rotation", 0) % 360
+    cos = abs(math.cos(math.radians(rotation)))
+    sin = abs(math.sin(math.radians(rotation)))
 
     max_width = label.get("max_width")
     if max_width is None and isinstance(position, str) and not following:
-        max_width = frame_width - 2 * margin
+        # the longest a line can be before its slant carries it past either pair of margins
+        max_width = int(
+            min(
+                (extent - 2 * margin) / share
+                for extent, share in zip(frame_size, (cos, sin), strict=True)
+                if share > 1e-9
+            )
+        )
     limit = None if max_width is None else max_width - 2 * (padding + stroke_width)
     lines = _wrap(label["text"], font, limit)
     text = _draw_text(lines, font, justify, line_spacing, stroke_width)
@@ -442,13 +481,29 @@ def _measure(
         max(right - left + 2 * padding, 1),
         max(bottom - top + 2 * padding, 1),
     )
+    box_left, box_top, width, height = box
+    # the allowance keeps rounding error at a right angle from adding a pixel
+    turned_width = math.ceil(width * cos + height * sin - 1e-6)
+    turned_height = math.ceil(width * sin + height * cos - 1e-6)
     return _MeasuredLabel(
         label=label,
         text=text,
         margin=margin,
         border_width=label.get("border_width", round(scale)),
         box=box,
+        rotation=rotation,
+        footprint=(
+            box_left + (width - turned_width) // 2,
+            box_top + (height - turned_height) // 2,
+            turned_width,
+            turned_height,
+        ),
     )
+
+
+def _inside(start: float, length: int, limit: int) -> float:
+    """Moves a span of `length` as little as needed to lie between `0` and `limit`. One too long starts at `0`."""
+    return max(min(start, limit - length), 0)
 
 
 def _place_stack(
@@ -461,26 +516,35 @@ def _place_stack(
     """Places the labels sharing an anchor one under another, against the frame or beside `target`."""
     fx, fy = _ANCHOR_FRACTIONS[anchor]
     width, height = frame_size
-    total = sum(item.box[3] for item in stack) + gap * (len(stack) - 1)
+    total = sum(item.footprint[3] for item in stack) + gap * (len(stack) - 1)
     margin = stack[0].margin
     if target is None:
         # the fraction slides the stack from one margin of the frame to the other
         y = margin + fy * (height - 2 * margin - total)
     else:
         y = target[1] - (1 - fy) * total + (2 * fy - 1) * margin
+    # moving only the labels that ask would put them on top of the others
+    if any(item.label.get("keep_in_frame") for item in stack):
+        y = _inside(y, total, height)
 
     for item in stack:
-        left, top, box_width, box_height = item.box
+        left, top, box_width, box_height = item.footprint
         if target is None:
             x = item.margin + fx * (width - 2 * item.margin - box_width)
         else:
             x = target[0] - (1 - fx) * box_width + (2 * fx - 1) * item.margin
+        if item.label.get("keep_in_frame"):
+            x = _inside(x, box_width, width)
         item.x, item.y = round(x) - left, round(y) - top
         y += box_height + gap
 
 
 def _paint(
-    frame: np.ndarray, mask: np.ndarray, corner: tuple[int, int], color: Vec3 | Vec4
+    frame: np.ndarray,
+    mask: np.ndarray,
+    corner: tuple[int, int],
+    color: Vec3 | Vec4,
+    opacity: float = 1.0,
 ) -> None:
     """Blends `color` into `frame` through `mask`, whose top-left goes at `corner`. Whatever falls outside the frame is dropped."""
     x, y = corner
@@ -492,7 +556,9 @@ def _paint(
 
     rgba = np.asarray(color, dtype=np.float32)
     alpha = float(np.clip(rgba[3], 0, 1)) if rgba.shape[0] == 4 else 1.0
-    weight = mask[y0 - y : y1 - y, x0 - x : x1 - x, None] * np.float32(alpha / 255)
+    weight = mask[y0 - y : y1 - y, x0 - x : x1 - x, None] * np.float32(
+        alpha * opacity / 255
+    )
     region = frame[y0:y1, x0:x1].astype(np.float32)
     blended = region + (np.round(rgba[:3] * 255) - region) * weight
     frame[y0:y1, x0:x1] = np.round(blended).astype(np.uint8)
@@ -518,29 +584,125 @@ def _box_mask(size: tuple[int, int], radius: int, border_width: int = 0) -> np.n
     return np.asarray(mask)
 
 
+def _turn(
+    mask: np.ndarray, corner: tuple[int, int], item: _MeasuredLabel
+) -> tuple[np.ndarray, tuple[int, int]]:
+    """Turns one layer of a label about the center of its box, returning the new mask and corner. Corners are relative to where the text goes."""
+    from PIL import Image
+
+    left, top, width, height = item.box
+    x, y = corner[0] - left, corner[1] - top
+    # padding both sides alike puts the box's center at the canvas's, and the spare pixel smooths edges
+    pad_x = max(-x, x + mask.shape[1] - width, 0) + 1
+    pad_y = max(-y, y + mask.shape[0] - height, 0) + 1
+    canvas = Image.new("L", (width + 2 * pad_x, height + 2 * pad_y))
+    canvas.paste(Image.fromarray(mask), (x + pad_x, y + pad_y))
+    turned = canvas.rotate(item.rotation, Image.Resampling.BICUBIC, expand=True)
+
+    left, top, width, height = item.footprint
+    return np.asarray(turned), (
+        left - (turned.width - width) // 2,
+        top - (turned.height - height) // 2,
+    )
+
+
 def _paint_label(frame: np.ndarray, item: _MeasuredLabel) -> None:
     """Draws a placed label into `frame`: its box, then border, letter outlines and letters."""
     label = item.label
     left, top, width, height = item.box
-    corner = (item.x + left, item.y + top)
     radius = label.get("corner_radius", 0)
+    layers: list[tuple[np.ndarray, tuple[int, int], Vec3 | Vec4]] = []
+
+    def paint(mask: np.ndarray, corner: tuple[int, int], color: Vec3 | Vec4) -> None:
+        if item.rotation:
+            mask, corner = _turn(mask, corner, item)
+        layers.append((mask, (item.x + corner[0], item.y + corner[1]), color))
 
     background = label.get("background_color")
     if background is not None:
-        _paint(frame, _box_mask((width, height), radius), corner, background)
+        paint(_box_mask((width, height), radius), (left, top), background)
 
     border = label.get("border_color")
     if border is not None and item.border_width > 0:
         mask = _box_mask((width, height), radius, item.border_width)
-        _paint(frame, mask, corner, border)
+        paint(mask, (left, top), border)
 
     text = item.text
-    text_corner = (item.x + text.corner[0], item.y + text.corner[1])
     stroke = label.get("stroke_color")
     if stroke is not None and text.outline is not None:
-        _paint(frame, text.outline, text_corner, stroke)
+        paint(text.outline, text.corner, stroke)
 
-    _paint(frame, text.fill, text_corner, label.get("color", Color.WHITE.rgba))
+    paint(text.fill, text.corner, label.get("color", Color.WHITE.rgba))
+
+    if item.opacity == 1:
+        for mask, corner, color in layers:
+            _paint(frame, mask, corner, color)
+        return
+
+    # fading the finished label keeps its lower layers from showing through its upper ones
+    x0 = max(min(x for _, (x, _), _ in layers), 0)
+    y0 = max(min(y for _, (_, y), _ in layers), 0)
+    x1 = max(max(x + mask.shape[1] for mask, (x, _), _ in layers), 0)
+    y1 = max(max(y + mask.shape[0] for mask, (_, y), _ in layers), 0)
+    region = frame[y0:y1, x0:x1]
+    solid = region.copy()
+    for mask, (x, y), color in layers:
+        _paint(solid, mask, (x - x0, y - y0), color)
+    faded = region + (solid.astype(np.float32) - region) * np.float32(item.opacity)
+    region[:] = np.round(faded).astype(np.uint8)
+
+
+def _leader_end(item: _MeasuredLabel, target: tuple[float, float]) -> np.ndarray | None:
+    """The point on a placed label's box nearest to `target`, or `None` when the box covers it."""
+    left, top, width, height = item.footprint
+    center = np.array((item.x + left + width / 2, item.y + top + height / 2))
+    angle = math.radians(item.rotation)
+    # turns a vector counterclockwise on a picture, where y points down
+    turn = np.array(
+        ((math.cos(angle), math.sin(angle)), (-math.sin(angle), math.cos(angle)))
+    )
+    # the inverse turn gives the target as the upright box sees it
+    local = turn.T @ (np.asarray(target) - center)
+
+    _, _, width, height = item.box
+    radius = min(item.label.get("corner_radius", 0), width // 2, height // 2)
+    half = np.array((width, height)) / 2 - radius
+    inner = np.clip(local, -half, half)
+    reach = float(np.linalg.norm(local - inner))
+    if reach <= radius:
+        return None
+    return center + turn @ (inner + (local - inner) * radius / reach)
+
+
+def _paint_leader(frame: np.ndarray, item: _MeasuredLabel) -> None:
+    """Draws the line from a placed label to the target it follows, when it asks for one."""
+    color = item.label.get("leader_color")
+    scale = max(frame.shape[0] / _REFERENCE_HEIGHT, 1.0)
+    width = item.label.get("leader_width", round(scale))
+    if color is None or item.target is None or width <= 0:
+        return
+    end = _leader_end(item, item.target)
+    if end is None:
+        return
+
+    start = np.asarray(item.target, dtype=float)
+    # only the part on the frame is worked out, since a target can project very far off it
+    size = (frame.shape[1], frame.shape[0])
+    x0, y0 = np.clip(np.floor(np.minimum(start, end) - width), 0, size).astype(int)
+    x1, y1 = np.clip(np.ceil(np.maximum(start, end) + width), 0, size).astype(int)
+    rows, cols = np.ogrid[y0:y1, x0:x1]
+    dx, dy = cols + 0.5 - start[0], rows + 0.5 - start[1]
+    length = math.dist(start, end)
+    ux, uy = (end - start) / length
+    along = dx * ux + dy * uy
+    near = along.clip(0)
+    distance = np.hypot(dx - near * ux, dy - near * uy)
+    # coverage falls off over a pixel to smooth the edges, and stops square at the box so none shows through it
+    coverage = np.clip(width / 2 + 0.5 - distance, 0, 1) * np.clip(
+        length + 0.5 - along, 0, 1
+    )
+    mask = np.round(coverage * 255).astype(np.uint8)
+    _paint(frame, mask, (int(x0), int(y0)), color, item.opacity)
 
 
 def draw_labels(
@@ -570,7 +732,8 @@ def draw_labels(
             if target is None:
                 continue
 
-        item = _measure(label, follow is not None, width, scale)
+        item = _measure(label, follow is not None, (width, height), scale)
+        item.target = target
         measured.append(item)
         position = label.get("position", "top_left" if follow is None else "top")
         if isinstance(position, str):
@@ -579,6 +742,10 @@ def draw_labels(
             origin_x, origin_y = target or (0, 0)
             item.x = round(origin_x + position[0])
             item.y = round(origin_y + position[1])
+            if label.get("keep_in_frame"):
+                left, top, box_width, box_height = item.footprint
+                item.x = round(_inside(item.x + left, box_width, width)) - left
+                item.y = round(_inside(item.y + top, box_height, height)) - top
 
     if not measured:
         return frame
@@ -587,6 +754,9 @@ def draw_labels(
         _place_stack(stack, anchor, target, (width, height), round(_STACK_GAP * scale))
 
     frame = frame.copy()
+    # leaders go down first, so that none crosses over a label
+    for item in measured:
+        _paint_leader(frame, item)
     for item in measured:
         _paint_label(frame, item)
     return frame
