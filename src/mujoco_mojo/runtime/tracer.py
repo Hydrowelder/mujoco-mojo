@@ -52,15 +52,21 @@ class Tracer:
     """How many steps between each recorded point. Increase for long, fine-timestep simulations to reduce the number of trail segments."""
 
     _history: deque[tuple[float, Vec3]] = field(default_factory=deque, init=False)
+    """`(time, position)` of each recorded point still within `duration`."""
     _segments: deque[LineConfig] = field(default_factory=deque, init=False)
     """One `LineConfig` per consecutive pair of points in `_history`, built once in `update()` and reused by every `get_visuals()` call until its older endpoint ages out."""
     _step_count: int = field(default=0, init=False)
+    """Calls to `update` so far, which `record_decimation` counts against."""
     _vis: VisualizationSettings = field(
         default_factory=VisualizationSettings, init=False
     )
+    """The user's visualization settings, once loaded."""
     _vis_loaded: bool = field(default=False, init=False)
+    """Whether `_vis` has been read from the settings."""
     _resolved_color: Vec4 | None = field(default=None, init=False)
+    """The color the trail is drawn in, or `None` for no trail."""
     _color_resolved: bool = field(default=False, init=False)
+    """Whether `_resolved_color` has been worked out, since `None` is a valid result."""
 
     def _resolve_color(self) -> Vec4 | None:
         """Resolves and caches the trail's RGBA color, since it can't change over a Tracer's lifetime."""

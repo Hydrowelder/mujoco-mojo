@@ -211,6 +211,50 @@ Pass it to the recorder as `frame_overlay=progress_bar`.
 
 ---
 
+## Audio
+
+An `.mp4` or `.webm` can have sound. Give the recorder's `audio` an [`AudioTrack`][mujoco_mojo.runtime.audio_track.AudioTrack], or a list of them to play together. A track can come from a file in any format ffmpeg reads:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:files"
+```
+
+The video sets the length. A longer track is cut off where the video ends, and a shorter one is followed by silence unless it has `loop=True`.
+
+The recorder's `audio_codec` picks how the sound is encoded: `"mp3"` or `"aac"` for an `.mp4`, and `"opus"` or `"vorbis"` for a `.webm`.
+
+### Video Time and Simulation Time
+
+A track follows the video unless you say otherwise, so music and narration play normally whatever the recorder films. Sound that belongs to a moment of the run needs `timing="sim"` instead. A track can also be an array of samples in memory, as this one is:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:memory"
+```
+
+The first sample of a `"sim"` track belongs to simulation time 0, or to `start`, and the track stays with the picture: what `recording_trigger` skips is left out of the sound too, and at `playback_speed=0.5` it plays at half speed and an octave lower.
+
+### Motor Sounds
+
+Motor and servo actuators (`ActuatorMotor`, `ActuatorDCMotor`, `ActuatorPosition`, `ActuatorVelocity`, `ActuatorIntegratedVelocity` and `ActuatorPid`) have a `motor_sound` method, which makes a whine that rises with the actuator's speed. Collect the speed as the run goes, then give the track to the recorder, here along with the beep from above:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:motor"
+```
+
+The tone is highest at the fastest speed of the run. To compare motors or trials by ear, give them all the same `top_speed`. `motor_sound` is also a short example of making a track in memory, if you want a sound of your own.
+
+???+ tip "Tip: The Dojo Starts Videos Muted"
+
+    Unmute with the player's own controls, which the [Trial Details](../dojo/trial-details.md) page shows in play mode.
+
+??? example "All Audio Code"
+
+    ``` python
+    --8<-- "docs/user-guides/features/video-recording/video_audio_example.py:example"
+    ```
+
+---
+
 ## Picture Size
 
 `width` and `height` set the size of the picture, and they default to 640 by 480. MuJoCo renders into an offscreen buffer that is also 640 by 480 unless the model says otherwise, so a recorder that asks for a larger picture raises a `ValueError` when `setup` runs, naming both sizes. If a higher resolution than standard definition is desired, you need to raise the buffer size in the generator like this:

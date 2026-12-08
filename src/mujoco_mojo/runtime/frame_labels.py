@@ -166,13 +166,19 @@ class _MeasuredLabel:
     """A label with its defaults resolved, and where its text goes once placed."""
 
     label: LabelConfig
+    """The label as it was asked for."""
     text: _DrawnText
+    """Its text, drawn."""
     margin: int
+    """Pixels kept between the box and the frame's edge or the followed target."""
     border_width: int
+    """Pixels of border around the box."""
     box: tuple[int, int, int, int]
     """`(left, top, width, height)` of the label's box, relative to where its text goes."""
     x: int = 0
+    """Where the text goes across the frame, in pixels."""
     y: int = 0
+    """Where the text goes down the frame, in pixels."""
 
 
 def _font_file(label: LabelConfig) -> str:

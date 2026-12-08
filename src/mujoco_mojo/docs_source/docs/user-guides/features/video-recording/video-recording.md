@@ -328,6 +328,185 @@ Pass it to the recorder as `frame_overlay=progress_bar`.
 
 ---
 
+## Audio
+
+An `.mp4` or `.webm` can have sound. Give the recorder's `audio` an [`AudioTrack`][mujoco_mojo.runtime.audio_track.AudioTrack], or a list of them to play together. A track can come from a file in any format ffmpeg reads:
+
+``` python
+# music, repeated until the video ends
+music = rt.AudioTrack(source=Path("music.mp3"), loop=True, volume=0.3)
+
+# narration that begins 2 s into the video
+narration = rt.AudioTrack(source=Path("narration.wav"), start=2.0)
+```
+
+The video sets the length. A longer track is cut off where the video ends, and a shorter one is followed by silence unless it has `loop=True`.
+
+The recorder's `audio_codec` picks how the sound is encoded: `"mp3"` or `"aac"` for an `.mp4`, and `"opus"` or `"vorbis"` for a `.webm`.
+
+### Video Time and Simulation Time
+
+A track follows the video unless you say otherwise, so music and narration play normally whatever the recorder films. Sound that belongs to a moment of the run needs `timing="sim"` instead. A track can also be an array of samples in memory, as this one is:
+
+``` python
+def beep() -> rt.AudioTrack:
+    """A short beep made in memory, heard as the motor starts."""
+    # your own samples, floats from -1 to 1, shaped (samples,) or (samples, 2)
+    samples = 0.3 * np.sin(2 * np.pi * 880 * np.arange(RATE // 5) / RATE)
+
+    # "sim" timing puts it at 0.5 s of simulation time, wherever that is in the video
+    return rt.AudioTrack(source=samples, sample_rate=RATE, timing="sim", start=0.5)
+
+
+```
+
+The first sample of a `"sim"` track belongs to simulation time 0, or to `start`, and the track stays with the picture: what `recording_trigger` skips is left out of the sound too, and at `playback_speed=0.5` it plays at half speed and an octave lower.
+
+### Motor Sounds
+
+Motor and servo actuators (`ActuatorMotor`, `ActuatorDCMotor`, `ActuatorPosition`, `ActuatorVelocity`, `ActuatorIntegratedVelocity` and `ActuatorPid`) have a `motor_sound` method, which makes a whine that rises with the actuator's speed. Collect the speed as the run goes, then give the track to the recorder, here along with the beep from above:
+
+``` python
+times, speeds = [], []
+while state.data.time < 5.0:
+    rm.step(state)
+    times.append(state.data.time)
+    speeds.append(scene.motor.rt_velocity(state))
+
+# still inside the `with` block, since leaving it saves the video
+recorder.audio = [scene.motor.motor_sound(times, speeds), beep()]
+```
+
+The tone is highest at the fastest speed of the run. To compare motors or trials by ear, give them all the same `top_speed`. `motor_sound` is also a short example of making a track in memory, if you want a sound of your own.
+
+???+ tip "Tip: The Dojo Starts Videos Muted"
+
+    Unmute with the player's own controls, which the [Trial Details](../dojo/trial-details.md) page shows in play mode.
+
+??? example "All Audio Code"
+
+    ``` python
+    import numpy as np
+
+    import mujoco_mojo as mojo
+    import mujoco_mojo.runtime as rt
+
+    RATE = 48_000
+
+
+    class Scene(mojo.UserData):
+        """The motor and the camera, so the runtime can find them."""
+
+        motor: mojo.ActuatorVelocity
+        camera: mojo.Camera
+
+
+    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+        """An arm that a motor swings around, with a camera facing it."""
+        assert mojo_model.mjcf.worldbody is None
+        worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+
+        hinge = mojo.Joint(
+            name=mojo.JointName("hinge"),
+            type=mojo.JointType.HINGE,
+            axis=np.array((0, 1, 0)),
+        )
+        arm = mojo.Body(
+            name=mojo.BodyName("arm"),
+            joints=[hinge],
+            geoms=[
+                mojo.GeomCapsule(
+                    size=0.04,
+                    fromto=np.array((0, 0, 0, 0.5, 0, 0)),
+                    mass=1,
+                    rgba=mojo.utils.Color.RED_500.rgba,
+                )
+            ],
+        )
+        worldbody.bodies.append(arm)
+        worldbody.lights.append(
+            mojo.Light(name=mojo.LightName("lamp"), pos=mojo.Pos(np.array((0, -1, 2))))
+        )
+
+        camera = mojo.Camera(
+            name=mojo.CameraName("front"),
+            pose=mojo.PoseEuler(pos=np.array((0, -2, 0)), euler=np.array((90, 0, 0))),
+        )
+        worldbody.cameras.append(camera)
+
+        motor = mojo.ActuatorVelocity(
+            name=mojo.ActuatorName("drive"), joint=hinge.name, kv=5
+        )
+        mojo_model.mjcf.actuators.append(mojo.Actuator(velocities=[motor]))
+
+        mojo_model.user_data = Scene(motor=motor, camera=camera)
+        return mojo_model
+
+
+    def file_tracks() -> list[rt.AudioTrack]:
+        """Tracks from files, to swap for your own."""
+        # music, repeated until the video ends
+        music = rt.AudioTrack(source=Path("music.mp3"), loop=True, volume=0.3)
+
+        # narration that begins 2 s into the video
+        narration = rt.AudioTrack(source=Path("narration.wav"), start=2.0)
+        return [music, narration]
+
+
+    def beep() -> rt.AudioTrack:
+        """A short beep made in memory, heard as the motor starts."""
+        # your own samples, floats from -1 to 1, shaped (samples,) or (samples, 2)
+        samples = 0.3 * np.sin(2 * np.pi * 880 * np.arange(RATE // 5) / RATE)
+
+        # "sim" timing puts it at 0.5 s of simulation time, wherever that is in the video
+        return rt.AudioTrack(source=samples, sample_rate=RATE, timing="sim", start=0.5)
+
+
+
+
+    def runtime(
+        mojo_model: mojo.MojoModel,
+        runtime_manager: rt.RuntimeManager,
+        state: mojo.MjState,
+        *args,
+        **kwargs,
+    ) -> mojo.MojoModel:
+        with runtime_manager as rm:
+            scene = mojo_model.get_user_data(Scene)
+            assert scene.camera.name
+
+            # spin up at 0.5 s and stop at 3.5 s
+            rt.ActuatorControl(
+                name="spin",
+                actuator=scene.motor,
+                control_func=lambda _, state: 12.0 if 0.5 < state.data.time < 3.5 else 0.0,
+            ).register_to_rm()
+
+            recorder = (
+                rt.VideoRecorder(
+                    path=mojo_model.trial_dir / "arm.mp4",
+                    camera_name=scene.camera.name,
+                )
+                .setup(state)
+                .register_to_rm()
+            )
+
+            times, speeds = [], []
+            while state.data.time < 5.0:
+                rm.step(state)
+                times.append(state.data.time)
+                speeds.append(scene.motor.rt_velocity(state))
+
+            # still inside the `with` block, since leaving it saves the video
+            recorder.audio = [scene.motor.motor_sound(times, speeds), beep()]
+
+        return mojo_model
+
+
+    ```
+
+---
+
 ## Picture Size
 
 `width` and `height` set the size of the picture, and they default to 640 by 480. MuJoCo renders into an offscreen buffer that is also 640 by 480 unless the model says otherwise, so a recorder that asks for a larger picture raises a `ValueError` when `setup` runs, naming both sizes. If a higher resolution than standard definition is desired, you need to raise the buffer size in the generator like this:

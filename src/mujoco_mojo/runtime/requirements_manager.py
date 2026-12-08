@@ -67,13 +67,21 @@ class RequirementSatisfied(SimulationStopped):
 @dataclass(frozen=True)
 class _RequirementSpec:
     name: str
+    """Label of the requirement in results and telemetry."""
     fn: RequirementFn
-    every: int | None = None  # None = end-of-trial only; N = check every N steps (live)
+    """The check itself."""
+    every: int | None = None
+    """`None` to check only at the end of the trial, or N to also check live every N steps."""
     terminate_on_fail: bool = False
+    """Whether a failed live check ends the trial."""
     terminate_on_pass: bool = False
+    """Whether a passed live check ends the trial early as a success."""
     latch_on_fail: bool = True
+    """Whether a live failure is final, so `fn` is not called again."""
     latch_on_pass: bool = False
+    """Whether a live pass is final, so `fn` is not called again."""
     post_result: bool = True
+    """Whether the live result is posted to telemetry."""
     column: Column | None = None
     """The telemetry column the live result is posted to (`None` when `post_result` is off). Built when the requirement is registered, so a name that cannot be a column name fails there rather than partway through a run."""
 
@@ -83,6 +91,7 @@ class RequirementState:
     """Where a requirement stands partway through a run, for showing it while the run goes on."""
 
     name: str
+    """Name of the requirement or metric."""
     every: int | None
     """How many steps apart its live checks are, or `None` for one check at the end of the run."""
     verdict: bool | None
@@ -116,6 +125,7 @@ class RequirementsManager:
     _last_live_result: dict[str, bool] = field(
         default_factory=dict, init=False, repr=False
     )
+    """Maps requirement name to its latest decided live verdict, which is what its telemetry signal posts."""
     _last_check: dict[str, tuple[bool | None, str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -129,9 +139,13 @@ class RequirementsManager:
     )
     """Maps requirement name to (verdict, message, sim_time) once `latch_on_pass`/`latch_on_fail` locks in a final verdict. The check function is never called again afterward (neither live nor at end-of-trial); the locked verdict is replayed instead."""
     _step_count: int = field(default=0, init=False, repr=False)
+    """Steps seen by the live checks, which each requirement's `every` counts against."""
     _termination_reason: str | None = field(default=None, init=False, repr=False)
+    """Why a live check ended the run, or `None` if none has."""
     results: list[RequirementResult] = field(default_factory=list, init=False)
+    """Verdicts of the requirements and of the metrics with limits, filled at the end of the trial."""
     metric_results: list[MetricResult] = field(default_factory=list, init=False)
+    """Values of the metrics, filled at the end of the trial."""
 
     @property
     def _live_requirements(self) -> list[_RequirementSpec]:

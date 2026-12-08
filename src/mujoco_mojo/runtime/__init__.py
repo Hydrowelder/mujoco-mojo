@@ -1,3 +1,4 @@
+from .audio_track import AudioCodec, AudioTiming, AudioTrack
 from .frame_labels import LabelAnchor, LabelConfig, LabelJustify
 from .load import (
     ActuatorControl,
@@ -26,6 +27,9 @@ from .video_recorder import VideoRecorder
 
 __all__ = [
     "ActuatorControl",
+    "AudioCodec",
+    "AudioTiming",
+    "AudioTrack",
     "BodyReactionForce",
     "GeneralLoad",
     "JointFriction",

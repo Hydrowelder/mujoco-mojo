@@ -4,13 +4,14 @@ from typing import Literal
 
 import numpy as np
 
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.audible import ActuatorAudibleBase
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import BiasType, DynType, GainType, Vec3
 
 __all__ = ["ActuatorMotor"]
 
 
-class ActuatorMotor(ActuatorBase):
+class ActuatorMotor(ActuatorAudibleBase):
     """
     This and the next three elements are the Actuator shortcuts discussed earlier. When such a shortcut is encountered, the parser creates a general actuator and sets its dynprm, gainprm and biasprm attributes to the internal defaults shown above, regardless of any default settings. It then adjusts dyntype, gaintype and biastype depending on the shortcut, parses any custom attributes (beyond the common ones), and translates them into regular attributes (i.e., attributes of the general actuator type) as explained here.
 

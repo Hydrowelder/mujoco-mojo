@@ -16,6 +16,7 @@ from typing import (
 
 import numpy as np
 from numpydantic import NDArray, Shape
+from numpydantic.dtype import Float
 from pydantic import Field
 
 from mujoco_mojo.utils.log import get_logger
@@ -29,6 +30,7 @@ __all__ = [
     "ActuatorName",
     "Align",
     "Angle",
+    "AudioSamples",
     "BiasType",
     "BodyName",
     "CameraName",
@@ -291,6 +293,9 @@ if TYPE_CHECKING:
 
     type MatN = _VecBase
     """An NxN numeric matrix of arbitrary length."""
+
+    type AudioSamples = _VecBase
+    """Float audio samples of any precision, shaped `(samples,)` for mono or `(samples, 2)` for stereo."""
 else:
     Vec2 = Annotated[NDArray[Shape["2"], float | int], ...]
     Vec3 = Annotated[NDArray[Shape["3"], float | int], ...]
@@ -309,6 +314,8 @@ else:
     Mat7 = Annotated[NDArray[Shape["7, 7"], float | int], ...]
     Mat9 = Annotated[NDArray[Shape["9, 9"], float | int], ...]
     MatN = Annotated[NDArray[Shape["*, *"], float | int], ...]  # noqa: F722
+
+    AudioSamples = NDArray[Shape["*"], Float] | NDArray[Shape["*, 1-2"], Float]
 
 
 def empty_list_field() -> Any:

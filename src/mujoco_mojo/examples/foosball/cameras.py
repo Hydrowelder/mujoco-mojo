@@ -50,7 +50,7 @@ class Cameras(mojo.UserData):
         table: Table,
         ball: Ball,
         result: Result,
-    ) -> None:
+    ) -> rt.VideoRecorder:
         assert self.top_down.name
 
         # --8<-- [start:recorder]
@@ -87,10 +87,15 @@ class Cameras(mojo.UserData):
                 )
             return labels
 
-        rt.VideoRecorder(
-            path=mojo_model.trial_dir / "top_down.mp4",
-            camera_name=self.top_down.name,
-            frame_rate=30,
-            frame_label=label,
-        ).setup(state).register_to_rm()
+        recorder = (
+            rt.VideoRecorder(
+                path=mojo_model.trial_dir / "top_down.mp4",
+                camera_name=self.top_down.name,
+                frame_rate=30,
+                frame_label=label,
+            )
+            .setup(state)
+            .register_to_rm()
+        )
         # --8<-- [end:recorder]
+        return recorder

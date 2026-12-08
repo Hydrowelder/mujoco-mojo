@@ -5,6 +5,7 @@ from typing import Self
 import numpy as np
 from pydantic import model_validator
 
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.audible import ActuatorAudibleBase
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import ActuatorInput, Vec2, Vec3, Vec5, Vec6
 from mujoco_mojo.utils.log import get_logger
@@ -14,7 +15,7 @@ __all__ = ["ActuatorDCMotor"]
 logger = get_logger(__name__)
 
 
-class ActuatorDCMotor(ActuatorBase):
+class ActuatorDCMotor(ActuatorAudibleBase):
     """
     This element creates a DC motor actuator. See the DC motor technical note for complete mathematical formulations and parameter semantics, but we include a few important notes below. Note that dcmotor does not conform to the affine gain / bias structure of the general actuation model, except for the stateless case.
 
