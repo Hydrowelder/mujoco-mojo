@@ -46,6 +46,7 @@ declare global {
     tableOfContents(): object;
     mojoSearchOffer(): object;
     mojoIndexProgress(): object;
+    mojoSearchStatus(): object;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
     initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;

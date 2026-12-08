@@ -15,11 +15,12 @@ import importlib.util
 import os
 import threading
 from collections.abc import Callable, Generator, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Literal
+from zipfile import BadZipFile
 
 import numpy as np
 import requests
@@ -46,6 +47,7 @@ __all__ = [
     "chosen_model",
     "download",
     "forget",
+    "has_failed",
     "is_building",
     "is_downloaded",
     "is_indexed",
@@ -202,6 +204,8 @@ class _Index:
 
 _indexes: dict[tuple[str, str], _Index] = {}
 _tried: set[tuple[str, str]] = set()
+_failed: set[tuple[str, str]] = set()
+_names: dict[tuple[str, str], str] = {}
 _embedders: dict[str, Embed] = {}
 _lock = threading.Lock()
 _stopping = threading.Event()
@@ -232,6 +236,8 @@ def forget() -> None:
     wait()
     _indexes.clear()
     _tried.clear()
+    _failed.clear()
+    _names.clear()
     _embedders.clear()
     _workers.clear()
 
@@ -480,9 +486,31 @@ def _passages(
             for part in _parts(body):
                 texts.append(source.passage.format(heading=heading, body=part))
                 owners.append(i)
-    name = hashlib.sha256("\0".join([source.key, *texts]).encode())
-    path = SEARCH_DIR / "indexes" / f"{name.hexdigest()[:32]}.npy"
+    # named for the model first, so that the indexes it has made can be found
+    path = (
+        SEARCH_DIR
+        / "indexes"
+        / f"{_digest(source.key)[:8]}-{_digest(chr(0).join([source.key, *texts]))[:32]}.npz"
+    )
     return texts, np.array(owners), path
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _saved(path: Path) -> dict[str, np.ndarray]:
+    """The vector of each text, by its digest, from every index saved by the model that `path` is for."""
+    known: dict[str, np.ndarray] = {}
+    for other in path.parent.glob(f"{path.name.partition('-')[0]}-*.npz"):
+        try:
+            # opened here, since NumPy leaves a file it cannot read open
+            with other.open("rb") as file, np.load(file) as saved:
+                known.update(zip(saved["digests"].tolist(), saved["vectors"]))
+        except (OSError, ValueError, KeyError, BadZipFile):
+            # a damaged file only means its texts are embedded again
+            continue
+    return known
 
 
 def build_index(
@@ -508,36 +536,44 @@ def build_index(
         embed = _embedder(model, source)
         # another process may have made it while this one waited
         if path.is_file():
-            vectors = np.load(path)
+            with np.load(path) as saved:
+                vectors = saved["vectors"]
         else:
-            vectors = _vectors(model, embed, texts, report)
+            digests = [_digest(text) for text in texts]
+            vectors = _vectors(model, embed, texts, digests, _saved(path), report)
             path.parent.mkdir(parents=True, exist_ok=True)
-            partial = path.with_name(f"{path.stem}.{os.getpid()}.partial.npy")
-            np.save(partial, vectors)
+            partial = path.with_name(f"{path.stem}.{os.getpid()}.partial")
+            with partial.open("wb") as file:
+                np.savez(file, digests=np.array(digests), vectors=vectors)
             partial.replace(path)
     _indexes[source.key, corpus] = _Index(
         embed, vectors.astype(np.float32), owners, len(found)
     )
+    _failed.discard((source.key, corpus))
 
 
 def _vectors(
     model: SearchModel,
     embed: Embed,
     texts: Sequence[str],
+    digests: Sequence[str],
+    known: dict[str, np.ndarray],
     on_progress: Progress,
 ) -> np.ndarray:
-    """A row for each of `texts`."""
+    """A row for each of `texts`, whose `digests` say which are in `known` already. Only the rest are embedded."""
     # a text many entries share, such as a field of their base class, is embedded once
-    distinct = list(dict.fromkeys(texts))
+    new = {d: t for d, t in zip(digests, texts) if d not in known}
+    wanted = list(new)
+    rows = dict(known)
     size = _PROVIDER_BATCH if model is SearchModel.PROVIDER else _LOCAL_BATCH
-    rows: list[np.ndarray] = []
-    for start in range(0, len(distinct), size):
+    for start in range(0, len(wanted), size):
         if _stopping.is_set():
             raise _Stopped
-        rows.append(embed(distinct[start : start + size], "document"))
-        on_progress(min(start + size, len(distinct)), len(distinct))
-    row = {text: i for i, text in enumerate(distinct)}
-    return np.concatenate(rows).astype(np.float16)[[row[t] for t in texts]]
+        batch = wanted[start : start + size]
+        vectors = embed([new[d] for d in batch], "document").astype(np.float16)
+        rows.update(zip(batch, vectors))
+        on_progress(start + len(batch), len(wanted))
+    return np.stack([rows[d] for d in digests])
 
 
 @contextmanager
@@ -579,9 +615,25 @@ def is_downloaded(model: SearchModel) -> bool:
     return model not in MODELS or _downloaded(model)
 
 
-def is_indexed(model: SearchModel, entries: Entries) -> bool:
+def is_indexed(model: SearchModel, corpus: str, entries: Entries) -> bool:
     """Whether `entries` have a saved index for `model`, with the model there to use it."""
-    return is_downloaded(model) and _passages(_source(model), entries())[2].is_file()
+    if not is_downloaded(model):
+        return False
+    source = _source(model)
+    key = (source.key, corpus)
+    # naming the file reads every text, which is too much to repeat each time the apps ask
+    if key not in _names:
+        _names[key] = _passages(source, entries())[2].name
+    return (SEARCH_DIR / "indexes" / _names[key]).is_file()
+
+
+def has_failed(model: SearchModel) -> bool:
+    """Whether this process could not use `model` when it last tried, so that its searches match words."""
+    try:
+        source = _source(model)
+    except (OSError, ValueError):
+        return True
+    return any(key == source.key for key, _ in list(_failed))
 
 
 def _warn(model: SearchModel, exc: Exception) -> None:
@@ -600,6 +652,8 @@ def _prepare(model: SearchModel, corpus: str, entries: Entries) -> None:
     except _Stopped:
         pass
     except Exception as exc:
+        with suppress(OSError, ValueError):
+            _failed.add((_source(model).key, corpus))
         _warn(model, exc)
 
 
@@ -660,8 +714,10 @@ def similarities(corpus: str, entries: Entries, query: str) -> list[float] | Non
         vector = index.embed([source.query.format(query=query)], "query")[0]
         near = index.vectors @ vector
     except Exception as exc:
+        _failed.add(key)
         _warn(model, exc)
         return None
+    _failed.discard(key)
     best = np.full(index.size, -np.inf)
     np.maximum.at(best, index.owners, near)
     return [float(score) for score in best]

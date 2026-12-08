@@ -562,7 +562,7 @@ class SensAISettings(BaseModel):
     prompt_to_index: bool = Field(
         default=True,
         title="Offer To Index",
-        description="Reloaded and the Dojo may offer, as they start, to set up search by meaning or build its index. They ask only when SensAI is on or a search model is chosen.",
+        description="Reloaded and the Dojo may offer, as they start, to set up search by meaning. They ask only when SensAI is on and no search model is chosen.",
     )
 
     search_folder: SearchFolder = Field(

@@ -1,4 +1,4 @@
-"""The Dojo's side of getting search by meaning ready: the offer to (`utils/search_offer.py`) and how far it has got (`utils/index_progress.py`)."""
+"""The Dojo's side of search by meaning: the offer to get it ready and whether it is in use (`utils/search_offer.py`), and how far indexing has got (`utils/index_progress.py`)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ from pydantic import BaseModel
 from mujoco_mojo.utils.index_progress import IndexProgress, indexing_progress
 from mujoco_mojo.utils.search_offer import (
     IndexOffer,
+    SearchStatus,
     accept_offer,
     index_offer,
+    search_status,
     stop_offering,
 )
 
@@ -33,6 +35,12 @@ async def get_offer(request: Request) -> IndexOffer | None:
     if not shared.is_localhost(request):
         return None
     return await asyncio.to_thread(index_offer)
+
+
+@router.get("/status")
+async def get_status() -> SearchStatus | None:
+    """How SensAI searches the docs now, or null while it does not."""
+    return await asyncio.to_thread(search_status)
 
 
 @router.get("/progress")

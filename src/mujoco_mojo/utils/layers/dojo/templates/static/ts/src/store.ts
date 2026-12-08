@@ -14,7 +14,7 @@ import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
 import { searchOffer } from "./lib/search-offer";
-import { indexProgress } from "./lib/index-progress";
+import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
 import { installSideScroll } from "./lib/wheel-scroll";
 import {
@@ -88,6 +88,7 @@ window.settingsDropdown = settingsDropdown;
 window.tableOfContents = tableOfContents;
 window.mojoSearchOffer = searchOffer;
 window.mojoIndexProgress = indexProgress;
+window.mojoSearchStatus = searchStatus;
 // the state of every section that collapses
 window.mojoExpander = expander;
 

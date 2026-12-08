@@ -1,4 +1,4 @@
-"""Tests for the offer Reloaded and the Dojo make to get search by meaning ready (`utils/search_offer.py`), with a stand-in for the embedding model: nothing is downloaded."""
+"""Tests for what Reloaded and the Dojo do to get search by meaning ready (`utils/search_offer.py`), with a stand-in for the embedding model: nothing is downloaded."""
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -17,7 +17,7 @@ from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.routers import search_offer as offer_router
 from mujoco_mojo.utils.sensai.tools import semantic_search
 from mujoco_mojo.utils.sensai.tools.api_catalog import index_api
-from mujoco_mojo.utils.sensai.tools.docs_catalog import index_docs
+from mujoco_mojo.utils.sensai.tools.docs_catalog import index_docs, search_docs
 
 
 def stand_in(texts: Sequence[str], kind: str = "document") -> np.ndarray:
@@ -78,6 +78,9 @@ SENSAI_ON = "[sensai]\nenabled = true\n"
 GRANITE_CHOSEN = f'[sensai]\nsearch_model = "{SearchModel.GRANITE}"\n'
 
 
+CHOSEN_AND_ON = f'{SENSAI_ON}search_model = "{SearchModel.GRANITE}"\n'
+
+
 class TestWhenToAsk:
     @pytest.mark.parametrize(
         "text",
@@ -85,9 +88,9 @@ class TestWhenToAsk:
             "",
             "[sensai]\nenabled = true\nprompt_to_index = false\n",
             "[sensai]\nenabled = true\n[sensai.features]\ndocs = false\n",
-            f"{GRANITE_CHOSEN}prompt_to_index = false\n",
+            CHOSEN_AND_ON,
         ],
-        ids=["nothing on", "turned off", "no docs answers", "turned off, chosen"],
+        ids=["nothing on", "turned off", "no docs answers", "already chosen"],
     )
     def test_nobody_else_is_asked(self, global_file: Path, text: str) -> None:
         configure(global_file, text)
@@ -102,45 +105,153 @@ class TestWhenToAsk:
         offer = search_offer.index_offer()
 
         assert offer is not None
-        assert (offer.model, offer.chosen) == (SearchModel.GRANITE, False)
+        assert offer.model is SearchModel.GRANITE
         assert "policy on AI models" in offer.message
-
-    def test_a_chosen_model_with_no_index_is_asked_about(
-        self, global_file: Path
-    ) -> None:
-        configure(global_file, GRANITE_CHOSEN)
-
-        offer = search_offer.index_offer()
-
-        assert offer is not None
-        assert offer.chosen
-        assert "downloaded first" in offer.message
-
-    def test_a_chosen_model_that_has_indexed_everything_is_not(
-        self, global_file: Path, stand_in_model: None
-    ) -> None:
-        configure(global_file, GRANITE_CHOSEN)
-        index_docs(SearchModel.GRANITE)
-        assert search_offer.index_offer() is not None
-
-        index_api(SearchModel.GRANITE)
-
-        assert search_offer.index_offer() is None
 
     def test_nothing_is_asked_while_an_index_is_being_made(
         self, global_file: Path
     ) -> None:
-        configure(global_file, GRANITE_CHOSEN)
+        configure(global_file, SENSAI_ON)
         assert not semantic_search.is_building()
 
         with semantic_search.building():
             assert semantic_search.is_building()
             assert search_offer.index_offer() is None
 
-    def test_a_model_that_is_not_set_up_is_not_offered(self, global_file: Path) -> None:
-        configure(global_file, '[sensai]\nsearch_model = "folder"\n')
 
-        assert search_offer.index_offer() is None
+class TestIndexingAtLaunch:
+    @pytest.mark.parametrize(
+        "text",
+        [GRANITE_CHOSEN, f"{GRANITE_CHOSEN}prompt_to_index = false\n"],
+        ids=["SensAI off", "never ask"],
+    )
+    def test_a_chosen_model_with_no_index_starts_without_asking(
+        self, global_file: Path, started: Started, text: str
+    ) -> None:
+        configure(global_file, text)
+
+        search_offer.index_if_stale()
+
+        assert started.count == 1
+
+    @pytest.mark.parametrize(
+        "text",
+        ["", SENSAI_ON, '[sensai]\nsearch_model = "folder"\n'],
+        ids=["nothing on", "no model", "not set up"],
+    )
+    def test_no_usable_model_starts_nothing(
+        self, global_file: Path, started: Started, text: str
+    ) -> None:
+        configure(global_file, text)
+
+        search_offer.index_if_stale()
+
+        assert started.count == 0
+
+    def test_it_starts_until_both_the_docs_and_the_api_are_indexed(
+        self, global_file: Path, stand_in_model: None, started: Started
+    ) -> None:
+        configure(global_file, GRANITE_CHOSEN)
+        index_docs(SearchModel.GRANITE)
+        search_offer.index_if_stale()
+        assert started.count == 1
+
+        index_api(SearchModel.GRANITE)
+        search_offer.index_if_stale()
+
+        assert started.count == 1
+
+    def test_nothing_starts_while_an_index_is_being_made(
+        self, global_file: Path, started: Started
+    ) -> None:
+        configure(global_file, GRANITE_CHOSEN)
+
+        with semantic_search.building():
+            search_offer.index_if_stale()
+
+        assert started.count == 0
+
+
+class TestHowItSearches:
+    @pytest.mark.parametrize(
+        "text",
+        ["", "[sensai]\nenabled = true\n[sensai.features]\ndocs = false\n"],
+        ids=["SensAI off", "no docs answers"],
+    )
+    def test_nothing_is_said_while_sensai_reads_no_docs(
+        self, global_file: Path, text: str
+    ) -> None:
+        configure(global_file, text)
+
+        assert search_offer.search_status() is None
+
+    @pytest.mark.parametrize(
+        ("text", "advice"),
+        [
+            (SENSAI_ON, "Set sensai.search_model"),
+            (f'{SENSAI_ON}search_model = "folder"\n', "cannot be used here"),
+            (CHOSEN_AND_ON, "Run mujoco-mojo docs index"),
+        ],
+        ids=["no model", "not set up", "not indexed"],
+    )
+    def test_words_come_with_what_to_do_about_it(
+        self, global_file: Path, text: str, advice: str
+    ) -> None:
+        configure(global_file, text)
+
+        status = search_offer.search_status()
+
+        assert status is not None
+        assert not status.by_meaning
+        assert advice in status.detail
+
+    def test_it_is_by_meaning_once_everything_is_indexed(
+        self, global_file: Path, stand_in_model: None
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+        index_docs(SearchModel.GRANITE)
+        index_api(SearchModel.GRANITE)
+
+        status = search_offer.search_status()
+
+        assert status is not None
+        assert status.by_meaning
+        assert str(SearchModel.GRANITE) in status.detail
+
+    def test_it_is_by_words_while_indexing(
+        self, global_file: Path, stand_in_model: None
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        with semantic_search.building():
+            status = search_offer.search_status()
+
+        assert status is not None
+        assert "once indexing is done" in status.detail
+
+    def test_a_model_that_failed_a_search_is_not_claimed(
+        self, global_file: Path, stand_in_model: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+        index_docs(SearchModel.GRANITE)
+        index_api(SearchModel.GRANITE)
+
+        def broken(texts: Sequence[str], kind: str) -> np.ndarray:
+            raise OSError("gone")
+
+        # as the next start of an app would find it
+        semantic_search.forget()
+        monkeypatch.setattr(semantic_search, "load_embedder", lambda model: broken)
+        # every test searches by words unless it says otherwise
+        monkeypatch.setattr(
+            semantic_search, "chosen_model", lambda: SearchModel.GRANITE
+        )
+        assert search_docs("record a video") != []
+
+        status = search_offer.search_status()
+
+        assert status is not None
+        assert "could not be used" in status.detail
 
 
 class TestAnswering:
@@ -213,6 +324,14 @@ class TestTheDojo:
         assert client.get("/search-offer").json()["model"] == SearchModel.GRANITE
         assert client.post("/search-offer", json={"answer": "yes"}).status_code == 200
         assert started.count == 1
+
+    def test_how_sensai_searches_is_served(
+        self, global_file: Path, client: TestClient
+    ) -> None:
+        assert client.get("/search-offer/status").json() is None
+        configure(global_file, SENSAI_ON)
+
+        assert client.get("/search-offer/status").json()["by_meaning"] is False
 
     def test_how_far_indexing_has_got_is_served(
         self, global_file: Path, client: TestClient

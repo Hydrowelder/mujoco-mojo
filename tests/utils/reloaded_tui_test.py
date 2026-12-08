@@ -38,7 +38,7 @@ import mujoco_mojo.utils.layers.reloaded.tui as tui_module
 from mujoco_mojo.stochas import NamedValue, ValueName
 from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils.index_progress import IndexProgress
-from mujoco_mojo.utils.search_offer import IndexOffer
+from mujoco_mojo.utils.search_offer import IndexOffer, SearchStatus
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
@@ -2648,11 +2648,12 @@ class TestTheDescriptionsScroll:
 
 @dataclass
 class OfferStandIn:
-    """Stands in for what answering the indexing offer does, and for the process a yes starts."""
+    """Stands in for what answering the indexing offer does, and for an indexing process."""
 
     exit_code: int = 0
     accepted: int = 0
     stopped: int = 0
+    waited: int = 0
 
     def accept(self, offer: IndexOffer) -> "OfferStandIn":
         self.accepted += 1
@@ -2662,7 +2663,32 @@ class OfferStandIn:
         self.stopped += 1
 
     def wait(self) -> int:
+        self.waited += 1
         return self.exit_code
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_indexing_at_launch_speaks_up_only_when_it_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exit_code: int
+) -> None:
+    process = OfferStandIn(exit_code=exit_code)
+    monkeypatch.setattr(tui_module, "index_if_stale", lambda: process)
+    monkeypatch.setattr(tui_module, "index_offer", lambda: None)
+    monkeypatch.setattr(tui_module, "indexing_progress", lambda: None)
+    app, _ = make_app(tmp_path, search_index=True)
+    said: list[str] = []
+    monkeypatch.setattr(app, "notify", lambda message, **_: said.append(str(message)))
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 30)) as pilot:
+            await wait_until(pilot, lambda: process.waited == 1)
+            await pilot.pause(0.1)
+
+    run(scenario())
+
+    assert [message.split(" See ")[0] for message in said] == (
+        ["Indexing failed."] if exit_code else []
+    )
 
 
 class TestTheIndexingOffer:
@@ -2671,10 +2697,10 @@ class TestTheIndexingOffer:
         stand_in = OfferStandIn()
         offer = IndexOffer(
             model=SearchModel.GRANITE,
-            chosen=True,
-            title="Index the docs?",
+            title="Turn on RAG search?",
             message="It runs in the background.",
         )
+        monkeypatch.setattr(tui_module, "index_if_stale", lambda: None)
         monkeypatch.setattr(tui_module, "index_offer", lambda: offer)
         monkeypatch.setattr(tui_module, "accept_offer", stand_in.accept)
         monkeypatch.setattr(tui_module, "stop_offering", stand_in.stop)
@@ -2770,10 +2796,37 @@ class TestTheIndexingOffer:
         run(scenario())
 
 
+def test_the_status_bar_says_how_sensai_searches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [SearchStatus(by_meaning=False, detail="Run the index command.")]
+    monkeypatch.setattr(tui_module, "index_if_stale", lambda: None)
+    monkeypatch.setattr(tui_module, "index_offer", lambda: None)
+    monkeypatch.setattr(tui_module, "indexing_progress", lambda: None)
+    monkeypatch.setattr(tui_module, "search_status", lambda: now[-1])
+    monkeypatch.setattr(tui_module, "SEARCH_STATUS_SECONDS", 0.02)
+    app, _ = make_app(tmp_path, sensai=True, search_index=True)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 30)) as pilot:
+            shown = app.query_one("#search-status", Static)
+            await wait_until(pilot, lambda: bool(shown.display))
+            assert str(shown.render()) == "basic search"
+            assert shown.tooltip == "Run the index command."
+
+            now.append(SearchStatus(by_meaning=True, detail="With Granite."))
+            await wait_until(pilot, lambda: str(shown.render()) == "RAG search")
+            assert shown.has_class("-meaning")
+            assert shown.tooltip == "With Granite."
+
+    run(scenario())
+
+
 def test_sensais_pane_shows_how_far_indexing_has_got(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now: list[IndexProgress] = []
+    monkeypatch.setattr(tui_module, "index_if_stale", lambda: None)
     monkeypatch.setattr(tui_module, "index_offer", lambda: None)
     monkeypatch.setattr(
         tui_module, "indexing_progress", lambda: now[-1] if now else None

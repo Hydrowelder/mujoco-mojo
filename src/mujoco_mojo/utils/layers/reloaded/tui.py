@@ -3,6 +3,7 @@ import io
 import logging
 import math
 import os
+import subprocess
 import threading
 import time
 from collections import deque
@@ -56,8 +57,11 @@ from mujoco_mojo.utils.index_progress import indexing_progress
 from mujoco_mojo.utils.log import TerminalFilter
 from mujoco_mojo.utils.search_offer import (
     IndexOffer,
+    SearchStatus,
     accept_offer,
+    index_if_stale,
     index_offer,
+    search_status,
     stop_offering,
 )
 from mujoco_mojo.utils.statusing import MetricResult, limits_text
@@ -138,6 +142,9 @@ REQUIREMENTS_SECONDS = 0.25
 
 INDEXING_SECONDS = 0.5
 """How often to look at how far indexing has got, which another process may be doing."""
+
+SEARCH_STATUS_SECONDS = 5.0
+"""How often to look at how SensAI searches the docs, which a setting or another process can change."""
 
 FieldKind = Literal["edit", "toggle", "info"]
 
@@ -1623,6 +1630,8 @@ class StatusBar(Horizontal):
                 yield KeyField()
         yield Static(id="title")
         if self._sensai:
+            # filled in by the app once it has looked
+            yield Static(id="search-status")
             icon = Static(SENSAI_ICON, id="sensai")
             icon.tooltip = SENSAI_DISCLOSURE
             yield icon
@@ -1948,7 +1957,7 @@ class ReloadedApp(App[None]):
         sensai: bool = False,
         search_index: bool = False,
     ) -> None:
-        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after the index for search by meaning: asking about it once started, and showing in SensAI's pane how far any indexing has got."""
+        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after search by meaning: indexing or offering a model once started, showing in SensAI's pane how far any indexing has got, and saying in the status bar, while SensAI is on, whether searches use it."""
         super().__init__(watch_css=watch_css)
         self._search_index = search_index
         self.shortcuts = shortcut_bindings(keys or ReloadedKeySettings())
@@ -2069,10 +2078,12 @@ class ReloadedApp(App[None]):
 
         self._controller.start()
         if self._search_index:
-            self._in_background(self._look_for_offer)
+            self._in_background(self._start_search)
             self.set_interval(INDEXING_SECONDS, self._refresh_indexing)
+            if self._sensai:
+                self.set_interval(SEARCH_STATUS_SECONDS, self._check_search)
 
-    def _in_background(self, work: Callable[[], None]) -> None:
+    def _in_background(self, work: Callable[[], object]) -> None:
         # not a Textual worker, which quitting would wait for
         threading.Thread(target=work, daemon=True, name="reloaded-index").start()
 
@@ -2080,6 +2091,58 @@ class ReloadedApp(App[None]):
         # the app may have closed meanwhile, leaving nobody to tell
         with suppress(RuntimeError):
             self.call_from_thread(work)
+
+    def _start_search(self) -> None:
+        # one after the other, so that they do not each load SensAI at once
+        self._index_if_stale()
+        self._look_for_offer()
+        if self._sensai:
+            self._look_at_search()
+
+    def _index_if_stale(self) -> None:
+        try:
+            process = index_if_stale()
+        except (OSError, ValueError) as exc:
+            self._report_error(str(exc))
+            return
+        # success says nothing, as the progress bar and status bar already show it
+        if process is not None:
+            self._in_background(lambda: self._wait_for_index(process))
+
+    def _wait_for_index(self, process: subprocess.Popen[bytes]) -> bool:
+        if process.wait() == 0:
+            return True
+        self._report_error(
+            f"Indexing failed. See {home_relative(SEARCH_INDEX_LOG_FILE)}"
+        )
+        return False
+
+    def _report_error(self, message: str) -> None:
+        self._from_background(
+            lambda: self.notify(message, severity="error", markup=False)
+        )
+
+    def _check_search(self) -> None:
+        self._in_background(self._look_at_search)
+
+    def _look_at_search(self) -> None:
+        try:
+            status = search_status()
+        except (OSError, ValueError):
+            # such as a settings file saved halfway, which leaves what was shown
+            return
+        self._from_background(lambda: self._show_search(status))
+
+    def _show_search(self, status: SearchStatus | None) -> None:
+        shown = self._find(Static, "#search-status")
+        if shown is None:
+            return
+        shown.display = status is not None
+        if status is None:
+            return
+        shown.update("RAG search" if status.by_meaning else "basic search")
+        shown.set_class(status.by_meaning, "-meaning")
+        shown.tooltip = status.detail
 
     def _look_for_offer(self) -> None:
         offer = index_offer()
@@ -2102,21 +2165,11 @@ class ReloadedApp(App[None]):
         try:
             process = accept_offer(offer)
         except (OSError, ValueError) as exc:
-            message = str(exc)
-            self._from_background(
-                lambda: self.notify(message, severity="error", markup=False)
-            )
+            self._report_error(str(exc))
             return
         self._from_background(lambda: self.notify("Indexing in the background."))
-        if process.wait() == 0:
+        if self._wait_for_index(process):
             self._from_background(lambda: self.notify("The search index is ready."))
-        else:
-            log = home_relative(SEARCH_INDEX_LOG_FILE)
-            self._from_background(
-                lambda: self.notify(
-                    f"Indexing failed. See {log}", severity="error", markup=False
-                )
-            )
 
     def on_unmount(self) -> None:
         self.end_capture_print(self)
@@ -2390,6 +2443,9 @@ class ReloadedApp(App[None]):
             return
         progress = indexing_progress()
         appeared = progress is not None and not row.display
+        # indexing starting or ending changes how searches work
+        if self._sensai and row.display != (progress is not None):
+            self._check_search()
         row.display = progress is not None
         if progress is None:
             return

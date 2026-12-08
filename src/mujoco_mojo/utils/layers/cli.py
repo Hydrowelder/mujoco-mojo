@@ -7,6 +7,7 @@ import inspect
 import logging
 import os
 import sys
+import threading
 from collections.abc import Callable
 from enum import StrEnum
 from importlib.metadata import version
@@ -2033,8 +2034,26 @@ def run_dojo(
         )
     )
 
+    # here rather than in the app's startup, which tests run too
+    threading.Thread(target=_index_for_search, daemon=True).start()
+
     # uvicorn.run(dojo_app, host=host, port=port, log_level="info")
     uvicorn.run(dojo_app, host=host, port=port, log_level="critical")
+
+
+def _index_for_search() -> None:
+    """Starts indexing if the chosen search model's index is out of date, and logs a failure."""
+    from mujoco_mojo.meta import SEARCH_INDEX_LOG_FILE
+    from mujoco_mojo.utils.search_offer import index_if_stale
+
+    logger = get_logger(__name__)
+    try:
+        process = index_if_stale()
+    except (OSError, ValueError) as e:
+        logger.error(f"Indexing for search did not start: {e}")
+        return
+    if process is not None and process.wait() != 0:
+        logger.error(f"Indexing failed. See {home_relative(SEARCH_INDEX_LOG_FILE)}")
 
 
 @cli_app.command(name="mcp")

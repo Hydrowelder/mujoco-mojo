@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { indexProgress, percentDone, POLL_MS } from "./index-progress";
+import { indexProgress, percentDone, POLL_MS, searchStatus, STATUS_POLL_MS } from "./index-progress";
 
 const half = { stage: "Indexing the docs", done: 5, total: 10, left: "about 40s left" };
 
@@ -30,10 +30,10 @@ describe("indexProgress", () => {
     const bar = indexProgress();
     expect(bar.detail).toBe("");
 
-    bar.progress = half;
+    bar.latest = half;
     expect(bar.detail).toBe("50%, about 40s left");
 
-    bar.progress = { ...half, left: "" };
+    bar.latest = { ...half, left: "" };
     expect(bar.detail).toBe("50%");
   });
 
@@ -84,11 +84,28 @@ describe("indexProgress", () => {
   ])("shows no bar when %s", async (_, fetch) => {
     vi.stubGlobal("fetch", fetch);
     const bar = indexProgress();
-    bar.progress = half;
+    bar.latest = half;
 
     bar.follow(true);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(bar.progress).toBeNull();
+    expect(bar.latest).toBeNull();
+  });
+});
+
+describe("searchStatus", () => {
+  it("asks how searches work, less often than the bar asks", async () => {
+    const reply = { by_meaning: true, detail: "by meaning" };
+    const fetch = replying(reply);
+    vi.stubGlobal("fetch", fetch);
+    const status = searchStatus();
+
+    status.follow(true);
+    await vi.advanceTimersByTimeAsync(STATUS_POLL_MS - 1);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/search-offer/status");
+    expect(status.latest).toEqual(reply);
+    status.destroy();
   });
 });

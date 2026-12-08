@@ -285,7 +285,7 @@ def _embedded(directory: Path) -> list[list[tuple[str, str]]]:
 
 def docs_indexed(model: SearchModel, directory: Path = DOCS_SOURCE_DIR) -> bool:
     """Whether the docs are ready to be searched by meaning."""
-    return is_indexed(model, lambda: _embedded(directory))
+    return is_indexed(model, f"docs {directory}", lambda: _embedded(directory))
 
 
 def index_docs(

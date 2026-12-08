@@ -339,7 +339,7 @@ def _embedded() -> list[list[tuple[str, str]]]:
 
 def api_indexed(model: SearchModel) -> bool:
     """Whether the API is ready to be searched by meaning."""
-    return is_indexed(model, _embedded)
+    return is_indexed(model, "api", _embedded)
 
 
 def index_api(model: SearchModel, on_progress: Progress | None = None) -> None:

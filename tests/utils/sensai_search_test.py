@@ -97,7 +97,7 @@ def pretend_downloaded(model: SearchModel) -> None:
 
 
 def indexes() -> list[Path]:
-    return sorted((semantic_search.SEARCH_DIR / "indexes").glob("*.npy"))
+    return sorted((semantic_search.SEARCH_DIR / "indexes").glob("*.npz"))
 
 
 class TestSearchingByMeaning:
@@ -426,6 +426,73 @@ class TestDownloading:
 
         folder = semantic_search.model_dir(SearchModel.GRANITE)
         assert not [p for p in folder.rglob("*") if p.is_file()]
+
+
+class TestIndexingAgain:
+    @pytest.fixture
+    def embedded(self, loads: Loads, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """The texts the model is given to embed."""
+        given: list[str] = []
+
+        def keeping(texts: Sequence[str], kind: str) -> np.ndarray:
+            given.extend(texts)
+            return stand_in(texts, kind)
+
+        monkeypatch.setattr(semantic_search, "load_embedder", lambda model: keeping)
+        return given
+
+    def index(self, *bodies: str, corpus: str = "api") -> None:
+        semantic_search.build_index(
+            SearchModel.GRANITE, corpus, lambda: [[("h", body)] for body in bodies]
+        )
+
+    def test_only_text_that_changed_is_embedded(self, embedded: list[str]) -> None:
+        self.index("video", "weld")
+        del embedded[:]
+
+        self.index("video", "ball", "weld")
+
+        assert embedded == ["h\nball\n"]
+
+    def test_what_is_reused_keeps_its_place(self, embedded: list[str]) -> None:
+        self.index("video", "weld")
+        self.index("weld", "video")
+
+        near = semantic_search.similarities("api", lambda: [], "glue")
+
+        assert near is not None
+        assert near[0] > near[1]
+
+    def test_text_another_index_has_is_reused(self, embedded: list[str]) -> None:
+        self.index("video", corpus="docs here")
+        del embedded[:]
+
+        self.index("video")
+
+        assert embedded == []
+
+    def test_another_models_vectors_are_not(
+        self, embedded: list[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.index("video")
+        del embedded[:]
+        other = semantic_search.MODELS[SearchModel.GRANITE].model_copy(
+            update={"revision": "0" * 40}
+        )
+        monkeypatch.setitem(semantic_search.MODELS, SearchModel.GRANITE, other)
+
+        self.index("video", "weld")
+
+        assert len(embedded) == 2
+
+    def test_a_damaged_index_is_passed_over(self, embedded: list[str]) -> None:
+        self.index("video")
+        indexes()[0].write_bytes(b"PK\x03\x04 cut short")
+        del embedded[:]
+
+        self.index("video", "weld")
+
+        assert len(embedded) == 2
 
 
 class TestHowFarItHasGot:
