@@ -4,13 +4,14 @@ from typing import Literal
 
 import numpy as np
 
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.audible import ActuatorAudibleBase
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import BiasType, DynType, GainType, Vec3
 
 __all__ = ["ActuatorVelocity"]
 
 
-class ActuatorVelocity(ActuatorBase):
+class ActuatorVelocity(ActuatorAudibleBase):
     """
     This element creates a velocity servo. Note that in order create a PD controller, one has to define two actuators: a position servo and a velocity servo. This is because MuJoCo actuators are SISO while a PD controller takes two control inputs (reference position and reference velocity). When using this actuator, it is recommended to use the implicitfast or implicit integrators. The underlying general attributes are set as follows:
 

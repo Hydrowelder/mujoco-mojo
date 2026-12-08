@@ -3,10 +3,12 @@ import io
 import logging
 import math
 import os
+import subprocess
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -42,14 +44,26 @@ from textual.widgets import (
     ContentSwitcher,
     Footer,
     Input,
+    ProgressBar,
     RichLog,
     Select,
     Static,
 )
 
+from mujoco_mojo.meta import SEARCH_INDEX_LOG_FILE, home_relative
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.arguments import ValueKind, ValueToken
+from mujoco_mojo.utils.index_progress import indexing_progress
 from mujoco_mojo.utils.log import TerminalFilter
+from mujoco_mojo.utils.search_offer import (
+    IndexOffer,
+    SearchStatus,
+    accept_offer,
+    index_if_stale,
+    index_offer,
+    search_status,
+    stop_offering,
+)
 from mujoco_mojo.utils.statusing import MetricResult, limits_text
 
 from .backends.base import ViewerBackend
@@ -125,6 +139,12 @@ PROBLEM_SECONDS = 8.0
 """How long the command box shows that a command was not understood or not carried out, unless the next command clears it first."""
 REQUIREMENTS_SECONDS = 0.25
 """How often the requirements pane is redrawn while a run goes and it shows, since every live check can change it and no event says so."""
+
+INDEXING_SECONDS = 0.5
+"""How often to look at how far indexing has got, which another process may be doing."""
+
+SEARCH_STATUS_SECONDS = 5.0
+"""How often to look at how SensAI searches the docs, which a setting or another process can change."""
 
 FieldKind = Literal["edit", "toggle", "info"]
 
@@ -472,6 +492,9 @@ SENSAI_LIVE = "sensai-live"
 REVEAL_SECONDS = 1 / 30
 """How often the answer SensAI is writing shows more of what has come of it."""
 
+SENSAI_INDEX = "sensai-index"
+"""At the foot of SensAI's pane, how far the indexing for search by meaning has got, while any goes on."""
+
 
 def reveal_step(backlog: int) -> int:
     """How many more characters of the answer to show at the next tick, of the `backlog` that has come and is not shown yet: a tenth, and at least one, so a burst of text is written out over about a second, however big it is, and not shown in one jump."""
@@ -516,18 +539,29 @@ def percent_label(fraction: float) -> str:
 
 
 def context_subtitle(
-    fraction: float | None, estimated: bool = False, busy: bool = False
+    fraction: float | None,
+    estimated: bool = False,
+    busy: bool = False,
+    search: SearchStatus | None = None,
 ) -> str:
-    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
-    link = (
+    """The bottom edge of SensAI's pane: how SensAI searches the docs (`search`), which a click explains, how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
+    parts: list[str] = []
+    if search is not None:
+        label, color = (
+            ("RAG search", ACCENT) if search.by_meaning else ("basic search", INK_MUTED)
+        )
+        parts.append(f"[@click=app.explain_search][{color}]{label}[/][/]")
+    if fraction is not None:
+        approximately = "~" if estimated else ""
+        parts.append(
+            f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/]"
+        )
+    parts.append(
         f"[@click=app.stop_sensai][{DANGER}]stop[/][/]"
         if busy
         else f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
     )
-    if fraction is None:
-        return link
-    approximately = "~" if estimated else ""
-    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {link}"
+    return f" [{INK_MUTED}]·[/] ".join(parts)
 
 
 def sensai_intro(enabled: bool) -> Text:
@@ -1868,6 +1902,43 @@ class HelpScreen(ModalScreen[None]):
         )
 
 
+OfferAnswer = Literal["yes", "later", "never"]
+
+
+class IndexOfferScreen(ModalScreen[OfferAnswer]):
+    """Asks whether to get search by meaning ready."""
+
+    # so that Enter, or whatever was being typed, starts nothing
+    AUTO_FOCUS = "#later"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "dismiss('later')", "Not now")
+    ]
+
+    def __init__(self, offer: IndexOffer) -> None:
+        super().__init__()
+        self._offer = offer
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="offer-body") as body:
+            body.border_title = self._offer.title
+            body.border_subtitle = "Esc: not now"
+            yield Static(self._offer.message)
+            with Horizontal(id="offer-buttons"):
+                yield Button("Not now", id="later")
+                yield Button("Index now", id="yes", variant="primary")
+                yield Button("Don't ask again", id="never")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        match event.button.id:
+            case "yes":
+                self.dismiss("yes")
+            case "never":
+                self.dismiss("never")
+            case _:
+                self.dismiss("later")
+
+
 class ReloadedApp(App[None]):
     """
     Terminal UI for a Reloaded session.
@@ -1893,9 +1964,11 @@ class ReloadedApp(App[None]):
         rain_seconds: float = 1.5,
         logs: LogBuffer | None = None,
         sensai: bool = False,
+        search_index: bool = False,
     ) -> None:
-        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, and `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first."""
+        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after search by meaning: indexing or offering a model once started, showing in SensAI's pane how far any indexing has got, and saying on its bottom edge, while SensAI is on, whether searches use it."""
         super().__init__(watch_css=watch_css)
+        self._search_index = search_index
         self.shortcuts = shortcut_bindings(keys or ReloadedKeySettings())
         """The keys bound to actions, in the order the footer shows them."""
         for binding in self.shortcuts:
@@ -1920,6 +1993,7 @@ class ReloadedApp(App[None]):
         # whether SensAI is working, and how full its context window is, which the bottom edge of its pane shows
         self._sensai_working = False
         self._sensai_context: tuple[float | None, bool] = (None, False)
+        self._search_status: SearchStatus | None = None
         self._requirements_mark: bool | None = None
         self._problem_timer: Timer | None = None
         # what SensAI has done and written of the answer it is working on, how much
@@ -1977,6 +2051,11 @@ class ReloadedApp(App[None]):
                 )
                 with VerticalScroll(id=SENSAI_LIVE):
                     yield Static(id=f"{SENSAI_LIVE}-text")
+                with Horizontal(id=SENSAI_INDEX):
+                    yield Static(id=f"{SENSAI_INDEX}-label")
+                    yield ProgressBar(id=f"{SENSAI_INDEX}-bar", show_eta=False)
+                    # whoever is indexing says how long is left, since this app may have opened partway
+                    yield Static(id=f"{SENSAI_INDEX}-left")
             yield FunctionsPane(id=PANE_IDS["functions"])
             yield ArgumentsPane(id=PANE_IDS["args"])
             yield ValuesPane(id=PANE_IDS["values"])
@@ -2008,6 +2087,97 @@ class ReloadedApp(App[None]):
         )
 
         self._controller.start()
+        if self._search_index:
+            self._in_background(self._start_search)
+            self.set_interval(INDEXING_SECONDS, self._refresh_indexing)
+            if self._sensai:
+                self.set_interval(SEARCH_STATUS_SECONDS, self._check_search)
+
+    def _in_background(self, work: Callable[[], object]) -> None:
+        # not a Textual worker, which quitting would wait for
+        threading.Thread(target=work, daemon=True, name="reloaded-index").start()
+
+    def _from_background(self, work: Callable[[], object]) -> None:
+        # the app may have closed meanwhile, leaving nobody to tell
+        with suppress(RuntimeError):
+            self.call_from_thread(work)
+
+    def _start_search(self) -> None:
+        # one after the other, so that they do not each load SensAI at once
+        self._index_if_stale()
+        self._look_for_offer()
+        if self._sensai:
+            self._look_at_search()
+
+    def _index_if_stale(self) -> None:
+        try:
+            process = index_if_stale()
+        except (OSError, ValueError) as exc:
+            self._report_error(str(exc))
+            return
+        # success says nothing, as the progress bar and search label already show it
+        if process is not None:
+            self._in_background(lambda: self._wait_for_index(process))
+
+    def _wait_for_index(self, process: subprocess.Popen[bytes]) -> bool:
+        if process.wait() == 0:
+            return True
+        self._report_error(
+            f"Indexing failed. See {home_relative(SEARCH_INDEX_LOG_FILE)}"
+        )
+        return False
+
+    def _report_error(self, message: str) -> None:
+        self._from_background(
+            lambda: self.notify(message, severity="error", markup=False)
+        )
+
+    def _check_search(self) -> None:
+        self._in_background(self._look_at_search)
+
+    def _look_at_search(self) -> None:
+        try:
+            status = search_status()
+        except (OSError, ValueError):
+            # such as a settings file saved halfway, which leaves what was shown
+            return
+        self._from_background(lambda: self._show_search(status))
+
+    def _show_search(self, status: SearchStatus | None) -> None:
+        self._search_status = status
+        self._refresh_sensai_subtitle()
+
+    def action_explain_search(self) -> None:
+        """Says what the search label at the bottom of SensAI's pane means."""
+        if self._search_status is not None:
+            self.notify(self._search_status.detail, markup=False)
+
+    def _look_for_offer(self) -> None:
+        offer = index_offer()
+        if offer is not None:
+            self._from_background(
+                lambda: self.push_screen(
+                    IndexOfferScreen(offer),
+                    lambda answer: self._answer_offer(offer, answer),
+                )
+            )
+
+    def _answer_offer(self, offer: IndexOffer, answer: OfferAnswer | None) -> None:
+        if answer == "yes":
+            self._in_background(lambda: self._index(offer))
+        elif answer == "never":
+            stop_offering()
+            self.notify("Turn it back on with the sensai.prompt_to_index setting.")
+
+    def _index(self, offer: IndexOffer) -> None:
+        try:
+            process = accept_offer(offer)
+        except (OSError, ValueError) as exc:
+            self._report_error(str(exc))
+            return
+        self._from_background(lambda: self.notify("Indexing in the background."))
+        if self._wait_for_index(process):
+            self._from_background(lambda: self.notify("The search index is ready."))
 
     def on_unmount(self) -> None:
         self.end_capture_print(self)
@@ -2272,6 +2442,28 @@ class ReloadedApp(App[None]):
         if box is not None:
             box.border_subtitle = None
 
+    def _refresh_indexing(self) -> None:
+        row = self._find(Horizontal, f"#{SENSAI_INDEX}")
+        label = self._find(Static, f"#{SENSAI_INDEX}-label")
+        bar = self._find(ProgressBar, f"#{SENSAI_INDEX}-bar")
+        left = self._find(Static, f"#{SENSAI_INDEX}-left")
+        if row is None or label is None or bar is None or left is None:
+            return
+        progress = indexing_progress()
+        appeared = progress is not None and not row.display
+        # indexing starting or ending changes how searches work
+        if self._sensai and row.display != (progress is not None):
+            self._check_search()
+        row.display = progress is not None
+        if progress is None:
+            return
+        label.update(Text(progress.stage, style=INK_SECONDARY))
+        bar.update(total=progress.total or None, progress=progress.done)
+        left.update(Text(progress.left, style=INK_SECONDARY))
+        # the conversation gives up a line, and its end must stay in view
+        if appeared and (sensai := self._find(SelectableLog, f"#{SENSAI_LOG}")):
+            self.call_after_refresh(sensai.scroll_end, animate=False)
+
     def _refresh_requirements(self) -> None:
         # a live check can decide a requirement mid-run without an event, which the title's mark shows from any pane
         status = self._controller.status()
@@ -2370,7 +2562,7 @@ class ReloadedApp(App[None]):
         if pane is not None:
             fraction, estimated = self._sensai_context
             pane.border_subtitle = context_subtitle(
-                fraction, estimated, self._sensai_working
+                fraction, estimated, self._sensai_working, self._search_status
             )
 
     def _pane_width(self) -> int:

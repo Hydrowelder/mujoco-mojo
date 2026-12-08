@@ -21,12 +21,22 @@ import mujoco_mojo
 import mujoco_mojo.runtime
 import mujoco_mojo.utils
 from mujoco_mojo.__about__ import __url__, __version__
+from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils.docs_site import github_ref
 from mujoco_mojo.utils.docs_text import clean
 
 from .docs_catalog import SITE_URL, Ranking, search_terms
+from .semantic_search import Progress, build_index, is_indexed, similarities
 
-__all__ = ["ApiEntry", "api_entries", "listed", "read_api", "search_api"]
+__all__ = [
+    "ApiEntry",
+    "api_entries",
+    "api_indexed",
+    "index_api",
+    "listed",
+    "read_api",
+    "search_api",
+]
 
 # the packages whose exports are how code writes a name, the first that has it winning
 _SHORT_IMPORTS = (
@@ -59,6 +69,7 @@ _READ_LIMIT = 9000
 _SUMMARY_LENGTH = 200
 _VALUE_LENGTH = 120
 _LONG_VALUE_LENGTH = 800
+_MAX_SUBCLASSES = 60
 # a name the question spells out outranks any score from words
 _NAMED_BOOST = 100.0
 
@@ -310,23 +321,55 @@ def _boost(entry: ApiEntry, named: set[str]) -> float:
     return 0.0
 
 
+def _embedded() -> list[list[tuple[str, str]]]:
+    """Each entry as a search by meaning reads it: what a search by words reads, and for a class a piece for each documented field it declares."""
+    found = []
+    for entry in api_entries():
+        heading, body = _searched(entry)
+        pieces = [(f"{entry.name} {heading}", body)]
+        if isinstance(entry.target, griffe.Class):
+            pieces += [
+                (_spoken(name), doc)
+                for name, attribute in _attributes(entry.target)
+                if name in entry.target.members and (doc := _doc(attribute))
+            ]
+        found.append(pieces)
+    return found
+
+
+def api_indexed(model: SearchModel) -> bool:
+    """Whether the API is ready to be searched by meaning."""
+    return is_indexed(model, "api", _embedded)
+
+
+def index_api(model: SearchModel, on_progress: Progress | None = None) -> None:
+    """Gets the API ready to be searched by meaning now, not on the first search."""
+    build_index(model, "api", _embedded, on_progress)
+
+
 def search_api(query: str, limit: int = _MAX_HITS) -> list[ApiEntry]:
-    """The entries that best match a name or some words, best first."""
+    """The entries that best match a name or some words, best first. A name the query spells out comes first. The rest are ranked by meaning with `sensai.search_model`, and by words without it."""
     wanted = set(search_terms(query))
     named = _spelled_out(query)
     if not wanted and not named:
         return []
     ranking = _ranking()
-    scored: list[tuple[float, ApiEntry]] = []
+    near = similarities("api", _embedded, query)
+    scored: list[tuple[bool, float, ApiEntry]] = []
     for i, entry in enumerate(api_entries()):
         # a module with nothing written about it only repeats a name
         if entry.kind == "module" and entry.target.docstring is None:
             continue
-        score = ranking.score(i, wanted) + _boost(entry, named)
-        if score > 0:
-            scored.append((score, entry))
-    scored.sort(key=lambda p: (-p[0], p[1].kind == "module", len(p[1].name), p[1].name))
-    return [entry for _, entry in scored[:limit]]
+        boost = _boost(entry, named)
+        # meaning and words are not on one scale, so the first of each pair keeps them apart, with a spelled out name ahead
+        if near is not None and not boost:
+            scored.append((True, near[i], entry))
+        elif (score := ranking.score(i, wanted) + boost) > 0:
+            scored.append((False, score, entry))
+    scored.sort(
+        key=lambda p: (p[0], -p[1], p[2].kind == "module", len(p[2].name), p[2].name)
+    )
+    return [entry for _, _, entry in scored[:limit]]
 
 
 def listed(entries: Sequence[ApiEntry]) -> str:
@@ -423,10 +466,39 @@ def _enum_members(cls: griffe.Class) -> Iterator[str]:
             yield f"- {name} = {member.value}{f': {doc}' if doc else ''}"
 
 
+@cache
+def _subclasses() -> dict[str, list[str]]:
+    """The names of the classes that inherit from each class, by that class's path."""
+    found: dict[str, list[str]] = {}
+    for entry in api_entries():
+        if isinstance(entry.target, griffe.Class):
+            for base in entry.target.mro():
+                found.setdefault(base.path, []).append(entry.name)
+    return found
+
+
+def _inheritors(cls: griffe.Class) -> str:
+    """What to say about the subclasses of a class, empty when there is nothing worth saying."""
+    names = sorted(_subclasses().get(cls.path, []))
+    # the classes nearly everything inherits from would list nearly everything
+    if not names or len(names) > _MAX_SUBCLASSES:
+        return ""
+    abstract = any(str(base).rsplit(".", 1)[-1] == "ABC" for base in cls.bases)
+    lead = (
+        "A base class, not one to create. Create one of these instead"
+        if abstract
+        else "Subclasses, which have what is here too"
+    )
+    return f"{lead}: {', '.join(names)}"
+
+
 def _class_text(cls: griffe.Class, full: bool) -> str:
     """A class written out: its docstring, what to construct it with and its methods. Without `full`, each attribute gets only the first sentence of its docstring."""
     bases = ", ".join(str(base) for base in cls.bases)
     parts = [f"class {cls.name}({bases})" if bases else f"class {cls.name}"]
+    # ahead of the docstring, so that cutting a long class short keeps it
+    if inheritors := _inheritors(cls):
+        parts.append(inheritors)
     tag = cls.all_members.get("tag")
     element = None if tag is None else _target(tag)
     if isinstance(element, griffe.Attribute) and element.value is not None:

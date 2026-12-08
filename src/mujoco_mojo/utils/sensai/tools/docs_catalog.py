@@ -1,7 +1,7 @@
 """
 Finding things in the docs that ship with the package, for the docs agent SensAI answers "how do I use Mojo" with.
 
-The pages are every `.md` file under `docs/` of the docs source that ships in the package (`DOCS_SOURCE_DIR`): the user guides, the command line reference, the changelog and the rest. Each is known by its path under `docs/`, and is read as plain markdown (`utils/docs_text.py` removes the site's markup). This splits each at its headings into sections, and ranks sections against a question by word (BM25, with the words of a heading counting for more). There are no embeddings and nothing is downloaded, so it works offline and gives the same ranking every time.
+The pages are every `.md` file under `docs/` of the docs source that ships in the package (`DOCS_SOURCE_DIR`): the user guides, the command line reference, the changelog and the rest. Each is known by its path under `docs/`, and is read as plain markdown (`utils/docs_text.py` removes the site's markup). This splits each at its headings into sections, and ranks sections against a question by meaning (`semantic_search.py`), or by word when that is off or not ready (BM25, with the words of a heading counting for more).
 """
 
 from __future__ import annotations
@@ -18,7 +18,10 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from mujoco_mojo.meta import DOCS_SOURCE_DIR
+from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils.docs_text import plain_text
+
+from .semantic_search import Progress, build_index, is_indexed, similarities
 
 __all__ = [
     "SITE_URL",
@@ -27,7 +30,9 @@ __all__ = [
     "Hit",
     "Ranking",
     "Section",
+    "docs_indexed",
     "docs_pages",
+    "index_docs",
     "read_docs",
     "search_docs",
     "search_terms",
@@ -273,19 +278,40 @@ def _snippet(section: Section, terms: set[str]) -> str:
     return best
 
 
+def _embedded(directory: Path) -> list[list[tuple[str, str]]]:
+    """Each section as a search by meaning reads it."""
+    return [[(s.label, s.body)] for s in _sections(directory)[0]]
+
+
+def docs_indexed(model: SearchModel, directory: Path = DOCS_SOURCE_DIR) -> bool:
+    """Whether the docs are ready to be searched by meaning."""
+    return is_indexed(model, f"docs {directory}", lambda: _embedded(directory))
+
+
+def index_docs(
+    model: SearchModel,
+    directory: Path = DOCS_SOURCE_DIR,
+    on_progress: Progress | None = None,
+) -> None:
+    """Gets the docs ready to be searched by meaning now, not on the first search."""
+    build_index(model, f"docs {directory}", lambda: _embedded(directory), on_progress)
+
+
 def search_docs(
     query: str, limit: int = 5, directory: Path = DOCS_SOURCE_DIR
 ) -> list[Hit]:
-    """The sections that best answer `query`, best first, at most two from any one page. Empty when no word of the query is in the docs."""
+    """The sections that best answer `query`, best first, at most two from any one page. They are ranked by meaning with `sensai.search_model`, and by words without it, when it is empty if no word of the query is in the docs."""
     terms = set(search_terms(query))
     if not terms:
         return []
     sections, ranking = _sections(directory)
-    scored = ((ranking.score(i, terms), i) for i in range(len(sections)))
-    ranked = sorted(
-        (pair for pair in scored if pair[0] > 0),
-        key=lambda pair: (-pair[0], pair[1]),
-    )
+    near = similarities(f"docs {directory}", lambda: _embedded(directory), query)
+    if near is None:
+        scored = ((ranking.score(i, terms), i) for i in range(len(sections)))
+        found = (pair for pair in scored if pair[0] > 0)
+    else:
+        found = ((score, i) for i, score in enumerate(near))
+    ranked = sorted(found, key=lambda pair: (-pair[0], pair[1]))
     hits: list[Hit] = []
     per_page: Counter[str] = Counter()
     for score, i in ranked:

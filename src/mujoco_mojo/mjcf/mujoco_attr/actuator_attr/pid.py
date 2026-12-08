@@ -5,6 +5,7 @@ from typing import Literal, Self
 import numpy as np
 from pydantic import model_validator
 
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.audible import ActuatorAudibleBase
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import ActuatorInput, BiasType, DynType, GainType, Vec2, Vec3
 from mujoco_mojo.utils.log import get_logger
@@ -16,7 +17,7 @@ __all__ = ["ActuatorPid"]
 _PID_INPUT_ORDER = [ActuatorInput.POSITION, ActuatorInput.VELOCITY, ActuatorInput.FF]
 
 
-class ActuatorPid(ActuatorBase):
+class ActuatorPid(ActuatorAudibleBase):
     """
     This element creates a PID controller with position and velocity setpoint inputs on a single force output, with optional integral action and feedforward. With the default input signature `[pos, vel]` the force is kp * (u_pos - l) + kv * (u_vel - v)` where `l, v` are the actuator length and velocity; with a zero velocity setpoint this is identical to `position`. The input signature is any subset of `[pos, vel, ff]`, selected by input`: an absent setpoint input is fixed at zero, and the `ff` input adds a feedforward force. Integral action is enabled by `ki`: the position error is integrated in `act` and contributes `ki * act` to the force, with anti-windup clamping by `imax`. `slewmax` limits the rate of change of the effective position setpoint. Each of these features, when enabled, adds one activation state, in the order `[slew, integral]`.
 

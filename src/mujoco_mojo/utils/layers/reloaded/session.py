@@ -976,6 +976,7 @@ class MojoReloaded:
                     subtitle=f"{self.ui.value} | {self.workdir}",
                     logs=logs,
                     sensai=MujocoMojoSettings().sensai.enabled,
+                    search_index=True,
                 ).run()
             finally:
                 self._sync_hook = None

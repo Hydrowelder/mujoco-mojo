@@ -121,12 +121,16 @@ def label(state: mojo.MjState) -> list[rt.LabelConfig]:
         )
     return labels
 
-rt.VideoRecorder(
-    path=mojo_model.trial_dir / "top_down.mp4",
-    camera_name=self.top_down.name,
-    frame_rate=30,
-    frame_label=label,
-).setup(state).register_to_rm()
+recorder = (
+    rt.VideoRecorder(
+        path=mojo_model.trial_dir / "top_down.mp4",
+        camera_name=self.top_down.name,
+        frame_rate=30,
+        frame_label=label,
+    )
+    .setup(state)
+    .register_to_rm()
+)
 ```
 
 The [video recording guide](../../features/video-recording/video-recording.md#labels) covers these features in more detail.

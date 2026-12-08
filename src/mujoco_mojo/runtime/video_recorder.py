@@ -10,6 +10,12 @@ import mujoco
 import numpy as np
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.runtime.audio_track import (
+    AudioCodec,
+    AudioTrack,
+    add_audio,
+    resolve_codec,
+)
 from mujoco_mojo.runtime.frame_labels import (
     LabelAnchor,
     LabelConfig,
@@ -87,11 +93,13 @@ class VideoRecorder:
 
     `max_frames` caps the number of frames held in memory; once reached, further `capture_frame` calls are silently ignored (with a one-time warning).
 
+    `audio` adds one `AudioTrack`, or a list of them mixed together, to a `.mp4` or `.webm` when it is saved, so it can be set at any time before then.
+
     Call `close` once `save` has finished to release the renderer's GL context.
     """
 
     path: Path
-    """Output file path. The extension determines the container and codec."""
+    """Output file path. The extension determines the container and video codec."""
 
     camera_name: CameraName
     """Name of the MuJoCo camera to render from (must exist in the model)."""
@@ -141,17 +149,41 @@ class VideoRecorder:
     encode_speed: int | None = None
     """Override for the `.mp4`/`.webm` encoder's speed-vs-compression trade-off, on a `0`-`8` scale where `0` is slowest/best compression and `8` is fastest/worst (passed straight through as `-cpu-used` for `.webm`; mapped to an x264 `-preset` name for `.mp4`). Defaults to a codec-specific value (`4` for `.mp4`, `2` for `.webm`) when unset. Has no effect on `.gif`."""
 
+    audio: AudioTrack | list[AudioTrack] | None = None
+    """Optional sound for a `.mp4` or `.webm`: an `AudioTrack`, or a list of them mixed together. Added by `save`."""
+
+    audio_codec: AudioCodec | None = None
+    """How `audio` is encoded: `"mp3"` or `"aac"` for `.mp4`, and `"opus"` or `"vorbis"` for `.webm`. Defaults to `"mp3"` and `"opus"` when unset. VS Code's video preview cannot play `"aac"`."""
+
     _frames: list[np.ndarray] = field(default_factory=list)
     """Buffered frames awaiting encoding. Only populated for formats outside `STREAMED_VIDEO_FORMAT` (e.g. `.gif`), since those formats can't be written incrementally."""
+
     _renderer: mujoco.Renderer = field(init=False)
+    """The offscreen renderer, created by `setup`."""
+
     _vopt: mujoco.MjvOption = field(default_factory=mujoco.MjvOption, init=False)
+    """Visualization flags the scene is rendered with."""
+
     _next_record_time: float = field(default=0.0, init=False)
+    """Simulation time at which the next frame is due."""
+
     _max_frames_warned: bool = field(default=False, init=False)
+    """Whether reaching `max_frames` has been logged."""
+
     _frame_count: int = field(default=0, init=False)
+    """Number of frames captured. See `frame_count`."""
+
+    _frame_times: list[float] = field(default_factory=list, init=False)
+    """Simulation time of each captured frame, which `"sim"` audio tracks follow."""
+
     _encoder_proc: subprocess.Popen[bytes] | None = field(default=None, init=False)
+    """The ffmpeg process that frames are piped to, if one is running."""
+
     _encode_size: tuple[int, int] = field(default=(0, 0), init=False)
     """Even-rounded `(width, height)` fed to ffmpeg; set once the encoder opens."""
+
     _warned_label_keys: set[str] = field(default_factory=set, init=False)
+    """Unknown label keys that have already been warned about."""
 
     @property
     def frame_count(self) -> int:
@@ -162,6 +194,12 @@ class VideoRecorder:
     def _output_fps(self) -> float:
         """Frame rate of the saved video, after applying `playback_speed` to `frame_rate`."""
         return self.frame_rate * self.playback_speed
+
+    @property
+    def _audio_tracks(self) -> list[AudioTrack]:
+        if self.audio is None:
+            return []
+        return self.audio if isinstance(self.audio, list) else [self.audio]
 
     def _validate(self, state: MjState) -> None:
         """Checks settings against the model before allocating any GL resources, so failures are raised here rather than as a confusing error deep in the simulation loop."""
@@ -205,6 +243,12 @@ class VideoRecorder:
             )
             logger.error(msg)
             raise RuntimeError(msg)
+
+        # checked now too, so bad audio is not found only after a long run. the codec is checked even without tracks, since they may be set later
+        if self._audio_tracks or self.audio_codec is not None:
+            resolve_codec(self.path, self.audio_codec)
+        for track in self._audio_tracks:
+            track.check_source()
 
     def setup(self, state: MjState) -> Self:
         """Initializes the MuJoCo renderer for this model. Must be called before the simulation loop."""
@@ -339,6 +383,14 @@ class VideoRecorder:
         else:
             self._frames.append(frame)
 
+        # the scheduled time keeps audio slices contiguous, unless the schedule has fallen behind the clock
+        on_schedule = (
+            state.data.time - self._next_record_time <= state.model.opt.timestep
+        )
+        self._frame_times.append(
+            self._next_record_time if on_schedule else float(state.data.time)
+        )
+
         # increment the clock for the next frame
         self._frame_count += 1
         self._next_record_time += 1 / self.frame_rate
@@ -372,6 +424,8 @@ class VideoRecorder:
         `.mp4` and `.webm` are encoded incrementally: each frame is piped to ffmpeg as it's captured, so `save` only needs to close that pipe and wait for ffmpeg to finish. `.gif` (and any other format) buffers every frame in memory and is only encoded here.
 
         The output format is determined by the extension of `path`.
+
+        Any `audio` is added once the video is written. If that fails, the error is logged and raised, and the video is left silent.
         """
         if self._frame_count == 0:
             return
@@ -397,6 +451,27 @@ class VideoRecorder:
 
             media.write_video(path=self.path, images=self._frames, fps=self._output_fps)
         logger.info(f"Video saved to {self.path}")
+
+        if self._audio_tracks:
+            self._add_audio()
+
+    def _add_audio(self) -> None:
+        try:
+            add_audio(
+                self.path,
+                self._audio_tracks,
+                self._frame_times,
+                self.frame_rate,
+                self._output_fps,
+                self.audio_codec,
+            )
+        except Exception:
+            # logged here because `RuntimeManager` saves on a thread pool, which drops the exception
+            logger.exception(
+                f"Audio was not added to {self.path}, which is left silent."
+            )
+            raise
+        logger.info(f"Audio added to {self.path}")
 
     def _open_encoder(self) -> None:
         """Spawns the ffmpeg subprocess that frames are piped to as they're captured. Called once, from `capture_frame`, on the first frame, so a recorder that's set up but never used never spawns a process."""

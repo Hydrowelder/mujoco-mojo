@@ -392,6 +392,21 @@
             {{ sensai_disclosure }}
           </div>
         </div>
+        <!-- whether searches of the docs use an embedding model, with how to if they do not -->
+        <div x-data="mojoSearchStatus()"
+             x-init="follow(open); $watch('open', (value) => follow(value))"
+             x-show="latest"
+             x-cloak
+             class="relative group/search flex items-center">
+          <span tabindex="0"
+                role="note"
+                :aria-label="latest?.detail"
+                class="rounded-full border px-2 py-0.5 text-xs cursor-help outline-none transition-colors"
+                :class="latest?.by_meaning ? 'border-accent-500 text-accent-500' : 'border-subtle text-ink-muted hover:text-ink-body focus:text-ink-body'"
+                x-text="latest?.by_meaning ? 'RAG search' : 'Basic search'"></span>
+          <div class="panel p-3! tooltip-hidden group-hover/search:tooltip-shown group-focus-within/search:tooltip-shown absolute left-0 top-full mt-2 w-64 z-300 text-xs font-normal normal-case tracking-normal leading-relaxed text-ink-body"
+               x-text="latest?.detail"></div>
+        </div>
       </div>
       <div class="flex items-center gap-3">
         <!-- pin: keeps the window open when you click elsewhere on the page -->
@@ -717,6 +732,27 @@
 
     <!-- input area -->
     <div class="px-3 py-2 border-t border-subtle shrink-0">
+      <!-- how far indexing the docs for search by meaning has got -->
+      <div x-data="mojoIndexProgress()"
+           x-init="follow(open); $watch('open', (value) => follow(value))"
+           x-show="latest"
+           x-cloak
+           class="mb-2 px-1">
+        <div class="flex justify-between text-xs text-ink-muted">
+          <span x-text="latest?.stage"></span>
+          <span x-text="detail"></span>
+        </div>
+        <div class="mt-1 h-1.5 rounded-full bg-well overflow-hidden"
+             role="progressbar"
+             aria-valuemin="0"
+             aria-valuemax="100"
+             :aria-label="latest?.stage"
+             :aria-valuenow="percent">
+          <div class="h-full bg-accent-500 transition-all"
+               :class="percent === null && 'animate-pulse'"
+               :style="{ width: (percent ?? 100) + '%' }"></div>
+        </div>
+      </div>
       <div class="flex gap-2 items-end">
         <textarea x-model="input"
                   x-ref="inputArea"

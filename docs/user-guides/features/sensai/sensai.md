@@ -11,6 +11,8 @@
 
     Where the guides do not cover something, such as an argument of a model element, SensAI looks it up in the Python API of the version of Mojo you have installed.
 
+    Other assistants, such as Claude Code, can [use SensAI's docs and job tools](#using-it-from-another-assistant) too.
+
 ---
 
 ## Setting it up
@@ -100,7 +102,7 @@ Two settings keep a message from running away:
 | Setting                    | Default | What it limits                                                                                                                                            |
 | :------------------------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sensai.max_requests`      | 12      | The most model requests one message may make. A message that goes over is stopped with an error that names this setting, and your plot is left as it was. |
-| `sensai.max_versus_trials` | 50      | The most trials one message may add to [versus mode](../dojo/mosaic.md#versus-mode), since each one loads its data. Ask again to add the next batch.         |
+| `sensai.max_versus_trials` | 50      | The most trials one message may add to [versus mode](../dojo/mosaic.md#versus-mode), since each one loads its data. Ask again to add the next batch.      |
 
 `max_requests` limits each question in Reloaded the same way.
 
@@ -131,6 +133,102 @@ All four are on by default. Reloaded only uses `docs`, so with that one off, its
 [sensai.features]
 plot = false
 ```
+
+---
+
+## Using it from another assistant
+
+An assistant that speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), such as Claude Code, can use SensAI's docs and job tools itself. It can then look up how to use your installed version of Mojo, and report on a job's progress, errors, logs, requirements, metrics and correlations with the same numbers the Dojo shows. The tools only read, and they cannot change your plot.
+
+Install the `sensai` extra as above, then register the `mujoco-mojo mcp` command with your assistant. With Claude Code in a `uv` project, run this from the project's folder:
+
+``` bash linenums="0"
+claude mcp add mujoco-mojo -- uv run mujoco-mojo mcp
+```
+
+Most other assistants take the same command in a JSON file:
+
+``` json
+{
+    "mcpServers": {
+        "mujoco-mojo": {
+            "command": "uv",
+            "args": ["run", "mujoco-mojo", "mcp"]
+        }
+    }
+}
+```
+
+Then ask about a job by its working folder, such as "why did the trials in `./workdir` fail?". You need no Dojo running, and no model, key or `[sensai]` setting, since your assistant does the thinking. What the tools return, which can include trial logs, goes to the model behind that assistant.
+
+---
+
+## Searching the docs and API
+
+SensAI and `mujoco-mojo mcp` search the docs and Python API by matching words. With an embedding model they match what you mean instead, so a question about filming a run finds the video recording guide, and one about how slippery a surface is finds the element with a `friction` attribute. The Python API they search includes every MJCF element and its attributes. This is off until you choose a model, and Mojo downloads and runs none before that. If your organization has a policy on AI models, check that it allows the one you pick.
+
+The recommended model is IBM's Granite, a download of about 200 MB that runs on your own processor, so nothing is sent anywhere to be searched. Choose it from the **Search Model** menu in the settings panel, or in your settings file:
+
+``` toml
+[sensai]
+search_model = "granite-embedding-small-english-r2"
+```
+
+Once a model is chosen, Reloaded and the Dojo download it and index the docs and API as they start, and index again whenever Mojo is upgraded. It takes a minute or two in the background, and searches fall back to basic search until done. The top of the Dojo's chat window and the bottom of Reloaded's SensAI pane say which you have, `Basic search` or the more powerful `RAG search`. To do it ahead of time, such as before going offline, run:
+
+``` bash linenums="0"
+mujoco-mojo docs index
+```
+
+Both are kept in the `search` folder of Mojo's cache (`~/.cache/mujoco-mojo/search` on Linux), which you can copy to a machine with no connection. Keep them, since every search uses the model too, to compare your question with the index. After an upgrade, only the text that changed is indexed again.
+
+Indexing started by Reloaded or the Dojo runs in a process of its own, so it carries on if you close them, and logs to `search-index.log` in Mojo's state folder (`~/.local/state/mujoco-mojo` on Linux).
+
+If SensAI is on and you have chosen no model, both ask at launch whether to use Granite, which a yes saves as your choice. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, or set it yourself:
+
+``` toml
+[sensai]
+prompt_to_index = false
+```
+
+### Choosing another model
+
+The **Search Model** menu gives each one's size and license. The other models Mojo can download are `snowflake-arctic-embed-s`, `snowflake-arctic-embed-xs`, `nomic-embed-text-v1.5` and `embeddinggemma-300m`. The last is much larger, and comes under [Google's Gemma terms of use](https://ai.google.dev/gemma/terms) and not an open source license. To go back to matching words, set `search_model = "none"`.
+
+### Using your own model
+
+A model you have in a folder, such as one you fine-tuned, needs `tokenizer.json` and an ONNX file:
+
+``` toml
+[sensai]
+search_model = "folder"
+
+[sensai.search_folder]
+path = "~/models/my-embedder"
+pooling = "first"
+```
+
+The model's card says whether it pools by the `first` token or the `mean` of them, and whether it expects a `query_prefix` or `passage_prefix`. Set `onnx_file` if the ONNX file is not `onnx/model.onnx` or `model.onnx`, and `max_tokens` to the most the model reads at once. The folder has to hold the files themselves and not links, as a Hugging Face cache does, so download a model with `hf download <repo> --local-dir <folder>`.
+
+You can also use an embedding model from a provider, such as one served by Ollama on your own machine:
+
+``` toml
+[sensai]
+search_model = "provider"
+
+[sensai.search_provider]
+provider = "Ollama"
+model_name = "granite-embedding"
+base_url = "http://localhost:11434/v1"
+```
+
+The provider reads its key from the same environment variable as for chat, though not every provider offers embedding models. Your searches and the text of the docs are sent to it. It takes `query_prefix` and `passage_prefix` too.
+
+Run `mujoco-mojo docs index` after setting up your own model, which shows what is wrong if it cannot be used. A search only logs that and matches words instead. If the model behind a provider's name changes, delete the `indexes` folder inside the search folder.
+
+!!! info "Intel Macs"
+
+    ONNX Runtime has no release for Intel Macs, so there searches match words, unless you use a provider.
 
 ---
 

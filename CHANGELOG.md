@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased Version (2026-12-XX)
+
+- Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation
+    - Added `motor_sound` to motor and servo actuators
+- Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
+- SensAI's docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
+    - Reloaded and the Dojo index the docs for it in the background, with a progress bar, and offer a model if you have none (`sensai.prompt_to_index`)
+    - Both show whether SensAI is using basic or RAG search
+- Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
+- Fixed Monte Carlo and optimization trials being held to real time
+- Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
+
 ## Version 2.8.7 (2026-12-06)
 
 - Added support for [MuJoCo 4.1.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-1-0-december-1-2026)
@@ -33,7 +45,8 @@
 - Improvements to video labels
     - `VideoRecorder.frame_label` can return a list of labels
     - Labels can be placed by name, such as `top_right`, where labels sharing a name stack, or pinned to a body, site, geom or point with `follow`
-    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing and justification
+    - A followed label can have a leader line to its target, and `keep_in_frame` stops it being cut off
+    - Added bold, italic, monospace, letter outlines, border width, rounded corners, line spacing, justification, rotation and opacity
     - Added `VideoRecorder.frame_overlay` to draw anything else on a frame
     - Long lines wrap, with `max_width` to set how wide a label may be
     - Text between dollar signs is drawn as an equation

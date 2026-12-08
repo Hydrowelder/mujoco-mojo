@@ -5,6 +5,7 @@ from typing import Literal, Self
 import numpy as np
 from pydantic import model_validator
 
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.audible import ActuatorAudibleBase
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import BiasType, DynType, GainType, Vec3
 from mujoco_mojo.utils.log import get_logger
@@ -14,7 +15,7 @@ logger = get_logger(__name__)
 __all__ = ["ActuatorPosition"]
 
 
-class ActuatorPosition(ActuatorBase):
+class ActuatorPosition(ActuatorAudibleBase):
     """
     This element creates a position servo with an optional first-order filter. The underlying general attributes are set as follows:
 

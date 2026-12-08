@@ -102,11 +102,19 @@ def label(state: mojo.MjState) -> list[rt.LabelConfig]:
     "text": "ball",
     "follow": scene.ball,
     "position": "right",
-    "margin": 30
+    "margin": 30,
+    "leader_color": mojo.utils.Color.WHITE.rgba,
+    "keep_in_frame": True
 }
 ```
 
 The label is drawn over the picture, so it still shows when something is in front of its target. It is left out while the target is behind the camera. Labels on the same side of the same target stack.
+
+`leader_color` draws a line from the target to the label, which helps when `margin` sets the label well away from it, and `leader_width` sets how thick it is. With `keep_in_frame`, a label whose target nears or leaves the edge of the picture stays fully inside it.
+
+### Rotating a Label
+
+`rotation` turns a label counterclockwise by a number of degrees, along with its box, so `90` reads from bottom to top. A named label turned this way still keeps its `margin` from the edge, and one at a pixel `position` turns about the center of its box.
 
 ### Wrapping Long Text
 
@@ -156,6 +164,9 @@ What sits between dollar signs is drawn as an equation with matplotlib's [math t
 
 # distance from the edge of the picture
 {"text": "FAIL", "position": "bottom_right", "margin": 30}
+
+# the whole label faded, such as one on its way in or out
+{"text": "FAIL", "opacity": 0.5}
 ```
 
 Colors are RGB or RGBA from 0 to 1, and a color with an alpha below 1 lets the picture through. The built-in font has Greek letters and math symbols such as `θ`, `ω` and `≤`. Sizes are in pixels, and a misspelled key is ignored with a warning in the log.
@@ -208,6 +219,50 @@ def progress_bar(state: mojo.MjState, image: Image.Image) -> None:
 ```
 
 Pass it to the recorder as `frame_overlay=progress_bar`.
+
+---
+
+## Audio
+
+An `.mp4` or `.webm` can have sound. Give the recorder's `audio` an [`AudioTrack`][mujoco_mojo.runtime.audio_track.AudioTrack], or a list of them to play together. A track can come from a file in any format ffmpeg reads:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:files"
+```
+
+The video sets the length. A longer track is cut off where the video ends, and a shorter one is followed by silence unless it has `loop=True`.
+
+The recorder's `audio_codec` picks how the sound is encoded: `"mp3"` or `"aac"` for an `.mp4`, and `"opus"` or `"vorbis"` for a `.webm`.
+
+### Video Time and Simulation Time
+
+A track follows the video unless you say otherwise, so music and narration play normally whatever the recorder films. Sound that belongs to a moment of the run needs `timing="sim"` instead. A track can also be an array of samples in memory, as this one is:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:memory"
+```
+
+The first sample of a `"sim"` track belongs to simulation time 0, or to `start`, and the track stays with the picture: what `recording_trigger` skips is left out of the sound too, and at `playback_speed=0.5` it plays at half speed and an octave lower.
+
+### Motor Sounds
+
+Motor and servo actuators (`ActuatorMotor`, `ActuatorDCMotor`, `ActuatorPosition`, `ActuatorVelocity`, `ActuatorIntegratedVelocity` and `ActuatorPid`) have a `motor_sound` method, which makes a whine that rises with the actuator's speed. Collect the speed as the run goes, then give the track to the recorder, here along with the beep from above:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_audio_example.py:motor"
+```
+
+The tone is highest at the fastest speed of the run. To compare motors or trials by ear, give them all the same `top_speed`. `motor_sound` is also a short example of making a track in memory, if you want a sound of your own.
+
+???+ tip "Tip: The Dojo Starts Videos Muted"
+
+    Unmute with the player's own controls, which the [Trial Details](../dojo/trial-details.md) page shows in play mode.
+
+??? example "All Audio Code"
+
+    ``` python
+    --8<-- "docs/user-guides/features/video-recording/video_audio_example.py:example"
+    ```
 
 ---
 

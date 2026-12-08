@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 import tomlkit
 from dotenv import find_dotenv, load_dotenv
@@ -54,6 +54,7 @@ from mujoco_mojo.typing import (
     Direction,
     ModelProvider,
     Sampler,
+    SearchModel,
     SortDirection,
     SortMode,
     StudioGraphics,
@@ -393,6 +394,85 @@ class SensAIFeatures(BaseModel):
     )
 
 
+class SearchFolder(BaseModel):
+    """An embedding model of your own, used when `sensai.search_model` is `folder`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, title="Search Folder")
+
+    path: str | None = Field(
+        default=None,
+        title="Folder",
+        description="The folder with the model: `tokenizer.json` and an ONNX file.",
+    )
+
+    onnx_file: str | None = Field(
+        default=None,
+        title="ONNX File",
+        description="The ONNX file, as a path inside the folder. Left unset, `onnx/model.onnx` or `model.onnx` is used.",
+    )
+
+    pooling: Literal["mean", "first"] = Field(
+        default="mean",
+        title="Pooling",
+        description="How one vector is made from the model's tokens: their mean, or the first one's. The model's card says which. Ignored for a model that gives one vector itself.",
+    )
+
+    max_tokens: int = Field(
+        default=512,
+        ge=16,
+        title="Max Tokens",
+        description="The most tokens the model reads at once.",
+    )
+
+    query_prefix: str = Field(
+        default="",
+        title="Query Prefix",
+        description="Put before each search, for a model that expects it, such as `search_query: `.",
+    )
+
+    passage_prefix: str = Field(
+        default="",
+        title="Passage Prefix",
+        description="Put before each piece of the docs and API, for a model that expects it, such as `search_document: `.",
+    )
+
+
+class SearchProvider(BaseModel):
+    """An embedding model from a provider, used when `sensai.search_model` is `provider`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, title="Search Provider")
+
+    provider: ModelProvider = Field(
+        default=ModelProvider.OLLAMA,
+        title="Provider",
+        description="Who serves the model. Not every provider has embedding models. Credentials come from the provider's own environment variable.",
+    )
+
+    model_name: str = Field(
+        default="",
+        title="Model Name",
+        description="That provider's own identifier for the embedding model, e.g. `granite-embedding` for Ollama.",
+    )
+
+    base_url: str | None = Field(
+        default=None,
+        title="Base URL",
+        description="Send requests here instead of the provider's default endpoint, e.g. to your own server. Ollama has no default endpoint and needs one.",
+    )
+
+    query_prefix: str = Field(
+        default="",
+        title="Query Prefix",
+        description="Put before each search, for a model that expects it, such as `search_query: `.",
+    )
+
+    passage_prefix: str = Field(
+        default="",
+        title="Passage Prefix",
+        description="Put before each piece of the docs and API, for a model that expects it, such as `search_document: `.",
+    )
+
+
 class SensAISettings(BaseModel):
     """Settings for SensAI, the assistant in the Dojo and in Reloaded."""
 
@@ -471,6 +551,28 @@ class SensAISettings(BaseModel):
         description="How full the model's context window (the smallest of your models') may get before SensAI summarizes the earlier conversation. Reloaded's `sensai compact` does it on demand.",
         # stored as a fraction, edited in the Dojo's settings panel as a percentage
         json_schema_extra={"x-widget": "percent"},
+    )
+
+    search_model: SearchModel = Field(
+        default=SearchModel.NONE,
+        title="Search Model",
+        description="Choose a model to rank docs and API searches by meaning: Granite is recommended, or use your own with folder or provider. A listed model is downloaded on first use.",
+    )
+
+    prompt_to_index: bool = Field(
+        default=True,
+        title="Offer To Index",
+        description="Reloaded and the Dojo may offer, as they start, to set up search by meaning. They ask only when SensAI is on and no search model is chosen.",
+    )
+
+    search_folder: SearchFolder = Field(
+        default_factory=SearchFolder,
+        description="Your own ONNX embedding model, used when the search model is folder.",
+    )
+
+    search_provider: SearchProvider = Field(
+        default_factory=SearchProvider,
+        description="An embedding model from a provider, used when the search model is provider.",
     )
 
     features: SensAIFeatures = Field(
@@ -1387,6 +1489,23 @@ class GenerateJsonSchemaWithDefaults(GenerateJsonSchema):
         return result
 
 
+def _write_value(path: Path, parts: list[str], value: Any) -> None:
+    """Writes one setting into the settings file at `path`, made if it is not there, keeping the rest of it and its comments."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(path.with_suffix(path.suffix + ".lock")):
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        doc = tomlkit.parse(text)
+        # written before SensAI had a section of its own, the old table would sit next to the new key
+        move_sensai_settings(doc)
+        node = doc
+        for part in parts[:-1]:
+            if part not in node or not isinstance(node[part], (Table, dict)):
+                node[part] = tomlkit.table()
+            node = node[part]
+        node[parts[-1]] = value
+        path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+
+
 class MujocoMojoSettings(BaseSettings):
     """
     Global user-level settings persisted to `settings.toml` in the user config folder (`CONFIG_DIR`), layered with an optional project-local override file, found by searching the current directory and its parents - the same User-settings-vs-Workspace-settings model VS Code uses.
@@ -1520,6 +1639,44 @@ class MujocoMojoSettings(BaseSettings):
             pydantic.ValidationError: If the resulting settings are invalid (unknown leaf, wrong type, etc.).
 
         """
+        parts, leaf = cls._checked_value(key, value)
+        path = project_settings_file()
+        if not path.exists():
+            # model_construct() bypasses BaseSettings' usual env/TOML-reading
+            # __init__ entirely - safe here since save(project=True) never
+            # reads the instance's field values, and this path must not
+            # require the *global* settings file (a wholly separate file) to
+            # currently be valid just to bootstrap a fresh project file
+            cls.model_construct().save(path.parent, project=True)
+        _write_value(path, parts, leaf)
+        return path
+
+    @classmethod
+    def set_global_value(cls, key: str, value: Any) -> Path:
+        """
+        Sets a single setting in the global settings file, leaving everything else there as it is. Unlike `save()`, nothing that a project file or an environment variable overrides is written along with it.
+
+        A project file or a variable that sets the same key still outranks what is written here.
+
+        Args:
+            key: Dotted path, as for `set_project_value`.
+            value: The value to set, already parsed to its target Python type.
+
+        Returns:
+            The global settings file.
+
+        Raises:
+            KeyError: If an intermediate segment of `key` isn't a real settings table.
+            pydantic.ValidationError: If the resulting settings are invalid.
+
+        """
+        parts, leaf = cls._checked_value(key, value)
+        _write_value(GLOBAL_SETTINGS_FILE, parts, leaf)
+        return GLOBAL_SETTINGS_FILE
+
+    @classmethod
+    def _checked_value(cls, key: str, value: Any) -> tuple[list[str], Any]:
+        """The path of `key` through the settings tables and `value` as it should be written there, raising as `set_project_value` says."""
         parts = key.split(".")
 
         # stop splitting once a free-form (RootModel) group is reached - the
@@ -1555,31 +1712,7 @@ class MujocoMojoSettings(BaseSettings):
         coerced = validated
         for part in parts[:-1]:
             coerced = coerced[part]
-        coerced_leaf = coerced[parts[-1]]
-
-        path = project_settings_file()
-        if path.exists():
-            doc = tomlkit.parse(path.read_text(encoding="utf-8"))
-            # written before SensAI had a section of its own, the old table would sit next to the new key
-            move_sensai_settings(doc)
-        else:
-            # model_construct() bypasses BaseSettings' usual env/TOML-reading
-            # __init__ entirely - safe here since save(project=True) never
-            # reads the instance's field values, and this path must not
-            # require the *global* settings file (a wholly separate file) to
-            # currently be valid just to bootstrap a fresh project file
-            cls.model_construct().save(path.parent, project=True)
-            doc = tomlkit.parse(path.read_text(encoding="utf-8"))
-
-        node = doc
-        for part in parts[:-1]:
-            if part not in node or not isinstance(node[part], (Table, dict)):
-                node[part] = tomlkit.table()
-            node = node[part]
-        node[parts[-1]] = coerced_leaf
-
-        path.write_text(tomlkit.dumps(doc), encoding="utf-8")
-        return path
+        return parts, coerced[parts[-1]]
 
     def save(self, directory: Path | None = None, *, project: bool = False) -> Path:
         """

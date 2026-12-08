@@ -1,5 +1,6 @@
 """Tests for how SensAI's docs agent looks things up in the Python API of the installed package: what it lists, how a search ranks it, how a class or method is written out, and where it links."""
 
+import griffe
 import pytest
 
 import mujoco_mojo
@@ -7,6 +8,7 @@ import mujoco_mojo.runtime
 import mujoco_mojo.utils
 from mujoco_mojo.meta import DOCS_SOURCE_DIR
 from mujoco_mojo.utils.sensai.tools.api_catalog import (
+    ApiEntry,
     api_entries,
     read_api,
     search_api,
@@ -97,6 +99,27 @@ class TestReading:
         assert "Writes the MJCF element <accelerometer>." in text
         assert "- site: SiteName (required)\n    Site defining" in text
         assert "- name: SensorName | None = None\n    Name of the sensor." in text
+
+    def test_a_base_class_says_which_classes_to_create(self) -> None:
+        text = read_api("GeomBase")
+
+        lead = "A base class, not one to create. Create one of these instead: "
+        assert lead in text
+        named = text.split(lead)[1].split("\n")[0].split(", ")
+        assert {"mojo.GeomBox", "mojo.GeomSphere"} <= set(named)
+        # ahead of the docstring, which a long class has cut short
+        assert lead in read_api("GeomBase", limit=800)
+
+    def test_a_class_that_others_extend_names_them(self) -> None:
+        assert "Subclasses, which have what is here too: mojo.WorldBody" in read_api(
+            "mojo.Body"
+        )
+
+    def test_a_root_class_does_not_list_nearly_everything(self) -> None:
+        text = read_api("mujoco_mojo.mjcf.xml_model.XMLModel")
+
+        assert "Create one of these" not in text
+        assert "Subclasses, which have" not in text
 
     def test_a_class_variable_is_not_an_argument(self) -> None:
         text = read_api("mojo.SensorAccelerometer")
@@ -199,10 +222,17 @@ class TestLinks:
 
     def test_what_has_no_docstring_links_to_its_page(self) -> None:
         """The reference gives it no anchor."""
-        assert (
-            f"Link: {SITE_URL}reference/mujoco_mojo/runtime/signal_manager/\n"
-            in read_api("rt.SignalManager")
+        # made up here, since any real class may be given a docstring
+        entry = ApiEntry(
+            name="mojo.Bare",
+            path="mujoco_mojo.bare.Bare",
+            module="mujoco_mojo.bare",
+            kind="class",
+            import_line="import mujoco_mojo as mojo",
+            target=griffe.Class("Bare"),
         )
+
+        assert entry.link == f"{SITE_URL}reference/mujoco_mojo/bare/"
 
     def test_a_model_element_links_to_its_source(self) -> None:
         """The site's reference leaves `mjcf` out, so a link there would go nowhere."""

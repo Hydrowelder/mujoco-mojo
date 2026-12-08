@@ -7,6 +7,7 @@ import inspect
 import logging
 import os
 import sys
+import threading
 from collections.abc import Callable
 from enum import StrEnum
 from importlib.metadata import version
@@ -1148,6 +1149,69 @@ def docs_serve(
     uvicorn.run(docs_app_for(site), host=host, port=port, log_level="critical")
 
 
+@docs_app.command(name="index")
+def docs_index() -> None:
+    """
+    [bold yellow]Get SensAI's search of the docs and Python API ready now.[/bold yellow]
+
+    Indexes this version's docs and API with the model that [bold cyan]sensai.search_model[/bold cyan] names, downloading a listed model first. No model is used until you choose one there. SensAI and [bold cyan]mujoco-mojo mcp[/bold cyan] do this by themselves on their first search, so run it to have it done ahead of time, such as before going offline, or to check a model of your own. It needs the [bold cyan]sensai[/bold cyan] extra.
+    """
+    try:
+        from mujoco_mojo.utils.sensai.tools.api_catalog import index_api
+        from mujoco_mojo.utils.sensai.tools.docs_catalog import index_docs
+        from mujoco_mojo.utils.sensai.tools.semantic_search import (
+            building,
+            chosen_model,
+        )
+    except ModuleNotFoundError as e:
+        typer.echo(
+            f'{e}. Install the sensai extra: pip install "mujoco-mojo[sensai]"',
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    from rich.progress import Progress
+
+    from mujoco_mojo.meta import SEARCH_DIR
+    from mujoco_mojo.settings import GLOBAL_SETTINGS_FILE
+    from mujoco_mojo.typing import SearchModel
+
+    model = chosen_model()
+    if model is SearchModel.NONE:
+        console.print(
+            "[bold red]Unable to index the docs:[/bold red] no embedding model is configured."
+        )
+        commands = [
+            f"mujoco-mojo settings set sensai.search_model {SearchModel.GRANITE}"
+        ]
+        # `settings set` refuses to run without a file to write to
+        if not GLOBAL_SETTINGS_FILE.exists():
+            commands.insert(0, "mujoco-mojo settings init")
+        console.print("Choose one with:")
+        for command in commands:
+            # soft wrapped so each can be copied in one piece
+            console.print(f"  [bold cyan]{command}[/bold cyan]", soft_wrap=True)
+        raise typer.Exit(code=1)
+
+    console.print(f"Getting [bold cyan]{model}[/bold cyan] ready")
+    try:
+        # held across both, or a waiting search would take the second over and lose it on quitting
+        with building(), Progress(console=console) as progress:
+            for label, index in (("docs", index_docs), ("Python API", index_api)):
+                task = progress.add_task(label, total=None)
+                index(
+                    model,
+                    on_progress=lambda done, total, task=task: progress.update(
+                        task, completed=done, total=total
+                    ),
+                )
+                # an index that was already there reports nothing
+                progress.update(task, completed=1, total=1)
+    except Exception as e:
+        console.print(f"[bold red]Error:[/bold red] {escape(str(e))}")
+        raise typer.Exit(code=1)
+    console.print(f"Ready in {escape(home_relative(SEARCH_DIR))}")
+
+
 @docs_app.command(name="list")
 def docs_list() -> None:
     """
@@ -1970,8 +2034,50 @@ def run_dojo(
         )
     )
 
+    # here rather than in the app's startup, which tests run too
+    threading.Thread(target=_index_for_search, daemon=True).start()
+
     # uvicorn.run(dojo_app, host=host, port=port, log_level="info")
     uvicorn.run(dojo_app, host=host, port=port, log_level="critical")
+
+
+def _index_for_search() -> None:
+    """Starts indexing if the chosen search model's index is out of date, and logs a failure."""
+    from mujoco_mojo.meta import SEARCH_INDEX_LOG_FILE
+    from mujoco_mojo.utils.search_offer import index_if_stale
+
+    logger = get_logger(__name__)
+    try:
+        process = index_if_stale()
+    except (OSError, ValueError) as e:
+        logger.error(f"Indexing for search did not start: {e}")
+        return
+    if process is not None and process.wait() != 0:
+        logger.error(f"Indexing failed. See {home_relative(SEARCH_INDEX_LOG_FILE)}")
+
+
+@cli_app.command(name="mcp")
+def run_mcp() -> None:
+    """
+    [bold yellow]Serve SensAI's docs and job tools to an AI assistant over MCP.[/bold yellow]
+
+    The assistant starts this command and talks to it over stdin and stdout, so register it with the assistant instead of running it yourself, such as with [bold cyan]claude mcp add mujoco-mojo -- mujoco-mojo mcp[/bold cyan]. It needs the [bold cyan]sensai[/bold cyan] extra, but no model or API key.
+    """
+    from mujoco_mojo.meta import MCP_LOG_FILE
+
+    # stdout carries the protocol, so log to a file only, and before the server sets up logging of its own
+    setup_logger(terminal=False, log_file=MCP_LOG_FILE)
+
+    try:
+        from mujoco_mojo.utils.sensai.mcp_server import server
+    except ModuleNotFoundError as e:
+        typer.echo(
+            f'{e}. Install the sensai extra: pip install "mujoco-mojo[sensai]"',
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    server.run("stdio")
 
 
 @run_app.command(name="optimization")

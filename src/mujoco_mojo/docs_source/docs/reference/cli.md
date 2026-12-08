@@ -9,6 +9,7 @@ Every `mujoco-mojo` command with its arguments and options. Add `--help` to any 
 | [`mujoco-mojo init`](#mujoco-mojo-init)         | Initialize a new empty mujoco-mojo project.                                                        |
 | [`mujoco-mojo reloaded`](#mujoco-mojo-reloaded) | Run a development session in a terminal UI, with the model shown in a MuJoCo viewer.               |
 | [`mujoco-mojo dojo`](#mujoco-mojo-dojo)         | Launch the Mojo Dojo to monitor the progress of a running job.                                     |
+| [`mujoco-mojo mcp`](#mujoco-mojo-mcp)           | Serve SensAI's docs and job tools to an AI assistant over MCP.                                     |
 | [`mujoco-mojo run`](#mujoco-mojo-run)           | Execution commands for various Mojo generators and solvers (Monte Carlo, optimization, etc.).      |
 | [`mujoco-mojo settings`](#mujoco-mojo-settings) | Manage global mujoco-mojo settings (`~/.config/mujoco-mojo/settings.toml` on Linux).               |
 | [`mujoco-mojo docs`](#mujoco-mojo-docs)         | Find the documentation that ships with this version of mujoco-mojo, and build and browse its site. |
@@ -100,6 +101,16 @@ mujoco-mojo dojo [OPTIONS] WORKDIR
 | `--password`, `-pw` | text    | none        | Enable Basic Auth protection                                                                                                                                                                                                 |
 | `--verbose`, `-v`   | count   | `0`         | Increase verbosity (can be repeated, e.g., -vv for DEBUG).                                                                                                                                                                   |
 | `--quiet`, `-q`     | count   | `0`         | Decrease verbosity (can be repeated, e.g., -qq for ERROR).                                                                                                                                                                   |
+
+## `mujoco-mojo mcp`
+
+Serve SensAI's docs and job tools to an AI assistant over MCP.
+
+The assistant starts this command and talks to it over stdin and stdout, so register it with the assistant instead of running it yourself, such as with `claude mcp add mujoco-mojo -- mujoco-mojo mcp`. It needs the `sensai` extra, but no model or API key.
+
+``` bash linenums="0"
+mujoco-mojo mcp [OPTIONS]
+```
 
 ## `mujoco-mojo run`
 
@@ -347,6 +358,7 @@ mujoco-mojo docs [OPTIONS] COMMAND [ARGS]...
 | [`mujoco-mojo docs path`](#mujoco-mojo-docs-path)   | Print the folder that holds the documentation source.         |
 | [`mujoco-mojo docs build`](#mujoco-mojo-docs-build) | Build the documentation site for this version of mujoco-mojo. |
 | [`mujoco-mojo docs serve`](#mujoco-mojo-docs-serve) | Browse the documentation site in a web browser.               |
+| [`mujoco-mojo docs index`](#mujoco-mojo-docs-index) | Get SensAI's search of the docs and Python API ready now.     |
 | [`mujoco-mojo docs list`](#mujoco-mojo-docs-list)   | List the documentation sites that are built.                  |
 
 ### `mujoco-mojo docs path`
@@ -392,6 +404,16 @@ mujoco-mojo docs serve [OPTIONS]
 | `--version`    | text    | none        | Which version's docs to serve, such as 2.7.1. Defaults to the installed version. Another version has to have been built already, by an install of that version. |
 | `--host`, `-h` | text    | `127.0.0.1` | What host IP should be used to serve the process.                                                                                                               |
 | `--port`, `-p` | integer | `8000`      | Port number to use to serve the process. Auto-selects the next free port at or after this one if it's already taken.                                            |
+
+### `mujoco-mojo docs index`
+
+Get SensAI's search of the docs and Python API ready now.
+
+Indexes this version's docs and API with the model that `sensai.search_model` names, downloading a listed model first. No model is used until you choose one there. SensAI and `mujoco-mojo mcp` do this by themselves on their first search, so run it to have it done ahead of time, such as before going offline, or to check a model of your own. It needs the `sensai` extra.
+
+``` bash linenums="0"
+mujoco-mojo docs index [OPTIONS]
+```
 
 ### `mujoco-mojo docs list`
 

@@ -425,6 +425,16 @@ def test_add_requirement_rejects_duplicate_name() -> None:
     assert len(mgr._requirements) == 1
 
 
+@pytest.mark.parametrize("every", [0, -5])
+def test_add_requirement_rejects_every_below_one(every: int) -> None:
+    mgr = RuntimeManager()
+
+    with pytest.raises(ValueError, match="at least 1"):
+        mgr.add_requirement(lambda m, s, df: (True, "ok"), name="live", every=every)
+
+    assert len(mgr._requirements) == 0
+
+
 def test_requirement_decorator_registers_and_returns_fn() -> None:
     """@rm.requirement() registers the function and returns it unchanged."""
     mgr = RuntimeManager()

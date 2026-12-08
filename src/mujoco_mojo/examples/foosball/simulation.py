@@ -93,8 +93,13 @@ def runtime(
         for controller in game.controllers:
             controller.register()
 
-        game.cameras.add_recorders(
-            mojo_model, state, game.table, game.ball, game.result
+        sounds = game.cameras.add_recorders(
+            mojo_model,
+            state,
+            game.table,
+            game.ball,
+            game.result,
+            bars=[bar for controller in game.controllers for bar in controller.bars],
         )
 
         goal_scored = False
@@ -142,9 +147,13 @@ def runtime(
                     ended_at = state.data.time
 
             rm.step(state, clear_xfrc_applied=False)
+            sounds.listen(state)
 
         if not (goal_scored or ball_out_of_play):
             logger.info("No goal was scored")
+
+        if rm.recording:
+            sounds.add_to_video()
 
     return mojo_model
 
