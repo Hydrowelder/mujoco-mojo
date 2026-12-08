@@ -69,18 +69,6 @@ StatusBar #title {
     text-align: right;
 }
 
-/* how SensAI searches the docs, with more in its tooltip; hidden until known */
-StatusBar #search-status {
-    width: auto;
-    margin-left: 2;
-    display: none;
-    color: $text-muted;
-}
-
-StatusBar #search-status.-meaning {
-    color: $primary;
-}
-
 /* SensAI's icon, whose tooltip is its disclosure */
 StatusBar #sensai {
     width: auto;

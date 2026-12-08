@@ -2796,7 +2796,7 @@ class TestTheIndexingOffer:
         run(scenario())
 
 
-def test_the_status_bar_says_how_sensai_searches(
+def test_sensais_pane_says_how_it_searches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = [SearchStatus(by_meaning=False, detail="Run the index command.")]
@@ -2806,20 +2806,26 @@ def test_the_status_bar_says_how_sensai_searches(
     monkeypatch.setattr(tui_module, "search_status", lambda: now[-1])
     monkeypatch.setattr(tui_module, "SEARCH_STATUS_SECONDS", 0.02)
     app, _ = make_app(tmp_path, sensai=True, search_index=True)
+    said: list[str] = []
+    monkeypatch.setattr(app, "notify", lambda message, **_: said.append(str(message)))
 
     async def scenario() -> None:
-        async with app.run_test(size=(160, 30)) as pilot:
-            shown = app.query_one("#search-status", Static)
-            await wait_until(pilot, lambda: bool(shown.display))
-            assert str(shown.render()) == "basic search"
-            assert shown.tooltip == "Run the index command."
+        async with app.run_test(size=(140, 30)) as pilot:
+            pane = app.query_one("#sensai-pane")
+
+            def edge() -> str:
+                return Content.from_markup(str(pane.border_subtitle)).plain
+
+            await wait_until(pilot, lambda: edge() == "basic search · compact")
+            await app.run_action("explain_search")
 
             now.append(SearchStatus(by_meaning=True, detail="With Granite."))
-            await wait_until(pilot, lambda: str(shown.render()) == "RAG search")
-            assert shown.has_class("-meaning")
-            assert shown.tooltip == "With Granite."
+            await wait_until(pilot, lambda: edge() == "RAG search · compact")
+            await app.run_action("explain_search")
 
     run(scenario())
+
+    assert said == ["Run the index command.", "With Granite."]
 
 
 def test_sensais_pane_shows_how_far_indexing_has_got(

@@ -539,18 +539,29 @@ def percent_label(fraction: float) -> str:
 
 
 def context_subtitle(
-    fraction: float | None, estimated: bool = False, busy: bool = False
+    fraction: float | None,
+    estimated: bool = False,
+    busy: bool = False,
+    search: SearchStatus | None = None,
 ) -> str:
-    """The bottom edge of SensAI's pane: how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
-    link = (
+    """The bottom edge of SensAI's pane: how SensAI searches the docs (`search`), which a click explains, how full the context window is with the conversation, `~` when the window is a guess and nothing before SensAI has answered (no number has been measured), and a `compact` that summarizes it, or while SensAI works (`busy`) a `stop`."""
+    parts: list[str] = []
+    if search is not None:
+        label, color = (
+            ("RAG search", ACCENT) if search.by_meaning else ("basic search", INK_MUTED)
+        )
+        parts.append(f"[@click=app.explain_search][{color}]{label}[/][/]")
+    if fraction is not None:
+        approximately = "~" if estimated else ""
+        parts.append(
+            f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/]"
+        )
+    parts.append(
         f"[@click=app.stop_sensai][{DANGER}]stop[/][/]"
         if busy
         else f"[@click=app.compact_sensai][{ACCENT}]compact[/][/]"
     )
-    if fraction is None:
-        return link
-    approximately = "~" if estimated else ""
-    return f"[{INK_MUTED}]context {approximately}{percent_label(fraction)}[/] [{INK_MUTED}]·[/] {link}"
+    return f" [{INK_MUTED}]·[/] ".join(parts)
 
 
 def sensai_intro(enabled: bool) -> Text:
@@ -1630,8 +1641,6 @@ class StatusBar(Horizontal):
                 yield KeyField()
         yield Static(id="title")
         if self._sensai:
-            # filled in by the app once it has looked
-            yield Static(id="search-status")
             icon = Static(SENSAI_ICON, id="sensai")
             icon.tooltip = SENSAI_DISCLOSURE
             yield icon
@@ -1957,7 +1966,7 @@ class ReloadedApp(App[None]):
         sensai: bool = False,
         search_index: bool = False,
     ) -> None:
-        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after search by meaning: indexing or offering a model once started, showing in SensAI's pane how far any indexing has got, and saying in the status bar, while SensAI is on, whether searches use it."""
+        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after search by meaning: indexing or offering a model once started, showing in SensAI's pane how far any indexing has got, and saying on its bottom edge, while SensAI is on, whether searches use it."""
         super().__init__(watch_css=watch_css)
         self._search_index = search_index
         self.shortcuts = shortcut_bindings(keys or ReloadedKeySettings())
@@ -1984,6 +1993,7 @@ class ReloadedApp(App[None]):
         # whether SensAI is working, and how full its context window is, which the bottom edge of its pane shows
         self._sensai_working = False
         self._sensai_context: tuple[float | None, bool] = (None, False)
+        self._search_status: SearchStatus | None = None
         self._requirements_mark: bool | None = None
         self._problem_timer: Timer | None = None
         # what SensAI has done and written of the answer it is working on, how much
@@ -2105,7 +2115,7 @@ class ReloadedApp(App[None]):
         except (OSError, ValueError) as exc:
             self._report_error(str(exc))
             return
-        # success says nothing, as the progress bar and status bar already show it
+        # success says nothing, as the progress bar and search label already show it
         if process is not None:
             self._in_background(lambda: self._wait_for_index(process))
 
@@ -2134,15 +2144,13 @@ class ReloadedApp(App[None]):
         self._from_background(lambda: self._show_search(status))
 
     def _show_search(self, status: SearchStatus | None) -> None:
-        shown = self._find(Static, "#search-status")
-        if shown is None:
-            return
-        shown.display = status is not None
-        if status is None:
-            return
-        shown.update("RAG search" if status.by_meaning else "basic search")
-        shown.set_class(status.by_meaning, "-meaning")
-        shown.tooltip = status.detail
+        self._search_status = status
+        self._refresh_sensai_subtitle()
+
+    def action_explain_search(self) -> None:
+        """Says what the search label at the bottom of SensAI's pane means."""
+        if self._search_status is not None:
+            self.notify(self._search_status.detail, markup=False)
 
     def _look_for_offer(self) -> None:
         offer = index_offer()
@@ -2554,7 +2562,7 @@ class ReloadedApp(App[None]):
         if pane is not None:
             fraction, estimated = self._sensai_context
             pane.border_subtitle = context_subtitle(
-                fraction, estimated, self._sensai_working
+                fraction, estimated, self._sensai_working, self._search_status
             )
 
     def _pane_width(self) -> int:

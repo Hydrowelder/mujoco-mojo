@@ -174,7 +174,7 @@ The recommended model is IBM's Granite, a download of about 200 MB that runs on 
 search_model = "granite-embedding-small-english-r2"
 ```
 
-Once a model is chosen, Reloaded and the Dojo download it and index the docs and API as they start, and index again whenever Mojo is upgraded. It takes a minute or two in the background, and searches fall back to basic search until done. The top of the Dojo's chat window and Reloaded's status bar say which you have, `Basic search` or the more powerful `RAG search`. To do it ahead of time, such as before going offline, run:
+Once a model is chosen, Reloaded and the Dojo download it and index the docs and API as they start, and index again whenever Mojo is upgraded. It takes a minute or two in the background, and searches fall back to basic search until done. The top of the Dojo's chat window and the bottom of Reloaded's SensAI pane say which you have, `Basic search` or the more powerful `RAG search`. To do it ahead of time, such as before going offline, run:
 
 ``` bash linenums="0"
 mujoco-mojo docs index
