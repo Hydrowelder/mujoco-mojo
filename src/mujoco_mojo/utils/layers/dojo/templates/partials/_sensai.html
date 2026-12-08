@@ -717,6 +717,27 @@
 
     <!-- input area -->
     <div class="px-3 py-2 border-t border-subtle shrink-0">
+      <!-- how far indexing the docs for search by meaning has got -->
+      <div x-data="mojoIndexProgress()"
+           x-init="follow(open); $watch('open', (value) => follow(value))"
+           x-show="progress"
+           x-cloak
+           class="mb-2 px-1">
+        <div class="flex justify-between text-xs text-ink-muted">
+          <span x-text="progress?.stage"></span>
+          <span x-text="detail"></span>
+        </div>
+        <div class="mt-1 h-1.5 rounded-full bg-well overflow-hidden"
+             role="progressbar"
+             aria-valuemin="0"
+             aria-valuemax="100"
+             :aria-label="progress?.stage"
+             :aria-valuenow="percent">
+          <div class="h-full bg-accent-500 transition-all"
+               :class="percent === null && 'animate-pulse'"
+               :style="{ width: (percent ?? 100) + '%' }"></div>
+        </div>
+      </div>
       <div class="flex gap-2 items-end">
         <textarea x-model="input"
                   x-ref="inputArea"

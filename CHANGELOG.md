@@ -4,6 +4,7 @@
 
 - Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
 - SensAI's docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
+    - Reloaded and the Dojo offer to index the docs for it in the background (`sensai.prompt_to_index`), with a progress bar
 - Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
 
 ## Version 2.8.7 (2026-12-06)

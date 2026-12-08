@@ -75,6 +75,9 @@ CHANGELOG_CACHE_FILE: Final[Path] = CACHE_DIR / "changelog_cache.md"
 MCP_LOG_FILE: Final[Path] = STATE_DIR / "mcp.log"
 """The log of `mujoco-mojo mcp`. It is not in the current folder like other logs, since an assistant may start the server somewhere that cannot be written to."""
 
+SEARCH_INDEX_LOG_FILE: Final[Path] = STATE_DIR / "search-index.log"
+"""What the last indexing that Reloaded or the Dojo started in the background printed."""
+
 LAST_SEEN_VERSION_FILE: Final[Path] = STATE_DIR / "last_seen_changelog_version.txt"
 """The latest changelog version the user has acknowledged, by closing the Dojo's What's Changed window on it. Read fresh on every `GET /changelog/data` request, not cached in memory, so marking it seen takes effect at once, for a later page load and across a restart of the Dojo."""
 

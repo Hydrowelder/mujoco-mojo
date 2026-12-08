@@ -158,6 +158,31 @@ RequirementsPane {
     background: $background;
 }
 
+/* how far indexing has got, at the foot of SensAI's pane; hidden while there is none */
+#sensai-index {
+    height: 1;
+    display: none;
+}
+
+#sensai-index-label {
+    width: auto;
+    margin-right: 2;
+}
+
+#sensai-index-bar {
+    width: 1fr;
+}
+
+#sensai-index-bar Bar {
+    width: 1fr;
+}
+
+/* as wide as its longest usual text, so the bar does not move as the time changes */
+#sensai-index-left {
+    width: 20;
+    margin-left: 2;
+}
+
 /* the arguments and values panes: what each is for, then a header and a row per entry */
 .table-help {
     height: auto;
@@ -424,9 +449,65 @@ MatrixRain {
     height: 100%;
 }
 
-HelpScreen {
+HelpScreen,
+IndexOfferScreen {
     align: center middle;
     background: $scrim 70%;
+}
+
+#offer-body {
+    width: 72;
+    max-width: 90%;
+    height: auto;
+    padding: 1 2;
+    border: round $border-blurred;
+    border-subtitle-color: $text-muted;
+    background: $surface;
+}
+
+#offer-body Static {
+    width: 100%;
+    height: auto;
+}
+
+#offer-buttons {
+    height: auto;
+    margin-top: 1;
+}
+
+/* flat, as the control bar's are */
+#offer-buttons Button {
+    width: auto;
+    min-width: 0;
+    height: 1;
+    margin-right: 1;
+    padding: 0 1;
+    border: none;
+    background: $background;
+    color: $text;
+    text-style: none;
+}
+
+#offer-buttons Button:hover,
+#offer-buttons Button:focus {
+    background: $border-blurred;
+    color: $primary;
+    text-style: none;
+}
+
+#offer-buttons Button.-primary {
+    background: $primary;
+    color: $background;
+    text-style: bold;
+}
+
+#offer-buttons Button.-primary:hover {
+    background: $primary-lighten-1;
+}
+
+/* filled already, so an underline marks the focus */
+#offer-buttons Button.-primary:focus {
+    text-style: bold underline;
 }
 
 #help-body {

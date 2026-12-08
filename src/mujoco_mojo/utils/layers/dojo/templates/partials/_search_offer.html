@@ -1,0 +1,26 @@
+{# The offer to get search by meaning ready (lib/search-offer.ts). A card at the top right that leaves the page usable, and not the confirm dialog, where Enter would say yes to a download. #}
+<div x-data="mojoSearchOffer()"
+     x-show="offer"
+     x-cloak
+     x-transition
+     role="dialog"
+     :aria-label="offer?.title"
+     class="fixed top-24 right-6 z-400 w-96 max-w-[calc(100vw-3rem)] card px-5 py-4 space-y-3 shadow-2xl">
+  <p class="text-sm font-black uppercase tracking-widest text-ink-strong"
+     x-text="offer?.title"></p>
+  <p class="text-sm text-ink-secondary leading-relaxed"
+     x-text="offer?.message"></p>
+  <div class="flex flex-wrap justify-end gap-2 pt-1">
+    <button type="button"
+            class="btn btn-secondary text-sm mr-auto"
+            :disabled="sending"
+            @click="answer('never')">Don't ask again</button>
+    <button type="button"
+            class="btn btn-secondary text-sm"
+            @click="later()">Not now</button>
+    <button type="button"
+            class="btn btn-primary text-sm"
+            :disabled="sending"
+            @click="answer('yes')">Index now</button>
+  </div>
+</div>

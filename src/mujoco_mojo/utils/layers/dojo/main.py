@@ -17,6 +17,7 @@ from .favicons import CACHE_DIR as FAVICON_CACHE_DIR
 from .favicons import ensure_favicons
 from .routers import changelog as changelog_router
 from .routers import monitor, morph, mosaic
+from .routers import search_offer as search_offer_router
 from .routers import settings as settings_router
 
 logger = get_logger(__name__)
@@ -190,6 +191,9 @@ dojo_app.include_router(mosaic.router, prefix="/mosaic", dependencies=dependenci
 dojo_app.include_router(morph.router, prefix="/morph", dependencies=dependencies)
 dojo_app.include_router(
     settings_router.router, prefix="/settings", dependencies=dependencies
+)
+dojo_app.include_router(
+    search_offer_router.router, prefix="/search-offer", dependencies=dependencies
 )
 if _sensai_router is not None:
     dojo_app.include_router(

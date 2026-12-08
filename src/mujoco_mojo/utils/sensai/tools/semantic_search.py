@@ -11,10 +11,11 @@ from __future__ import annotations
 import asyncio
 import atexit
 import hashlib
-import importlib
+import importlib.util
 import os
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -22,20 +23,32 @@ from typing import Literal
 
 import numpy as np
 import requests
+from filelock import FileLock, Timeout
 from pydantic import BaseModel, ConfigDict
 
 from mujoco_mojo.meta import SEARCH_DIR
 from mujoco_mojo.settings import MujocoMojoSettings, SearchFolder, SearchProvider
 from mujoco_mojo.typing import SearchModel
+from mujoco_mojo.utils.index_progress import (
+    build_lock,
+    clear_progress,
+    is_building,
+    report_progress,
+)
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
     "MODELS",
     "ModelSpec",
     "build_index",
+    "building",
+    "can_use",
     "chosen_model",
     "download",
     "forget",
+    "is_building",
+    "is_downloaded",
+    "is_indexed",
     "load_embedder",
     "model_dir",
     "similarities",
@@ -65,6 +78,7 @@ _PROVIDER_BATCH = 16
 _THREADS = min(4, os.cpu_count() or 1)
 _HOST = "https://huggingface.co"
 _REQUEST_SECONDS = 120
+_REPORTED_SIZE = 1 << 20
 _QUERY = "{query}"
 _PASSAGE = "{heading}\n{body}"
 
@@ -246,12 +260,21 @@ def download(model: SearchModel) -> Path:
         try:
             with requests.get(url, stream=True, timeout=30) as response:
                 response.raise_for_status()
+                size = int(response.headers.get("Content-Length", 0))
+                done = 0
                 with partial.open("wb") as file:
                     for chunk in response.iter_content(chunk_size=1 << 20):
                         if _stopping.is_set():
                             raise _Stopped
                         found.update(chunk)
                         file.write(chunk)
+                        done += len(chunk)
+                        # the small files would only make the bar jump
+                        if max(done, size) > _REPORTED_SIZE:
+                            # a compressed transfer unpacks to more than its length
+                            report_progress(
+                                "Downloading the search model", min(done, size), size
+                            )
             if found.hexdigest() != digest:
                 msg = f"{url} is not the expected file: its SHA-256 is {found.hexdigest()}."
                 raise ValueError(msg)
@@ -472,29 +495,93 @@ def build_index(
     source = _source(model)
     found = entries()
     texts, owners, path = _passages(source, found)
-    embed = _embedder(model, source)
-    if path.is_file():
-        vectors = np.load(path)
-    else:
-        # a text many entries share, such as a field of their base class, is embedded once
-        distinct = list(dict.fromkeys(texts))
-        size = _PROVIDER_BATCH if model is SearchModel.PROVIDER else _LOCAL_BATCH
-        rows: list[np.ndarray] = []
-        for start in range(0, len(distinct), size):
-            if _stopping.is_set():
-                raise _Stopped
-            rows.append(embed(distinct[start : start + size], "document"))
-            if on_progress is not None:
-                on_progress(min(start + size, len(distinct)), len(distinct))
-        row = {text: i for i, text in enumerate(distinct)}
-        vectors = np.concatenate(rows).astype(np.float16)[[row[t] for t in texts]]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(f"{path.stem}.{os.getpid()}.partial.npy")
-        np.save(partial, vectors)
-        partial.replace(path)
+    stage = "Indexing the Python API" if corpus == "api" else "Indexing the docs"
+
+    def report(done: int, total: int) -> None:
+        report_progress(stage, done, total)
+        if on_progress is not None:
+            on_progress(done, total)
+
+    # reading a saved index need not wait for anyone
+    ready = path.is_file() and is_downloaded(model)
+    with nullcontext() if ready else building():
+        embed = _embedder(model, source)
+        # another process may have made it while this one waited
+        if path.is_file():
+            vectors = np.load(path)
+        else:
+            vectors = _vectors(model, embed, texts, report)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(f"{path.stem}.{os.getpid()}.partial.npy")
+            np.save(partial, vectors)
+            partial.replace(path)
     _indexes[source.key, corpus] = _Index(
         embed, vectors.astype(np.float32), owners, len(found)
     )
+
+
+def _vectors(
+    model: SearchModel,
+    embed: Embed,
+    texts: Sequence[str],
+    on_progress: Progress,
+) -> np.ndarray:
+    """A row for each of `texts`."""
+    # a text many entries share, such as a field of their base class, is embedded once
+    distinct = list(dict.fromkeys(texts))
+    size = _PROVIDER_BATCH if model is SearchModel.PROVIDER else _LOCAL_BATCH
+    rows: list[np.ndarray] = []
+    for start in range(0, len(distinct), size):
+        if _stopping.is_set():
+            raise _Stopped
+        rows.append(embed(distinct[start : start + size], "document"))
+        on_progress(min(start + size, len(distinct)), len(distinct))
+    row = {text: i for i, text in enumerate(distinct)}
+    return np.concatenate(rows).astype(np.float16)[[row[t] for t in texts]]
+
+
+@contextmanager
+def building() -> Generator[None]:
+    """Held while indexes are made, so that processes after the same one make it once. Its holder may take it again, so that several made under one hold are not shared out to whoever is waiting."""
+    path = build_lock()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(path, is_singleton=True)
+    while True:
+        try:
+            lock.acquire(timeout=0.5)
+            break
+        except Timeout:
+            if _stopping.is_set():
+                raise _Stopped from None
+    try:
+        # a process that was killed leaves its last report behind
+        if lock.lock_counter == 1:
+            clear_progress()
+        yield
+    finally:
+        lock.release()
+
+
+def can_use(model: SearchModel) -> bool:
+    """Whether `model` is set up well enough to be tried on this machine."""
+    local = model is not SearchModel.PROVIDER
+    if local and importlib.util.find_spec("onnxruntime") is None:
+        return False
+    try:
+        _source(model)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def is_downloaded(model: SearchModel) -> bool:
+    """Whether nothing has to be fetched before `model` can be used."""
+    return model not in MODELS or _downloaded(model)
+
+
+def is_indexed(model: SearchModel, entries: Entries) -> bool:
+    """Whether `entries` have a saved index for `model`, with the model there to use it."""
+    return is_downloaded(model) and _passages(_source(model), entries())[2].is_file()
 
 
 def _warn(model: SearchModel, exc: Exception) -> None:

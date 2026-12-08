@@ -21,7 +21,7 @@ from mujoco_mojo.meta import DOCS_SOURCE_DIR
 from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils.docs_text import plain_text
 
-from .semantic_search import Progress, build_index, similarities
+from .semantic_search import Progress, build_index, is_indexed, similarities
 
 __all__ = [
     "SITE_URL",
@@ -30,6 +30,7 @@ __all__ = [
     "Hit",
     "Ranking",
     "Section",
+    "docs_indexed",
     "docs_pages",
     "index_docs",
     "read_docs",
@@ -280,6 +281,11 @@ def _snippet(section: Section, terms: set[str]) -> str:
 def _embedded(directory: Path) -> list[list[tuple[str, str]]]:
     """Each section as a search by meaning reads it."""
     return [[(s.label, s.body)] for s in _sections(directory)[0]]
+
+
+def docs_indexed(model: SearchModel, directory: Path = DOCS_SOURCE_DIR) -> bool:
+    """Whether the docs are ready to be searched by meaning."""
+    return is_indexed(model, lambda: _embedded(directory))
 
 
 def index_docs(

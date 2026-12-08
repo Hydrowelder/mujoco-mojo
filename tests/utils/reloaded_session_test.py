@@ -342,6 +342,7 @@ class AppProbe:
     subtitle: str = ""
     logs: LogBuffer | None = None
     sensai: bool = False
+    search_index: bool = False
     fail_with: Exception | None = None
     seen: dict[str, object] = field(default_factory=dict)
 
@@ -353,12 +354,14 @@ class AppProbe:
         subtitle: str = "",
         logs: LogBuffer | None = None,
         sensai: bool = False,
+        search_index: bool = False,
     ) -> "AppProbe":
         self.backend = backend
         self.keys = keys
         self.subtitle = subtitle
         self.logs = logs
         self.sensai = sensai
+        self.search_index = search_index
         return self
 
     def run(self) -> None:
@@ -494,6 +497,12 @@ def test_the_keys_from_settings_reach_the_app(probe: AppProbe) -> None:
     probe.session._run_tui(LockedBackend(), make_state())
 
     assert probe.keys is probe.session.keys
+
+
+def test_the_app_is_told_to_look_after_the_search_index(probe: AppProbe) -> None:
+    probe.session._run_tui(LockedBackend(), make_state())
+
+    assert probe.search_index
 
 
 def test_the_viewer_is_closed_and_unwired_once_the_app_returns(probe: AppProbe) -> None:

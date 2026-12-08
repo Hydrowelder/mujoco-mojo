@@ -26,9 +26,17 @@ from mujoco_mojo.utils.docs_site import github_ref
 from mujoco_mojo.utils.docs_text import clean
 
 from .docs_catalog import SITE_URL, Ranking, search_terms
-from .semantic_search import Progress, build_index, similarities
+from .semantic_search import Progress, build_index, is_indexed, similarities
 
-__all__ = ["ApiEntry", "api_entries", "index_api", "listed", "read_api", "search_api"]
+__all__ = [
+    "ApiEntry",
+    "api_entries",
+    "api_indexed",
+    "index_api",
+    "listed",
+    "read_api",
+    "search_api",
+]
 
 # the packages whose exports are how code writes a name, the first that has it winning
 _SHORT_IMPORTS = (
@@ -327,6 +335,11 @@ def _embedded() -> list[list[tuple[str, str]]]:
             ]
         found.append(pieces)
     return found
+
+
+def api_indexed(model: SearchModel) -> bool:
+    """Whether the API is ready to be searched by meaning."""
+    return is_indexed(model, _embedded)
 
 
 def index_api(model: SearchModel, on_progress: Progress | None = None) -> None:

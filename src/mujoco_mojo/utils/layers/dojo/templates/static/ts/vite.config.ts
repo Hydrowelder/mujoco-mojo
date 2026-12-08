@@ -234,6 +234,7 @@ export default defineConfig({
       "/mosaic": toDojo,
       "/morph": toDojo,
       "/settings": toDojo,
+      "/search-offer": toDojo,
       "/sensai": toDojo,
       "/changelog": toDojo,
       "/mojo-static": toDojo,

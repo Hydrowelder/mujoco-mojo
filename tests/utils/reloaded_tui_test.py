@@ -27,6 +27,7 @@ from textual.widgets import (
     Button,
     ContentSwitcher,
     OptionList,
+    ProgressBar,
     RichLog,
     Select,
     Static,
@@ -35,6 +36,9 @@ from textual.widgets import (
 import mujoco_mojo.runtime as rt
 import mujoco_mojo.utils.layers.reloaded.tui as tui_module
 from mujoco_mojo.stochas import NamedValue, ValueName
+from mujoco_mojo.typing import SearchModel
+from mujoco_mojo.utils.index_progress import IndexProgress
+from mujoco_mojo.utils.search_offer import IndexOffer
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
@@ -74,6 +78,7 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     FunctionRow,
     FunctionsPane,
     HelpScreen,
+    IndexOfferScreen,
     KeyField,
     ParamField,
     CommandSuggester,
@@ -119,6 +124,7 @@ def make_app(
     keys: ReloadedKeySettings | None = None,
     rain_seconds: float = 0.0,
     sensai: bool = False,
+    search_index: bool = False,
 ) -> tuple[ReloadedApp, FakeSession]:
     session = session if session is not None else FakeSession()
     backend = backend if backend is not None else FakeBackend()
@@ -131,6 +137,7 @@ def make_app(
         explain=explain,
         rain_seconds=rain_seconds,
         sensai=sensai,
+        search_index=search_index,
     )
     return app, session
 
@@ -2637,3 +2644,169 @@ class TestTheDescriptionsScroll:
                 assert scroll().scroll_y == place
 
         run(scenario())
+
+
+@dataclass
+class OfferStandIn:
+    """Stands in for what answering the indexing offer does, and for the process a yes starts."""
+
+    exit_code: int = 0
+    accepted: int = 0
+    stopped: int = 0
+
+    def accept(self, offer: IndexOffer) -> "OfferStandIn":
+        self.accepted += 1
+        return self
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+    def wait(self) -> int:
+        return self.exit_code
+
+
+class TestTheIndexingOffer:
+    @pytest.fixture
+    def stand_in(self, monkeypatch: pytest.MonkeyPatch) -> OfferStandIn:
+        stand_in = OfferStandIn()
+        offer = IndexOffer(
+            model=SearchModel.GRANITE,
+            chosen=True,
+            title="Index the docs?",
+            message="It runs in the background.",
+        )
+        monkeypatch.setattr(tui_module, "index_offer", lambda: offer)
+        monkeypatch.setattr(tui_module, "accept_offer", stand_in.accept)
+        monkeypatch.setattr(tui_module, "stop_offering", stand_in.stop)
+        monkeypatch.setattr(tui_module, "indexing_progress", lambda: None)
+        return stand_in
+
+    def answer(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        keys: tuple[str, ...],
+        notices: int,
+    ) -> list[str]:
+        """Answers the offer with `keys` and returns the first `notices` things the app then says."""
+        app, _ = make_app(tmp_path, search_index=True)
+        said: list[str] = []
+        monkeypatch.setattr(
+            app, "notify", lambda message, **_: said.append(str(message))
+        )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await wait_until(
+                    pilot, lambda: isinstance(app.screen, IndexOfferScreen)
+                )
+                await pilot.press(*keys)
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        not isinstance(app.screen, IndexOfferScreen)
+                        and len(said) >= notices
+                    ),
+                )
+
+        run(scenario())
+        return said
+
+    @pytest.mark.parametrize("key", ["enter", "escape"])
+    def test_a_stray_key_starts_nothing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        stand_in: OfferStandIn,
+        key: str,
+    ) -> None:
+        said = self.answer(tmp_path, monkeypatch, (key,), 0)
+
+        assert (said, stand_in.accepted, stand_in.stopped) == ([], 0, 0)
+
+    @pytest.mark.parametrize(
+        ("exit_code", "outcome"),
+        [(0, "The search index is ready."), (1, "Indexing failed.")],
+    )
+    def test_a_yes_indexes_and_says_how_it_went(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        stand_in: OfferStandIn,
+        exit_code: int,
+        outcome: str,
+    ) -> None:
+        stand_in.exit_code = exit_code
+
+        said = self.answer(tmp_path, monkeypatch, ("tab", "enter"), 2)
+
+        assert stand_in.accepted == 1
+        assert said[0] == "Indexing in the background."
+        assert said[1].startswith(outcome)
+
+    def test_never_turns_it_off(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        stand_in: OfferStandIn,
+    ) -> None:
+        said = self.answer(tmp_path, monkeypatch, ("tab", "tab", "enter"), 1)
+
+        assert (stand_in.accepted, stand_in.stopped) == (0, 1)
+        assert "sensai.prompt_to_index" in said[0]
+
+    def test_nothing_is_asked_unless_the_app_is_told_to(
+        self,
+        tmp_path: Path,
+        stand_in: OfferStandIn,
+    ) -> None:
+        app, _ = make_app(tmp_path)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await pilot.pause(0.2)
+                assert not isinstance(app.screen, IndexOfferScreen)
+
+        run(scenario())
+
+
+def test_sensais_pane_shows_how_far_indexing_has_got(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now: list[IndexProgress] = []
+    monkeypatch.setattr(tui_module, "index_offer", lambda: None)
+    monkeypatch.setattr(
+        tui_module, "indexing_progress", lambda: now[-1] if now else None
+    )
+    monkeypatch.setattr(tui_module, "INDEXING_SECONDS", 0.02)
+    app, _ = make_app(tmp_path, search_index=True)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 30)) as pilot:
+            row = app.query_one("#sensai-index")
+            label = app.query_one("#sensai-index-label", Static)
+            bar = app.query_one("#sensai-index-bar", ProgressBar)
+            await pilot.pause(0.1)
+            assert not row.display
+
+            now.append(IndexProgress(stage="Getting ready to index"))
+            await wait_until(pilot, lambda: row.display)
+            assert bar.total is None
+
+            now.append(
+                IndexProgress(
+                    stage="Indexing the docs",
+                    done=3,
+                    total=12,
+                    left="about 40s left",
+                )
+            )
+            await wait_until(pilot, lambda: bar.percentage == 0.25)
+            assert str(label.render()) == "Indexing the docs"
+            left = app.query_one("#sensai-index-left", Static)
+            assert str(left.render()) == "about 40s left"
+
+            now.clear()
+            await wait_until(pilot, lambda: not row.display)
+
+    run(scenario())

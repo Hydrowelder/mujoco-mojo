@@ -1158,7 +1158,10 @@ def docs_index() -> None:
     try:
         from mujoco_mojo.utils.sensai.tools.api_catalog import index_api
         from mujoco_mojo.utils.sensai.tools.docs_catalog import index_docs
-        from mujoco_mojo.utils.sensai.tools.semantic_search import chosen_model
+        from mujoco_mojo.utils.sensai.tools.semantic_search import (
+            building,
+            chosen_model,
+        )
     except ModuleNotFoundError as e:
         typer.echo(
             f'{e}. Install the sensai extra: pip install "mujoco-mojo[sensai]"',
@@ -1168,18 +1171,30 @@ def docs_index() -> None:
     from rich.progress import Progress
 
     from mujoco_mojo.meta import SEARCH_DIR
+    from mujoco_mojo.settings import GLOBAL_SETTINGS_FILE
     from mujoco_mojo.typing import SearchModel
 
     model = chosen_model()
     if model is SearchModel.NONE:
         console.print(
-            "sensai.search_model is none, so searches match words and there is nothing to get ready. Choose a model there to search by meaning."
+            "[bold red]Unable to index the docs:[/bold red] no embedding model is configured."
         )
-        return
+        commands = [
+            f"mujoco-mojo settings set sensai.search_model {SearchModel.GRANITE}"
+        ]
+        # `settings set` refuses to run without a file to write to
+        if not GLOBAL_SETTINGS_FILE.exists():
+            commands.insert(0, "mujoco-mojo settings init")
+        console.print("Choose one with:")
+        for command in commands:
+            # soft wrapped so each can be copied in one piece
+            console.print(f"  [bold cyan]{command}[/bold cyan]", soft_wrap=True)
+        raise typer.Exit(code=1)
 
     console.print(f"Getting [bold cyan]{model}[/bold cyan] ready")
     try:
-        with Progress(console=console) as progress:
+        # held across both, or a waiting search would take the second over and lose it on quitting
+        with building(), Progress(console=console) as progress:
             for label, index in (("docs", index_docs), ("Python API", index_api)):
                 task = progress.add_task(label, total=None)
                 index(

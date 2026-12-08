@@ -6,7 +6,8 @@ import os
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -42,14 +43,23 @@ from textual.widgets import (
     ContentSwitcher,
     Footer,
     Input,
+    ProgressBar,
     RichLog,
     Select,
     Static,
 )
 
+from mujoco_mojo.meta import SEARCH_INDEX_LOG_FILE, home_relative
 from mujoco_mojo.settings import SENSAI_DISCLOSURE, ReloadedKeySettings
 from mujoco_mojo.utils.arguments import ValueKind, ValueToken
+from mujoco_mojo.utils.index_progress import indexing_progress
 from mujoco_mojo.utils.log import TerminalFilter
+from mujoco_mojo.utils.search_offer import (
+    IndexOffer,
+    accept_offer,
+    index_offer,
+    stop_offering,
+)
 from mujoco_mojo.utils.statusing import MetricResult, limits_text
 
 from .backends.base import ViewerBackend
@@ -125,6 +135,9 @@ PROBLEM_SECONDS = 8.0
 """How long the command box shows that a command was not understood or not carried out, unless the next command clears it first."""
 REQUIREMENTS_SECONDS = 0.25
 """How often the requirements pane is redrawn while a run goes and it shows, since every live check can change it and no event says so."""
+
+INDEXING_SECONDS = 0.5
+"""How often to look at how far indexing has got, which another process may be doing."""
 
 FieldKind = Literal["edit", "toggle", "info"]
 
@@ -471,6 +484,9 @@ SENSAI_LIVE = "sensai-live"
 
 REVEAL_SECONDS = 1 / 30
 """How often the answer SensAI is writing shows more of what has come of it."""
+
+SENSAI_INDEX = "sensai-index"
+"""At the foot of SensAI's pane, how far the indexing for search by meaning has got, while any goes on."""
 
 
 def reveal_step(backlog: int) -> int:
@@ -1868,6 +1884,43 @@ class HelpScreen(ModalScreen[None]):
         )
 
 
+OfferAnswer = Literal["yes", "later", "never"]
+
+
+class IndexOfferScreen(ModalScreen[OfferAnswer]):
+    """Asks whether to get search by meaning ready."""
+
+    # so that Enter, or whatever was being typed, starts nothing
+    AUTO_FOCUS = "#later"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "dismiss('later')", "Not now")
+    ]
+
+    def __init__(self, offer: IndexOffer) -> None:
+        super().__init__()
+        self._offer = offer
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="offer-body") as body:
+            body.border_title = self._offer.title
+            body.border_subtitle = "Esc: not now"
+            yield Static(self._offer.message)
+            with Horizontal(id="offer-buttons"):
+                yield Button("Not now", id="later")
+                yield Button("Index now", id="yes", variant="primary")
+                yield Button("Don't ask again", id="never")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        match event.button.id:
+            case "yes":
+                self.dismiss("yes")
+            case "never":
+                self.dismiss("never")
+            case _:
+                self.dismiss("later")
+
+
 class ReloadedApp(App[None]):
     """
     Terminal UI for a Reloaded session.
@@ -1893,9 +1946,11 @@ class ReloadedApp(App[None]):
         rain_seconds: float = 1.5,
         logs: LogBuffer | None = None,
         sensai: bool = False,
+        search_index: bool = False,
     ) -> None:
-        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, and `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first."""
+        """`keys` are the keyboard shortcuts, `watch_css` re-applies `tui.tcss` the moment it is saved, for working on the layout, `explain` sets whether the hint on what the typed command does starts out showing, `rain_seconds` is how long the digital rain plays on the way out, where 0 skips it, `logs` is a buffer that already holds what was logged before the app started, which the log pane shows first and the app goes on filling, `sensai` is whether SensAI is on, which shows its icon and disclosure in the status bar and decides what SensAI's pane says first, and `search_index` is whether to look after the index for search by meaning: asking about it once started, and showing in SensAI's pane how far any indexing has got."""
         super().__init__(watch_css=watch_css)
+        self._search_index = search_index
         self.shortcuts = shortcut_bindings(keys or ReloadedKeySettings())
         """The keys bound to actions, in the order the footer shows them."""
         for binding in self.shortcuts:
@@ -1977,6 +2032,11 @@ class ReloadedApp(App[None]):
                 )
                 with VerticalScroll(id=SENSAI_LIVE):
                     yield Static(id=f"{SENSAI_LIVE}-text")
+                with Horizontal(id=SENSAI_INDEX):
+                    yield Static(id=f"{SENSAI_INDEX}-label")
+                    yield ProgressBar(id=f"{SENSAI_INDEX}-bar", show_eta=False)
+                    # whoever is indexing says how long is left, since this app may have opened partway
+                    yield Static(id=f"{SENSAI_INDEX}-left")
             yield FunctionsPane(id=PANE_IDS["functions"])
             yield ArgumentsPane(id=PANE_IDS["args"])
             yield ValuesPane(id=PANE_IDS["values"])
@@ -2008,6 +2068,55 @@ class ReloadedApp(App[None]):
         )
 
         self._controller.start()
+        if self._search_index:
+            self._in_background(self._look_for_offer)
+            self.set_interval(INDEXING_SECONDS, self._refresh_indexing)
+
+    def _in_background(self, work: Callable[[], None]) -> None:
+        # not a Textual worker, which quitting would wait for
+        threading.Thread(target=work, daemon=True, name="reloaded-index").start()
+
+    def _from_background(self, work: Callable[[], object]) -> None:
+        # the app may have closed meanwhile, leaving nobody to tell
+        with suppress(RuntimeError):
+            self.call_from_thread(work)
+
+    def _look_for_offer(self) -> None:
+        offer = index_offer()
+        if offer is not None:
+            self._from_background(
+                lambda: self.push_screen(
+                    IndexOfferScreen(offer),
+                    lambda answer: self._answer_offer(offer, answer),
+                )
+            )
+
+    def _answer_offer(self, offer: IndexOffer, answer: OfferAnswer | None) -> None:
+        if answer == "yes":
+            self._in_background(lambda: self._index(offer))
+        elif answer == "never":
+            stop_offering()
+            self.notify("Turn it back on with the sensai.prompt_to_index setting.")
+
+    def _index(self, offer: IndexOffer) -> None:
+        try:
+            process = accept_offer(offer)
+        except (OSError, ValueError) as exc:
+            message = str(exc)
+            self._from_background(
+                lambda: self.notify(message, severity="error", markup=False)
+            )
+            return
+        self._from_background(lambda: self.notify("Indexing in the background."))
+        if process.wait() == 0:
+            self._from_background(lambda: self.notify("The search index is ready."))
+        else:
+            log = home_relative(SEARCH_INDEX_LOG_FILE)
+            self._from_background(
+                lambda: self.notify(
+                    f"Indexing failed. See {log}", severity="error", markup=False
+                )
+            )
 
     def on_unmount(self) -> None:
         self.end_capture_print(self)
@@ -2271,6 +2380,25 @@ class ReloadedApp(App[None]):
         box = self._find(Horizontal, "#command-box")
         if box is not None:
             box.border_subtitle = None
+
+    def _refresh_indexing(self) -> None:
+        row = self._find(Horizontal, f"#{SENSAI_INDEX}")
+        label = self._find(Static, f"#{SENSAI_INDEX}-label")
+        bar = self._find(ProgressBar, f"#{SENSAI_INDEX}-bar")
+        left = self._find(Static, f"#{SENSAI_INDEX}-left")
+        if row is None or label is None or bar is None or left is None:
+            return
+        progress = indexing_progress()
+        appeared = progress is not None and not row.display
+        row.display = progress is not None
+        if progress is None:
+            return
+        label.update(Text(progress.stage, style=INK_SECONDARY))
+        bar.update(total=progress.total or None, progress=progress.done)
+        left.update(Text(progress.left, style=INK_SECONDARY))
+        # the conversation gives up a line, and its end must stay in view
+        if appeared and (sensai := self._find(SelectableLog, f"#{SENSAI_LOG}")):
+            self.call_after_refresh(sensai.scroll_end, animate=False)
 
     def _refresh_requirements(self) -> None:
         # a live check can decide a requirement mid-run without an event, which the title's mark shows from any pane

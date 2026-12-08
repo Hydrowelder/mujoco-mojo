@@ -182,6 +182,13 @@ mujoco-mojo docs index
 
 Both are kept in the `search` folder of Mojo's cache (`~/.cache/mujoco-mojo/search` on Linux), which you can copy to a machine with no connection.
 
+Reloaded and the Dojo also ask at launch when there is something to index: a model you chose that has not indexed this version yet or, if SensAI is on and you have chosen none, whether to use Granite, which a yes saves as your choice. Indexing then runs in a process of its own, so it carries on if you close them, and logs to `search-index.log` in Mojo's state folder (`~/.local/state/mujoco-mojo` on Linux). A progress bar shows how far it has got and about how long the step has left, at the foot of Reloaded's SensAI pane and above the message box in the Dojo's chat, and searches switch to meaning when it is done without a restart. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, or set it yourself:
+
+``` toml
+[sensai]
+prompt_to_index = false
+```
+
 ### Choosing another model
 
 The **Search Model** menu gives each one's size and license. The other models Mojo can download are `snowflake-arctic-embed-s`, `snowflake-arctic-embed-xs`, `nomic-embed-text-v1.5` and `embeddinggemma-300m`. The last is much larger, and comes under [Google's Gemma terms of use](https://ai.google.dev/gemma/terms) and not an open source license. To go back to matching words, set `search_model = "none"`.

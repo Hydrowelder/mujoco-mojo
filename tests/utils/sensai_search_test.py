@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,12 +11,14 @@ from typing import Self
 
 import numpy as np
 import pytest
+from filelock import FileLock
 from typer.testing import CliRunner
 
 from mujoco_mojo.settings import SensAISettings
 from mujoco_mojo.typing import ModelProvider, SearchModel
+from mujoco_mojo.utils import index_progress
 from mujoco_mojo.utils.layers.cli import cli_app
-from mujoco_mojo.utils.sensai.tools import semantic_search
+from mujoco_mojo.utils.sensai.tools import api_catalog, docs_catalog, semantic_search
 from mujoco_mojo.utils.sensai.tools.api_catalog import search_api
 from mujoco_mojo.utils.sensai.tools.docs_catalog import search_docs
 
@@ -53,6 +56,7 @@ class Loads:
 def search_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Keeps what searching saves in a folder of its own, and starts with nothing loaded."""
     monkeypatch.setattr(semantic_search, "SEARCH_DIR", tmp_path / "search")
+    monkeypatch.setattr(index_progress, "SEARCH_DIR", tmp_path / "search")
     semantic_search.forget()
     yield
     semantic_search.forget()
@@ -340,6 +344,8 @@ class Response:
 
     content: bytes
 
+    headers: dict[str, str] = field(default_factory=dict)
+
     def __enter__(self) -> Self:
         return self
 
@@ -381,6 +387,33 @@ class TestDownloading:
         assert len(asked) == 1
         assert f"/resolve/{revision}/onnx/model.onnx" in asked[0]
 
+    @pytest.mark.parametrize(
+        ("above", "expected"),
+        [(0, [("Downloading the search model", 5, 5)]), (100, [])],
+        ids=["a large file", "a small one"],
+    )
+    def test_how_far_a_large_file_has_got_is_reported(
+        self,
+        spec: None,
+        monkeypatch: pytest.MonkeyPatch,
+        above: int,
+        expected: list[tuple[str, int, int]],
+    ) -> None:
+        monkeypatch.setattr(semantic_search, "_REPORTED_SIZE", above)
+        reported: list[tuple[str, int, int]] = []
+        monkeypatch.setattr(
+            semantic_search, "report_progress", lambda *args: reported.append(args)
+        )
+        monkeypatch.setattr(
+            semantic_search.requests,
+            "get",
+            lambda url, **kw: Response(b"model", {"Content-Length": "5"}),
+        )
+
+        semantic_search.download(SearchModel.GRANITE)
+
+        assert reported == expected
+
     def test_a_file_with_the_wrong_hash_is_not_kept(
         self, spec: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -395,8 +428,98 @@ class TestDownloading:
         assert not [p for p in folder.rglob("*") if p.is_file()]
 
 
-def test_the_index_command_with_no_model_has_nothing_to_do() -> None:
+class TestHowFarItHasGot:
+    def test_it_can_be_read_while_an_index_is_made(
+        self, loads: Loads, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read: list[index_progress.IndexProgress | None] = []
+
+        def reading(texts: Sequence[str], kind: str) -> np.ndarray:
+            read.append(index_progress.indexing_progress())
+            return stand_in(texts, kind)
+
+        monkeypatch.setattr(semantic_search, "load_embedder", lambda model: reading)
+
+        semantic_search.build_index(
+            SearchModel.GRANITE, "api", lambda: [[("a", "one")], [("b", "two")]]
+        )
+
+        assert read == [
+            index_progress.IndexProgress(stage="Getting ready to index"),
+            index_progress.IndexProgress(
+                stage="Indexing the Python API", done=1, total=2
+            ),
+        ]
+        assert index_progress.indexing_progress() is None
+
+    def test_the_time_left_follows_the_pace_of_the_stage(
+        self, search_dir: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = [0.0]
+        monkeypatch.setattr(index_progress.time, "monotonic", lambda: now[0])
+
+        def left_at(seconds: float, done: int, stage: str = "docs") -> str:
+            now[0] = seconds
+            index_progress.report_progress(stage, done, 100)
+            progress = index_progress.indexing_progress()
+            assert progress is not None
+            return progress.left
+
+        with semantic_search.building():
+            assert left_at(0, 0) == ""
+            # too soon to judge the pace
+            assert left_at(1, 2) == ""
+            assert left_at(10, 20) == "about 40s left"
+            assert left_at(20, 25) == "about 1m left"
+            assert left_at(30, 27) == "about 1m 20s left"
+            assert left_at(40, 100) == ""
+            # the next stage is timed on its own
+            assert left_at(50, 10, "api") == ""
+            assert left_at(60, 55, "api") == "about 10s left"
+
+    def test_a_report_left_by_a_killed_process_is_not_shown(
+        self, search_dir: None
+    ) -> None:
+        index_progress.report_progress("Indexing the docs", 3, 4)
+        assert index_progress.indexing_progress() is None
+
+        with semantic_search.building():
+            progress = index_progress.indexing_progress()
+
+        assert progress is not None
+        assert progress.total == 0
+
+    def test_the_index_command_lets_nobody_in_between_the_docs_and_the_api(
+        self, loads: Loads, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        let_in = threading.Event()
+        waiting: list[threading.Thread] = []
+        was_let_in: list[bool] = []
+
+        def wait_for_a_turn() -> None:
+            with FileLock(index_progress.build_lock(), timeout=10):
+                let_in.set()
+
+        def docs(model: SearchModel, **kwargs: object) -> None:
+            waiting.append(threading.Thread(target=wait_for_a_turn))
+            waiting[-1].start()
+
+        def api(model: SearchModel, **kwargs: object) -> None:
+            was_let_in.append(let_in.wait(0.3))
+
+        monkeypatch.setattr(docs_catalog, "index_docs", docs)
+        monkeypatch.setattr(api_catalog, "index_api", api)
+
+        result = CliRunner().invoke(cli_app, ["docs", "index"])
+        waiting[0].join()
+
+        assert result.exit_code == 0
+        assert was_let_in == [False]
+        assert let_in.is_set()
+
+
+def test_the_index_command_with_no_model_says_it_cannot_run() -> None:
     result = CliRunner().invoke(cli_app, ["docs", "index"])
 
-    assert result.exit_code == 0
-    assert "nothing to get ready" in " ".join(result.output.split())
+    assert result.exit_code == 1
+    assert "no embedding model is configured" in " ".join(result.output.split())
