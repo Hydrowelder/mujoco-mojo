@@ -163,6 +163,66 @@ Then ask about a job by its working folder, such as "why did the trials in `./wo
 
 ---
 
+## Searching the docs and API
+
+SensAI and `mujoco-mojo mcp` search the docs and Python API by matching words. With an embedding model they match what you mean instead, so a question about filming a run finds the video recording guide, and one about how slippery a surface is finds the element with a `friction` attribute. The Python API they search includes every MJCF element and its attributes. This is off until you choose a model, and Mojo downloads and runs none before that. If your organization has a policy on AI models, check that it allows the one you pick.
+
+The recommended model is IBM's Granite, a download of about 200 MB that runs on your own processor, so nothing is sent anywhere to be searched. Choose it from the **Search Model** menu in the settings panel, or in your settings file:
+
+``` toml
+[sensai]
+search_model = "granite-embedding-small-english-r2"
+```
+
+The first search after that downloads the model and indexes the docs in the background, which takes a minute or two, and matches words until it is done. To do it ahead of time, such as before going offline, run:
+
+``` bash linenums="0"
+mujoco-mojo docs index
+```
+
+Both are kept in the `search` folder of Mojo's cache (`~/.cache/mujoco-mojo/search` on Linux), which you can copy to a machine with no connection.
+
+### Choosing another model
+
+The **Search Model** menu gives each one's size and license. The other models Mojo can download are `snowflake-arctic-embed-s`, `snowflake-arctic-embed-xs`, `nomic-embed-text-v1.5` and `embeddinggemma-300m`. The last is much larger, and comes under [Google's Gemma terms of use](https://ai.google.dev/gemma/terms) and not an open source license. To go back to matching words, set `search_model = "none"`.
+
+### Using your own model
+
+A model you have in a folder, such as one you fine-tuned, needs `tokenizer.json` and an ONNX file:
+
+``` toml
+[sensai]
+search_model = "folder"
+
+[sensai.search_folder]
+path = "~/models/my-embedder"
+pooling = "first"
+```
+
+The model's card says whether it pools by the `first` token or the `mean` of them, and whether it expects a `query_prefix` or `passage_prefix`. Set `onnx_file` if the ONNX file is not `onnx/model.onnx` or `model.onnx`, and `max_tokens` to the most the model reads at once. The folder has to hold the files themselves and not links, as a Hugging Face cache does, so download a model with `hf download <repo> --local-dir <folder>`.
+
+You can also use an embedding model from a provider, such as one served by Ollama on your own machine:
+
+``` toml
+[sensai]
+search_model = "provider"
+
+[sensai.search_provider]
+provider = "Ollama"
+model_name = "granite-embedding"
+base_url = "http://localhost:11434/v1"
+```
+
+The provider reads its key from the same environment variable as for chat, though not every provider offers embedding models. Your searches and the text of the docs are sent to it. It takes `query_prefix` and `passage_prefix` too.
+
+Run `mujoco-mojo docs index` after setting up your own model, which shows what is wrong if it cannot be used. A search only logs that and matches words instead. If the model behind a provider's name changes, delete the `indexes` folder inside the search folder.
+
+!!! info "Intel Macs"
+
+    ONNX Runtime has no release for Intel Macs, so there searches match words, unless you use a provider.
+
+---
+
 !!! tip "Getting a good answer"
 
     Ask for one thing at a time, and name what you are asking about. If SensAI stops with an error about the number of requests, raise `sensai.max_requests` or split the question. For questions about a job or a plot, the [SensAI chat](../dojo/sensai.md) guide has more tips.

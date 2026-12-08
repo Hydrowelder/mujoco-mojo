@@ -98,6 +98,27 @@ class TestReading:
         assert "- site: SiteName (required)\n    Site defining" in text
         assert "- name: SensorName | None = None\n    Name of the sensor." in text
 
+    def test_a_base_class_says_which_classes_to_create(self) -> None:
+        text = read_api("GeomBase")
+
+        lead = "A base class, not one to create. Create one of these instead: "
+        assert lead in text
+        named = text.split(lead)[1].split("\n")[0].split(", ")
+        assert {"mojo.GeomBox", "mojo.GeomSphere"} <= set(named)
+        # ahead of the docstring, which a long class has cut short
+        assert lead in read_api("GeomBase", limit=800)
+
+    def test_a_class_that_others_extend_names_them(self) -> None:
+        assert "Subclasses, which have what is here too: mojo.WorldBody" in read_api(
+            "mojo.Body"
+        )
+
+    def test_a_root_class_does_not_list_nearly_everything(self) -> None:
+        text = read_api("mujoco_mojo.mjcf.xml_model.XMLModel")
+
+        assert "Create one of these" not in text
+        assert "Subclasses, which have" not in text
+
     def test_a_class_variable_is_not_an_argument(self) -> None:
         text = read_api("mojo.SensorAccelerometer")
 

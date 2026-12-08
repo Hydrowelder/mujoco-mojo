@@ -1148,6 +1148,54 @@ def docs_serve(
     uvicorn.run(docs_app_for(site), host=host, port=port, log_level="critical")
 
 
+@docs_app.command(name="index")
+def docs_index() -> None:
+    """
+    [bold yellow]Get SensAI's search of the docs and Python API ready now.[/bold yellow]
+
+    Indexes this version's docs and API with the model that [bold cyan]sensai.search_model[/bold cyan] names, downloading a listed model first. No model is used until you choose one there. SensAI and [bold cyan]mujoco-mojo mcp[/bold cyan] do this by themselves on their first search, so run it to have it done ahead of time, such as before going offline, or to check a model of your own. It needs the [bold cyan]sensai[/bold cyan] extra.
+    """
+    try:
+        from mujoco_mojo.utils.sensai.tools.api_catalog import index_api
+        from mujoco_mojo.utils.sensai.tools.docs_catalog import index_docs
+        from mujoco_mojo.utils.sensai.tools.semantic_search import chosen_model
+    except ModuleNotFoundError as e:
+        typer.echo(
+            f'{e}. Install the sensai extra: pip install "mujoco-mojo[sensai]"',
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    from rich.progress import Progress
+
+    from mujoco_mojo.meta import SEARCH_DIR
+    from mujoco_mojo.typing import SearchModel
+
+    model = chosen_model()
+    if model is SearchModel.NONE:
+        console.print(
+            "sensai.search_model is none, so searches match words and there is nothing to get ready. Choose a model there to search by meaning."
+        )
+        return
+
+    console.print(f"Getting [bold cyan]{model}[/bold cyan] ready")
+    try:
+        with Progress(console=console) as progress:
+            for label, index in (("docs", index_docs), ("Python API", index_api)):
+                task = progress.add_task(label, total=None)
+                index(
+                    model,
+                    on_progress=lambda done, total, task=task: progress.update(
+                        task, completed=done, total=total
+                    ),
+                )
+                # an index that was already there reports nothing
+                progress.update(task, completed=1, total=1)
+    except Exception as e:
+        console.print(f"[bold red]Error:[/bold red] {escape(str(e))}")
+        raise typer.Exit(code=1)
+    console.print(f"Ready in {escape(home_relative(SEARCH_DIR))}")
+
+
 @docs_app.command(name="list")
 def docs_list() -> None:
     """

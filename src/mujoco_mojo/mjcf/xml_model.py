@@ -5,6 +5,7 @@ from abc import ABC
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Literal,
@@ -75,6 +76,16 @@ def _format_value(value) -> str:
     return str(value)
 
 
+def _concrete_subclasses(cls: type) -> set[str]:
+    """The names of the public classes under `cls` that can be created."""
+    names: set[str] = set()
+    for sub in cls.__subclasses__():
+        if ABC not in sub.__bases__ and not sub.__name__.startswith("_"):
+            names.add(sub.__name__)
+        names |= _concrete_subclasses(sub)
+    return names
+
+
 @runtime_checkable
 class NamedXMLObject(Protocol):
     """A protocol that matches any object with a name and an mjt_obj."""
@@ -115,6 +126,18 @@ class XMLModel(MojoBaseModel):
 
     _deprecation_warned: bool = PrivateAttr(False)
     """Whether `warn_deprecated` has already warned about this object. Pydantic runs `after` validators again on an object that is passed into another model, which would otherwise warn again at every model that holds it."""
+
+    # kept from type checkers, which would read it as how every subclass is constructed
+    if not TYPE_CHECKING:
+
+        def __new__(cls, *args, **kwargs):
+            """Refuses a class that lists `ABC` among its own bases, which Python only does for one with an abstract method."""
+            if ABC in cls.__bases__:
+                names = ", ".join(sorted(_concrete_subclasses(cls)))
+                msg = f"{cls.__name__} is a base class and cannot be created. Use one of its subclasses: {names}."
+                logger.error(msg)
+                raise TypeError(msg)
+            return super().__new__(cls)
 
     @model_validator(mode="after")
     def warn_rgba(self) -> Self:

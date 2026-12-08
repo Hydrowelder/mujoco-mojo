@@ -7,6 +7,17 @@ from pydantic import Field
 
 from mujoco_mojo.mjcf import Visual, VisualRGBA
 from mujoco_mojo.mjcf.dependency_path import DepPath
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
+from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import MeshBase
+from mujoco_mojo.mjcf.mujoco_attr.asset_attr.texture import TextureBase
+from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import GeomBase, GeomSphere
+from mujoco_mojo.mjcf.mujoco_attr.body_attr.site import SiteBase
+from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase
+from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
+from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base_collision import (
+    SensorCollisionBase,
+)
+from mujoco_mojo.mjcf.mujoco_attr.tendon_attr.tendon_base import TendonBase
 from mujoco_mojo.mjcf.xml_model import XMLModel, _format_value
 from mujoco_mojo.typing import Angle, EulerSeq, Vec4
 
@@ -55,6 +66,34 @@ class MeshContainer(XMLModel):
 
 
 # --- Tests ---
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        ActuatorBase,
+        EqualityBase,
+        GeomBase,
+        MeshBase,
+        SensorBase,
+        SensorCollisionBase,
+        SiteBase,
+        TendonBase,
+        TextureBase,
+    ],
+)
+def test_a_base_class_cannot_be_created(base: type[XMLModel]) -> None:
+    with pytest.raises(TypeError, match=f"{base.__name__} is a base class"):
+        base()
+    with pytest.raises(TypeError, match="is a base class"):
+        base.model_construct()
+
+
+def test_the_refusal_names_what_to_use_instead() -> None:
+    with pytest.raises(TypeError, match=r"subclasses: .*GeomBox, .*GeomSphere"):
+        GeomBase()
+
+    assert GeomSphere(size=0.1).model_copy().tag == "geom"
 
 
 def test_format_value() -> None:

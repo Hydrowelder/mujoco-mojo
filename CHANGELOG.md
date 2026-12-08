@@ -3,6 +3,8 @@
 ## Unreleased Version (2026-12-XX)
 
 - Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
+- SensAI's docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
+- Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
 
 ## Version 2.8.7 (2026-12-06)
 

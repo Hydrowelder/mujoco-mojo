@@ -4,6 +4,7 @@ import importlib.util
 import inspect
 import os
 import re
+from collections.abc import Callable
 from enum import IntEnum, StrEnum, unique
 from pathlib import Path
 from typing import (
@@ -92,6 +93,7 @@ __all__ = [
     "ProximityType",
     "RangefinderData",
     "Sampler",
+    "SearchModel",
     "SensorAttachableName",
     "SensorInterp",
     "SensorName",
@@ -459,6 +461,34 @@ class StudioGraphics(StrEnum):
 
     VULKAN_SOFTWARE = "vulkan_software"
     """Vulkan, drawn by the processor."""
+
+
+class SearchModel(StrEnum):
+    """The embedding model that ranks searches of the docs and the Python API by meaning."""
+
+    GRANITE = "granite-embedding-small-english-r2"
+    """IBM Granite, recommended. About 200 MB, Apache 2.0."""
+
+    ARCTIC_S = "snowflake-arctic-embed-s"
+    """Snowflake Arctic, small. About 130 MB, Apache 2.0."""
+
+    ARCTIC_XS = "snowflake-arctic-embed-xs"
+    """Snowflake Arctic, extra small and the least accurate. About 90 MB, Apache 2.0."""
+
+    NOMIC = "nomic-embed-text-v1.5"
+    """Nomic Embed, which is slow to index. About 140 MB, Apache 2.0."""
+
+    EMBEDDING_GEMMA = "embeddinggemma-300m"
+    """Google EmbeddingGemma, large and slower. About 1.3 GB, under Google's Gemma terms of use."""
+
+    FOLDER = "folder"
+    """Your own ONNX model, in the folder that `sensai.search_folder` names. It runs on your machine."""
+
+    PROVIDER = "provider"
+    """Your own choice of model from a provider, such as Ollama or OpenAI, set up in `sensai.search_provider`. Searches and the docs are sent to it."""
+
+    NONE = "none"
+    """No model: searches match words, and nothing is downloaded."""
 
 
 class Direction(StrEnum):
@@ -1439,6 +1469,7 @@ class Passthrough(StrEnum):
 
 
 if TYPE_CHECKING:
+    from pydantic_ai.embeddings import EmbeddingModel
     from pydantic_ai.models import Model
     from pydantic_ai.providers import Provider
 
@@ -1506,15 +1537,49 @@ class ModelProvider(StrEnum):
 
         """
         from pydantic_ai.models import infer_model
-        from pydantic_ai.providers import infer_provider, infer_provider_class
 
+        provider_id = self._provider_id()
+        try:
+            return infer_model(
+                f"{provider_id}:{model_name}",
+                provider_factory=self._provider_factory(base_url),
+            )
+        except ImportError as exc:
+            msg = f"The pydantic_ai provider for {self.value!r} needs an optional package that isn't installed: {exc}"
+            logger.error(msg)
+            raise ImportError(msg) from exc
+
+    def build_embedding_model(
+        self, model_name: str, *, base_url: str | None = None
+    ) -> EmbeddingModel:
+        """
+        Builds a `pydantic_ai` embedding model for this provider and `model_name`, with the provider set up as `build_model` sets it up.
+
+        Raises:
+            ValueError: If `base_url` is given but this provider doesn't accept one.
+            ImportError: If the optional package this provider needs isn't installed.
+            pydantic_ai.exceptions.UserError: If `pydantic_ai` has no embeddings for this provider.
+
+        """
+        from pydantic_ai.embeddings import infer_embedding_model
+
+        return infer_embedding_model(
+            f"{self._provider_id()}:{model_name}",
+            provider_factory=self._provider_factory(base_url),
+        )
+
+    def _provider_id(self) -> str:
         provider_id = _MODEL_PROVIDER_IDS.get(self)
         if provider_id is None:
             msg = f"No pydantic_ai provider is mapped for {self.value!r}."
             logger.error(msg)
             raise NotImplementedError(msg)
+        return provider_id
 
-        def _provider_factory(name: str) -> Provider[Any]:
+    def _provider_factory(self, base_url: str | None) -> Callable[[str], Provider[Any]]:
+        from pydantic_ai.providers import infer_provider, infer_provider_class
+
+        def factory(name: str) -> Provider[Any]:
             if name == "anthropic" and _anthropic_uses_bearer_token():
                 return _anthropic_bearer_provider(base_url)
             if base_url is None:
@@ -1527,14 +1592,7 @@ class ModelProvider(StrEnum):
             provider_kwargs: dict[str, Any] = {"base_url": base_url}
             return provider_cls(**provider_kwargs)
 
-        try:
-            return infer_model(
-                f"{provider_id}:{model_name}", provider_factory=_provider_factory
-            )
-        except ImportError as exc:
-            msg = f"The pydantic_ai provider for {self.value!r} needs an optional package that isn't installed: {exc}"
-            logger.error(msg)
-            raise ImportError(msg) from exc
+        return factory
 
     @property
     def env_var_name(self) -> str | None:

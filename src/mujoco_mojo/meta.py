@@ -66,6 +66,9 @@ DOCS_SITES_DIR: Final[Path] = CACHE_DIR / "docs"
 FAVICONS_DIR: Final[Path] = CACHE_DIR / "favicons"
 """The Dojo's favicons, made from the light logo of the docs."""
 
+SEARCH_DIR: Final[Path] = CACHE_DIR / "search"
+"""SensAI's search: the embedding models it downloaded, under `models/`, and the vectors of the docs and API, under `indexes/`."""
+
 CHANGELOG_CACHE_FILE: Final[Path] = CACHE_DIR / "changelog_cache.md"
 """The last changelog fetched successfully from GitHub, kept as the raw text so a later parser change still reads it. `load_changelog` falls back to it, marked as possibly out of date, when GitHub cannot be reached."""
 

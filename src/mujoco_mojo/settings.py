@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 import tomlkit
 from dotenv import find_dotenv, load_dotenv
@@ -54,6 +54,7 @@ from mujoco_mojo.typing import (
     Direction,
     ModelProvider,
     Sampler,
+    SearchModel,
     SortDirection,
     SortMode,
     StudioGraphics,
@@ -393,6 +394,85 @@ class SensAIFeatures(BaseModel):
     )
 
 
+class SearchFolder(BaseModel):
+    """An embedding model of your own, used when `sensai.search_model` is `folder`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, title="Search Folder")
+
+    path: str | None = Field(
+        default=None,
+        title="Folder",
+        description="The folder with the model: `tokenizer.json` and an ONNX file.",
+    )
+
+    onnx_file: str | None = Field(
+        default=None,
+        title="ONNX File",
+        description="The ONNX file, as a path inside the folder. Left unset, `onnx/model.onnx` or `model.onnx` is used.",
+    )
+
+    pooling: Literal["mean", "first"] = Field(
+        default="mean",
+        title="Pooling",
+        description="How one vector is made from the model's tokens: their mean, or the first one's. The model's card says which. Ignored for a model that gives one vector itself.",
+    )
+
+    max_tokens: int = Field(
+        default=512,
+        ge=16,
+        title="Max Tokens",
+        description="The most tokens the model reads at once.",
+    )
+
+    query_prefix: str = Field(
+        default="",
+        title="Query Prefix",
+        description="Put before each search, for a model that expects it, such as `search_query: `.",
+    )
+
+    passage_prefix: str = Field(
+        default="",
+        title="Passage Prefix",
+        description="Put before each piece of the docs and API, for a model that expects it, such as `search_document: `.",
+    )
+
+
+class SearchProvider(BaseModel):
+    """An embedding model from a provider, used when `sensai.search_model` is `provider`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, title="Search Provider")
+
+    provider: ModelProvider = Field(
+        default=ModelProvider.OLLAMA,
+        title="Provider",
+        description="Who serves the model. Not every provider has embedding models. Credentials come from the provider's own environment variable.",
+    )
+
+    model_name: str = Field(
+        default="",
+        title="Model Name",
+        description="That provider's own identifier for the embedding model, e.g. `granite-embedding` for Ollama.",
+    )
+
+    base_url: str | None = Field(
+        default=None,
+        title="Base URL",
+        description="Send requests here instead of the provider's default endpoint, e.g. to your own server. Ollama has no default endpoint and needs one.",
+    )
+
+    query_prefix: str = Field(
+        default="",
+        title="Query Prefix",
+        description="Put before each search, for a model that expects it, such as `search_query: `.",
+    )
+
+    passage_prefix: str = Field(
+        default="",
+        title="Passage Prefix",
+        description="Put before each piece of the docs and API, for a model that expects it, such as `search_document: `.",
+    )
+
+
 class SensAISettings(BaseModel):
     """Settings for SensAI, the assistant in the Dojo and in Reloaded."""
 
@@ -471,6 +551,22 @@ class SensAISettings(BaseModel):
         description="How full the model's context window (the smallest of your models') may get before SensAI summarizes the earlier conversation. Reloaded's `sensai compact` does it on demand.",
         # stored as a fraction, edited in the Dojo's settings panel as a percentage
         json_schema_extra={"x-widget": "percent"},
+    )
+
+    search_model: SearchModel = Field(
+        default=SearchModel.NONE,
+        title="Search Model",
+        description="Choose a model to rank docs and API searches by meaning: Granite is recommended, or use your own with folder or provider. A listed model is downloaded on first use.",
+    )
+
+    search_folder: SearchFolder = Field(
+        default_factory=SearchFolder,
+        description="Your own ONNX embedding model, used when the search model is folder.",
+    )
+
+    search_provider: SearchProvider = Field(
+        default_factory=SearchProvider,
+        description="An embedding model from a provider, used when the search model is provider.",
     )
 
     features: SensAIFeatures = Field(

@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils.layers.cli import cli_app
 from mujoco_mojo.utils.layers.reloaded.backends import studio_available
+from mujoco_mojo.utils.sensai.tools import semantic_search
 
 # these import `mujoco.studio`, which released builds of MuJoCo do not have yet
 collect_ignore = [] if studio_available() else ["reloaded_studio_test.py"]
@@ -32,6 +34,12 @@ def isolated_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterato
     root.handlers[:] = handlers
     root.setLevel(level)
     root.propagate = propagate
+
+
+@pytest.fixture(autouse=True)
+def search_by_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keeps every search off the embedding model, which a test must not download. A test of searching by meaning chooses a model itself."""
+    monkeypatch.setattr(semantic_search, "chosen_model", lambda: SearchModel.NONE)
 
 
 @pytest.fixture
