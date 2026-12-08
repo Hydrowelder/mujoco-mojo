@@ -450,6 +450,8 @@ class PointToPointForce(SiteLoad):
         """Compression spring with a finite stroke; only active while the sites are compressed between rest and (rest + max_stroke). Useful for preloaded gas springs and mechanical end-stops."""
 
         class _Logic:
+            """Force law of the spring, which keeps the rest length found when the load is resolved."""
+
             def __init__(self) -> None:
                 self._r0: float = 0.0
                 """Distance between the sites when the load was resolved."""
@@ -752,8 +754,10 @@ class JointLoad(Load):
 
     _jid: int = PrivateAttr(default=-1)
     """Cached joint ID, resolved against the compiled MuJoCo model."""
+
     _dof_adr: int = PrivateAttr(default=-1)
     """Index of the joint's first DOF in `qvel` and `qfrc_applied`."""
+
     _nv: int = PrivateAttr(default=1)
     """Number of DOFs of the joint: 1 for a hinge or slide, 3 for a ball."""
 

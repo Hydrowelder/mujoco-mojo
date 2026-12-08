@@ -42,6 +42,8 @@ _current: ContextVar[RuntimeManager] = ContextVar("_current_runtime_manager")
 
 @runtime_checkable
 class SyncHook(Protocol):
+    """What a live viewer gives a `RuntimeManager` to be called with after every step."""
+
     def __call__(
         self,
         state: MjState,
@@ -52,42 +54,56 @@ class SyncHook(Protocol):
 
 @dataclass
 class RuntimeManager:
+    """Drives a simulation: each `step` applies the loads, records telemetry and video, advances the physics and runs the live requirements. Use it as a context manager, which saves what was recorded and runs the end-of-trial checks on exit."""
+
     signal_manager: SignalManager | None = None
     """Records telemetry each step and writes it to disk. `None` records none."""
 
     loads: list[Load] = field(default_factory=list)
     """Forces and controls applied each step, in the order they were registered."""
+
     proximities: list[Proximity] = field(default_factory=list)
     """Proximity checks, whose lines are drawn on videos and in a live viewer."""
+
     tracers: list[Tracer] = field(default_factory=list)
     """Trails drawn behind objects on videos and in a live viewer."""
+
     video_recorders: list[VideoRecorder] = field(default_factory=list)
     """Videos captured as the run goes and saved when the `with` block exits."""
+
     requirements: RequirementsManager = field(default_factory=RequirementsManager)
     """The pass/fail checks and metrics of this run, and their results."""
 
     playback_speed: float = 1.0
     """How much simulation time `step` lets pass per second of wall time, sleeping to hold the run back, whether or not a viewer is attached. 1 is real time for a model in seconds, and 0 runs as fast as possible."""
+
     _start_wall_time: float = field(default_factory=time.time, init=False)
     """The wall time that pacing measures from, which pairs with `_start_sim_time`."""
+
     _start_sim_time: float = field(default=0.0, init=False)
     """The simulation time that pacing measures from."""
 
     _sync_hook: SyncHook | None = None
     """Called after each step with the state and the overlays to draw, which keeps a live viewer up to date."""
+
     _viewer_lock: Callable[[], AbstractContextManager[Any]] | None = None
     """Gives the lock held while `step` changes the model and data, since a viewer's thread may read them at any time."""
+
     _skip_recording: bool = False
     """Turns off the capture of telemetry and video frames. See `recording`."""
+
     _needs_telemetry: bool = False
     """Captures telemetry while `_skip_recording` is set, for an objective that reads it once the run ends. Registered requirements and metrics do the same on their own."""
+
     _stop_event: threading.Event | None = None
     """Set from another thread to make the next `step` raise `SimulationStopped`."""
+
     _run_control: RunControl | None = None
     """Pause, step and speed requests from a user interface, read at the start of every `step`."""
 
     _resolved: bool = False
     """Whether the loads' IDs have been resolved against the compiled model."""
+
     _context_token: Token[RuntimeManager] | None = field(
         default=None, init=False, repr=False
     )
@@ -95,8 +111,10 @@ class RuntimeManager:
 
     _mojo_model: MojoModel | None = field(default=None, init=False, repr=False)
     """The trial's model, which requirements and metrics are given. They are not evaluated while it is `None`."""
+
     _last_state: MjState | None = field(default=None, init=False, repr=False)
     """The state of the latest `step`, which end-of-trial evaluation reads and a speed change anchors to."""
+
     _steps_taken: int = field(default=0, init=False, repr=False)
     """The number of physics steps taken, which a `RunTarget` in steps is compared against."""
 

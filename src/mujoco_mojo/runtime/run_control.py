@@ -15,6 +15,7 @@ class TargetKind(StrEnum):
 
     TIME = "time"
     """The simulation clock, in whatever unit the model's `data.time` is."""
+
     STEP = "step"
     """The number of `RuntimeManager.step` calls the run has made."""
 
@@ -25,6 +26,7 @@ class RunTarget:
 
     kind: TargetKind
     """Whether `value` is a simulation time or a step count."""
+
     value: float
     """The reading to pause at."""
 
@@ -51,6 +53,7 @@ class RunControl:
 
     pump: Callable[[], None] | None = None
     """Called repeatedly while the run is held, so a viewer that needs regular attention to stay responsive gets it."""
+
     on_hold: Callable[[str | None], None] | None = None
     """Called from the run's own thread each time the run is about to be held. The reason is given when the run held itself on reaching its target, and is `None` when the interface asked for the hold or the run is stepping manually."""
 
@@ -58,16 +61,22 @@ class RunControl:
         default_factory=threading.Condition, init=False, repr=False
     )
     """Guards the requests below and wakes a held run when one changes."""
+
     _paused: bool = field(default=False, init=False, repr=False)
     """Whether the run is to be held."""
+
     _manual: bool = field(default=False, init=False, repr=False)
     """Whether the speed is 0, which holds the run at every step."""
+
     _steps: int = field(default=0, init=False, repr=False)
     """Steps a held run may still take."""
+
     _speed: float | None = field(default=None, init=False, repr=False)
     """A requested speed that the run has not taken yet."""
+
     _target: RunTarget | None = field(default=None, init=False, repr=False)
     """Where the run will pause by itself, if anywhere."""
+
     _position: tuple[float, int] = field(default=(0.0, 0), init=False, repr=False)
     """Simulation time and step count the run was last at."""
 

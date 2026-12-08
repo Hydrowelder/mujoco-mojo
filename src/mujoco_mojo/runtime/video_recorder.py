@@ -157,22 +157,31 @@ class VideoRecorder:
 
     _frames: list[np.ndarray] = field(default_factory=list)
     """Buffered frames awaiting encoding. Only populated for formats outside `STREAMED_VIDEO_FORMAT` (e.g. `.gif`), since those formats can't be written incrementally."""
+
     _renderer: mujoco.Renderer = field(init=False)
     """The offscreen renderer, created by `setup`."""
+
     _vopt: mujoco.MjvOption = field(default_factory=mujoco.MjvOption, init=False)
     """Visualization flags the scene is rendered with."""
+
     _next_record_time: float = field(default=0.0, init=False)
     """Simulation time at which the next frame is due."""
+
     _max_frames_warned: bool = field(default=False, init=False)
     """Whether reaching `max_frames` has been logged."""
+
     _frame_count: int = field(default=0, init=False)
     """Number of frames captured. See `frame_count`."""
+
     _frame_times: list[float] = field(default_factory=list, init=False)
     """Simulation time of each captured frame, which `"sim"` audio tracks follow."""
+
     _encoder_proc: subprocess.Popen[bytes] | None = field(default=None, init=False)
     """The ffmpeg process that frames are piped to, if one is running."""
+
     _encode_size: tuple[int, int] = field(default=(0, 0), init=False)
     """Even-rounded `(width, height)` fed to ffmpeg; set once the encoder opens."""
+
     _warned_label_keys: set[str] = field(default_factory=set, init=False)
     """Unknown label keys that have already been warned about."""
 

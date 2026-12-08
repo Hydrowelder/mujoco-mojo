@@ -133,7 +133,6 @@ def record_clip(path: Path) -> None:
         *args,
         **kwargs,
     ) -> mojo.MojoModel:
-        runtime_manager.set_playback_speed(0)
         with runtime_manager as rm:
             cylinders = mojo_model.get_user_data(Cylinders)
             proximity = mojo.utils.Proximity(

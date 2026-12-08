@@ -9,6 +9,7 @@
     - Reloaded and the Dojo index the docs for it in the background, with a progress bar, and offer a model if you have none (`sensai.prompt_to_index`)
     - Both show whether SensAI is using basic or RAG search
 - Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
+- Fixed Monte Carlo and optimization trials being held to real time
 
 ## Version 2.8.7 (2026-12-06)
 

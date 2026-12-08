@@ -45,6 +45,8 @@ def resolve_signal_manager(
 
 @dataclass
 class SignalManager:
+    """Collects a trial's signals into a buffer as the run goes, flushes it to part files as it fills, and merges them into one parquet file on `close`."""
+
     export_path: Path
     """Where the output file should be saved."""
 

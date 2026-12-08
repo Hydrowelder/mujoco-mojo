@@ -138,6 +138,38 @@ def test_what_a_runtime_adds_is_kept_however_the_run_ends(
     assert "added" in (trial.trial_dir / "config.json").read_text()
 
 
+def test_a_trial_is_not_held_to_real_time(tmp_path: Path) -> None:
+    speeds: list[float] = []
+
+    def runtime(
+        mojo_model: mojo.MojoModel,
+        runtime_manager: rt.RuntimeManager,
+        state: mojo.MjState,
+        *args,
+        **kwargs,
+    ) -> mojo.MojoModel:
+        speeds.append(runtime_manager.playback_speed)
+        return mojo_model
+
+    trial = Trial(
+        trial_num=0,
+        base_dir=tmp_path,
+        xml_name="model.xml",
+        model_config_name="config.json",
+        padding_style="01d",
+    )
+    trial.run(
+        generator=_world_generator,
+        runtime=runtime,
+        seed=0,
+        overrides=NamedValueDict[Any](),
+        args=[],
+        kwargs={},
+    )
+
+    assert speeds == [0]
+
+
 def _world_dist_generator(
     mojo_model: mojo.MojoModel, *args, **kwargs
 ) -> mojo.MojoModel:

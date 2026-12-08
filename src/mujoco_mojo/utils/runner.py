@@ -619,7 +619,9 @@ class Trial:
                             export_path=self.trial_dir
                             / rt.SignalManager.default_output_name(),
                             unit_system=mojo_model.us,
-                        )
+                        ),
+                        # nobody is watching a trial, so it is never held to real time
+                        playback_speed=0,
                     )
                     runtime_manager._mojo_model = mojo_model
                     state = mojo_model.mjcf.prep_for_sim(

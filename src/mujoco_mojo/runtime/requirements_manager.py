@@ -66,22 +66,32 @@ class RequirementSatisfied(SimulationStopped):
 
 @dataclass(frozen=True)
 class _RequirementSpec:
+    """A registered requirement and how its live checks behave."""
+
     name: str
     """Label of the requirement in results and telemetry."""
+
     fn: RequirementFn
     """The check itself."""
+
     every: int | None = None
     """`None` to check only at the end of the trial, or N to also check live every N steps."""
+
     terminate_on_fail: bool = False
     """Whether a failed live check ends the trial."""
+
     terminate_on_pass: bool = False
     """Whether a passed live check ends the trial early as a success."""
+
     latch_on_fail: bool = True
     """Whether a live failure is final, so `fn` is not called again."""
+
     latch_on_pass: bool = False
     """Whether a live pass is final, so `fn` is not called again."""
+
     post_result: bool = True
     """Whether the live result is posted to telemetry."""
+
     column: Column | None = None
     """The telemetry column the live result is posted to (`None` when `post_result` is off). Built when the requirement is registered, so a name that cannot be a column name fails there rather than partway through a run."""
 
@@ -92,16 +102,22 @@ class RequirementState:
 
     name: str
     """Name of the requirement or metric."""
+
     every: int | None
     """How many steps apart its live checks are, or `None` for one check at the end of the run."""
+
     verdict: bool | None
     """The last live check's verdict, or `None` while none has decided."""
+
     message: str
     """What the last live check said."""
+
     checked_at: float | None
     """The simulation time of the last live check, or `None` before the first."""
+
     latched: bool
     """Whether its verdict is locked in, so it is not checked again."""
+
     failed_at: float | None
     """When it first failed a live check, which fails it for the run whatever comes after, or `None` if it has not."""
 
@@ -114,36 +130,46 @@ class RequirementsManager:
         default_factory=BaseDict[_RequirementSpec], init=False, repr=False
     )
     """Registered requirements keyed by name (via `stochas.BaseDict`, which stores by `.name` and raises on duplicate keys), preventing two requirements from silently sharing a name."""
+
     _metrics: BaseDict[MetricSpec] = field(
         default_factory=BaseDict[MetricSpec], init=False, repr=False
     )
     """Registered metrics keyed by name. A requirement and a metric cannot share one."""
+
     _live_cache: dict[tuple[str, float], bool | None] = field(
         default_factory=dict, init=False, repr=False
     )
     """Every live evaluation's verdict keyed by (name, sim_time), including undetermined (`None`) ones, so a cache hit means "evaluated at this exact time", distinct from a miss ("never evaluated at this time"). Stops growing for a requirement once it latches (see `_latched`); `last_passed()` and `run_end_of_trial_evaluation()` both read the latched verdict directly instead."""
+
     _last_live_result: dict[str, bool] = field(
         default_factory=dict, init=False, repr=False
     )
     """Maps requirement name to its latest decided live verdict, which is what its telemetry signal posts."""
+
     _last_check: dict[str, tuple[bool | None, str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
     """Maps requirement name to (verdict, message, sim_time) of its latest live check, an undetermined one included, for `states`."""
+
     _first_live_failure: dict[str, tuple[float, str]] = field(
         default_factory=dict, init=False, repr=False
     )
     """Maps requirement name to (sim_time, message) of its first failed live check. A requirement that ever failed live is failed for the trial, even if its end-of-trial evaluation passes."""
+
     _latched: dict[str, tuple[bool, str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
     """Maps requirement name to (verdict, message, sim_time) once `latch_on_pass`/`latch_on_fail` locks in a final verdict. The check function is never called again afterward (neither live nor at end-of-trial); the locked verdict is replayed instead."""
+
     _step_count: int = field(default=0, init=False, repr=False)
     """Steps seen by the live checks, which each requirement's `every` counts against."""
+
     _termination_reason: str | None = field(default=None, init=False, repr=False)
     """Why a live check ended the run, or `None` if none has."""
+
     results: list[RequirementResult] = field(default_factory=list, init=False)
     """Verdicts of the requirements and of the metrics with limits, filled at the end of the trial."""
+
     metric_results: list[MetricResult] = field(default_factory=list, init=False)
     """Values of the metrics, filled at the end of the trial."""
 

@@ -143,6 +143,7 @@ class _Equation:
 
     mask: np.ndarray
     """Coverage from `0` to `255`."""
+
     ascent: int
     """Rows of `mask` above the baseline."""
 
@@ -153,10 +154,13 @@ class _DrawnText:
 
     fill: np.ndarray
     """Coverage of the letters."""
+
     outline: np.ndarray | None
     """Coverage of the letters and their outlines, when they have them."""
+
     corner: tuple[int, int]
     """Where the top-left of `fill` and `outline` goes."""
+
     bounds: tuple[int, int, int, int]
     """`(left, top, right, bottom)` that the text takes up."""
 
@@ -167,16 +171,22 @@ class _MeasuredLabel:
 
     label: LabelConfig
     """The label as it was asked for."""
+
     text: _DrawnText
     """Its text, drawn."""
+
     margin: int
     """Pixels kept between the box and the frame's edge or the followed target."""
+
     border_width: int
     """Pixels of border around the box."""
+
     box: tuple[int, int, int, int]
     """`(left, top, width, height)` of the label's box, relative to where its text goes."""
+
     x: int = 0
     """Where the text goes across the frame, in pixels."""
+
     y: int = 0
     """Where the text goes down the frame, in pixels."""
 
