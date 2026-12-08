@@ -1,5 +1,6 @@
 """Tests for how SensAI's docs agent looks things up in the Python API of the installed package: what it lists, how a search ranks it, how a class or method is written out, and where it links."""
 
+import griffe
 import pytest
 
 import mujoco_mojo
@@ -7,6 +8,7 @@ import mujoco_mojo.runtime
 import mujoco_mojo.utils
 from mujoco_mojo.meta import DOCS_SOURCE_DIR
 from mujoco_mojo.utils.sensai.tools.api_catalog import (
+    ApiEntry,
     api_entries,
     read_api,
     search_api,
@@ -220,10 +222,17 @@ class TestLinks:
 
     def test_what_has_no_docstring_links_to_its_page(self) -> None:
         """The reference gives it no anchor."""
-        assert (
-            f"Link: {SITE_URL}reference/mujoco_mojo/runtime/signal_manager/\n"
-            in read_api("rt.SignalManager")
+        # made up here, since any real class may be given a docstring
+        entry = ApiEntry(
+            name="mojo.Bare",
+            path="mujoco_mojo.bare.Bare",
+            module="mujoco_mojo.bare",
+            kind="class",
+            import_line="import mujoco_mojo as mojo",
+            target=griffe.Class("Bare"),
         )
+
+        assert entry.link == f"{SITE_URL}reference/mujoco_mojo/bare/"
 
     def test_a_model_element_links_to_its_source(self) -> None:
         """The site's reference leaves `mjcf` out, so a link there would go nowhere."""
