@@ -1,4 +1,4 @@
-"""The records Trendify plots for a campaign. `bash post_process.sh` runs `generate_records` on each trial folder and renders the plots."""
+"""The records Trendify plots for a campaign. `bash scripts/post_process.sh` runs `generate_records` on each trial folder and renders the plots."""
 
 from pathlib import Path
 from typing import Any

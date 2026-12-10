@@ -1,5 +1,6 @@
 #!/bin/bash
-cd "$(dirname "${BASH_SOURCE[0]}")"
+# run from the project folder, the one above this script's
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 mujoco-mojo run monte-carlo \
     -g simulation.generate \

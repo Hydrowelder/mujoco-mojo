@@ -184,7 +184,7 @@ For ty, which finds a `.venv` in the project root on its own:
 
 !!! tip "Tip: Scaffold a New Project"
 
-    Before diving into the generate script, run [`mujoco-mojo init`](../../reference/cli.md#mujoco-mojo-init) in a new directory to get a working project skeleton (`simulation.py`, `run.sh`, and `reloaded.sh`) pre-wired and ready to edit.
+    Before diving into the generate script, run [`mujoco-mojo init`](../../reference/cli.md#mujoco-mojo-init) in a new directory to get a working project skeleton (`simulation.py`, `scripts/run.sh`, and `scripts/reloaded.sh`) pre-wired and ready to edit.
 
     ``` bash linenums="0"
     mujoco-mojo init

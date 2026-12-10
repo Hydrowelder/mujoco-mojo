@@ -27,9 +27,9 @@ Every `mujoco-mojo` command with its arguments and options. Add `--help` to any 
 
 Initialize a new empty mujoco-mojo project.
 
-Writes these to the current directory: a `simulation.py` scaffold, the `run.sh` and `reloaded.sh` scripts, a project settings file, and an `AGENTS.md` that points coding agents at the user guides (an existing `AGENTS.md` is left alone). The scaffold contains stub implementations of **generate**, **runtime**, and **UserData**. Pass `--optimizer` to also include an **objective** stub.
+Writes these to the current directory: a `simulation.py` scaffold, the `scripts/run.sh` and `scripts/reloaded.sh` scripts, a project settings file, and an `AGENTS.md` that points coding agents at the user guides (an existing `AGENTS.md` is left alone). The scaffold contains stub implementations of **generate**, **runtime**, and **UserData**. Pass `--optimizer` to also include an **objective** stub.
 
-It also writes `post_process.py`, which plots the job's inputs and what it measured with Trendify, and `post_process.sh`, which runs the Trendify command line with it (an existing file of either name is left alone).
+It also writes `post_process.py`, which plots the job's inputs and what it measured with Trendify, and `scripts/post_process.sh`, which runs the Trendify command line with it (an existing file of either name is left alone). The scripts run from the current directory wherever they are called from.
 
 ``` bash linenums="0"
 mujoco-mojo init [OPTIONS]

@@ -2,14 +2,14 @@
 
 !!! abstract
 
-    After a Monte Carlo, check that the trials drew what you meant them to, and see which inputs move your results. A project from [`mujoco-mojo init`](init.md) comes with `post_process.sh`, which plots both with [Trendify](https://github.com/Hydrowelder/trendify).
+    After a Monte Carlo, check that the trials drew what you meant them to, and see which inputs move your results. A project from [`mujoco-mojo init`](init.md) comes with `scripts/post_process.sh`, which plots both with [Trendify](https://github.com/Hydrowelder/trendify).
 
 ---
 
 ## Plot Your Inputs
 
 ``` bash linenums="0"
-bash post_process.sh
+bash scripts/post_process.sh
 ```
 
 Each input gets a histogram of what the trials drew, a dashed line at its nominal, and the curve of the distribution it was drawn from. The plots are in `mojo-models/trendify/assets/inputs/<category>/<name>`.
@@ -104,7 +104,7 @@ table.percentile_bounds(coverage=0.99, confidence=0.9)  # what 99% stay under an
 
 ## Plot an Optimization
 
-The optimizer chooses its design variables, so which designs were tried depends on the scores that came before. A pass rate or a histogram of a metric would describe the search more than your model, so an optimization gets neither. `bash post_process.sh` plots these in `mojo-models/trendify/assets/outputs`:
+The optimizer chooses its design variables, so which designs were tried depends on the scores that came before. A pass rate or a histogram of a metric would describe the search more than your model, so an optimization gets neither. `bash scripts/post_process.sh` plots these in `mojo-models/trendify/assets/outputs`:
 
 - `objective`: each trial's objective score against its number, with the best score so far.
 - `tables/trials`: CSV files of every trial's inputs, metrics, and objective score.
