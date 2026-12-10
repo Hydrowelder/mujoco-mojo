@@ -84,10 +84,13 @@ class Controller(mojo.UserData):
                 ),
             ).register_to_rm()
 
+    def forget_punches(self) -> None:
+        """Forgets when each bar last let go of a swing, so that the next punch is not held back by one that came before."""
+        self._released.clear()
+
     def slide_command(self, bar: Bar, state: mojo.MjState) -> float:
         """Where the bar is told to be along its axis, which moves toward the target no faster than a player's hand."""
-        plan = self.plan(state)
-        target = plan.slide if bar is plan.bar else self.sweep(bar, state)
+        target = self.slide_target(bar, state)
         command = self.slew(
             self._slide.get(bar.pos, 0.0), target, Play.SLIDE_SPEED, state
         )
@@ -109,6 +112,11 @@ class Controller(mojo.UserData):
         """The command after one step from `last` toward `target`, which moves at most `speed`."""
         most = speed * state.model.opt.timestep
         return last + max(-most, min(most, target - last))
+
+    def slide_target(self, bar: Bar, state: mojo.MjState) -> float:
+        """Where the bar should be along its axis: placed to take the ball if it goes for it, and sweeping otherwise."""
+        plan = self.plan(state)
+        return plan.slide if bar is plan.bar else self.sweep(bar, state)
 
     def rotate_target(self, bar: Bar, state: mojo.MjState) -> float:
         """The angle the bar should be at: a punch if it goes for the ball, cocked if the ball is behind it, and straight down otherwise."""

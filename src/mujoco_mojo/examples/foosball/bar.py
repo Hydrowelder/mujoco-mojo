@@ -72,6 +72,7 @@ class Bar(mojo.UserData):
     travel: float
     """How far the bar can slide either way from center."""
     slide: mojo.Joint
+    rotate: mojo.Joint
     slide_servo: mojo.ActuatorPosition
     """Moves the bar along its axis, commanded by the position it should be at."""
     rotate_servo: mojo.ActuatorPosition
@@ -178,6 +179,7 @@ class Bar(mojo.UserData):
             x=x,
             travel=travel,
             slide=slide,
+            rotate=rotate,
             slide_servo=slide_servo,
             rotate_servo=rotate_servo,
         )

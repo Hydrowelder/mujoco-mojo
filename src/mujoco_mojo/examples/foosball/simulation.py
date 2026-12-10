@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 import numpy as np
+from pydantic import SerializeAsAny
 
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
@@ -12,22 +13,39 @@ from .bar import Bar
 from .cameras import Cameras
 from .controller import Controller
 from .environment import Environment
-from .meta import TIMESTEP, US, BarPos, Side
+from .meta import TIMESTEP, US, Algorithm, BarPos, Side, TableDimension
+from .neural import WEIGHT_REACH, NeuralController, design_weights
 from .result import Result
 from .table import Table
 
 logger = logging.getLogger(__name__)
+
+GAME_LENGTH = 25 * US.second
+"""The longest a game goes without ending some other way."""
 
 
 class Game(mojo.UserData):
     table: Table
     ball: Ball
     cameras: Cameras
-    controllers: list[Controller]
+    controllers: list[SerializeAsAny[Controller]]
     result: Result
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(
+    mojo_model: mojo.MojoModel,
+    *args,
+    black: Algorithm = Algorithm.SCRIPTED,
+    yellow: Algorithm = Algorithm.SCRIPTED,
+    weights: Path | None = None,
+    reach: float = WEIGHT_REACH,
+    serve_group: int = 0,
+    **kwargs,
+) -> mojo.MojoModel:
+    if serve_group:
+        # the serve is drawn from the trial number, so this has that many trials in a row play the same serve, which scores them on equal terms. trial 0 is the nominal one and goes with the first group
+        mojo_model.with_trial_num(1 + (max(mojo_model.trial_num, 1) - 1) // serve_group)
+
     mojo_model.us = US
     mojo_model.mjcf.worldbody = mojo.WorldBody()
     mojo_model.mjcf.options.append(
@@ -65,10 +83,23 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
 
     cameras = Cameras.new(table, ball)
 
-    controllers = [
-        Controller(side=side, bars=[bar for bar in bars if bar.side is side], ball=ball)
-        for side in Side
-    ]
+    algorithms = {Side.BLACK: Algorithm(black), Side.YELLOW: Algorithm(yellow)}
+    # one set of weights, which the sides share if both are neural
+    net = (
+        design_weights(mojo_model, weights, reach)
+        if Algorithm.NEURAL in algorithms.values()
+        else []
+    )
+    controllers: list[Controller] = []
+    for side, algorithm in algorithms.items():
+        team = [bar for bar in bars if bar.side is side]
+        match algorithm:
+            case Algorithm.SCRIPTED:
+                controllers.append(Controller(side=side, bars=team, ball=ball))
+            case Algorithm.NEURAL:
+                controllers.append(
+                    NeuralController(side=side, bars=team, ball=ball, weights=net)
+                )
 
     mojo_model.user_data = Game(
         table=table,
@@ -85,6 +116,8 @@ def runtime(
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
     *args,
+    video: bool = True,
+    game_length: float = GAME_LENGTH,
     **kwargs,
 ) -> mojo.MojoModel:
     game = mojo_model.get_user_data(Game)
@@ -93,14 +126,34 @@ def runtime(
         for controller in game.controllers:
             controller.register()
 
-        sounds = game.cameras.add_recorders(
-            mojo_model,
-            state,
-            game.table,
-            game.ball,
-            game.result,
-            bars=[bar for controller in game.controllers for bar in controller.bars],
-        )
+        if rm.signal_manager:
+            # as often as the neural player decides
+            rm.signal_manager.record_decimation = 10
+            game.ball.body.request(channels=["xpos", "xvelp"])
+            for controller in game.controllers:
+                for bar in controller.bars:
+                    bar.slide.request(channels=["qpos"])
+                    bar.rotate.request(channels=["qpos"])
+
+        sounds = None
+        if video:
+            sounds = game.cameras.add_recorders(
+                mojo_model,
+                state,
+                game.table,
+                game.ball,
+                game.result,
+                bars=[
+                    bar for controller in game.controllers for bar in controller.bars
+                ],
+            )
+
+        game.result.length = game_length
+        mouths = game.table.goal_mouths(state)
+        previous_time = state.data.time
+
+        ball_x_total = 0.0
+        ball_x_count = 0
 
         goal_scored = False
         ball_out_of_play = False
@@ -112,15 +165,28 @@ def runtime(
         kill_floor = -20 * US.inch
 
         # the run goes on a little after the game ends, so the video shows the result
-        result_hold = 2 * US.second
+        result_hold = 2 * US.second if video else 0.0
         ended_at = None
 
-        while state.data.time < 25.0:
+        while state.data.time < game_length:
             if ended_at is not None:
                 if state.data.time - ended_at >= result_hold:
                     break
             else:
                 ball_pos = game.ball.body.rt_pos(state)
+                ball_vel = game.ball.body.rt_lin_vel(state)
+                ball_x_total += float(ball_pos[0])
+                ball_x_count += 1
+
+                # how far the ball went at each goal, while heading for its mouth
+                elapsed = state.data.time - previous_time
+                for goal_side, mouth in mouths.items():
+                    game.result.shots_at[goal_side] += (
+                        mouth.closing_speed(ball_pos, ball_vel)
+                        * elapsed
+                        / TableDimension.LENGTH
+                    )
+                previous_time = state.data.time
 
                 if (scored_on := game.table.goal_against(ball_pos, state)) is not None:
                     logger.info(
@@ -128,6 +194,7 @@ def runtime(
                     )
                     game.result.status = f"{scored_on.opponent} scored"
                     game.result.scored_on = scored_on
+                    game.result.goal_time = state.data.time
                     goal_scored = True
                     ended_at = state.data.time
                 elif ball_pos[2] < kill_floor:
@@ -137,7 +204,7 @@ def runtime(
                     game.result.status = "ball out of play"
                     ball_out_of_play = True
                     ended_at = state.data.time
-                elif np.linalg.norm(game.ball.body.rt_lin_vel(state)) >= too_slow:
+                elif np.linalg.norm(ball_vel) >= too_slow:
                     last_moving_time = state.data.time
                 elif state.data.time - last_moving_time >= too_slow_duration:
                     logger.info(
@@ -147,12 +214,18 @@ def runtime(
                     ended_at = state.data.time
 
             rm.step(state, clear_xfrc_applied=False)
-            sounds.listen(state)
+            if sounds is not None:
+                sounds.listen(state)
+
+        if ball_x_count:
+            game.result.mean_x = (
+                ball_x_total / ball_x_count / (TableDimension.LENGTH / 2)
+            )
 
         if not (goal_scored or ball_out_of_play):
             logger.info("No goal was scored")
 
-        if rm.recording:
+        if sounds is not None and rm.recording:
             sounds.add_to_video()
 
     return mojo_model
