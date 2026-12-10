@@ -184,7 +184,7 @@ Both are kept in the `search` folder of Mojo's cache (`~/.cache/mujoco-mojo/sear
 
 Indexing started by Reloaded or the Dojo runs in a process of its own, so it carries on if you close them, and logs to `search-index.log` in Mojo's state folder (`~/.local/state/mujoco-mojo` on Linux).
 
-If SensAI is on and you have chosen no model, both ask at launch whether to use Granite, which a yes saves as your choice. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, or set it yourself:
+If SensAI is on and `search_model` is not set, both ask at launch whether to use Granite, which a yes saves as your choice. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, set `search_model = "none"`, or turn the question off:
 
 ``` toml
 [sensai]

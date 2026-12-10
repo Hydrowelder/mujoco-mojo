@@ -100,11 +100,12 @@ class IndexOffer(BaseModel):
 
 
 def index_offer() -> IndexOffer | None:
-    """The offer to turn on search by meaning, made while SensAI answers from the docs and no search model is chosen, or None when there is nothing to ask."""
+    """The offer to turn on search by meaning, made while SensAI answers from the docs and `sensai.search_model` is not set, or None when there is nothing to ask."""
     sensai = MujocoMojoSettings().sensai
     if not (sensai.prompt_to_index and sensai.enabled and sensai.features.docs):
         return None
-    if sensai.search_model is not SearchModel.NONE:
+    # `none` is also the default, so what counts is whether anything set it
+    if "search_model" in sensai.model_fields_set:
         return None
     try:
         from mujoco_mojo.utils.sensai.tools import semantic_search
