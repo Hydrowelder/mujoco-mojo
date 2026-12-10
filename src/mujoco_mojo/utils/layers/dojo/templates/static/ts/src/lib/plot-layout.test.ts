@@ -465,6 +465,14 @@ describe("buildLayout", () => {
     expect(l["yaxis"]).toMatchObject({ autorange: false, range: [3, 4] });
   });
 
+  it("ties the y-axis to the x-axis one to one only when asked and the scales match", () => {
+    const tied = { scaleanchor: "x", scaleratio: 1 };
+    expect(build(cfg({ equalAspect: true }))["yaxis"]).toMatchObject(tied);
+    expect(build(cfg())["yaxis"]).not.toHaveProperty("scaleanchor");
+    const mixed = cfg({ equalAspect: true, yScale: "log", yLogBase: 10 });
+    expect(build(mixed)["yaxis"]).not.toHaveProperty("scaleanchor");
+  });
+
   it("uses each axis's own scale and log base", () => {
     const l = build(cfg({ xScale: "log", xLogBase: 10, yScale: "linear", yLogBase: 10 }));
     expect([l["xaxis"].type, l["xaxis"].dtick]).toEqual(["log", 1]);

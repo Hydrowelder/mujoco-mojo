@@ -277,15 +277,21 @@ export function buildLayout(input: LayoutInput): object {
     showSpikes: flags.showX,
     colors,
   });
-  const yAxisObj = cartesianAxis({
-    scale: config.yScale,
-    logBase: config.yLogBase,
-    resolvedRange: input.resolvedRangeY,
-    grid: config.grid,
-    title: yText + frameLabel(config.refFrame, colors.text),
-    showSpikes: flags.showY,
-    colors,
-  });
+  const yAxisObj = {
+    ...cartesianAxis({
+      scale: config.yScale,
+      logBase: config.yLogBase,
+      resolvedRange: input.resolvedRangeY,
+      grid: config.grid,
+      title: yText + frameLabel(config.refFrame, colors.text),
+      showSpikes: flags.showY,
+      colors,
+    }),
+    // plotly can only tie two axes of the same scale
+    ...(config.equalAspect && config.xScale === config.yScale
+      ? { scaleanchor: "x", scaleratio: 1 }
+      : {}),
+  };
 
   const enumLayout = isPolar
     ? {}

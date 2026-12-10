@@ -309,6 +309,7 @@ export interface PlotConfig {
   yScale: ScaleType;
   xLogBase: number | null;
   yLogBase: number | null;
+  equalAspect: boolean;
   plotType: PlotType;
   annotations: Annotation[];
   shapes: Shape[];

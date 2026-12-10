@@ -199,6 +199,21 @@ class TestTheRecords:
 
         assert trace.pen.label == SIGNAL
 
+    @pytest.mark.parametrize(
+        ("over", "equal"),
+        [
+            ({"equalAspect": True}, True),
+            ({}, False),
+            ({"equalAspect": True, "yScale": "log", "yLogBase": 10}, False),
+            ({"equalAspect": True, "plotType": "polar"}, False),
+        ],
+        ids=["asked for", "not asked for", "scales differ", "polar"],
+    )
+    def test_equal_axes_follow_the_plot(
+        self, over: dict[str, Any], equal: bool
+    ) -> None:
+        assert format_of(records_of(plot(**over), reach_frame())).equal_aspect is equal
+
     def test_the_axes_are_formatted_from_the_plot(self) -> None:
         config = plot(
             title="Reach",

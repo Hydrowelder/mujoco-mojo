@@ -270,6 +270,7 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
 | **Display Units**     | Converts every signal with a known unit to a system: as logged, SI, CGS, FPS or IPS.                               |
 | **X-Scale / Y-Scale** | Linear or logarithmic, with the base of the logarithm.                                                             |
 | **X-Range / Y-Range** | The limits of each axis. Leave a limit empty for automatic. Arithmetic works here too, such as `-pi` or `sqrt(2)`. |
+| **Equal Axes**        | Draws one unit the same length on both axes, so a path looks the shape it is. Both axes need the same scale.       |
 | **Titles**            | The plot's title and the label of each axis.                                                                       |
 
 **Reset to Defaults** at the bottom returns the plot to its starting appearance.

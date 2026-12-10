@@ -2,6 +2,7 @@
 
 ## Unreleased Version (2026-12-XX)
 
+- Added an **Equal Axes** option to the trial viewer's Plot Editor
 - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation
     - Added `motor_sound` to motor and servo actuators
 - Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools

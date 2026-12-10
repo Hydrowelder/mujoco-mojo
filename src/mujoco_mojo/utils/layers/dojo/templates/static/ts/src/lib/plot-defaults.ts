@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG: PlotConfig = {
   yScale: "linear",
   xLogBase: null,
   yLogBase: null,
+  equalAspect: false,
   plotType: "cartesian",
   annotations: [],
   shapes: [],

@@ -720,6 +720,11 @@ class PlotConfig(BaseModel):
         description="Logarithm base for the y-axis. Only used when `y_scale` is `log`.",
     )
 
+    equal_aspect: bool = Field(
+        default=False,
+        description="Whether one unit is drawn the same length on the y-axis as on the x-axis, so a circle looks round. Needs both axes to have the same scale, and does nothing on a polar plot.",
+    )
+
     plot_type: PlotType = Field(
         default=PlotType.CARTESIAN,
         description="Coordinate system used to render the plot.",

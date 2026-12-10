@@ -781,6 +781,27 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <!-- equal axes toggle -->
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="space-y-1">
+                                        <label class="field-label">Equal Axes
+                                            {{ field_help_icon("plotFieldHelp('equalAspect')") }}
+                                            {{ field_reset_icon('equalAspect') }}
+                                        </label>
+                                        <div class="field-card justify-center transition-all"
+                                             :class="config.plotType === 'polar' || config.xScale !== config.yScale ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
+                                            <button type="button"
+                                                    @click="config.equalAspect = !config.equalAspect; saveAndRender()"
+                                                    :disabled="config.plotType === 'polar' || config.xScale !== config.yScale"
+                                                    class="toggle"
+                                                    :class="config.equalAspect ? 'toggle-on' : ''">
+                                                <span class="toggle-thumb"
+                                                      :class="config.equalAspect ? 'toggle-thumb-on' : ''"></span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="border-t border-subtle dark:border-subtle/50 my-2"></div>

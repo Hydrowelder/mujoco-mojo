@@ -517,6 +517,9 @@ def _context(config: PlotConfig) -> dict[str, Any]:
             format_args.append("scale_x=trendify.AxisScale.LOG")
         if config.y_scale == ScaleType.LOG:
             format_args.append("scale_y=trendify.AxisScale.LOG")
+        # Trendify refuses it between axes of different scales
+        if config.equal_aspect and config.x_scale == config.y_scale:
+            format_args.append("equal_aspect=True")
     if (grid := _grid(config.grid)) is not None:
         format_args.append(f"grid={grid}")
     format_args.append(
