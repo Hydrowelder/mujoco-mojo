@@ -171,9 +171,9 @@ describe("formatSampled", () => {
     expect(formatSampled({ ...all, sampled_permutations: null, sampled_values: null })).toBe("l");
   });
 
-  it("shows a dash when nothing was drawn, treating empty lists as nothing", () => {
-    expect(formatSampled(entry({}))).toBe(NONE);
-    expect(formatSampled(entry({ sampled_values: [], sampled_labels: [], sampled_permutations: [] }))).toBe(NONE);
+  it("says there was no draw when nothing was drawn, treating empty lists as nothing", () => {
+    expect(formatSampled(entry({}))).toBe("no draw");
+    expect(formatSampled(entry({ sampled_values: [], sampled_labels: [], sampled_permutations: [] }))).toBe("no draw");
   });
 });
 

@@ -98,6 +98,7 @@ def train(
         kwargs={
             "black": Algorithm.NEURAL,
             "video": False,
+            "record_signals": False,
             "game_length": game_length,
             "weights": weights,
             "reach": reach,

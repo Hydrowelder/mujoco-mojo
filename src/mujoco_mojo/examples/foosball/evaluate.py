@@ -23,9 +23,12 @@ SEED = 12345
 
 
 def play(
-    name: str, n_proc: int = max(1, (os.cpu_count() or 2) // 2), **kwargs: object
+    name: str,
+    n_proc: int = max(1, (os.cpu_count() or 2) // 2),
+    games: int = GAMES,
+    **kwargs: object,
 ) -> None:
-    """Plays `GAMES` games with black given by `kwargs` and prints how black did."""
+    """Plays `games` games with black given by `kwargs` and prints how black did."""
     workdir = Path("foosball_evaluation") / name
     mojo.utils.MojoRunner(
         generator=generate,
@@ -34,7 +37,7 @@ def play(
         workdir=workdir,
         model_config_name="config.json",
         kwargs={"video": False, **kwargs},
-        config=mojo.utils.MonteCarloConfig(n_trial=GAMES, n_proc=n_proc, resume=False),
+        config=mojo.utils.MonteCarloConfig(n_trial=games, n_proc=n_proc, resume=False),
     ).run(clean_workdir=True, cleanup_delay=0)
 
     results = [

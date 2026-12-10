@@ -593,6 +593,18 @@ class JobStatus(MojoBaseModel):
     def trial_num_to_path(self, trial_num: int) -> Path:
         return self.workdir / "trials" / f"trial_{trial_num:{self.padding_style}}"
 
+    def current_trial_status(self, trial_num: int) -> TrialStatus | None:
+        """Returns a trial's status as it is now, or None if it has not started. A finished trial's status no longer changes, so only the others are read from disk."""
+        cached = self.get_trial_status(trial_num)
+        if cached is not None and cached.completion is not Completion.INCOMPLETE:
+            return cached
+
+        path = self.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME
+        try:
+            return TrialStatus.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            return cached
+
     def refresh_from_disk(
         self,
         n_proc: int = 1,
@@ -1269,8 +1281,6 @@ class JobStatus(MojoBaseModel):
 
     def to_monitor_json(self) -> dict[str, Any]:
         """Returns a lightweight summary optimized for the Alpine.js dashboard."""
-        from mujoco_mojo.runtime.signal_manager import SignalManager
-
         avg_seconds = self.average_trial_duration.total_seconds()
 
         # Avoid divide by zero if no trials have finished yet
@@ -1281,15 +1291,6 @@ class JobStatus(MojoBaseModel):
         success_tns = self.success_trial_nums
         failed_tns = self.failed_trial_nums
         error_tns = self.error_trial_nums
-
-        def _with_db(tns: list[int]) -> list[int]:
-            return [
-                tn
-                for tn in tns
-                if (
-                    self.trial_num_to_path(tn) / SignalManager.default_output_name()
-                ).exists()
-            ]
 
         return {
             "progress": self.progress * 100,
@@ -1316,7 +1317,5 @@ class JobStatus(MojoBaseModel):
             "end_time": f"{self._utc_to_local(self.end_time).strftime('%Y-%m-%d %H:%M:%S')} {self.local_tzabbr}",
             "version": f"mujoco-mojo v{version('mujoco-mojo')}",
             "padding_style": self.padding_style,
-            "failure_tns_with_db": _with_db(failed_tns),
-            "error_tns_with_db": _with_db(error_tns),
             "timeline": self.completion_timeline(),
         }

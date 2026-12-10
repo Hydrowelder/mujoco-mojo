@@ -118,9 +118,14 @@ def runtime(
     *args,
     video: bool = True,
     game_length: float = GAME_LENGTH,
+    record_signals: bool = True,
     **kwargs,
 ) -> mojo.MojoModel:
     game = mojo_model.get_user_data(Game)
+
+    if not record_signals:
+        # training reads the score off the model, so a trial's signals would only fill the disk
+        runtime_manager.signal_manager = None
 
     with runtime_manager as rm:
         for controller in game.controllers:

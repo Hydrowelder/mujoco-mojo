@@ -86,8 +86,6 @@ export interface JobStatus {
   success_tns: string[];
   failure_tns: string[];
   error_tns: string[];
-  failure_tns_with_db: string[];
-  error_tns_with_db: string[];
   last_success_tn: number | null;
   last_failure_tn: number | null;
   last_error_tn: number | null;

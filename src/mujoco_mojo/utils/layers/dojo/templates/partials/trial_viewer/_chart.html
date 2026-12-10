@@ -16,9 +16,13 @@
              id="plot-area"
              class="w-full h-full transition-opacity duration-300">
         </div>
-        <div x-show="data && Object.keys(config.yAxes).length === 0"
+        <div x-show="data && columns.length > 0 && Object.keys(config.yAxes).length === 0"
              class="absolute inset-0 flex items-center justify-center text-ink-muted font-mono text-base italic">
             Select Y-axis signals to begin...</div>
+        <div x-show="data && columns.length === 0"
+             x-cloak
+             class="absolute inset-0 flex items-center justify-center bg-surface rounded-2xl text-ink-muted font-mono text-base italic">
+            There is no telemetry for this trial, so there is nothing to plot.</div>
         <template x-if="loading">
             <div class="absolute inset-0 bg-canvas/80 backdrop-blur-sm flex items-center justify-center">
                 <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>

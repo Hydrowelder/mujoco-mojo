@@ -44,6 +44,7 @@ from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
 from .. import shared
 from ..correlations import (
@@ -336,30 +337,37 @@ async def get_mosaic(request: Request) -> HTMLResponse:
     )
 
 
+async def _latest_job() -> JobStatus | None:
+    """The job being shown, replaced first if another run has taken over its workdir."""
+    job = shared.CURRENT_JOB
+    if job and (new_job := await asyncio.to_thread(job.reload_if_new_run)):
+        shared.CURRENT_JOB = job = new_job
+    return job
+
+
 @router.get("/api/trials")
 async def get_valid_trials() -> dict[str, list[str]]:
-    """Scans the workdir for folders containing telemetry data."""
-    job = shared.CURRENT_JOB
+    """The folders of the trials the Mosaic lists: the finished ones, and any with signals to plot."""
+    job = await _latest_job()
     from mujoco_mojo.runtime.signal_manager import SignalManager
 
     if job is None:
         logger.warning("Mosaic accessed but CURRENT_JOB is None.")
         return {"trials": []}
 
-    valid_trials = []
+    def listed() -> list[str]:
+        found = []
+        for tn in job.trial_nums:
+            status = job.current_trial_status(tn)
+            trial_dir = job.trial_num_to_path(tn)
+            if status is not None and (
+                status.completion is not Completion.INCOMPLETE
+                or (trial_dir / SignalManager.default_output_name()).exists()
+            ):
+                found.append(trial_dir.name)
+        return found
 
-    for tn in job.trial_nums:
-        trial_dir = job.trial_num_to_path(tn)
-
-        # if there is a db and the trial is actually done
-        if (
-            trial_dir / SignalManager.default_output_name()
-        ).exists() and tn in job._cache:
-            valid_trials.append(trial_dir.name)
-
-    valid_trials.sort()
-
-    return {"trials": valid_trials}
+    return {"trials": sorted(await asyncio.to_thread(listed))}
 
 
 @router.get("/api/trials/columns")
@@ -641,7 +649,7 @@ async def get_unit_conversions(
 @router.get("/{trial_id}", response_class=HTMLResponse)
 async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     """Land here when clicking a trial."""
-    job = shared.CURRENT_JOB
+    job = await _latest_job()
 
     if not job:
         raise HTTPException(status_code=404, detail="No active job found.")
@@ -649,19 +657,19 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     server_ip = get_network_ip()
     port = request.url.port or 8000
 
-    # 1. Get the sorted list of all trials that actually have data
-    from mujoco_mojo.runtime.signal_manager import SignalManager
+    # 1. Get the sorted list of all trials that have started, whatever they saved
+    def started(shown: JobStatus) -> list[str]:
+        return [
+            shown.trial_num_to_path(tn).name
+            for tn in shown.trial_nums
+            if shown.current_trial_status(tn) is not None
+        ]
 
-    valid_ids = []
-    for tn in job.trial_nums:
-        path = job.trial_num_to_path(tn)
-        if (path / SignalManager.default_output_name()).exists():
-            valid_ids.append(path.name)
+    valid_ids = await asyncio.to_thread(started, job)
 
     if trial_id not in valid_ids:
         raise HTTPException(
-            status_code=404,
-            detail=f"Trial '{trial_id}' does not exist or has no telemetry data.",
+            status_code=404, detail=f"Trial '{trial_id}' does not exist."
         )
 
     # 2. Find the neighbors of the current trial_id
@@ -1289,6 +1297,12 @@ async def get_trial_data(
     ).resolve()
 
     if not db_path.exists():
+        # a trial that saved no telemetry still has a page, with nothing to plot
+        if (_resolve_trial_dir(trial_id) / TRIAL_STATUS_FNAME).exists():
+            nothing = ColumnManifest(
+                all=[], rotatable_vectors=[], available_quats=[], column_metadata={}
+            )
+            return {"columns": nothing, "data": {}}
         raise HTTPException(
             status_code=404, detail=f"Database not found for {trial_id}"
         )

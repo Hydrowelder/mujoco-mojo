@@ -24,9 +24,10 @@
 - `OptimizerConfig` now has the same defaults as `mujoco-mojo run optimization`, so a study is saved to the workdir unless `storage=False`
 - Added `population_size` to `OptimizerConfig` for the `cmaes`, `nsgaii` and `nsgaiii` samplers
 - Fixed the Dojo showing an input declared in degrees or percent in radians or as a fraction, and its z-score with it
-- The Mosaic's tiles and the input table are paged, 200 at a time
+- The Mosaic's tiles are paged 100 at a time and the input table 200
 - Added an Optimization section to the Mosaic, with the score history and a histogram of the scores in view
 - The docs' copyright year stays current
+- Fixed the Dojo hiding trials that saved no telemetry from the Mosaic, Monitor, and trial viewer
 
 ## Version 2.8.7 (2026-12-06)
 

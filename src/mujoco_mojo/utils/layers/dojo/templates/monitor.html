@@ -128,21 +128,10 @@
       <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
         <template x-for="tn in status.failure_tns"
                   :key="tn">
-          <div class="contents">
-            <template x-if="status.failure_tns_with_db.includes(tn)">
-              <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
-                 class="badge-failure"
-                 x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-              </a>
-            </template>
-
-            <template x-if="!status.failure_tns_with_db.includes(tn)">
-              <span class="badge-disabled"
-                    title="No telemetry data available"
-                    x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-              </span>
-            </template>
-          </div>
+          <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+             class="badge-failure"
+             x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
+          </a>
         </template>
       </div>
     </div>
@@ -169,21 +158,10 @@
       <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
         <template x-for="tn in status.error_tns"
                   :key="tn">
-          <div class="contents">
-            <template x-if="status.error_tns_with_db.includes(tn)">
-              <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
-                 class="badge-error"
-                 x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-              </a>
-            </template>
-
-            <template x-if="!status.error_tns_with_db.includes(tn)">
-              <span class="badge-disabled"
-                    title="No telemetry data available"
-                    x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-              </span>
-            </template>
-          </div>
+          <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+             class="badge-error"
+             x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
+          </a>
         </template>
       </div>
     </div>

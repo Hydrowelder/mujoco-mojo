@@ -414,7 +414,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </div>
         </div>
 
-        <div class="card shadow-xl p-6 max-h-[60vh] overflow-y-auto custom-scrollbar"
+        <div class="card shadow-xl p-6"
              x-ref="tileList">
             <p class="text-ink-secondary font-mono italic"
                x-show="waiting()"
@@ -626,7 +626,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     <template x-if="!loading && trials.length === 0">
         <div class="p-12 border-2 border-dashed border-control rounded-2xl text-center bg-surface/50">
-            <p class="text-ink-secondary font-mono italic">No telemetry.parquet files found in any trial directories.</p>
+            <p class="text-ink-secondary font-mono italic">No finished trials found yet.</p>
         </div>
     </template>
 

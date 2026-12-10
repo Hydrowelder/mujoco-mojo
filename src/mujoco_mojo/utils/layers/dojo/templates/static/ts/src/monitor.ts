@@ -34,8 +34,6 @@ function monitor() {
       success_tns: [] as string[],
       failure_tns: [] as string[],
       error_tns: [] as string[],
-      failure_tns_with_db: [] as string[],
-      error_tns_with_db: [] as string[],
       progress: 0,
       padding_style: "02d",
     } as JobStatus,

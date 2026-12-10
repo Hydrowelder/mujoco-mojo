@@ -132,6 +132,7 @@ export function enteredTrial(shown: readonly string[], search: string): string |
 }
 
 export const TILES_PER_ROW = 10;
+export const TILES_PER_PAGE = 100;
 
 // the grid's `grid-template-columns`: ten tiles to a row, and fewer only where a tenth of the width is too narrow
 // for the longest name. it counts on a monospace grid with a 0.5rem gap

@@ -23,8 +23,6 @@ const status = (over: Partial<JobStatus> = {}): JobStatus => ({
   success_tns: [],
   failure_tns: [],
   error_tns: [],
-  failure_tns_with_db: [],
-  error_tns_with_db: [],
   last_success_tn: null,
   last_failure_tn: null,
   last_error_tn: null,

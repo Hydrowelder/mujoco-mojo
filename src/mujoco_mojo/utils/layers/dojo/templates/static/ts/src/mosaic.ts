@@ -159,6 +159,7 @@ import {
   loadView,
   OUTCOMES,
   saveView,
+  TILES_PER_PAGE,
   toggledOutcomes,
   trialNumber,
   valueText,
@@ -614,7 +615,7 @@ function mosaic() {
 
     // the page of the shown trials, which starts over when the view changes
     tilePage(): Page<string> {
-      return paginate(this.shownTrials(), pageOf(this.tilePager, JSON.stringify(this.view)));
+      return paginate(this.shownTrials(), pageOf(this.tilePager, JSON.stringify(this.view)), TILES_PER_PAGE);
     },
 
     showTilePage(page: number) {

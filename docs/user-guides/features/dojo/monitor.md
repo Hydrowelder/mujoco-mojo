@@ -66,9 +66,9 @@ A trial counts as running from when it begins until it ends, so a finished trial
 
 ## Trial Lists
 
-Below the chart, trials are listed as chips in up to three groups: **Success Trials**, **Failed Trials** and **Error Trials**. Click a chip to inspect that trial's telemetry in **Mosaic**.
+Below the chart, trials are listed as chips in up to three groups: **Success Trials**, **Failed Trials** and **Error Trials**. Click a chip to inspect that trial in **Mosaic**.
 
-A trial that never wrote telemetry, such as one that errored before its first step, has nothing to plot. Its chip is grayed out and says _No telemetry data available_ on hover, and its [log and status](trial-details.md) are still in the trial folder.
+Every chip opens its trial. One that saved no telemetry, such as one that errored while its model was being built, still shows its [log and status](trial-details.md), with nothing to plot.
 
 ---
 
