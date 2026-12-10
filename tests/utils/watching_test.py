@@ -14,6 +14,7 @@ from mujoco_mojo.utils.runner import MojoRunner, MonteCarloConfig
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
     TRIAL_STATUS_FNAME,
+    ExecutionMode,
     JobStatus,
     TrialStatus,
 )
@@ -250,6 +251,68 @@ def test_the_watcher_keeps_the_status_current_and_stops_when_the_job_is_done(
     assert final.average_trial_duration > timedelta(0)
     assert "3/3 done" in output.getvalue()
     assert "Final report written" in output.getvalue()
+
+
+def test_the_watcher_leaves_the_file_of_a_job_the_runner_runs_itself_alone(
+    cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner keeps the start time and the earlier runs' time of its own job. A watcher that wrote the file too moved the start forward and made the two overwrite each other."""
+    _scheduler(monkeypatch, True)
+    job = cluster.on_disk()
+    job.execution_mode = ExecutionMode.LOCAL
+    job.start_time -= timedelta(hours=1)
+    job.earlier_elapsed = timedelta(minutes=20)
+    job.dump_to_path(cluster.workdir / JOB_STATUS_FNAME)
+    written = (cluster.workdir / JOB_STATUS_FNAME).read_text()
+
+    outcome = watch_job(cluster.workdir, interval=0, sleep=cluster.advance)
+
+    assert outcome is WatchOutcome.DONE
+    assert (cluster.workdir / JOB_STATUS_FNAME).read_text() == written
+
+
+def test_a_resubmitted_slurm_job_counts_the_time_its_trials_really_took(
+    cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first run was never watched to its end, so its file still says it ran for no time at all. Its trials say how long it did."""
+    while cluster.finish_next_trial() is not None:
+        pass
+    stale = cluster.on_disk()
+    stale.elapsed = timedelta(0)
+    stale.dump_to_path(cluster.workdir / JOB_STATUS_FNAME)
+
+    resumed = SlurmCluster(cluster.workdir, monkeypatch, n_trial=5)
+
+    job = resumed.on_disk()
+    assert resumed.pending == [3, 4]
+    assert job.earlier_elapsed > timedelta(0)
+    # the new run starts from nothing, so its rates and estimate are its own
+    assert job.elapsed < timedelta(seconds=5)
+    assert job.total_elapsed == job.earlier_elapsed + job.elapsed
+
+
+def test_a_resubmitted_slurm_job_adds_its_time_to_the_earlier_runs(
+    cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _scheduler(monkeypatch, True)
+    watch_job(cluster.workdir, interval=0, sleep=cluster.advance)
+    first = cluster.on_disk()
+    first.refresh_from_disk(persist=False)
+    assert first.is_done
+    resumed = SlurmCluster(cluster.workdir, monkeypatch, n_trial=5)
+    carried = resumed.on_disk().earlier_elapsed
+
+    outcome = watch_job(cluster.workdir, interval=0, sleep=resumed.advance)
+
+    final = resumed.on_disk()
+    final.refresh_from_disk(persist=False)
+    assert outcome is WatchOutcome.DONE
+    assert (final.n_done, final.progress) == (5, 1.0)
+    assert final.earlier_elapsed == carried
+    assert carried >= first.elapsed
+    assert final.total_elapsed == carried + final.elapsed
+    # the first run's trials must not stretch the second back to before it began
+    assert final.start_time >= resumed.on_disk().start_time
 
 
 def test_the_watcher_writes_the_runtime_report(

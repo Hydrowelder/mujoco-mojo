@@ -117,6 +117,9 @@ cma==4.4.4 \
     --hash=sha256:632bd654b5dce04c0eaa3166679d3e4773ce7a79eab7934e7f363c341b9a8170 \
     --hash=sha256:edb6d02eb2aac2d54650f16a8f0c70711ff17445957de7c9de92ff7fd4b7ef38
     # via pymoo
+cmaes==0.13.1 \
+    --hash=sha256:5f56a9e8dd769ffd23ac2ad651979bdb6ca8846de60d97d03fe5ad8456c56c79 \
+    --hash=sha256:659881b1d574adf0b378448821e3da24a4f7b7a1989640cd902000c567897db5
 coacd==1.0.10 \
     --hash=sha256:0e069cc8c31688703254da0b73a6de4a364eab4d5f50c99948ce71eb0b659bec \
     --hash=sha256:528f1dfcaaeea747d62ee9f4d4c41719438b9eb6730a9ab1e902436bf14881bc \
@@ -1024,6 +1027,7 @@ numpy==2.5.4 \
     # via
     #   autograd
     #   cma
+    #   cmaes
     #   coacd
     #   contourpy
     #   matplotlib

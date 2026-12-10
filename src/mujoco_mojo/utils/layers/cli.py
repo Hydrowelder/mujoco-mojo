@@ -603,6 +603,13 @@ if True:
             help="Number of evaluations (different seeds) per trial to average."
         ),
     ]
+    PopulationSizeType = Annotated[
+        int | None,
+        typer.Option(
+            min=2,
+            help="Trials per generation of the cmaes, nsgaii and nsgaiii samplers. Leave unset for the sampler's own size.",
+        ),
+    ]
     RefineSearchFactorType = Annotated[
         float | None,
         typer.Option(
@@ -1996,12 +2003,25 @@ def run_dojo(
 
     shared.CURRENT_JOB = job
     shared.AUTH_PASSWORD = password
-    shared.set_globals(workdir=workdir, owner=job.started_by, job_type=job.job_type)
+    # a study kept in memory leaves no database, and the dashboard fails on a missing or empty one
+    study_db = workdir / STUDY_DB_FNAME
+    optimizing = job.job_type == JobType.OPTIMIZE
+    has_study = optimizing and study_db.is_file() and study_db.stat().st_size > 0
+    if optimizing and not has_study:
+        console.print(
+            f"[yellow]No saved study at {escape(str(study_db))}, so Morph is hidden.[/yellow]"
+        )
+    shared.set_globals(
+        workdir=workdir,
+        owner=job.started_by,
+        job_type=job.job_type,
+        has_study=has_study,
+    )
 
-    if job.job_type == JobType.OPTIMIZE:
+    if has_study:
         from mujoco_mojo.utils.layers.dojo.routers.morph import mount_optuna_engine
 
-        db_path = f"sqlite:///{workdir / STUDY_DB_FNAME}"
+        db_path = f"sqlite:///{study_db}"
         try:
             mount_optuna_engine(dojo_app, db_path)
         except ModuleNotFoundError as e:
@@ -2097,6 +2117,7 @@ def run_optimizer(
     resume: ResumeType = _SETTINGS.run.optimize.resume,
     seed: SeedType = DEFAULT_SEED,
     evals_per_trial: EvalsPerTrialType = _SETTINGS.run.optimize.evals_per_trial,
+    population_size: PopulationSizeType = _SETTINGS.run.optimize.population_size,
     refine_search_factor: RefineSearchFactorType = _SETTINGS.run.optimize.refine_search_factor,
     prune_failed_trials: PruneFailedTrialsType = _SETTINGS.run.optimize.prune_failed_trials,
     clean_workdir: CleanWorkdirType = _SETTINGS.run.optimize.clean_workdir,
@@ -2179,9 +2200,10 @@ def run_optimizer(
         study_name=study_name,
         direction=direction,
         sampler=sampler,
-        storage=f"sqlite:///{workdir / STUDY_DB_FNAME}" if storage else None,
+        storage=storage,
         resume=resume,
         evals_per_trial=evals_per_trial,
+        population_size=population_size,
         refine_search_factor=refine_search_factor,
         prune_failed_trials=prune_failed_trials,
     )

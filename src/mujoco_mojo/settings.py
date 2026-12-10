@@ -1148,6 +1148,13 @@ class OptimizeRunSettings(_RunDefaults):
         description="Number of evaluations (different seeds) per trial to average.",
     )
 
+    population_size: int | None = Field(
+        default=None,
+        ge=2,
+        title="Population Size",
+        description="Trials per generation of the cmaes, nsgaii and nsgaiii samplers. Leave unset for the sampler's own size.",
+    )
+
     refine_search_factor: float | None = Field(
         default=None,
         title="Refine Search Factor",

@@ -8,7 +8,7 @@
 
 ## When Morph appears
 
-The **Morph** tab only exists for a job started with [`mujoco-mojo run optimization`](../../../reference/cli.md#mujoco-mojo-run-optimization), beside **Monitor** and **Mosaic**. It reads the study's storage database, which an optimization job writes into its workdir by default (running with `--no-storage` turns it off), and it needs the `optimize` extra (`uv add "mujoco-mojo[optimize]"`).
+The **Morph** tab only exists for an optimization job, such as one started with [`mujoco-mojo run optimization`](../../../reference/cli.md#mujoco-mojo-run-optimization), beside **Monitor** and **Mosaic**. It reads the study's storage database, which an optimization job writes into its workdir by default (`--no-storage`, or `storage=False` from Python, turns it off), and it needs the `optimize` extra (`uv add "mujoco-mojo[optimize]"`).
 
 <figure markdown="span">
     ![Morph tab](../../../assets/user-guides/light-morph.jpg#only-light){ width="85%" height="auto" }

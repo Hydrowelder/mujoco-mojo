@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.slurm import slurm_job_active
-from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus
+from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, ExecutionMode, JobStatus
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -78,8 +78,16 @@ def watch_job(
         + ". Press Ctrl+C to stop; the job keeps running."
     )
 
+    # a job the runner runs itself keeps its own status file, with its true start time and the time of its earlier runs. Writing it from here as well made the two overwrite each other and moved the start time
+    owns_file = job.execution_mode is not ExecutionMode.LOCAL
+
+    def refresh() -> None:
+        job.refresh_from_disk(
+            n_proc=n_proc, persist=owns_file, start_from_trials=owns_file
+        )
+
     while True:
-        job.refresh_from_disk(n_proc=n_proc, persist=True, start_from_trials=True)
+        refresh()
 
         if job.n_done != reported:
             reported = job.n_done
@@ -96,7 +104,7 @@ def watch_job(
 
         if job.slurm_job_id is not None and slurm_job_active(job.slurm_job_id) is False:
             # something may have been written between the last scan and the queue check
-            job.refresh_from_disk(n_proc=n_proc, persist=True, start_from_trials=True)
+            refresh()
             job.generate_report(alert_generation=True)
             if job.is_done:
                 say("All trials finished. Final report written.")

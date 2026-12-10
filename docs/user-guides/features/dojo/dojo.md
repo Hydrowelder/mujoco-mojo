@@ -115,7 +115,7 @@ Dojo is split into environments depending on your current needs:
 
 ### Morph
 
-**Optimization History.** Appears only for [optimization](../optimization/optimization.md) jobs. [Morph](morph.md) embeds Optuna Dashboard so you can study how the search converged.
+**Optimization History.** Appears only for [optimization](../optimization/optimization.md) jobs that saved their study. [Morph](morph.md) embeds Optuna Dashboard so you can study how the search converged.
 
 ### SensAI
 

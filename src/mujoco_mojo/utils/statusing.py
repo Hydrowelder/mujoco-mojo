@@ -20,6 +20,7 @@ from tabulate import tabulate
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.meta import REPO_URL
 from mujoco_mojo.stochas import UnitDescriptor
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
@@ -99,6 +100,9 @@ class Completion(StrEnum):
     ERROR = "error"
     """An unhandled exception was raised while processing the trial. Distinct from `FAILURE`: the run broke, it did not merely miss its requirements."""
 
+
+REPORT_INTERVAL = 5.0
+"""The fewest seconds between the reports a running job writes after its trials. The last one is always written."""
 
 FAILED_COMPLETIONS = {Completion.FAILURE, Completion.TERMINATED}
 """Completion states counted as requirement failures (the trial ran, but requirements were not met)."""
@@ -269,8 +273,17 @@ class TrialStatus(MojoBaseModel):
     metrics: list[MetricResult] = Field(default_factory=list)
     """Numbers measured at the end of this trial."""
 
+    score: float | None = None
+    """What the objective gave this trial in an optimization, the mean over its evaluations. `None` for a trial that is not part of an optimization, one that had no run worth scoring, or one not scored yet."""
+
     _path: Path | None = PrivateAttr(default=None)
     """Where this status file is serialized."""
+
+    def record_score(self, score: float) -> None:
+        """Keeps `score` on the trial and saves it. A score that is not a finite number, which is what a trial with no run worth scoring gets, is not kept."""
+        self.score = score if math.isfinite(score) else None
+        if self._path is not None:
+            self.dump_to_path(self._path)
 
     @computed_field
     @property
@@ -317,6 +330,22 @@ class TrialStatus(MojoBaseModel):
         finally:
             # teardown: record duration even if the block failed
             step.elapsed = time.perf_counter() - start_time
+            self.dump_to_path(self._path)
+
+    def include_earlier_run(self, earlier: TrialStatus) -> None:
+        """Adds to each step the time an earlier run of this trial spent in it, and saves the result. An optimization trial runs once for each of its `evals_per_trial` but keeps one status."""
+        for step, before in (
+            (self.pending, earlier.pending),
+            (self.generating, earlier.generating),
+            (self.solving, earlier.solving),
+        ):
+            if before.started is None:
+                continue
+            if step.started is None or before.started < step.started:
+                step.started = before.started
+            if before.elapsed is not None:
+                step.elapsed = (step.elapsed or 0.0) + before.elapsed
+        if self._path is not None:
             self.dump_to_path(self._path)
 
     @property
@@ -415,7 +444,13 @@ class JobStatus(MojoBaseModel):
     """Initial start time of the job. For a SLURM job watched by `watch_job`, it moves forward to when the job's first trial began, since the job file is created when the wizard starts, long before any trial runs."""
 
     elapsed: timedelta = Field(default=timedelta(0))
-    """Time elapsed running the job."""
+    """Time elapsed running the job, in this run. `start_time` and `elapsed` belong to the current run, which is what the throughput and time remaining are measured over; the time of the runs before it is `earlier_elapsed`."""
+
+    direction: Direction | None = None
+    """Which way an optimization looks for a better score. `None` for a job that is not an optimization."""
+
+    earlier_elapsed: timedelta = Field(default=timedelta(0))
+    """Time the job spent running in the runs before this one, which a resumed job takes over from the file it replaces (`continue_from_file`), so the total is not lost when the file is rewritten."""
 
     average_trial_duration: timedelta = Field(default=timedelta(0))
 
@@ -454,6 +489,12 @@ class JobStatus(MojoBaseModel):
 
     _lock: threading.RLock = PrivateAttr(default_factory=threading.RLock)
 
+    _timed_seen: dict[int, float] | None = PrivateAttr(default=None)
+    """The duration of each trial counted in `average_trial_duration`, kept by `update_trial`. `None` until it has to be worked out from the cache, and again whenever the cache is filled some other way."""
+
+    _report_written: float | None = PrivateAttr(default=None)
+    """When the report was last written, on the monotonic clock, for `generate_report`'s `min_interval`."""
+
     _refresh_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
     """Held for the whole of `refresh_from_disk`, so two refreshes of one job cannot overlap. The Dojo runs them from separate threads (its monitor loop, and its status endpoint, which forces a re-read), and a refresh that cleared the cache landed in the middle of the other's bookkeeping, which saw a finished job as unfinished and set `elapsed` to the time since the start. A finished job never gives that value back."""
 
@@ -479,6 +520,50 @@ class JobStatus(MojoBaseModel):
     def clear_cache(self) -> None:
         """Wipes the internal trial cache to force a full disk re-scan."""
         self._cache.clear()
+        self._timed_seen = None
+
+    @property
+    def total_elapsed(self) -> timedelta:
+        """Time the job has run in all its runs, which is `elapsed` for a job that was never resumed."""
+        return self.earlier_elapsed + self.elapsed
+
+    def continue_from_file(self, path: Path) -> None:
+        """For a resumed job: takes over the running time of the earlier run that wrote `path`, which this job is about to replace. Does nothing if there is no such file, or it is this run's own."""
+        try:
+            earlier = JobStatus.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            return
+        if earlier.id == self.id:
+            return
+
+        # what the file says was saved while the run went on, and nothing saves it after the last trial of a job whose trials other processes ran, or of one that was killed. Its trials say how long it really ran, as long as nobody counts the time since
+        saved = earlier.elapsed
+        earlier.workdir = self.workdir
+        earlier.padding_style = self.padding_style
+        earlier.refresh_from_disk(persist=False)
+        self.earlier_elapsed = earlier.earlier_elapsed + max(
+            saved, earlier._span_of_trials()
+        )
+
+    def _span_of_trials(self) -> timedelta:
+        """From when the first trial of this run began to when the last one ended, which is how long the run was working. Trials from before `start_time` belong to an earlier run."""
+        with self._lock:
+            statuses = list(self._cache.values())
+
+        starts = [
+            step.started
+            for status in statuses
+            for step in (status.pending, status.generating, status.solving)
+            if step.started is not None and step.started >= self.start_time
+        ]
+        ends = [
+            end
+            for status in statuses
+            if (end := status.ended) is not None and end >= self.start_time
+        ]
+        if not starts or not ends:
+            return timedelta(0)
+        return max(timedelta(0), max(ends) - min(starts))
 
     def reload_if_new_run(self) -> JobStatus | None:
         """
@@ -581,6 +666,7 @@ class JobStatus(MojoBaseModel):
 
             # post calculations
             with self._lock:
+                self._timed_seen = None
                 if start_from_trials:
                     self._move_start_to_first_trial()
 
@@ -720,13 +806,17 @@ class JobStatus(MojoBaseModel):
         """
         How many trials run at once, which turns one trial's average duration into the job's throughput and time remaining.
 
-        A local run has `n_proc` of them. For a job whose trials are run by other processes, such as the array tasks of a SLURM job, `n_proc` means nothing: it is the local default unless the user happened to set it for something else, and how many tasks run at once is up to the scheduler and changes as the cluster fills and empties. So it is measured instead, as the average number of trials in flight since the job began (see `_measured_parallelism`), and is `n_proc` only until a trial has run.
+        For a job whose trials are run by other processes, such as the array tasks of a SLURM job, `n_proc` means nothing: it is the local default unless the user happened to set it for something else, and how many tasks run at once is up to the scheduler and changes as the cluster fills and empties. So it is measured instead, as the average number of trials in flight since the job began (see `_measured_parallelism`), and is `n_proc` only until a trial has run.
+
+        A local run has at most `n_proc` of them, and fewer when the main process has work of its own for each trial, such as an optimizer choosing the next candidate, which leaves the other slots waiting. Counting those slots as busy made an optimization's estimate several times too short, so the measured value is used here too, never above `n_proc`.
         """
         fallback = float(max(1, self.n_proc))
-        if self.execution_mode is ExecutionMode.LOCAL:
-            return fallback
         measured = self._measured_parallelism()
-        return fallback if measured is None else measured
+        if measured is None:
+            return fallback
+        if self.execution_mode is ExecutionMode.LOCAL:
+            return min(fallback, measured)
+        return measured
 
     def _measured_parallelism(self) -> float | None:
         """
@@ -829,20 +919,28 @@ class JobStatus(MojoBaseModel):
             Completion.SUCCESS, Completion.INCOMPLETE, invert=True
         )
 
+    def _timed_durations(self) -> dict[int, float]:
+        """The duration in seconds of each trial whose time counts toward the average."""
+        return {
+            tn: s.td.total_seconds()
+            for tn, s in self._cache.items()
+            if s.completion in TIMED_COMPLETIONS and s.td is not None
+        }
+
     def update_trial(self, status: TrialStatus, save: bool = True) -> None:
         """Updates the internal registry and average trial duration and optionally persists the global status."""
         with self._lock:
+            # the durations are kept as they are counted, since working out every trial's again for each update made the job slower as it went on
+            if self._timed_seen is None:
+                self._timed_seen = self._timed_durations()
+            self._timed_seen.pop(status.trial_num, None)
             self._cache[status.trial_num] = status
+            if status.completion in TIMED_COMPLETIONS and status.td is not None:
+                self._timed_seen[status.trial_num] = status.td.total_seconds()
 
-            timed_durations = [
-                s.td.total_seconds()
-                for s in self._cache.values()
-                if s.completion in TIMED_COMPLETIONS and s.td is not None
-            ]
-
-            if timed_durations:
+            if self._timed_seen:
                 self.average_trial_duration = timedelta(
-                    seconds=sum(timed_durations) / len(timed_durations)
+                    seconds=sum(self._timed_seen.values()) / len(self._timed_seen)
                 )
 
             self.elapsed = datetime.now(UTC) - self.start_time
@@ -939,7 +1037,7 @@ class JobStatus(MojoBaseModel):
 
     def _run_time_series(self) -> list[tuple[str, str]]:
         data = {
-            "Total Elapsed": str(self.elapsed).split(".")[0],
+            "Total Elapsed": str(self.total_elapsed).split(".")[0],
             "Total Remaining": str(self.time_remaining_average_success).split(".")[0],
             "Start Time": f"{self._utc_to_local(self.start_time).strftime('%Y-%m-%d %H:%M:%S')} {self.local_tzabbr} (*{self.start_time.strftime('%Y-%m-%d %H:%M:%S')} UTC*)",
             "End Time"
@@ -1036,7 +1134,18 @@ class JobStatus(MojoBaseModel):
         self,
         filename: str = "MOJO_RUNTIME_REPORT.md",
         alert_generation: bool = False,
+        min_interval: float = 0.0,
     ) -> None:
+        """Writes the report. With a `min_interval`, a report written less than that many seconds ago is left as it is: building it reads every trial, so a job that asks after each trial of many short ones spent more time on it than on the trials."""
+        now = time.monotonic()
+        if (
+            min_interval > 0
+            and self._report_written is not None
+            and now - self._report_written < min_interval
+        ):
+            return
+        self._report_written = now
+
         report_path = self.workdir / filename
 
         disclaimer = ""
@@ -1195,7 +1304,7 @@ class JobStatus(MojoBaseModel):
             "throughput": round(throughput, 1),
             "avg_duration": str(self.average_trial_duration).split(".")[0],
             "time_remaining": str(self.time_remaining_average_success).split(".")[0],
-            "elapsed": str(self.elapsed).split(".")[0],
+            "elapsed": str(self.total_elapsed).split(".")[0],
             "is_complete": self.progress >= 1.0,
             "success_tns": success_tns,
             "failure_tns": failed_tns,

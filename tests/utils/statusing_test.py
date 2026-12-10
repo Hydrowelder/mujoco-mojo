@@ -1,12 +1,15 @@
 """Tests for when a trial ran (`TrialStatus.ended`, `run_started`), the job timeline built from them, and the throughput and time remaining that depend on how many trials run at once."""
 
+import json
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from mujoco_mojo.utils.statusing import (
+    JOB_STATUS_FNAME,
     Completion,
     ExecutionMode,
     JobStatus,
@@ -371,10 +374,34 @@ def slurm_array_job(workdir: Path, *, n_proc: int) -> JobStatus:
 
 
 class TestParallelism:
-    """How many trials run at once: `n_proc` for a local pool, measured for a job the scheduler runs, whose `n_proc` is just the local default."""
+    """How many trials run at once, measured once a trial has run: up to `n_proc` for a local pool, and whatever the scheduler gives a job it runs, whose `n_proc` is just the local default."""
 
-    def test_a_local_job_runs_n_proc_trials_at_once(self, tmp_path: Path) -> None:
+    def test_a_local_job_with_no_trial_run_yet_falls_back_to_n_proc(
+        self, tmp_path: Path
+    ) -> None:
         assert bare_job(tmp_path, 10, n_proc=4).parallelism == 4.0
+
+    def test_a_local_pool_that_waits_on_the_main_process_is_measured(
+        self, tmp_path: Path
+    ) -> None:
+        """Ten trials of 10 seconds that ran one after another through 6 processes kept one of them busy."""
+        now = datetime.now(UTC)
+        job = bare_job(tmp_path, 20, n_proc=6, start_time=now - timedelta(seconds=100))
+        for trial_num in range(10):
+            began = now - timedelta(seconds=100 - 10 * trial_num)
+            job.update_trial(done_trial(trial_num, began, 10.0), save=False)
+
+        assert job.parallelism == pytest.approx(1.0, rel=0.01)
+
+    def test_a_local_job_is_never_wider_than_n_proc(self, tmp_path: Path) -> None:
+        now = datetime.now(UTC)
+        job = bare_job(tmp_path, 8, n_proc=2, start_time=now - timedelta(seconds=60))
+        for trial_num in range(4):
+            job.update_trial(
+                done_trial(trial_num, now - timedelta(seconds=60), 60.0), save=False
+            )
+
+        assert job.parallelism == 2.0
 
     def test_a_slurm_job_with_no_trial_run_yet_falls_back_to_n_proc(
         self, tmp_path: Path
@@ -440,6 +467,119 @@ class TestParallelism:
         assert job.parallelism == pytest.approx(2.0)
 
 
+class TestResumedTime:
+    def test_a_resumed_job_takes_over_the_time_of_the_run_it_replaces(
+        self, tmp_path: Path
+    ) -> None:
+        earlier = bare_job(tmp_path, 4)
+        earlier.elapsed = timedelta(minutes=30)
+        earlier.earlier_elapsed = timedelta(minutes=10)
+        earlier.dump_to_path(tmp_path / JOB_STATUS_FNAME)
+
+        job = bare_job(tmp_path, 4)
+        job.continue_from_file(tmp_path / JOB_STATUS_FNAME)
+        job.elapsed = timedelta(minutes=5)
+
+        assert job.earlier_elapsed == timedelta(minutes=40)
+        assert job.total_elapsed == timedelta(minutes=45)
+        # the rates and the estimate are of this run alone
+        assert job.elapsed == timedelta(minutes=5)
+
+    def test_a_job_does_not_take_over_its_own_time_twice(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 4)
+        job.elapsed = timedelta(minutes=5)
+        job.dump_to_path(tmp_path / JOB_STATUS_FNAME)
+
+        job.continue_from_file(tmp_path / JOB_STATUS_FNAME)
+
+        assert job.earlier_elapsed == timedelta(0)
+
+    def test_there_is_nothing_to_take_over_without_a_readable_file(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 4)
+        job.continue_from_file(tmp_path / JOB_STATUS_FNAME)
+        (tmp_path / JOB_STATUS_FNAME).write_text("{ half a file")
+        job.continue_from_file(tmp_path / JOB_STATUS_FNAME)
+
+        assert job.total_elapsed == timedelta(0)
+
+    def test_the_monitor_and_the_report_show_the_total(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 4)
+        job.earlier_elapsed = timedelta(hours=1)
+        job.elapsed = timedelta(minutes=2)
+
+        assert job.to_monitor_json()["elapsed"] == "1:02:00"
+        assert dict(job._run_time_series())["Total Elapsed"] == "1:02:00"
+
+    def test_a_status_file_from_before_this_still_loads(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 4)
+        job.dump_to_path(tmp_path / JOB_STATUS_FNAME)
+        text = json.loads((tmp_path / JOB_STATUS_FNAME).read_text())
+        del text["earlier_elapsed"]
+
+        loaded = JobStatus.model_validate(text)
+
+        assert loaded.earlier_elapsed == timedelta(0)
+
+
+class TestTheCostOfFollowingAJob:
+    def test_the_average_follows_each_update_including_a_trial_updated_twice(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 4)
+        job.update_trial(done_trial(0, at(0), 10.0), save=False)
+        job.update_trial(done_trial(1, at(0), 30.0), save=False)
+        assert job.average_trial_duration == timedelta(seconds=20)
+
+        # an errored trial has no say, and a trial that ran again counts once, as it last ran
+        job.update_trial(
+            TrialStatus(trial_num=2, completion=Completion.ERROR), save=False
+        )
+        job.update_trial(done_trial(1, at(0), 50.0), save=False)
+
+        assert job.average_trial_duration == timedelta(seconds=30)
+
+    def test_the_average_counts_trials_that_were_already_in_the_cache(
+        self, tmp_path: Path
+    ) -> None:
+        """A cache filled by a refresh from disk, not by updates, is what the next update starts from."""
+        job = bare_job(tmp_path, 4)
+        job._cache[0] = done_trial(0, at(0), 10.0)
+
+        job.update_trial(done_trial(1, at(0), 30.0), save=False)
+
+        assert job.average_trial_duration == timedelta(seconds=20)
+
+    def test_a_report_is_skipped_when_one_was_just_written(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 4)
+        report = tmp_path / "MOJO_RUNTIME_REPORT.md"
+
+        job.generate_report(min_interval=60.0)
+        report.unlink()
+        job.generate_report(min_interval=60.0)
+        assert not report.exists()
+
+        # without an interval it is always written, as the last one of a job is
+        job.generate_report()
+        assert report.exists()
+
+    def test_a_report_is_written_again_once_the_interval_has_passed(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 4)
+        report = tmp_path / "MOJO_RUNTIME_REPORT.md"
+
+        job.generate_report(min_interval=0.01)
+        report.unlink()
+        time.sleep(0.05)
+        job.generate_report(min_interval=0.01)
+
+        assert report.exists()
+
+
 class TestThroughputAndTimeRemaining:
     def test_a_slurm_job_reports_the_rate_of_every_task_running(
         self, tmp_path: Path
@@ -467,13 +607,30 @@ class TestThroughputAndTimeRemaining:
         assert abs(eta - job.time_remaining_average_success) <= timedelta(seconds=2)
 
     def test_a_local_job_still_counts_waves_of_n_proc(self, tmp_path: Path) -> None:
-        """10 trials left on 4 processes is 3 waves of 60 seconds."""
-        job = bare_job(tmp_path, 20, n_proc=4)
-        for trial_num in range(10):
-            job.update_trial(done_trial(trial_num, at(0), 60.0), save=False)
+        """Two full waves of 4 processes are done, and 10 trials left is 3 waves of 60 seconds."""
+        now = datetime.now(UTC)
+        job = bare_job(tmp_path, 18, n_proc=4, start_time=now - timedelta(seconds=120))
+        for trial_num in range(8):
+            began = now - timedelta(seconds=120 - 60 * (trial_num // 4))
+            job.update_trial(done_trial(trial_num, began, 60.0), save=False)
 
         assert job.time_remaining_average_success == timedelta(seconds=180)
-        assert job.to_monitor_json()["throughput"] == 4.0
+        assert job.to_monitor_json()["throughput"] == pytest.approx(4.0, abs=0.1)
+
+    def test_a_local_job_whose_pool_sits_idle_takes_longer_than_its_trials_do(
+        self, tmp_path: Path
+    ) -> None:
+        """6 processes and trials of 10 seconds would finish 10 left in 20 seconds, but they ran one at a time, so it is 100."""
+        now = datetime.now(UTC)
+        job = bare_job(tmp_path, 20, n_proc=6, start_time=now - timedelta(seconds=100))
+        for trial_num in range(10):
+            began = now - timedelta(seconds=100 - 10 * trial_num)
+            job.update_trial(done_trial(trial_num, began, 10.0), save=False)
+
+        remaining = job.time_remaining_average_success
+
+        # counting in whole waves can add one trial's time
+        assert timedelta(seconds=98) <= remaining <= timedelta(seconds=112)
 
     def test_nothing_is_estimated_before_a_trial_has_finished(
         self, tmp_path: Path

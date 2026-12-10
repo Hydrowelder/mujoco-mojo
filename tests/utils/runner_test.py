@@ -2,8 +2,12 @@
 
 import json
 import os
+import sqlite3
+import time
+from collections.abc import Generator
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest import mock
 
 import numpy as np
@@ -15,12 +19,23 @@ from mujoco_mojo.stochas import NamedValue, NamedValueDict, ValueName
 from mujoco_mojo.typing import Direction, Sampler
 from mujoco_mojo.utils.defaults import NAMED_VALUES_FNAME, STUDY_DB_FNAME
 from mujoco_mojo.utils.runner import (
+    STORAGE_BUSY_TIMEOUT,
     MojoRunner,
     MonteCarloConfig,
     OptimizerConfig,
     Trial,
+    open_study_storage,
 )
-from mujoco_mojo.utils.statusing import Completion
+from mujoco_mojo.utils.statusing import (
+    JOB_STATUS_FNAME,
+    TRIAL_STATUS_FNAME,
+    Completion,
+    JobStatus,
+    TrialStatus,
+)
+
+if TYPE_CHECKING:
+    import optuna
 
 
 def _dist_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
@@ -299,6 +314,286 @@ def test_an_optimization_is_post_processed_from_the_study_it_saved(
     assert list(scatter.x) == [0, 1, 2]
     assert list(scatter.y) == pytest.approx(scores)
     assert "No input distributions" not in caplog.text
+
+
+def _slow_runtime(
+    mojo_model: mojo.MojoModel,
+    runtime_manager: rt.RuntimeManager,
+    state: mojo.MjState,
+    *args,
+    **kwargs,
+) -> mojo.MojoModel:
+    time.sleep(0.05)
+    return mojo_model
+
+
+def test_an_optimization_trial_records_the_time_of_every_evaluation(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    MojoRunner(
+        generator=_design_generator,
+        runtime=_slow_runtime,
+        objective=lambda mojo_model, telemetry, state: 0.0,
+        workdir=tmp_path,
+        config=OptimizerConfig(
+            n_trial=2,
+            n_proc=1,
+            direction=Direction.MINIMIZE,
+            sampler=Sampler.RANDOM,
+            evals_per_trial=3,
+        ),
+    ).run()
+
+    for trial in (tmp_path / "trials").iterdir():
+        status = TrialStatus.model_validate_json(
+            (trial / TRIAL_STATUS_FNAME).read_text()
+        )
+        assert status.solving.elapsed is not None
+        assert status.solving.elapsed >= 3 * 0.05
+
+
+def _process_objective(mojo_model: mojo.MojoModel, telemetry, state) -> float:
+    return float(os.getpid())
+
+
+def test_optimization_candidates_are_scored_in_worker_processes(
+    tmp_path: Path,
+) -> None:
+    optuna = pytest.importorskip("optuna")
+    MojoRunner(
+        generator=_design_generator,
+        runtime=_slow_runtime,
+        objective=_process_objective,
+        workdir=tmp_path,
+        config=OptimizerConfig(
+            n_trial=4,
+            n_proc=2,
+            direction=Direction.MINIMIZE,
+            sampler=Sampler.RANDOM,
+            evals_per_trial=2,
+        ),
+    ).run()
+
+    storage = optuna.storages.RDBStorage(f"sqlite:///{tmp_path / STUDY_DB_FNAME}")
+    study = optuna.load_study(study_name="mojo-study", storage=storage)
+    scored_by = {trial.value for trial in study.trials}
+    count = len(study.trials)
+    storage.engine.dispose()
+    assert count == 4
+    assert os.getpid() not in scored_by
+    assert len(scored_by) <= 2
+    for trial in (tmp_path / "trials").iterdir():
+        status = TrialStatus.model_validate_json(
+            (trial / TRIAL_STATUS_FNAME).read_text()
+        )
+        assert status.solving.elapsed is not None
+        assert status.solving.elapsed >= 2 * 0.05
+
+
+@pytest.mark.parametrize(
+    ("storage", "saved"), [({}, True), ({"storage": False}, False)]
+)
+def test_an_optimization_saves_its_study_unless_told_not_to(
+    tmp_path: Path, storage: dict[str, bool], saved: bool
+) -> None:
+    pytest.importorskip("optuna")
+    MojoRunner(
+        generator=_design_generator,
+        runtime=_slow_runtime,
+        objective=lambda mojo_model, telemetry, state: 0.0,
+        workdir=tmp_path,
+        config=OptimizerConfig.model_validate({"n_trial": 2, **storage}),
+    ).run()
+
+    assert (tmp_path / STUDY_DB_FNAME).exists() is saved
+
+
+def test_a_study_database_lets_readers_and_the_writer_work_together(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    path = tmp_path / STUDY_DB_FNAME
+    storage = open_study_storage(f"sqlite:///{path}")
+    try:
+        # the mode is kept in the file, so a connection made afterwards has it
+        with closing(sqlite3.connect(path)) as other:
+            assert other.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        with closing(storage.engine.raw_connection()) as connection:
+            assert connection.execute("PRAGMA busy_timeout").fetchone() == (
+                STORAGE_BUSY_TIMEOUT * 1000,
+            )
+    finally:
+        storage.engine.dispose()
+
+
+@pytest.mark.parametrize("sampler", [Sampler.TPE, Sampler.RANDOM])
+def test_a_population_needs_a_sampler_that_works_in_generations(
+    sampler: Sampler,
+) -> None:
+    with pytest.raises(ValueError, match="population_size"):
+        OptimizerConfig(sampler=sampler, population_size=8)
+
+
+@pytest.mark.parametrize(
+    ("sampler", "cls", "keyword", "size", "expected"),
+    [
+        (Sampler.CMAES, "CmaEsSampler", "popsize", 8, 8),
+        (Sampler.CMAES, "CmaEsSampler", "popsize", None, None),
+        (Sampler.NSGAII, "NSGAIISampler", "population_size", 8, 8),
+        (Sampler.NSGAII, "NSGAIISampler", "population_size", None, 50),
+        (Sampler.NSGAIII, "NSGAIIISampler", "population_size", 8, 8),
+    ],
+)
+def test_the_population_size_reaches_the_sampler(
+    sampler: Sampler, cls: str, keyword: str, size: int | None, expected: int | None
+) -> None:
+    optuna = pytest.importorskip("optuna")
+    config = OptimizerConfig(sampler=sampler, population_size=size)
+
+    with mock.patch.object(optuna.samplers, cls) as made:
+        config._get_sampler(seed=0)
+
+    assert made.call_args.kwargs[keyword] == expected
+
+
+def _optimize(workdir: Path, n_trial: int, *, resume: bool) -> MojoRunner:
+    runner = MojoRunner(
+        generator=_design_generator,
+        runtime=_slow_runtime,
+        objective=lambda mojo_model, telemetry, state: 0.0,
+        workdir=workdir,
+        config=OptimizerConfig(n_trial=n_trial, n_proc=1, resume=resume),
+    )
+    runner.run(clean_workdir=not resume)
+    return runner
+
+
+def _job_on_disk(workdir: Path) -> JobStatus:
+    job = JobStatus.model_validate_json((workdir / JOB_STATUS_FNAME).read_text())
+    job.refresh_from_disk(persist=False)
+    return job
+
+
+@contextmanager
+def _study_in(workdir: Path) -> Generator["optuna.Study"]:
+    """The saved study of a job, with its database closed afterwards."""
+    import optuna
+
+    storage = optuna.storages.RDBStorage(f"sqlite:///{workdir / STUDY_DB_FNAME}")
+    try:
+        yield optuna.load_study(
+            study_name=OptimizerConfig(n_trial=1).study_name, storage=storage
+        )
+    finally:
+        storage.engine.dispose()
+
+
+def test_an_optimization_records_each_trials_score_and_its_direction(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    runner = MojoRunner(
+        generator=_design_generator,
+        runtime=_slow_runtime,
+        objective=lambda mojo_model, telemetry, state: 2.5,
+        workdir=tmp_path,
+        config=OptimizerConfig(
+            n_trial=3,
+            n_proc=1,
+            evals_per_trial=2,
+            direction=Direction.MAXIMIZE,
+            resume=False,
+        ),
+    )
+    runner.run(clean_workdir=True)
+
+    job = _job_on_disk(tmp_path)
+    assert job.direction == Direction.MAXIMIZE
+    for trial_num in range(3):
+        status = job.get_trial_status(trial_num)
+        assert status is not None
+        assert status.score == pytest.approx(2.5)
+
+
+def test_a_trial_with_no_run_worth_scoring_has_no_score(tmp_path: Path) -> None:
+    pytest.importorskip("optuna")
+    runner = MojoRunner(
+        generator=_design_generator,
+        runtime=_ending_runtime,
+        objective=lambda mojo_model, telemetry, state, ending: 1.0,
+        workdir=tmp_path,
+        kwargs={"ending": "terminated"},
+        config=OptimizerConfig(
+            n_trial=2, n_proc=1, prune_failed_trials=True, resume=False
+        ),
+    )
+    runner.run(clean_workdir=True)
+
+    for status in _job_on_disk(tmp_path)._cache.values():
+        assert status.score is None
+
+
+def test_a_resumed_optimization_runs_what_is_left_of_n_trial(tmp_path: Path) -> None:
+    pytest.importorskip("optuna")
+    _optimize(tmp_path, 4, resume=False)
+
+    _optimize(tmp_path, 7, resume=True)
+
+    job = _job_on_disk(tmp_path)
+    assert (job.n_trial, job.n_done, job.progress) == (7, 7, 1.0)
+    with _study_in(tmp_path) as study:
+        assert sorted(t.number for t in study.trials) == list(range(7))
+
+
+def test_a_resumed_optimization_that_has_all_its_trials_runs_none(
+    tmp_path: Path,
+) -> None:
+    _optimize(tmp_path, 3, resume=False)
+    first_trial = (tmp_path / "trials" / "trial_0" / TRIAL_STATUS_FNAME).read_text()
+
+    _optimize(tmp_path, 3, resume=True)
+
+    assert _job_on_disk(tmp_path).progress == 1.0
+    # the discovery pass runs in the nominal trial's folder, which is the job's own trial 0 here
+    assert (
+        tmp_path / "trials" / "trial_0" / TRIAL_STATUS_FNAME
+    ).read_text() == first_trial
+
+
+def test_a_trial_a_stopped_run_left_running_is_closed_when_the_job_resumes(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    _optimize(tmp_path, 3, resume=False)
+    with _study_in(tmp_path) as study:
+        # a trial that was started when the run was stopped
+        study.ask()
+        assert study.get_trials(deepcopy=False)[-1].state.name == "RUNNING"
+
+    _optimize(tmp_path, 6, resume=True)
+
+    job = _job_on_disk(tmp_path)
+    assert (job.n_trial, job.n_done, job.n_error) == (6, 6, 1)
+    interrupted = job.get_trial_status(3)
+    assert interrupted is not None
+    assert interrupted.completion == Completion.ERROR
+    with _study_in(tmp_path) as study:
+        assert {t.state.name for t in study.trials} == {"COMPLETE", "FAIL"}
+        assert len(study.trials) == 6
+
+
+def test_a_resumed_job_keeps_the_time_the_earlier_run_took(tmp_path: Path) -> None:
+    pytest.importorskip("optuna")
+    _optimize(tmp_path, 3, resume=False)
+    first = JobStatus.model_validate_json((tmp_path / JOB_STATUS_FNAME).read_text())
+
+    _optimize(tmp_path, 3, resume=True)
+
+    second = JobStatus.model_validate_json((tmp_path / JOB_STATUS_FNAME).read_text())
+    assert second.id != first.id
+    assert second.earlier_elapsed == first.total_elapsed
+    assert second.total_elapsed >= first.total_elapsed
 
 
 def test_optimization_stops_when_the_nominal_trial_raises(tmp_path: Path) -> None:
