@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 __all__ = ["WatchOutcome", "watch_job"]
 
 logger = get_logger(__name__)
+
+# how long to go on reading once SLURM has dropped the job: a shared filesystem can show a compute node's writes up to about a minute late
+_SETTLE_SECONDS = 5.0
+_SETTLE_CHECKS = 12
 
 
 class WatchOutcome(StrEnum):
@@ -42,7 +46,7 @@ def watch_job(
     """
     Keeps a job's `job_status.json` and runtime report current until its trials are done.
 
-    This is for jobs whose trials are run by other processes, such as the array tasks of a SLURM job. Those write only their own trial's status, and nothing else writes the job-level file, so without this it stays exactly as it was at submission (no elapsed time, no trial durations) and the report is never written. Every `interval` seconds this reads the trials' status files, saves the refreshed job status, and rewrites the report when the number of finished trials changed. The job's start time is moved forward to when its first trial began, since the job file is created when the wizard starts, which can be long before the job is submitted or any trial runs; the time a job spends waiting in the queue is therefore not counted. It returns when every trial is done, or, for a job submitted to SLURM by Mojo, when SLURM no longer has the job; either way the final report, with its alerts, is written.
+    This is for jobs whose trials are run by other processes, such as the array tasks of a SLURM job. Those write only their own trial's status, and nothing else writes the job-level file, so without this it stays exactly as it was at submission (no elapsed time, no trial durations) and the report is never written. Every `interval` seconds this reads the trials' status files, saves the refreshed job status, and rewrites the report when the number of finished trials changed. The job's start time is moved forward to when its first trial began, since the job file is created when the wizard starts, which can be long before the job is submitted or any trial runs; the time a job spends waiting in the queue is therefore not counted. It returns when every trial is done, or, for a job submitted to SLURM by Mojo, when SLURM no longer has the job and about a minute more of reading has not found the rest; either way the final report, with its alerts, is written.
 
     Args:
         workdir: The job's workdir, which holds `job_status.json`.
@@ -103,8 +107,22 @@ def watch_job(
             return WatchOutcome.DONE
 
         if job.slurm_job_id is not None and slurm_job_active(job.slurm_job_id) is False:
-            # something may have been written between the last scan and the queue check
             refresh()
+            if not job.is_done:
+                gone = datetime.now(UTC)
+                say(
+                    f"SLURM no longer has job {job.slurm_job_id}. Waiting for the last trial results."
+                )
+                for _ in range(_SETTLE_CHECKS):
+                    sleep(_SETTLE_SECONDS)
+                    refresh()
+                    if job.is_done:
+                        break
+                else:
+                    # an unfinished job's clock runs to the latest read, but the wait is not part of the job
+                    job.elapsed = gone - job.start_time
+                    if owns_file:
+                        job.dump_to_path(job.workdir / JOB_STATUS_FNAME)
             job.generate_report(alert_generation=True)
             if job.is_done:
                 say("All trials finished. Final report written.")

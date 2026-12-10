@@ -352,6 +352,43 @@ def test_the_watcher_stops_when_slurm_no_longer_has_the_job(
     assert cluster.on_disk().elapsed > timedelta(0)
 
 
+def test_the_watcher_waits_for_results_that_show_up_after_slurm_drops_the_job(
+    cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shared filesystem can show a trial's status after the job has already left the queue."""
+    cluster.finish_next_trial()
+    cluster.finish_next_trial()
+    _scheduler(monkeypatch, False)
+    waits: list[float] = []
+
+    def arrives_on_the_third_wait(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 3:
+            cluster.finish_next_trial()
+
+    outcome = watch_job(cluster.workdir, interval=0, sleep=arrives_on_the_third_wait)
+
+    assert outcome is WatchOutcome.DONE
+    assert len(waits) == 3
+
+
+def test_the_wait_for_late_results_is_not_counted_as_the_jobs_time(
+    cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cluster.finish_next_trial()
+    _scheduler(monkeypatch, False)
+    waited_from: list[datetime] = []
+
+    def note_the_time(seconds: float) -> None:
+        waited_from.append(datetime.now(UTC))
+
+    outcome = watch_job(cluster.workdir, interval=0, sleep=note_the_time)
+
+    assert outcome is WatchOutcome.ENDED_INCOMPLETE
+    job = cluster.on_disk()
+    assert job.start_time + job.elapsed <= waited_from[0]
+
+
 def test_a_job_that_finished_before_the_watcher_started_needs_no_scheduler(
     cluster: SlurmCluster, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -460,6 +497,8 @@ def test_watch_workdir_exits_with_an_error_when_the_job_ended_incomplete(
 ) -> None:
     cluster.finish_next_trial()
     _scheduler(monkeypatch, False)
+    # the command really sleeps
+    monkeypatch.setattr(watching_module, "_SETTLE_SECONDS", 0.0)
 
     result = CliRunner().invoke(
         cli_app, ["run", "watch-workdir", "--workdir", str(cluster.workdir)]

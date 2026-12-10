@@ -28,6 +28,7 @@
 - Added an Optimization section to the Mosaic, with the score history and a histogram of the scores in view
 - The docs' copyright year stays current
 - Fixed the Dojo hiding trials that saved no telemetry from the Mosaic, Monitor, and trial viewer
+- Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
 
 ## Version 2.8.7 (2026-12-06)
 
