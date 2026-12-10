@@ -80,6 +80,36 @@
 </template>
 {% endmacro %}
 
+{# the buttons of a list shown a page at a time (lib/pagination.ts). page is the expression of its Page and show the method that shows one, and
+   list is the ref of the box that scrolls back to its top. the Page is read once, by the one-item loop #}
+{% macro pager(page, show, list) %}
+<template x-for="paging in [{{ page }}]"
+          :key="1">
+    <div class="flex flex-wrap items-center justify-center gap-3 mt-3 text-sm font-mono text-ink-secondary"
+         x-show="paging.pages > 1"
+         x-cloak>
+        {% for label, name, target, off in [("&laquo;", "First page", "0", "paging.page === 0"), ("&lsaquo;", "Previous page", "paging.page - 1", "paging.page === 0")] %}
+        <button type="button"
+                class="btn-secondary h-9 px-3 rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                title="{{ name }}"
+                aria-label="{{ name }}"
+                :disabled="{{ off }}"
+                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label|safe }}</button>
+        {% endfor %}
+        <span class="tabular-nums"
+              x-text="`${pageRange(paging)} (page ${paging.page + 1} of ${paging.pages})`"></span>
+        {% for label, name, target, off in [("&rsaquo;", "Next page", "paging.page + 1", "paging.page === paging.pages - 1"), ("&raquo;", "Last page", "paging.pages - 1", "paging.page === paging.pages - 1")] %}
+        <button type="button"
+                class="btn-secondary h-9 px-3 rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                title="{{ name }}"
+                aria-label="{{ name }}"
+                :disabled="{{ off }}"
+                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label|safe }}</button>
+        {% endfor %}
+    </div>
+</template>
+{% endmacro %}
+
 {# the least and greatest value shown, as typed #}
 {% macro limit_inputs(show, view, set) %}
 <div class="flex items-center gap-2"
@@ -384,7 +414,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </div>
         </div>
 
-        <div class="card shadow-xl p-6 max-h-[60vh] overflow-y-auto custom-scrollbar">
+        <div class="card shadow-xl p-6 max-h-[60vh] overflow-y-auto custom-scrollbar"
+             x-ref="tileList">
             <p class="text-ink-secondary font-mono italic"
                x-show="waiting()"
                x-cloak>Reading the trials...</p>
@@ -407,6 +438,35 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </a>
                 </template>
             </div>
+        </div>
+        {{ pager("tilePage()", "showTilePage", "tileList") }}
+        {% endcall %}
+    </section>
+
+    {# an optimization's scores, trial by trial and as a histogram of those in view (lib/score-history.ts) #}
+    <section x-show="scores"
+             x-cloak
+             data-toc="Optimization"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:optimization:open')">
+        {% call collapsible("Optimization",
+                            icon="M3 17l6-6 4 4 8-8M21 7h-5M21 7v5",
+                            badge="`${scores?.scores.length ?? 0} score${scores?.scores.length === 1 ? '' : 's'}`") %}
+        <div class="card shadow-xl p-6 space-y-4">
+            <p class="text-sm text-ink-secondary">Each trial's score, with the best found by then. Drag across the history to zoom in on trials, scores or both, and the histogram counts only the trials in view. Double-click to zoom back out. Click a point to open its trial.</p>
+            <div class="flex flex-wrap items-center gap-3 text-sm font-mono text-ink-secondary">
+                <span class="tabular-nums"
+                      x-text="scoreSummaryText()"></span>
+                <button type="button"
+                        class="btn-secondary h-9 px-3 rounded-md cursor-pointer"
+                        x-show="scoreZoom"
+                        x-cloak
+                        @click="resetScoreZoom()">Zoom out</button>
+            </div>
+            <div id="score-history-chart"
+                 class="w-full h-80"></div>
+            <div id="score-histogram-chart"
+                 class="w-full h-64"></div>
         </div>
         {% endcall %}
     </section>
@@ -524,7 +584,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
             </div>
 
-            <div class="overflow-auto max-h-96 custom-scrollbar">
+            <div class="overflow-auto max-h-96 custom-scrollbar"
+                 x-ref="inputList">
                 <table class="row-table w-full text-sm font-mono">
                     <thead class="sticky top-0 z-10 bg-surface">
                         <tr class="text-left text-ink-secondary">
@@ -534,7 +595,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </tr>
                     </thead>
                     <tbody>
-                        <template x-for="row in inputRows()"
+                        <template x-for="row in inputPage().items"
                                   :key="row.trial">
                             <tr class="text-ink-body">
                                 <td class="py-1.5 pr-4 whitespace-nowrap">
@@ -558,6 +619,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                    x-show="inputDraws && inputRows().length === 0"
                    x-cloak>No trial matches.</p>
             </div>
+            {{ pager("inputPage()", "showInputPage", "inputList") }}
         </div>
         {% endcall %}
     </section>

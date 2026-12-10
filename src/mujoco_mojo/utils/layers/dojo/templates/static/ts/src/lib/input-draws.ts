@@ -50,9 +50,13 @@ export interface InputRow extends InputDraw {
 export type Zoom = readonly [low: number, high: number];
 
 // the zoom after plotly's relayout event, which may say nothing of the value axis, as a resize does not
-export function zoomAfter(zoom: Zoom | null, event: Record<string, unknown>): Zoom | null {
-  if (event["xaxis.autorange"]) return null;
-  const [a, b] = (event["xaxis.range"] ?? [event["xaxis.range[0]"], event["xaxis.range[1]"]]) as unknown[];
+export function zoomAfter(
+  zoom: Zoom | null,
+  event: Record<string, unknown>,
+  axis: "xaxis" | "yaxis" = "xaxis",
+): Zoom | null {
+  if (event[`${axis}.autorange`]) return null;
+  const [a, b] = (event[`${axis}.range`] ?? [event[`${axis}.range[0]`], event[`${axis}.range[1]`]]) as unknown[];
   if (typeof a !== "number" || typeof b !== "number") return zoom;
   return [Math.min(a, b), Math.max(a, b)];
 }

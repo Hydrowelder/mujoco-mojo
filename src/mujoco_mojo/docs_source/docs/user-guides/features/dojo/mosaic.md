@@ -24,9 +24,14 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 - **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
 - **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
-- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories. The arrow beside it reverses the order. A trial with no value goes last.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) (an optimization's scores are listed with the metrics as `score`) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories. The arrow beside it reverses the order. A trial with no value goes last.
+- Below the grid, a job of more than 200 trials is paged, 200 tiles to a page, and the page starts over when you change the search, outcomes, sort or limits.
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.
+
+### Optimization
+
+An optimization's Mosaic has an **Optimization** section with every trial's score against its number, and a line of the best score found by then (the lowest, when the job minimizes). A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
 
 ### Input Distributions
 
@@ -38,7 +43,7 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 **Input Distributions** shows what the trials drew of one input, picked from a list under their categories, as a histogram with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
 
-The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
+The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile, 200 to a page. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
 
 ### Requirements
 

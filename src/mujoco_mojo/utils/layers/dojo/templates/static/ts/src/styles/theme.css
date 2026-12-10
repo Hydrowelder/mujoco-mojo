@@ -206,6 +206,7 @@
   --color-asked: var(--color-amber-500); /* the line at a value the user asked about, apart from the nominal's */
   --color-drawn: var(--color-success); /* the histogram of what trials drew of an input, on the Mosaic */
   --color-drawn-nominal: var(--color-rose-500); /* the nominal value on that chart */
+  --color-best-score: var(--color-purple-500); /* the best score so far on the Mosaic's score history */
   /* the third input of a Mosaic input group and on, after accent and secondary: what each adds to the bar, and its name */
   --color-share-3: var(--color-amber-500);
   --color-share-4: var(--color-emerald-500);

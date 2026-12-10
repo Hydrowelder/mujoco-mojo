@@ -206,6 +206,9 @@ class JobColumn(BaseModel):
     checks: CheckSettings | None = None
     """How a requirement was checked."""
 
+    is_score: bool = False
+    """Whether the column is an optimization's scores."""
+
     @property
     def key(self) -> str:
         """The column's name in the table, such as `metric:peak_height`."""
@@ -745,6 +748,7 @@ def read_job_table(workdir: Path) -> JobTable:
     ]
     _add_inputs(columns, series, workdir, [named for _, named in trials])
     _add_metrics(columns, series, statuses)
+    _add_score(columns, series, statuses)
     _add_requirements(columns, series, statuses)
     return JobTable(data=pl.DataFrame(series), columns=_unique_labels(columns))
 
@@ -901,6 +905,23 @@ def _add_metrics(
         )
         columns.append(column)
         series.append(pl.Series(column.key, values, dtype=pl.Float64, strict=False))
+
+
+SCORE_COLUMN = "score"
+"""The name of the column an optimization's scores are in, which is a metric with no unit and no limits, so the Mosaic can sort by it and the correlations can show which inputs move it."""
+
+
+def _add_score(
+    columns: list[JobColumn], series: list[pl.Series], statuses: list[TrialStatus]
+) -> None:
+    scores = [status.score for status in statuses]
+    if all(score is None for score in scores):
+        return
+    taken = {column.name for column in columns if column.kind == "metric"}
+    name = SCORE_COLUMN if SCORE_COLUMN not in taken else f"optimization {SCORE_COLUMN}"
+    column = JobColumn(kind="metric", name=name, label=name, is_score=True)
+    columns.append(column)
+    series.append(pl.Series(column.key, scores, dtype=pl.Float64, strict=False))
 
 
 def _add_requirements(

@@ -134,6 +134,8 @@ export interface TrialStatus {
   requirements: RequirementResult[];
   requirements_passed: boolean | null;
   metrics: MetricResult[];
+  // what an optimization's objective gave this trial, null for any other job or a trial with no score
+  score?: number | null;
 }
 
 // a number measured at the end of a trial. `value` and the limits are already in `unit`

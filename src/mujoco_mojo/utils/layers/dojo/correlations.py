@@ -15,6 +15,7 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.curve_fits import (
     FitKind,
     FitPoint,
@@ -150,6 +151,18 @@ class InputDraws(BaseModel):
     """The distribution with nothing sampled, as `trial_dists.dist_entry` gives it."""
 
     draws: list[InputDraw]
+
+
+class ScoreHistory(BaseModel):
+    """The score each trial of an optimization ended with, in trial order."""
+
+    trials: list[str]
+    """The trial folders' names."""
+
+    numbers: list[int]
+    scores: list[float]
+    minimize: bool = False
+    """Whether the lowest score is the best one."""
 
 
 class Correlation(BaseModel):
@@ -501,6 +514,25 @@ def input_draws(job: JobStatus, key: str) -> InputDraws | None:
         column=CorrelationColumn.of(column),
         distribution=dist_entry(dist, {}),
         draws=draws,
+    )
+
+
+def score_history(job: JobStatus) -> ScoreHistory | None:
+    """The scores of the optimization `job`, or `None` when none of its trials has one. A trial with no finite score is left out."""
+    table = cached_table(job)
+    column = next((c for c in table.columns if c.is_score), None)
+    if column is None:
+        return None
+    scored = sorted(
+        (number, value)
+        for number, value in zip(table.data["trial"], table.data[column.key])
+        if value is not None and math.isfinite(value)
+    )
+    return ScoreHistory(
+        trials=[job.trial_num_to_path(number).name for number, _ in scored],
+        numbers=[number for number, _ in scored],
+        scores=[value for _, value in scored],
+        minimize=job.direction is Direction.MINIMIZE,
     )
 
 

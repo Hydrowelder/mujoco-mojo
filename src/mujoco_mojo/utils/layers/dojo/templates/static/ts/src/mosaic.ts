@@ -167,6 +167,18 @@ import {
   type Outcome,
   type TrialValues,
 } from './lib/trial-grid';
+import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/pagination';
+import { DOUBLE_CLICK_MS, singleClick } from './lib/single-click';
+import {
+  scoreFigure,
+  scoreHistogramFigure,
+  scoresInView,
+  scoreSummary,
+  scoreZoomAfter,
+  type ScoreColors,
+  type ScoreHistory,
+  type ScoreZoom,
+} from './lib/score-history';
 import {
   barAt,
   BY_VALUE,
@@ -201,6 +213,18 @@ const HISTOGRAM_CHART_ID = 'metric-histogram-chart';
 const HISTOGRAM_PANEL_ID = 'metric-histogram-panel';
 const RULE_CHART_ID = 'rule-chart';
 const INPUT_CHART_ID = 'input-draws-chart';
+const SCORE_CHART_ID = 'score-history-chart';
+const SCORE_HISTOGRAM_CHART_ID = 'score-histogram-chart';
+
+const scoreColors = (): ScoreColors => ({
+  text: themeColor('chart-text'),
+  grid: themeColor('chart-grid-major'),
+  point: themeColor('correlation-up'),
+  best: themeColor('best-score'),
+  bar: themeColor('correlation-up'),
+  tooltipBg: themeColor('chart-tooltip-bg'),
+  tooltipFont: themeColor('chart-tooltip-font'),
+});
 const TRIALS_SECTION = '[data-toc="Available Trials"]';
 
 // a clicked point. a trial's has its name as customdata, or begins it with that
@@ -213,13 +237,20 @@ interface ChartPoint {
 type PlotElement = HTMLElement & {
   on(event: 'plotly_click', handler: (event: { points: ChartPoint[] }) => void): void;
   on(event: 'plotly_relayout', handler: (event: Record<string, unknown>) => void): void;
+  on(event: 'plotly_doubleclick', handler: () => void): void;
   removeAllListeners?(event: string): void;
 };
+
+// a double-click zooms a chart back out, and its first click must not leave the page
+const pointClick = singleClick();
 
 function openTrial(point: ChartPoint) {
   const data = point.customdata;
   const trial = Array.isArray(data) ? data[0] : data;
-  if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+  if (!trial) return;
+  pointClick.click(() => {
+    window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+  });
 }
 
 // draws a figure into the element `id`, where clicking a trial's point opens the trial unless `clicked` says else
@@ -236,12 +267,15 @@ async function drawChart(
   const el = document.getElementById(id) as PlotElement | null;
   const drawn = el && figure();
   if (!el || !drawn) return;
-  await Plotly.react(el, drawn.traces, drawn.layout, { displayModeBar: false, responsive: true });
+  const config = { displayModeBar: false, responsive: true, doubleClickDelay: DOUBLE_CLICK_MS };
+  await Plotly.react(el, drawn.traces, drawn.layout, config);
   el.removeAllListeners?.('plotly_click');
   el.on('plotly_click', (event) => {
     const point = event.points[0];
     if (point) clicked(point);
   });
+  el.removeAllListeners?.('plotly_doubleclick');
+  el.on('plotly_doubleclick', () => pointClick.doubleClick());
   if (!relaid) return;
   el.removeAllListeners?.('plotly_relayout');
   el.on('plotly_relayout', relaid);
@@ -309,6 +343,13 @@ function mosaic() {
     // the distribution's parameters, as the trial page writes them
     inputParams: '',
     inputView: loadView(INPUT_VIEW_KEY),
+    // an optimization's scores, what the history chart is zoomed to and how many times that was dropped
+    scores: null as ScoreHistory | null,
+    scoreZoom: null as ScoreZoom | null,
+    _scoreResets: 0,
+    // the page shown of the tiles and of the table, with what each listed when it was picked
+    tilePager: firstPage(),
+    inputPager: firstPage(),
     // what its chart is zoomed to, how many times the zoom was dropped, and the click that may begin a double-click
     inputZoom: null as Zoom | null,
     _zoomResets: 0,
@@ -351,6 +392,7 @@ function mosaic() {
         void this.drawHistogram();
         void this.drawRule();
         void this.drawInput();
+        void this.drawScores();
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
       this.loading = false;
@@ -381,7 +423,50 @@ function mosaic() {
         this.refreshRule(),
         this.refreshPairs(),
         this.refreshBounds(),
+        this.refreshScores(),
       ]);
+    },
+
+    // an optimization's scores
+
+    async refreshScores() {
+      try {
+        this.scores = await readJson<ScoreHistory | null>('/mosaic/api/scores');
+      } catch (e) {
+        console.error('Could not load the scores:', e);
+        return;
+      }
+      await this.drawScores();
+    },
+
+    async drawScores() {
+      if (!this.scores) return;
+      await drawChart(
+        SCORE_CHART_ID,
+        () => (this.scores ? scoreFigure(this.scores, scoreColors(), this._scoreResets) : null),
+        openTrial,
+        (event) => {
+          this.scoreZoom = scoreZoomAfter(this.scoreZoom, event);
+          void this.drawScoreHistogram();
+        },
+      );
+      await this.drawScoreHistogram();
+    },
+
+    async drawScoreHistogram() {
+      await drawChart(SCORE_HISTOGRAM_CHART_ID, () =>
+        this.scores ? scoreHistogramFigure(this.scores, this.scoreZoom, scoreColors()) : null,
+      );
+    },
+
+    scoreSummaryText(): string {
+      return this.scores ? scoreSummary(this.scores, scoresInView(this.scores, this.scoreZoom)) : '';
+    },
+
+    resetScoreZoom() {
+      this.scoreZoom = null;
+      this._scoreResets++;
+      void this.drawScores();
     },
 
     async refreshColumns() {
@@ -527,11 +612,20 @@ function mosaic() {
       return arrangeTrials(this.trials, this.view, this.gridData());
     },
 
-    // each shown trial with its outcome and, when sorted by a column, its value there
+    // the page of the shown trials, which starts over when the view changes
+    tilePage(): Page<string> {
+      return paginate(this.shownTrials(), pageOf(this.tilePager, JSON.stringify(this.view)));
+    },
+
+    showTilePage(page: number) {
+      this.tilePager = { page, key: JSON.stringify(this.view) };
+    },
+
+    // each trial of the page with its outcome and, when sorted by a column, its value there
     tiles() {
       if (this.waiting()) return [];
       const data = this.gridData();
-      return arrangeTrials(this.trials, this.view, data).map((trial) => ({
+      return this.tilePage().items.map((trial) => ({
         trial,
         outcome: data.outcomeOf(trial),
         value: data.sorted ? valueText(data.sorted[trial]) : null,
@@ -630,6 +724,19 @@ function mosaic() {
       if (!this.inputDraws) return [];
       return inputRows(this.trials, this.inputDraws, this.inputView, this.outcomeOf(), this.inputZoom);
     },
+
+    // the rows of the page of the table, which starts over when the input, its filter or the chart's zoom changes
+    inputPage(): Page<InputRow> {
+      const key = JSON.stringify([this.shownInput()?.key, this.inputView, this.inputZoom]);
+      return paginate(this.inputRows(), pageOf(this.inputPager, key));
+    },
+
+    showInputPage(page: number) {
+      const key = JSON.stringify([this.shownInput()?.key, this.inputView, this.inputZoom]);
+      this.inputPager = { page, key };
+    },
+
+    pageRange,
 
     setInputView(change: Partial<GridView>) {
       this.inputView = { ...this.inputView, ...change };

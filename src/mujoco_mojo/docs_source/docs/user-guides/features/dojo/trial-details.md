@@ -68,7 +68,7 @@ The **Trial Execution** panel shows how the trial itself ran, and carries a badg
     <figcaption>The <b>Trial Execution</b> panel of a trial that failed a requirement.</figcaption>
 </figure>
 
-**Steps:** A table of the two steps of a trial, `generating` (your generate script builds the model) and `solving` (your runtime script runs the simulation), with the local time each started and how long it took, in seconds. A step that is still going shows _running..._. This is the table to read when one trial took far longer than the others.
+**Steps:** A table of the two steps of a trial, `generating` (your generate script builds the model) and `solving` (your runtime script runs the simulation), with the local time each started and how long it took, in seconds. A step that is still going shows _running..._. This is the table to read when one trial took far longer than the others. In an [optimization](../optimization/optimization.md), a row under the steps shows the score the objective gave the trial.
 
 **Requirements:** When the trial had [requirements](../requirements/requirements.md), each is listed with its verdict, the simulation time it was decided at, and its message. The badge counts how many passed (`1/2 PASSED`). Hover the info icon of a requirement to see how it was set up: how often it was checked (every N steps, or at the end of the trial only), and whether it terminates the trial on a failure or a pass, or latches.
 

@@ -57,6 +57,7 @@ from ..correlations import (
     PairPoints,
     RequirementsReport,
     RuleReport,
+    ScoreHistory,
     TradeOff,
     any_effect_report,
     bounds_report,
@@ -68,6 +69,7 @@ from ..correlations import (
     pair_points,
     requirements_report,
     rule_report,
+    score_history,
     trade_off,
     trial_columns,
     trial_values,
@@ -388,6 +390,19 @@ async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool |
     if values is None:
         raise HTTPException(status_code=404, detail=f"No column {column} in this job")
     return values
+
+
+@router.get("/api/scores")
+async def get_score_history() -> ScoreHistory | None:
+    """The score of each trial of an optimization, or nothing for a job that has none."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return None
+    try:
+        return await asyncio.to_thread(score_history, job)
+    except ValueError as exc:
+        logger.exception("Could not read the scores of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.get("/api/inputs/draws")
