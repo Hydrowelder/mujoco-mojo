@@ -11,6 +11,22 @@
 - Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
 - Fixed Monte Carlo and optimization trials being held to real time
 - Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
+- Added a trainable neural player to the foosball example, and a choice of player for each side
+- Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
+- Fixed the Dojo failing to start on an optimization job that did not save its study
+- An optimization now records each trial's score, which the Mosaic sorts by and correlates with the inputs, the trial viewer shows, and SensAI reads (`get_trial_scores`)
+- Fixed resuming an optimization: `n_trial` is now the total, a trial a stopped run left running is closed, and the nominal trial's folder is kept
+- Fixed a resumed job losing the time of its earlier runs, and `watch-workdir` rewriting the start time of a job the runner runs itself
+- Fixed an optimization crashing with `database is locked` while the Dojo was reading its study
+- Fixed an optimization's time remaining counting only one of each trial's `evals_per_trial` runs
+- Fixed the time remaining of a local job being too short when its processes sit idle, as an optimization's do while it chooses candidates
+- Optimization with `n_proc` above 1 now scores its candidates in separate processes, where it ran them as threads that took turns
+- `OptimizerConfig` now has the same defaults as `mujoco-mojo run optimization`, so a study is saved to the workdir unless `storage=False`
+- Added `population_size` to `OptimizerConfig` for the `cmaes`, `nsgaii` and `nsgaiii` samplers
+- Fixed the Dojo showing an input declared in degrees or percent in radians or as a fraction, and its z-score with it
+- The Mosaic's tiles and the input table are paged, 200 at a time
+- Added an Optimization section to the Mosaic, with the score history and a histogram of the scores in view
+- The docs' copyright year stays current
 
 ## Version 2.8.7 (2026-12-06)
 
