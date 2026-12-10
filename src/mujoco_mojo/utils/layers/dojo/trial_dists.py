@@ -176,7 +176,24 @@ def sampled_values_in_dist_unit(
     values = extract_sampled_values(named_raw, dist.name)
     if values is None or dist.unit is None:
         return values
-    return in_unit(values, stored_unit(named_raw, dist.name), str(dist.unit))
+    stored = stored_unit(named_raw, dist.name)
+    if stored is None:
+        return from_dimensionless_base(values, str(dist.unit))
+    return in_unit(values, stored, str(dist.unit))
+
+
+def from_dimensionless_base(values: list[float], unit: str) -> list[float]:
+    """Undoes the scale sampling applied to a draw in a dimensionless unit such as degrees or percent. Those draws are converted to radians or a fraction but saved with no unit, since the unit system has no base unit to name for a dimensionless one, so without this a draw from 12 degrees reads as 0.2. A unit that has dimensions, or one pint cannot read, leaves the values as they were."""
+    try:
+        parsed = ureg.parse_units(unit)
+        if ureg.get_dimensionality(parsed):
+            return values
+        scale = float(ureg.Quantity(1, parsed).to(ureg.dimensionless).magnitude)
+    except (PintError, ValueError, TypeError):
+        return values
+    if scale in (0.0, 1.0):
+        return values
+    return [value / scale for value in values]
 
 
 def extract_sampled_labels(named_raw: dict[str, Any], name: str) -> list[str] | None:
