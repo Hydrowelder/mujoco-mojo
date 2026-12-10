@@ -235,6 +235,7 @@ JOB_TOOLS = (
     "get_running_trials",
     "get_recent_trials",
     "get_trials_by_duration",
+    "get_trial_scores",
     "get_duration_statistics",
     "get_completion_timeline",
     "get_requirement_results",

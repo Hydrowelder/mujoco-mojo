@@ -30,6 +30,8 @@ get_running_trials()
 they errored. get_recent_trials(count=5, outcome="error")
 - get_trials_by_duration: the slowest or fastest trials. \
 get_trials_by_duration(count=5, longest=True, outcome="completed")
+- get_trial_scores: for an optimization, the trials with the best or worst scores, and the \
+range of scores. get_trial_scores(count=5, best=True)
 - get_duration_statistics: the typical, median and spread of trial times, the time in each \
 step, and how fast trials are finishing. get_duration_statistics()
 - get_completion_timeline: when trials finished, in slices of the job's life, to see a \
@@ -144,6 +146,29 @@ async def get_trials_by_duration(
     if job is None:
         return NO_JOB
     return job_report.describe_ranking(job, count, longest, outcome)
+
+
+@job_status_agent.tool
+async def get_trial_scores(
+    ctx: RunContext[SensAIDeps], count: int = 5, best: bool = True
+) -> str:
+    """
+    Ranks an optimization's trials by the score the objective gave them, so one call answers which trial scored best. Only an optimization has scores.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        count: How many trials to list, such as 5 (at most 20).
+        best: True for the trials with the best scores first, False for the worst. Which end is best follows the job's direction (a job that maximizes has its highest scores first), and the answer says which.
+
+    Returns:
+        The trials in order, each with its score and how it ended, and the range of scores of all the scored trials.
+
+    """
+    logger.info("SensAI get_trial_scores: count=%s best=%s", count, best)
+    job = ctx.deps.job_status
+    if job is None:
+        return NO_JOB
+    return job_report.describe_scores(job, count, best)
 
 
 @job_status_agent.tool
