@@ -171,6 +171,7 @@ import {
 import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/pagination';
 import { DOUBLE_CLICK_MS, singleClick } from './lib/single-click';
 import { FIELD_HELP } from './lib/field-help';
+import { signalTipAt, type SignalTip } from './lib/signal-description';
 import {
   directionOf,
   loadParetoChoice,
@@ -236,7 +237,14 @@ import {
   type Zoom,
 } from './lib/input-draws';
 import { revealSection } from './lib/toc';
-import { categoryFacet, categoryGroups, sortGroups, type CategoryFacet, type ColumnGroup } from './lib/column-groups';
+import {
+  categoryFacet,
+  categoryGroups,
+  paretoGroups,
+  sortGroups,
+  type CategoryFacet,
+  type ColumnGroup,
+} from './lib/column-groups';
 import { toggleFacet } from './lib/dist-table';
 
 // where the page's scroll position is kept for a reload
@@ -396,6 +404,8 @@ function mosaic() {
     stretchRows: [] as StretchRow[],
     trendHelp: TREND_HELP,
     fieldHelp: FIELD_HELP,
+    // the tooltip over a column in the pickers, as the signal pickers have, or null once dismissed
+    columnTip: null as SignalTip | null,
     // the two metrics of the Pareto front and the direction the user picked for any, and how many trials are on it
     pareto: loadParetoChoice(),
     paretoText: '',
@@ -488,9 +498,17 @@ function mosaic() {
 
     // the Pareto front
 
-    // the metrics it can compare, the score first
+    // what it can compare: the metrics, the score first, and the numeric inputs, for a design choice that trades against a
+    // metric. an input has no direction of its own, so the user picks it
+    paretoGroups(): ColumnGroup[] {
+      return paretoGroups(
+        this.scoreColumns(),
+        this.inputColumns().filter((c) => c.numeric !== false),
+      );
+    },
+
     paretoColumns(): CorrelationColumn[] {
-      return this.scoreColumns();
+      return this.paretoGroups().flatMap((group) => group.columns);
     },
 
     // the two it shows: the ones picked, else the first two the job has
@@ -787,6 +805,26 @@ function mosaic() {
       if (!column) return '';
       // a requirement's label reads "passes ...", for the matrix. the filter here shows those failing it
       return column.kind === 'requirement' ? column.name : convertColumn(column, this.columnConversion(column)).label;
+    },
+
+    // shows `column`'s name and description beside the row the pointer is over
+    showColumnTip(event: Event, column: CorrelationColumn) {
+      const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      this.columnTip = signalTipAt(
+        row,
+        { width: window.innerWidth, height: window.innerHeight },
+        this.scoreLabel(column),
+        column.description ?? undefined,
+      );
+    },
+
+    // the pointer left the row: the tip stays long enough to be moved onto
+    hideColumnTip() {
+      if (this.columnTip) this.columnTip.open = false;
+    },
+
+    dismissColumnTip() {
+      this.columnTip = null;
     },
 
     sortGroups(): ColumnGroup[] {

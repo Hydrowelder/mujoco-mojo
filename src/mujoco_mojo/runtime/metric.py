@@ -137,6 +137,7 @@ class MetricSpec(RequirementSpec):
             lower=None if self.lower is None else self._in_unit(self.lower),
             upper=None if self.upper is None else self._in_unit(self.upper),
             direction=self.direction,
+            comment=self.comment,
             message=message,
             verdict=verdict,
         )

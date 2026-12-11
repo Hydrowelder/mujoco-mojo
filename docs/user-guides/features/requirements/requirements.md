@@ -187,6 +187,7 @@ The function takes the same arguments as a requirement and returns a number in m
 - `lower` and `upper` are limits in model units. A metric with either one is also a requirement: it counts toward the trial's [completion](#completion-states), appears with the other requirements, and fails if it has no number. Since registration happens inside `runtime`, a limit can differ from trial to trial.
 - A metric without limits cannot fail a trial.
 - `direction` says which way is better, `Direction.MINIMIZE` or `Direction.MAXIMIZE`. It is only recorded, so it changes neither a verdict nor an optimization's search, and the Dojo's Pareto Front starts from it, while the person looking can switch it.
+- `comment` says what the number measures. The Dojo shows it when you hover the metric in its pickers, as it does an input's `comment`.
 
 Mojo writes the requirement message of a metric with limits from its value and limits. To have your own message appear, return `(value, message)` instead of just a `value`.
 

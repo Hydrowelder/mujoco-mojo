@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CorrelationColumn } from "../models";
-import { categoryFacet, categoryGroups, sortGroups } from "./column-groups";
+import { categoryFacet, categoryGroups, paretoGroups, sortGroups } from "./column-groups";
 
 const column = (name: string, kind: CorrelationColumn["kind"], category?: string): CorrelationColumn => ({
   key: `${kind}:${name}`,
@@ -39,6 +39,21 @@ describe("the headings of a picker", () => {
   it("puts the metrics after the inputs to sort by, and leaves the requirements out", () => {
     expect(sortGroups(columns).map((group) => group.label)).toEqual(["body", "control", "Uncategorized", "Metrics"]);
     expect(sortGroups(columns.filter((c) => c.kind !== "metric")).map((group) => group.label)).not.toContain("Metrics");
+  });
+
+  it("puts the metrics first for the Pareto front, then the inputs by category", () => {
+    const metrics = columns.filter((c) => c.kind === "metric");
+    const inputs = columns.filter((c) => c.kind === "input");
+    expect(paretoGroups(metrics, inputs).map((group) => group.label)).toEqual([
+      "Metrics",
+      "body",
+      "control",
+      "Uncategorized",
+    ]);
+  });
+
+  it("offers no Pareto axes without a metric", () => {
+    expect(paretoGroups([], columns.filter((c) => c.kind === "input"))).toEqual([]);
   });
 });
 

@@ -12,8 +12,10 @@ the table column it sizes, if it is in one #}
 {# a menu's options under headings that stick to its top, as the unit menus and the input pickers list theirs. groups is
 an expression of the page, whose groups each have a label and, under items, a list. item names the loop's variable,
 which active, pick, label and key are expressions of. label and key are the item itself unless given, and an option
-with a label shows all of it on hover, since a long one is cut #}
-{% macro grouped_options(groups, items, item, active, pick, label="", key="", size="text-sm") %}
+with a label shows all of it on hover, since a long one is cut. tip and untip are the expressions run when the pointer
+enters and leaves an option, for a page that shows its own tooltip (the Mosaic's, with each column's description) in
+place of the label's #}
+{% macro grouped_options(groups, items, item, active, pick, label="", key="", size="text-sm", tip="", untip="") %}
 <template x-for="(group, at) in {{ groups }}"
           :key="at">
     <div>
@@ -24,7 +26,8 @@ with a label shows all of it on hover, since a long one is cut #}
             <button type="button"
                     class="w-full text-left px-3 py-1 {{ size }} font-mono truncate border-b last:border-none border-subtle cursor-pointer"
                     :class="{{ active }} ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                    {% if label %}:title="{{ label }}"{% endif %}
+                    {% if tip %}@mouseenter="{{ tip }}"
+                    @mouseleave="{{ untip }}"{% elif label %}:title="{{ label }}"{% endif %}
                     @click="{{ pick }}"
                     x-text="{{ label or item }}"></button>
         </template>

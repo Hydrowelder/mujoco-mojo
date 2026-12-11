@@ -27,6 +27,15 @@ export function categoryGroups(inputs: readonly CorrelationColumn[]): ColumnGrou
     .sort((a, b) => Number(a.label === UNCATEGORIZED_LABEL) - Number(b.label === UNCATEGORIZED_LABEL));
 }
 
+// what the Pareto front can compare: the metrics, the score first, then the inputs under their categories
+export function paretoGroups(
+  metrics: readonly CorrelationColumn[],
+  inputs: readonly CorrelationColumn[],
+): ColumnGroup[] {
+  if (metrics.length === 0) return [];
+  return [{ label: "Metrics", columns: [...metrics] }, ...categoryGroups(inputs)];
+}
+
 export interface CategoryFacet {
   // the headings of `categoryGroups`, and how many inputs are under each
   options: string[];

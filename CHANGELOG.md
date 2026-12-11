@@ -18,6 +18,7 @@
     - Metrics can be checked live like requirements, posting their value and verdict to telemetry
     - Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
     - Metrics can declare which way is better (`direction`), which the Dojo starts from
+    - Metrics take a `comment`, and the Mosaic's pickers show it, and an input's, when you hover a column
     - Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
 - Improvements for the Dojo's Mosaic
     - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers

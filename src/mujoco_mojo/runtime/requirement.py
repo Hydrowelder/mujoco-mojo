@@ -6,7 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
+from stochas.mixins import MetadataMixin
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mojo_model import MojoModel
@@ -36,8 +37,8 @@ class CheckOutcome:
     """What a metric's result records beside its number."""
 
 
-class RequirementSpec(BaseModel):
-    """A registered requirement and how its live checks behave."""
+class RequirementSpec(MetadataMixin):
+    """A registered requirement and how its live checks behave. It has the metadata every named value has, such as its `comment`."""
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 

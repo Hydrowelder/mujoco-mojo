@@ -91,6 +91,24 @@ def test_a_metric_has_no_direction_unless_it_declares_one(
     assert manager.metric_results[0].direction is None
 
 
+def test_a_metrics_comment_is_recorded_with_its_result(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height, comment="Highest the body got")
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].comment == "Highest the body got"
+
+
+def test_a_metric_has_no_comment_unless_it_gives_one(manager: RuntimeManager) -> None:
+    manager.add_metric(peak_height)
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].comment == ""
+
+
 def test_the_value_and_limits_are_recorded_in_the_metrics_unit(
     manager: RuntimeManager,
 ) -> None:

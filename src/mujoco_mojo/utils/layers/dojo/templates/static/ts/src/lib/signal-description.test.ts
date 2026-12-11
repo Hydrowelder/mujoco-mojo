@@ -4,10 +4,25 @@ import {
   SIGNAL_TIP_WIDTH,
   signalDescriptions,
   signalSummaries,
+  signalTipAt,
   signalTipHtml,
   signalTipPosition,
   wrapText,
 } from "./signal-description";
+
+describe("signalTipAt", () => {
+  it("puts the text and the position of a tooltip together, open", () => {
+    const row = { left: 10, right: 110, top: 40 };
+    const viewport = { width: 1000, height: 800 };
+
+    expect(signalTipAt(row, viewport, "speed", "Fastest the ball moved")).toEqual({
+      html: signalTipHtml("speed", "Fastest the ball moved"),
+      ...signalTipPosition(row, viewport),
+      maxWidth: SIGNAL_TIP_WIDTH,
+      open: true,
+    });
+  });
+});
 
 describe("signalTipHtml", () => {
   it("shows the name in bold and the description in italics", () => {

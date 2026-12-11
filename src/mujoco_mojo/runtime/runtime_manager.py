@@ -358,6 +358,7 @@ class RuntimeManager:
         lower: float | None = None,
         upper: float | None = None,
         direction: Direction | None = None,
+        comment: str = "",
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -375,6 +376,7 @@ class RuntimeManager:
             lower: Least passing value, in model units.
             upper: Greatest passing value, in model units.
             direction: Which way is better for this number, `Direction.MINIMIZE` or `Direction.MAXIMIZE`. It is recorded for the Dojo, which compares metrics by it unless told otherwise, and changes neither the verdict nor an optimization's search.
+            comment: What the number measures, in a sentence. The Dojo shows it beside the metric's name when you pick the metric.
             every: If `None` (default), the metric is measured once at end of trial. If set to N, it is also measured every N steps during simulation, posting `Requirements/{name}:value` and, with limits, `Requirements/{name}:result`. N below 1 raises `ValueError`.
             terminate_on_fail: As in `add_requirement`.
             terminate_on_pass: As in `add_requirement`.
@@ -390,6 +392,7 @@ class RuntimeManager:
             lower=lower,
             upper=upper,
             direction=direction,
+            comment=comment,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -407,6 +410,7 @@ class RuntimeManager:
         lower: float | None = None,
         upper: float | None = None,
         direction: Direction | None = None,
+        comment: str = "",
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -431,6 +435,7 @@ class RuntimeManager:
                 lower=lower,
                 upper=upper,
                 direction=direction,
+                comment=comment,
                 every=every,
                 terminate_on_fail=terminate_on_fail,
                 terminate_on_pass=terminate_on_pass,

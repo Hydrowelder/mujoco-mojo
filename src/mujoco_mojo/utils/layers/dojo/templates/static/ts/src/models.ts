@@ -161,6 +161,10 @@ export interface CorrelationColumn {
   is_score?: boolean;
   // which way is better, as the metric declared it or the optimization searches for its scores
   direction?: "minimize" | "maximize" | null;
+  // whether it holds numbers, which a categorical input's choices are not
+  numeric?: boolean;
+  // what it holds, which the pickers show beside its name
+  description?: string | null;
 }
 
 // a conversion into `unit`. `converted = value * scale + offset`

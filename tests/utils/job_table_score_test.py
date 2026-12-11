@@ -164,6 +164,33 @@ def test_the_columns_carry_the_direction_each_metric_declared_and_the_scores_the
     }
 
 
+def test_a_metrics_column_carries_its_comment_as_the_description(
+    tmp_path: Path,
+) -> None:
+    described = MetricResult(
+        name="speed", value=2.0, comment="Fastest the ball moved"
+    ).model_dump(mode="json")
+    silent = MetricResult(name="goals", value=1.0).model_dump(mode="json")
+    write_trial(tmp_path, 0, score=1.5, metrics=[described, silent])
+
+    columns = trial_columns(a_job(tmp_path, Direction.MINIMIZE))
+
+    assert {c.key: c.description for c in columns} == {
+        "metric:speed": "Fastest the ball moved",
+        "metric:goals": None,
+        "metric:score": None,
+    }
+
+
+def test_the_columns_say_whether_they_hold_numbers(tmp_path: Path) -> None:
+    metric = MetricResult(name="goals", value=2.0).model_dump(mode="json")
+    write_trial(tmp_path, 0, score=1.5, metrics=[metric])
+
+    columns = trial_columns(a_job(tmp_path, Direction.MAXIMIZE))
+
+    assert all(column.numeric for column in columns)
+
+
 def test_a_score_that_is_not_a_number_is_not_kept() -> None:
     status = TrialStatus(trial_num=0)
 

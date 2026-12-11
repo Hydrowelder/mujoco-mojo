@@ -28,11 +28,9 @@ import {
   saveSignalSearch,
 } from "./lib/signal-search";
 import {
-  SIGNAL_TIP_WIDTH,
   signalDescriptions,
   signalSummaries,
-  signalTipHtml,
-  signalTipPosition,
+  signalTipAt,
 } from "./lib/signal-description";
 import {
   refFrameActive,
@@ -1242,15 +1240,13 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // (`Bodies/b/quat`), whose components all share one description
     showSignalTip(event: Event, col: string, note = "", metaCol = col) {
       const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      this.signalTip = {
-        html: signalTipHtml(col, this.columnMetadata[metaCol]?.description, note),
-        ...signalTipPosition(row, {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        }),
-        maxWidth: SIGNAL_TIP_WIDTH,
-        open: true,
-      };
+      this.signalTip = signalTipAt(
+        row,
+        { width: window.innerWidth, height: window.innerHeight },
+        col,
+        this.columnMetadata[metaCol]?.description,
+        note,
+      );
     },
 
     // the pointer left the row: the tip stays long enough to be moved onto

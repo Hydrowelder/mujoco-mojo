@@ -64,6 +64,32 @@ export function signalTipPosition(
   };
 }
 
+export interface SignalTip {
+  html: string;
+  left: number;
+  top: number;
+  flip: boolean;
+  maxWidth: number;
+  open: boolean;
+}
+
+// the tooltip to show beside `row`: its text and where it goes. the pickers of
+// signals, metrics and inputs all show one the same way
+export function signalTipAt(
+  row: TipRow,
+  viewport: { width: number; height: number },
+  name: string,
+  description: string | undefined,
+  note = "",
+): SignalTip {
+  return {
+    html: signalTipHtml(name, description, note),
+    ...signalTipPosition(row, viewport),
+    maxWidth: SIGNAL_TIP_WIDTH,
+    open: true,
+  };
+}
+
 // the descriptions of the columns that have one, keyed by column name, which
 // is what the Signal Lab's nodes read
 export function signalDescriptions(

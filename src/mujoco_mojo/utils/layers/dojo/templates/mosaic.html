@@ -138,14 +138,13 @@
             <div x-show="open"
                  x-cloak
                  class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
-                <template x-for="column in paretoColumns()"
-                          :key="column.key">
-                    <button type="button"
-                            class="w-full text-left px-3 py-1 text-sm font-mono cursor-pointer"
-                            :class="column.key === paretoPair()[{{ at }}]?.key ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
-                            @click="pickPareto('{{ which }}', column); open = false"
-                            x-text="scoreLabel(column)"></button>
-                </template>
+                {{ grouped_options("paretoGroups()", "columns", "column",
+                                   active="column.key === paretoPair()[" ~ at ~ "]?.key",
+                                   pick="pickPareto('" ~ which ~ "', column); open = false",
+                                   label="scoreLabel(column)",
+                                   key="column.key",
+                                   tip="showColumnTip($event, column)",
+                                   untip="hideColumnTip()") }}
             </div>
         </div>
         <template x-for="direction in ['minimize', 'maximize']"
@@ -381,7 +380,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                                active="column.key === view.sort",
                                                pick="sortBy(column.key); open = false",
                                                label="columnLabel(column.key)",
-                                               key="column.key") }}
+                                               key="column.key",
+                                               tip="showColumnTip($event, column)",
+                                               untip="hideColumnTip()") }}
                         </div>
                     </div>
                     <button type="button"
@@ -646,7 +647,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             icon="M3 3v18h18M6 7h4v4h4v4h4",
                             badge="paretoText") %}
         <div class="card shadow-xl p-6 space-y-4">
-            <p class="text-sm text-ink-secondary">Every trial by two metrics. A trial is on the front when no other trial is at least as good on both and better on one, so the front is the best trade-offs. Which way is better for a metric is what it declared, and you can switch it here. Click a point to open its trial.</p>
+            <p class="text-sm text-ink-secondary">Every trial by two metrics. A trial is on the front when no other trial is at least as good on both and better on one, so the front is the best trade-offs. Which way is better for a metric is what it declared, and you can switch it here. A numeric input can be an axis too, for a design choice that trades against a metric, such as a wall thickness against strength, and since it has no direction of its own you pick it. Click a point to open its trial.</p>
             <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
                 {{ pareto_axis("x", 0, "Across") }}
                 {{ pareto_axis("y", 1, "Up") }}
@@ -698,7 +699,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                                active="column.key === shownInput()?.key",
                                                pick="pickInput(column.key); open = false",
                                                label="columnLabel(column.key)",
-                                               key="column.key") }}
+                                               key="column.key",
+                                               tip="showColumnTip($event, column)",
+                                               untip="hideColumnTip()") }}
                         </div>
                     </div>
                 </div>
@@ -1615,5 +1618,22 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         </div>
         {% endcall %}
     </section>
+
+    {# a column's name and description beside the row the pointer is over, as the signal pickers show. it is teleported so
+    the menus' scrolling lists cannot clip it, and a press, a key or a scroll elsewhere dismisses it, since a row that
+    closes under the pointer sends no mouseleave #}
+    <template x-teleport="body">
+        <div x-show="columnTip"
+             :class="columnTip?.open ? 'tooltip-shown' : 'tooltip-hidden'"
+             @mousedown.stop
+             @click.stop
+             @mousedown.window="dismissColumnTip()"
+             @keydown.window="if (!$event.ctrlKey && !$event.metaKey) dismissColumnTip()"
+             @scroll.window.capture="dismissColumnTip()"
+             :style="columnTip ? `left:${columnTip.left}px;top:${columnTip.top}px;max-width:${columnTip.maxWidth}px;${columnTip.flip ? 'translate:-100%;' : ''}` : ''"
+             class="panel p-2! fixed z-800 w-max text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
+             style="display:none;"
+             x-html="columnTip?.html ?? ''"></div>
+    </template>
 </div>
 {% endblock %}

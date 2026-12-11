@@ -175,6 +175,9 @@ class MetricResult(MojoBaseModel):
     direction: Direction | None = None
     """Which way is better for this metric, which the Dojo compares metrics by unless told otherwise. `None` for neither."""
 
+    comment: str = ""
+    """What the metric measures, which the Dojo shows beside its name in the pickers. Empty when it was not described."""
+
     message: str = ""
     """What the metric function said about the value. When it said nothing, why there is no value, or empty."""
 

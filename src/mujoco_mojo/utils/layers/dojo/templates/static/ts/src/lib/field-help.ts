@@ -12,6 +12,6 @@ export const FIELD_HELP = {
   categories: "Counts only the trials whose input is one of the picked categories.",
   outcome: "The metric or requirement the formula estimates.",
   metric: "The metric whose variation the inputs explain.",
-  paretoAxis: "A metric for this axis. The score is a metric too.",
-  paretoDirection: "Which way is better for this metric. It starts as the metric's own direction, and your pick is kept.",
+  paretoAxis: "A metric or a numeric input for this axis. The score is a metric too.",
+  paretoDirection: "Which way is better. A metric starts as its declared direction and an input as lower, and your pick is kept.",
 };

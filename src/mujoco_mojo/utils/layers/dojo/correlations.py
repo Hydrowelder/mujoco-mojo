@@ -117,10 +117,17 @@ class CorrelationColumn(BaseModel):
     """Whether the column is an optimization's scores."""
     direction: Direction | None = None
     """Which way is better for a metric, which the page compares metrics by unless the user picks the other. The optimization's direction for its scores."""
+    numeric: bool = True
+    """Whether the column holds numbers, which a categorical input's choices are not."""
+    description: str | None = None
+    """What the column holds, which the pickers show beside its name."""
 
     @classmethod
     def of(
-        cls, column: JobColumn, score_direction: Direction | None = None
+        cls,
+        column: JobColumn,
+        score_direction: Direction | None = None,
+        numeric: bool = True,
     ) -> CorrelationColumn:
         """The part of a table column the page needs, the scores' direction being `score_direction`."""
         return cls(
@@ -134,6 +141,8 @@ class CorrelationColumn(BaseModel):
             upper=column.upper,
             is_score=column.is_score,
             direction=score_direction if column.is_score else column.direction,
+            numeric=numeric,
+            description=column.description,
         )
 
 
@@ -500,9 +509,12 @@ def _search_of(job: JobStatus, metric: str, size: int) -> _Search:
 
 def trial_columns(job: JobStatus) -> list[CorrelationColumn]:
     """Every input, metric, and requirement of `job`, whether or not the matrix has it."""
+    table = cached_table(job)
     return [
-        CorrelationColumn.of(column, job.direction)
-        for column in cached_table(job).columns
+        CorrelationColumn.of(
+            column, job.direction, numeric=table.data[column.key].dtype.is_numeric()
+        )
+        for column in table.columns
     ]
 
 

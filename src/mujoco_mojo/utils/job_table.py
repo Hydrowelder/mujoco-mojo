@@ -210,6 +210,9 @@ class JobColumn(BaseModel):
     direction: Direction | None = None
     """Which way is better for a metric, as its first trial's result declared it. `None` when it did not, and for an optimization's scores, whose direction is the job's."""
 
+    description: str | None = None
+    """What the column holds, for the pickers to show beside its name: a metric's description as its first trial's result gave it, and an input's distribution `comment`. `None` when there is none."""
+
     checks: CheckSettings | None = None
     """How a requirement was checked."""
 
@@ -879,6 +882,7 @@ def input_columns(
                 category=dist.category,
                 distribution=dist.name,
                 unit=unit,
+                description=dist.comment or None,
             )
             drawn = pl.Series(
                 column.key,
@@ -961,6 +965,7 @@ def _add_metrics(
             direction=next(
                 (r.direction for r in present if r.direction is not None), None
             ),
+            description=next((r.comment for r in present if r.comment), None),
         )
         columns.append(column)
         series.append(pl.Series(column.key, values, dtype=pl.Float64, strict=False))
