@@ -294,6 +294,20 @@ class VisualizationSettings(BaseModel):
         description="Default width multiplier for torque arrows, on top of MuJoCo's native scaling. Overridden per-`Load` by `torque_width_scale`.",
     )
 
+    clearance_line_width_scale: float = Field(
+        default=1.0,
+        ge=0,
+        title="Clearance Line Width Scale",
+        description="Default width multiplier for proximity clearance lines. Overridden per-`Proximity` by `width_scale`.",
+    )
+
+    trace_line_width_scale: float = Field(
+        default=1.0,
+        ge=0,
+        title="Trace Line Width Scale",
+        description="Default width multiplier for `Tracer` trails. Overridden per-`Tracer` by `width_scale`.",
+    )
+
     @model_validator(mode="before")
     @classmethod
     def _parse_color_fields(cls, data: Any) -> Any:

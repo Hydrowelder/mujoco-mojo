@@ -843,7 +843,8 @@ async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
 
 
 def _get_profiles_dir() -> Path:
-    d: Path = PROFILES_DIR
+    # resolved, as the paths inside it are, so the two compare when a home folder is a symlink
+    d: Path = PROFILES_DIR.resolve()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -871,7 +872,7 @@ def _resolve_profile_path(name: str) -> Path:
     """Return the resolved path for a profile, raising 400 if it escapes the profiles dir."""
     d = _get_profiles_dir()
     path = (d / f"{_sanitize_profile_name(name)}.json").resolve()
-    if not path.is_relative_to(d.resolve()):
+    if not path.is_relative_to(d):
         raise HTTPException(status_code=400, detail="Invalid profile name")
     return path
 
@@ -968,13 +969,16 @@ async def save_profile(
             status_code=422,
             detail=f"Invalid profile payload: {exc}",
         ) from exc
-    path = _resolve_profile_path(name)
-    d = _get_profiles_dir()
-    stored_name = path.relative_to(d).with_suffix("").as_posix()
-    if path.exists() and not overwrite:
-        raise HTTPException(status_code=409, detail={"name": stored_name})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(profile.model_dump_json(), encoding="utf-8")
+    try:
+        path = _resolve_profile_path(name)
+        stored_name = path.relative_to(_get_profiles_dir()).with_suffix("").as_posix()
+        if path.exists() and not overwrite:
+            raise HTTPException(status_code=409, detail={"name": stored_name})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(profile.model_dump_json(), encoding="utf-8")
+    except OSError as exc:
+        logger.exception(f"Could not save the profile '{name}'")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"name": stored_name}
 
 
@@ -1003,7 +1007,8 @@ _LAB_MAX_BYTES = 1024 * 1024  # 1 MB
 
 
 def _get_lab_dir() -> Path:
-    d: Path = LAB_DIR
+    # resolved for the same reason as the profiles folder
+    d: Path = LAB_DIR.resolve()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -1030,7 +1035,7 @@ def _sanitize_lab_name(name: str) -> str:
 def _resolve_lab_path(name: str) -> Path:
     d = _get_lab_dir()
     path = (d / f"{_sanitize_lab_name(name)}.json").resolve()
-    if not path.is_relative_to(d.resolve()):
+    if not path.is_relative_to(d):
         raise HTTPException(status_code=400, detail="Invalid lab name")
     return path
 

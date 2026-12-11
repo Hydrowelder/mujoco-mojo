@@ -53,7 +53,7 @@ In the example `dist_max` is 0.4 m. The probe starts far enough away to get the 
 
 ## Drawing, Cost and Switching Off
 
-Each registered pair is drawn as a line between its nearest points, in the viewer (see [Reloaded](../reloaded/reloaded.md)) and in videos recorded with `show_proximities=True`. Set `visualize=False` on a pair to hide its line. The color is the `visualization.clearance_line` setting, white by default, and setting it to an empty string turns the lines off everywhere.
+Each registered pair is drawn as a line between its nearest points, in the viewer (see [Reloaded](../reloaded/reloaded.md)) and in videos recorded with `show_proximities=True`. Set `visualize=False` on a pair to hide its line. The color is the `visualization.clearance_line` setting, and setting it to an empty string turns the lines off everywhere. The `visualization.clearance_line_width_scale` setting makes every line thicker or thinner, and `width_scale` on a pair overrides it for that pair.
 
 A pair that is drawn or logged costs a distance calculation every step, though it is calculated once per step however many times it is read. When a pair stops mattering, set its `active` flag to `False`. It is then no longer measured, drawn or logged, so it costs nothing, and setting `active` back to `True` starts it again. A direct call to `get_proximity` still works either way.
 

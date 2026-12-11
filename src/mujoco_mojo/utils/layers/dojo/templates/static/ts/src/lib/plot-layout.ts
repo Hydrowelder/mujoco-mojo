@@ -72,6 +72,21 @@ export function yAxisText(
   return yAxisTitle || yAxisFallback;
 }
 
+// the config with blank axis titles filled in with the ones the plot shows, for
+// the trendify script, which is written on the server without the trial's units
+export function withAxisTitles(
+  config: PlotConfig,
+  xUnit: string | null,
+  yCols: string[],
+  yUnitList: Array<string | null>,
+): PlotConfig {
+  return {
+    ...config,
+    xAxisTitle: xAxisText(config.xAxisTitle, config.xAxis.col!, xUnit),
+    yAxisTitle: yAxisText(config.yAxisTitle, yCols, yUnitList),
+  };
+}
+
 // the note under the y-axis title naming the reference frame, when one is set
 export function frameLabel(refFrame: RefFrame, textColor: string): string {
   return refFrameActive(refFrame)

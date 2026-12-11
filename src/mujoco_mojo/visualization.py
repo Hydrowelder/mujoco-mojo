@@ -10,6 +10,9 @@ from mujoco_mojo.utils.log import get_logger
 
 logger = get_logger(__name__)
 
+# a line's radius at a width scale of 1, as a share of the model's mean body size
+_LINE_RADIUS = 0.01
+
 
 @runtime_checkable
 class Traceable(Protocol):
@@ -99,12 +102,20 @@ class ArrowConfig:
         return start, end, width
 
 
+def line_radius(mj_model: mujoco.MjModel, width_scale: float) -> float:
+    """The radius of a `LineConfig` at `width_scale`, sized from the model's mean body size as the force arrows are, so it suits any unit system."""
+    return _LINE_RADIUS * float(mj_model.stat.meansize) * width_scale
+
+
 @dataclass
 class LineConfig:
+    """A line between two points, drawn as a thin cylinder: MuJoCo's flat line has no surface to light, so the browser viewer draws it black."""
+
     pos1: Vec3
     pos2: Vec3
     color: Vec4
     width: float
+    """Radius in the model's length units, normally from `line_radius`."""
 
     def fill_geom(self, geom: mujoco.MjvGeom) -> None:
         """Turns `geom` into this line. It can be a slot in a scene or a standalone `MjvGeom`."""
@@ -121,7 +132,7 @@ class LineConfig:
         # use connector to solve pos and rot. mat.
         mujoco.mjv_connector(
             geom=geom,
-            type=mujoco.mjtGeom.mjGEOM_LINE,
+            type=mujoco.mjtGeom.mjGEOM_CYLINDER,
             width=self.width,
             from_=self.pos1,
             to=self.pos2,

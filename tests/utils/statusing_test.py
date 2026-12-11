@@ -8,12 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
     Completion,
     ExecutionMode,
     JobStatus,
     JobType,
+    MetricResult,
     StepStatus,
     TrialStatus,
 )
@@ -639,3 +641,31 @@ class TestThroughputAndTimeRemaining:
 
         assert job.time_remaining_average_success == timedelta(0)
         assert job.to_monitor_json()["throughput"] == 0
+
+
+class TestTheRuntimeReport:
+    def test_it_names_the_run_and_summarizes_scores_and_metrics(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 3).model_copy(
+            update={"direction": Direction.MINIMIZE, "slurm_job_id": "1234"}
+        )
+        for trial_num, value in enumerate((1.0, 2.0, 6.0)):
+            trial = done_trial(trial_num, at(0), 10.0)
+            trial.score = value
+            trial.metrics = [MetricResult(name="peak", value=value, upper=5.0)]
+            job.update_trial(trial, save=False)
+
+        job.generate_report()
+        report = (tmp_path / "MOJO_RUNTIME_REPORT.md").read_text(encoding="utf-8")
+        rows = [
+            [cell.strip() for cell in line.split("|")[1:-1]]
+            for line in report.splitlines()
+            if line.startswith("|")
+        ]
+
+        assert ["Run ID", f"`{job.id}`"] in rows
+        assert ["Seed", "`0`"] in rows
+        assert ["SLURM Job ID", "`1234`"] in rows
+        assert ["Best Score", "1 (trial `00`)"] in rows
+        assert ["peak", "3", "1", "2", "6", "1"] in rows

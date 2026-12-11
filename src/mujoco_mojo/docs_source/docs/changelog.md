@@ -32,6 +32,17 @@
 - Fixed the Dojo hiding trials that saved no telemetry from the Mosaic, Monitor, and trial viewer
 - Fixed the trial viewer's distribution tooltip reappearing over the plot
 - Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
+- Added the seed, run ID, versions, recorded metrics, and more to the runtime report
+- Added width scales for proximity clearance lines and tracer trails (`visualization.clearance_line_width_scale` and `trace_line_width_scale`, `Proximity.width_scale`)
+- Fixed proximity clearance lines and tracer trails showing black in the browser viewer
+- Fixed a visualization color given as a custom hex code raising `KeyError`
+- Fixed saving a plot profile or Signal Lab failing when the data folder is behind a symlink
+- Fixed the trial viewer naming recorded units on its axes after a refresh with another display unit system
+- Fixed the Trendify Script leaving the units out of the axis titles
+- The trial viewer's distribution chart now opens from an icon at the end of each row
+
+> [!WARNING]
+> - **Breaking:** `Tracer`'s `width` is now `width_scale`, a multiple of the default width
 
 ## Version 2.8.7 (2026-12-06)
 

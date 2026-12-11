@@ -606,7 +606,7 @@ def test_arrows_and_lines_become_extra_geoms_in_the_viewer(
 
     assert [g.type for g in extra] == [
         mujoco.mjtGeom.mjGEOM_ARROW,
-        mujoco.mjtGeom.mjGEOM_LINE,
+        mujoco.mjtGeom.mjGEOM_CYLINDER,
     ]
     assert np.allclose(extra[0].rgba, (1, 0, 0, 1))
     assert np.allclose(extra[1].rgba, (0, 1, 0, 1))
@@ -642,7 +642,7 @@ def test_a_new_overlay_replaces_the_old_one_and_leaves_other_plugins_geoms(
 
     assert len(extra) == 2
     assert extra[0] is foreign
-    assert extra[1].type == mujoco.mjtGeom.mjGEOM_LINE
+    assert extra[1].type == mujoco.mjtGeom.mjGEOM_CYLINDER
 
 
 def test_an_empty_overlay_clears_what_was_drawn(model: mujoco.MjModel) -> None:
@@ -703,8 +703,9 @@ def test_shapes_past_what_the_viewer_can_draw_drop_the_oldest_trail_segments_wit
     assert len(extra) == 3
     # both arrows are kept, and of the two trail segments the one nearest the present
     assert [g.type for g in extra[:2]] == [mujoco.mjtGeom.mjGEOM_ARROW] * 2
-    assert extra[2].type == mujoco.mjtGeom.mjGEOM_LINE
-    assert extra[2].pos[2] == pytest.approx(5.0)
+    assert extra[2].type == mujoco.mjtGeom.mjGEOM_CYLINDER
+    # a cylinder is placed at the middle of its segment
+    assert extra[2].pos[2] == pytest.approx(5.5)
     assert "3 extra shapes and 4 were asked for" in caplog.text
 
 

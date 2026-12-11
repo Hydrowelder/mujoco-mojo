@@ -215,6 +215,7 @@ import {
 } from "./lib/shortcuts";
 import {
   buildLayout,
+  withAxisTitles,
   type LayoutColors,
 } from "./lib/plot-layout";
 import {
@@ -997,6 +998,30 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     // Data fetching
     // -----------------------------------------------------------------------
+    // fetches the plotted columns again after the display unit system changed, with the column
+    // metadata that names their units
+    async _reloadForUnitSystem() {
+      this.vsDatasets = {};
+      try {
+        const resp = await this.fetchTrialData(this.trialId, activeColumns(this.config));
+        this.columnMetadata = resp.columns.column_metadata ?? {};
+        this._publishColumnManifest();
+        // replace entirely so background-hydrated columns with stale unit values
+        // are not used; startBackgroundDiscovery re-hydrates the rest
+        this.data = resp.data;
+        void this.renderPlot();
+        // re-index frame markers after the plot re-renders with the new unit scale
+        requestAnimationFrame(() => {
+          this._renderFrameMarkers();
+          this._syncOverlayVisibility();
+        });
+        if (this.configTab === "python") void this.refreshTrendifyScript();
+        void this.startBackgroundDiscovery();
+      } catch (e) {
+        console.warn("Display unit system re-fetch failed", e);
+      }
+    },
+
     async fetchTrialData(
       id: string,
       requiredCols: string[] = [],
@@ -1225,26 +1250,38 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return signalDescriptions(this.columnMetadata);
     },
 
-    showDistTooltip(event: MouseEvent, entry: DistEntry) {
+    hasDistTooltip(entry: DistEntry): boolean {
+      return hasTooltipContent(entry);
+    },
+
+    showDistTooltip(event: Event, entry: DistEntry) {
       if (!hasTooltipContent(entry)) return;
       this._distTooltipEntry = entry;
       const tooltip = document.getElementById(
         "dist-pdf-tooltip",
       );
       if (!tooltip) return;
-      const minW = tooltipMinWidth(entry.chart_type, entry.cat_labels.length);
-      tooltip.style.minWidth = `${minW}px`;
-      const pos = tooltipPosition(
-        event.clientX,
-        event.clientY,
-        minW,
-        window.innerWidth,
-      );
-      tooltip.style.left = `${pos.left}px`;
-      tooltip.style.top = `${pos.top}px`;
+      const width = tooltipMinWidth(entry.chart_type, entry.cat_labels.length);
+      const row = (event.currentTarget as HTMLElement)
+        .closest("[data-dist-row]")!
+        .getBoundingClientRect();
+      const place = () => {
+        const pos = tooltipPosition(
+          row,
+          { width, height: tooltip.offsetHeight },
+          { width: document.documentElement.clientWidth, height: window.innerHeight },
+        );
+        tooltip.style.left = `${pos.left}px`;
+        tooltip.style.top = `${pos.top}px`;
+      };
+      tooltip.style.width = `${width}px`;
       tooltip.style.display = "block";
+      place();
       tooltip.classList.replace("tooltip-hidden", "tooltip-shown");
-      void this._renderDistTooltipPlot(entry);
+      // its height is only known once the chart and parameters are in it
+      void this._renderDistTooltipPlot(entry).then(() => {
+        if (this._distTooltipEntry?.name === entry.name) place();
+      });
     },
 
     hideDistTooltip() {
@@ -1266,10 +1303,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         chartEl.style.display = "none";
       } else {
         chartEl.style.display = "";
-        await Plotly.react(chartEl, plot.traces, plot.layout, {
-          displayModeBar: false,
-          responsive: true,
-        });
+        // plotly keeps the size of its first draw through later ones, and a
+        // distribution's tooltip is as wide as its choices need, so each is
+        // given its size. `responsive` would resize it behind this
+        const sized = { ...plot.layout, width: chartEl.clientWidth, height: chartEl.clientHeight };
+        await Plotly.react(chartEl, plot.traces, sized, { displayModeBar: false });
       }
 
       if (paramsEl) paramsEl.innerHTML = paramsHtml(entry);
@@ -2238,6 +2276,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
       try {
         const initialCols = activeColumns(this.config);
+        const fetchedUnitSystem = this.config.displayUnitSystem;
         const response = await this.fetchTrialData(this.trialId, initialCols);
         this.columns = response.columns.all.sort();
         this.rotateableVectors = response.columns.rotatable_vectors ?? [];
@@ -2301,7 +2340,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // may need to run for a restored tab's uncached columns completes
         // before the render below ever starts.
         await this._initPlotTabs(useSharedLink);
-        if (this.configTab === "python") void this.refreshTrendifyScript();
+        // the first fetch ran before the saved config was restored, so its units may be another system's
+        if (this.config.displayUnitSystem !== fetchedUnitSystem) {
+          await this._reloadForUnitSystem();
+        } else if (this.configTab === "python") {
+          void this.refreshTrendifyScript();
+        }
 
         void this.$nextTick(() => {
           this.pushHistory();
@@ -2892,26 +2936,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this.$watch(
         "config.displayUnitSystem",
         async (newVal: string | null, oldVal: string | null) => {
-          if (newVal === oldVal) return;
-          const activeCols = activeColumns(this.config);
-          this.vsDatasets = {};
-          try {
-            const resp = await this.fetchTrialData(this.trialId, activeCols);
-            this.columnMetadata = resp.columns.column_metadata ?? {};
-            this._publishColumnManifest();
-            // replace entirely so background-hydrated columns with stale unit values
-            // are not used; startBackgroundDiscovery re-hydrates the rest
-            this.data = resp.data;
-            void this.renderPlot();
-            // re-index frame markers after the plot re-renders with the new unit scale
-            requestAnimationFrame(() => {
-              this._renderFrameMarkers();
-              this._syncOverlayVisibility();
-            });
-            void this.startBackgroundDiscovery();
-          } catch (e) {
-            console.warn("Display unit system re-fetch failed", e);
-          }
+          if (newVal !== oldVal) await this._reloadForUnitSystem();
         },
       );
 
@@ -4238,7 +4263,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async copyTrendifyScript() {
       this.downloadOpen = false;
       try {
-        const script = await fetchTrendifyScript(this.config);
+        const script = await fetchTrendifyScript(this._scriptConfig());
         await this.copyToClipboard(script, "Trendify script copied!");
       } catch (e) {
         console.error("Trendify script export failed", e);
@@ -4259,9 +4284,25 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       _script.timer = setTimeout(() => void this.refreshTrendifyScript(), SCRIPT_REFRESH_MS);
     },
 
+    // the config the script is written from, with the axis titles the plot shows
+    _scriptConfig() {
+      const numeric = enumContext(
+        Object.keys(this.config.yAxes),
+        this.data ?? {},
+        this.columnMetadata,
+        this.config.plotType === "polar",
+      ).numericKeys;
+      return withAxisTitles(
+        this.config,
+        this.effectiveUnit(this.config.xAxis.col!, this.config.xAxis?.filters ?? []),
+        numeric,
+        numeric.map((c) => this.effectiveUnit(c)),
+      );
+    },
+
     async refreshTrendifyScript() {
       try {
-        this.trendifyScript = await fetchTrendifyScript(this.config);
+        this.trendifyScript = await fetchTrendifyScript(this._scriptConfig());
         this.trendifyScriptError = "";
       } catch (e) {
         this.trendifyScriptError = e instanceof Error ? e.message : "The script could not be written.";
@@ -5318,8 +5359,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this._persistPlotTabs();
         await this.loadProfiles();
         this.notify(`Profile "${result.name}" saved`, "success");
-      } catch {
-        this.notify("Failed to save profile", "error");
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        this.notify(`Failed to save profile: ${reason}`, "error");
       }
     },
 

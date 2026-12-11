@@ -176,8 +176,10 @@ class TestFillGeom:
 
         self.a_line().fill_geom(geom)
 
-        assert geom.type == mujoco.mjtGeom.mjGEOM_LINE
+        assert geom.type == mujoco.mjtGeom.mjGEOM_CYLINDER
         assert np.allclose(geom.rgba, [0.0, 1.0, 0.0, 1.0])
+        # the width is the radius
+        assert geom.size[0] == pytest.approx(2.0)
 
     def test_a_scene_slot_comes_out_the_same_as_a_standalone_geom(
         self, mj_model: mujoco.MjModel

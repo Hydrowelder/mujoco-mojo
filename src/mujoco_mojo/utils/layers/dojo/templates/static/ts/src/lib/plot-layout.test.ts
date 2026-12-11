@@ -11,6 +11,7 @@ import {
   legendLayout,
   plotMargins,
   polarLayout,
+  withAxisTitles,
   xAxisText,
   yAxisText,
   type LayoutColors,
@@ -53,6 +54,21 @@ describe("hoverFlags", () => {
       expect([f.showX, f.showY]).toEqual([false, false]);
       expect(f.isHoverDisabled).toBe(false);
     }
+  });
+});
+
+describe("withAxisTitles", () => {
+  const config: PlotConfig = { ...DEFAULT_CONFIG, xAxis: { col: "time", filters: [] } };
+
+  it("fills blank titles with the ones the plot shows", () => {
+    const filled = withAxisTitles(config, "s", ["height"], ["m"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual(["time (s)", "height (m)"]);
+  });
+
+  it("keeps the titles set in the config", () => {
+    const set = { ...config, xAxisTitle: "T", yAxisTitle: "H" };
+    const filled = withAxisTitles(set, "s", ["height"], ["m"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual(["T", "H"]);
   });
 });
 

@@ -5,6 +5,7 @@ import math
 import threading
 import time
 import uuid
+from collections import defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
+from statistics import median
 from typing import Any, Literal, TypedDict
 
 from pydantic import Field, PrivateAttr, computed_field, field_validator
@@ -996,11 +998,15 @@ class JobStatus(MojoBaseModel):
 
         data = {
             "Started By": self.started_by,
+            "Run ID": f"`{self.id}`",
             "Workdir": f"`{self.workdir.as_posix()}`",
             "Job Type": str(self.job_type),
             "Execution Mode": str(self.execution_mode),
+            **({"SLURM Job ID": f"`{self.slurm_job_id}`"} if self.slurm_job_id else {}),
+            "Seed": "none" if self.seed is None else f"`{self.seed}`",
             "Number of Trials": str(self.n_trial),
             "Number of Processers": str(self.n_proc),
+            **self._score_rows(),
             "Successes": (
                 f"{self.n_success} ({self.success_rate:.1%}) "
                 f'<progress value="{self.n_success}" max="{self.n_done}" '
@@ -1047,9 +1053,59 @@ class JobStatus(MojoBaseModel):
             )
         return list(data.items())
 
+    def _score_rows(self) -> dict[str, str]:
+        """The report's rows about an optimization: which way it searches and its best score so far."""
+        if self.direction is None:
+            return {}
+
+        rows = {"Direction": str(self.direction)}
+        with self._lock:
+            scores = [
+                (status.score, trial_num)
+                for trial_num, status in self._cache.items()
+                if status.score is not None
+            ]
+        if scores:
+            pick = min if self.direction == Direction.MINIMIZE else max
+            score, trial_num = pick(scores, key=lambda scored: scored[0])
+            rows["Best Score"] = (
+                f"{score:.6g} (trial `{trial_num:{self.padding_style}}`)"
+            )
+        return rows
+
+    @property
+    def _recorded_metrics_series(self) -> list[dict[str, str]] | None:
+        """A row for each metric the trials measured, with one for each unit it was recorded in."""
+        with self._lock:
+            statuses = list(self._cache.values())
+
+        recorded: dict[tuple[str, str], list[MetricResult]] = defaultdict(list)
+        for status in statuses:
+            for result in status.metrics:
+                recorded[result.name, result.unit_suffix].append(result)
+        if not recorded:
+            return None
+
+        rows = []
+        for (name, unit), results in sorted(recorded.items()):
+            values = [r.value for r in results if r.value is not None]
+            verdicts = [r.passed for r in results if r.passed is not None]
+            rows.append(
+                {
+                    "Metric": f"{name} ({unit.strip()})" if unit else name,
+                    "Trials": str(len(results)),
+                    "Min": f"{min(values):.6g}" if values else "-",
+                    "Median": f"{median(values):.6g}" if values else "-",
+                    "Max": f"{max(values):.6g}" if values else "-",
+                    "Outside Limits": str(verdicts.count(False)) if verdicts else "-",
+                }
+            )
+        return rows
+
     def _run_time_series(self) -> list[tuple[str, str]]:
         data = {
             "Total Elapsed": str(self.total_elapsed).split(".")[0],
+            "Average Trial Duration": str(self.average_trial_duration).split(".")[0],
             "Total Remaining": str(self.time_remaining_average_success).split(".")[0],
             "Start Time": f"{self._utc_to_local(self.start_time).strftime('%Y-%m-%d %H:%M:%S')} {self.local_tzabbr} (*{self.start_time.strftime('%Y-%m-%d %H:%M:%S')} UTC*)",
             "End Time"
@@ -1072,8 +1128,6 @@ class JobStatus(MojoBaseModel):
     @property
     def requirement_summary(self) -> list[RequirementSummary]:
         """Per-requirement pass/fail counts aggregated across all cached trial statuses."""
-        from collections import defaultdict
-
         counts: dict[str, list[bool]] = defaultdict(list)
         with self._lock:
             statuses = list(self._cache.values())
@@ -1176,6 +1230,13 @@ class JobStatus(MojoBaseModel):
             else ""
         )
 
+        metric_rows = self._recorded_metrics_series
+        recorded_section = (
+            f"\n---\n\n## Recorded Metrics\n\n{tabulate(metric_rows, headers='keys', tablefmt='pipe', disable_numparse=True)}\n"
+            if metric_rows is not None
+            else ""
+        )
+
         content = f"""
 # Simulation Campaign Report
 > *Report generated at {datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")} UTC*
@@ -1198,10 +1259,10 @@ class JobStatus(MojoBaseModel):
 {self._failed_runs_md}
 
 {self._error_runs_md}
-{requirements_section}
+{requirements_section}{recorded_section}
 ---
 
-> **Generated by [`mujoco-mojo`]({REPO_URL})**
+> **Generated by [`mujoco-mojo`]({REPO_URL}) {version("mujoco-mojo")} with MuJoCo {version("mujoco")}**
 """.strip()
 
         # i like having an ending newline

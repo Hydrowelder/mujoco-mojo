@@ -40,7 +40,11 @@ export async function saveProfileRequest(
     if (!(await confirmOverwrite(body.detail?.name ?? name))) return { saved: false };
     resp = await post("");
   }
-  if (!resp.ok) throw new Error("Save failed");
+  if (!resp.ok) {
+    // the server's own message when it sent one, and the status when it did not
+    const body = (await resp.json().catch(() => ({}))) as { detail?: unknown };
+    throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${resp.status}`);
+  }
   const result = (await resp.json()) as { name: string };
   return { saved: true, name: result.name };
 }

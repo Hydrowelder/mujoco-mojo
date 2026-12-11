@@ -693,6 +693,26 @@ def test_get_visuals_returns_line_config(compiled_model: CompiledModel) -> None:
     assert np.all(np.isfinite(result.pos2))
 
 
+def test_get_visuals_scales_the_width_of_the_line(
+    compiled_model: CompiledModel,
+) -> None:
+    """The line's radius follows the model's mean size and the pair's width scale."""
+
+    def width(width_scale: float | None) -> float:
+        proximity = mojo.utils.Proximity(
+            volume_1=compiled_model.bunny_in_cup_geom,
+            volume_2=compiled_model.cup_geom,
+            dist_max=10.0,
+            width_scale=width_scale,
+        )
+        line = proximity.get_visuals(compiled_model.state)
+        assert line is not None
+        return line.width
+
+    assert width(3.0) == pytest.approx(3.0 * width(1.0))
+    assert width(1.0) > 0
+
+
 def test_get_visuals_returns_none_when_disabled(compiled_model: CompiledModel) -> None:
     """get_visuals() returns None when visualize=False."""
     proximity = mojo.utils.Proximity(

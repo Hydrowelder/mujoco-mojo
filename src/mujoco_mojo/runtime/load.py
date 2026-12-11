@@ -288,7 +288,7 @@ class SiteLoad(Load):
                 ArrowConfig(
                     pos=action_pos,
                     vec=self._last_f[:3],
-                    color=Color[self._vis.action_force].rgba,
+                    color=Color.rgba_of(self._vis.action_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
@@ -304,7 +304,7 @@ class SiteLoad(Load):
                 ArrowConfig(
                     pos=action_pos,
                     vec=self._last_t[:3],
-                    color=Color[self._vis.torque].rgba,
+                    color=Color.rgba_of(self._vis.torque),
                     is_torque=True,
                     length_scale=self.torque_length_scale
                     if self.torque_length_scale is not None
@@ -383,7 +383,7 @@ class PointToPointForce(SiteLoad):
                 ArrowConfig(
                     pos=xtion_pos,
                     vec=-self._last_f[:3],
-                    color=Color[self._vis.reaction_force].rgba,
+                    color=Color.rgba_of(self._vis.reaction_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
@@ -620,7 +620,7 @@ class BodyReactionForce(SiteLoad):
                 ArrowConfig(
                     pos=action_pos,
                     vec=-self._last_f[:3],
-                    color=Color[self._vis.reaction_force].rgba,
+                    color=Color.rgba_of(self._vis.reaction_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
@@ -636,7 +636,7 @@ class BodyReactionForce(SiteLoad):
                 ArrowConfig(
                     pos=action_pos,
                     vec=-self._last_t[:3],
-                    color=Color[self._vis.reaction_torque].rgba,
+                    color=Color.rgba_of(self._vis.reaction_torque),
                     is_torque=True,
                     length_scale=self.torque_length_scale
                     if self.torque_length_scale is not None
