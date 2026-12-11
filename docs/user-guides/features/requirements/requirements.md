@@ -235,6 +235,8 @@ They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus]
     "unit": { "name": "inch" },
     "lower": null,
     "upper": 12.0,
+    "direction": "minimize",
+    "comment": "The greatest height of the robot over the whole trial.",
     "message": "",
     "verdict": true
   }

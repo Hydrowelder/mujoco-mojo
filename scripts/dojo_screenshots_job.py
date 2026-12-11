@@ -87,7 +87,12 @@ def runtime(
     runtime_manager.add_requirement(stays_in_family, name="peak_force_in_limits")
     runtime_manager.add_requirement(always_passes, name="boxes_stay_apart", every=100)
 
-    @runtime_manager.metric(unit=us["m/s"], lower=SLOWEST_SEPARATION * us["m/s"])
+    @runtime_manager.metric(
+        unit=us["m/s"],
+        lower=SLOWEST_SEPARATION * us["m/s"],
+        direction=mojo.Direction.MAXIMIZE,
+        comment="How fast the boxes move apart when the run ends.",
+    )
     def separation_speed(
         mojo_model: mojo.MojoModel,
         state: mojo.MjState,
@@ -99,7 +104,12 @@ def runtime(
             df, "Bodies/box1/xvelp:x"
         )
 
-    @runtime_manager.metric(unit=us["rad/s"], upper=FASTEST_SPIN * us["rad/s"])
+    @runtime_manager.metric(
+        unit=us["rad/s"],
+        upper=FASTEST_SPIN * us["rad/s"],
+        direction=mojo.Direction.MINIMIZE,
+        comment="How fast box 1 is turning when the run ends.",
+    )
     def spin_rate(
         mojo_model: mojo.MojoModel,
         state: mojo.MjState,
@@ -109,7 +119,11 @@ def runtime(
         assert df is not None
         return last_value(df, "Bodies/box1/xvelr:m")
 
-    @runtime_manager.metric(unit=us.J)
+    @runtime_manager.metric(
+        unit=us.J,
+        direction=mojo.Direction.MAXIMIZE,
+        comment="The kinetic energy of both boxes when the run ends.",
+    )
     def kinetic_energy(
         mojo_model: mojo.MojoModel,
         state: mojo.MjState,

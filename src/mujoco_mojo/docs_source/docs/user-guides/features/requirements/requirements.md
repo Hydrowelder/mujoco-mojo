@@ -294,7 +294,12 @@ us = mojo_model.us  # the unit system `generate()` set
 assert us is not None
 
 # with a limit: the number is recorded, and the trial must stay within it
-@rm.metric(unit=us.inch, upper=12 * us.inch)
+@rm.metric(
+    unit=us.inch,
+    upper=12 * us.inch,
+    direction=Direction.MINIMIZE,  # lower is better, which the Dojo starts from
+    comment="The greatest height of the robot over the whole trial.",
+)
 def peak_height(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> float:
@@ -305,7 +310,7 @@ def peak_height(
     return max_z  # in model units, which Mojo converts to inches
 
 # without one: only a number
-@rm.metric(unit=us.s)
+@rm.metric(unit=us.s, comment="How long the trial ran.")
 def final_time(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> float:
@@ -324,7 +329,11 @@ The function takes the same arguments as a requirement and returns a number in m
 Mojo writes the requirement message of a metric with limits from its value and limits. To have your own message appear, return `(value, message)` instead of just a `value`.
 
 ``` python
-@rm.metric(lower=0.05)
+@rm.metric(
+    lower=0.05,
+    direction=Direction.MAXIMIZE,
+    comment="The lowest height of the chassis over the whole trial.",
+)
 def ground_clearance(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> tuple[float, str]:
@@ -402,6 +411,8 @@ They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus]
     "unit": { "name": "inch" },
     "lower": null,
     "upper": 12.0,
+    "direction": "minimize",
+    "comment": "The greatest height of the robot over the whole trial.",
     "message": "",
     "verdict": true
   }

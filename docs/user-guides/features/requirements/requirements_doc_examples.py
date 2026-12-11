@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mujoco_mojo import Body, MojoModel, UserData
+from mujoco_mojo import Body, Direction, MojoModel, UserData
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime import (
     RequirementSatisfied,
@@ -222,7 +222,12 @@ def register_metrics(rm: RuntimeManager, mojo_model: MojoModel) -> None:
     assert us is not None
 
     # with a limit: the number is recorded, and the trial must stay within it
-    @rm.metric(unit=us.inch, upper=12 * us.inch)
+    @rm.metric(
+        unit=us.inch,
+        upper=12 * us.inch,
+        direction=Direction.MINIMIZE,  # lower is better, which the Dojo starts from
+        comment="The greatest height of the robot over the whole trial.",
+    )
     def peak_height(
         mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
     ) -> float:
@@ -233,7 +238,7 @@ def register_metrics(rm: RuntimeManager, mojo_model: MojoModel) -> None:
         return max_z  # in model units, which Mojo converts to inches
 
     # without one: only a number
-    @rm.metric(unit=us.s)
+    @rm.metric(unit=us.s, comment="How long the trial ran.")
     def final_time(
         mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
     ) -> float:
@@ -247,7 +252,11 @@ def register_metric_with_message(rm: RuntimeManager) -> None:
     """Words a metric's result itself."""
 
     # --8<-- [start:metric_message]
-    @rm.metric(lower=0.05)
+    @rm.metric(
+        lower=0.05,
+        direction=Direction.MAXIMIZE,
+        comment="The lowest height of the chassis over the whole trial.",
+    )
     def ground_clearance(
         mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
     ) -> tuple[float, str]:
