@@ -659,6 +659,7 @@ export interface DojoStore extends SettingsPanelState {
   isAutoRefresh: boolean;
   isConnected: boolean;
   _wasConnected: boolean | null;
+  _failedChecks: number;
   globalToast: {
     show: boolean;
     message: string;
@@ -693,6 +694,7 @@ export interface DojoStore extends SettingsPanelState {
   // true when the text was copied (a toast says so either way)
   copyText(text: string, successMsg?: string): Promise<boolean>;
   _setConnected(connected: boolean): void;
+  _applyHealthCheck(ok: boolean): void;
   checkServerHealth(): Promise<void>;
   setPageReady(val: boolean, force?: boolean): void;
   startLoadingMessages(): void;

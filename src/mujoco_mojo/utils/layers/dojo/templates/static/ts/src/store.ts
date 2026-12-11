@@ -29,6 +29,7 @@ import {
   shouldForwardLog,
 } from "./lib/notifications";
 import {
+  afterHealthCheck,
   cancelResult,
   changelogNotice,
   clearNewFlags,
@@ -162,6 +163,7 @@ document.addEventListener("alpine:init", () => {
 
     isConnected: false,
     _wasConnected: null as boolean | null,
+    _failedChecks: 0,
     globalToast: {
       show: false,
       message: "",
@@ -425,6 +427,14 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    _applyHealthCheck(ok: boolean) {
+      const { failed, connected } = afterHealthCheck(this._failedChecks, ok);
+      this._failedChecks = failed;
+      if (connected === null) return;
+      this._setConnected(connected);
+      if (!connected) this.stopGlobalSync();
+    },
+
     async checkServerHealth() {
       if (document.hidden) return;
       const controller = new AbortController();
@@ -436,24 +446,19 @@ document.addEventListener("alpine:init", () => {
           signal: controller.signal,
         });
         clearTimeout(timeoutId);
-        this._setConnected(response.ok);
-        if (!response.ok && this.source) {
-          this.stopGlobalSync();
-          return;
+        this._applyHealthCheck(response.ok);
+        if (!response.ok) return;
+        const status = (await response.json()) as { is_complete?: boolean };
+        // a new run started while we were idle after a completed job
+        if (newRunDetected(this.isComplete, status.is_complete)) {
+          this.isComplete = false;
+          this.toast("New run detected", "info");
+          this.addNotification("New run detected", "info");
         }
-        if (response.ok) {
-          const status = (await response.json()) as { is_complete?: boolean };
-          // a new run started while we were idle after a completed job
-          if (newRunDetected(this.isComplete, status.is_complete)) {
-            this.isComplete = false;
-            this.toast("New run detected", "info");
-            this.addNotification("New run detected", "info");
-            this.startGlobalSync();
-          }
-        }
+        // reopens a stream that a lost connection closed
+        this.startGlobalSync();
       } catch {
-        this._setConnected(false);
-        if (this.source) this.stopGlobalSync();
+        this._applyHealthCheck(false);
       }
     },
 
@@ -524,7 +529,7 @@ document.addEventListener("alpine:init", () => {
       this.source = new EventSource("/monitor/api/status/stream");
 
       this.source.onopen = () => {
-        this._setConnected(true);
+        this._applyHealthCheck(true);
       };
 
       this.source.onmessage = (event: MessageEvent<string>) => {

@@ -169,6 +169,7 @@ import {
   versusState,
   vsActiveColumns,
   vsChipClass as chipClass,
+  vsDataKey,
   vsDraftFromUpdate,
   vsNeedsFetch,
   vsTargetIds,
@@ -260,6 +261,7 @@ import {
   tabsFromProfile,
 } from "./lib/profiles";
 import { fetchWithTimeout, fetchWithRetry } from "./lib/fetch-timeout";
+import { limiter } from "./lib/limit";
 import {
   describeSchemaPath,
   describeEnumValue,
@@ -347,6 +349,9 @@ function plotAreaEl(): PlotAreaEl | null {
 
 // miniplayer RAF state - kept outside Alpine to avoid proxy overhead
 const _mini: { rafId: number | null } = { rafId: null };
+
+// leaves connections free for the live stream, the connection check and the open trial
+const _versusRequests = limiter(3);
 
 // ---------------------------------------------------------------------------
 // Lab tab state
@@ -680,6 +685,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       pinned: [] as number[],
     },
     vsDatasets: {} as Record<string, Record<string, number[]>>,
+    // the filters, units and point limit `vsDatasets` was loaded with
+    _vsDataKey: "",
     allTrials: [] as string[],
     vsMenuOpen: false,
     vsLoading: false,
@@ -1036,9 +1043,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       );
       // lab-virtual columns can change value for the same URL after an
       // in-place edit + save, so always bypass the browser HTTP cache
-      const resp = await fetchWithRetry(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error(`Trial ${id} failed`);
-      const result = (await resp.json()) as TrialDataResponse;
+      const load = async () => {
+        const resp = await fetchWithRetry(url, { cache: "no-store" });
+        if (!resp.ok) throw new Error(`Trial ${id} failed`);
+        // the connection stays busy until the body is read
+        return (await resp.json()) as TrialDataResponse;
+      };
+      // versus mode asks for many other trials at once, which must queue here
+      const result = await (id === this.trialId ? load() : _versusRequests(load));
       if (result.filter_errors && result.filter_errors.length > 0) {
         for (const msg of unseenFilterErrors(
           result.filter_errors,
@@ -1983,6 +1995,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         );
       if (currentId !== this.discoveryId) return;
 
+      this._dropStaleVsData();
       const [start, end] = orderedRange(this.vsDraft.range);
       const activeCols = activeColumns(this.config);
       const draftIds = vsTargetIds(
@@ -1996,7 +2009,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       for (const id of draftIds) {
         if (currentId !== this.discoveryId) return;
         const existing = this.vsDatasets[id];
-        if (vsNeedsFetch(existing, activeCols, false))
+        if (vsNeedsFetch(existing, activeCols))
           await this.trickleFetch(
             id,
             activeCols,
@@ -2903,6 +2916,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           if (this.vs.enabled) await this.syncVsRange();
         }
 
+        // another tab's filters can differ with nothing here to refetch, since
+        // each tab keeps its own data while the comparisons are shared
+        if (
+          this.vs.enabled &&
+          vsDataKey(value, (c) => this.isEnumCol(c)) !== this._vsDataKey
+        )
+          await this.syncVsRange();
+
         // a signal this change added that has no data yet is fetched here, as
         // toggleY does when it adds one, whatever put it in the config (the
         // JSON editor, SensAI, undo, a profile); the filter check above only
@@ -3053,7 +3074,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this.vs.enabled = false;
       this.vs.range = range;
       this.vs.pinned = pinned;
-      this.vsDatasets = {};
       this.vsDraft.enabled = false;
       this.vsDraft.range = [...range];
       this.vsDraft.pinned = [...pinned];
@@ -3149,13 +3169,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
 
       if (!this.vsDraft.enabled) {
+        // what was loaded is kept for turning versus back on
         this.vs.enabled = false;
-        this.vsDatasets = {};
         this._persistVsState();
         return;
       }
 
       this.vsLoading = true;
+      this._dropStaleVsData();
       try {
         const [start, end] = orderedRange(this.vsDraft.range);
         const activeCols = vsActiveColumns(this.config);
@@ -3172,12 +3193,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         await Promise.all(
           targetIds.map(async (id) => {
             const existing = this.vsDatasets[id];
-            const needsFetch = vsNeedsFetch(
-              existing,
-              activeCols,
-              refFrameActive(this.config.refFrame),
-            );
-            if (needsFetch) {
+            if (vsNeedsFetch(existing, activeCols)) {
               const response = await this.fetchTrialData(id, activeCols);
               this.vsDatasets[id] = {
                 ...(this.vsDatasets[id] ?? {}),
@@ -3200,10 +3216,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
+    _dropStaleVsData() {
+      const key = vsDataKey(this.config, (c) => this.isEnumCol(c));
+      if (key === this._vsDataKey) return;
+      this.vsDatasets = {};
+      this._vsDataKey = key;
+    },
+
     handleVsToggle() {
       if (!this.vsDraft.enabled) {
         this.vs.enabled = false;
-        this.vsDatasets = {};
         this._persistVsState();
         void this.renderPlot();
       }
@@ -4906,6 +4928,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // evict all stale entries from the client-side data cache
         const eviction = evictLabData(this.data, toInvalidate);
         if (eviction.evicted) this.data = eviction.data;
+        // a lab's values change under the same request, so comparisons reload too
+        this.vsDatasets = {};
+        if (this.vs.enabled) await this.syncVsRange();
         // re-fetch currently plotted cols that were just evicted
         const activeCols = evictedPlottedColumns(
           Object.keys(this.config.yAxes),

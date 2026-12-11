@@ -18,6 +18,10 @@
 - Added a trainable neural player to the foosball example, and a choice of player for each side
 - Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
 - Fixed the Dojo failing to start on an optimization job that did not save its study
+- Fixed the Dojo repeatedly losing its connection on large jobs, and not resuming live updates afterward
+- Versus mode keeps its loaded trials when turned off, so turning it back on is immediate
+- Fixed versus lines keeping another plot tab's filters after switching tabs
+- The Mosaic fills its dropdowns much sooner on large jobs, and a refresh only reads the trials that changed
 - An optimization now records each trial's score, which the Mosaic sorts by and correlates with the inputs, the trial viewer shows, and SensAI reads (`get_trial_scores`)
 - Fixed resuming an optimization: `n_trial` is now the total, a trial a stopped run left running is closed, and the nominal trial's folder is kept
 - Fixed a resumed job losing the time of its earlier runs, and `watch-workdir` rewriting the start time of a job the runner runs itself

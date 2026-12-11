@@ -11,6 +11,7 @@ import {
   versusState,
   vsActiveColumns,
   vsChipClass,
+  vsDataKey,
   vsDraftFromUpdate,
   vsNeedsFetch,
   vsTargetIds,
@@ -130,24 +131,43 @@ describe("vsNeedsFetch", () => {
   const have = { time: [1], a: [1] };
 
   it("is true for a trial with no data yet", () => {
-    expect(vsNeedsFetch(undefined, ["time"], false)).toBe(true);
+    expect(vsNeedsFetch(undefined, ["time"])).toBe(true);
   });
 
   it("is true when a column is missing", () => {
-    expect(vsNeedsFetch(have, ["time", "a", "b"], false)).toBe(true);
+    expect(vsNeedsFetch(have, ["time", "a", "b"])).toBe(true);
   });
 
   it("is false when it has every column", () => {
-    expect(vsNeedsFetch(have, ["time", "a"], false)).toBe(false);
-    expect(vsNeedsFetch(have, [], false)).toBe(false);
-  });
-
-  it("is true under a frame even with every column, since the data depends on the frame", () => {
-    expect(vsNeedsFetch(have, ["time", "a"], true)).toBe(true);
+    expect(vsNeedsFetch(have, ["time", "a"])).toBe(false);
+    expect(vsNeedsFetch(have, [])).toBe(false);
   });
 
   it("counts a column with no values as present", () => {
-    expect(vsNeedsFetch({ time: [] }, ["time"], false)).toBe(false);
+    expect(vsNeedsFetch({ time: [] }, ["time"])).toBe(false);
+  });
+});
+
+describe("vsDataKey", () => {
+  const noEnums = () => false;
+  const filtered = (type: string): Partial<PlotConfig> => ({
+    yAxes: {
+      a: { color: "#ff0000", filters: [{ type, enabled: true, params: {} }] },
+    },
+  });
+
+  it("does not change with which signals are plotted", () => {
+    expect(vsDataKey(cfg(["a"]), noEnums)).toBe(vsDataKey(cfg(["a", "b"]), noEnums));
+  });
+
+  it("changes with a filter, the units and the point limit", () => {
+    const plain = vsDataKey(cfg(["a"]), noEnums);
+    const keys = [
+      vsDataKey(cfg(["a"], filtered("abs")), noEnums),
+      vsDataKey(cfg(["a"], { displayUnitSystem: "ips" }), noEnums),
+      vsDataKey(cfg(["a"], { maxPoints: 10 }), noEnums),
+    ];
+    expect(new Set([plain, ...keys]).size).toBe(4);
   });
 });
 

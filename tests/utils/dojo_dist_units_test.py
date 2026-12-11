@@ -17,6 +17,7 @@ from mujoco_mojo.utils.layers.dojo.trial_dists import (
     from_dimensionless_base,
     in_unit,
     sampled_values_in_dist_unit,
+    sampled_values_of_trials,
     stored_unit,
     z_and_percentile,
 )
@@ -261,3 +262,26 @@ def test_the_z_score_is_given_for_exactly_the_distributions_with_a_mu_and_a_sigm
     }
 
     assert set(WITH_MU_AND_SIGMA) == with_both
+
+
+def test_trials_stored_in_different_units_convert_as_each_would_alone() -> None:
+    dist = NormalDistribution(
+        name=DistName("a"),
+        nominal=MU,
+        mu=MU,
+        sigma=SIGMA,
+        unit=UnitSystem.si().inch,
+    )
+    named = [
+        {"a": {"stored_value": [INCH_IN_METERS, 2 * INCH_IN_METERS], "unit": "m"}},
+        {"a": {"stored_value": [3.0], "unit": "inch"}},
+        {},
+        {"root": {"a": {"stored_value": [4 * INCH_IN_METERS], "unit": {"name": "m"}}}},
+    ]
+
+    first, second, third, fourth = sampled_values_of_trials(named, dist)
+
+    assert first == pytest.approx([1.0, 2.0])
+    assert second == pytest.approx([3.0])
+    assert third is None
+    assert fourth == pytest.approx([4.0])

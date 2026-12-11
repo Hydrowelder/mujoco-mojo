@@ -6,12 +6,15 @@ The Dojo's distributions panel (`routers/mosaic.py`), the Mosaic's input distrib
 
 from __future__ import annotations
 
-import json
+from collections import defaultdict
+from collections.abc import Sequence
+from itertools import islice
 from pathlib import Path
 from typing import Any, SupportsFloat
 
 import stochas
 from pint.errors import PintError
+from pydantic_core import from_json
 
 from mujoco_mojo.utils.defaults import (
     NAMED_VALUES_FNAME,
@@ -33,6 +36,7 @@ __all__ = [
     "read_named_values",
     "safe_param",
     "sampled_values_in_dist_unit",
+    "sampled_values_of_trials",
     "split_nominal",
     "stored_unit",
     "z_and_percentile",
@@ -58,7 +62,8 @@ def read_named_values(trial_dir: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        # several times faster than `json`, which a job's worth of these files shows
+        return from_json(path.read_bytes(), allow_inf_nan=True)
     except Exception as exc:
         logger.warning(f"Failed to parse {path}: {exc}")
         return {}
@@ -173,13 +178,33 @@ def sampled_values_in_dist_unit(
     named_raw: dict[str, Any], dist: stochas.AnyDist
 ) -> list[float] | None:
     """The drawn scalars for `dist`, in the unit `dist` was declared in. A distribution's parameters, nominal, and chart are all in its declared unit, so the drawn value has to be too, or the z-score and percentile compare a base-unit number against declared-unit parameters."""
-    values = extract_sampled_values(named_raw, dist.name)
-    if values is None or dist.unit is None:
-        return values
-    stored = stored_unit(named_raw, dist.name)
-    if stored is None:
-        return from_dimensionless_base(values, str(dist.unit))
-    return in_unit(values, stored, str(dist.unit))
+    return sampled_values_of_trials([named_raw], dist)[0]
+
+
+def sampled_values_of_trials(
+    named_values: Sequence[dict[str, Any]], dist: stochas.AnyDist
+) -> list[list[float] | None]:
+    """`sampled_values_in_dist_unit` of each trial's named values. Pint is slow to call, so it converts once for each unit the draws were stored in, not once a trial."""
+    found = [extract_sampled_values(named, dist.name) for named in named_values]
+    if dist.unit is None:
+        return found
+
+    by_unit: defaultdict[str | None, list[int]] = defaultdict(list)
+    for index, (named, values) in enumerate(zip(named_values, found, strict=True)):
+        if values is not None:
+            by_unit[stored_unit(named, dist.name)].append(index)
+
+    unit = str(dist.unit)
+    for stored, indexes in by_unit.items():
+        joined = [value for index in indexes for value in found[index] or []]
+        converted = iter(
+            from_dimensionless_base(joined, unit)
+            if stored is None
+            else in_unit(joined, stored, unit)
+        )
+        for index in indexes:
+            found[index] = list(islice(converted, len(found[index] or [])))
+    return found
 
 
 def from_dimensionless_base(values: list[float], unit: str) -> list[float]:

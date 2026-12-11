@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -29,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM, ureg
 from mujoco_mojo.utils.curve_fits import Level
+from mujoco_mojo.utils.defaults import NAMED_VALUES_FNAME
 from mujoco_mojo.utils.dependence import any_effects
 from mujoco_mojo.utils.input_groups import GroupSearch
 from mujoco_mojo.utils.layers.dojo.trial_dists import (
@@ -36,7 +38,7 @@ from mujoco_mojo.utils.layers.dojo.trial_dists import (
     extract_sampled_values,
     read_distributions,
     read_named_values,
-    sampled_values_in_dist_unit,
+    sampled_values_of_trials,
 )
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.rules import MIN_TRIALS, Rule, find_pass_rule, find_rule
@@ -55,6 +57,7 @@ __all__ = [
     "CheckSettings",
     "JobColumn",
     "JobTable",
+    "TrialCache",
     "Verdict",
     "default_allowed_failures",
     "default_confidence",
@@ -729,15 +732,41 @@ class JobTable(BaseModel):
         return pl.DataFrame(rows, schema=PASS_RATE_SCHEMA)
 
 
-def read_job_table(workdir: Path) -> JobTable:
+@dataclass
+class _TrialRead:
+    """What was read of one trial, and the state of its files at the time."""
+
+    stamp: tuple[tuple[int, int] | None, ...]
+    status: TrialStatus
+    named: dict[str, Any]
+
+
+@dataclass
+class TrialCache:
+    """What `read_job_table` read of each trial, so that the next read of the same job only opens the files of trials that are new or have changed. Keep one for each job."""
+
+    names: frozenset[str] = frozenset()
+    """The distributions the named values were cut down to."""
+    trials: dict[Path, _TrialRead] = field(default_factory=dict)
+    """By the path of the trial's status file."""
+
+
+def read_job_table(workdir: Path, cache: TrialCache | None = None) -> JobTable:
     """
     Reads every trial of a job into a table. A trial without a readable status file is left out.
 
     Args:
         workdir: The job's working directory, which holds `trials/` and `stochas/`.
+        cache: What an earlier read of this job kept, which is brought up to date.
 
     """
-    trials = _read_trials(workdir)
+    dists = read_distributions(workdir)
+    plotted: list[stochas.AnyDist] = [] if dists is None else list(dists.values())
+    trials = _read_trials(
+        workdir,
+        TrialCache() if cache is None else cache,
+        frozenset(dist.name for dist in plotted),
+    )
     statuses = [status for status, _ in trials]
     columns: list[JobColumn] = []
     series: list[pl.Series] = [
@@ -746,49 +775,72 @@ def read_job_table(workdir: Path) -> JobTable:
             "completion", [s.completion.value for s in statuses], dtype=pl.String
         ),
     ]
-    _add_inputs(columns, series, workdir, [named for _, named in trials])
+    for column, drawn in input_columns(plotted, [named for _, named in trials]):
+        columns.append(column)
+        series.append(drawn)
     _add_metrics(columns, series, statuses)
     _add_score(columns, series, statuses)
     _add_requirements(columns, series, statuses)
     return JobTable(data=pl.DataFrame(series), columns=_unique_labels(columns))
 
 
-def _read_trials(workdir: Path) -> list[tuple[TrialStatus, dict[str, Any]]]:
-    """Each trial's status and named values, in trial order."""
-    found: list[tuple[TrialStatus, dict[str, Any]]] = []
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_mtime_ns, found.st_size
+
+
+def _read_trials(
+    workdir: Path, cache: TrialCache, names: frozenset[str]
+) -> list[tuple[TrialStatus, dict[str, Any]]]:
+    """Each trial's status and what it drew of `names`, in trial order."""
+    if cache.names != names:
+        cache.names = names
+        cache.trials.clear()
+
+    found: dict[Path, _TrialRead] = {}
     for path in (workdir / "trials").glob(f"*/{TRIAL_STATUS_FNAME}"):
-        try:
-            status = TrialStatus.model_validate_json(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            logger.warning(f"Could not read {path}, so its trial is left out: {e}")
-            continue
-        found.append((status, read_named_values(path.parent)))
-    return sorted(found, key=lambda trial: trial[0].trial_num)
+        # taken before reading, so a file written meanwhile is read again next time
+        stamp = (_stamp(path), _stamp(path.parent / NAMED_VALUES_FNAME))
+        read = cache.trials.get(path)
+        if read is None or read.stamp != stamp:
+            try:
+                status = TrialStatus.model_validate_json(
+                    path.read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError) as e:
+                logger.warning(f"Could not read {path}, so its trial is left out: {e}")
+                continue
+            # only the distributions' draws are kept, as the rest can be much larger
+            named = read_named_values(path.parent)
+            nested = named.get("root", {})
+            kept = {
+                name: entry
+                for name in names
+                if (entry := named.get(name) or nested.get(name)) is not None
+            }
+            read = _TrialRead(stamp, status, kept)
+        found[path] = read
+
+    cache.trials = found
+    ordered = sorted(found.values(), key=lambda read: read.status.trial_num)
+    return [(read.status, read.named) for read in ordered]
 
 
-def _draw(dist: stochas.AnyDist, named: dict[str, Any]) -> list[float] | list[str]:
-    """What one trial drew of `dist`: numbers in the unit it was declared in, or the choices of a categorical one. Empty when the trial drew none."""
+def _draws(
+    dist: stochas.AnyDist, named_values: list[dict[str, Any]]
+) -> list[list[float]] | list[list[str]]:
+    """What each trial drew of `dist`: numbers in the unit it was declared in, or the choices of a categorical one. Empty for a trial that drew none."""
     if not isinstance(dist, stochas.CategoricalDistribution):
-        return sampled_values_in_dist_unit(named, dist) or []
-    if labels := extract_sampled_labels(named, dist.name):
-        return labels
+        return [values or [] for values in sampled_values_of_trials(named_values, dist)]
     # a choice that is a number was saved as one
-    return [f"{number:g}" for number in extract_sampled_values(named, dist.name) or []]
-
-
-def _add_inputs(
-    columns: list[JobColumn],
-    series: list[pl.Series],
-    workdir: Path,
-    named_values: list[dict[str, Any]],
-) -> None:
-    dists = read_distributions(workdir)
-    if dists is None:
-        return
-    plotted: list[stochas.AnyDist] = list(dists.values())
-    for column, drawn in input_columns(plotted, named_values):
-        columns.append(column)
-        series.append(drawn)
+    return [
+        extract_sampled_labels(named, dist.name)
+        or [f"{number:g}" for number in extract_sampled_values(named, dist.name) or []]
+        for named in named_values
+    ]
 
 
 def input_columns(
@@ -803,7 +855,7 @@ def input_columns(
         # a permutation is an ordering, which no one number stands for
         if isinstance(dist, stochas.PermutationDistribution):
             continue
-        draws = [_draw(dist, named) for named in named_values]
+        draws = _draws(dist, named_values)
         size = max((len(draw) for draw in draws), default=0)
         if size > MAX_INPUT_SIZE:
             if warn:

@@ -34,6 +34,7 @@ from mujoco_mojo.utils.job_table import (
     JobColumn,
     JobTable,
     Kind,
+    TrialCache,
     Verdict,
     default_allowed_failures,
     default_confidence,
@@ -420,8 +421,22 @@ class MetricValues(BaseModel):
 
 
 @lru_cache(maxsize=1)
+def _trial_cache(workdir: Path, job_id: str) -> TrialCache:
+    return TrialCache()
+
+
+@lru_cache(maxsize=1)
+def _built(workdir: Path, job_id: str, n_done: int) -> JobTable:
+    return read_job_table(workdir, _trial_cache(workdir, job_id))
+
+
+_TABLE_LOCK = threading.Lock()
+
+
 def _read(workdir: Path, job_id: str, n_done: int) -> JobTable:
-    return read_job_table(workdir)
+    # the page asks for many sections at once, so one builds and the rest wait
+    with _TABLE_LOCK:
+        return _built(workdir, job_id, n_done)
 
 
 @lru_cache(maxsize=1)

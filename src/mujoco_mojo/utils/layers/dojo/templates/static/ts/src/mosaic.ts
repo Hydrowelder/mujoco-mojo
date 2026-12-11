@@ -361,18 +361,6 @@ function mosaic() {
 
     async init() {
       const place = rememberPlace(PLACE_KEY);
-      try {
-        const statusResp = await fetchWithTimeout('/monitor/api/status/job');
-        const statusData = (await statusResp.json()) as JobStatus;
-        if (statusData && !statusData.error) {
-          const store = Alpine.store('dojo') as DojoStore;
-          store.updateSync(Date.now(), statusData.is_complete);
-          store.applyJobOutcomes(statusData);
-        }
-      } catch (e) {
-        console.warn('Global bootstrap failed for Mosaic.', e);
-      }
-
       await this.refreshTiles();
       (Alpine.store('dojo') as DojoStore).startGlobalSync();
 
@@ -401,23 +389,40 @@ function mosaic() {
       if (place.saved === null) {
         ready();
         // reads every trial, so the page does not wait for it
-        void this.refreshTable();
+        void this.refreshTable(() => this.loadJobStatus());
         return;
       }
       // a reload keeps the loading screen up until what was on the page is back, and opens at the same place
       try {
-        await this.refreshTable();
+        await this.refreshTable(() => this.loadJobStatus());
         await place.restore();
       } finally {
         ready();
       }
     },
 
-    // what comes from the job's table, one after the other so the Dojo reads the trials only once
-    async refreshTable() {
+    // the tiles' outcomes, and whether the job is done
+    async loadJobStatus() {
+      try {
+        const statusResp = await fetchWithTimeout('/monitor/api/status/job');
+        const statusData = (await statusResp.json()) as JobStatus;
+        if (statusData && !statusData.error) {
+          const store = Alpine.store('dojo') as DojoStore;
+          store.updateSync(Date.now(), statusData.is_complete);
+          store.applyJobOutcomes(statusData);
+        }
+      } catch (e) {
+        console.warn('Global bootstrap failed for Mosaic.', e);
+      }
+    },
+
+    // what comes from the job's table. The columns go first, as the dropdowns wait for them, and anything `afterColumns` asks for starts once they are in
+    async refreshTable(afterColumns: () => Promise<void> = () => Promise.resolve()) {
       await this.refreshColumns();
+      const other = afterColumns();
       await this.refreshCorrelations();
       await Promise.all([
+        other,
         this.refreshInput(),
         this.refreshRequirements(),
         this.refreshAnyEffects(),

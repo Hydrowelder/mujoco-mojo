@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChangelogEntry, ChangelogResponse, JobStatus } from "../models";
 import {
+  afterHealthCheck,
   cancelResult,
   changelogNotice,
   clearNewFlags,
@@ -41,6 +42,21 @@ describe("initialFullscreen", () => {
   it("is off for any other saved text", () => {
     expect(initialFullscreen("", true)).toBe(false);
     expect(initialFullscreen("yes", true)).toBe(false);
+  });
+});
+
+describe("afterHealthCheck", () => {
+  it("changes nothing after a single failure", () => {
+    expect(afterHealthCheck(0, false)).toEqual({ failed: 1, connected: null });
+  });
+
+  it("counts the server as lost from the second failure in a row", () => {
+    expect(afterHealthCheck(1, false)).toEqual({ failed: 2, connected: false });
+    expect(afterHealthCheck(2, false)).toEqual({ failed: 3, connected: false });
+  });
+
+  it("is connected again after one success, and starts the count over", () => {
+    expect(afterHealthCheck(3, true)).toEqual({ failed: 0, connected: true });
   });
 });
 
