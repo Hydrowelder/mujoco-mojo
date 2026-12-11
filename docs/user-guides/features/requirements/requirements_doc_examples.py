@@ -258,6 +258,26 @@ def register_metric_with_message(rm: RuntimeManager) -> None:
     # --8<-- [end:metric_message]
 
 
+def register_live_metric(rm: RuntimeManager, mojo_model: MojoModel) -> None:
+    """Watches a number against its limit as the run goes."""
+    us = mojo_model.us
+    assert us is not None
+
+    # --8<-- [start:live_metric]
+    @rm.metric(unit=us.inch, upper=12 * us.inch, every=50)
+    def height(
+        mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> float:
+        """The height of the base now, or its greatest over the whole trial."""
+        if df is None:  # a live check
+            return float(state.data.qpos[2])
+        max_z = df["Bodies/Robot/xpos:z"].max()
+        assert isinstance(max_z, float)
+        return max_z
+
+    # --8<-- [end:live_metric]
+
+
 def read_metric_results(rm: RuntimeManager) -> None:
     """Reads metric results directly off the runtime manager after the `with` block exits."""
     # --8<-- [start:metric_results]

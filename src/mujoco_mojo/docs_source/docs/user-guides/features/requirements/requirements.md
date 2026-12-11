@@ -314,7 +314,7 @@ def final_time(
 
 ```
 
-The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends. [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
+The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends, unless it is [checked live](#live-metrics). [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
 
 - `lower` and `upper` are limits in model units. A metric with either one is also a requirement: it counts toward the trial's [completion](#completion-states), appears with the other requirements, and fails if it has no number. Since registration happens inside `runtime`, a limit can differ from trial to trial.
 - A metric without limits cannot fail a trial.
@@ -335,6 +335,26 @@ def ground_clearance(
 
 ```
 
+### Live metrics
+
+A metric also takes `every`, `terminate_on_fail`, `terminate_on_pass`, `latch_on_fail`, `latch_on_pass` and `post_result`, which work as they do for a [requirement](#live-checks). With `every` set, the function also runs during the simulation, where `df` is `None`, so it has to measure from `state` there.
+
+``` python
+@rm.metric(unit=us.inch, upper=12 * us.inch, every=50)
+def height(
+    mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+) -> float:
+    """The height of the base now, or its greatest over the whole trial."""
+    if df is None:  # a live check
+        return float(state.data.qpos[2])
+    max_z = df["Bodies/Robot/xpos:z"].max()
+    assert isinstance(max_z, float)
+    return max_z
+
+```
+
+The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured when the trial ends, and during the run while it is being posted.
+
 A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
 
 The results are available using the manager:
@@ -354,7 +374,8 @@ They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus]
     "unit": { "name": "inch" },
     "lower": null,
     "upper": 12.0,
-    "message": ""
+    "message": "",
+    "verdict": true
   }
 ]
 ```

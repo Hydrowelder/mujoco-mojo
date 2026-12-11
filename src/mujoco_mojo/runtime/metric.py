@@ -1,46 +1,34 @@
-"""A metric is a number measured at the end of a trial, with an optional unit and optional pass/fail limits. `RuntimeManager.metric` registers one."""
+"""A metric is a requirement that also gives a number, with an optional unit. Its verdict comes from optional pass/fail limits. `RuntimeManager.metric` registers one."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    FiniteFloat,
-    field_validator,
-    model_validator,
-)
+from pydantic import FiniteFloat, field_validator, model_validator
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mojo_model import MojoModel
+from mujoco_mojo.runtime.requirement import CheckOutcome, RequirementSpec
 from mujoco_mojo.stochas import UnitDescriptor, UnitSystem, ureg
+from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
+from mujoco_mojo.utils.statusing import MetricResult
 
 type MetricFn = Callable[
     [MojoModel, MjState, MojoDataFrame | None],
     float | tuple[float | None, str] | None,
 ]
-"""A metric measurement. Returns a number in model units, or `None` when the trial has none to give. It can return `(value, message)` instead, to say something about the number."""
+"""A metric measurement. Returns a number in model units, or `None` when there is none to give. It can return `(value, message)` instead, to say something about the number."""
 
 logger = get_logger(__name__)
 
 __all__ = ["MetricFn", "MetricSpec"]
 
 
-class MetricSpec(BaseModel):
+class MetricSpec(RequirementSpec):
     """A registered metric."""
-
-    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
-
-    name: str
-    """Name of the metric."""
-
-    fn: MetricFn
-    """The measurement."""
 
     unit: UnitDescriptor | None = None
     """Unit the result is recorded in. `None` records the numbers as they are."""
@@ -50,6 +38,9 @@ class MetricSpec(BaseModel):
 
     upper: FiniteFloat | None = None
     """Greatest passing value, in model units."""
+
+    value_column: Column | None = None
+    """The telemetry column of the live number, or `None` to post none."""
 
     @field_validator("unit")
     @classmethod
@@ -75,9 +66,17 @@ class MetricSpec(BaseModel):
         return self
 
     @property
+    def noun(self) -> str:
+        return "metric"
+
+    @property
     def has_limits(self) -> bool:
-        """Whether the metric is also a requirement."""
+        """Whether the metric has a pass/fail limit."""
         return self.lower is not None or self.upper is not None
+
+    @property
+    def decides(self) -> bool:
+        return self.has_limits
 
     def resolved(self, unit_system: UnitSystem | None) -> MetricSpec:
         """This metric with `unit` converting from `unit_system`, since the descriptor it was given may belong to another."""
@@ -94,13 +93,28 @@ class MetricSpec(BaseModel):
         # a descriptor converts into model units as `scale * x + offset`, so this undoes that
         return (number - self.unit.offset) / float(self.unit)
 
-    def evaluate(
+    def result(
+        self, value: float | None, message: str, verdict: bool | None = None
+    ) -> MetricResult:
+        """The record of `value`, which is already in `unit`, with the limits converted to match."""
+        return MetricResult(
+            name=self.name,
+            value=value,
+            unit=self.unit,
+            lower=None if self.lower is None else self._in_unit(self.lower),
+            upper=None if self.upper is None else self._in_unit(self.upper),
+            message=message,
+            verdict=verdict,
+        )
+
+    def check(
         self, mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
-    ) -> tuple[MetricResult, RequirementResult | None]:
-        """Calls the function and returns what it gave, along with the limits, in `unit`. A metric with limits also gets a requirement result."""
+    ) -> CheckOutcome:
+        """Calls the function and holds its number to the limits. No number is undetermined, while an exception or a number that is not finite fails."""
         value: float | None = None
         said = ""
         missing = ""
+        broken = False
         try:
             given = self.fn(mojo_model, state, df)
             if isinstance(given, tuple):
@@ -113,28 +127,25 @@ class MetricSpec(BaseModel):
             else:
                 # nan and inf do not survive JSON, so they are kept in words
                 missing = f"metric gave {number}"
+                broken = True
         except Exception as e:
             logger.warning(
                 f"Metric {self.name} raised an exception during its evaluation: {e}"
             )
             said = ""
             missing = f"metric raised {type(e).__name__}: {e}"
-        result = MetricResult(
-            name=self.name,
-            value=value,
-            unit=self.unit,
-            lower=None if self.lower is None else self._in_unit(self.lower),
-            upper=None if self.upper is None else self._in_unit(self.upper),
-            message=said or missing,
-        )
-        if (passed := result.passed) is None:
-            return result, None
-        return result, RequirementResult(
-            name=self.name,
-            passed=passed,
-            message=said or self._describe(result),
-            decided_at=state.data.time,
-        )
+            broken = True
+
+        note = said or missing
+        if not self.has_limits:
+            return CheckOutcome(None, note, value, note)
+        result = self.result(value, note)
+        passed = False if broken else None if value is None else result.passed
+        return CheckOutcome(passed, said or self._describe(result), value, note)
+
+    def undetermined_message(self, message: str) -> str:
+        # the message already says there was no number
+        return message
 
     def _describe(self, result: MetricResult) -> str:
         """A requirement message for a metric that gave none, such as `9.8 inch (must be <= 12 inch)`."""

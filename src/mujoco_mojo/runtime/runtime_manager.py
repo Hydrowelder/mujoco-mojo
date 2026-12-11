@@ -14,11 +14,11 @@ import mujoco
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime.load import Load
 from mujoco_mojo.runtime.metric import MetricFn
+from mujoco_mojo.runtime.requirement import RequirementSpec
 from mujoco_mojo.runtime.requirements_manager import (
     RequirementFn,
     RequirementsManager,
     SimulationStopped,
-    _RequirementSpec,
 )
 from mujoco_mojo.runtime.run_control import RunControl
 from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -121,7 +121,7 @@ class RuntimeManager:
     # --- backward-compat shims (thin delegation to self.requirements) ---
 
     @property
-    def _requirements(self) -> BaseDict[_RequirementSpec]:
+    def _requirements(self) -> BaseDict[RequirementSpec]:
         return self.requirements._requirements
 
     @property
@@ -356,16 +356,28 @@ class RuntimeManager:
         unit: UnitDescriptor | None = None,
         lower: float | None = None,
         upper: float | None = None,
+        every: int | None = None,
+        terminate_on_fail: bool = False,
+        terminate_on_pass: bool = False,
+        latch_on_fail: bool = True,
+        latch_on_pass: bool = False,
+        post_result: bool = True,
     ) -> None:
         """
-        Register a number measured at the end of the trial. Results are collected in `metric_results` and written to `metrics.json` alongside the trial telemetry. A metric with a limit is also a requirement, so its verdict is in `requirement_results` too.
+        Register a number measured at the end of the trial, and optionally during simulation. Results are collected in `metric_results` and written to `metrics.json` alongside the trial telemetry. A metric with a limit is also a requirement, so its verdict is in `requirement_results` too and everything `add_requirement` says about live checks holds for it.
 
         Args:
-            fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> float | None` returning the number in model units, or `None` when there is none to give. It can return `(value, message)` instead, and the message is saved with the result and, for a metric with limits, is the requirement's message. `state` is the last simulation state and `df` the full trial telemetry.
+            fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> float | None` returning the number in model units, or `None` when there is none to give. It can return `(value, message)` instead, and the message is saved with the result and, for a metric with limits, is the requirement's message. `state` is the last simulation state and `df` the full trial telemetry, or `None` during live checks.
             name: Label for this metric in results. Defaults to `fn.__name__` when omitted or empty. No requirement or other metric may have it.
             unit: Unit the value and limits are recorded in, such as `mojo_model.us.inch`. Mojo converts them from model units, so `fn`, `lower` and `upper` stay in model units. The unit's dimension is not checked against the number. `None` records the numbers as they are.
             lower: Least passing value, in model units.
             upper: Greatest passing value, in model units.
+            every: If `None` (default), the metric is measured once at end of trial. If set to N, it is also measured every N steps during simulation, posting `Requirements/{name}:value` and, with limits, `Requirements/{name}:result`. N below 1 raises `ValueError`.
+            terminate_on_fail: As in `add_requirement`.
+            terminate_on_pass: As in `add_requirement`.
+            latch_on_fail: As in `add_requirement`, except that a latch freezes only the verdict: the number is still measured at end of trial, and live too while it is being posted.
+            latch_on_pass: As in `add_requirement`, with the same exception.
+            post_result: Whether the live checks post telemetry signals.
 
         """
         self.requirements.add_metric(
@@ -374,6 +386,12 @@ class RuntimeManager:
             unit=unit,
             lower=lower,
             upper=upper,
+            every=every,
+            terminate_on_fail=terminate_on_fail,
+            terminate_on_pass=terminate_on_pass,
+            latch_on_fail=latch_on_fail,
+            latch_on_pass=latch_on_pass,
+            post_result=post_result,
             unit_system=None if self._mojo_model is None else self._mojo_model.us,
         )
 
@@ -384,6 +402,12 @@ class RuntimeManager:
         unit: UnitDescriptor | None = None,
         lower: float | None = None,
         upper: float | None = None,
+        every: int | None = None,
+        terminate_on_fail: bool = False,
+        terminate_on_pass: bool = False,
+        latch_on_fail: bool = True,
+        latch_on_pass: bool = False,
+        post_result: bool = True,
     ) -> Callable[[MetricFn], MetricFn]:
         """
         Decorator form of `add_metric`, which documents the arguments. Returns the function unchanged.
@@ -395,18 +419,30 @@ class RuntimeManager:
         """
 
         def _wrap(fn: MetricFn) -> MetricFn:
-            self.add_metric(fn, name=name, unit=unit, lower=lower, upper=upper)
+            self.add_metric(
+                fn,
+                name=name,
+                unit=unit,
+                lower=lower,
+                upper=upper,
+                every=every,
+                terminate_on_fail=terminate_on_fail,
+                terminate_on_pass=terminate_on_pass,
+                latch_on_fail=latch_on_fail,
+                latch_on_pass=latch_on_pass,
+                post_result=post_result,
+            )
             return fn
 
         return _wrap
 
     def last_passed(
-        self, name_or_fn: str | RequirementFn, state: MjState
+        self, name_or_fn: str | RequirementFn | MetricFn, state: MjState
     ) -> bool | None:
         """
-        Returns the cached live-check result for a requirement at the current sim time, or `None` if there is no verdict yet.
+        Returns the cached live-check result for a requirement or metric at the current sim time, or `None` if there is no verdict yet.
 
-        Accepts either the requirement's name or the function itself. The decorator returns the original function unchanged, so the reference from `@rm.requirement(...)` can be passed directly instead of retyping its name. Passing a function that was never registered raises `ValueError`.
+        Accepts either its name or the function itself. The decorator returns the original function unchanged, so the reference from `@rm.requirement(...)` can be passed directly instead of retyping its name. Passing a function that was never registered raises `ValueError`.
 
         `None` covers two cases callers can't tell apart: the check hasn't run at this exact sim time (`every > 1` only evaluates on some steps), or it ran and explicitly returned undetermined (`None`). Either way, treat `None` as "no verdict yet", not as failure.
 

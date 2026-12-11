@@ -3,6 +3,7 @@
 ## Unreleased Version (2026-12-XX)
 
 - Added an **Equal Axes** option to the trial viewer's Plot Editor
+- Metrics can be checked live like requirements, posting their value and verdict to telemetry
 - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
 - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation
     - Added `motor_sound` to motor and servo actuators

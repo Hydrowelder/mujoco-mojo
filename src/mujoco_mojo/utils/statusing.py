@@ -175,9 +175,17 @@ class MetricResult(MojoBaseModel):
     message: str = ""
     """What the metric function said about the value. When it said nothing, why there is no value, or empty."""
 
+    verdict: bool | None = None
+    """The metric's verdict as a requirement, which live checks can decide differently from `value`. `None` without limits."""
+
     @property
     def passed(self) -> bool | None:
-        """Whether `value` is within the limits, or `None` for a metric without limits. A limited metric with no value fails."""
+        """Whether the metric passed, or `None` for a metric without limits."""
+        return self.within_limits if self.verdict is None else self.verdict
+
+    @property
+    def within_limits(self) -> bool | None:
+        """Whether `value` is within the limits, or `None` for a metric without limits. A limited metric with no value is not."""
         if self.lower is None and self.upper is None:
             return None
         if self.value is None:
@@ -1089,7 +1097,7 @@ class JobStatus(MojoBaseModel):
         rows = []
         for (name, unit), results in sorted(recorded.items()):
             values = [r.value for r in results if r.value is not None]
-            verdicts = [r.passed for r in results if r.passed is not None]
+            verdicts = [r.within_limits for r in results if r.within_limits is not None]
             rows.append(
                 {
                     "Metric": f"{name} ({unit.strip()})" if unit else name,
