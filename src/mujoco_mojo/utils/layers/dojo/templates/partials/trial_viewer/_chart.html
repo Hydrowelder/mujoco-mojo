@@ -1045,7 +1045,7 @@
                                     <div class="flex justify-between items-start gap-3">
                                         <div class="flex-1">
                                             <p class="text-sm font-bold text-ink-strong wrap-break-word"
-                                               x-text="ann.text"></p>
+                                               x-effect="showLabel($el, ann.text)"></p>
 
                                             <p class="text-xs font-mono text-ink-muted mt-1"
                                                x-text="`X: ${formatNum(ann.x)} | Y: ${formatNum(ann.y)}`"></p>
@@ -1394,7 +1394,7 @@
                                             </div>
                                             <div class="min-w-0">
                                                 <p class="text-sm font-bold text-ink-strong truncate"
-                                                   x-text="s.label || s.type.toUpperCase()"></p>
+                                                   x-effect="showLabel($el, s.label || s.type.toUpperCase())"></p>
                                                 <p class="text-xs font-mono text-ink-muted whitespace-nowrap"
                                                    x-text="s.type === 'vline' ? `X: ${formatNum(s.x0)}` :
            s.type === 'hline' ? `Y: ${formatNum(s.y0)}` :

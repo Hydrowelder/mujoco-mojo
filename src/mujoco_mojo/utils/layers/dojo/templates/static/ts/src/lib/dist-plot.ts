@@ -6,6 +6,7 @@
 
 import type { DistEntry } from "../models";
 import { escapeHtml } from "./html";
+import { prettyUnit } from "./plot-text";
 import { themeColor, themeColorAlpha } from "./theme-colors";
 
 // the theme colors the tooltip chart uses, resolved by the caller
@@ -143,7 +144,7 @@ export function distPlot(
 
   // continuous or discrete: PDF/PMF + CDF on secondary y-axis
   const unitsLabel =
-    entry.units !== "unset" && entry.units !== "" ? entry.units : "";
+    entry.units !== "unset" && entry.units !== "" ? prettyUnit(entry.units) : "";
 
   const shapes: object[] = [];
   if (entry.nominal !== null && typeof entry.nominal === "number") {

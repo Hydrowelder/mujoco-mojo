@@ -1088,7 +1088,7 @@
                     open = !open;
                 "
                                     class="px-1.5 py-0.5 rounded hover:bg-black/5 dark:hover:bg-white/5 flex items-center gap-1.5 transition-colors">
-                                <span x-text="config.yAxes[col]?.label || col"></span>
+                                <span x-effect="showLabel($el, config.yAxes[col]?.label || col)"></span>
                                 <svg class="w-3 h-3 opacity-30 transition-transform"
                                      :class="open ? 'rotate-180' : ''"
                                      fill="none"

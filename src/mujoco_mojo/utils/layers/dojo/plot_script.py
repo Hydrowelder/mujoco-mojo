@@ -83,6 +83,14 @@ def _environment() -> Environment:
 def literal(value: Any) -> str:
     """`value` as Python source, with the double quotes the rest of Mojo's code is written in."""
     if isinstance(value, str):
+        # math reads better raw, where a raw string can hold it
+        if (
+            "\\" in value
+            and '"' not in value
+            and value.isprintable()
+            and not value.endswith("\\")
+        ):
+            return f'r"{value}"'
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, tuple):
         trailing = "," if len(value) == 1 else ""

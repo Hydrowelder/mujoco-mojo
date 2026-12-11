@@ -31,12 +31,13 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
   it("brings no stylesheet with it", () => {
     expect(existsSync(resolve(dist, "katex.css"))).toBe(false);
     expect(readdirSync(dist).filter((name) => /^katex.*\.css$/i.test(name))).toEqual([]);
-    // neither script asks for one along with it
-    expect(pageScript).not.toContain("katex.css");
-    expect(mathScript).not.toContain(".css");
-    // nor among the files any of its lazy imports preloads (CodeMirror's chunks are the only ones it has)
-    const preloads = /__vite__mapDeps=.*?m\.f=\[([^\]]*)\]/.exec(pageScript)?.[1] ?? "";
-    expect(preloads).not.toMatch(/\.css|katex/i);
+    // neither script asks for one along with it, by name or among the files its lazy imports preload. vite's own
+    // preload code mentions `.css`, and the math script can be the one that holds it
+    for (const script of [pageScript, mathScript]) {
+      expect(script).not.toMatch(/katex[\w.-]*\.css/i);
+      const preloads = /__vite__mapDeps=.*?m\.f=\[([^\]]*)\]/.exec(script)?.[1] ?? "";
+      expect(preloads).not.toMatch(/\.css|katex/i);
+    }
     // and what every page loads has none of KaTeX's rules in it
     expect(readFileSync(resolve(dist, "main.css"), "utf-8")).not.toMatch(/\.katex/);
   });

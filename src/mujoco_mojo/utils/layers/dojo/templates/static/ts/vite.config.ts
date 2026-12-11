@@ -62,6 +62,7 @@ const BUNDLED_LICENSES = "bundled-licenses.json";
 const UNBUNDLED = [
   "@fontsource-variable/roboto", // inlined into main.css as a data url
   "litegraph.js", // copied into vendored/
+  "mathjax", // copied into vendored/
   "tailwindcss", // its base styles are in main.css
 ];
 
@@ -194,6 +195,12 @@ export default defineConfig({
           src: "node_modules/litegraph.js/css/litegraph.css",
           dest: "vendored",
           rename: { stripBase: true },
+        },
+        // self-contained (its glyphs are inside it), so math needs no other request
+        {
+          src: "node_modules/mathjax/es5/tex-svg.js",
+          dest: "vendored",
+          rename: { stripBase: true, name: "mathjax-tex-svg.js" },
         },
         // marks static/dist/ as a package for hatchling's wheel build to
         // pick up, matching static/__init__.py and static/vendored/__init__.py

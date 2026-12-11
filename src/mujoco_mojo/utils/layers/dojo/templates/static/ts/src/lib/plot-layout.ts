@@ -4,6 +4,7 @@
 
 import { enumAxisIds, enumAxisLayout, enumRange } from "./enum-axes";
 import type { PlotConfig } from "./plot-config.generated";
+import { mathUnit, prettyUnit } from "./plot-text";
 import type { EnumContext } from "./plot-traces";
 import { refFrameActive, refFrameLabel, type RefFrame } from "./ref-frame";
 
@@ -82,8 +83,12 @@ export function withAxisTitles(
 ): PlotConfig {
   return {
     ...config,
-    xAxisTitle: xAxisText(config.xAxisTitle, config.xAxis.col!, xUnit),
-    yAxisTitle: yAxisText(config.yAxisTitle, yCols, yUnitList),
+    xAxisTitle: xAxisText(config.xAxisTitle, config.xAxis.col!, xUnit && mathUnit(xUnit)),
+    yAxisTitle: yAxisText(
+      config.yAxisTitle,
+      yCols,
+      yUnitList.map((u) => u && mathUnit(u)),
+    ),
   };
 }
 
@@ -276,11 +281,11 @@ export function buildLayout(input: LayoutInput): object {
   const { config, isPolar, colors } = input;
   const flags = hoverFlags(config.hover, config.showSpike);
   const xCol = config.xAxis.col!;
-  const xText = xAxisText(config.xAxisTitle, xCol, input.xUnit);
+  const xText = xAxisText(config.xAxisTitle, xCol, input.xUnit && prettyUnit(input.xUnit));
   const yText = yAxisText(
     config.yAxisTitle,
     input.enum.numericKeys,
-    input.yUnitList,
+    input.yUnitList.map((u) => u && prettyUnit(u)),
   );
 
   const xAxisObj = cartesianAxis({

@@ -273,6 +273,9 @@ import "./lib/color-picker";
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
+import { loadMathJax } from "./lib/mathjax-loader";
+import { plotHasMath, typesetPlot } from "./lib/plot-text";
+import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
 import {
   attachVerticalResizeHandle,
@@ -414,6 +417,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     data: null as Record<string, number[]> | null,
     errorState: null as string | null,
     _renderedPlotType: null as string | null,
+    // counts renders, so one that waited for MathJax can tell it has been overtaken
+    _renderCount: 0,
 
     // --- UI / MENU STATES ---
     theme: "dark",
@@ -1307,7 +1312,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // distribution's tooltip is as wide as its choices need, so each is
         // given its size. `responsive` would resize it behind this
         const sized = { ...plot.layout, width: chartEl.clientWidth, height: chartEl.clientHeight };
-        await Plotly.react(chartEl, plot.traces, sized, { displayModeBar: false });
+        // MathJax, once the main plot has loaded it, would otherwise read a pair of `$` here as math
+        await Plotly.react(chartEl, plot.traces, sized, { displayModeBar: false, typesetMath: false });
       }
 
       if (paramsEl) paramsEl.innerHTML = paramsHtml(entry);
@@ -5539,6 +5545,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
     },
 
+    // titles, labels and notes the panels list show their math as the plot does
+    showLabel,
+
     // -----------------------------------------------------------------------
     // Plotly render
     // -----------------------------------------------------------------------
@@ -5633,17 +5642,40 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         showSendToCloud: false,
         doubleClick: false as const,
       };
-      const plotEl = document.getElementById("plot-area");
-      if (plotEl && this._renderedPlotType !== this.config.plotType) {
-        Plotly.purge(plotEl);
-        this._renderedPlotType = this.config.plotType ?? null;
-        // Plotly.purge clears the plot element's event emitter, so the
-        // zoom/relayout/doubleclick handlers must be re-attached after recreating it.
-        return Plotly.newPlot("plot-area", traces, layout, config).then(() =>
-          this._attachPlotEventHandlers(),
-        );
+      const draw = () => {
+        const plotEl = document.getElementById("plot-area");
+        if (plotEl && this._renderedPlotType !== this.config.plotType) {
+          Plotly.purge(plotEl);
+          this._renderedPlotType = this.config.plotType ?? null;
+          // Plotly.purge clears the plot element's event emitter, so the
+          // zoom/relayout/doubleclick handlers must be re-attached after recreating it.
+          return Plotly.newPlot("plot-area", traces, layout, config).then(() =>
+            this._attachPlotEventHandlers(),
+          );
+        }
+        return Plotly.react("plot-area", traces, layout, config);
+      };
+
+      const render = ++this._renderCount;
+      const needsMath = plotHasMath(traces, layout);
+      if (!needsMath || window.MathJax?.version) {
+        // a page that has loaded MathJax would take two prices in a title for math
+        if (window.MathJax) typesetPlot(traces, layout);
+        return draw();
       }
-      return Plotly.react("plot-area", traces, layout, config);
+      return loadMathJax().then(
+        () => {
+          // a render asked for while MathJax was loading has the newer plot
+          if (render !== this._renderCount) return;
+          typesetPlot(traces, layout);
+          return draw();
+        },
+        (error: unknown) => {
+          console.warn("math is shown as typed", error);
+          if (render === this._renderCount) return draw();
+          return;
+        },
+      );
     },
   };
   return self;

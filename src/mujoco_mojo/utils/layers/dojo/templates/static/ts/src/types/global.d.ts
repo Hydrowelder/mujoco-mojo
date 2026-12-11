@@ -15,6 +15,12 @@ declare global {
   // Globals exposed by the compiled bundles for Alpine x-data usage
   interface Window {
     Alpine: AlpineType;
+    // set by lib/mathjax-loader.ts, and only on a page whose plot has had math
+    MathJax?: {
+      version?: string;
+      startup?: { typeset?: boolean; promise?: Promise<unknown> };
+      tex?: { packages: Record<string, string[]> };
+    };
     // dojo.default_to_fullscreen (settings.py) - set by a plain inline
     // script in base.html's <head>, read once by store.ts when it builds
     // isFullscreen's initial value. A plain classic script (base.html's)

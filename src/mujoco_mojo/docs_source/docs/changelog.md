@@ -40,6 +40,9 @@
 - Fixed the trial viewer naming recorded units on its axes after a refresh with another display unit system
 - Fixed the Trendify Script leaving the units out of the axis titles
 - The trial viewer's distribution chart now opens from an icon at the end of each row
+- The trial viewer's plot typesets `$...$` math in its titles, signal labels, notes, and shape labels
+- The notes and shapes lists, signal chips, and plot tabs show that math too
+- Plot units are written with exponents, such as kg·m²/s²
 
 > [!WARNING]
 > - **Breaking:** `Tracer`'s `width` is now `width_scale`, a multiple of the default width

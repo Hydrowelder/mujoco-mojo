@@ -6,8 +6,12 @@ import RealPlotly from "plotly.js/lib/core";
 import bar from "plotly.js/lib/bar";
 import scatter from "plotly.js/lib/scatter";
 import scatterpolar from "plotly.js/lib/scatterpolar";
+import drawing from "plotly.js/src/components/drawing";
+
+import { sizeMathFromSvg } from "./plotly-math-size";
 
 RealPlotly.register([bar, scatter, scatterpolar]);
+sizeMathFromSvg(drawing);
 
 // monitor.ts/trial-viewer.ts build trace/layout objects loosely (plain
 // object literals, not plotly.js's strict Data[]/Partial<Layout> types --

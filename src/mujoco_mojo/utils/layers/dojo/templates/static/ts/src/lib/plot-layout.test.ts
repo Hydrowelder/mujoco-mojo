@@ -65,6 +65,14 @@ describe("withAxisTitles", () => {
     expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual(["time (s)", "height (m)"]);
   });
 
+  it("writes units with products or exponents as math, which matplotlib draws", () => {
+    const filled = withAxisTitles(config, "m / s", ["energy"], ["kg*m**2/s^2"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual([
+      "time (m/s)",
+      "energy ($\\mathrm{kg{\\cdot}m^{2}/s^{2}}$)",
+    ]);
+  });
+
   it("keeps the titles set in the config", () => {
     const set = { ...config, xAxisTitle: "T", yAxisTitle: "H" };
     const filled = withAxisTitles(set, "s", ["height"], ["m"]);
