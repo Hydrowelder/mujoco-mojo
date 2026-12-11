@@ -14,6 +14,7 @@ from .load import (
     VectorForce,
     VectorTorque,
 )
+from .metric import load_metrics
 from .requirements_manager import (
     RequirementSatisfied,
     RequirementState,
@@ -55,4 +56,5 @@ __all__ = [
     "VectorForce",
     "VectorTorque",
     "VideoRecorder",
+    "load_metrics",
 ]

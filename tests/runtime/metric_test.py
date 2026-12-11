@@ -11,6 +11,7 @@ import polars as pl
 import pytest
 
 import mujoco_mojo as mojo
+from mujoco_mojo.runtime import load_metrics
 from mujoco_mojo.runtime.requirements_manager import (
     RequirementSatisfied,
     RequirementTerminated,
@@ -328,15 +329,67 @@ def test_a_latched_metric_keeps_posting_and_measuring_its_number(
     assert (result.value, result.passed) == (2.0, False)
 
 
-def test_a_metric_that_posts_nothing_is_not_called_after_it_latches(
+def test_a_latched_metric_that_posts_nothing_is_still_measured(
     manager: RuntimeManager,
 ) -> None:
-    left = run_live(manager, [9.0, 7.0, 2.0], upper=5.0, post_result=False)
+    run_live(manager, [9.0, 7.0, 2.0], upper=5.0, post_result=False)
 
-    # the second step did not call it
-    assert left == [7.0, 2.0]
+    assert manager.last_value("load") == 7.0
     signal_manager: Any = manager.signal_manager
     signal_manager.post.assert_not_called()
+
+
+def test_last_value_is_the_latest_number_in_the_metrics_unit(
+    manager: RuntimeManager,
+) -> None:
+    def load(m, s, df) -> float | None:
+        return numbers.pop(0)
+
+    numbers = [None, 0.0254, None]
+    manager.add_metric(load, every=1, unit=UnitSystem.si().inch)
+    seen = [manager.last_value(load)]
+    for time in range(3):
+        state = MagicMock()
+        state.data.time = float(time)
+        manager.requirements.step(
+            state, signal_manager=None, mojo_model=manager._mojo_model
+        )
+        seen.append(manager.last_value("load"))
+
+    assert seen == [None, None, pytest.approx(1.0), pytest.approx(1.0)]
+
+
+def test_saved_metrics_are_read_back_by_name(
+    manager: RuntimeManager, tmp_path: Path
+) -> None:
+    assert load_metrics(tmp_path / "telemetry.parquet") == {}
+    manager.add_metric(peak_height, unit=UnitSystem.si().inch, upper=1.0)
+    manager._evaluate_requirements()
+
+    # an objective is given the telemetry file, and anything else may hold the folder
+    for path in (tmp_path / "telemetry.parquet", tmp_path):
+        result = load_metrics(path)["peak_height"]
+        assert result.value == pytest.approx(PEAK / 0.0254)
+        assert result.passed
+
+
+@pytest.mark.parametrize("name", ["inch", "newton * meter", "degF"])
+def test_a_loaded_unit_converts_back_to_model_units(
+    manager: RuntimeManager, tmp_path: Path, name: str
+) -> None:
+    us = UnitSystem.si()
+    manager.add_metric(peak_height, unit=us[name])
+    manager._evaluate_requirements()
+
+    result = load_metrics(tmp_path, us)["peak_height"]
+
+    assert result.value is not None and result.unit is not None
+    assert result.value * result.unit == pytest.approx(PEAK)
+    # only the name is saved, so there is nothing to convert with without a unit system
+    unresolved = load_metrics(tmp_path)["peak_height"].unit
+    assert unresolved is not None
+    with pytest.raises(RuntimeError):
+        float(unresolved)
 
 
 def test_a_requirement_that_posts_nothing_still_has_its_verdict(

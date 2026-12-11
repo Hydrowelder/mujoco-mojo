@@ -64,6 +64,8 @@ The **Objective Function** is the "grade" you give to a simulation. It is a stan
 
 A valid objective function must accept the [`MojoModel`][mujoco_mojo.mojo_model.MojoModel], the `Path` to the telemetry outputs requested during runtime, and an [`MjState`][mujoco_mojo.mj_state.MjState] object.
 
+To score on numbers the runtime already measured, read its [metrics](../requirements/requirements.md#metrics) from the telemetry path.
+
 ???+ example "Example: Scoring Performance"
 
     ``` python

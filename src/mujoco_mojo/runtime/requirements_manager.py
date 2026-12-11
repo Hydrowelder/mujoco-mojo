@@ -116,7 +116,7 @@ class RequirementsManager:
     """Maps name to its latest decided live verdict, which is what its `result` signal posts."""
 
     _last_value: dict[str, float] = field(default_factory=dict, init=False, repr=False)
-    """Maps metric name to its latest live number, which is what its `value` signal posts."""
+    """Maps metric name to its latest live number, in its unit."""
 
     _last_check: dict[str, tuple[bool | None, str, float]] = field(
         default_factory=dict, init=False, repr=False
@@ -344,6 +344,9 @@ class RequirementsManager:
             return latched[0]
         return self._live_cache.get((name, state.data.time))
 
+    def last_value(self, name_or_fn: str | MetricFn) -> float | None:
+        return self._last_value.get(self._resolve_name(name_or_fn))
+
     def states(self) -> list[RequirementState]:
         """Where each requirement and each metric with limits stands. Safe to call from another thread while the run goes on."""
         # copies first, since the run's thread changes these as it steps
@@ -461,8 +464,8 @@ class RequirementsManager:
                                 f"{spec.noun} '{spec.name}' latched {'pass' if passed else 'fail'} "
                                 f"at t={state.data.time:.6f}"
                             )
-                elif isinstance(spec, MetricSpec) and spec.value_column is not None:
-                    # a latch freezes the verdict, not the number being posted
+                elif isinstance(spec, MetricSpec):
+                    # a latch freezes the verdict, not the number
                     self._keep_value(spec.name, spec.check(mojo_model, state, None))
 
             # post what is last known on every step so the signals are continuous;

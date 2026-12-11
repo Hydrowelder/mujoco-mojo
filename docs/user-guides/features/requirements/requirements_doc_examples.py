@@ -6,6 +6,8 @@ The documentation embeds these snippets directly via `pymdownx.snippets` section
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from mujoco_mojo import Body, MojoModel, UserData
@@ -14,6 +16,7 @@ from mujoco_mojo.runtime import (
     RequirementSatisfied,
     RequirementTerminated,
     RuntimeManager,
+    load_metrics,
 )
 from mujoco_mojo.utils import MojoDataFrame
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
@@ -258,7 +261,9 @@ def register_metric_with_message(rm: RuntimeManager) -> None:
     # --8<-- [end:metric_message]
 
 
-def register_live_metric(rm: RuntimeManager, mojo_model: MojoModel) -> None:
+def register_live_metric(
+    rm: RuntimeManager, mojo_model: MojoModel, state: MjState
+) -> None:
     """Watches a number against its limit as the run goes."""
     us = mojo_model.us
     assert us is not None
@@ -277,6 +282,15 @@ def register_live_metric(rm: RuntimeManager, mojo_model: MojoModel) -> None:
 
     # --8<-- [end:live_metric]
 
+    # --8<-- [start:last_value]
+    for _ in range(10_000):
+        rm.step(state)
+        # the latest live number, in the metric's unit, or None before the first
+        height_now = rm.last_value(height)
+        if height_now is not None and height_now > 10:
+            apply_recovery(state)
+    # --8<-- [end:last_value]
+
 
 def read_metric_results(rm: RuntimeManager) -> None:
     """Reads metric results directly off the runtime manager after the `with` block exits."""
@@ -284,6 +298,20 @@ def read_metric_results(rm: RuntimeManager) -> None:
     for result in rm.metric_results:
         print(result.name, result.value, result.unit)
     # --8<-- [end:metric_results]
+
+
+# --8<-- [start:objective_metrics]
+def objective(mojo_model: MojoModel, telemetry: Path, state: MjState) -> float:
+    """Scores a trial by how high the robot got."""
+    peak = load_metrics(telemetry, mojo_model.us)["peak_height"]
+    if peak.value is None:  # the metric gave no number
+        return float("-inf")
+    assert peak.unit is not None
+    # `value` is in the metric's unit, so this is the height in model units
+    return peak.value * peak.unit
+
+
+# --8<-- [end:objective_metrics]
 
 
 def read_results_in_process(rm: RuntimeManager) -> None:

@@ -375,7 +375,7 @@ class RuntimeManager:
             every: If `None` (default), the metric is measured once at end of trial. If set to N, it is also measured every N steps during simulation, posting `Requirements/{name}:value` and, with limits, `Requirements/{name}:result`. N below 1 raises `ValueError`.
             terminate_on_fail: As in `add_requirement`.
             terminate_on_pass: As in `add_requirement`.
-            latch_on_fail: As in `add_requirement`, except that a latch freezes only the verdict: the number is still measured at end of trial, and live too while it is being posted.
+            latch_on_fail: As in `add_requirement`, except that a latch freezes only the verdict: the number is still measured, live and at end of trial.
             latch_on_pass: As in `add_requirement`, with the same exception.
             post_result: Whether the live checks post telemetry signals.
 
@@ -457,6 +457,20 @@ class RuntimeManager:
 
         """
         return self.requirements.last_passed(name_or_fn, state)
+
+    def last_value(self, name_or_fn: str | MetricFn) -> float | None:
+        """
+        Returns the number from the latest live check of a metric, in the metric's `unit`, or `None` before the first one.
+
+        Only a metric with `every` set has live checks. Accepts either its name or the function itself. A check that gave no number leaves the one before it.
+
+        Example:
+            ```python
+            height_now = rm.last_value(height)  # or rm.last_value("height")
+            ```
+
+        """
+        return self.requirements.last_value(name_or_fn)
 
     def _evaluate_requirements(self) -> None:
         assert self.signal_manager is not None

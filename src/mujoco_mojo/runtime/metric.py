@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable
+from pathlib import Path
 
 from pydantic import FiniteFloat, field_validator, model_validator
 
@@ -14,7 +16,7 @@ from mujoco_mojo.stochas import UnitDescriptor, UnitSystem, ureg
 from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import MetricResult
+from mujoco_mojo.utils.statusing import METRICS_FNAME, MetricResult
 
 type MetricFn = Callable[
     [MojoModel, MjState, MojoDataFrame | None],
@@ -24,7 +26,34 @@ type MetricFn = Callable[
 
 logger = get_logger(__name__)
 
-__all__ = ["MetricFn", "MetricSpec"]
+__all__ = ["MetricFn", "MetricSpec", "load_metrics"]
+
+
+def load_metrics(
+    path: Path, unit_system: UnitSystem | None = None
+) -> dict[str, MetricResult]:
+    """
+    Reads the metrics a trial saved, keyed by name. Each value is in its metric's `unit`.
+
+    Args:
+        path: The trial's folder, or a file in it such as the `telemetry` path an objective is given.
+        unit_system: The model's unit system, such as `mojo_model.us`, so that `value * unit` converts back to model units. Only a unit's name is saved, so without it a `unit` cannot convert.
+
+    Returns:
+        The results, empty for a trial that saved none.
+
+    """
+    folder = path if path.is_dir() else path.parent
+    saved = folder / METRICS_FNAME
+    if not saved.exists():
+        return {}
+    metrics: dict[str, MetricResult] = {}
+    for entry in json.loads(saved.read_text(encoding="utf-8")):
+        result = MetricResult.model_validate(entry)
+        if unit_system is not None and result.unit is not None:
+            result = result.model_copy(update={"unit": unit_system[result.unit.name]})
+        metrics[result.name] = result
+    return metrics
 
 
 class MetricSpec(RequirementSpec):

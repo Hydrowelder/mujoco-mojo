@@ -201,7 +201,13 @@ A metric also takes `every`, `terminate_on_fail`, `terminate_on_pass`, `latch_on
 --8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:live_metric"
 ```
 
-The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured when the trial ends, and during the run while it is being posted.
+The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured, both during the run and when the trial ends.
+
+Control code can read the latest live number with [`last_value`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.last_value], and the latest verdict with `last_passed`:
+
+``` python
+--8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:last_value"
+```
 
 A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
 
@@ -209,6 +215,12 @@ The results are available using the manager:
 
 ``` python
 --8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:metric_results"
+```
+
+An [objective function](../optimization/optimization.md#the-objective-function-contract) reads them with [`load_metrics`][mujoco_mojo.runtime.metric.load_metrics], giving it the telemetry path. Only a unit's name is saved, so also give it `mojo_model.us` to convert with the loaded `unit`:
+
+``` python
+--8<-- "docs/user-guides/features/requirements/requirements_doc_examples.py:objective_metrics"
 ```
 
 They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus] and written to `metrics.json` in the trial directory:

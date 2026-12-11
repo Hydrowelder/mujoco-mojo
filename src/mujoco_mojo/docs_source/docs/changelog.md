@@ -4,6 +4,7 @@
 
 - Added an **Equal Axes** option to the trial viewer's Plot Editor
 - Metrics can be checked live like requirements, posting their value and verdict to telemetry
+- Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
 - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
 - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation
     - Added `motor_sound` to motor and servo actuators

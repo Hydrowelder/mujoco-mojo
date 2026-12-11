@@ -353,7 +353,18 @@ def height(
 
 ```
 
-The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured when the trial ends, and during the run while it is being posted.
+The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured, both during the run and when the trial ends.
+
+Control code can read the latest live number with [`last_value`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.last_value], and the latest verdict with `last_passed`:
+
+``` python
+for _ in range(10_000):
+    rm.step(state)
+    # the latest live number, in the metric's unit, or None before the first
+    height_now = rm.last_value(height)
+    if height_now is not None and height_now > 10:
+        apply_recovery(state)
+```
 
 A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
 
@@ -362,6 +373,21 @@ The results are available using the manager:
 ``` python
 for result in rm.metric_results:
     print(result.name, result.value, result.unit)
+```
+
+An [objective function](../optimization/optimization.md#the-objective-function-contract) reads them with [`load_metrics`][mujoco_mojo.runtime.metric.load_metrics], giving it the telemetry path. Only a unit's name is saved, so also give it `mojo_model.us` to convert with the loaded `unit`:
+
+``` python
+def objective(mojo_model: MojoModel, telemetry: Path, state: MjState) -> float:
+    """Scores a trial by how high the robot got."""
+    peak = load_metrics(telemetry, mojo_model.us)["peak_height"]
+    if peak.value is None:  # the metric gave no number
+        return float("-inf")
+    assert peak.unit is not None
+    # `value` is in the metric's unit, so this is the height in model units
+    return peak.value * peak.unit
+
+
 ```
 
 They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus] and written to `metrics.json` in the trial directory:
