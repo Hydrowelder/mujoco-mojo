@@ -459,9 +459,9 @@ class OptimizerConfig(BaseConfig):
 
     @model_validator(mode="after")
     def validate_population_size(self) -> Self:
-        generational = (Sampler.CMAES, Sampler.NSGAII, Sampler.NSGAIII)
-        if self.population_size is not None and self.sampler not in generational:
-            msg = f"`population_size` applies to the {', '.join(s.value for s in generational)} samplers, not {self.sampler.value}."
+        if self.population_size is not None and not self.sampler.is_generational:
+            generational = [s.value for s in Sampler if s.is_generational]
+            msg = f"`population_size` applies to the {', '.join(generational)} samplers, not {self.sampler.value}."
             logger.error(msg)
             raise ValueError(msg)
         return self
@@ -1528,6 +1528,8 @@ class MojoRunner:
             job_type=JobType.OPTIMIZE,
             execution_mode=ExecutionMode.LOCAL,
             direction=self.config.direction,
+            sampler=self.config.sampler.value,
+            population_size=self.config.population_size,
             n_proc=self.config.n_proc,
             seed=self.seed,
             padding_style=self.config.padding_style,
@@ -1578,10 +1580,28 @@ class MojoRunner:
             status_tracker.generate_report(min_interval=REPORT_INTERVAL)
             return score
 
+        generational = self.config.sampler.is_generational
+
         def logging_callback(
             study: optuna.study.Study, frozen_trial: optuna.trial.FrozenTrial
         ) -> None:
             t_num = frozen_trial.number
+
+            # the generational samplers note which generation proposed a trial, under a key named for the sampler
+            generation = (
+                next(
+                    (
+                        value
+                        for key, value in frozen_trial.system_attrs.items()
+                        if key.endswith(":generation") and isinstance(value, int)
+                    ),
+                    None,
+                )
+                if generational
+                else None
+            )
+            if generation is not None:
+                status_tracker.record_generation(t_num, generation)
 
             logger.info(
                 f"COMPLETED trial_{t_num:{self.config.padding_style}}, {frozen_trial.value:.5f} "

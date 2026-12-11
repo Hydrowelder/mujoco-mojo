@@ -3,6 +3,7 @@
 
 import { zoomAfter, type Zoom } from "./input-draws";
 import { binCounts } from "./metric-bounds";
+import type { Line, Stretch } from "./score-trend";
 
 // what the history chart is zoomed to: a range of trial numbers, of scores, or both
 export interface ScoreZoom {
@@ -24,15 +25,34 @@ export interface ScoreHistory {
   trials: string[];
   numbers: number[];
   scores: number[];
+  // the key of the column the values are from, and whether it is the score, the only one that has a best
+  column: string;
+  is_score: boolean;
   // the lowest score is the best one
   minimize: boolean;
+  // the generation that proposed each trial (null for one that has none), empty when the sampler has no generations,
+  // and how many trials make a generation when that is known
+  generations: (number | null)[];
+  generation_size: number | null;
 }
+
+// what is drawn over the values: how the axis names them, the rolling average and the fitted stretches
+export interface ScoreView {
+  label: string;
+  average: Line | null;
+  stretches: Stretch[];
+}
+
+export const SCORE_LABEL = "Score";
 
 export interface ScoreColors {
   text: string;
   grid: string;
   point: string;
   best: string;
+  average: string;
+  trend: string;
+  band: string;
   bar: string;
   tooltipBg: string;
   tooltipFont: string;
@@ -69,12 +89,41 @@ export function scoreSummary(history: ScoreHistory, shown: readonly number[]): s
   const total = history.scores.length;
   const counted = `${shown.length} of ${total} trial${total === 1 ? "" : "s"} in view`;
   if (shown.length === 0) return counted;
-  const best = shown.reduce((a, b) => (history.minimize ? Math.min(a, b) : Math.max(a, b)));
   const mean = shown.reduce((sum, score) => sum + score, 0) / shown.length;
+  if (!history.is_score) {
+    return `${counted}, from ${Math.min(...shown).toPrecision(4)} to ${Math.max(...shown).toPrecision(4)}, mean ${mean.toPrecision(4)}`;
+  }
+  const best = shown.reduce((a, b) => (history.minimize ? Math.min(a, b) : Math.max(a, b)));
   return `${counted}, best ${best.toPrecision(4)}, mean ${mean.toPrecision(4)}`;
 }
 
-const baseLayout = (colors: ScoreColors) => ({
+// the fitted lines of the stretches as one trace, with a gap between one and the next
+function trendTrace(stretches: readonly Stretch[], colors: ScoreColors): object | null {
+  const x: (number | null)[] = [];
+  const y: (number | null)[] = [];
+  for (const { line } of stretches) {
+    if (!line) continue;
+    if (x.length > 0) {
+      x.push(null);
+      y.push(null);
+    }
+    x.push(...line.x);
+    y.push(...line.y);
+  }
+  if (x.length === 0) return null;
+  return {
+    type: "scatter",
+    mode: "lines",
+    name: "trend",
+    x,
+    y,
+    connectgaps: false,
+    line: { color: colors.trend, width: 2, dash: "dash" },
+    hovertemplate: "trend %{y:.4g} at trial %{x:.0f}<extra></extra>",
+  };
+}
+
+export const baseLayout = (colors: ScoreColors) => ({
   autosize: true,
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "rgba(0,0,0,0)",
@@ -88,10 +137,11 @@ export function scoreFigure(
   history: ScoreHistory,
   colors: ScoreColors,
   resets = 0,
+  view: ScoreView = { label: SCORE_LABEL, average: null, stretches: [] },
 ): { traces: object[]; layout: object } | null {
   if (history.scores.length === 0) return null;
   const steps = bestSteps(history);
-  const traces = [
+  const traces: object[] = [
     {
       type: "scatter",
       mode: "markers",
@@ -102,7 +152,10 @@ export function scoreFigure(
       marker: { color: colors.point, size: 4, opacity: 0.6 },
       hovertemplate: "%{customdata}: %{y:.4g}<extra></extra>",
     },
-    {
+  ];
+  // only the score has a best
+  if (history.is_score) {
+    traces.push({
       type: "scatter",
       mode: "lines",
       name: "best so far",
@@ -110,12 +163,25 @@ export function scoreFigure(
       y: steps.y,
       line: { color: colors.best, width: 2, shape: "hv" },
       hovertemplate: "best %{y:.4g} by trial %{x}<extra></extra>",
-    },
-  ];
+    });
+  }
+  if (view.average && view.average.x.length > 0) {
+    traces.push({
+      type: "scatter",
+      mode: "lines",
+      name: "rolling average",
+      x: view.average.x,
+      y: view.average.y,
+      line: { color: colors.average, width: 2 },
+      hovertemplate: "average %{y:.4g} around trial %{x:.0f}<extra></extra>",
+    });
+  }
+  const trend = trendTrace(view.stretches, colors);
+  if (trend) traces.push(trend);
   const layout = {
     ...baseLayout(colors),
     xaxis: { title: { text: "Trial" }, gridcolor: colors.grid, zeroline: false },
-    yaxis: { title: { text: "Score" }, gridcolor: colors.grid, zeroline: false },
+    yaxis: { title: { text: view.label }, gridcolor: colors.grid, zeroline: false },
     legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom" },
     hovermode: "closest",
     uirevision: `scores/${resets}`,
@@ -129,6 +195,7 @@ export function scoreHistogramFigure(
   history: ScoreHistory,
   zoom: ScoreZoom | null,
   colors: ScoreColors,
+  label = SCORE_LABEL,
 ): { traces: object[]; layout: object } | null {
   if (history.scores.length === 0) return null;
   const range = zoom?.y ?? null;
@@ -154,7 +221,7 @@ export function scoreHistogramFigure(
     bargap: 0.05,
     showlegend: false,
     xaxis: {
-      title: { text: "Score" },
+      title: { text: label },
       gridcolor: colors.grid,
       zeroline: false,
       fixedrange: true,

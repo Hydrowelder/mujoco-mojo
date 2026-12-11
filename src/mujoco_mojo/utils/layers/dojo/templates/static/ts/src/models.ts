@@ -157,6 +157,10 @@ export interface CorrelationColumn {
   unit: string | null;
   lower: number | null;
   upper: number | null;
+  // whether it is an optimization's scores
+  is_score?: boolean;
+  // which way is better, as the metric declared it or the optimization searches for its scores
+  direction?: "minimize" | "maximize" | null;
 }
 
 // a conversion into `unit`. `converted = value * scale + offset`

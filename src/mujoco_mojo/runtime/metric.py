@@ -13,6 +13,7 @@ from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mojo_model import MojoModel
 from mujoco_mojo.runtime.requirement import CheckOutcome, RequirementSpec
 from mujoco_mojo.stochas import UnitDescriptor, UnitSystem, ureg
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.log import get_logger
@@ -67,6 +68,9 @@ class MetricSpec(RequirementSpec):
 
     upper: FiniteFloat | None = None
     """Greatest passing value, in model units."""
+
+    direction: Direction | None = None
+    """Which way is better for this number. It is only recorded, for the Dojo to compare metrics by, and has no effect on the verdict."""
 
     value_column: Column | None = None
     """The telemetry column of the live number, or `None` to post none."""
@@ -132,6 +136,7 @@ class MetricSpec(RequirementSpec):
             unit=self.unit,
             lower=None if self.lower is None else self._in_unit(self.lower),
             upper=None if self.upper is None else self._in_unit(self.upper),
+            direction=self.direction,
             message=message,
             verdict=verdict,
         )

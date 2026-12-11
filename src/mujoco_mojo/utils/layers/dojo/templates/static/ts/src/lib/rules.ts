@@ -10,6 +10,7 @@ export const RULE_HELP = {
   explained: "100% would predict every trial exactly, and 0% is no better than always guessing the average. Each trial is predicted with the formula refitted without it, so expect about this on a new one.",
   pass: "The input values for which the formula predicts a pass. For a fair count, each trial is judged with the formula refitted without it.",
   soFar: "How much of the differences between trials this term and those above it account for together. It is measured on the trials used to fit, so it reads a little high.",
+  range: "The input's values at its 10th and 90th percentiles, which the effect is measured between.",
   effect: "How much the estimate changes as this input goes from low to high (its 10th to 90th percentile), with the others at their averages.",
   matches: "How far the input in the first row would have to move to change the estimate by as much. Use it to trade one input for the other.",
 };

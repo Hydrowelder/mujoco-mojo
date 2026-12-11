@@ -10,7 +10,7 @@ from mujoco_mojo.mojo_model import MojoModel
 from mujoco_mojo.runtime.metric import MetricFn, MetricSpec
 from mujoco_mojo.runtime.requirement import CheckOutcome, RequirementSpec
 from mujoco_mojo.stochas import BaseDict, UnitDescriptor, UnitSystem
-from mujoco_mojo.typing import SignalCategory
+from mujoco_mojo.typing import Direction, SignalCategory
 from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.signal_metadata import (
@@ -213,6 +213,7 @@ class RequirementsManager:
         unit: UnitDescriptor | None = None,
         lower: float | None = None,
         upper: float | None = None,
+        direction: Direction | None = None,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -235,6 +236,7 @@ class RequirementsManager:
             unit=unit,
             lower=lower,
             upper=upper,
+            direction=direction,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,

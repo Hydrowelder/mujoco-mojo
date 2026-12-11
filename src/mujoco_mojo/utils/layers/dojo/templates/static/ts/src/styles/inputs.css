@@ -104,7 +104,12 @@
      they're being called out together here as one pair to keep in sync,
      not two independent choices. Header fields needing the darker step
      use .input-field-canvas (see above) as an override on top of this,
-     not a different base value here. */
+     not a different base value here.
+
+     A type="text" one steps on the arrow keys when it has data-step (and
+     optionally data-min and data-max; shift goes ten at a time), which
+     lib/number-step.ts handles for every page. A type="number" one steps
+     by itself. */
   .input-number-wrap {
     @apply flex items-center bg-track dark:bg-surface-inset border border-inset rounded-md shadow-sm transition-colors focus-within:ring-1 focus-within:ring-accent-500 focus-within:border-accent-500;
   }

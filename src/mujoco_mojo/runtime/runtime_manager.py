@@ -25,6 +25,7 @@ from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.runtime.tracer import Tracer
 from mujoco_mojo.runtime.video_recorder import VideoRecorder
 from mujoco_mojo.stochas import BaseDict, UnitDescriptor
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity import Proximity
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
@@ -356,6 +357,7 @@ class RuntimeManager:
         unit: UnitDescriptor | None = None,
         lower: float | None = None,
         upper: float | None = None,
+        direction: Direction | None = None,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -372,6 +374,7 @@ class RuntimeManager:
             unit: Unit the value and limits are recorded in, such as `mojo_model.us.inch`. Mojo converts them from model units, so `fn`, `lower` and `upper` stay in model units. The unit's dimension is not checked against the number. `None` records the numbers as they are.
             lower: Least passing value, in model units.
             upper: Greatest passing value, in model units.
+            direction: Which way is better for this number, `Direction.MINIMIZE` or `Direction.MAXIMIZE`. It is recorded for the Dojo, which compares metrics by it unless told otherwise, and changes neither the verdict nor an optimization's search.
             every: If `None` (default), the metric is measured once at end of trial. If set to N, it is also measured every N steps during simulation, posting `Requirements/{name}:value` and, with limits, `Requirements/{name}:result`. N below 1 raises `ValueError`.
             terminate_on_fail: As in `add_requirement`.
             terminate_on_pass: As in `add_requirement`.
@@ -386,6 +389,7 @@ class RuntimeManager:
             unit=unit,
             lower=lower,
             upper=upper,
+            direction=direction,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -402,6 +406,7 @@ class RuntimeManager:
         unit: UnitDescriptor | None = None,
         lower: float | None = None,
         upper: float | None = None,
+        direction: Direction | None = None,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -425,6 +430,7 @@ class RuntimeManager:
                 unit=unit,
                 lower=lower,
                 upper=upper,
+                direction=direction,
                 every=every,
                 terminate_on_fail=terminate_on_fail,
                 terminate_on_pass=terminate_on_pass,

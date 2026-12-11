@@ -149,7 +149,7 @@ import {
   pickMetricUnit,
   withConversions,
 } from './lib/metric-units';
-import { themeColor } from './lib/theme-colors';
+import { themeColor, themeColorAlpha } from './lib/theme-colors';
 import {
   arrangeTrials,
   defaultView,
@@ -170,7 +170,25 @@ import {
 } from './lib/trial-grid';
 import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/pagination';
 import { DOUBLE_CLICK_MS, singleClick } from './lib/single-click';
+import { FIELD_HELP } from './lib/field-help';
 import {
+  directionOf,
+  loadParetoChoice,
+  pairedValues,
+  paretoFigure,
+  paretoFront,
+  paretoSummary,
+  saveParetoChoice,
+  type Direction,
+} from './lib/pareto';
+import {
+  generationFigure,
+  generationStats,
+  generationSummary,
+  hasGenerations,
+} from './lib/generation-stats';
+import {
+  SCORE_LABEL,
   scoreFigure,
   scoreHistogramFigure,
   scoresInView,
@@ -178,8 +196,23 @@ import {
   scoreZoomAfter,
   type ScoreColors,
   type ScoreHistory,
+  type ScoreView,
   type ScoreZoom,
 } from './lib/score-history';
+import {
+  DEFAULT_STRETCHES,
+  defaultWindow,
+  loadTrendChoice,
+  MAX_STRETCHES,
+  rollingMean,
+  saveTrendChoice,
+  stretchRow,
+  stretchTrends,
+  TREND_HELP,
+  typedStretches,
+  typedWindow,
+  type StretchRow,
+} from './lib/score-trend';
 import {
   barAt,
   BY_VALUE,
@@ -187,6 +220,7 @@ import {
   clickedLimits,
   inputBars,
   inputRows,
+  DRAW_HELP,
   INPUT_VIEW_KEY,
   isCategorical,
   loadInputPick,
@@ -216,12 +250,17 @@ const RULE_CHART_ID = 'rule-chart';
 const INPUT_CHART_ID = 'input-draws-chart';
 const SCORE_CHART_ID = 'score-history-chart';
 const SCORE_HISTOGRAM_CHART_ID = 'score-histogram-chart';
+const SCORE_GENERATIONS_CHART_ID = 'score-generations-chart';
+const PARETO_CHART_ID = 'pareto-chart';
 
 const scoreColors = (): ScoreColors => ({
   text: themeColor('chart-text'),
   grid: themeColor('chart-grid-major'),
   point: themeColor('correlation-up'),
   best: themeColor('best-score'),
+  average: themeColor('warning'),
+  trend: themeColor('chart-text'),
+  band: themeColorAlpha('warning', 0.25),
   bar: themeColor('correlation-up'),
   tooltipBg: themeColor('chart-tooltip-bg'),
   tooltipFont: themeColor('chart-tooltip-font'),
@@ -348,6 +387,19 @@ function mosaic() {
     scores: null as ScoreHistory | null,
     scoreZoom: null as ScoreZoom | null,
     _scoreResets: 0,
+    // the metric shown, how many trials each average is over and how many stretches the rates are of, the window as
+    // typed, and the rate of each stretch drawn last
+    trendChoice: loadTrendChoice(),
+    windowText: loadTrendChoice().window?.toString() ?? '',
+    stretchesText: loadTrendChoice().stretches.toString(),
+    maxStretches: MAX_STRETCHES,
+    stretchRows: [] as StretchRow[],
+    trendHelp: TREND_HELP,
+    fieldHelp: FIELD_HELP,
+    // the two metrics of the Pareto front and the direction the user picked for any, and how many trials are on it
+    pareto: loadParetoChoice(),
+    paretoText: '',
+    drawHelp: DRAW_HELP,
     // the page shown of the tiles and of the table, with what each listed when it was picked
     tilePager: firstPage(),
     inputPager: firstPage(),
@@ -430,43 +482,202 @@ function mosaic() {
         this.refreshPairs(),
         this.refreshBounds(),
         this.refreshScores(),
+        this.drawPareto(),
       ]);
+    },
+
+    // the Pareto front
+
+    // the metrics it can compare, the score first
+    paretoColumns(): CorrelationColumn[] {
+      return this.scoreColumns();
+    },
+
+    // the two it shows: the ones picked, else the first two the job has
+    paretoPair(): [CorrelationColumn | undefined, CorrelationColumn | undefined] {
+      const columns = this.paretoColumns();
+      const x = columns.find((c) => c.key === this.pareto.x) ?? columns[0];
+      const y = columns.find((c) => c.key === this.pareto.y && c.key !== x?.key) ?? columns.find((c) => c.key !== x?.key);
+      return [x, y];
+    },
+
+    paretoDirection(column: CorrelationColumn | undefined): Direction {
+      return directionOf(column?.key ?? '', column?.direction, this.pareto);
+    },
+
+    async pickPareto(which: 'x' | 'y', column: CorrelationColumn) {
+      this.pareto = saveParetoChoice({ ...this.pareto, [which]: column.key });
+      await this.drawPareto();
+    },
+
+    async setParetoDirection(column: CorrelationColumn | undefined, direction: Direction) {
+      if (!column) return;
+      this.pareto = saveParetoChoice({ ...this.pareto, directions: { ...this.pareto.directions, [column.key]: direction } });
+      await this.drawPareto();
+    },
+
+    async drawPareto() {
+      const [cx, cy] = this.paretoPair();
+      if (!cx || !cy) return;
+      await Promise.all([cx, cy].filter((c) => !this.columnValues[c.key]).map((c) => this.loadValues(c.key)));
+      const xs = this.columnValues[cx.key];
+      const ys = this.columnValues[cy.key];
+      if (!xs || !ys) return;
+      const converting = (column: CorrelationColumn) => {
+        const to = this.columnConversion(column);
+        return to ? (value: number) => value * to.scale + to.offset : undefined;
+      };
+      const data = pairedValues(Object.keys(xs), xs, ys, converting(cx), converting(cy));
+      const dx = this.paretoDirection(cx);
+      const dy = this.paretoDirection(cy);
+      const front = paretoFront(data.x.map((x, i) => ({ x, y: data.y[i]! })), dx, dy);
+      this.paretoText = paretoSummary(data, front);
+      const axes = { xLabel: this.scoreLabel(cx), yLabel: this.scoreLabel(cy), dx, dy };
+      await drawChart(PARETO_CHART_ID, () => paretoFigure(data, front, axes, scoreColors()), openTrial);
     },
 
     // an optimization's scores
 
     async refreshScores() {
+      const column = this.trendChoice.column;
       try {
-        this.scores = await readJson<ScoreHistory | null>('/mosaic/api/scores');
+        const query = column === null ? '' : `?column=${encodeURIComponent(column)}`;
+        this.scores = await readJson<ScoreHistory | null>(`/mosaic/api/scores${query}`);
       } catch (e) {
         console.error('Could not load the scores:', e);
+        // a metric this job no longer has: show the score instead
+        if (column !== null && e instanceof Error && e.message === 'HTTP 404') {
+          this.trendChoice = saveTrendChoice({ ...this.trendChoice, column: null });
+          await this.refreshScores();
+        }
         return;
       }
       await this.drawScores();
     },
 
+    // the metrics the history can show, the score first
+    scoreColumns(): CorrelationColumn[] {
+      const metrics = this.columns.filter((column) => column.kind === 'metric');
+      return [...metrics.filter((column) => column.is_score), ...metrics.filter((column) => !column.is_score)];
+    },
+
+    // how a metric is named in the list and on the axis: the score by that name, a metric by its label in the unit picked
+    scoreLabel(column: CorrelationColumn | undefined): string {
+      return !column || column.is_score ? SCORE_LABEL : this.columnLabel(column.key);
+    },
+
+    shownScoreLabel(): string {
+      return this.scoreLabel(this.columns.find((column) => column.key === this.scores?.column));
+    },
+
+    async pickScoreColumn(column: CorrelationColumn) {
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, column: column.is_score ? null : column.key });
+      this.scoreZoom = null;
+      this._scoreResets++;
+      await this.refreshScores();
+    },
+
+    // what the history shows, a metric in the unit picked for it
+    shownScores(): ScoreHistory | null {
+      const history = this.scores;
+      if (!history || history.is_score) return history;
+      const to = this.columnConversion(this.columns.find((column) => column.key === history.column));
+      if (!to) return history;
+      return { ...history, scores: history.scores.map((value) => value * to.scale + to.offset) };
+    },
+
+    // the trials each average is over: the one typed, else the trials of a generation when the sampler has them, else
+    // a thirtieth of the trials
+    scoreWindow(): number {
+      return this.trendChoice.window ?? this.scores?.generation_size ?? defaultWindow(this.scores?.scores.length ?? 0);
+    },
+
+    // whether the sampler's generations are known, which is when the generations are plotted
+    hasGenerations(): boolean {
+      return this.scores !== null && hasGenerations(this.scores);
+    },
+
+    generationText(): string {
+      const history = this.shownScores();
+      return history ? generationSummary(generationStats(history, this.scoreZoom), history.generation_size) : '';
+    },
+
+    setScoreWindow() {
+      const typed = typedWindow(this.windowText);
+      if (typed === undefined) {
+        this.windowText = this.trendChoice.window?.toString() ?? '';
+        return;
+      }
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, window: typed });
+      void this.drawScores();
+    },
+
+    setStretches() {
+      const typed = typedStretches(this.stretchesText);
+      if (typed === undefined) {
+        this.stretchesText = this.trendChoice.stretches.toString();
+        return;
+      }
+      const stretches = typed ?? DEFAULT_STRETCHES;
+      this.stretchesText = stretches.toString();
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, stretches });
+      void this.drawScores();
+    },
+
+    // the rolling average and the stretches of the trials in view, whose rates the table lists
+    scoreView(history: ScoreHistory): ScoreView {
+      const window = this.scoreWindow();
+      const stretches = stretchTrends(
+        history.numbers,
+        history.scores,
+        window,
+        this.trendChoice.stretches,
+        this.scoreZoom?.x ?? null,
+      );
+      this.stretchRows = stretches.map(stretchRow);
+      return { label: this.shownScoreLabel(), average: rollingMean(history.numbers, history.scores, window), stretches };
+    },
+
     async drawScores() {
-      if (!this.scores) return;
+      const history = this.shownScores();
+      if (!history) return;
+      const view = this.scoreView(history);
       await drawChart(
         SCORE_CHART_ID,
-        () => (this.scores ? scoreFigure(this.scores, scoreColors(), this._scoreResets) : null),
+        () => scoreFigure(history, scoreColors(), this._scoreResets, view),
         openTrial,
         (event) => {
           this.scoreZoom = scoreZoomAfter(this.scoreZoom, event);
-          void this.drawScoreHistogram();
+          void this.drawScores();
         },
       );
       await this.drawScoreHistogram();
+      await this.drawGenerations();
+    },
+
+    async drawGenerations() {
+      const history = this.shownScores();
+      await drawChart(
+        SCORE_GENERATIONS_CHART_ID,
+        () => {
+          if (!history || !hasGenerations(history)) return null;
+          const stats = generationStats(history, this.scoreZoom);
+          return generationFigure(history, stats, scoreColors(), this.shownScoreLabel(), this._scoreResets);
+        },
+        () => {},
+      );
     },
 
     async drawScoreHistogram() {
+      const history = this.shownScores();
       await drawChart(SCORE_HISTOGRAM_CHART_ID, () =>
-        this.scores ? scoreHistogramFigure(this.scores, this.scoreZoom, scoreColors()) : null,
+        history ? scoreHistogramFigure(history, this.scoreZoom, scoreColors(), this.shownScoreLabel()) : null,
       );
     },
 
     scoreSummaryText(): string {
-      return this.scores ? scoreSummary(this.scores, scoresInView(this.scores, this.scoreZoom)) : '';
+      const history = this.shownScores();
+      return history ? scoreSummary(history, scoresInView(history, this.scoreZoom)) : '';
     },
 
     resetScoreZoom() {

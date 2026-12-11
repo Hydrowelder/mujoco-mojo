@@ -401,16 +401,19 @@ async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool |
 
 
 @router.get("/api/scores")
-async def get_score_history() -> ScoreHistory | None:
-    """The score of each trial of an optimization, or nothing for a job that has none."""
+async def get_score_history(column: str | None = None) -> ScoreHistory | None:
+    """The score of each trial of an optimization, or nothing for a job that has none. `column` is the key of a metric to give instead, such as `metric:peak_height`."""
     job = shared.CURRENT_JOB
     if job is None:
         return None
     try:
-        return await asyncio.to_thread(score_history, job)
+        found = await asyncio.to_thread(score_history, job, column)
     except ValueError as exc:
         logger.exception("Could not read the scores of the job")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None and column is not None:
+        raise HTTPException(status_code=404, detail=f"No metric {column} in this job")
+    return found
 
 
 @router.get("/api/inputs/draws")

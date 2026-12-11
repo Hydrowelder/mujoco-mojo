@@ -113,10 +113,16 @@ class CorrelationColumn(BaseModel):
     unit: str | None = None
     lower: float | None = None
     upper: float | None = None
+    is_score: bool = False
+    """Whether the column is an optimization's scores."""
+    direction: Direction | None = None
+    """Which way is better for a metric, which the page compares metrics by unless the user picks the other. The optimization's direction for its scores."""
 
     @classmethod
-    def of(cls, column: JobColumn) -> CorrelationColumn:
-        """The part of a table column the page needs."""
+    def of(
+        cls, column: JobColumn, score_direction: Direction | None = None
+    ) -> CorrelationColumn:
+        """The part of a table column the page needs, the scores' direction being `score_direction`."""
         return cls(
             key=column.key,
             kind=column.kind,
@@ -126,6 +132,8 @@ class CorrelationColumn(BaseModel):
             unit=column.unit,
             lower=column.lower,
             upper=column.upper,
+            is_score=column.is_score,
+            direction=score_direction if column.is_score else column.direction,
         )
 
 
@@ -155,15 +163,27 @@ class InputDraws(BaseModel):
 
 
 class ScoreHistory(BaseModel):
-    """The score each trial of an optimization ended with, in trial order."""
+    """The score each trial of an optimization ended with, in trial order, or another metric's value if one was asked for."""
 
     trials: list[str]
     """The trial folders' names."""
 
     numbers: list[int]
     scores: list[float]
+    column: str
+    """The key of the column the values are from, such as `metric:score`."""
+
+    is_score: bool = True
+    """Whether the values are the optimization's score, the only one that has a best."""
+
     minimize: bool = False
     """Whether the lowest score is the best one."""
+
+    generations: list[int | None] = []
+    """The generation that proposed each trial, as long as `numbers`, with `None` for a trial that has none. Empty when the optimization's sampler has no generations."""
+
+    generation_size: int | None = None
+    """How many trials make a generation, or `None` when the sampler has none or no generation has ended."""
 
 
 class Correlation(BaseModel):
@@ -480,7 +500,10 @@ def _search_of(job: JobStatus, metric: str, size: int) -> _Search:
 
 def trial_columns(job: JobStatus) -> list[CorrelationColumn]:
     """Every input, metric, and requirement of `job`, whether or not the matrix has it."""
-    return [CorrelationColumn.of(column) for column in cached_table(job).columns]
+    return [
+        CorrelationColumn.of(column, job.direction)
+        for column in cached_table(job).columns
+    ]
 
 
 def trial_values(job: JobStatus, key: str) -> dict[str, float | bool | str] | None:
@@ -532,10 +555,17 @@ def input_draws(job: JobStatus, key: str) -> InputDraws | None:
     )
 
 
-def score_history(job: JobStatus) -> ScoreHistory | None:
-    """The scores of the optimization `job`, or `None` when none of its trials has one. A trial with no finite score is left out."""
+def score_history(job: JobStatus, key: str | None = None) -> ScoreHistory | None:
+    """The scores of the optimization `job`, or the values of its metric `key`, or `None` when none of its trials has them. A trial with no finite value is left out."""
     table = cached_table(job)
-    column = next((c for c in table.columns if c.is_score), None)
+    column = next(
+        (
+            c
+            for c in table.columns
+            if (c.is_score if key is None else c.key == key and c.kind == "metric")
+        ),
+        None,
+    )
     if column is None:
         return None
     scored = sorted(
@@ -543,11 +573,19 @@ def score_history(job: JobStatus) -> ScoreHistory | None:
         for number, value in zip(table.data["trial"], table.data[column.key])
         if value is not None and math.isfinite(value)
     )
+    generations = [
+        status.generation if (status := job.get_trial_status(number)) else None
+        for number, _ in scored
+    ]
     return ScoreHistory(
         trials=[job.trial_num_to_path(number).name for number, _ in scored],
         numbers=[number for number, _ in scored],
         scores=[value for _, value in scored],
-        minimize=job.direction is Direction.MINIMIZE,
+        column=column.key,
+        is_score=column.is_score,
+        minimize=column.is_score and job.direction is Direction.MINIMIZE,
+        generations=generations if any(g is not None for g in generations) else [],
+        generation_size=job.generation_size,
     )
 
 

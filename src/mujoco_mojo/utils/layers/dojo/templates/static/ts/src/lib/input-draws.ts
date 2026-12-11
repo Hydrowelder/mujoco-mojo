@@ -86,6 +86,11 @@ export function inputRows(
 // the tiles' view that shows the table's trials. it is sorted by the input, which is what its limits are on
 export const tilesView = (view: GridView, key: string): GridView => ({ ...view, sort: key, failed: "" });
 
+// what the draws table's stat column is for, as markdown
+export const DRAW_HELP = {
+  stat: "How far the draw is from the middle of its distribution: in standard deviations (σ) when the distribution has a mean and a spread, and otherwise as a percentile. One past 2σ is marked.",
+};
+
 export function statText(draw: InputDraw): string {
   if (draw.z_score !== null) return `${draw.z_score >= 0 ? "+" : ""}${draw.z_score.toFixed(2)}σ`;
   return draw.percentile === null ? "-" : formatPercentile(draw.percentile);

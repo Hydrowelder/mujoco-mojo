@@ -2,53 +2,61 @@
 
 ## Unreleased Version (2026-12-XX)
 
-- Added an **Equal Axes** option to the trial viewer's Plot Editor
-- Metrics can be checked live like requirements, posting their value and verdict to telemetry
-- Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
-- `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
-- Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation
-    - Added `motor_sound` to motor and servo actuators
-- Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
-- SensAI's docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
+- Improvements for optimization
+    - An optimization now records each trial's score, which the Mosaic sorts by and correlates with the inputs, the trial viewer shows, and SensAI reads (`get_trial_scores`)
+    - A trial also records the generation that proposed it, for the `cmaes`, `nsgaii` and `nsgaiii` samplers
+    - Added `population_size` to `OptimizerConfig` for those samplers
+    - `OptimizerConfig` now has the same defaults as `mujoco-mojo run optimization`, so a study is saved to the workdir unless `storage=False`
+    - With `n_proc` above 1, candidates are now scored in separate processes, where they ran as threads that took turns
+    - Fixed resuming an optimization: `n_trial` is now the total, a trial a stopped run left running is closed, and the nominal trial's folder is kept
+    - Fixed a resumed job losing the time of its earlier runs, and `watch-workdir` rewriting the start time of a job the runner runs itself
+    - Fixed an optimization crashing with `database is locked` while the Dojo was reading its study
+    - Fixed the time remaining counting only one of each trial's `evals_per_trial` runs, and being too short when a local job's processes sit idle while it chooses candidates
+    - Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
+    - Fixed Monte Carlo and optimization trials being held to real time
+- Improvements for metrics and requirements
+    - Metrics can be checked live like requirements, posting their value and verdict to telemetry
+    - Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
+    - Metrics can declare which way is better (`direction`), which the Dojo starts from
+    - Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
+- Improvements for the Dojo's Mosaic
+    - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers
+    - Added a Pareto Front of any two metrics, which starts from each metric's direction
+    - Fills its dropdowns much sooner on large jobs, and a refresh only reads the trials that changed
+    - Tiles are paged 100 at a time and the input table 200
+    - Fixed showing an input declared in degrees or percent in radians or as a fraction, and its z-score with it
+- Improvements for the Dojo's trial viewer
+    - Added an **Equal Axes** option to the Plot Editor
+    - Versus mode keeps its loaded trials when turned off, so turning it back on is immediate
+    - The distribution chart now opens from an icon at the end of each row
+    - The plot typesets `$...$` math in its titles, signal labels, notes, and shape labels, and the notes and shapes lists, signal chips, and plot tabs show that math too
+    - Plot units are written with exponents, such as kg·m²/s²
+    - Fixed versus lines keeping another plot tab's filters after switching tabs
+    - Fixed the distribution tooltip reappearing over the plot
+    - Fixed naming recorded units on its axes after a refresh with another display unit system
+- Fixes for the Dojo
+    - Fixed hiding trials that saved no telemetry from the Mosaic, Monitor, and trial viewer
+    - Fixed failing to start on an optimization job that did not save its study
+    - Fixed repeatedly losing its connection on large jobs, and not resuming live updates afterward
+    - Fixed saving a plot profile or Signal Lab failing when the data folder is behind a symlink
+- Improvements for SensAI
+    - Added `mujoco-mojo mcp`, which lets assistants such as Claude Code use SensAI's docs and job tools
+    - Docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
     - Reloaded and the Dojo index the docs for it in the background, with a progress bar, and offer a model if you have none (`sensai.prompt_to_index`)
     - Both show whether SensAI is using basic or RAG search
-- Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
-- Fixed Monte Carlo and optimization trials being held to real time
-- Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
+- Improvements for simulation and visualization
+    - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation, and `motor_sound` to motor and servo actuators
+    - Added width scales for proximity clearance lines and tracer trails (`visualization.clearance_line_width_scale` and `trace_line_width_scale`, `Proximity.width_scale`)
+    - Abstract MJCF classes such as `GeomBase` and `SensorBase` can no longer be created directly
+    - Fixed proximity clearance lines and tracer trails showing black in the browser viewer
+    - Fixed a visualization color given as a custom hex code raising `KeyError`
+- Improvements for reports and tools
+    - Added the seed, run ID, versions, recorded metrics, and more to the runtime report
+    - Fixed the Trendify Script leaving the units out of the axis titles
+    - Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
+    - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
+    - The docs' copyright year stays current
 - Added a trainable neural player to the foosball example, and a choice of player for each side
-- Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
-- Fixed the Dojo failing to start on an optimization job that did not save its study
-- Fixed the Dojo repeatedly losing its connection on large jobs, and not resuming live updates afterward
-- Versus mode keeps its loaded trials when turned off, so turning it back on is immediate
-- Fixed versus lines keeping another plot tab's filters after switching tabs
-- The Mosaic fills its dropdowns much sooner on large jobs, and a refresh only reads the trials that changed
-- An optimization now records each trial's score, which the Mosaic sorts by and correlates with the inputs, the trial viewer shows, and SensAI reads (`get_trial_scores`)
-- Fixed resuming an optimization: `n_trial` is now the total, a trial a stopped run left running is closed, and the nominal trial's folder is kept
-- Fixed a resumed job losing the time of its earlier runs, and `watch-workdir` rewriting the start time of a job the runner runs itself
-- Fixed an optimization crashing with `database is locked` while the Dojo was reading its study
-- Fixed an optimization's time remaining counting only one of each trial's `evals_per_trial` runs
-- Fixed the time remaining of a local job being too short when its processes sit idle, as an optimization's do while it chooses candidates
-- Optimization with `n_proc` above 1 now scores its candidates in separate processes, where it ran them as threads that took turns
-- `OptimizerConfig` now has the same defaults as `mujoco-mojo run optimization`, so a study is saved to the workdir unless `storage=False`
-- Added `population_size` to `OptimizerConfig` for the `cmaes`, `nsgaii` and `nsgaiii` samplers
-- Fixed the Dojo showing an input declared in degrees or percent in radians or as a fraction, and its z-score with it
-- The Mosaic's tiles are paged 100 at a time and the input table 200
-- Added an Optimization section to the Mosaic, with the score history and a histogram of the scores in view
-- The docs' copyright year stays current
-- Fixed the Dojo hiding trials that saved no telemetry from the Mosaic, Monitor, and trial viewer
-- Fixed the trial viewer's distribution tooltip reappearing over the plot
-- Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
-- Added the seed, run ID, versions, recorded metrics, and more to the runtime report
-- Added width scales for proximity clearance lines and tracer trails (`visualization.clearance_line_width_scale` and `trace_line_width_scale`, `Proximity.width_scale`)
-- Fixed proximity clearance lines and tracer trails showing black in the browser viewer
-- Fixed a visualization color given as a custom hex code raising `KeyError`
-- Fixed saving a plot profile or Signal Lab failing when the data folder is behind a symlink
-- Fixed the trial viewer naming recorded units on its axes after a refresh with another display unit system
-- Fixed the Trendify Script leaving the units out of the axis titles
-- The trial viewer's distribution chart now opens from an icon at the end of each row
-- The trial viewer's plot typesets `$...$` math in its titles, signal labels, notes, and shape labels
-- The notes and shapes lists, signal chips, and plot tabs show that math too
-- Plot units are written with exponents, such as kg·m²/s²
 
 > [!WARNING]
 > - **Breaking:** `Tracer`'s `width` is now `width_scale`, a multiple of the default width

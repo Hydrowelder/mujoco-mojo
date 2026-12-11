@@ -669,3 +669,59 @@ class TestTheRuntimeReport:
         assert ["SLURM Job ID", "`1234`"] in rows
         assert ["Best Score", "1 (trial `00`)"] in rows
         assert ["peak", "3", "1", "2", "6", "1"] in rows
+
+
+class TestGenerations:
+    def trials(self, job: JobStatus, generations: list[int | None]) -> None:
+        for trial_num, generation in enumerate(generations):
+            trial = done_trial(trial_num, at(0), 10.0)
+            trial.generation = generation
+            job.update_trial(trial, save=False)
+
+    def test_the_size_is_the_usual_count_of_the_generations_that_have_ended(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 12)
+
+        # the nominal trial has no generation, and the last generation is still being filled
+        self.trials(job, [None, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3])
+
+        assert job.generation_size == 3
+
+    def test_the_size_is_the_one_the_optimization_set(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 4)
+        job.population_size = 48
+        self.trials(job, [None, 0, 0, 1])
+
+        assert job.generation_size == 48
+
+    def test_the_size_is_unknown_until_a_generation_has_ended(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 4)
+        self.trials(job, [None, 0, 0, 0])
+
+        assert job.generation_size is None
+
+    def test_a_sampler_without_generations_has_no_size(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 4)
+        self.trials(job, [None, None, None, None])
+
+        assert job.generation_size is None
+
+    def test_the_generation_is_kept_on_the_trial_and_saved(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 2)
+        self.trials(job, [None, None])
+        (tmp_path / "trials" / "trial_01").mkdir(parents=True)
+
+        job.record_generation(1, 4)
+        job.record_generation(9, 4)
+
+        saved = TrialStatus.model_validate_json(
+            (tmp_path / "trials" / "trial_01" / "trial_status.json").read_text()
+        )
+        kept = job.get_trial_status(1)
+        assert kept is not None
+        assert (saved.generation, kept.generation) == (4, 4)

@@ -31,7 +31,17 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 ### Optimization
 
-An optimization's Mosaic has an **Optimization** section with every trial's score against its number, and a line of the best score found by then (the lowest, when the job minimizes). A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
+An optimization's Mosaic has an **Optimization** section with every trial's score against its number, a line of the best score found by then (the lowest, when the job minimizes), and a rolling average through the noise. A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
+
+The **Show** list swaps the score for any metric of the job, such as the goals a game ended with, in the unit you picked for it. A metric has no best line. **Trials per average** sets how many trials each average takes, and left empty it is a thirtieth of the trials. If the optimizer scores a whole generation on the same serves, a generation's worth of trials is the number to give it.
+
+When the optimizer works in generations (`cmaes`, `nsgaii` and `nsgaiii`), the average defaults to the number of trials in a generation, and a chart under the histogram shows how each generation did: the middle half of its values, its median, and for the score its best. A generation is what the sampler itself recorded for each trial, so the chart is absent for any other sampler.
+
+**Number of rates** splits the trials in view into that many equal stretches, draws a dashed line through each, and lists below the chart how much the value changes for every 100 trials in it, with how far off that could be. A stretch whose change is within the noise is marked no clear change. A line needs at least four averages, so a stretch with fewer says how many it had, and the fix is fewer stretches or a smaller average. The rates come from the averages and not from single trials, since trials that played the same serves are not independent of each other. Zoom in on a range of trials to see how fast the search was learning there.
+
+### Pareto Front
+
+The **Pareto Front** section plots every trial by two metrics, the score counting as one, and marks the trials on the front: those that no other trial matches on both metrics and beats on one. It shows when the job has at least two. Pick the metric of each axis, and which way is better for it. That starts as the direction the metric declared, or lower when it declared none, and your choice is kept. Click a point to open its trial.
 
 ### Input Distributions
 

@@ -17,6 +17,9 @@ const COLORS: ScoreColors = {
   grid: "#020202",
   point: "#030303",
   best: "#040404",
+  average: "#080808",
+  trend: "#090909",
+  band: "#0a0a0a",
   bar: "#050505",
   tooltipBg: "#060606",
   tooltipFont: "#070707",
@@ -26,7 +29,17 @@ const history = (scores: number[], minimize = false): ScoreHistory => ({
   trials: scores.map((_, i) => `trial_${i}`),
   numbers: scores.map((_, i) => i),
   scores,
+  column: "metric:score",
+  is_score: true,
   minimize,
+  generations: [],
+  generation_size: null,
+});
+
+const metric = (values: number[]): ScoreHistory => ({
+  ...history(values),
+  column: "metric:goals",
+  is_score: false,
 });
 
 // what the tests read of a figure
@@ -34,7 +47,7 @@ interface Figure {
   traces: { name: string; x: number[]; y: number[]; customdata: string[] }[];
   layout: {
     xaxis: { fixedrange?: boolean; range: number[] };
-    yaxis: { fixedrange?: boolean };
+    yaxis: { fixedrange?: boolean; title: { text: string } };
     uirevision: string;
   };
 }
@@ -85,6 +98,10 @@ describe("the trials in view", () => {
     expect(scoreSummary(history([5, 6], true), [5, 6])).toContain("best 5.000");
     expect(scoreSummary(scored, [])).toBe("0 of 4 trials in view");
   });
+
+  it("are summed up by their range and mean for a metric, which has no best", () => {
+    expect(scoreSummary(metric([5, 6, 7, 8]), [6, 7])).toBe("2 of 4 trials in view, from 6.000 to 7.000, mean 6.500");
+  });
 });
 
 describe("the charts", () => {
@@ -98,6 +115,40 @@ describe("the charts", () => {
     expect(layout.yaxis.fixedrange).toBeUndefined();
     expect(layout.xaxis.fixedrange).toBeUndefined();
     expect(scoreFigure(history([]), COLORS)).toBeNull();
+  });
+
+  it("draws the rolling average and the trend of each stretch over the points when it is given them", () => {
+    const view = {
+      label: "Score",
+      average: { x: [1, 2], y: [0.5, 1.5] },
+      stretches: [
+        { first: 0, last: 3, trials: 4, averages: 4, window: 1, rate: 1, error: 0, clear: true, line: { x: [0, 3], y: [0, 3] } },
+        { first: 4, last: 7, trials: 4, averages: 2, window: 2, rate: null, error: null, clear: false, line: null },
+        { first: 8, last: 11, trials: 4, averages: 4, window: 1, rate: 1, error: 0, clear: true, line: { x: [8, 11], y: [8, 11] } },
+      ],
+    };
+
+    const { traces } = asFigure(scoreFigure(scored, COLORS, 0, view));
+
+    expect(traces.map((trace) => trace.name)).toEqual(["score", "best so far", "rolling average", "trend"]);
+    // one dashed trace, with a gap between the lines of two stretches
+    expect(traces[3]!.x).toEqual([0, 3, null, 8, 11]);
+    expect(traces[3]!.y).toEqual([0, 3, null, 8, 11]);
+  });
+
+  it("has no best line and names its axis for a metric", () => {
+    const view = { label: "goals (count)", average: null, stretches: [] };
+
+    const { traces, layout } = asFigure(scoreFigure(metric([1, 2, 3]), COLORS, 0, view));
+
+    expect(traces.map((trace) => trace.name)).toEqual(["score"]);
+    expect(layout.yaxis.title.text).toBe("goals (count)");
+  });
+
+  it("draws no trend where no stretch has a line, or an average before the trials fill a window", () => {
+    const view = { label: "Score", average: { x: [], y: [] }, stretches: [{ first: 0, last: 1, trials: 2, averages: 0, window: 5, rate: null, error: null, clear: false, line: null }] };
+
+    expect(asFigure(scoreFigure(scored, COLORS, 0, view)).traces.map((trace) => trace.name)).toEqual(["score", "best so far"]);
   });
 
   it("keeps its zoom through a redraw until the zoom is dropped", () => {

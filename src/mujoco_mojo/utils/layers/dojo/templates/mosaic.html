@@ -110,24 +110,78 @@
 </template>
 {% endmacro %}
 
+{# one axis of the Pareto front: the metric it is of, and which way is better for that metric. `at` is its place in paretoPair() #}
+{% macro pareto_axis(which, at, label) %}
+<div class="flex flex-col gap-1">
+    <span class="field-label">{{ label }} {{ field_help_icon("fieldHelp.paretoAxis", teleport=True, large=True) }}</span>
+    <div class="flex flex-wrap items-center gap-2">
+        <div class="relative w-72"
+             x-data="{ open: false }"
+             @click.away="open = false">
+            <button type="button"
+                    class="dropdown-trigger-sm h-9"
+                    :aria-expanded="open"
+                    @click="open = !open">
+                <span class="truncate"
+                      x-text="scoreLabel(paretoPair()[{{ at }}])"></span>
+                <svg class="dropdown-chevron"
+                     :class="open ? 'rotate-180' : ''"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="3"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M19 9l-7 7-7-7" />
+                </svg>
+            </button>
+            <div x-show="open"
+                 x-cloak
+                 class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                <template x-for="column in paretoColumns()"
+                          :key="column.key">
+                    <button type="button"
+                            class="w-full text-left px-3 py-1 text-sm font-mono cursor-pointer"
+                            :class="column.key === paretoPair()[{{ at }}]?.key ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                            @click="pickPareto('{{ which }}', column); open = false"
+                            x-text="scoreLabel(column)"></button>
+                </template>
+            </div>
+        </div>
+        <template x-for="direction in ['minimize', 'maximize']"
+                  :key="direction">
+            <button type="button"
+                    class="px-3 py-1 h-9 rounded-md text-sm font-bold font-mono cursor-pointer"
+                    :class="paretoDirection(paretoPair()[{{ at }}]) === direction ? 'bg-accent-500 text-white' : 'btn-secondary'"
+                    :aria-pressed="paretoDirection(paretoPair()[{{ at }}]) === direction"
+                    @click="setParetoDirection(paretoPair()[{{ at }}], direction)"
+                    x-text="direction === 'minimize' ? 'Lower is better' : 'Higher is better'"></button>
+        </template>
+        {{ field_help_icon("fieldHelp.paretoDirection", teleport=True, large=True) }}
+    </div>
+</div>
+{% endmacro %}
+
 {# the least and greatest value shown, as typed #}
 {% macro limit_inputs(show, view, set) %}
 <div class="flex items-center gap-2"
      x-show="{{ show }}"
      x-cloak>
-    <span class="field-label">Between</span>
-    <div class="w-28">
+    <span class="field-label">Between {{ field_help_icon("fieldHelp.between", teleport=True, large=True) }}</span>
+    <div class="input-number-wrap w-28">
         <input type="text"
-               class="input-text input-field-canvas h-9"
+               inputmode="decimal"
+               class="input-number"
                placeholder="min"
                aria-label="Least value shown"
                :value="{{ view }}.min"
                @input="{{ set }}({ min: $event.target.value })" />
     </div>
     <span class="field-label">and</span>
-    <div class="w-28">
+    <div class="input-number-wrap w-28">
         <input type="text"
-               class="input-text input-field-canvas h-9"
+               inputmode="decimal"
+               class="input-number"
                placeholder="max"
                aria-label="Greatest value shown"
                :value="{{ view }}.max"
@@ -295,7 +349,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 {{ outcome_chips("view.outcomes", "toggleOutcome") }}
 
                 <div class="flex items-center gap-2 sm:ml-auto">
-                    <span class="field-label">Sort by</span>
+                    <span class="field-label">Sort by {{ field_help_icon("fieldHelp.sort", teleport=True, large=True) }}</span>
                     <div class="relative w-56"
                          x-data="{ open: false }"
                          @click.away="open = false">
@@ -352,7 +406,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div class="flex items-center gap-2"
                      x-show="requirementOptions().length > 1">
-                    <span class="field-label">Failed requirement</span>
+                    <span class="field-label">Failed requirement {{ field_help_icon("fieldHelp.failedRequirement", teleport=True, large=True) }}</span>
                     <div class="relative w-56"
                          x-data="{ open: false }"
                          @click.away="open = false">
@@ -453,7 +507,79 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             icon="M3 17l6-6 4 4 8-8M21 7h-5M21 7v5",
                             badge="`${scores?.scores.length ?? 0} score${scores?.scores.length === 1 ? '' : 's'}`") %}
         <div class="card shadow-xl p-6 space-y-4">
-            <p class="text-sm text-ink-secondary">Each trial's score, with the best found by then. Drag across the history to zoom in on trials, scores or both, and the histogram counts only the trials in view. Double-click to zoom back out. Click a point to open its trial.</p>
+            <p class="text-sm text-ink-secondary">Each trial's score, with the best found by then and a rolling average through the noise. The table under the chart gives how fast the score is changing over each stretch of the trials in view, and says so when that is within the noise. Drag across the history to zoom in on trials, scores or both, and the histogram and the rates count only what is in view. Double-click to zoom back out. Click a point to open its trial.</p>
+
+            <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+                <div class="flex flex-col gap-1"
+                     x-show="scoreColumns().length > 1"
+                     x-cloak>
+                    <span class="field-label">Show {{ field_help_icon("fieldHelp.show", teleport=True, large=True) }}</span>
+                    <div class="relative w-72"
+                         x-data="{ open: false }"
+                         @click.away="open = false">
+                        <button type="button"
+                                class="dropdown-trigger-sm h-9"
+                                :aria-expanded="open"
+                                @click="open = !open">
+                            <span class="truncate"
+                                  x-text="shownScoreLabel()"></span>
+                            <svg class="dropdown-chevron"
+                                 :class="open ? 'rotate-180' : ''"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="3"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <div x-show="open"
+                             x-cloak
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                            <template x-for="column in scoreColumns()"
+                                      :key="column.key">
+                                <button type="button"
+                                        class="w-full text-left px-3 py-1 text-sm font-mono cursor-pointer"
+                                        :class="column.key === scores?.column ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                        @click="pickScoreColumn(column); open = false"
+                                        x-text="scoreLabel(column)"></button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <span class="field-label">Trials per average {{ field_help_icon("fieldHelp.window", teleport=True, large=True) }}</span>
+                    <div class="input-number-wrap w-32 h-9">
+                        <input type="text"
+                               inputmode="numeric"
+                               class="input-number"
+                               :placeholder="String(scoreWindow())"
+                               aria-label="Trials per average"
+                               data-step="1"
+                               data-min="2"
+                               x-model="windowText"
+                               @change="setScoreWindow()" />
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <span class="field-label">Number of rates {{ field_help_icon("fieldHelp.rates", teleport=True, large=True) }}</span>
+                    <div class="input-number-wrap w-32 h-9">
+                        <input type="text"
+                               inputmode="numeric"
+                               class="input-number"
+                               aria-label="Number of rates"
+                               data-step="1"
+                               data-min="1"
+                               :data-max="maxStretches"
+                               x-model="stretchesText"
+                               @change="setStretches()" />
+                    </div>
+                </div>
+            </div>
+
             <div class="flex flex-wrap items-center gap-3 text-sm font-mono text-ink-secondary">
                 <span class="tabular-nums"
                       x-text="scoreSummaryText()"></span>
@@ -465,8 +591,68 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </div>
             <div id="score-history-chart"
                  class="w-full h-80"></div>
+            {# the rate of each stretch of the trials in view (lib/score-trend.ts) #}
+            <div class="overflow-x-auto custom-scrollbar"
+                 x-show="stretchRows.length > 0"
+                 x-cloak>
+                <table class="row-table w-full text-sm font-mono">
+                    <thead>
+                        <tr class="text-left text-ink-secondary">
+                            <th class="py-1 pr-4 whitespace-nowrap">Trial numbers {{ field_help_icon("trendHelp.trials", teleport=True, large=True) }}</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">
+                                <span x-text="`Change in ${shownScoreLabel()} per 100 trials`"></span>
+                                {{ field_help_icon("trendHelp.rate", teleport=True, large=True) }}
+                            </th>
+                            <th class="py-1 w-1/2 whitespace-nowrap">Meaning {{ field_help_icon("trendHelp.meaning", teleport=True, large=True) }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="row in stretchRows"
+                                  :key="row.trials">
+                            <tr class="text-ink-body">
+                                <td class="py-1.5 pr-4 tabular-nums whitespace-nowrap"
+                                    x-text="row.trials"></td>
+                                <td class="py-1.5 pr-4 tabular-nums whitespace-nowrap"
+                                    x-text="row.rate"></td>
+                                <td class="py-1.5 text-ink-secondary"
+                                    x-text="row.verdict"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
             <div id="score-histogram-chart"
                  class="w-full h-64"></div>
+            {# for a sampler that works in generations: how each generation did (lib/generation-stats.ts) #}
+            <div x-show="hasGenerations()"
+                 x-cloak
+                 class="space-y-2">
+                <p class="text-sm text-ink-secondary">The middle half and the median of each generation's values, which are the trials the sampler proposed together, and for the score the best of each. <span class="font-mono tabular-nums"
+                          x-text="generationText()"></span></p>
+                <div id="score-generations-chart"
+                     class="w-full h-72"></div>
+            </div>
+        </div>
+        {% endcall %}
+    </section>
+
+    {# two metrics against each other, and the trials nothing beats on both (lib/pareto.ts) #}
+    <section x-show="paretoColumns().length >= 2"
+             x-cloak
+             data-toc="Pareto Front"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:mosaic:pareto:open')">
+        {% call collapsible("Pareto Front",
+                            icon="M3 3v18h18M6 7h4v4h4v4h4",
+                            badge="paretoText") %}
+        <div class="card shadow-xl p-6 space-y-4">
+            <p class="text-sm text-ink-secondary">Every trial by two metrics. A trial is on the front when no other trial is at least as good on both and better on one, so the front is the best trade-offs. Which way is better for a metric is what it declared, and you can switch it here. Click a point to open its trial.</p>
+            <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+                {{ pareto_axis("x", 0, "Across") }}
+                {{ pareto_axis("y", 1, "Up") }}
+            </div>
+            <div id="pareto-chart"
+                 class="w-full h-96"></div>
         </div>
         {% endcall %}
     </section>
@@ -484,7 +670,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div class="flex items-center gap-2">
-                    <span class="field-label">Input</span>
+                    <span class="field-label">Input {{ field_help_icon("fieldHelp.input", teleport=True, large=True) }}</span>
                     <div class="relative w-80"
                          x-data="{ open: false }"
                          @click.away="open = false">
@@ -553,7 +739,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <div class="flex flex-wrap items-center gap-1"
                          x-show="categoricalInput()"
                          x-cloak>
-                        <span class="field-label mr-1">Value</span>
+                        <span class="field-label mr-1">Value {{ field_help_icon("fieldHelp.choice", teleport=True, large=True) }}</span>
                         <template x-for="bar in categoricalInput() ? inputBars() : []"
                                   :key="bar.x">
                             <button type="button"
@@ -591,7 +777,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <tr class="text-left text-ink-secondary">
                             <th class="py-1 pr-4">{{ draw_heading("''", "'Trial'") }}</th>
                             <th class="py-1 pr-4">{{ draw_heading("byValue", "columnLabel(shownInput()?.key)") }}</th>
-                            <th class="py-1 whitespace-nowrap">Stat</th>
+                            <th class="py-1 whitespace-nowrap">Stat {{ field_help_icon("drawHelp.stat", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -747,7 +933,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </template>
                         <div class="flex items-center gap-1.5"
                              x-show="correlationFacet().options.length > 1">
-                            <span class="field-label">Input categories</span>
+                            <span class="field-label">Input categories {{ field_help_icon("fieldHelp.categories", teleport=True, large=True) }}</span>
                             <div class="w-56">
                                 {{ facet_filter("correlationFacet().options", "correlationFacet().picked",
                                                 "correlationFacet().counts", toggle="toggleCorrelationCategory(category)",
@@ -951,7 +1137,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         <div class="card shadow-xl p-6 space-y-4">
             <p class="text-sm text-ink-secondary">A short formula that estimates an outcome from the inputs. Where the outcome can pass or fail, it also says which input values pass.</p>
             <div class="flex flex-wrap items-center gap-2">
-                <span class="field-label">Outcome</span>
+                <span class="field-label">Outcome {{ field_help_icon("fieldHelp.outcome", teleport=True, large=True) }}</span>
                 <div class="relative w-80"
                      x-data="{ open: false }"
                      @click.away="open = false">
@@ -1040,7 +1226,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <thead>
                                 <tr class="text-left text-ink-secondary">
                                     <th class="py-1 pr-4">Input</th>
-                                    <th class="py-1 pr-4 whitespace-nowrap">Low to high</th>
+                                    <th class="py-1 pr-4 whitespace-nowrap">Low to high {{ field_help_icon("ruleHelp.range", teleport=True, large=True) }}</th>
                                     <th class="py-1 pr-4 whitespace-nowrap">Effect {{ field_help_icon("ruleHelp.effect", teleport=True, large=True) }}</th>
                                     <th class="py-1 whitespace-nowrap">Same effect as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
                                 </tr>
@@ -1119,7 +1305,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 How much of a metric's variation inputs explain together. Click a row to see how its first two trade off.
             </p>
             <div class="flex flex-wrap items-center gap-2">
-                <span class="field-label">Metric</span>
+                <span class="field-label">Metric {{ field_help_icon("fieldHelp.metric", teleport=True, large=True) }}</span>
                 <div class="relative w-80"
                      x-data="{ open: false }"
                      @click.away="open = false">
@@ -1352,7 +1538,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <thead>
                         <tr class="text-left text-ink-secondary">
                             <th class="py-1 pr-4">Metric</th>
-                            <th class="py-1 pr-4">Limits</th>
+                            <th class="py-1 pr-4 whitespace-nowrap">Limits {{ field_help_icon("boundHelp().limits", teleport=True, large=True) }}</th>
                             <th class="py-1 pr-4 whitespace-nowrap">Stays under {{ field_help_icon("boundHelp().under", teleport=True, large=True) }}</th>
                             <th class="py-1 pr-4 whitespace-nowrap">Stays over {{ field_help_icon("boundHelp().over", teleport=True, large=True) }}</th>
                             <th class="py-1 whitespace-nowrap">Trials {{ field_help_icon("boundHelp().trials", teleport=True, large=True) }}</th>

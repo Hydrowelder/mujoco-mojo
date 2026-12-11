@@ -499,13 +499,13 @@ class SearchModel(StrEnum):
 
 
 class Direction(StrEnum):
-    """Optimization goal for `mujoco-mojo run optimization`."""
+    """Which way is better. It is an optimization's goal for its score in `mujoco-mojo run optimization`, and the way a metric declares as better with `direction`, which the Dojo compares metrics by."""
 
     MINIMIZE = "minimize"
-    """Search for design parameters that minimize the objective score."""
+    """Lower is better. An optimization searches for design parameters that minimize the objective score, and the Dojo treats a metric's lowest values as its best."""
 
     MAXIMIZE = "maximize"
-    """Search for design parameters that maximize the objective score."""
+    """Higher is better. An optimization searches for design parameters that maximize the objective score, and the Dojo treats a metric's highest values as its best."""
 
 
 class Sampler(StrEnum):
@@ -534,6 +534,11 @@ class Sampler(StrEnum):
 
     BRUTE = "brute"
     """Exhaustive grid search over the entire space. Does not support a random seed."""
+
+    @property
+    def is_generational(self) -> bool:
+        """Whether the sampler proposes its candidates in generations, which take a population size and which the Dojo can chart. A new generational sampler is added to this list."""
+        return self in (Sampler.CMAES, Sampler.NSGAII, Sampler.NSGAIII)
 
 
 class SortMode(StrEnum):

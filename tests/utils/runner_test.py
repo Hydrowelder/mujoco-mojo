@@ -353,6 +353,53 @@ def test_an_optimization_trial_records_the_time_of_every_evaluation(
         assert status.solving.elapsed >= 3 * 0.05
 
 
+def test_only_the_samplers_that_work_in_generations_are_generational() -> None:
+    assert {s for s in Sampler if s.is_generational} == {
+        Sampler.CMAES,
+        Sampler.NSGAII,
+        Sampler.NSGAIII,
+    }
+
+
+@pytest.mark.parametrize(
+    ("sampler", "generations"),
+    [(Sampler.CMAES, True), (Sampler.NSGAII, True), (Sampler.RANDOM, False)],
+)
+def test_an_optimization_records_the_generation_of_each_trial(
+    tmp_path: Path, sampler: Sampler, generations: bool
+) -> None:
+    pytest.importorskip("optuna")
+    size = 4 if sampler.is_generational else None
+    MojoRunner(
+        generator=_design_generator,
+        runtime=_ending_runtime,
+        objective=lambda mojo_model, telemetry, state, ending: 0.0,
+        workdir=tmp_path,
+        kwargs={"ending": "satisfied"},
+        config=OptimizerConfig(
+            n_trial=10,
+            n_proc=1,
+            direction=Direction.MINIMIZE,
+            sampler=sampler,
+            population_size=size,
+        ),
+    ).run()
+
+    job = JobStatus.model_validate_json((tmp_path / JOB_STATUS_FNAME).read_text())
+    found = [
+        TrialStatus.model_validate_json(
+            (job.trial_num_to_path(n) / TRIAL_STATUS_FNAME).read_text()
+        ).generation
+        for n in range(10)
+    ]
+    assert (job.sampler, job.population_size) == (sampler.value, size)
+    # the first trial is the nominal values, which no generation proposed
+    assert found[0] is None
+    assert (found[1:] == [0, 0, 0, 0, 1, 1, 1, 1, 2]) is generations
+    if not generations:
+        assert set(found) == {None}
+
+
 def _process_objective(mojo_model: mojo.MojoModel, telemetry, state) -> float:
     return float(os.getpid())
 

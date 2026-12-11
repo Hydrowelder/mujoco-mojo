@@ -20,6 +20,7 @@ from mujoco_mojo.runtime.requirements_manager import (
 from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.stochas import UnitDescriptor, UnitSystem
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.statusing import METRICS_FNAME, REQUIREMENTS_FNAME, TrialStatus
 
 PEAK = 0.25
@@ -65,6 +66,29 @@ def test_a_metric_without_limits_records_a_number_and_checks_nothing(
     [saved] = json.loads((tmp_path / METRICS_FNAME).read_text())
     assert saved["value"] == PEAK
     assert not (tmp_path / REQUIREMENTS_FNAME).exists()
+
+
+def test_a_metrics_direction_is_recorded_and_changes_no_verdict(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height, direction=Direction.MAXIMIZE, upper=0.1)
+
+    manager._evaluate_requirements()
+
+    [result] = manager.metric_results
+    assert result.direction is Direction.MAXIMIZE
+    # the peak is over the limit whichever way is better
+    assert result.passed is False
+
+
+def test_a_metric_has_no_direction_unless_it_declares_one(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height)
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].direction is None
 
 
 def test_the_value_and_limits_are_recorded_in_the_metrics_unit(

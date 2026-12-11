@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM, ureg
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.curve_fits import Level
 from mujoco_mojo.utils.defaults import NAMED_VALUES_FNAME
 from mujoco_mojo.utils.dependence import any_effects
@@ -205,6 +206,9 @@ class JobColumn(BaseModel):
 
     limits_vary: bool = False
     """Whether a metric's limits differ from trial to trial."""
+
+    direction: Direction | None = None
+    """Which way is better for a metric, as its first trial's result declared it. `None` when it did not, and for an optimization's scores, whose direction is the job's."""
 
     checks: CheckSettings | None = None
     """How a requirement was checked."""
@@ -954,6 +958,9 @@ def _add_metrics(
             lower=lower,
             upper=upper,
             limits_vary=lower_varies or upper_varies,
+            direction=next(
+                (r.direction for r in present if r.direction is not None), None
+            ),
         )
         columns.append(column)
         series.append(pl.Series(column.key, values, dtype=pl.Float64, strict=False))

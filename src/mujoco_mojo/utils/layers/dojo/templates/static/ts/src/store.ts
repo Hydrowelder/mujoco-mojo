@@ -67,6 +67,7 @@ import type {
 // fixes that; ES modules are idempotent, so trial-viewer.ts keeping its own
 // import as well is harmless, not a double-registration.
 import type { VersusState } from "./lib/plot-profile";
+import { installNumberStep } from "./lib/number-step";
 import "./lib/color-picker";
 
 // the npm/module build doesn't auto-start itself the way the old vendored
@@ -104,6 +105,9 @@ window.mojoCollapseColorAlias = collapseColorAlias;
 // the Signal Lab's inline script (_signal_lab.html) is not bundled either, and
 // the Signal In node wraps a signal's description with this
 window.mojoWrapText = wrapText;
+
+// a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
+installNumberStep(document);
 
 // `x-hscroll` on a strip that scrolls sideways lets the mouse wheel scroll it, for a mouse with
 // no sideways wheel (lib/wheel-scroll.ts)

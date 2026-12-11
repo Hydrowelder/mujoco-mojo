@@ -5,7 +5,7 @@ import math
 import threading
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -172,6 +172,9 @@ class MetricResult(MojoBaseModel):
     upper: float | None = None
     """Greatest passing value, or `None` for no upper limit."""
 
+    direction: Direction | None = None
+    """Which way is better for this metric, which the Dojo compares metrics by unless told otherwise. `None` for neither."""
+
     message: str = ""
     """What the metric function said about the value. When it said nothing, why there is no value, or empty."""
 
@@ -285,6 +288,9 @@ class TrialStatus(MojoBaseModel):
 
     score: float | None = None
     """What the objective gave this trial in an optimization, the mean over its evaluations. `None` for a trial that is not part of an optimization, one that had no run worth scoring, or one not scored yet."""
+
+    generation: int | None = None
+    """Which generation of a generational sampler (`cmaes`, `nsgaii`, `nsgaiii`) proposed this trial, counted from 0. `None` for any other sampler, and for the first trial, which is the nominal values and not proposed by the sampler."""
 
     _path: Path | None = PrivateAttr(default=None)
     """Where this status file is serialized."""
@@ -459,6 +465,12 @@ class JobStatus(MojoBaseModel):
     direction: Direction | None = None
     """Which way an optimization looks for a better score. `None` for a job that is not an optimization."""
 
+    sampler: str | None = None
+    """The sampler an optimization searches with, by name. `None` for a job that is not an optimization."""
+
+    population_size: int | None = None
+    """How many trials make a generation, when the optimization set it. `None` when it is not a generational sampler or the sampler chose, in which case `generation_size` works it out from the trials."""
+
     earlier_elapsed: timedelta = Field(default=timedelta(0))
     """Time the job spent running in the runs before this one, which a resumed job takes over from the file it replaces (`continue_from_file`), so the total is not lost when the file is rewritten."""
 
@@ -602,6 +614,33 @@ class JobStatus(MojoBaseModel):
 
     def trial_num_to_path(self, trial_num: int) -> Path:
         return self.workdir / "trials" / f"trial_{trial_num:{self.padding_style}}"
+
+    def record_generation(self, trial_num: int, generation: int) -> None:
+        """Keeps the generation that proposed a trial on its status, and saves that. Does nothing for a trial that has no status."""
+        with self._lock:
+            status = self._cache.get(trial_num)
+            if status is None:
+                return
+            status.generation = generation
+            status.dump_to_path(self.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME)
+
+    @property
+    def generation_size(self) -> int | None:
+        """How many trials make a generation: the `population_size` the optimization set, else the usual number of trials in the generations that are complete, else `None` when the trials show no generation that has ended."""
+        if self.population_size is not None:
+            return self.population_size
+        with self._lock:
+            counts = Counter(
+                status.generation
+                for status in self._cache.values()
+                if status.generation is not None
+            )
+        if len(counts) < 2:
+            return None
+        last = max(counts)
+        return Counter(
+            n for generation, n in counts.items() if generation != last
+        ).most_common(1)[0][0]
 
     def current_trial_status(self, trial_num: int) -> TrialStatus | None:
         """Returns a trial's status as it is now, or None if it has not started. A finished trial's status no longer changes, so only the others are read from disk."""

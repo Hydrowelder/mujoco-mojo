@@ -8,7 +8,7 @@ import pytest
 
 from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.job_table import read_job_table
-from mujoco_mojo.utils.layers.dojo.correlations import score_history
+from mujoco_mojo.utils.layers.dojo.correlations import score_history, trial_columns
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, MetricResult, TrialStatus
 
 
@@ -54,7 +54,12 @@ def test_a_metric_called_score_is_not_taken_over(tmp_path: Path) -> None:
     assert table.data["metric:optimization score"].to_list() == [1.5]
 
 
-def a_job(workdir: Path, direction: Direction) -> Any:
+def read_status(workdir: Path, number: int) -> TrialStatus | None:
+    path = workdir / "trials" / f"trial_{number:02d}" / TRIAL_STATUS_FNAME
+    return TrialStatus.model_validate_json(path.read_text()) if path.exists() else None
+
+
+def a_job(workdir: Path, direction: Direction, size: int | None = None) -> Any:
     """What `score_history` reads of a job."""
     return SimpleNamespace(
         workdir=workdir,
@@ -62,6 +67,8 @@ def a_job(workdir: Path, direction: Direction) -> Any:
         n_done=3,
         direction=direction,
         trial_num_to_path=lambda number: workdir / "trials" / f"trial_{number:02d}",
+        get_trial_status=lambda number: read_status(workdir, number),
+        generation_size=size,
     )
 
 
@@ -95,6 +102,68 @@ def test_a_job_with_no_scores_has_no_history(tmp_path: Path) -> None:
     assert score_history(a_job(tmp_path, Direction.MAXIMIZE)) is None
 
 
+def test_the_history_names_its_column_and_says_it_is_the_score(tmp_path: Path) -> None:
+    write_trial(tmp_path, 0, score=1.5)
+
+    history = score_history(a_job(tmp_path, Direction.MAXIMIZE))
+
+    assert history is not None
+    assert (history.column, history.is_score) == ("metric:score", True)
+
+
+def test_the_history_can_be_of_another_metric(tmp_path: Path) -> None:
+    for number, goals in enumerate((2.0, 5.0)):
+        metric = MetricResult(name="goals", value=goals).model_dump(mode="json")
+        write_trial(tmp_path, number, score=0.5, metrics=[metric])
+    write_trial(tmp_path, 2, score=0.5)
+
+    history = score_history(a_job(tmp_path, Direction.MINIMIZE), "metric:goals")
+
+    assert history is not None
+    assert history.numbers == [0, 1]
+    assert history.scores == [2.0, 5.0]
+    assert (history.column, history.is_score) == ("metric:goals", False)
+    # only the score has a best, so the direction of the optimization says nothing of it
+    assert not history.minimize
+
+
+def test_the_history_is_only_of_a_metric_the_job_has(tmp_path: Path) -> None:
+    write_trial(tmp_path, 0, score=1.5)
+
+    assert score_history(a_job(tmp_path, Direction.MAXIMIZE), "metric:goals") is None
+    assert score_history(a_job(tmp_path, Direction.MAXIMIZE), "trial") is None
+
+
+def test_the_columns_say_which_one_is_the_score(tmp_path: Path) -> None:
+    metric = MetricResult(name="goals", value=2.0).model_dump(mode="json")
+    write_trial(tmp_path, 0, score=1.5, metrics=[metric])
+
+    columns = trial_columns(a_job(tmp_path, Direction.MAXIMIZE))
+
+    assert {c.key: c.is_score for c in columns} == {
+        "metric:goals": False,
+        "metric:score": True,
+    }
+
+
+def test_the_columns_carry_the_direction_each_metric_declared_and_the_scores_the_jobs(
+    tmp_path: Path,
+) -> None:
+    declared = MetricResult(
+        name="speed", value=2.0, direction=Direction.MAXIMIZE
+    ).model_dump(mode="json")
+    silent = MetricResult(name="goals", value=1.0).model_dump(mode="json")
+    write_trial(tmp_path, 0, score=1.5, metrics=[declared, silent])
+
+    columns = trial_columns(a_job(tmp_path, Direction.MINIMIZE))
+
+    assert {c.key: c.direction for c in columns} == {
+        "metric:speed": Direction.MAXIMIZE,
+        "metric:goals": None,
+        "metric:score": Direction.MINIMIZE,
+    }
+
+
 def test_a_score_that_is_not_a_number_is_not_kept() -> None:
     status = TrialStatus(trial_num=0)
 
@@ -103,3 +172,26 @@ def test_a_score_that_is_not_a_number_is_not_kept() -> None:
 
     status.record_score(2.0)
     assert status.score == pytest.approx(2.0)
+
+
+def test_the_history_lists_the_generation_of_each_trial(tmp_path: Path) -> None:
+    write_trial(tmp_path, 0, score=0.0)
+    for number, generation in ((1, 0), (2, 0), (3, 1)):
+        write_trial(tmp_path, number, score=1.0, generation=generation)
+
+    history = score_history(a_job(tmp_path, Direction.MAXIMIZE, size=2))
+
+    assert history is not None
+    assert history.generations == [None, 0, 0, 1]
+    assert history.generation_size == 2
+
+
+def test_the_history_of_a_sampler_without_generations_lists_none(
+    tmp_path: Path,
+) -> None:
+    write_trial(tmp_path, 0, score=1.0)
+
+    history = score_history(a_job(tmp_path, Direction.MAXIMIZE))
+
+    assert history is not None
+    assert (history.generations, history.generation_size) == ([], None)
