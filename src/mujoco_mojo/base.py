@@ -1,10 +1,13 @@
 import threading
+import time
 from pathlib import Path
 
 from filelock import FileLock
 from pydantic import BaseModel, ConfigDict
 
 _IO_LOCK = threading.Lock()
+_REPLACE_ATTEMPTS = 20
+_REPLACE_WAIT = 0.05
 
 
 class MojoBaseModel(BaseModel):
@@ -17,4 +20,20 @@ class MojoBaseModel(BaseModel):
     ) -> None:
         lock_path = path.with_suffix(path.suffix + ".lock")
         with FileLock(lock_path):
-            path.write_text(self.model_dump_json(indent=indent), encoding=encoding)
+            # a reader that does not take the lock sees the old file or the new one, never a half written one
+            temporary = path.with_suffix(path.suffix + ".tmp")
+            temporary.write_text(self.model_dump_json(indent=indent), encoding=encoding)
+            _replace(temporary, path)
+
+
+def _replace(source: Path, destination: Path) -> None:
+    """Moves `source` over `destination` in one step, trying again briefly where Windows refuses while a reader has the destination open."""
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            source.replace(destination)
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_WAIT)
+        else:
+            return
