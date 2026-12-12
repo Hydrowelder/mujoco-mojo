@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -215,6 +216,7 @@ class RequirementsManager:
         upper: float | None = None,
         direction: Direction | None = None,
         comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -239,6 +241,7 @@ class RequirementsManager:
             upper=upper,
             direction=direction,
             comment=comment,
+            use_docstring=use_docstring,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -280,6 +283,8 @@ class RequirementsManager:
         fn: RequirementFn,
         *,
         name: str | None = None,
+        comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -299,6 +304,8 @@ class RequirementsManager:
             RequirementSpec(
                 name=resolved_name,
                 fn=fn,
+                comment=comment,
+                use_docstring=use_docstring,
                 every=every,
                 terminate_on_fail=terminate_on_fail,
                 terminate_on_pass=terminate_on_pass,
@@ -314,6 +321,8 @@ class RequirementsManager:
         self,
         name: str | None = None,
         *,
+        comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -325,6 +334,8 @@ class RequirementsManager:
             self.add(
                 fn,
                 name=name,
+                comment=comment,
+                use_docstring=use_docstring,
                 every=every,
                 terminate_on_fail=terminate_on_fail,
                 terminate_on_pass=terminate_on_pass,
@@ -513,6 +524,7 @@ class RequirementsManager:
         # per-trial verdict so callers can tell e.g. "this failed" apart
         # from "this failed and would have kept re-checking every 10 steps"
         config = {
+            "comment": spec.comment,
             "every": spec.every,
             "terminate_on_fail": spec.terminate_on_fail,
             "terminate_on_pass": spec.terminate_on_pass,
@@ -581,14 +593,25 @@ class RequirementsManager:
         self,
         last_state: MjState,
         *,
-        signal_manager: SignalManager,
+        signal_manager: SignalManager | None,
         mojo_model: MojoModel,
+        results_dir: Path | None = None,
     ) -> None:
-        """Runs all requirements and metrics against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` and `metrics.json` to the trial directory."""
+        """
+        Runs all requirements and metrics against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` and `metrics.json` to `results_dir`.
+
+        Without a `signal_manager` there is no telemetry, so the functions are given `None` for it. `results_dir` is then the only place the files can go, and with it unset the results are kept in memory alone.
+        """
         from mujoco_mojo.utils.dataframe import _MojoFrame
 
-        parquet_path = signal_manager.export_path
-        df = _MojoFrame.read_parquet(parquet_path) if parquet_path.exists() else None
+        parquet_path = None if signal_manager is None else signal_manager.export_path
+        df = (
+            _MojoFrame.read_parquet(parquet_path)
+            if parquet_path is not None and parquet_path.exists()
+            else None
+        )
+        if results_dir is None and parquet_path is not None:
+            results_dir = parquet_path.parent
 
         results: list[RequirementResult] = []
         metric_results: list[MetricResult] = []
@@ -618,14 +641,15 @@ class RequirementsManager:
 
         self.results = results
         self.metric_results = metric_results
-        trial_dir = parquet_path.parent
+        if results_dir is None:
+            return
         files: tuple[tuple[str, list[RequirementResult] | list[MetricResult]], ...] = (
             (REQUIREMENTS_FNAME, results),
             (METRICS_FNAME, metric_results),
         )
         for fname, saved in files:
             if saved:
-                (trial_dir / fname).write_text(
+                (results_dir / fname).write_text(
                     json.dumps([r.model_dump() for r in saved], indent=2),
                     encoding="utf-8",
                 )

@@ -681,6 +681,110 @@ def test_force_remove_dir_skips_locked_dojo_script(tmp_path: Path) -> None:
     assert not trial_dir.exists()
 
 
+def test_a_trial_evaluated_several_times_keeps_the_mean_of_their_metrics(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    speeds = [1.0, 2.0, 6.0]
+    steady = [True, False, True]
+    # the optimizer runs the nominal design once first to find the design space, and throws it away
+    evaluated = iter(range(-1, 3))
+
+    def runtime(
+        mojo_model: mojo.MojoModel,
+        runtime_manager: rt.RuntimeManager,
+        state: mojo.MjState,
+    ) -> mojo.MojoModel:
+        evaluation = next(evaluated)
+        runtime_manager.add_metric(
+            lambda m, s, df: speeds[evaluation], name="speed", upper=4.0
+        )
+        runtime_manager.add_requirement(
+            lambda m, s, df: (steady[evaluation], "steady"), name="steady"
+        )
+        with runtime_manager as rm:
+            rm.step(state)
+        return mojo_model
+
+    MojoRunner(
+        generator=_design_generator,
+        runtime=runtime,
+        objective=lambda mojo_model, telemetry, state: 0.0,
+        workdir=tmp_path,
+        config=OptimizerConfig(
+            n_trial=1,
+            n_proc=1,
+            direction=Direction.MINIMIZE,
+            sampler=Sampler.RANDOM,
+            evals_per_trial=3,
+        ),
+    ).run()
+
+    [trial] = (tmp_path / "trials").iterdir()
+    status = TrialStatus.model_validate_json((trial / TRIAL_STATUS_FNAME).read_text())
+    [metric] = status.metrics
+    assert metric.value == pytest.approx(3.0)
+    # the last evaluation alone, at 6, is over the limit, but the mean is not
+    assert metric.passed is True
+    assert json.loads((trial / "metrics.json").read_text())[0]["value"] == (
+        pytest.approx(3.0)
+    )
+    # a requirement that failed in any evaluation fails the trial
+    results = {r.name: r.passed for r in status.requirements}
+    assert results == {"speed": True, "steady": False}
+    assert status.completion == Completion.FAILURE
+
+
+def test_an_optimization_that_records_no_signals_still_has_metrics_requirements_and_a_score(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("optuna")
+    scored: list[bool] = []
+
+    def runtime(
+        mojo_model: mojo.MojoModel,
+        runtime_manager: rt.RuntimeManager,
+        state: mojo.MjState,
+    ) -> mojo.MojoModel:
+        runtime_manager.signal_manager = None
+        runtime_manager.add_metric(lambda m, s, df: 3.0, name="goals", upper=4.0)
+        runtime_manager.add_requirement(
+            lambda m, s, df: (df is None, "no signals"), name="no_signals"
+        )
+        with runtime_manager as rm:
+            rm.step(state)
+        return mojo_model
+
+    def objective(mojo_model: mojo.MojoModel, telemetry, state) -> float:
+        scored.append(not telemetry.exists())
+        return 1.0
+
+    MojoRunner(
+        generator=_design_generator,
+        runtime=runtime,
+        objective=objective,
+        workdir=tmp_path,
+        config=OptimizerConfig(
+            n_trial=1,
+            n_proc=1,
+            direction=Direction.MAXIMIZE,
+            sampler=Sampler.RANDOM,
+        ),
+    ).run()
+
+    [trial] = (tmp_path / "trials").iterdir()
+    status = TrialStatus.model_validate_json((trial / TRIAL_STATUS_FNAME).read_text())
+    assert status.score == pytest.approx(1.0)
+    assert status.completion == Completion.SUCCESS
+    assert [m.value for m in status.metrics] == [3.0]
+    assert {r.name: r.passed for r in status.requirements} == {
+        "goals": True,
+        "no_signals": True,
+    }
+    assert (trial / "metrics.json").exists()
+    assert scored == [True]
+
+
 def test_force_remove_dir_reraises_for_unrelated_locked_file(tmp_path: Path) -> None:
     """A lock on a file other than the top-level dojo.sh still escalates to the rm -rf fallback."""
     (tmp_path / "dojo.sh").write_text("exec mujoco-mojo dojo .")

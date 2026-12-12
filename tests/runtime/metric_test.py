@@ -81,6 +81,28 @@ def test_a_metrics_direction_is_recorded_and_changes_no_verdict(
     assert result.passed is False
 
 
+def test_a_metrics_comment_is_its_functions_docstring_unless_given_or_turned_off(
+    manager: RuntimeManager,
+) -> None:
+    def described(mojo_model, state, df) -> float:
+        """The `highest` the body got, in **metres**."""
+        return PEAK
+
+    manager.add_metric(described)
+    manager.add_metric(described, name="given", comment="Given")
+    manager.add_metric(described, name="off", use_docstring=False)
+    manager.add_metric(lambda m, s, df: PEAK, name="lambda")
+
+    manager._evaluate_requirements()
+
+    assert {r.name: r.comment for r in manager.metric_results} == {
+        "described": "The `highest` the body got, in **metres**.",
+        "given": "Given",
+        "off": "",
+        "lambda": "",
+    }
+
+
 def test_a_metric_has_no_direction_unless_it_declares_one(
     manager: RuntimeManager,
 ) -> None:

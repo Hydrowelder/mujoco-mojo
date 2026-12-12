@@ -18,7 +18,7 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
     expect(mathScript).toMatch(/import\(`\.\/katex\.js`\)/);
     expect(mathScript).not.toMatch(/from\s*[`"']\.\/katex\.js/);
     // and none of the bundles hold it
-    for (const name of ["main.js", "monitor.js", "mosaic.js", "sensai.js", "trial-viewer.js", "assets/html.js", "assets/math.js"]) {
+    for (const name of ["main.js", "monitor.js", "mosaic.js", "sensai.js", "trial-viewer.js", "assets/markdown.js", "assets/math.js"]) {
       expect(readFileSync(resolve(dist, name), "utf-8"), name).not.toContain("KaTeX parse error");
     }
   });

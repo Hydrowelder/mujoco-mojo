@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, Self, runtime_checkable
 
 import mujoco
@@ -58,7 +59,10 @@ class RuntimeManager:
     """Drives a simulation: each `step` applies the loads, records telemetry and video, advances the physics and runs the live requirements. Use it as a context manager, which saves what was recorded and runs the end-of-trial checks on exit."""
 
     signal_manager: SignalManager | None = None
-    """Records telemetry each step and writes it to disk. `None` records none."""
+    """Records telemetry each step and writes it to disk. `None` records none, and the requirements and metrics are then given no telemetry."""
+
+    results_dir: Path | None = None
+    """The folder the end-of-trial `requirements.json` and `metrics.json` are written to. `None` uses the folder of the signal manager's file, and with neither the results are kept in memory only."""
 
     loads: list[Load] = field(default_factory=list)
     """Forces and controls applied each step, in the order they were registered."""
@@ -180,13 +184,13 @@ class RuntimeManager:
             controlled_exit
             and self.requirements.has_end_of_trial_checks
             and self._mojo_model is not None
-            and self.signal_manager is not None
             and self._last_state is not None
         ):
             self.requirements.run_end_of_trial_evaluation(
                 self._last_state,
                 signal_manager=self.signal_manager,
                 mojo_model=self._mojo_model,
+                results_dir=self.results_dir,
             )
 
     @classmethod
@@ -275,6 +279,8 @@ class RuntimeManager:
         fn: RequirementFn,
         *,
         name: str | None = None,
+        comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -288,6 +294,8 @@ class RuntimeManager:
         Args:
             fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> (passed, message)` where `passed` is `True`, `False`, or `None` (undetermined; only meaningful during live checks).
             name: Label for this check in results and telemetry. Defaults to `fn.__name__` when omitted or empty.
+            comment: What the check is for, in markdown. The Dojo shows it beside the requirement's name when you pick the requirement. Left empty it is the function's docstring.
+            use_docstring: Whether the function's docstring is the comment when none is given. A `comment` that is given always wins. Turn it off for a docstring that is not meant to be shown.
             every: If `None` (default), the check runs once at end of trial. If set to N, the check also runs every N steps during simulation, posting a telemetry signal under `Requirements/{name}:result`. N below 1 raises `ValueError`.
             terminate_on_fail: When `every` is set, a failing live check raises `RequirementTerminated` and the trial is marked `TERMINATED` (a requirement failure).
             terminate_on_pass: When `every` is set, a passing live check raises `RequirementSatisfied` and the trial completes early as a normal success (subject to the other requirements).
@@ -299,6 +307,8 @@ class RuntimeManager:
         self.requirements.add(
             fn,
             name=name,
+            comment=comment,
+            use_docstring=use_docstring,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -311,6 +321,8 @@ class RuntimeManager:
         self,
         name: str | None = None,
         *,
+        comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -325,6 +337,8 @@ class RuntimeManager:
 
         Args:
             name: Label for this check in results and telemetry. Defaults to the function's `__name__`.
+            comment: What the check is for, in markdown, as in `add_requirement`. Left empty it is the function's docstring.
+            use_docstring: Whether the function's docstring is the comment when none is given. A `comment` that is given always wins.
             every: When set, the check also runs inside `step()` every N steps, posting `1.0` (pass) or `0.0` (fail) under `Requirements/{name}:result` in the telemetry parquet. `df` is `None` during these live calls; use `state` instead. N below 1 raises `ValueError`.
             terminate_on_fail: When `every` is set, a failing live check raises `RequirementTerminated`, unwinds the simulation, and marks the trial `TERMINATED`.
             terminate_on_pass: When `every` is set, a passing live check raises `RequirementSatisfied`, unwinds the simulation, and lets the trial complete early as a normal success (subject to the other requirements).
@@ -339,6 +353,8 @@ class RuntimeManager:
         """
         return self.requirements.decorator(
             name,
+            comment=comment,
+            use_docstring=use_docstring,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -359,6 +375,7 @@ class RuntimeManager:
         upper: float | None = None,
         direction: Direction | None = None,
         comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -376,7 +393,8 @@ class RuntimeManager:
             lower: Least passing value, in model units.
             upper: Greatest passing value, in model units.
             direction: Which way is better for this number, `Direction.MINIMIZE` or `Direction.MAXIMIZE`. It is recorded for the Dojo, which compares metrics by it unless told otherwise, and changes neither the verdict nor an optimization's search.
-            comment: What the number measures, in a sentence. The Dojo shows it beside the metric's name when you pick the metric.
+            comment: What the number measures, in markdown. The Dojo shows it beside the metric's name when you pick the metric. Left empty it is the function's docstring.
+            use_docstring: Whether the function's docstring is the comment when none is given. Turn it off for a docstring that is not meant to be shown.
             every: If `None` (default), the metric is measured once at end of trial. If set to N, it is also measured every N steps during simulation, posting `Requirements/{name}:value` and, with limits, `Requirements/{name}:result`. N below 1 raises `ValueError`.
             terminate_on_fail: As in `add_requirement`.
             terminate_on_pass: As in `add_requirement`.
@@ -393,6 +411,7 @@ class RuntimeManager:
             upper=upper,
             direction=direction,
             comment=comment,
+            use_docstring=use_docstring,
             every=every,
             terminate_on_fail=terminate_on_fail,
             terminate_on_pass=terminate_on_pass,
@@ -411,6 +430,7 @@ class RuntimeManager:
         upper: float | None = None,
         direction: Direction | None = None,
         comment: str = "",
+        use_docstring: bool = True,
         every: int | None = None,
         terminate_on_fail: bool = False,
         terminate_on_pass: bool = False,
@@ -436,6 +456,7 @@ class RuntimeManager:
                 upper=upper,
                 direction=direction,
                 comment=comment,
+                use_docstring=use_docstring,
                 every=every,
                 terminate_on_fail=terminate_on_fail,
                 terminate_on_pass=terminate_on_pass,
@@ -484,13 +505,13 @@ class RuntimeManager:
         return self.requirements.last_value(name_or_fn)
 
     def _evaluate_requirements(self) -> None:
-        assert self.signal_manager is not None
         assert self._mojo_model is not None
         assert self._last_state is not None
         self.requirements.run_end_of_trial_evaluation(
             self._last_state,
             signal_manager=self.signal_manager,
             mojo_model=self._mojo_model,
+            results_dir=self.results_dir,
         )
 
     def step(

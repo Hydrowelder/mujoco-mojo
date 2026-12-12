@@ -815,7 +815,15 @@ function mosaic() {
         { width: window.innerWidth, height: window.innerHeight },
         this.scoreLabel(column),
         column.description ?? undefined,
+        '',
+        true,
       );
+    },
+
+    // the same for the column with this key, or nothing for a key that is none, such as the option that filters nothing
+    showTipForKey(event: Event, key: string) {
+      const column = this.columns.find((c) => c.key === key);
+      if (column) this.showColumnTip(event, column);
     },
 
     // the pointer left the row: the tip stays long enough to be moved onto

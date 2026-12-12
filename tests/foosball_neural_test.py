@@ -186,6 +186,59 @@ def test_fitting_the_scripted_player_beats_always_giving_the_average() -> None:
     assert fitted.error[1] < 0.5
 
 
+def test_the_metrics_of_a_side_come_from_how_its_game_went() -> None:
+    won = Result(scored_on=Side.YELLOW, mean_x=-0.5)
+    won.shots_at[Side.YELLOW] = 1.5
+
+    assert won.goals_for(Side.BLACK) == 1.0
+    assert won.goals_against(Side.BLACK) == 0.0
+    assert won.goals_against(Side.YELLOW) == 1.0
+    # the ball spent its time at yellow's end, which is black's attack
+    assert won.territory_for(Side.BLACK) == 0.5
+    assert won.territory_for(Side.YELLOW) == -0.5
+
+
+def test_a_game_that_records_no_signals_still_has_its_metrics(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(
+        trial_num=0,
+        base_dir=tmp_path,
+        xml_name="model.xml",
+        model_config_name=None,
+        padding_style="01d",
+    )
+
+    _, status, _ = trial.run(
+        generator=generate,
+        runtime=runtime,
+        seed=0,
+        overrides=NamedValueDict[Any](),
+        args=[],
+        kwargs={
+            "video": False,
+            "record_signals": False,
+            "game_length": 0.1,
+        },
+    )
+
+    metrics = {m.name: m for m in status.metrics}
+    assert list(metrics) == [
+        "goals_scored",
+        "goals_conceded",
+        "goal_difference",
+        "shots_at_goal",
+        "ball_territory",
+    ]
+    assert metrics["goal_difference"].value == 0.0
+    assert metrics["goals_conceded"].direction is mojo.Direction.MINIMIZE
+    assert metrics["ball_territory"].comment
+    # the one limit is the requirement, which a game nobody won does not meet
+    assert {r.name: r.passed for r in status.requirements} == {"goal_difference": False}
+    assert not list(tmp_path.rglob("telemetry.parquet"))
+    assert list(tmp_path.rglob("metrics.json"))
+
+
 def test_a_game_can_be_cut_short(tmp_path: Path) -> None:
     trial = Trial(
         trial_num=0,
@@ -204,7 +257,8 @@ def test_a_game_can_be_cut_short(tmp_path: Path) -> None:
         kwargs={"black": Algorithm.NEURAL, "video": False, "game_length": 0.1},
     )
 
-    assert status.completion == Completion.SUCCESS
+    # nobody won in a tenth of a second, which is the one requirement
+    assert status.completion == Completion.FAILURE
     assert state is not None
     assert 0.1 <= state.data.time < 0.11
 

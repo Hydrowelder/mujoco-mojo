@@ -6,23 +6,16 @@
 
 {% from 'partials/_expander.html' import expander_header %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - a plain mt-8 here previously let
-     the border-t line sit flush against (sometimes overlapping) the
-     preceding section's own content. The divider's own pt-8 (inner div)
-     is the same guarantee for the gap AFTER the line, before this
-     section's header. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Logs"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:trial-logs:open')"
      x-show="logEntries.length > 0 || logFilename">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
 
         <!-- section header -->
         <div class="px-2">
-            {% call expander_header("Logs") %}
+            {% call expander_header("Logs", icon="M9 12h6M9 16h6M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5") %}
             <!-- source file + entry count -->
             <span class="expander-badge"
                   x-show="logFilename"

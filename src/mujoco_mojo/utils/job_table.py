@@ -971,6 +971,9 @@ def _add_metrics(
         series.append(pl.Series(column.key, values, dtype=pl.Float64, strict=False))
 
 
+SCORE_DESCRIPTION = "What the objective function gave each trial, which the optimization looks for the best of. When a trial is evaluated several times it is their mean."
+"""What the score column says it is, for the pickers to show beside its name."""
+
 SCORE_COLUMN = "score"
 """The name of the column an optimization's scores are in, which is a metric with no unit and no limits, so the Mosaic can sort by it and the correlations can show which inputs move it."""
 
@@ -983,7 +986,13 @@ def _add_score(
         return
     taken = {column.name for column in columns if column.kind == "metric"}
     name = SCORE_COLUMN if SCORE_COLUMN not in taken else f"optimization {SCORE_COLUMN}"
-    column = JobColumn(kind="metric", name=name, label=name, is_score=True)
+    column = JobColumn(
+        kind="metric",
+        name=name,
+        label=name,
+        is_score=True,
+        description=SCORE_DESCRIPTION,
+    )
     columns.append(column)
     series.append(pl.Series(column.key, scores, dtype=pl.Float64, strict=False))
 
@@ -1000,6 +1009,7 @@ def _add_requirements(
             kind="requirement",
             name=name,
             label=f"passes {name}",
+            description=next((r.comment for r in found if r and r.comment), None),
             checks=_check_settings([r for r in found if r is not None]),
         )
         columns.append(column)

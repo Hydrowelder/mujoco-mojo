@@ -1,8 +1,10 @@
 {# the header of a section that collapses (styles/expander.css). the section holds the state, from mojoExpander(), and
-   the caller, if there is one, is what the header shows at its far end. icon is the path of one drawn before the title #}
+   the caller, if there is one, is what the header shows at its far end. icon is the path of the one drawn before the
+   title, which the table of contents draws beside the section's name too (lib/toc.ts). a section with no header of its
+   own names its icon with data-toc-icon on the section #}
 {% macro expander_header(title, classes="", icon="") %}
 <button type="button"
-        class="expander-header{% if classes %} {{ classes }}{% endif %}"
+        class="expander-header text-xl text-accent-500 tracking-tight hover:text-accent-400{% if classes %} {{ classes }}{% endif %}"
         :aria-expanded="open"
         @mousedown.prevent="toggle()"
         @keydown.enter.prevent="toggle()"
@@ -20,6 +22,7 @@
         </svg>
         {% if icon %}
         <svg class="w-6 h-6 shrink-0 pointer-events-none"
+             data-toc-icon
              fill="none"
              stroke="currentColor"
              stroke-width="2.5"
@@ -35,4 +38,26 @@
     {{ caller() }}
     {% endif %}
 </button>
+{% endmacro %}
+
+{# a section's heading and body. the caller is the body, icon the path of the heading's, and badge an expression of the
+   page for what the heading says of the section, drawn as a chip unless badge_classes says how #}
+{% macro collapsible(title, icon, badge="", badge_classes="expander-badge") %}
+<h2>
+    {% call expander_header(title, icon=icon) %}
+    {% if badge %}
+    <span class="{{ badge_classes }}"
+          x-text="{{ badge }}"></span>
+    {% endif %}
+    {% endcall %}
+</h2>
+<div class="expander-body-wrap expander-spill"
+     :class="open ? 'expander-open' : ''">
+    <div class="expander-body">
+        {# padding and not a margin under the heading, so it goes away with the body #}
+        <div class="pt-4">
+            {{ caller() }}
+        </div>
+    </div>
+</div>
 {% endmacro %}

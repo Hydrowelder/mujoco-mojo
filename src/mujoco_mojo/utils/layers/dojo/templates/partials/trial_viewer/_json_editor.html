@@ -6,20 +6,16 @@
 
 {% from 'partials/_expander.html' import expander_header %}
 
-<!-- JSON editor. pt-8 (padding, not margin) on the outer div guarantees
-     clearance before the divider below, immune to margin-collapsing with
-     whatever sibling section precedes this one - see _trial_logs.html's
-     identical comment for the full reasoning. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Configuration"
      @mojo-reveal="if (!open) toggle()"
      x-data="{
          ...mojoExpander('mojo:json-editor:open'),
          init() { this.$nextTick(() => this.initCodeMirror(this.$refs.cmHost)); }
      }">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
         <div class="px-2">
-            {% call expander_header("Configuration") %}
+            {% call expander_header("Configuration", icon="M10 20l4-16M18 8l4 4-4 4M6 16l-4-4 4-4") %}
             <div class="flex items-center gap-3">
                 <span x-show="!isValidJson"
                       class="text-base font-bold text-danger-500 font-mono flex items-center gap-1">

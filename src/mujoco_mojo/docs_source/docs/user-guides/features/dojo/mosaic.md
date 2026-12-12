@@ -24,7 +24,7 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 - **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
 - **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
-- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) (an optimization's scores are listed with the metrics as `score`) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories, and hovering a metric or input shows its `comment` when it has one. The arrow beside it reverses the order. A trial with no value goes last.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) (an optimization's scores are listed with the metrics as `score`) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories, and hovering a metric or input in any of the page's pickers shows its `comment` when it has one. The arrow beside it reverses the order. A trial with no value goes last.
 - Below the grid, a job of more than 100 trials is paged, 100 tiles to a page, and the page starts over when you change the search, outcomes, sort or limits.
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.

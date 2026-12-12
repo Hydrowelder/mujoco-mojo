@@ -9,6 +9,7 @@ import {
   TOP_AFTER,
   WIDE_QUERY,
   currentSection,
+  iconOf,
   shownSections,
   tableOfContents,
 } from "./toc";
@@ -137,7 +138,33 @@ describe("shownSections", () => {
   });
 });
 
+describe("iconOf", () => {
+  it("reads the icon of a section's header", () => {
+    const el = section("Logs");
+    el.innerHTML = '<svg data-toc-icon><path d="M1 1h2"/></svg><svg><path d="M9 9"/></svg>';
+    expect(iconOf(el)).toBe("M1 1h2");
+  });
+
+  it("reads the icon a section with no header names itself", () => {
+    const el = section("Plot");
+    el.dataset["tocIcon"] = "M3 3v18";
+    expect(iconOf(el)).toBe("M3 3v18");
+  });
+
+  it("is empty for a section with none, and ignores an unmarked icon", () => {
+    const el = section("Logs");
+    el.innerHTML = '<svg><path d="M9 9"/></svg>';
+    expect(iconOf(el)).toBe("");
+  });
+});
+
 describe("tableOfContents", () => {
+  it("lists the icon of each section, empty for one with none", () => {
+    section("Plot").dataset["tocIcon"] = "M3 3v18";
+    section("Logs");
+    expect(boot().icons).toEqual(["M3 3v18", ""]);
+  });
+
   it("is available only with sections to jump between", () => {
     section("Plot");
     const toc = boot();

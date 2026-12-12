@@ -26,15 +26,29 @@
     </div>
 
     <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-1.5 space-y-0.5">
-      <template x-for="title in titles"
+      <template x-for="(title, i) in titles"
                 :key="title">
         <li>
           <button type="button"
                   @click="jump(title)"
                   :aria-current="title === current ? 'location' : false"
-                  class="toc-entry block w-full truncate text-left px-2.5 py-1.5 rounded-md border-l-2 text-sm font-bold"
-                  :class="title === current ? 'border-accent-500 bg-accent-500/10 text-accent-500' : 'border-transparent text-ink-secondary hover:bg-control hover:text-accent-500'"
-                  x-text="title"></button>
+                  :title="title"
+                  class="toc-entry flex w-full items-center gap-2 text-left px-2.5 py-1.5 rounded-md border-l-2 text-sm font-bold"
+                  :class="title === current ? 'border-accent-500 bg-accent-500/10 text-accent-500' : 'border-transparent text-ink-secondary hover:bg-control hover:text-accent-500'">
+            <!-- the section's own icon, read from the page (lib/toc.ts) -->
+            <svg x-show="icons[i]"
+                 class="w-4 h-4 shrink-0"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2.5"
+                 viewBox="0 0 24 24">
+              <path stroke-linecap="round"
+                    stroke-linejoin="round"
+                    :d="icons[i]" />
+            </svg>
+            <span class="truncate"
+                  x-text="title"></span>
+          </button>
         </li>
       </template>
     </ul>

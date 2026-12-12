@@ -7,20 +7,16 @@
 {% from 'partials/_expander.html' import expander_header %}
 {% from 'partials/trial_viewer/_macros.html' import dist_type_badge, facet_filter %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - see _trial_logs.html's identical
-     comment for the full reasoning. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Distributions"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:dists:open')"
      x-show="dists.length > 0">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
 
         <!-- section header -->
         <div class="px-2">
-            {% call expander_header("Distributions") %}
+            {% call expander_header("Distributions", icon="M3 20h18M3 17c4 0 4-12 9-12s5 12 9 12") %}
             <span class="expander-badge"
                   x-text="filteredDists.length === dists.length
                   ? `${dists.length} parameter${dists.length === 1 ? '' : 's'}`

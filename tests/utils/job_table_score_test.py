@@ -7,9 +7,14 @@ from typing import Any
 import pytest
 
 from mujoco_mojo.typing import Direction
-from mujoco_mojo.utils.job_table import read_job_table
+from mujoco_mojo.utils.job_table import SCORE_DESCRIPTION, read_job_table
 from mujoco_mojo.utils.layers.dojo.correlations import score_history, trial_columns
-from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, MetricResult, TrialStatus
+from mujoco_mojo.utils.statusing import (
+    TRIAL_STATUS_FNAME,
+    MetricResult,
+    RequirementResult,
+    TrialStatus,
+)
 
 
 def write_trial(workdir: Path, number: int, **status: object) -> None:
@@ -178,7 +183,26 @@ def test_a_metrics_column_carries_its_comment_as_the_description(
     assert {c.key: c.description for c in columns} == {
         "metric:speed": "Fastest the ball moved",
         "metric:goals": None,
-        "metric:score": None,
+        "metric:score": SCORE_DESCRIPTION,
+    }
+
+
+def test_a_requirements_column_carries_its_comment_as_the_description(
+    tmp_path: Path,
+) -> None:
+    described = RequirementResult(
+        name="upright", passed=True, message="", comment="Stays upright"
+    ).model_dump(mode="json")
+    silent = RequirementResult(name="arrives", passed=True, message="").model_dump(
+        mode="json"
+    )
+    write_trial(tmp_path, 0, score=1.5, requirements=[described, silent])
+
+    columns = trial_columns(a_job(tmp_path, Direction.MINIMIZE))
+
+    assert {c.name: c.description for c in columns if c.kind == "requirement"} == {
+        "upright": "Stays upright",
+        "arrives": None,
     }
 
 

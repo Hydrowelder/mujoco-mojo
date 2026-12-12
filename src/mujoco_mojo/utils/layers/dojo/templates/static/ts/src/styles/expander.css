@@ -8,6 +8,13 @@
    not style. */
 
 @layer components {
+  /* a page section that collapses, set apart from the one above by space alone: its heading, with its own icon and
+     color, is enough to start it. a margin, so it collapses into the space a page's `space-y` leaves, and the
+     first section of a container has none */
+  .expander-section {
+    @apply mt-8 first:mt-0;
+  }
+
   /* w-full + justify-between so the header is clickable across the entire
      row, not just the width of its own chevron+label text - a plain
      `flex items-center gap-2` button only occupies its content's width,

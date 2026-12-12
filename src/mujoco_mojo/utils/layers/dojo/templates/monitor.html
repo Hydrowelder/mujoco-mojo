@@ -1,26 +1,26 @@
 {% extends "base.html" %} {% block title %}Monitor | MuJoCo Mojo{% endblock %}
 {% set page_name = "Monitor" %}
 {% block content %}
+{% from 'partials/_expander.html' import collapsible %}
 <div x-data="monitor()"
      x-init="init()">
   <!-- progress bar -->
-  <section class="mb-12"
-           data-toc="Overall Progress">
-    <div class="flex justify-between mb-2 items-center">
-      <span class="text-ink-secondary text-xl font-bold">Overall Progress</span>
-      <span class="text-3xl font-black text-accent-500"
-            x-text="status.progress.toFixed(1) + '%'"></span>
-    </div>
-
+  <section class="expander-section"
+           data-toc="Overall Progress"
+           @mojo-reveal="if (!open) toggle()"
+           x-data="mojoExpander('mojo:monitor:progress:open')">
+    {% call collapsible("Overall Progress",
+                        icon="M3 9a1 1 0 011-1h16a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1V9zM6 12h8",
+                        badge="status.progress.toFixed(1) + '%'",
+                        badge_classes="text-3xl font-black text-accent-500") %}
     <div class="w-full bg-surface rounded-full h-8 overflow-hidden border border-line shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default">
       <div class="h-full transition-all duration-500 shadow-[0_0_20px_color-mix(in_srgb,var(--color-success-500)_25%,transparent)]"
            :style="`width: ${status.progress}%; background: ${progressGradient()}`"
            :title="`${status.n_success} succeeded · ${status.n_failed} failed requirements · ${status.n_error} errored`"></div>
     </div>
-  </section>
 
-  <!-- statistic cards -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+    <!-- statistic cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
     <template x-for="(stat, index) in stats"
               :key="index">
       <div class="card card-hover p-6 flex flex-col justify-between">
@@ -60,40 +60,35 @@
 
       </div>
     </template>
-  </div>
+    </div>
+    {% endcall %}
+  </section>
 
   <!-- progress-over-time stacked histogram -->
-  <section class="mb-12"
+  <section class="expander-section"
            data-toc="Progress Over Time"
+           @mojo-reveal="if (!open) toggle()"
+           x-data="mojoExpander('mojo:monitor:timeline:open')"
            x-show="status.timeline && status.timeline.length > 0"
            x-cloak>
-    <div class="flex justify-between mb-2 items-center">
-      <span class="text-ink-secondary text-xl font-bold">Progress Over Time</span>
-    </div>
-
+    {% call collapsible("Progress Over Time", icon="M3 3v18h18M7 17v-4M11 17V9M15 17v-6M19 17V7") %}
     <div class="card p-4">
       <div id="timeline-chart"
            class="w-full h-64"></div>
     </div>
+    {% endcall %}
   </section>
 
   <!-- success trials list -->
-  <section class="mt-8"
+  <section class="expander-section"
            data-toc="Success Trials"
+           @mojo-reveal="if (!open) toggle()"
+           x-data="mojoExpander('mojo:monitor:success:open')"
            x-show="status.success_tns && status.success_tns.length > 0"
            x-cloak>
-    <h2 class="text-xl font-bold text-success-500 mb-4 flex items-center">
-      <svg class="w-6 h-6 mr-2 stroke-current"
-           fill="none"
-           viewBox="0 0 24 24"
-           stroke-width="2.5">
-        <path stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M22.9 3.7l-15.2 16.6-6.6-7.1" />
-      </svg>
-      Success Trials
-    </h2>
-
+    {% call collapsible("Success Trials",
+                        icon="M22.9 3.7l-15.2 16.6-6.6-7.1",
+                        badge="status.success_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
       <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
         <template x-for="tn in status.success_tns"
@@ -105,25 +100,19 @@
         </template>
       </div>
     </div>
+    {% endcall %}
   </section>
 
   <!-- failed trials list -->
-  <section class="mt-8"
+  <section class="expander-section"
            data-toc="Failed Trials"
+           @mojo-reveal="if (!open) toggle()"
+           x-data="mojoExpander('mojo:monitor:failed:open')"
            x-show="status.failure_tns && status.failure_tns.length > 0"
            x-cloak>
-    <h2 class="text-xl font-bold text-danger-500 mb-4 flex items-center">
-      <svg class="w-6 h-6 mr-2 stroke-current"
-           fill="none"
-           viewBox="0 0 24 24"
-           stroke-width="2.5">
-        <path stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M6 18L18 6M6 6l12 12" />
-      </svg>
-      Failed Trials
-    </h2>
-
+    {% call collapsible("Failed Trials",
+                        icon="M6 18L18 6M6 6l12 12",
+                        badge="status.failure_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
       <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
         <template x-for="tn in status.failure_tns"
@@ -135,25 +124,19 @@
         </template>
       </div>
     </div>
+    {% endcall %}
   </section>
 
   <!-- error trials list -->
-  <section class="mt-8"
+  <section class="expander-section"
            data-toc="Error Trials"
+           @mojo-reveal="if (!open) toggle()"
+           x-data="mojoExpander('mojo:monitor:error:open')"
            x-show="status.error_tns && status.error_tns.length > 0"
            x-cloak>
-    <h2 class="text-xl font-bold text-warning-500 mb-4 flex items-center">
-      <svg class="w-6 h-6 mr-2 stroke-current"
-           fill="none"
-           viewBox="0 0 24 24"
-           stroke-width="2.5">
-        <path stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-      </svg>
-      Error Trials
-    </h2>
-
+    {% call collapsible("Error Trials",
+                        icon="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z",
+                        badge="status.error_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
       <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
         <template x-for="tn in status.error_tns"
@@ -165,6 +148,7 @@
         </template>
       </div>
     </div>
+    {% endcall %}
   </section>
 
   <!-- sound the bell. data-chime-enabled (dojo.chime, settings.py) is read

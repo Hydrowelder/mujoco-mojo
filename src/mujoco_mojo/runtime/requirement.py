@@ -6,7 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import ConfigDict
+import inspect
+
+from pydantic import ConfigDict, model_validator
 from stochas.mixins import MetadataMixin
 
 from mujoco_mojo.mj_state import MjState
@@ -66,8 +68,24 @@ class RequirementSpec(MetadataMixin):
     post_result: bool = True
     """Whether the live checks are posted to telemetry."""
 
+    use_docstring: bool = True
+    """Whether the function's docstring is the `comment` when none is given, as pydantic's `use_attribute_docstrings` makes a field's docstring its description. The Dojo reads it as markdown. Only a function or method has one, not a lambda or a `functools.partial`."""
+
     column: Column | None = None
     """The telemetry column of the live verdict, or `None` to post none."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _comment_from_docstring(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or data.get("comment"):
+            return data
+        fn = data.get("fn")
+        if data.get("use_docstring", True) and (
+            inspect.isfunction(fn) or inspect.ismethod(fn)
+        ):
+            if doc := inspect.getdoc(fn):
+                return {**data, "comment": doc}
+        return data
 
     @property
     def noun(self) -> str:

@@ -44,6 +44,13 @@ export function shownSections(root: ParentNode): HTMLElement[] {
 
 const titleOf = (section: HTMLElement): string => section.dataset["toc"] ?? "";
 
+// the path of the icon a section draws before its name, which the sidebar draws too, so each is written once. a
+// header's own icon is marked `data-toc-icon` (partials/_expander.html), and a section with no header names its icon
+// in that attribute itself. empty for a section with none
+export function iconOf(section: HTMLElement): string {
+  return section.dataset["tocIcon"] || section.querySelector("svg[data-toc-icon] path")?.getAttribute("d") || "";
+}
+
 // the index of the section being read, given the top of each in the window and the one last jumped to.
 //
 // that is the last section to have passed the reading line. a page's final sections may be too short to ever
@@ -90,6 +97,8 @@ export function tableOfContents() {
     // whether the page is far enough down to offer a way back to its top
     scrolled: false,
     titles: [] as string[],
+    // the icon path of each title, in its order, empty for one with none
+    icons: [] as string[],
     current: "",
     jumpedTo: "",
     _frame: null as number | null,
@@ -165,6 +174,8 @@ export function tableOfContents() {
       const titles = sections.map(titleOf);
       // assigned only on a change, so the list is not redrawn on every scroll
       if (titles.join("\n") !== this.titles.join("\n")) this.titles = titles;
+      const icons = sections.map(iconOf);
+      if (icons.join("\n") !== this.icons.join("\n")) this.icons = icons;
       this.scrolled = window.scrollY > TOP_AFTER;
       const page = {
         y: window.scrollY,

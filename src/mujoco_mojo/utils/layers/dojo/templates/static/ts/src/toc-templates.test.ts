@@ -57,14 +57,30 @@ describe("the sections the table of contents lists", () => {
   // a jump to a collapsed section would otherwise land on its closed header
   it("opens a collapsible section that is jumped to", () => {
     const collapsible = marked.flatMap((t) => t.sections).filter((s) => s.tag.includes("mojoExpander("));
-    // five on the trial viewer and nine on the Mosaic
-    expect(collapsible.length).toBe(14);
+    // five on the Monitor, five on the trial viewer and nine on the Mosaic
+    expect(collapsible.length).toBe(19);
     for (const { tag } of collapsible) expect(tag, tag).toContain(`@${REVEAL_EVENT}="if (!open) toggle()"`);
   });
 
   it("gives every collapsible section a storage key of its own", () => {
     const keys = marked.flatMap((t) => t.sections).flatMap((s) => /mojoExpander\('([^']*)'\)/.exec(s.tag)?.[1] ?? []);
-    expect(keys.length).toBe(14);
+    expect(keys.length).toBe(19);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  // the space above a section is one class (styles/expander.css), so a page does not set its own or draw a divider
+  it("spaces the Monitor's and the trial viewer's collapsible sections with `expander-section`", () => {
+    const pages = marked.filter((t) => t.name === "monitor.html" || t.name.startsWith("partials/trial_viewer"));
+    const collapsible = pages.flatMap((t) => t.sections).filter((s) => s.tag.includes("mojoExpander("));
+    expect(collapsible.length).toBe(10);
+    for (const { tag } of collapsible) expect(tag, tag).toContain("expander-section");
+    for (const { name } of pages) expect(read(name), name).not.toContain("border-t border-line");
+  });
+
+  // the sidebar draws the icon a section does, read from the page, so a section without one leaves a gap in its list
+  it("gives every section an icon, from its header or on the section itself", () => {
+    for (const { title, tag, after } of marked.flatMap((t) => t.sections)) {
+      expect(tag.includes("data-toc-icon") || /\sicon="M[^"]+"/.test(after), title).toBe(true);
+    }
   });
 });

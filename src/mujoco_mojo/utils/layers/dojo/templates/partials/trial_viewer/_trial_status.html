@@ -54,20 +54,16 @@
 </span>
 {% endmacro %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - see _trial_logs.html's identical
-     comment for the full reasoning. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Trial Execution"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:trial-status:open')"
      x-show="trialStatus !== null">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
 
         <!-- section header -->
         <div class="px-2">
-            {% call expander_header("Trial Execution") %}
+            {% call expander_header("Trial Execution", icon="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z") %}
             <!-- completion badge -->
             <template x-if="trialStatus">
                 <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"

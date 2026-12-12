@@ -33,6 +33,19 @@ class Result(BaseModel):
     )
     """For each side's goal, how far the ball traveled toward it while headed for its mouth, in table lengths."""
 
+    def goals_for(self, side: Side) -> float:
+        """1 when `side` scored, else 0."""
+        return float(self.scored_on is side.opponent)
+
+    def goals_against(self, side: Side) -> float:
+        """1 when `side` was scored on, else 0."""
+        return float(self.scored_on is side)
+
+    def territory_for(self, side: Side) -> float:
+        """How far toward the opponent's end the ball was on average while in play, from -1 at `side`'s own end to 1 at the opponent's."""
+        # a side's own end is toward its sign
+        return -side.sign * self.mean_x
+
     def score_for(self, side: Side) -> float:
         """How the game went for `side`: a goal for it earns a point and one against costs `CONCEDED_POINTS`, either more the sooner it comes, plus how far the ball was sent at the other goal against how far it was sent at its own, plus how far toward the other end the ball was on average, so that a game without a goal still says which way is better."""
         goal = 0.0
@@ -42,8 +55,7 @@ class Result(BaseModel):
                 late = min(1.0, max(0.0, self.goal_time / self.length))
                 goal *= 1.0 + SPEED_BONUS * (1.0 - late)
         shots = SHOT_POINTS * (self.shots_at[side.opponent] - self.shots_at[side])
-        # a side's own end is toward its sign
-        return goal + shots - side.sign * self.mean_x
+        return goal + shots + self.territory_for(side)
 
     @property
     def in_play(self) -> bool:

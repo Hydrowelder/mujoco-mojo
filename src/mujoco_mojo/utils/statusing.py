@@ -40,6 +40,8 @@ __all__ = [
     "RequirementResult",
     "StepStatus",
     "TrialStatus",
+    "average_metrics",
+    "combine_requirements",
     "limits_text",
 ]
 
@@ -124,6 +126,9 @@ class RequirementResult(MojoBaseModel):
 
     message: str
     """Human-readable message from the requirement function."""
+
+    comment: str = ""
+    """What the requirement checks, which the Dojo shows beside its name in the pickers. Empty when it was not described."""
 
     decided_at: float = 0.0
     """Simulation time at which the verdict was determined: the time of the first live failure, the time it latched, or the trial's final sim time for a plain end-of-trial verdict."""
@@ -211,6 +216,89 @@ class MetricResult(MojoBaseModel):
         if self.value is None:
             return "no value"
         return f"{self.value:.6g}{self.unit_suffix}"
+
+
+def average_metrics(
+    evaluations: Sequence[Sequence[MetricResult]],
+) -> list[MetricResult]:
+    """
+    The metrics of a trial that was evaluated several times, one result for each metric named in `evaluations`, whose value is the mean of the evaluations that gave one.
+
+    The last evaluation that has the metric gives the rest, such as its unit, limits and direction. The verdict is left to the mean, since an evaluation's own says nothing of it. A metric no evaluation gave a number for stays as the last one had it.
+    """
+    averaged: list[MetricResult] = []
+    for name in dict.fromkeys(
+        metric.name for evaluation in evaluations for metric in evaluation
+    ):
+        results = [
+            metric
+            for evaluation in evaluations
+            for metric in evaluation
+            if metric.name == name
+        ]
+        last = results[-1]
+        values = [metric.value for metric in results if metric.value is not None]
+        if len(evaluations) == 1 or not values:
+            averaged.append(last)
+            continue
+        message = (
+            f"mean of {len(evaluations)} evaluations"
+            if len(values) == len(evaluations)
+            else f"mean of {len(values)} of {len(evaluations)} evaluations"
+        )
+        averaged.append(
+            last.model_copy(
+                update={
+                    "value": math.fsum(values) / len(values),
+                    "message": message,
+                    "verdict": None,
+                }
+            )
+        )
+    return averaged
+
+
+def combine_requirements(
+    evaluations: Sequence[Sequence[RequirementResult]],
+    metrics: Sequence[MetricResult],
+) -> list[RequirementResult]:
+    """
+    The requirements of a trial that was evaluated several times, one result for each requirement named in `evaluations`.
+
+    A metric's limits are judged on its mean in `metrics`, the averaged results. Any other requirement passes when it passed in every evaluation.
+    """
+    judged = {metric.name: metric for metric in metrics if metric.passed is not None}
+    combined: list[RequirementResult] = []
+    for name in dict.fromkeys(
+        result.name for evaluation in evaluations for result in evaluation
+    ):
+        results = [
+            result
+            for evaluation in evaluations
+            for result in evaluation
+            if result.name == name
+        ]
+        last = results[-1]
+        if len(evaluations) == 1:
+            combined.append(last)
+        elif (metric := judged.get(name)) is not None:
+            combined.append(
+                last.model_copy(
+                    update={"passed": bool(metric.passed), "message": metric.message}
+                )
+            )
+        else:
+            failed = [result for result in results if not result.passed]
+            combined.append(
+                last.model_copy(
+                    update={
+                        "passed": not failed,
+                        "message": f"passed in {len(results) - len(failed)} of {len(results)} evaluations",
+                        "decided_at": (failed or results)[-1].decided_at,
+                    }
+                )
+            )
+    return combined
 
 
 class StepStatus(MojoBaseModel):

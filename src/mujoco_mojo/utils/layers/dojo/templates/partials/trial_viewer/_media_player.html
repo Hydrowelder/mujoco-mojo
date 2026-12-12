@@ -6,11 +6,7 @@
 
 {% from 'partials/_expander.html' import expander_header %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - see _trial_logs.html's identical
-     comment for the full reasoning. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Animation"
      @mojo-reveal="if (!open) toggle()"
      x-show="mediaFiles.length > 0"
@@ -22,7 +18,7 @@
              return ext.endsWith('.mp4') || ext.endsWith('.webm');
          }
      }">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
 
         <!-- section header. The trailing controls (miniplayer toggle button,
          file <select>) are interactive elements of their own, which the
@@ -33,7 +29,7 @@
          button is flex-1 (not w-full) so it still absorbs the full click
          area of everything BUT the controls themselves. -->
         <div class="flex items-center justify-between px-2">
-            {{ expander_header("Animation", classes="flex-1") }}
+            {{ expander_header("Animation", classes="flex-1", icon="M10 8.5v7l6-3.5-6-3.5zM21 12a9 9 0 11-18 0 9 9 0 0118 0z") }}
 
             <div class="flex items-center gap-2 shrink-0">
                 <!-- miniplayer toggle -->

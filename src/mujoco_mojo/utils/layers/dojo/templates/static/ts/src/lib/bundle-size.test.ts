@@ -13,8 +13,9 @@ const dist = resolve(import.meta.dirname, "../../../dist");
 const SHARED = ["main.css", "main.js", "sensai.js"];
 const PAGES: Record<string, { files: string[]; budgetKb: number }> = {
   monitor: { files: [...SHARED, "monitor.js"], budgetKb: 640 },
-  // raised from 200 for the input distributions section, whose chart still loads on first use
-  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 210 },
+  // raised from 200 for the input distributions section, whose chart still loads on first use, and from 210 for the
+  // column tooltips, which show a description as markdown
+  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 215 },
   "trial viewer": { files: [...SHARED, "trial-viewer.js"], budgetKb: 670 },
 };
 

@@ -11,6 +11,7 @@
     - Fixed resuming an optimization: `n_trial` is now the total, a trial a stopped run left running is closed, and the nominal trial's folder is kept
     - Fixed a resumed job losing the time of its earlier runs, and `watch-workdir` rewriting the start time of a job the runner runs itself
     - Fixed an optimization crashing with `database is locked` while the Dojo was reading its study
+    - A trial with `evals_per_trial` above 1 now keeps the mean of its evaluations' metrics, and fails a requirement that failed in any of them, where it kept the last one's
     - Fixed the time remaining counting only one of each trial's `evals_per_trial` runs, and being too short when a local job's processes sit idle while it chooses candidates
     - Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
     - Fixed Monte Carlo and optimization trials being held to real time
@@ -18,7 +19,8 @@
     - Metrics can be checked live like requirements, posting their value and verdict to telemetry
     - Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
     - Metrics can declare which way is better (`direction`), which the Dojo starts from
-    - Metrics take a `comment`, and the Mosaic's pickers show it, and an input's, when you hover a column
+    - Metrics and requirements take a `comment`, which is their function's docstring when none is given, and the Mosaic's pickers show it as markdown, and an input's, when you hover a column
+    - Requirements and metrics are now checked at the end of a run that records no signals (`signal_manager = None`), where they were skipped
     - Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
 - Improvements for the Dojo's Mosaic
     - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers

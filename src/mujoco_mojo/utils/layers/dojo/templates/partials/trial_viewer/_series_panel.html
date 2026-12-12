@@ -1856,7 +1856,7 @@
          @keydown.window="if (!$event.ctrlKey && !$event.metaKey) dismissSignalTip()"
          @scroll.window.capture="dismissSignalTip()"
          :style="signalTip ? `left:${signalTip.left}px;top:${signalTip.top}px;max-width:${signalTip.maxWidth}px;${signalTip.flip ? 'translate:-100%;' : ''}` : ''"
-         class="panel p-2! fixed z-800 w-max text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
+         class="panel p-2! fixed z-800 w-max max-h-64 overflow-y-auto custom-scrollbar text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
          style="display:none;"
          x-html="signalTip?.html ?? ''"></div>
 </template>

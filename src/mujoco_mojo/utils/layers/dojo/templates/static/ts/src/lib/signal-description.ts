@@ -5,6 +5,7 @@
 // `wrapText` through `window.mojoWrapText`.
 
 import { escapeHtml } from "./html";
+import { renderMarkdown } from "./markdown";
 
 // the widest the picker tooltip gets, in px. the position below assumes it
 export const SIGNAL_TIP_WIDTH = 320;
@@ -31,6 +32,18 @@ export function signalTipHtml(
     ? `<b>${escapeHtml(name)}:</b> <i>${escapeHtml(text)}</i>`
     : `<b>${escapeHtml(name)}</b>`;
   return note ? `${head}<br>${escapeHtml(note)}` : head;
+}
+
+// the same for a description written in markdown, such as a metric's docstring:
+// the name in bold, then the description formatted below it. raw html in it is
+// shown as text by `renderMarkdown`
+export function markdownTipHtml(
+  name: string,
+  description: string | undefined,
+): string {
+  const text = (description ?? "").trim();
+  const head = `<b>${escapeHtml(name)}</b>`;
+  return text ? `${head}<div class="mt-1">${renderMarkdown(text)}</div>` : head;
 }
 
 export interface TipRow {
@@ -81,9 +94,12 @@ export function signalTipAt(
   name: string,
   description: string | undefined,
   note = "",
+  markdown = false,
 ): SignalTip {
   return {
-    html: signalTipHtml(name, description, note),
+    html: markdown
+      ? markdownTipHtml(name, description)
+      : signalTipHtml(name, description, note),
     ...signalTipPosition(row, viewport),
     maxWidth: SIGNAL_TIP_WIDTH,
     open: true,

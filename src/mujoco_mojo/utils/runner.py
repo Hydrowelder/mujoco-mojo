@@ -79,13 +79,19 @@ from mujoco_mojo.utils.slurm import (
 )
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
+    METRICS_FNAME,
     REPORT_INTERVAL,
+    REQUIREMENTS_FNAME,
     TRIAL_STATUS_FNAME,
     Completion,
     ExecutionMode,
     JobStatus,
     JobType,
+    MetricResult,
+    RequirementResult,
     TrialStatus,
+    average_metrics,
+    combine_requirements,
     describe_args,
     describe_kwargs,
 )
@@ -425,7 +431,7 @@ class OptimizerConfig(BaseConfig):
     """
     Number of times to run the sim with different seeds per trial. The average score is returned to Optuna.
 
-    Reduces 'lucky' trials in noisy physics.
+    Reduces 'lucky' trials in noisy physics. The trial's metrics are the mean over its evaluations, and its requirements pass when they did in every one, but its signals and the values it drew are those of the last.
     """
 
     refine_search_factor: float | None = Field(
@@ -681,6 +687,8 @@ class Trial:
                             / rt.SignalManager.default_output_name(),
                             unit_system=mojo_model.us,
                         ),
+                        # a runtime that records no signals still has its results saved here
+                        results_dir=self.trial_dir,
                         # nobody is watching a trial, so it is never held to real time
                         playback_speed=0,
                     )
@@ -1363,6 +1371,36 @@ class MojoRunner:
                 f"Trial {frozen.number} was left running by an earlier run and is marked as an error."
             )
 
+    @staticmethod
+    def _keep_mean_results(
+        status: TrialStatus,
+        trial_dir: Path,
+        metrics_by_eval: list[list[MetricResult]],
+        requirements_by_eval: list[list[RequirementResult]],
+    ) -> None:
+        """
+        Makes the trial's metrics and requirements those of all its evaluations, as each saved its own over the one before. Each metric is the mean of the evaluations, and its limits are judged on that.
+
+        A trial that ran to the end passes when every requirement does. The signals of the evaluations are not combined, so those are the last one's.
+        """
+        status.metrics = average_metrics(metrics_by_eval)
+        status.requirements = combine_requirements(requirements_by_eval, status.metrics)
+        if status.completion in (Completion.SUCCESS, Completion.FAILURE):
+            status.completion = (
+                Completion.SUCCESS
+                if all(r.passed for r in status.requirements)
+                else Completion.FAILURE
+            )
+        for fname, saved in (
+            (REQUIREMENTS_FNAME, status.requirements),
+            (METRICS_FNAME, status.metrics),
+        ):
+            if saved:
+                (trial_dir / fname).write_text(
+                    json.dumps([r.model_dump() for r in saved], indent=2),
+                    encoding="utf-8",
+                )
+
     def _score_candidate(
         self, trial_num: int, overrides_payload: dict[str, Any]
     ) -> tuple[float, TrialStatus]:
@@ -1388,6 +1426,8 @@ class MojoRunner:
         )
 
         scores = []
+        metrics_by_eval: list[list[MetricResult]] = []
+        requirements_by_eval: list[list[RequirementResult]] = []
         status: TrialStatus | None = None
         for i in range(self.config.evals_per_trial):
             seed = self.seed + i if self.seed is not None else None
@@ -1411,6 +1451,8 @@ class MojoRunner:
                     return worst, iteration_status
                 continue
 
+            metrics_by_eval.append(iteration_status.metrics)
+            requirements_by_eval.append(iteration_status.requirements)
             scores.append(
                 self.objective(
                     mojo_model,
@@ -1424,6 +1466,13 @@ class MojoRunner:
             )
 
         assert status is not None
+        if self.config.evals_per_trial > 1 and metrics_by_eval:
+            self._keep_mean_results(
+                status,
+                telemetry_path.parent,
+                metrics_by_eval,
+                requirements_by_eval,
+            )
         score = float(np.mean(scores)) if scores else worst
         status.record_score(score)
         return score, status

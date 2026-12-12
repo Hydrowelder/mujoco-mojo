@@ -111,6 +111,38 @@ def generate(
     return mojo_model
 
 
+def add_metrics(
+    runtime_manager: rt.RuntimeManager, result: Result, side: Side = Side.BLACK
+) -> None:
+    """Registers how `side` did, which is read off the game's result so a run that records no signals has them too. Games are judged by their goal difference, whose limit is a margin of half a goal because goals are whole numbers, so over several games it asks for more wins than losses."""
+    # each function's docstring is the metric's comment, which the Dojo shows as markdown
+
+    @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
+    def goals_scored(mojo_model, state, df) -> float:
+        """Goals the side scored, 0 or 1 in a game."""
+        return result.goals_for(side)
+
+    @runtime_manager.metric(direction=mojo.Direction.MINIMIZE)
+    def goals_conceded(mojo_model, state, df) -> float:
+        """Goals scored against the side, 0 or 1 in a game."""
+        return result.goals_against(side)
+
+    @runtime_manager.metric(lower=0.5, direction=mojo.Direction.MAXIMIZE)
+    def goal_difference(mojo_model, state, df) -> float:
+        """Goals scored minus goals conceded, which has to be at least half a goal for the side to be winning."""
+        return result.goals_for(side) - result.goals_against(side)
+
+    @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
+    def shots_at_goal(mojo_model, state, df) -> float:
+        """How far the ball was sent at the opponent's goal while headed for its mouth, in table lengths."""
+        return result.shots_at[side.opponent]
+
+    @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
+    def ball_territory(mojo_model, state, df) -> float:
+        """Where the ball was on average while in play, from -1 at the side's own end to 1 at the opponent's."""
+        return result.territory_for(side)
+
+
 def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
@@ -126,6 +158,8 @@ def runtime(
     if not record_signals:
         # training reads the score off the model, so a trial's signals would only fill the disk
         runtime_manager.signal_manager = None
+
+    add_metrics(runtime_manager, game.result)
 
     with runtime_manager as rm:
         for controller in game.controllers:

@@ -16,8 +16,11 @@ from mujoco_mojo.utils.statusing import (
     JobStatus,
     JobType,
     MetricResult,
+    RequirementResult,
     StepStatus,
     TrialStatus,
+    average_metrics,
+    combine_requirements,
 )
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -725,3 +728,64 @@ class TestGenerations:
         kept = job.get_trial_status(1)
         assert kept is not None
         assert (saved.generation, kept.generation) == (4, 4)
+
+
+class TestAveragingEvaluations:
+    @staticmethod
+    def evaluations(*values: float | None) -> list[list[MetricResult]]:
+        return [
+            [MetricResult(name="speed", value=v, upper=2.0, verdict=v is None)]
+            for v in values
+        ]
+
+    def test_a_metric_is_the_mean_of_its_evaluations_and_is_judged_on_it(self) -> None:
+        [speed] = average_metrics(self.evaluations(1.0, 2.0, 6.0))
+
+        assert speed.value == pytest.approx(3.0)
+        assert speed.message == "mean of 3 evaluations"
+        assert speed.passed is False
+
+    def test_an_evaluation_with_no_number_is_left_out_of_the_mean(self) -> None:
+        [speed] = average_metrics(self.evaluations(1.0, None, 2.0))
+
+        assert speed.value == pytest.approx(1.5)
+        assert speed.message == "mean of 2 of 3 evaluations"
+
+    def test_a_metric_no_evaluation_gave_a_number_for_has_none(self) -> None:
+        [speed] = average_metrics(self.evaluations(None, None))
+
+        assert speed.value is None
+
+    def test_one_evaluation_is_left_as_it_was(self) -> None:
+        evaluations = self.evaluations(5.0)
+
+        assert average_metrics(evaluations) == evaluations[0]
+
+    def test_a_requirement_passes_only_when_it_did_in_every_evaluation(self) -> None:
+        evaluations = [
+            [
+                RequirementResult(
+                    name="steady", passed=passed, message="", decided_at=at_
+                )
+            ]
+            for passed, at_ in ((True, 1.0), (False, 2.0), (True, 3.0))
+        ]
+
+        [steady] = combine_requirements(evaluations, [])
+
+        assert steady.passed is False
+        assert steady.message == "passed in 2 of 3 evaluations"
+        assert steady.decided_at == pytest.approx(2.0)
+
+    def test_a_metrics_limits_are_judged_on_its_mean_and_not_each_evaluation(
+        self,
+    ) -> None:
+        metrics = average_metrics(self.evaluations(1.0, 2.0, 2.0))
+        evaluations = [
+            [RequirementResult(name="speed", passed=passed, message="")]
+            for passed in (True, True, False)
+        ]
+
+        [speed] = combine_requirements(evaluations, metrics)
+
+        assert speed.passed is True

@@ -8,30 +8,8 @@
 {% endblock %}
 
 {% block content %}
-{% from 'partials/_expander.html' import expander_header %}
+{% from 'partials/_expander.html' import collapsible %}
 {% from 'partials/trial_viewer/_macros.html' import dist_type_badge, facet_filter, field_help_icon, grouped_options, requirement_settings_icon %}
-
-{# a section's heading and body. the caller is the body, icon the path of the heading's, and badge an expression of the
-   page for what the heading says of the section #}
-{% macro collapsible(title, icon, badge="") %}
-<h2>
-    {% call expander_header(title, classes="text-xl text-accent-500 tracking-tight hover:text-accent-400", icon=icon) %}
-    {% if badge %}
-    <span class="expander-badge"
-          x-text="{{ badge }}"></span>
-    {% endif %}
-    {% endcall %}
-</h2>
-<div class="expander-body-wrap expander-spill"
-     :class="open ? 'expander-open' : ''">
-    <div class="expander-body">
-        {# padding and not a margin under the heading, so it goes away with the body #}
-        <div class="pt-4">
-            {{ caller() }}
-        </div>
-    </div>
-</div>
-{% endmacro %}
 
 {# the box that finds a trial by its name. value is an expression of the page, set the method that changes its view #}
 {% macro trial_search(value, set, enter="") %}
@@ -436,7 +414,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 <button type="button"
                                         class="dropdown-option truncate"
                                         :class="option.key === view.failed ? 'dropdown-option-active' : ''"
-                                        :title="option.label"
+                                        @mouseenter="showTipForKey($event, option.key)"
+                                        @mouseleave="hideColumnTip()"
                                         @click="showFailing(option.key); open = false"
                                         x-text="option.label"></button>
                             </template>
@@ -543,6 +522,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 <button type="button"
                                         class="w-full text-left px-3 py-1 text-sm font-mono cursor-pointer"
                                         :class="column.key === scores?.column ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                        @mouseenter="showColumnTip($event, column)"
+                                        @mouseleave="hideColumnTip()"
                                         @click="pickScoreColumn(column); open = false"
                                         x-text="scoreLabel(column)"></button>
                             </template>
@@ -1169,6 +1150,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <button type="button"
                                     class="dropdown-option truncate"
                                     :class="column.key === ruledColumn()?.key ? 'dropdown-option-active' : ''"
+                                    @mouseenter="showColumnTip($event, column)"
+                                    @mouseleave="hideColumnTip()"
                                     @click="pickRuleOutput(column.key); open = false"
                                     x-text="ruleColumnLabel(column)"></button>
                         </template>
@@ -1337,6 +1320,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <button type="button"
                                     class="dropdown-option truncate"
                                     :class="column.key === pairsMetric()?.key ? 'dropdown-option-active' : ''"
+                                    @mouseenter="showColumnTip($event, column)"
+                                    @mouseleave="hideColumnTip()"
                                     @click="pickPairsMetric(column.key); open = false"
                                     x-text="shownColumn(column).label"></button>
                         </template>
@@ -1631,7 +1616,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
              @keydown.window="if (!$event.ctrlKey && !$event.metaKey) dismissColumnTip()"
              @scroll.window.capture="dismissColumnTip()"
              :style="columnTip ? `left:${columnTip.left}px;top:${columnTip.top}px;max-width:${columnTip.maxWidth}px;${columnTip.flip ? 'translate:-100%;' : ''}` : ''"
-             class="panel p-2! fixed z-800 w-max text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
+             class="panel p-2! fixed z-800 w-max max-h-64 overflow-y-auto custom-scrollbar text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4"
              style="display:none;"
              x-html="columnTip?.html ?? ''"></div>
     </template>
