@@ -19,7 +19,12 @@ from mujoco_mojo.examples.foosball.neural import (
     NeuralController,
     weights_to_file,
 )
-from mujoco_mojo.examples.foosball.result import CONCEDED_POINTS, SHOT_POINTS, Result
+from mujoco_mojo.examples.foosball.result import (
+    CONCEDED_POINTS,
+    OWN_SHOT_POINTS,
+    SHOT_POINTS,
+    Result,
+)
 from mujoco_mojo.examples.foosball.simulation import Game, generate, runtime
 from mujoco_mojo.examples.foosball.table import GoalMouth
 from mujoco_mojo.stochas import NamedValueDict
@@ -127,7 +132,8 @@ def test_shots_at_the_other_goal_earn_and_shots_at_your_own_cost() -> None:
     shots = Result(shots_at={Side.BLACK: 0.0, Side.YELLOW: 1.0})
 
     assert shots.score_for(Side.BLACK) == SHOT_POINTS
-    assert shots.score_for(Side.YELLOW) == -SHOT_POINTS
+    assert shots.score_for(Side.YELLOW) == -OWN_SHOT_POINTS
+    assert OWN_SHOT_POINTS > SHOT_POINTS
 
 
 def test_goal_mouths_are_read_from_the_table() -> None:
@@ -196,6 +202,11 @@ def test_the_metrics_of_a_side_come_from_how_its_game_went() -> None:
     # the ball spent its time at yellow's end, which is black's attack
     assert won.territory_for(Side.BLACK) == 0.5
     assert won.territory_for(Side.YELLOW) == -0.5
+
+
+def test_where_the_ball_spent_its_time_is_not_part_of_the_score() -> None:
+    assert Result(mean_x=-1.0).score_for(Side.BLACK) == 0.0
+    assert Result(mean_x=1.0).score_for(Side.BLACK) == 0.0
 
 
 def test_a_game_that_records_no_signals_still_has_its_metrics(

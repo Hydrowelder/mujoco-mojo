@@ -15,6 +15,7 @@
     - Fixed the time remaining counting only one of each trial's `evals_per_trial` runs, and being too short when a local job's processes sit idle while it chooses candidates
     - Fixed the `cmaes` sampler failing because the `optimize` extra did not install `cmaes`
     - Fixed Monte Carlo and optimization trials being held to real time
+    - Fixed the values an optimization chose being saved as uncategorized, without their display name or comment
 - Improvements for metrics and requirements
     - Metrics can be checked live like requirements, posting their value and verdict to telemetry
     - Added `rm.last_value` and `rt.load_metrics` to read metrics during a run and from an objective
@@ -60,6 +61,8 @@
     - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
     - The docs' copyright year stays current
 - Added a trainable neural player to the foosball example, and a choice of player for each side
+- Added an `overrides` command and an editable path in the Values pane to Reloaded to change the file of named values without a restart
+
 
 > [!WARNING]
 > - **Breaking:** `Tracer`'s `width` is now `width_scale`, a multiple of the default width

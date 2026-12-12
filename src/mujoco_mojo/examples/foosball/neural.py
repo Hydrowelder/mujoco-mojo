@@ -80,7 +80,9 @@ def design_weights(
                 low=center - reach,
                 high=center + reach,
                 category=HIDDEN_CATEGORY if i < HIDDEN_SIZE else OUTPUT_CATEGORY,
-            )
+            ),
+            # a search sets every weight, so a line for each would only fill the log
+            warn=False,
         )
         values.append(float(np.squeeze(value)))
     return values

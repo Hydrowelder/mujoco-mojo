@@ -69,6 +69,7 @@ Type a command and press ++enter++. Press ++tab++ to complete the one you are ty
 | `function objective none`           | Remove the runtime or the objective. The generator cannot be removed.                                                                                              |
 | `pin gain=0.3`, `pin gain`          | Hold a [named value](#pinning-values) at a value, or at the one it has, from the next `gen` or `run`, in place of its draw.                                        |
 | `unpin gain`                        | Let a pinned value be drawn again.                                                                                                                                 |
+| `overrides run.json`                | Use another file of named values in place of the draws, from the next `gen` or `run`. `overrides none` uses no file. Pins still come first.                        |
 | `sensai`, `log`, `args`, `values`   | Show SensAI's conversation, the log, the arguments, or the named values in the pane.                                                                               |
 | `functions`                         | Show the [functions](#changing-functions) in the pane.                                                                                                             |
 | `requirements`                      | Show the [requirements](#watching-requirements) and metrics in the pane.                                                                                           |
@@ -137,6 +138,8 @@ A pinned value is used in place of its draw from the next `gen` or `run`, as if 
 - **Seeing the pins:** a pinned row is tinted and its button reads **● pinned**, a category with a pin has a dot in the list on the right, and the bottom edge of the pane counts them.
 - **Shapes:** a pin has the shape of the value it replaces. One number fills every place, so `start_pos=0` pins all three of a position's values. A list must have as many values as the draw.
 - **Unpinning:** click **● pinned**, or type `unpin name`. The next run draws it again.
+
+The **overrides file** above the table is the JSON file of named values that is used in place of the draws, which `--overrides` sets at launch. Click its path to type another: a note beside it says whether the file is there as you type, ++enter++ applies it from the next `gen` or `run`, and `none` uses no file. A relative path is read from the folder Reloaded was started in, which is also where `--overrides` reads it from, and once applied the row shows the full path. A file that is not named values is refused and the old one stays. The same change is `overrides path` from any pane.
 
 A model loaded with [`--config`](#loading-a-saved-model-config) keeps the values it was saved with, so its values cannot be pinned.
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from numpydantic import NDArray
 from reloaded_fakes import (
     EventLog,
     FakeBackend,
@@ -15,7 +16,7 @@ from reloaded_fakes import (
 from rich.text import Text
 
 import mujoco_mojo.runtime as rt
-from mujoco_mojo.stochas import NamedValue, ValueName
+from mujoco_mojo.stochas import NamedValue, NamedValueDict, ValueName
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 import mujoco_mojo.utils.layers.reloaded.watcher as watcher_module
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
@@ -186,6 +187,71 @@ def test_key_is_refused_during_a_run(
     controller.set_key("tossed")
 
     assert session.start_key is None
+
+
+def _overrides_file(path: Path) -> Path:
+    named = NamedValueDict[NDArray]()
+    named.update(
+        NamedValue[NDArray](name=ValueName("gain"), stored_value=np.array([2.0]))
+    )
+    path.write_text(named.model_dump_json())
+    return path
+
+
+def test_overrides_command_swaps_the_file_the_next_run_reads(
+    controller: ReloadedController,
+    session: FakeSession,
+    tmp_path: Path,
+    log: EventLog,
+) -> None:
+    first = _overrides_file(tmp_path / "first.json")
+    controller.submit(f"overrides {first}")
+    assert session.overrides_path == first.resolve()
+    assert any("holds 1 values" in m for m in log.messages())
+
+    second = _overrides_file(tmp_path / "second.json")
+    controller.set_overrides(str(second))
+    assert session.overrides_path == second.resolve()
+
+    controller.submit("overrides none")
+    assert session.overrides_path is None
+
+
+def test_overrides_that_cannot_be_read_leave_the_file_as_it_was(
+    controller: ReloadedController,
+    session: FakeSession,
+    tmp_path: Path,
+    log: EventLog,
+) -> None:
+    good = _overrides_file(tmp_path / "good.json")
+    controller.set_overrides(str(good))
+    bad = tmp_path / "bad.json"
+    bad.write_text("[1, 2]")
+
+    controller.set_overrides(str(bad))
+    controller.set_overrides(str(tmp_path / "missing.json"))
+
+    assert session.overrides_path == good.resolve()
+    assert sum("could not be read as named values" in m for m in log.messages()) == 2
+
+
+def test_overrides_are_refused_during_a_run(
+    controller: ReloadedController,
+    session: FakeSession,
+    stepping: SteppingRuntime,
+    tmp_path: Path,
+) -> None:
+    controller.set_overrides(str(_overrides_file(tmp_path / "late.json")))
+
+    assert session.overrides_path is None
+
+
+def test_explain_overrides_says_what_it_would_do(
+    controller: ReloadedController,
+) -> None:
+    assert "none" in controller.describe("overrides")
+    assert controller.describe("overrides none") == "Uses no overrides file."
+    assert "a.json" in controller.describe("overrides a.json")
 
 
 def test_key_options_offer_the_initial_key_then_every_key(

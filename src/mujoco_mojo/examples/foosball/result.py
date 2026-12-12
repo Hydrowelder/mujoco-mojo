@@ -11,6 +11,9 @@ SPEED_BONUS = 0.5
 SHOT_POINTS = 0.5
 """What a ball sent the length of the table at a goal is worth, in the same points as a goal. Kept under a goal's, so that shots guide the search without standing in for scoring."""
 
+OWN_SHOT_POINTS = 1.0
+"""What a ball sent the length of the table at a side's own goal costs it. More than a shot earns, so that a net which leaves its goal open for a shot that is stopped short still pays for it, and learns to cover the goal before a goal is ever scored on it."""
+
 
 class Result(BaseModel):
     """How the game stands, which the runtime keeps up to date and the video's labels read."""
@@ -47,15 +50,18 @@ class Result(BaseModel):
         return -side.sign * self.mean_x
 
     def score_for(self, side: Side) -> float:
-        """How the game went for `side`: a goal for it earns a point and one against costs `CONCEDED_POINTS`, either more the sooner it comes, plus how far the ball was sent at the other goal against how far it was sent at its own, plus how far toward the other end the ball was on average, so that a game without a goal still says which way is better."""
+        """How the game went for `side`: a goal for it earns a point and one against costs `CONCEDED_POINTS`, either more the sooner it comes, plus how far the ball was sent at the other goal against how far it was sent at its own, so that a game without a goal still says which way is better. Where the ball spent its time is left out, since a side that keeps the ball at the other end and then concedes a long shot has not played well."""
         goal = 0.0
         if self.scored_on is not None:
             goal = -CONCEDED_POINTS if self.scored_on is side else 1.0
             if self.goal_time is not None:
                 late = min(1.0, max(0.0, self.goal_time / self.length))
                 goal *= 1.0 + SPEED_BONUS * (1.0 - late)
-        shots = SHOT_POINTS * (self.shots_at[side.opponent] - self.shots_at[side])
-        return goal + shots + self.territory_for(side)
+        shots = (
+            SHOT_POINTS * self.shots_at[side.opponent]
+            - OWN_SHOT_POINTS * self.shots_at[side]
+        )
+        return goal + shots
 
     @property
     def in_play(self) -> bool:

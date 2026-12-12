@@ -278,6 +278,50 @@ def test_optimization_scores_a_trial_that_succeeded_early_but_not_a_terminated_o
     assert (tmp_path / "best_params.json").exists()
 
 
+def _categorized_design_generator(
+    mojo_model: mojo.MojoModel, *args, **kwargs
+) -> mojo.MojoModel:
+    mojo_model.sample_design(
+        mojo.DesignFloat(
+            name=mojo.ValueName("gain"),
+            stored_value=1.0,
+            low=0.0,
+            high=2.0,
+            category="tuning",
+            display_name="Gain",
+            comment="How hard the controller pushes.",
+        )
+    )
+    return _world_generator(mojo_model)
+
+
+def test_an_optimized_value_is_saved_with_the_details_of_its_design_value(
+    tmp_path: Path,
+) -> None:
+    """The optimizer's override is what the trial saves, and it used to come without a category."""
+    pytest.importorskip("optuna")
+
+    def objective(mojo_model: mojo.MojoModel, telemetry, state, ending: str) -> float:
+        return float(np.asarray(mojo_model.named.get_value("gain")).item())
+
+    MojoRunner(
+        generator=_categorized_design_generator,
+        runtime=_ending_runtime,
+        objective=objective,
+        workdir=tmp_path,
+        kwargs={"ending": "finished"},
+        config=OptimizerConfig(
+            n_trial=2, n_proc=1, direction=Direction.MINIMIZE, sampler=Sampler.RANDOM
+        ),
+    ).run()
+
+    first = sorted((tmp_path / "trials").iterdir())[0]
+    saved = json.loads((first / NAMED_VALUES_FNAME).read_text())["gain"]
+    assert saved["category"] == "tuning"
+    assert saved["display_name"] == "Gain"
+    assert saved["comment"] == "How hard the controller pushes."
+
+
 def test_an_optimization_is_post_processed_from_the_study_it_saved(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

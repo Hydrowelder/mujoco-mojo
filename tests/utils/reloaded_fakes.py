@@ -51,6 +51,7 @@ class FakeSession:
     run_control: rt.RunControl = field(default_factory=rt.RunControl)
     output_sink: Callable[[str], None] | None = None
     start_key: str | None = None
+    overrides_path: Path | None = None
     key_names: tuple[str, ...] = ()
     initial_key: str | None = None
     args: list[Any] = field(default_factory=list)

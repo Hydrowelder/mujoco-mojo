@@ -273,6 +273,39 @@ EditableValue.-editing .editor {
     display: block;
 }
 
+/* the overrides file above the values: a label, the path, and a note on whether the file is there while it is typed */
+.overrides-row {
+    height: 1;
+    margin-bottom: 1;
+}
+
+.overrides-label {
+    width: auto;
+    margin-right: 2;
+}
+
+.overrides-row:disabled {
+    text-opacity: 50%;
+}
+
+.overrides-row:disabled EditableValue:hover {
+    background: $background;
+}
+
+OverridesPath {
+    width: 1fr;
+}
+
+OverridesPath .path-check {
+    display: none;
+    width: auto;
+    margin-left: 2;
+}
+
+OverridesPath.-editing .path-check {
+    display: block;
+}
+
 /* locked, when the rows cannot change */
 TableRow:disabled,
 NamedValueRow:disabled {

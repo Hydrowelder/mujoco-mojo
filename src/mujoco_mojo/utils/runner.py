@@ -1613,8 +1613,14 @@ class MojoRunner:
             # mash the suggestions into the global overrides
             trial_overrides = global_overrides.model_copy(deep=True)
             for name, val in suggestions.items():
+                # the override is what gets saved for the trial, so it carries the design value's details, except the unit, which an override is never converted by
+                details = {
+                    key: value
+                    for key, value in design_space[name].metadata_dict().items()
+                    if key != "unit"
+                }
                 trial_overrides[name] = NamedValue[NDArray](
-                    name=ValueName(name), stored_value=np.array([val])
+                    name=ValueName(name), stored_value=np.array([val]), **details
                 )
 
             payload = trial_overrides.model_dump()

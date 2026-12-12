@@ -1091,6 +1091,56 @@ class FunctionPath(EditableValue):
         self.post_message(self.Edited(self.role, text))
 
 
+def path_check(text: str) -> Text:
+    """Says whether the file `text` names is there, for the overrides path as it is typed. Nothing, `none`, and `null` mean no file is used."""
+    text = text.strip()
+    if text.lower() in ("", "none", "null"):
+        return Text("no file", style=INK_MUTED)
+    path = Path(text).expanduser()
+    if path.is_file():
+        return Text("✓ found", style=str(SUCCESS))
+    if path.is_dir():
+        return Text("✗ a folder", style=str(DANGER))
+    return Text("✗ not found", style=str(DANGER))
+
+
+class OverridesPath(EditableValue):
+    """The file of named values the next gen or run uses, which an edit replaces. While it is typed, a note beside it says whether the file is there, and the path shows the same note when the file has gone missing."""
+
+    class Edited(Message):
+        """An edit was committed with Enter."""
+
+        def __init__(self, text: str) -> None:
+            super().__init__()
+            self.text = text
+
+    def __init__(self, path: str | None) -> None:
+        super().__init__(path or "", ())
+        self._unset = path is None
+
+    def compose(self) -> ComposeResult:
+        if self._unset:
+            shown = Text("none", style=INK_MUTED)
+        else:
+            shown = Text(self._raw, style=INK_STRONG)
+            check = path_check(self._raw)
+            if not check.plain.startswith("✓"):
+                shown.append(f"  {check.plain}", style=check.style)
+        yield Static(shown, classes="shown")
+        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+        yield Static(classes="path-check")
+
+    def on_mount(self) -> None:
+        self.tooltip = "Click to edit. A relative path is read from the folder Reloaded was started in."
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        event.stop()
+        self.query_one(".path-check", Static).update(path_check(event.value))
+
+    def commit(self, text: str) -> None:
+        self.post_message(self.Edited(text))
+
+
 class TableRow(Horizontal):
     """A row of a table pane, one cell per column. Like `ParamField`, it only reports what was done to it, and the app passes that on to the controller."""
 
@@ -1424,6 +1474,9 @@ class ValuesPane(ScrollingPane):
     locked: reactive[bool] = reactive(False, recompose=True)
     """Whether the rows are disabled."""
 
+    overrides_path: reactive[str | None] = reactive(None, recompose=True)
+    """The file of named values used in place of draws, from the session's status."""
+
     def compose(self) -> ComposeResult:
         values = self.named_values
         groups = by_category(values)
@@ -1431,6 +1484,14 @@ class ValuesPane(ScrollingPane):
             # a focusable list would take the focus from the command line on a click, and lose it to the key picker when the rows are rebuilt
             with VerticalScroll(classes="pane-scroll", can_focus=False):
                 yield Static(render_markup(VALUES_HELP), classes="table-help")
+                overrides = Horizontal(classes="overrides-row")
+                overrides.disabled = self.locked
+                with overrides:
+                    yield Static(
+                        Text("overrides file", style=INK_SECONDARY),
+                        classes="overrides-label",
+                    )
+                    yield OverridesPath(self.overrides_path)
                 if not values:
                     yield Static(
                         Text(
@@ -1488,6 +1549,7 @@ class ValuesPane(ScrollingPane):
 
     def show(self, status: ControllerStatus) -> None:
         self.named_values = status.named_values
+        self.overrides_path = status.overrides_path
         running = status.state is not RunState.IDLE
         self.locked = running or not status.pinnable
         pinned = sum(v.origin == "pinned" for v in status.named_values)
@@ -2260,6 +2322,9 @@ class ReloadedApp(App[None]):
 
     def on_function_row_removed(self, message: FunctionRow.Removed) -> None:
         self._controller.remove_function(message.role)
+
+    def on_overrides_path_edited(self, message: OverridesPath.Edited) -> None:
+        self._controller.set_overrides(message.text)
 
     def on_pin_value_edited(self, message: PinValue.Edited) -> None:
         self._controller.edit_named_value(message.name, message.text)
