@@ -62,6 +62,9 @@ REQUIREMENTS_FNAME = "requirements.json"
 METRICS_FNAME = "metrics.json"
 """Filename of per-trial metric result files."""
 
+REPORT_FOLD_AFTER = 30
+"""A report names the trials of a section on a line of their own up to this many, and folds the list away beyond it."""
+
 
 class JobType(StrEnum):
     """Which `mujoco-mojo run` subcommand (or the reloaded viewer) produced a job."""
@@ -1317,22 +1320,34 @@ class JobStatus(MojoBaseModel):
             )
         return rows
 
+    def _trials_md(
+        self, heading: str, icon: str, trial_nums: list[int], none_found: str
+    ) -> str:
+        """A report section that names trials. A long list is folded away under its count, since a job can fail thousands of them."""
+        if not trial_nums:
+            return f"## {heading}\n\n✅ **{none_found}** 🎉"
+
+        count = f"**{len(trial_nums)}** trial{'' if len(trial_nums) == 1 else 's'}"
+        names = ", ".join(f"`{tn:{self.padding_style}}`" for tn in sorted(trial_nums))
+        title = f"## {icon} {heading}"
+        if len(trial_nums) <= REPORT_FOLD_AFTER:
+            return f"{title}\n\n{count}: {names}"
+        return f"{title}\n\n{count}\n\n<details>\n<summary>Show the trials</summary>\n\n{names}\n\n</details>"
+
     @property
     def _failed_runs_md(self) -> str:
-        if not self.failed_trial_nums:
-            return "## Failed Trials\n✅ **No requirement failures detected.** 🎉"
-
-        # Using a list with bullet points for clean Markdown rendering
-        nums = [f"`{tn:{self.padding_style}}`" for tn in sorted(self.failed_trial_nums)]
-        return "## ❌ Failed Trials\n* " + "\n* ".join(nums)
+        return self._trials_md(
+            "Failed Trials",
+            "❌",
+            self.failed_trial_nums,
+            "No requirement failures detected.",
+        )
 
     @property
     def _error_runs_md(self) -> str:
-        if not self.error_trial_nums:
-            return "## Errored Trials\n✅ **No errors detected.** 🎉"
-
-        nums = [f"`{tn:{self.padding_style}}`" for tn in sorted(self.error_trial_nums)]
-        return "## ⚠️ Errored Trials\n* " + "\n* ".join(nums)
+        return self._trials_md(
+            "Errored Trials", "⚠️", self.error_trial_nums, "No errors detected."
+        )
 
     def generate_report(
         self,
@@ -1352,56 +1367,44 @@ class JobStatus(MojoBaseModel):
 
         report_path = self.workdir / filename
 
-        disclaimer = ""
+        title = f"""# Simulation Campaign Report
+
+> *Report generated at {datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")} UTC*"""
         if not self.is_done:
-            disclaimer = (
-                "\n### ⚠️ **WARNING: JOB INCOMPLETE**\n```\n"
-                f"This report was generated while the job was incomplete.\n"
-                f"Metrics and completion times are estimates based on the current "
-                f"{self.progress:.1%} progress.\n```\n"
+            title += (
+                "\n\n> [!WARNING]\n"
+                f"> **Job incomplete.** This report was written at {self.progress:.1%} progress, so its times are estimates from the trials done so far."
             )
 
-        req_rows = self._requirements_series
-        requirements_section = (
-            f"\n---\n\n## Requirements\n\n{tabulate(req_rows, headers='keys', tablefmt='pipe')}\n"
-            if req_rows is not None
-            else ""
-        )
-
-        metric_rows = self._recorded_metrics_series
-        recorded_section = (
-            f"\n---\n\n## Recorded Metrics\n\n{tabulate(metric_rows, headers='keys', tablefmt='pipe', disable_numparse=True)}\n"
-            if metric_rows is not None
-            else ""
-        )
-
-        content = f"""
-# Simulation Campaign Report
-> *Report generated at {datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")} UTC*
-{disclaimer}
----
-
-## Metrics
+        # each section is its own block, so the rules between them can never double up
+        sections = [
+            title,
+            f"""## Job Summary
 
 > Progress **{self.progress:.1%}** <progress value="{self.progress}" max="1" style="accent-color: #06b6d4;">{self.progress:.1%}</progress>
 
-{tabulate(self._metrics_series, headers=("Metric", "Value"), tablefmt="pipe")}
+{tabulate(self._metrics_series, headers=("Item", "Value"), tablefmt="pipe")}""",
+            f"""## Run Times
 
----
+{tabulate(self._run_time_series(), headers=("Item", "Value"), tablefmt="pipe")}""",
+        ]
 
-## Run Times
-{tabulate(self._run_time_series(), headers=("Metric", "Value"), tablefmt="pipe")}
+        if (req_rows := self._requirements_series) is not None:
+            sections.append(
+                f"## Requirements\n\n{tabulate(req_rows, headers='keys', tablefmt='pipe')}"
+            )
 
----
+        if (metric_rows := self._recorded_metrics_series) is not None:
+            sections.append(
+                f"## Recorded Metrics\n\n{tabulate(metric_rows, headers='keys', tablefmt='pipe', disable_numparse=True)}"
+            )
 
-{self._failed_runs_md}
-
-{self._error_runs_md}
-{requirements_section}{recorded_section}
----
-
-> **Generated by [`mujoco-mojo`]({REPO_URL}) {version("mujoco-mojo")} with MuJoCo {version("mujoco")}**
-""".strip()
+        sections += [
+            self._failed_runs_md,
+            self._error_runs_md,
+            f"> **Generated by [`mujoco-mojo`]({REPO_URL}) {version('mujoco-mojo')} with MuJoCo {version('mujoco')}**",
+        ]
+        content = "\n\n---\n\n".join(sections)
 
         # i like having an ending newline
         report_path.write_text(content + "\n", encoding="utf-8")

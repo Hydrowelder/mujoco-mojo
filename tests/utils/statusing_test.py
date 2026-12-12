@@ -1,6 +1,7 @@
 """Tests for when a trial ran (`TrialStatus.ended`, `run_started`), the job timeline built from them, and the throughput and time remaining that depend on how many trials run at once."""
 
 import json
+import re
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -11,6 +12,7 @@ import pytest
 from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
+    REPORT_FOLD_AFTER,
     Completion,
     ExecutionMode,
     JobStatus,
@@ -672,6 +674,51 @@ class TestTheRuntimeReport:
         assert ["SLURM Job ID", "`1234`"] in rows
         assert ["Best Score", "1 (trial `00`)"] in rows
         assert ["peak", "3", "1", "2", "6", "1"] in rows
+
+    def report_of(self, job: JobStatus) -> str:
+        job.generate_report()
+        return (job.workdir / "MOJO_RUNTIME_REPORT.md").read_text(encoding="utf-8")
+
+    def test_an_unfinished_job_gets_a_warning_alert_and_no_doubled_rules(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 3)
+        job.update_trial(done_trial(0, at(0), 10.0), save=False)
+
+        report = self.report_of(job)
+
+        assert "\n> [!WARNING]\n> **Job incomplete.**" in report
+        assert "```" not in report
+        assert not re.search(r"---\s*\n\s*---", report)
+        assert report.endswith("\n") and not report.endswith("\n\n")
+
+    def test_a_few_failed_trials_are_named_on_one_line(self, tmp_path: Path) -> None:
+        job = bare_job(tmp_path, 3)
+        for trial_num in range(3):
+            trial = done_trial(trial_num, at(0), 10.0)
+            trial.completion = Completion.FAILURE if trial_num < 2 else Completion.ERROR
+            job.update_trial(trial, save=False)
+
+        report = self.report_of(job)
+
+        assert "## ❌ Failed Trials\n\n**2** trials: `00`, `01`" in report
+        assert "## ⚠️ Errored Trials\n\n**1** trial: `02`" in report
+        assert "<details>" not in report
+
+    def test_a_long_list_of_failed_trials_is_folded_away(self, tmp_path: Path) -> None:
+        n_trial = REPORT_FOLD_AFTER + 1
+        job = bare_job(tmp_path, n_trial)
+        for trial_num in range(n_trial):
+            trial = done_trial(trial_num, at(0), 10.0)
+            trial.completion = Completion.FAILURE
+            job.update_trial(trial, save=False)
+
+        report = self.report_of(job)
+
+        assert f"**{n_trial}** trials\n\n<details>" in report
+        assert "`00`, `01`, `02`" in report
+        # the list is one paragraph, not a line for each trial
+        assert "\n- `00`" not in report and "\n* `00`" not in report
 
 
 class TestGenerations:
