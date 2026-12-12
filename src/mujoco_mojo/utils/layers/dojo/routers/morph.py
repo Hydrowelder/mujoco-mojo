@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse
@@ -51,7 +52,8 @@ def mount_optuna_engine(app: FastAPI, storage_url: str) -> None:
         logger.exception(msg)
         raise ModuleNotFoundError(msg)
 
-    from fastapi.middleware.wsgi import WSGIMiddleware
+    from a2wsgi import WSGIMiddleware
+    from a2wsgi.wsgi_typing import WSGIApp
     from fastapi.staticfiles import StaticFiles
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -65,6 +67,9 @@ def mount_optuna_engine(app: FastAPI, storage_url: str) -> None:
         name="optuna_static",
     )
 
-    optuna_wsgi = WSGIMiddleware(optuna_dashboard.wsgi(storage=storage_url))
+    # optuna-dashboard returns the standard library's WSGI type, which a2wsgi declares again as its own
+    optuna_wsgi = WSGIMiddleware(
+        cast(WSGIApp, optuna_dashboard.wsgi(storage=storage_url))
+    )
     app.mount("/api", WSGIPrefixRestorer(optuna_wsgi, "/api"))
     app.mount("/dashboard", WSGIPrefixRestorer(optuna_wsgi, "/dashboard"))
