@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cache
 from typing import TYPE_CHECKING, Literal, Self, cast
 
@@ -23,6 +23,7 @@ from mujoco_mojo.typing import SignalCategory, Vec3, Vec4
 from mujoco_mojo.utils.color import Color
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     ColumnMetadata,
     MetadataLike,
@@ -43,6 +44,7 @@ logger = get_logger(__name__)
 
 __all__ = [
     "ActuatorControl",
+    "ActuatorGroupControl",
     "BodyReactionForce",
     "GeneralLoad",
     "JointFriction",
@@ -179,10 +181,13 @@ class SiteLoad(Load):
             return
 
         f_world, t_world = self.calculate(state)
-        self._last_f[:3] = f_world
-        self._last_f[3] = np.linalg.norm(f_world)
-        self._last_t[:3] = t_world
-        self._last_t[3] = np.linalg.norm(t_world)
+        # a private attribute is slow to read, so each is read once
+        last_f = self._last_f
+        last_f[:3] = f_world
+        last_f[3] = norm(f_world)
+        last_t = self._last_t
+        last_t[:3] = t_world
+        last_t[3] = norm(t_world)
 
         # apply to action site
         action_pos = self.action_site.rt_pos(state)
@@ -398,7 +403,7 @@ class PointToPointForce(SiteLoad):
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
         dr_world = self.action_site.rt_displacements(self.xtion_site, state)
-        dist = float(np.linalg.norm(dr_world))
+        dist = norm(dr_world)
         unit_vec = dr_world / dist if dist > 1e-9 else np.zeros(3)
 
         f_mag = self.magnitude_func(self.user_data, state)
@@ -419,7 +424,7 @@ class PointToPointForce(SiteLoad):
 
         def logic(ud: UserData | None, state: MjState) -> float:
             dr = action_site.rt_displacements(xtion_site, state)
-            dist = float(np.linalg.norm(dr))
+            dist = norm(dr)
             unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
             vel = float(
                 np.dot(
@@ -461,7 +466,7 @@ class PointToPointForce(SiteLoad):
 
             def __call__(self, ud: UserData | None, state: MjState) -> float:
                 dr = action_site.rt_displacements(xtion_site, state)
-                dist = float(np.linalg.norm(dr))
+                dist = norm(dr)
                 unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
                 vel = float(
                     np.dot(
@@ -510,7 +515,7 @@ class PointToPointForce(SiteLoad):
 
         def logic(ud: UserData | None, state: MjState) -> float:
             dr = action_site.rt_displacements(xtion_site, state)
-            dist = float(np.linalg.norm(dr))
+            dist = norm(dr)
             unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
             vel = float(
                 np.dot(
@@ -545,7 +550,7 @@ class PointToPointForce(SiteLoad):
 
         def logic(ud: UserData | None, state: MjState) -> float:
             dr = action_site.rt_displacements(xtion_site, state)
-            dist = float(np.linalg.norm(dr))
+            dist = norm(dr)
             unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
             vel = float(
                 np.dot(
@@ -808,13 +813,15 @@ class JointFriction(JointLoad):
 
     def apply_load(self, state: MjState) -> None:
         """Evaluates `friction_func` at the current joint velocity vector and accumulates the result into `qfrc_applied`."""
-        if not self.active or self._dof_adr < 0:
+        dof_adr = self._dof_adr
+        if not self.active or dof_adr < 0:
             self._last_force = np.zeros(3)
             return
 
-        vel = np.array(state.data.qvel[self._dof_adr : self._dof_adr + self._nv])
+        end = dof_adr + self._nv
+        vel = np.array(state.data.qvel[dof_adr:end])
         frc = self.friction_func(vel, state)
-        state.data.qfrc_applied[self._dof_adr : self._dof_adr + self._nv] += frc
+        state.data.qfrc_applied[dof_adr:end] += frc
         self._last_force = self._to_world_frc(frc, state)
 
     def request(
@@ -874,7 +881,7 @@ class JointFriction(JointLoad):
                 )
 
             frc = self._last_force if self.active else np.zeros(3)
-            for v, col in zip((*frc, np.linalg.norm(frc)), columns[0], strict=True):
+            for v, col in zip((*frc, norm(frc)), columns[0], strict=True):
                 signal_manager.post(float(v), col)
 
         signal_manager.register_sampler(sample)
@@ -899,7 +906,7 @@ class JointFriction(JointLoad):
         """
 
         def func(vel: np.ndarray, state: MjState) -> np.ndarray:
-            speed = float(np.linalg.norm(vel))
+            speed = norm(vel)
             return (
                 -float(magnitude) * vel / speed if speed > 1e-9 else np.zeros_like(vel)
             )
@@ -950,7 +957,7 @@ class JointFriction(JointLoad):
         """
 
         def func(vel: np.ndarray, state: MjState) -> np.ndarray:
-            speed = float(np.linalg.norm(vel))
+            speed = norm(vel)
             coulomb_term = (
                 -float(coulomb) * vel / speed if speed > 1e-9 else np.zeros_like(vel)
             )
@@ -984,7 +991,7 @@ class JointFriction(JointLoad):
         """
 
         def func(vel: np.ndarray, state: MjState) -> np.ndarray:
-            speed = float(np.linalg.norm(vel))
+            speed = norm(vel)
             if speed < 1e-9:
                 return np.zeros_like(vel)
             fc, fs = float(coulomb), float(static)
@@ -1025,12 +1032,12 @@ class JointFriction(JointLoad):
         """
 
         def func(vel: np.ndarray, state: MjState) -> np.ndarray:
-            speed = float(np.linalg.norm(vel))
+            speed = norm(vel)
             normal = joint.rt_bearing_load(state)
 
             if speed < float(velocity_threshold):
                 driving = np.array(joint.rt_qfrc_smooth(state))
-                drive_mag = float(np.linalg.norm(driving))
+                drive_mag = norm(driving)
                 if drive_mag < 1e-9:
                     return np.zeros_like(vel)
                 max_static = float(mu_static) * normal
@@ -1042,6 +1049,23 @@ class JointFriction(JointLoad):
             return coulomb_term - float(viscous) * vel
 
         return cls(name=name, joint=joint, friction_func=func)
+
+
+def _control_column(
+    load_name: str, actuator: ActuatorBase, metadata: MetadataOverrides | None
+) -> Column:
+    """The column an actuator's applied control is logged in, `Loads/<load_name>:ctrl`."""
+    return Column(
+        category=SignalCategory.LOADS,
+        subgroups=(load_name,),
+        attr="ctrl",
+        metadata=merge_signal_metadata(
+            TransformType.SCALAR.metadata,
+            "ctrl",
+            metadata,
+            description=f"Control value applied to actuator {actuator.name} by load {load_name}",
+        ),
+    )
 
 
 class ActuatorControl(Load):
@@ -1072,8 +1096,10 @@ class ActuatorControl(Load):
             self._last_ctrl = 0.0
             return
 
-        self._last_ctrl = float(self.control_func(self.user_data, state))
-        state.data.ctrl[self._aid] = self._last_ctrl
+        # a private attribute is slow to read, so the value is kept in a local
+        ctrl = float(self.control_func(self.user_data, state))
+        self._last_ctrl = ctrl
+        state.data.ctrl[self._aid] = ctrl
 
     def request(
         self,
@@ -1096,17 +1122,7 @@ class ActuatorControl(Load):
         if signal_manager is None:
             return
 
-        column = Column(
-            category=SignalCategory.LOADS,
-            subgroups=(self.name,),
-            attr="ctrl",
-            metadata=merge_signal_metadata(
-                TransformType.SCALAR.metadata,
-                "ctrl",
-                metadata,
-                description=f"Control value applied to actuator {self.actuator.name} by load {self.name}",
-            ),
-        )
+        column = _control_column(self.name, self.actuator, metadata)
 
         def sample(state: MjState) -> None:
             signal_manager.post(self._last_ctrl if self.active else 0.0, column)
@@ -1134,3 +1150,90 @@ class ActuatorControl(Load):
             return value.value if isinstance(value, NamedValue) else value
 
         return cls(name=name, actuator=actuator, control_func=func)
+
+
+class ActuatorGroupControl(Load):
+    """
+    Drives several actuators' control inputs from one call each timestep, writing into `mjData.ctrl`.
+
+    One `control_func` returns a value for every actuator, so work they share (a plan, a decision) is done once and the runtime makes one call where several `ActuatorControl`s would make one each. Each actuator still has a signal of its own: `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`, exactly as if it had its own `ActuatorControl` of that name. `active` switches the whole group.
+    """
+
+    actuators: dict[str, SerializeAsAny[ActuatorBase]]
+    """The MJCF actuators this load drives, each under the name its control is logged by, in the order `control_func` returns their values."""
+
+    control_func: Callable[[UserData | None, MjState], Sequence[float] | np.ndarray]
+    """Callable (user_data, state) -> one control value for each actuator in `actuators`, in its order."""
+
+    user_data: SerializeAsAny[UserData] | None = None
+    """Optional strongly-typed payload accessible inside `control_func`. Passed through unchanged each timestep."""
+
+    _aids: np.ndarray = PrivateAttr(default_factory=lambda: np.empty(0, dtype=np.intp))
+    """Cached actuator IDs, resolved against the compiled MuJoCo model."""
+
+    _last_ctrl: np.ndarray = PrivateAttr(default_factory=lambda: np.empty(0))
+    """Previous timestep's applied control values. Used for telemetry."""
+
+    @model_validator(mode="after")
+    def _validate_actuators(self) -> Self:
+        if not self.actuators:
+            raise ValueError(f"ActuatorGroupControl '{self.name}' has no actuators")
+        return self
+
+    def resolve_ids(self, state: MjState) -> None:
+        """Caches the actuator IDs from the compiled MuJoCo model."""
+        self._aids = np.array(
+            [actuator.get_id(state.model) for actuator in self.actuators.values()],
+            dtype=np.intp,
+        )
+        self._last_ctrl = np.zeros(len(self._aids))
+
+    def apply_load(self, state: MjState) -> None:
+        """Evaluates `control_func` and writes the values into `mjData.ctrl` at the actuators' IDs."""
+        # a private attribute is slow to read, so each is read once
+        last_ctrl = self._last_ctrl
+        if not self.active:
+            last_ctrl[:] = 0.0
+            return
+
+        aids = self._aids
+        values = np.asarray(self.control_func(self.user_data, state), dtype=float)
+        if values.shape != aids.shape:
+            msg = f"ActuatorGroupControl '{self.name}' drives {len(aids)} actuators, but its control_func returned {values.size} values"
+            logger.error(msg)
+            raise ValueError(msg)
+        last_ctrl[:] = values
+        state.data.ctrl[aids] = values
+
+    def request(
+        self,
+        signal_manager: SignalManager | None = None,
+        metadata: MetadataOverrides | None = None,
+    ) -> None:
+        """
+        Registers each actuator's applied control value for logging under `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`.
+
+        `ctrl`'s units depend on the driven actuator's transmission and `gear`/`dyntype`, so no built-in metadata default is applied. Supply `metadata={"ctrl": {...}}` yourself if you know it. It applies to every actuator of the group.
+
+        Args:
+            signal_manager (SignalManager): Manager to register the sampler with. If omitted, the `SignalManager` of the active `RuntimeManager` `with` block is used. If that `RuntimeManager` has no `SignalManager` configured, this is a no-op.
+            metadata: Metadata for the `ctrl` channel.
+
+        """
+        from mujoco_mojo.runtime.signal_manager import resolve_signal_manager
+
+        signal_manager = resolve_signal_manager(signal_manager)
+        if signal_manager is None:
+            return
+
+        columns = [
+            _control_column(key, actuator, metadata)
+            for key, actuator in self.actuators.items()
+        ]
+
+        def sample(state: MjState) -> None:
+            applied = self._last_ctrl if self.active else np.zeros(len(columns))
+            for column, value in zip(columns, applied):
+                signal_manager.post(float(value), column)
+
+        signal_manager.register_sampler(sample)

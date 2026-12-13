@@ -67,22 +67,27 @@ class Controller(mojo.UserData):
     """When each bar last let go of a swing."""
 
     def register(self) -> None:
-        """Hands each bar's servos to the runtime, which asks for their commands every step. Call it inside the runtime manager's `with` block."""
+        """Hands the servos of every bar to the runtime, which asks for their commands every step. Call it inside the runtime manager's `with` block."""
+        servos = {}
         for bar in self.bars:
-            rt.ActuatorControl(
-                name=f"{bar.slide_servo.name}_command",
-                actuator=bar.slide_servo,
-                control_func=lambda user_data, state, bar=bar: self.slide_command(
-                    bar, state
-                ),
-            ).register_to_rm()
-            rt.ActuatorControl(
-                name=f"{bar.rotate_servo.name}_command",
-                actuator=bar.rotate_servo,
-                control_func=lambda user_data, state, bar=bar: self.rotate_command(
-                    bar, state
-                ),
-            ).register_to_rm()
+            servos[f"{bar.slide_servo.name}_command"] = bar.slide_servo
+            servos[f"{bar.rotate_servo.name}_command"] = bar.rotate_servo
+        rt.ActuatorGroupControl(
+            name=f"{self.side}_commands",
+            actuators=servos,
+            control_func=lambda user_data, state: self.commands(state),
+        ).register_to_rm()
+
+    def commands(self, state: mojo.MjState) -> list[float]:
+        """What every servo is told this step, in the order `register` hands them over: each bar's slide and then its rotation."""
+        return [
+            command
+            for bar in self.bars
+            for command in (
+                self.slide_command(bar, state),
+                self.rotate_command(bar, state),
+            )
+        ]
 
     def forget_punches(self) -> None:
         """Forgets when each bar last let go of a swing, so that the next punch is not held back by one that came before."""
@@ -91,19 +96,17 @@ class Controller(mojo.UserData):
     def slide_command(self, bar: Bar, state: mojo.MjState) -> float:
         """Where the bar is told to be along its axis, which moves toward the target no faster than a player's hand."""
         target = self.slide_target(bar, state)
-        command = self.slew(
-            self._slide.get(bar.pos, 0.0), target, Play.SLIDE_SPEED, state
-        )
-        self._slide[bar.pos] = command
+        slid = self._slide
+        command = self.slew(slid.get(bar.pos, 0.0), target, Play.SLIDE_SPEED, state)
+        slid[bar.pos] = command
         return command
 
     def rotate_command(self, bar: Bar, state: mojo.MjState) -> float:
         """The angle the bar is told to be at, which turns toward the target no faster than a player's swing."""
         target = self.rotate_target(bar, state)
-        command = self.slew(
-            self._angle.get(bar.pos, 0.0), target, Play.SWING_SPEED, state
-        )
-        self._angle[bar.pos] = command
+        angles = self._angle
+        command = self.slew(angles.get(bar.pos, 0.0), target, Play.SWING_SPEED, state)
+        angles[bar.pos] = command
         return command
 
     def slew(
@@ -130,9 +133,11 @@ class Controller(mojo.UserData):
     def plan(self, state: mojo.MjState) -> Plan:
         """What to do this step. Every servo asks, so it is worked out for the first and kept for the rest."""
         time = state.data.time
-        if self._plan is None or self._plan.time != time:
-            self._plan = self._make_plan(state, time)
-        return self._plan
+        # a private attribute is slow to read, and this runs for every servo
+        plan = self._plan
+        if plan is None or plan.time != time:
+            plan = self._plan = self._make_plan(state, time)
+        return plan
 
     def _make_plan(self, state: mojo.MjState, time: float) -> Plan:
         # the ball is looked for where it will be by the time a command reaches it

@@ -7,6 +7,7 @@ import numpy as np
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.typing import Vec3, Vec4
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 
 logger = get_logger(__name__)
 
@@ -96,7 +97,7 @@ class ArrowConfig:
 
         # apply the caller's custom width scale, then cap it so a short vector doesn't render as
         # a disk (see _MAX_WIDTH_TO_LENGTH_RATIO)
-        length = float(np.linalg.norm(scaled_vec))
+        length = norm(scaled_vec)
         width = min(width * self.width_scale, length * self._MAX_WIDTH_TO_LENGTH_RATIO)
 
         return start, end, width

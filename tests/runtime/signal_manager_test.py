@@ -101,6 +101,23 @@ def test_record_decimation(sm: SignalManager) -> None:
     assert sm._buffer_row_idx == 2
 
 
+def test_samples_next_says_which_calls_to_record_take_a_sample(
+    sm: SignalManager,
+) -> None:
+    """`samples_next` is true before exactly the calls that `record` samples on, and asking does not change that."""
+    m: mujoco.MjModel = mujoco.MjModel.from_xml_string("<mujoco/>")
+    d: mujoco.MjData = mujoco.MjData(m)
+    sm.record_decimation = 3
+
+    for call in range(7):
+        asked = sm.samples_next
+        assert sm.samples_next == asked
+        rows_before = sm._buffer_row_idx
+        sm.record(MjState(m, d))
+        assert asked == (sm._buffer_row_idx == rows_before + 1)
+        assert asked == (call % 3 == 0)
+
+
 def test_sample_task_execution(sm: SignalManager) -> None:
     """Verify that scheduled sample tasks fire during record()."""
     m: mujoco.MjModel = mujoco.MjModel.from_xml_string("<mujoco/>")

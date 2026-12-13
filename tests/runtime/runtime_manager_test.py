@@ -47,6 +47,25 @@ def test_runtime_manager_lifecycle(rm: SignalManager) -> None:
         mock_close.assert_called_once()
 
 
+def test_a_step_that_takes_no_sample_skips_the_forward_pass_a_sample_needs(
+    mj_setup, rm: SignalManager
+) -> None:
+    """Every step runs one forward pass at its start, and one more only where signals are sampled, so decimating the signals saves the passes between."""
+    model, data = mj_setup
+    state = MjState(model, data)
+    rm.record_decimation = 3
+    mgr = RuntimeManager(signal_manager=rm)
+
+    with patch(
+        "mujoco_mojo.runtime.runtime_manager.mujoco.mj_forward", wraps=mujoco.mj_forward
+    ) as forward:
+        for _ in range(6):
+            mgr.step(state)
+
+    # six at the start of a step, and one more for each of the two sampled steps
+    assert forward.call_count == 8
+
+
 def test_resolution_on_first_step(mj_setup, rm: SignalManager) -> None:
     """Verify that resolve() is automatically called during the first step."""
     model, data = mj_setup

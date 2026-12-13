@@ -100,11 +100,10 @@ class NeuralController(Controller):
     weights: list[float]
     """The net's `N_WEIGHTS` weights and biases, the hidden layer's first."""
 
-    _targets: dict[BarPos, tuple[float, float]] = PrivateAttr(default_factory=dict)
-    """The position and angle the net last chose for each bar."""
-
-    _decision: int = PrivateAttr(default=-1)
-    """Which `DECIDE_PERIOD` of the run `_targets` was chosen in."""
+    _decided: tuple[int, dict[BarPos, tuple[float, float]]] = PrivateAttr(
+        default=(-1, {})
+    )
+    """Which `DECIDE_PERIOD` of the run the net last chose in, and the position and angle it chose for each bar. One attribute, since a private one is slow to read and every servo asks."""
 
     @field_validator("weights")
     @classmethod
@@ -128,10 +127,11 @@ class NeuralController(Controller):
         """The position and angle each bar should be at, chosen again once every `DECIDE_PERIOD`."""
         # the slack covers the rounding of the simulation clock
         decision = int(state.data.time / DECIDE_PERIOD + 1e-6)
-        if decision != self._decision:
-            self._decision = decision
-            self._targets = self._choose(state)
-        return self._targets
+        last, targets = self._decided
+        if decision != last:
+            targets = self._choose(state)
+            self._decided = (decision, targets)
+        return targets
 
     def _choose(self, state: mojo.MjState) -> dict[BarPos, tuple[float, float]]:
         inputs, slid = self.observe(state)

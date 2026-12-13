@@ -439,8 +439,9 @@ class XMLModel(MojoBaseModel):
         Generic ID lookup that works for any subclass defining mjt_obj and name.
         """
         # early exit if the ID has already been found
-        if self._id_cache != -1:
-            return self._id_cache
+        cached = self._id_cache
+        if cached != -1:
+            return cached
 
         # 1. Check if this specific class supports ID lookup
         if self._mjt_obj is None:

@@ -5,6 +5,7 @@ import numpy as np
 from pydantic import BaseModel
 
 import mujoco_mojo as mojo
+from mujoco_mojo.utils.utils import norm
 
 from .meta import BarPos, Side, TableDimension
 
@@ -28,7 +29,7 @@ class GoalMouth(BaseModel):
     def closing_speed(self, position: np.ndarray, velocity: np.ndarray) -> float:
         """How fast the ball closes on the middle of the goal, or 0 when it is moving away or its heading would cross the goal line outside the mouth."""
         to_goal = np.array(self.center) - position[:2]
-        distance = float(np.linalg.norm(to_goal))
+        distance = norm(to_goal)
         if distance == 0.0:
             return 0.0
         speed = float(np.dot(velocity[:2], to_goal)) / distance

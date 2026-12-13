@@ -2,11 +2,11 @@ import itertools
 import logging
 from pathlib import Path
 
-import numpy as np
 from pydantic import SerializeAsAny
 
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
+from mujoco_mojo.utils.utils import norm
 
 from .ball import Ball
 from .bar import Bar
@@ -243,7 +243,7 @@ def runtime(
                     game.result.status = "ball out of play"
                     ball_out_of_play = True
                     ended_at = state.data.time
-                elif np.linalg.norm(ball_vel) >= too_slow:
+                elif norm(ball_vel) >= too_slow:
                     last_moving_time = state.data.time
                 elif state.data.time - last_moving_time >= too_slow_duration:
                     logger.info(

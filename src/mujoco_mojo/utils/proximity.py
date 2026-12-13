@@ -22,6 +22,7 @@ from mujoco_mojo.typing import ProximityType, SignalCategory, Vec3
 from mujoco_mojo.utils.color import Color
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     ColumnMetadata,
     Dimension,
@@ -169,7 +170,7 @@ class Proximity(MojoBaseModel):
         rad_volume_2 = self.volume_2._rad
 
         vec_volume_1_to_volume_2 = pos_volume_2 - pos_volume_1
-        d_centers = float(np.linalg.norm(vec_volume_1_to_volume_2))
+        d_centers = norm(vec_volume_1_to_volume_2)
         dist = d_centers - (rad_volume_1 + rad_volume_2)
 
         dist = max(0.0, dist)  # clip to zero

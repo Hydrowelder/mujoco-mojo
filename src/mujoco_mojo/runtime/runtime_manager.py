@@ -584,9 +584,11 @@ class RuntimeManager:
 
             # record data
             if self.signal_manager and self._capturing_telemetry:
-                # invalidate first: loads may have changed qfrc_applied/xfrc_applied since the last mj_forward
-                state.invalidate_rne_post_constraint()
-                mujoco.mj_forward(state.model, state.data)
+                # only a step that takes a sample needs the forward pass, which the physics step below runs again anyway
+                if self.signal_manager.samples_next:
+                    # invalidate first: loads may have changed qfrc_applied/xfrc_applied since the last mj_forward
+                    state.invalidate_rne_post_constraint()
+                    mujoco.mj_forward(state.model, state.data)
                 self.signal_manager.record(state)
 
             # record any frames which are due

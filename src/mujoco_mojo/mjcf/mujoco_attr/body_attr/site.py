@@ -26,6 +26,7 @@ from mujoco_mojo.typing import (
 )
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity_mixin import ProximityMixin
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.signal_metadata import (
     MetadataLike,
@@ -233,7 +234,7 @@ class SiteBase(XMLModel, ABC):
 
     def rt_dm(self, other: AnySite | None, state: MjState) -> float:
         """Returns the runtime distance magnitude between two sites. If `other` is None this will just be the position of self."""
-        return float(np.linalg.norm(self.rt_displacements(other=other, state=state)))
+        return norm(self.rt_displacements(other=other, state=state))
 
     def rt_vel(self, state: MjState) -> Vec6:
         """Returns the 6D velocity vector (ang, lin) in world coordinates."""
@@ -340,7 +341,7 @@ class SiteBase(XMLModel, ABC):
 
     def rt_lin_vm(self, other: AnySite | None, state: MjState) -> float:
         """Returns the runtime linear velocity magnitude between two sites. If `other` is None this will just be the position of self."""
-        return float(np.linalg.norm(self.rt_velocities(other=other, state=state)[3:6]))
+        return norm(self.rt_velocities(other=other, state=state)[3:6])
 
     def rt_ang_vx(
         self,
@@ -401,7 +402,7 @@ class SiteBase(XMLModel, ABC):
 
     def rt_ang_vm(self, other: AnySite | None, state: MjState) -> float:
         """Returns the runtime angular velocity magnitude between two sites. If `other` is None this will just be the position of self."""
-        return float(np.linalg.norm(self.rt_velocities(other=other, state=state)[0:3]))
+        return norm(self.rt_velocities(other=other, state=state)[0:3])
 
     def rt_acc(self, state: MjState) -> Vec6:
         """
@@ -511,9 +512,7 @@ class SiteBase(XMLModel, ABC):
 
     def rt_lin_am(self, other: AnySite | None, state: MjState) -> float:
         """Returns the runtime linear acceleration magnitude between two sites. If `other` is None this will just be the position of self."""
-        return float(
-            np.linalg.norm(self.rt_accelerations(other=other, state=state)[3:6])
-        )
+        return norm(self.rt_accelerations(other=other, state=state)[3:6])
 
     def rt_ang_ax(
         self,
@@ -574,9 +573,7 @@ class SiteBase(XMLModel, ABC):
 
     def rt_ang_am(self, other: AnySite | None, state: MjState) -> float:
         """Returns the runtime angular acceleration magnitude between two sites. If `other` is None this will just be the position of self."""
-        return float(
-            np.linalg.norm(self.rt_accelerations(other=other, state=state)[0:3])
-        )
+        return norm(self.rt_accelerations(other=other, state=state)[0:3])
 
     def request(
         self,
@@ -691,7 +688,7 @@ class SiteBase(XMLModel, ABC):
 
                 if val.ndim == 1 and len(val) <= 3:
                     # vector output (x, y, z + magnitude)
-                    mag = np.linalg.norm(val)
+                    mag = norm(val)
                     full_vec = np.append(val, mag)
 
                     for v, col in zip(

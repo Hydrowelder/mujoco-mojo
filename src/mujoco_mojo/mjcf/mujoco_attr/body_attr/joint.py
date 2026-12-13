@@ -26,6 +26,7 @@ from mujoco_mojo.typing import (
 )
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     MetadataLike,
     MetadataOverrides,
@@ -244,8 +245,9 @@ class Joint(XMLModel):
 
     def _dims(self, state: MjState) -> tuple[int, int, int, int]:
         """Returns (qpos_adr, dof_adr, nq, nv) for this joint, accounting for its type."""
-        if self._dims_cache is not None:
-            return self._dims_cache
+        cached = self._dims_cache
+        if cached is not None:
+            return cached
 
         jid = self.get_id(state.model)
         qpos_adr = int(state.model.jnt_qposadr[jid])
@@ -263,8 +265,9 @@ class Joint(XMLModel):
                 logger.exception(msg)
                 raise NotImplementedError(msg)
 
-        self._dims_cache = (qpos_adr, dof_adr, nq, nv)
-        return self._dims_cache
+        dims = (qpos_adr, dof_adr, nq, nv)
+        self._dims_cache = dims
+        return dims
 
     def qpos_address(self, state: MjState) -> int:
         """Where this joint starts in `qpos`, and in any vector laid out like it, such as a configuration."""
@@ -342,7 +345,7 @@ class Joint(XMLModel):
             axis = self.rt_xaxis(state)
             force = force - np.dot(force, axis) * axis
 
-        return float(np.linalg.norm(force))
+        return norm(force)
 
     def request(
         self,
@@ -434,7 +437,7 @@ class Joint(XMLModel):
             us: UnitSystem | None = None,
         ) -> None:
             """Posts a cartesian 3-vector under x/y/z attrs, plus its magnitude under an m attr."""
-            full_vec = np.append(vec3, np.linalg.norm(vec3))
+            full_vec = np.append(vec3, norm(vec3))
             for v, col in zip(
                 full_vec, joint_columns(channel, builtin, "xyzm", us), strict=True
             ):

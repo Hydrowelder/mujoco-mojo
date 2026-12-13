@@ -292,7 +292,10 @@ def _line_width(line: str, font: ImageFont.FreeTypeFont) -> float:
     return sum(_advance(piece, font) for piece in _pieces(line, int(font.size)))
 
 
-def _wrap(text: str, font: ImageFont.FreeTypeFont, limit: float | None) -> list[str]:
+@lru_cache(maxsize=128)
+def _wrap(
+    text: str, font: ImageFont.FreeTypeFont, limit: float | None
+) -> tuple[str, ...]:
     """Splits `text` into lines, breaking any wider than `limit` at its spaces. A word too wide by itself is cut, but one holding an equation never is."""
     lines: list[str] = []
     for paragraph in text.split("\n"):
@@ -318,7 +321,7 @@ def _wrap(text: str, font: ImageFont.FreeTypeFont, limit: float | None) -> list[
                 lines.append(line[:cut])
                 line = line[cut:]
         lines.append(line.rstrip())
-    return lines
+    return tuple(lines)
 
 
 def _stamp(canvas: np.ndarray, mask: np.ndarray, left: int, top: int) -> None:
@@ -327,14 +330,15 @@ def _stamp(canvas: np.ndarray, mask: np.ndarray, left: int, top: int) -> None:
     np.maximum(region, mask, out=region)
 
 
+@lru_cache(maxsize=128)
 def _draw_text(
-    lines: list[str],
+    lines: tuple[str, ...],
     font: ImageFont.FreeTypeFont,
     justify: LabelJustify,
     line_spacing: int,
     stroke_width: int,
 ) -> _DrawnText:
-    """Lays out `lines` piece by piece about their baselines, and draws them."""
+    """Lays out `lines` piece by piece about their baselines, and draws them. Text that a video shows for many frames is drawn once, so what it returns is shared and must not be changed."""
     from PIL import Image, ImageDraw, ImageFilter
 
     size = int(font.size)
@@ -564,8 +568,9 @@ def _paint(
     frame[y0:y1, x0:x1] = np.round(blended).astype(np.uint8)
 
 
+@lru_cache(maxsize=128)
 def _box_mask(size: tuple[int, int], radius: int, border_width: int = 0) -> np.ndarray:
-    """Coverage from `0` to `255` of a box's fill, or of its outline when `border_width` is given."""
+    """Coverage from `0` to `255` of a box's fill, or of its outline when `border_width` is given. A box of the same size comes up on every frame, so it is drawn once and what it returns is shared and must not be changed."""
     from PIL import Image, ImageDraw
 
     # rounded corners are drawn large and shrunk, since PIL does not smooth their edge

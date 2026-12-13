@@ -11,6 +11,7 @@ from mujoco_mojo.mjcf.mujoco_attr.body_attr import SiteSphere
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.joint import Joint
 from mujoco_mojo.runtime.load import (
     ActuatorControl,
+    ActuatorGroupControl,
     GeneralLoad,
     JointFriction,
     PointToPointForce,
@@ -1560,5 +1561,135 @@ def test_actuator_load_request_metadata_override(tmp_path) -> None:
     assert sm._column_metadata["Loads/drive:ctrl"].model_dump() == {
         "description": "Control value applied to actuator motor1 by load drive",
         "unit": "newton",
+        "transform_type": "scalar",
+    }
+
+
+# ActuatorGroupControl
+
+TWO_ACTUATED_SLIDES_XML = """
+<mujoco>
+    <worldbody>
+        <body name="first">
+            <joint name="slide1" type="slide" axis="1 0 0"/>
+            <geom type="sphere" size="0.1"/>
+        </body>
+        <body name="second" pos="1 0 0">
+            <joint name="slide2" type="slide" axis="1 0 0"/>
+            <geom type="sphere" size="0.1"/>
+        </body>
+    </worldbody>
+    <actuator>
+        <motor joint="slide1" name="motor1"/>
+        <motor joint="slide2" name="motor2"/>
+    </actuator>
+</mujoco>
+"""
+
+
+def _two_actuated_slides_state() -> MjState:
+    model = mujoco.MjModel.from_xml_string(TWO_ACTUATED_SLIDES_XML)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    return MjState(model, data)
+
+
+def _group(control_func, **fields) -> ActuatorGroupControl:
+    # the actuators are given in the reverse of the model's order, so the ids are not just 0 and 1
+    return ActuatorGroupControl(
+        name="both",
+        actuators={
+            "second_command": ActuatorMotor(name=ActuatorName("motor2")),
+            "first_command": ActuatorMotor(name=ActuatorName("motor1")),
+        },
+        control_func=control_func,
+        **fields,
+    )
+
+
+def test_actuator_group_writes_each_value_to_its_actuator() -> None:
+    """The values are matched to the actuators by position in `actuators`, not by the model's order."""
+    state = _two_actuated_slides_state()
+    load = _group(lambda ud, s: [0.25, -0.5])
+    load.resolve_ids(state)
+    load.apply_load(state)
+
+    assert state.data.ctrl[1] == pytest.approx(0.25)
+    assert state.data.ctrl[0] == pytest.approx(-0.5)
+
+
+def test_actuator_group_calls_the_control_func_once_for_all_actuators() -> None:
+    calls: list[MjState] = []
+
+    def control_func(ud, state: MjState) -> np.ndarray:
+        calls.append(state)
+        return np.array([1.0, 2.0])
+
+    state = _two_actuated_slides_state()
+    load = _group(control_func)
+    load.resolve_ids(state)
+    load.apply_load(state)
+
+    assert calls == [state]
+
+
+def test_actuator_group_refuses_the_wrong_number_of_values() -> None:
+    state = _two_actuated_slides_state()
+    load = _group(lambda ud, s: [1.0])
+    load.resolve_ids(state)
+
+    with pytest.raises(ValueError, match=r"drives 2 actuators.*returned 1 values"):
+        load.apply_load(state)
+
+
+def test_actuator_group_without_actuators_is_refused() -> None:
+    with pytest.raises(ValueError, match="has no actuators"):
+        ActuatorGroupControl(name="none", actuators={}, control_func=lambda ud, s: [])
+
+
+def test_actuator_group_inactive_does_not_write_ctrl() -> None:
+    state = _two_actuated_slides_state()
+    state.data.ctrl[:] = [0.4, 0.6]
+    load = _group(lambda ud, s: [1.0, 1.0], active=False)
+    load.resolve_ids(state)
+    load.apply_load(state)
+
+    assert list(state.data.ctrl) == pytest.approx([0.4, 0.6])
+    assert list(load._last_ctrl) == pytest.approx([0.0, 0.0])
+
+
+def test_actuator_group_runtime_manager_integration() -> None:
+    """The group survives the runtime manager's buffer clearing, as a single `ActuatorControl` does."""
+    state = _two_actuated_slides_state()
+    manager = RuntimeManager()
+    _group(lambda ud, s: [0.75, 0.5]).register_to_rm(manager)
+
+    manager.step(state)
+
+    assert state.data.ctrl[1] == pytest.approx(0.75)
+    assert state.data.ctrl[0] == pytest.approx(0.5)
+
+
+def test_actuator_group_logs_a_signal_for_each_actuator_named_by_its_key(
+    tmp_path,
+) -> None:
+    """Each actuator has the signal an `ActuatorControl` of that name would have had."""
+    state = _two_actuated_slides_state()
+    load = _group(lambda ud, s: [0.25, -0.5])
+    load.resolve_ids(state)
+    load.apply_load(state)
+
+    sm = SignalManager(export_path=tmp_path / "tel.parquet")
+    load.request(sm)
+    sm.record(state)
+
+    assert sm._data_buffer[0, sm._key_to_idx["Loads/second_command:ctrl"]] == (
+        pytest.approx(0.25)
+    )
+    assert sm._data_buffer[0, sm._key_to_idx["Loads/first_command:ctrl"]] == (
+        pytest.approx(-0.5)
+    )
+    assert sm._column_metadata["Loads/first_command:ctrl"].model_dump() == {
+        "description": "Control value applied to actuator motor1 by load first_command",
         "transform_type": "scalar",
     }
