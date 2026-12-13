@@ -299,6 +299,23 @@ def test_motor_sound_is_silent_while_still() -> None:
     assert np.abs(track.source[RATE + 100 :]).max() > 0.5
 
 
+def test_motor_sound_is_a_tone_with_two_harmonics_that_rises_with_speed() -> None:
+    """The tone is the pitch with its second and third harmonics at half and a quarter the level, as a straightforward sum of sines gives it, to single precision."""
+    motor = ActuatorMotor(name=ActuatorName("drive"), joint=JointName("hinge"))
+    times = np.linspace(0.0, 2.0, 201)
+    speeds = np.linspace(0.0, 5.0, 201)
+    track = motor.motor_sound(times, speeds, frequency=300.0, sample_rate=RATE)
+
+    clock = np.arange(times[0], times[-1], 1 / RATE)
+    level = np.clip(np.interp(clock, times, speeds) / 5.0, 0, 1)
+    phase = 2 * np.pi * np.cumsum(300.0 * (0.2 + 0.8 * level)) / RATE
+    tone = (np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)) / 1.75
+
+    assert isinstance(track.source, np.ndarray)
+    assert track.source.dtype == np.float32
+    assert np.abs(track.source - np.sqrt(level) * tone).max() < 1e-4
+
+
 def test_motor_sound_needs_a_velocity_for_each_time() -> None:
     motor = ActuatorMotor(name=ActuatorName("drive"), joint=JointName("hinge"))
     with pytest.raises(ValueError, match="one velocity for each"):

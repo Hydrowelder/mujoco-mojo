@@ -84,12 +84,17 @@ class ActuatorAudibleBase(ActuatorBase, ABC):
 
         # summing the pitch keeps the wave unbroken as the speed changes
         phase = 2 * np.pi * np.cumsum(frequency * (0.2 + 0.8 * level)) / sample_rate
-        tone = (
-            np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)
-        ) / 1.75
+
+        # the phase grows large, so it is summed in double precision, but the track is single precision, so its sines are too
+        angle = (phase % (2 * np.pi)).astype(np.float32)
+        sin_1, cos_1 = np.sin(angle), np.cos(angle)
+        # the second and third harmonics from the first by angle formulas, which costs less than a sine for each
+        sin_2 = 2 * sin_1 * cos_1
+        sin_3 = sin_1 * (3 - 4 * sin_1 * sin_1)
+        tone = (sin_1 + 0.5 * sin_2 + 0.25 * sin_3) / 1.75
 
         return AudioTrack(
-            source=(np.sqrt(level) * tone).astype(np.float32),
+            source=(np.sqrt(level).astype(np.float32) * tone).astype(np.float32),
             sample_rate=sample_rate,
             timing="sim",
             start=float(sample_times[0]),
