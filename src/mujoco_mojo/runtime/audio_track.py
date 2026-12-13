@@ -206,6 +206,13 @@ def _mix(
     channels = max(samples.shape[1] for samples, _ in loaded)
     total = round(len(frame_times) / output_fps * _OUTPUT_RATE)
 
+    # tracks of the same length that start together and play on the same clock at the same rate are read at the same positions, and reading is linear, so their sum is read once instead of each of them
+    grouped: dict[tuple[str, float, int, bool, tuple[int, ...]], np.ndarray] = {}
+    for track, (samples, rate) in zip(tracks, loaded, strict=True):
+        key = (track.timing, track.start, rate, track.loop, samples.shape)
+        weighted = track.volume * samples
+        grouped[key] = grouped[key] + weighted if key in grouped else weighted
+
     for first in range(0, total, _OUTPUT_RATE):
         video_clock = np.arange(first, min(first + _OUTPUT_RATE, total)) / _OUTPUT_RATE
 
@@ -215,10 +222,9 @@ def _mix(
         sim_clock = frame_times[index] + (frames - index) / frame_rate
 
         mixed = np.zeros((len(video_clock), channels), dtype=np.float32)
-        for track, (samples, rate) in zip(tracks, loaded, strict=True):
-            clock = sim_clock if track.timing == "sim" else video_clock
-            positions = (clock - track.start) * rate
-            mixed += track.volume * _sample_at(samples, positions, track.loop)
+        for (timing, start, rate, loop, _), samples in grouped.items():
+            clock = sim_clock if timing == "sim" else video_clock
+            mixed += _sample_at(samples, (clock - start) * rate, loop)
         yield mixed
 
 

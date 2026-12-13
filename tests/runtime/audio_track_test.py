@@ -9,7 +9,7 @@ import pytest
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.motor import ActuatorMotor
-from mujoco_mojo.runtime.audio_track import AudioTrack
+from mujoco_mojo.runtime.audio_track import AudioTrack, _mix
 from mujoco_mojo.runtime.video_recorder import VideoRecorder
 from mujoco_mojo.typing import ActuatorName, CameraName, JointName
 
@@ -314,6 +314,36 @@ def test_motor_sound_is_a_tone_with_two_harmonics_that_rises_with_speed() -> Non
     assert isinstance(track.source, np.ndarray)
     assert track.source.dtype == np.float32
     assert np.abs(track.source - np.sqrt(level) * tone).max() < 1e-4
+
+
+def test_tracks_read_together_mix_as_they_do_one_by_one() -> None:
+    """Tracks that start together, play on one clock and are as long as each other are added before they are read, which must come out as reading each and adding them."""
+    rng = np.random.default_rng(0)
+    clip = rng.standard_normal(RATE * 2).astype(np.float32)
+    tracks = [
+        AudioTrack(source=clip, sample_rate=RATE, timing="sim", volume=0.5),
+        AudioTrack(source=-clip * 0.5, sample_rate=RATE, timing="sim", volume=0.25),
+        AudioTrack(source=clip[::-1].copy(), sample_rate=RATE, timing="sim", start=0.3),
+        AudioTrack(
+            source=clip[: RATE // 2], sample_rate=RATE, timing="video", loop=True
+        ),
+    ]
+    frame_times = np.arange(60) / 30.0
+    loaded = [track.load() for track in tracks]
+
+    mixed = np.concatenate(list(_mix(tracks, loaded, frame_times, 30.0, 30.0)))
+
+    one_by_one = np.zeros_like(mixed)
+    for index, chunk in enumerate(
+        _mix(tracks[:1], loaded[:1], frame_times, 30.0, 30.0)
+    ):
+        one_by_one[index * RATE : index * RATE + len(chunk)] += chunk
+    for track, sound in zip(tracks[1:], loaded[1:], strict=True):
+        for index, chunk in enumerate(_mix([track], [sound], frame_times, 30.0, 30.0)):
+            one_by_one[index * RATE : index * RATE + len(chunk)] += chunk
+
+    assert np.abs(mixed).max() > 0.1
+    assert np.abs(mixed - one_by_one).max() < 1e-5
 
 
 def test_motor_sound_needs_a_velocity_for_each_time() -> None:
