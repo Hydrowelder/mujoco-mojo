@@ -666,6 +666,7 @@ markdown-it-py==4.0.0 \
     --hash=sha256:cb0a2b4aa34f932c007117b194e945bd74e0ec24133ceb5bac59009cda1cb9f3
     # via
     #   mdit-py-plugins
+    #   mujoco-mojo
     #   rich
     #   textual
 markupsafe==3.0.3 \

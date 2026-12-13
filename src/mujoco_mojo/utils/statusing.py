@@ -1331,7 +1331,7 @@ class JobStatus(MojoBaseModel):
         names = ", ".join(f"`{tn:{self.padding_style}}`" for tn in sorted(trial_nums))
         title = f"## {icon} {heading}"
         if len(trial_nums) <= REPORT_FOLD_AFTER:
-            return f"{title}\n\n{count}: {names}"
+            return f"{title}\n\n{count}\n\n{names}"
         return f"{title}\n\n{count}\n\n<details>\n<summary>Show the trials</summary>\n\n{names}\n\n</details>"
 
     @property
@@ -1354,8 +1354,9 @@ class JobStatus(MojoBaseModel):
         filename: str = "MOJO_RUNTIME_REPORT.md",
         alert_generation: bool = False,
         min_interval: float = 0.0,
+        html: bool | None = None,
     ) -> None:
-        """Writes the report. With a `min_interval`, a report written less than that many seconds ago is left as it is: building it reads every trial, so a job that asks after each trial of many short ones spent more time on it than on the trials."""
+        """Writes the report. With a `min_interval`, a report written less than that many seconds ago is left as it is: building it reads every trial, so a job that asks after each trial of many short ones spent more time on it than on the trials. `html` writes the same report as a styled page beside it, and `None` follows the `general.html_report` setting."""
         now = time.monotonic()
         if (
             min_interval > 0
@@ -1381,7 +1382,7 @@ class JobStatus(MojoBaseModel):
             title,
             f"""## Job Summary
 
-> Progress **{self.progress:.1%}** <progress value="{self.progress}" max="1" style="accent-color: #06b6d4;">{self.progress:.1%}</progress>
+> Progress **{self.progress:.1%}** <progress value="{self.progress}" max="1" data-success="{self.n_success}" data-failed="{self.n_failed}" data-error="{self.n_error}" style="accent-color: #06b6d4;">{self.progress:.1%}</progress>
 
 {tabulate(self._metrics_series, headers=("Item", "Value"), tablefmt="pipe")}""",
             f"""## Run Times
@@ -1408,6 +1409,17 @@ class JobStatus(MojoBaseModel):
 
         # i like having an ending newline
         report_path.write_text(content + "\n", encoding="utf-8")
+
+        # the setting is read at each write, so changing it applies to a job already running
+        from mujoco_mojo.settings import MujocoMojoSettings
+
+        if MujocoMojoSettings().general.html_report if html is None else html:
+            # imported here, so a job that writes no html never loads the markdown renderer
+            from mujoco_mojo.utils.report_html import render_report_html
+
+            report_path.with_suffix(".html").write_text(
+                render_report_html(content), encoding="utf-8"
+            )
 
         if alert_generation:
             logger.info(f"MuJoCo Mojo report generated at {report_path}")

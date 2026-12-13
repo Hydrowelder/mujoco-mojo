@@ -56,6 +56,8 @@
     - Fixed a visualization color given as a custom hex code raising `KeyError`
 - Improvements for reports and tools
     - Added the seed, run ID, versions, recorded metrics, and more to the runtime report
+    - Folded long lists of trials in the runtime report, and fixed its doubled rules and its warning for an unfinished job
+    - Added the `general.html_report` setting, which also writes the runtime report as an HTML page styled like the Dojo
     - Fixed the Trendify Script leaving the units out of the axis titles
     - Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
     - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder

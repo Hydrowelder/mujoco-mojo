@@ -839,6 +839,12 @@ class GeneralSettings(BaseModel):
         description="Default number of parallel processes for Monte Carlo/optimization trials and Dojo's status-file rescanning.",
     )
 
+    html_report: bool = Field(
+        default=False,
+        title="HTML Report",
+        description="Also write the runtime report as `MOJO_RUNTIME_REPORT.html`, a page of its own styled like the Dojo, beside the markdown one.",
+    )
+
     default_host: str = Field(
         default="127.0.0.1",
         title="Default Host",

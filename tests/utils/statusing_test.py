@@ -692,6 +692,45 @@ class TestTheRuntimeReport:
         assert not re.search(r"---\s*\n\s*---", report)
         assert report.endswith("\n") and not report.endswith("\n\n")
 
+    def test_the_html_report_is_written_beside_the_markdown_one_when_asked(
+        self, tmp_path: Path
+    ) -> None:
+        job = bare_job(tmp_path, 1)
+        job.update_trial(done_trial(0, at(0), 10.0), save=False)
+
+        job.generate_report(html=True)
+
+        page = (tmp_path / "MOJO_RUNTIME_REPORT.html").read_text(encoding="utf-8")
+        assert "<h1>Simulation Campaign Report</h1>" in page
+        assert ">monte_carlo</td>" in page
+
+    def test_no_html_report_is_written_when_it_is_turned_off(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # whatever the machine's own settings say
+        monkeypatch.setenv("MUJOCO_MOJO_GENERAL__HTML_REPORT", "true")
+        job = bare_job(tmp_path, 1)
+
+        job.generate_report(html=False)
+
+        assert (tmp_path / "MOJO_RUNTIME_REPORT.md").exists()
+        assert not (tmp_path / "MOJO_RUNTIME_REPORT.html").exists()
+
+    @pytest.mark.parametrize(("value", "written"), [("true", True), ("false", False)])
+    def test_the_html_report_follows_the_setting_unless_told(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        value: str,
+        written: bool,
+    ) -> None:
+        monkeypatch.setenv("MUJOCO_MOJO_GENERAL__HTML_REPORT", value)
+        job = bare_job(tmp_path, 1)
+
+        job.generate_report()
+
+        assert (tmp_path / "MOJO_RUNTIME_REPORT.html").exists() is written
+
     def test_a_few_failed_trials_are_named_on_one_line(self, tmp_path: Path) -> None:
         job = bare_job(tmp_path, 3)
         for trial_num in range(3):
@@ -701,8 +740,8 @@ class TestTheRuntimeReport:
 
         report = self.report_of(job)
 
-        assert "## ❌ Failed Trials\n\n**2** trials: `00`, `01`" in report
-        assert "## ⚠️ Errored Trials\n\n**1** trial: `02`" in report
+        assert "## ❌ Failed Trials\n\n**2** trials\n\n`00`, `01`" in report
+        assert "## ⚠️ Errored Trials\n\n**1** trial\n\n`02`" in report
         assert "<details>" not in report
 
     def test_a_long_list_of_failed_trials_is_folded_away(self, tmp_path: Path) -> None:

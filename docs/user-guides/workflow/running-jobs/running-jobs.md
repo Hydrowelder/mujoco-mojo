@@ -288,6 +288,12 @@ When running in [local mode](#local-mode-local), Mojo will create a file in your
 
     To see an example of a runtime report, see the next guide or go to [this page](MOJO_RUNTIME_REPORT.md){:target=_blank}.
 
+The report is markdown, so an editor or a code host shows it well. To also get it as a page that looks like the Dojo, with its colors, font, and light and dark themes, turn on the `general.html_report` setting. Each time the report is written, `MOJO_RUNTIME_REPORT.html` is written beside it. The page is one file that asks for nothing else, so you can open it from the workdir or send it as it is.
+
+``` bash linenums="0"
+mujoco-mojo settings set general.html_report true
+```
+
 For more advanced reporting, see the guide on the [Dojo Dashboard](../../features/dojo/dojo.md).
 
 ---

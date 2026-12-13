@@ -2,8 +2,10 @@
 @import "./fonts.css";
 @import "./theme.css";
 @import "./buttons.css";
+@import "./components.css";
 @import "./expander.css";
 @import "./inputs.css";
+@import "./markdown.css";
 @import "./overlay.css";
 @import "./tooltips.css";
 
@@ -43,22 +45,6 @@
 @utility panel {
   @apply bg-surface border border-line rounded-xl shadow-2xl p-4;
 }
-@utility badge {
-  @apply inline-flex items-center justify-center px-2 py-1 rounded-md font-mono text-sm;
-}
-/* Inline-code chip inside rendered markdown (Field descriptions, chat
-   responses) - one shared definition for what used to be the same long
-   utility list hand-copied in three places (sensai.ts's codespan
-   renderer, and the [&_code] descendant-selector rules on both the
-   settings panel's and the Plot/Line editors' tooltips, _settings_panel.html
-   / _macros.html), exactly the kind of drift theme.css's own header
-   comment warns about - one of the three could get tweaked without the
-   others following. Accent-tinted background (not a plain neutral gray)
-   so the whole chip reads as "this is a value", not just its text. */
-@utility md-inline-code {
-  @apply bg-accent-500/15 dark:bg-accent-400/15 text-accent-600 dark:text-accent-400 rounded px-1 font-mono text-[0.9em];
-}
-
 /* Block-level rendered markdown (the What's Changed modal's bullet lists) -
    Tailwind's preflight strips default <ul>/<ol> styling, and no existing
    spot renders block-level markdown, only inline text into a <p> (the
@@ -84,32 +70,6 @@
   }
 }
 @layer components {
-  /* ── Surfaces ──────────────────────────────────────────────────────── */
-  .card {
-    @apply bg-surface border border-line rounded-xl shadow-md;
-  }
-  .card-hover {
-    @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default;
-  }
-
-  /* ── Trial number badges ───────────────────────────────────────────── */
-  .badge-success {
-    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
-  }
-  .badge-failure {
-    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
-  }
-  .badge-error {
-    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
-  }
-  .badge-disabled {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
-  }
-  /* a number in the tiles' chip with no outcome to color it by, such as a bound on a metric without limits */
-  .badge-plain {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-body shadow-md;
-  }
-
   /* ── Tables with rounded rows (the Mosaic) ─────────────────────────── */
   /* a row's color is on its cells, whose outer corners are rounded and padded. the line above a row is a
      background and not a border, so the rounding trims it instead of bending it */

@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.134.0",
     "filelock>=3.29.0",
     "jinja2>=3.1.6",
+    "markdown-it-py>=4.0.0",
     "matplotlib>=3.10.8",
     "mediapy>=1.2.7",
     "mujoco>=4.1.0",
