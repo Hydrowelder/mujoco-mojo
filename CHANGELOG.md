@@ -75,7 +75,6 @@
   - Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
   - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
   - The docs' copyright year stays current
-- Added a trainable neural player to the foosball example, and a choice of player for each side
 - Added an `overrides` command and an editable path in the Values pane to Reloaded to change the file of named values without a restart
 
 > [!WARNING]
