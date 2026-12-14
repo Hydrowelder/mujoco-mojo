@@ -27,6 +27,7 @@ import {
   type SensAIMessage,
   type SensAITab,
   type SensAIToolCall,
+  type SensAITour,
 } from "./lib/sensai";
 import type { VersusState } from "./lib/plot-profile";
 
@@ -67,6 +68,8 @@ type SensAI = {
   close(): void;
   dismiss(): void;
   togglePin(): void;
+  wide: boolean;
+  showMe(tour: SensAITour): Promise<void>;
   newTab(): void;
   switchTab(id: string): void;
   closeTab(id: string): void;
@@ -151,6 +154,7 @@ const store = {
   columnManifest: null,
   versus: null as VersusState | null,
   copyText: vi.fn((_text: string, _message?: string) => Promise.resolve(true)),
+  toast: vi.fn((_message: string, _type?: string) => undefined),
 };
 
 beforeEach(() => {
@@ -1037,6 +1041,74 @@ describe("stopping SensAI", () => {
 
     expect(tag).toContain('x-show="isBusy(activeId)"');
     expect(template).toContain("data-sensai-streaming");
+  });
+});
+
+describe("Tutorial Mode", () => {
+  const steps = [{ name: "Manage Notes", area: "Plot", say: "Open the notes." }];
+  const openOn = (path: string) => window.history.replaceState({}, "", path);
+
+  afterEach(() => {
+    document.getElementById("sensai-tour")?.remove();
+    document.body.innerHTML = "";
+    openOn("/");
+  });
+
+  it("sends the controls of the page with a message", async () => {
+    openOn("/mosaic/");
+    document.body.innerHTML = '<button title="Undo"></button>';
+    const s = await boot();
+    const sent = ask(s, "how do I undo?");
+    await settle();
+    calls[0]!.reply.answer("Like so.");
+    await sent;
+
+    expect((calls[0]!.body as { controls?: { name: string }[] }).controls?.map((c) => c.name)).toEqual(["Undo"]);
+  });
+
+  it("keeps a reply's tour", async () => {
+    const s = await boot();
+    const sent = ask(s, "how do I add a note?");
+    await settle();
+    calls[0]!.reply.answer("Like so.", { tour: steps });
+    await sent;
+
+    expect(first(s).messages.at(-1)!.tour).toEqual({ steps });
+  });
+
+  it("says so, and shows no tour, on a page without what it starts from", async () => {
+    store.toast.mockClear();
+    const s = await boot();
+    s.wide = false;
+    s.open = true;
+    await s.showMe({ steps });
+
+    expect(store.toast).toHaveBeenCalledWith('This tour starts at "Manage Notes", which is not on this page.', "info");
+    expect(document.getElementById("sensai-tour")).toBeNull();
+    expect(s.open).toBe(true);
+  });
+
+  it("leaves a reply without steps as it was", async () => {
+    const s = await boot();
+    const sent = ask(s, "hello");
+    await settle();
+    calls[0]!.reply.answer("Hi.", { tour: [] });
+    await sent;
+
+    expect(first(s).messages.at(-1)).not.toHaveProperty("tour");
+  });
+
+  it("closes a sidebar that lies over the page to show the tour", async () => {
+    document.body.innerHTML = '<div data-toc="Plot"><button title="Manage Notes"></button></div>';
+    const s = await boot();
+    s.wide = false;
+    s.open = true;
+    await s.showMe({ steps });
+
+    expect(s.open).toBe(false);
+    expect(document.getElementById("sensai-tour")?.textContent).toContain("Open the notes.");
+    s.destroy();
+    expect(document.getElementById("sensai-tour")).toBeNull();
   });
 });
 

@@ -411,7 +411,13 @@ describe("chatRequestBody", () => {
       versus: null,
       trial_num: null,
       page: null,
+      controls: [],
     });
+  });
+
+  it("sends the controls of the page, which a tour is built from", () => {
+    const controls = [{ name: "Undo", area: "Plot", shown: true }];
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, "monitor", controls)).toMatchObject({ controls });
   });
 
   it("sends the page the message comes from", () => {

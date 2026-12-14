@@ -57,6 +57,21 @@ with the page's name and its guide paths from the state in the request, and do n
 from the job's data.
 """
 
+_ASKS_HOW = """\
+The plot and docs tools each take asks_how, which you decide from the user's message. It is \
+true when they want to learn to do something themselves, such as how to do it or where it is \
+in the Dojo ("can you show me how to change the line style?", "where do I export?"). It is \
+false when they want it done for them ("make the line dashed"), when they ask about their data \
+("show me how the energy changes") and when they ask for a script.
+"""
+
+_HOW_TO_DOCS = "Send a question with asks_how true to ask_docs_agent."
+
+_SHOW_ME = """\
+With asks_how true, the Dojo puts a Show me button under your reply by itself: do not list the \
+steps again or mention the button.
+"""
+
 NO_SIGNALS = "No trial is open, so no signals are listed. Opening a trial from the Mosaic lists them. This says nothing about the job, and metrics are not signals: ask_job_status_agent knows the job and its metrics."
 
 logger = get_logger(__name__)
@@ -80,7 +95,8 @@ def turned_off(features: SensAIFeatures) -> list[str]:
     return [
         fields[name].title or name
         for name, on in features.model_dump().items()
-        if not on
+        # Tutorial Mode only adds a button, so with it off the question is still answered
+        if not on and name != "tutorial"
     ]
 
 
@@ -89,6 +105,12 @@ def _feature_instructions(ctx: RunContext[SensAIDeps]) -> str:
     """Where docs questions go, when the docs agent is on, and which features are off, so a request for one is answered with that and not with whatever tool is left."""
     features = ctx.deps.features
     parts = [_DOCS_ROUTING] if features.docs else []
+    if features.docs or features.plot:
+        parts.append(_ASKS_HOW)
+        if features.docs:
+            parts.append(_HOW_TO_DOCS)
+        if _can_tour(ctx.deps):
+            parts.append(_SHOW_ME)
     if off := turned_off(features):
         parts.append(
             f"These features are turned off in the user's settings, so you have no tool for them: {', '.join(off)}. "
@@ -96,6 +118,16 @@ def _feature_instructions(ctx: RunContext[SensAIDeps]) -> str:
             "Do not try to answer it another way."
         )
     return "\n".join(parts)
+
+
+def _can_tour(deps: SensAIDeps) -> bool:
+    """Whether Tutorial Mode is on and there is a page to point at."""
+    return deps.features.tutorial and bool(deps.controls)
+
+
+def tours_after_answer(deps: SensAIDeps) -> bool:
+    """Whether the Dojo plans a tour once the answer is written, which the docs answer it is planned from has to be."""
+    return _can_tour(deps) and deps.asks_how
 
 
 def _offered_when(
@@ -183,7 +215,9 @@ async def ask_column_manifest_agent(
 
 
 @chat_agent.tool(prepare=_offered_when(lambda features: features.docs))
-async def ask_docs_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
+async def ask_docs_agent(
+    ctx: RunContext[SensAIDeps], request: str, asks_how: bool
+) -> str:
     """
     Forward a question about how to use MuJoCo Mojo, its Python API, or what changed in a release, to the docs agent and return its answer.
 
@@ -191,12 +225,16 @@ async def ask_docs_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `docs_agent` has no `model=` of its own to fall back on; `ctx.usage` shares token accounting with the nested run the same way. The docs agent reads no dashboard state, so `ctx.deps` is not passed on.
-        request: The question, in natural language, with any class or argument name as the user wrote it, such as "how do I submit a job to SLURM?".
+        request: The question, in natural language, with any class or argument name as the user wrote it, such as "how do I submit a job to SLURM?". The docs agent sees none of the conversation, so name what it is about: for "is there a setting for that?" after a question about a tracer's color, write "which setting sets the tracer's color?".
+        asks_how: True when the user wants to learn to do something themselves, such as "how do I add a note?" or "where do I export the data?". False for a question about what something is or what changed, such as "what does z-score mean?".
 
     Returns:
         The answer, with the steps or code it found and a link to the page. Reply to the user with it word for word.
 
     """
+    if asks_how:
+        ctx.deps.asks_how = True
+        ctx.deps.question = request
     result = await docs_agent.run(
         request,
         model=_delegate_model(ctx),
@@ -208,7 +246,9 @@ async def ask_docs_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
 
 
 @chat_agent.tool(prepare=_offered_when(lambda features: features.plot))
-async def ask_plot_config_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
+async def ask_plot_config_agent(
+    ctx: RunContext[SensAIDeps], request: str, asks_how: bool
+) -> str:
     """
     Forward a plot request to the plot-config agent and return what it did or found.
 
@@ -222,11 +262,21 @@ async def ask_plot_config_agent(ctx: RunContext[SensAIDeps], request: str) -> st
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `plot_config_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
         request: The request to hand off, in natural language (e.g. "make the box_acc:y line red" or "save this as robotics/baseline").
+        asks_how: True when the user wants to learn to do this themselves, such as "how do I make a line dashed?" or "show me how to switch to a polar plot": nothing is changed then. False when they want it done or looked up, such as "make the line dashed" or "what is plotted?", and when they ask for a script.
 
     Returns:
         A short description of what was changed or found.
 
     """
+    # here and not in the prompt: told in words not to, a model still made the change
+    if asks_how:
+        ctx.deps.asks_how = True
+        explain = (
+            "Call ask_docs_agent with the question."
+            if ctx.deps.features.docs
+            else "Tell them how in a sentence or two."
+        )
+        return f"Nothing was changed, since the user asked how. {explain}"
     ctx.deps.plot_edit_refusal = None
     try:
         result = await plot_config_agent.run(

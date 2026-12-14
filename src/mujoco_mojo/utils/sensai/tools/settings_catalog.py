@@ -31,6 +31,7 @@ __all__ = [
     "Setting",
     "read_from",
     "read_settings",
+    "section_titles",
     "settings",
     "settings_from_schema",
 ]
@@ -201,6 +202,19 @@ def settings_from_schema(schema: dict[str, Any]) -> tuple[Setting, ...]:
     """The settings a JSON Schema of the settings describes, in the order the schema lists them."""
     defs = schema.get("$defs", {})
     return tuple(_leaves(_resolve(schema, defs), defs))
+
+
+@cache
+def section_titles() -> dict[str, str]:
+    """The name the settings panel gives each section, by the section's key."""
+    schema = MujocoMojoSettings.model_json_schema(
+        schema_generator=GenerateJsonSchemaWithDefaults
+    )
+    defs = schema.get("$defs", {})
+    return {
+        key: str(_resolve(node, defs).get("title", key))
+        for key, node in schema.get("properties", {}).items()
+    }
 
 
 @cache

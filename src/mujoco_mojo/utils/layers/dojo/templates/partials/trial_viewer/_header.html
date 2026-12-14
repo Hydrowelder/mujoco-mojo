@@ -240,6 +240,7 @@
 
         <!-- versus selector -->
         <div class="relative w-full sm:w-70"
+             data-tour-confirm="Apply"
              x-data="{ open: false }"
              x-init="$watch('open', v => $store.dojo.overlayCount = Math.max(0, $store.dojo.overlayCount + (v ? 1 : -1)))"
              @mojo:escape.window="open = false">
@@ -252,6 +253,7 @@
                 <div class="flex items-center gap-2 flex-1 min-w-0">
                     <button type="button"
                             @click.stop="vsDraft.enabled = !vsDraft.enabled; handleVsToggle()"
+                        aria-label="Versus mode"
                             class="toggle shrink-0"
                             :class="vsDraft.enabled ? 'toggle-on' : ''">
                         <span class="toggle-thumb"
@@ -458,7 +460,7 @@
                         </button>
                     </div>
                     <div class="max-h-28 overflow-y-auto custom-scrollbar">
-                        <div class="grid grid-cols-5 gap-1 pb-0.5">
+                        <div class="grid grid-cols-5 gap-1 pb-0.5" data-tour-skip>
                             <template x-for="t in allTrials"
                                       :key="t">
                                 <button @click.stop="toggleVsPin(parseInt(t.split('_').pop() ?? '0'))"

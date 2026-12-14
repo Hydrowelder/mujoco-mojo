@@ -1937,7 +1937,7 @@
 </script>
 
 <!-- ── Overlay ──────────────────────────────────────────────────────────── -->
-<div x-show="labOpen"
+<div data-tour-area="Signal Lab" data-tour-opener="Open Signal Lab" x-show="labOpen"
      x-transition:enter="transition-opacity duration-150"
      x-transition:enter-start="opacity-0"
      x-transition:enter-end="opacity-100"
@@ -2277,7 +2277,7 @@
                                             </button>
                                             <!-- action icons -->
                                             <div class="flex items-center gap-0.5 ml-2 shrink-0">
-                                                <button @click.stop="infoOpen = !infoOpen"
+                                                <button @click.stop="infoOpen = !infoOpen" aria-label="Lab details"
                                                         x-show="row.item.signal_in_columns.length || row.item.outputs.length || row.item.template_inputs.length || row.item.template_outputs.length"
                                                         :class="infoOpen ? 'text-accent-500 opacity-100' : 'text-ink-muted opacity-50 group-hover:opacity-100'"
                                                         class="hover:text-accent-500 transition-all p-0.5">
@@ -2299,7 +2299,7 @@
                                                                 stroke="none" />
                                                     </svg>
                                                 </button>
-                                                <button @click.stop="async () => { const ok = await window.mojoConfirm({title:'Delete lab',message:`Delete '${row.item.name}'? This cannot be undone.`,confirmLabel:'Delete',cancelLabel:'Cancel',variant:'danger'}); if(ok) deleteLabGraph(row.item.name); }"
+                                                <button @click.stop="async () => { const ok = await window.mojoConfirm({title:'Delete lab',message:`Delete '${row.item.name}'? This cannot be undone.`,confirmLabel:'Delete',cancelLabel:'Cancel',variant:'danger'}); if(ok) deleteLabGraph(row.item.name); }" aria-label="Delete lab"
                                                         class="opacity-50 group-hover:opacity-100 text-ink-muted hover:text-danger-500 transition-all p-0.5">
                                                     <svg class="w-3.5 h-3.5"
                                                          fill="none"
@@ -2438,6 +2438,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select Signal
                 </p>
                 <button @click="nodePickingColumn = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2464,7 +2465,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeCol')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeCol', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeCol', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeCol', depth)"
                                   :key="seg">
@@ -2477,7 +2478,7 @@
                     </div>
                 </template>
                 <!-- suffix quick filter -->
-                <div x-hscroll x-show="getAvailableSuffixes('nodeCol').length > 0"
+                <div x-hscroll data-tour-skip x-show="getAvailableSuffixes('nodeCol').length > 0"
                      class="flex items-center gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                     <template x-for="sfx in getAvailableSuffixes('nodeCol')"
                               :key="sfx">
@@ -2536,6 +2537,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Quaternion Base</p>
                 <button @click="nodePickingQuat = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2562,7 +2564,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeQuat')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeQuat', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeQuat', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeQuat', depth)"
                                   :key="seg">
@@ -2620,6 +2622,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Origin Vector</p>
                 <button @click="nodePickingOrigin = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2646,7 +2649,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeOrigin')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeOrigin', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeOrigin', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeOrigin', depth)"
                                   :key="seg">
@@ -2716,6 +2719,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Template</p>
                 <button @click="nodePickingTemplate = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2738,6 +2742,7 @@
                 <button x-show="search"
                         type="button"
                         @click="search = ''"
+                        aria-label="Clear search"
                         class="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-body">
                     <svg class="w-3 h-3"
                          fill="none"

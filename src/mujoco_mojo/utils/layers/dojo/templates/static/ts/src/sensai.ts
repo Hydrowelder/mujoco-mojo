@@ -7,6 +7,7 @@ import { renderMarkdown } from "./lib/markdown";
 import { setDock } from "./lib/dock";
 import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
+import { canStart, listControls } from "./lib/tour-controls";
 import {
   DOCK_QUERY,
   MAX_TABS,
@@ -64,6 +65,7 @@ import {
   type SensAIMessage,
   type SensAITab,
   type SensAIToolCall,
+  type SensAITour,
   type SseEvent,
 } from "./lib/sensai";
 import {
@@ -98,6 +100,8 @@ function sensai() {
     // the width the user dragged the sidebar to, in pixels, or null for the default
     width: null as number | null,
     _stopDock: null as AbortController | null,
+    // ends the Tutorial Mode tour being shown
+    _stopTour: null as (() => void) | null,
     // each chat is a tab with its own messages. requests run one at a time, in
     // the order they were sent: a plot edit comes back as the whole plot built
     // from the config the request started with, so two running together would
@@ -408,6 +412,8 @@ function sensai() {
 
     // called by Alpine when the component is removed from the page
     destroy() {
+      this._stopTour?.();
+      this._stopTour = null;
       this._stopDock?.abort();
       this._stopDock = null;
       setDock("right", null);
@@ -458,6 +464,24 @@ function sensai() {
     togglePin() {
       this.pinned = !this.pinned;
       savePinned(this.pinned);
+    },
+
+    // ---- Tutorial Mode ----
+
+    async showMe(tour: SensAITour) {
+      // checked on the press and not the page it was planned on: the header and settings
+      // are everywhere, and a line it starts from may have been deleted since
+      if (!canStart(tour.steps)) {
+        const start = tour.steps[0]?.name ?? "";
+        (Alpine.store("dojo") as DojoStore).toast(`This tour starts at "${start}", which is not on this page.`, "info");
+        return;
+      }
+      // over the page, the sidebar would cover what is being pointed at
+      if (!this.beside) this.close();
+      const { startTour } = await loadTour();
+      // after the wait, so that a second press does not leave the first one's tour running
+      this._stopTour?.();
+      this._stopTour = startTour(tour.steps);
     },
 
     // ---- chats (tabs) ----
@@ -756,6 +780,7 @@ function sensai() {
               tab.context,
               (Alpine.store("dojo") as DojoStore).trialNum,
               dojoPage(window.location.pathname),
+              listControls(),
             ),
           ),
           signal: controller.signal,
@@ -884,6 +909,7 @@ function sensai() {
             routed_to: payload.routed_to,
             model: payload.model ?? undefined,
             ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+            ...(payload.tour?.length ? { tour: { steps: payload.tour } } : {}),
             ts: Date.now(),
           });
           if (payload.plot_config_update) {
@@ -1165,6 +1191,7 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 
 // the read-only code view, with CodeMirror, fetched the first time a reply has a code block
 const loadCodeView = fetchedOnce(() => import("./lib/code-view"));
+const loadTour = fetchedOnce(() => import("./lib/tour"));
 
 // turns each code block placeholder in `container` that has not been done into a read-only editor with a copy
 // button, and says whether it did any (so the message can be measured again). each is marked at once, so two calls

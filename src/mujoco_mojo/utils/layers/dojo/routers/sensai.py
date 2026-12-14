@@ -38,7 +38,12 @@ from mujoco_mojo.utils.sensai import (
     build_fallback_model,
     usage_limits,
 )
-from mujoco_mojo.utils.sensai.agents.chat import PlotEditFailed, chat_agent
+from mujoco_mojo.utils.sensai.agents.chat import (
+    PlotEditFailed,
+    chat_agent,
+    tours_after_answer,
+)
+from mujoco_mojo.utils.sensai.agents.tutorial import plan_tour
 from mujoco_mojo.utils.sensai.compaction import (
     KEEP_ON_REQUEST,
     ContextGauge,
@@ -55,6 +60,7 @@ from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
+from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -242,6 +248,9 @@ class ChatRequest(BaseModel):
 
     page: str | None = None
     """Which Dojo page the message was sent from (`monitor`, `mosaic`, `trial_viewer`, `morph`), or None. One the server does not know is ignored, so a page added to the browser first does not fail a chat."""
+
+    controls: list[PageControl] = Field(default_factory=list)
+    """The buttons, links and fields of that page, which Tutorial Mode builds a tour from."""
 
 
 # ---------------------------------------------------------------------------
@@ -435,6 +444,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         versus=body.versus,
         trial_num=body.trial_num,
         page=body.page if body.page in DOJO_PAGES else None,
+        controls=with_settings(body.controls),
         max_requests=settings.sensai.max_requests,
         max_versus_trials=settings.sensai.max_versus_trials,
         features=settings.sensai.features,
@@ -520,6 +530,10 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         conversation_only(streamed.all_messages()),
                         streamed.new_messages(),
                     )
+                if accumulated and tours_after_answer(deps):
+                    deps.answer = accumulated
+                    # the chat agent's wording stands alone, where "show me that" does not
+                    await plan_tour(deps, deps.question or body.message, model, usage)
             except PlotEditFailed as exc:
                 # the plot agent gave up: its reason is the reply, as it is, with no
                 # model asked to rephrase it (that is what kept re-asking the plot agent)
@@ -601,6 +615,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         else None
                     ),
                     "routed_to": capture.routed_to,
+                    "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),
                     **_conversation_fields(message_history, conversation, window),

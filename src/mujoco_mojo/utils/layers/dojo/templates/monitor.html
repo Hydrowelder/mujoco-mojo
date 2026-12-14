@@ -90,7 +90,7 @@
                         icon="M22.9 3.7l-15.2 16.6-6.6-7.1",
                         badge="status.success_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
         <template x-for="tn in status.success_tns"
                   :key="tn">
           <a :href="`/mosaic/trial_${String(tn).padStart(parseInt(status.padding_style) || 0, '0')}`"
@@ -114,7 +114,7 @@
                         icon="M6 18L18 6M6 6l12 12",
                         badge="status.failure_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
         <template x-for="tn in status.failure_tns"
                   :key="tn">
           <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
@@ -138,7 +138,7 @@
                         icon="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z",
                         badge="status.error_tns.length") %}
     <div class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3">
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
         <template x-for="tn in status.error_tns"
                   :key="tn">
           <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"

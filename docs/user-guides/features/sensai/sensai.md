@@ -126,8 +126,9 @@ SensAI hands each request to a specialist, and you can switch any of them off un
 | `sensai.features.job_status` | Answer questions about the job: progress, timing, errors and logs, each trial's inputs, its metrics, and which inputs move them.           |
 | `sensai.features.signals`    | Say which signals the open trial recorded.                                                                                                 |
 | `sensai.features.plot`       | Read and change the trial viewer's plot, load saved plot profiles, compare trials in versus mode, and write the plot as a Trendify script. |
+| `sensai.features.tutorial`   | Add a Show me button to a how-to answer in the Dojo, which points out each control to click.                                               |
 
-All four are on by default. Reloaded only uses `docs`, so with that one off, its `sensai` command says so and asks nothing.
+All five are on by default. Reloaded only uses `docs`, so with that one off, its `sensai` command says so and asks nothing.
 
 ``` toml
 [sensai.features]

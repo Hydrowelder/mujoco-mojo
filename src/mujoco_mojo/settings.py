@@ -407,6 +407,12 @@ class SensAIFeatures(BaseModel):
         description="Read and change the trial viewer's plot, load saved plot profiles, and compare trials in versus mode.",
     )
 
+    tutorial: bool = Field(
+        default=True,
+        title="Tutorial Mode",
+        description="With an answer about how to do something in the Dojo, offer a Show me button that points out each control to click, in turn.",
+    )
+
 
 class SearchFolder(BaseModel):
     """An embedding model of your own, used when `sensai.search_model` is `folder`."""

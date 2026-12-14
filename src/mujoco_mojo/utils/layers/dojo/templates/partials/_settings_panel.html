@@ -16,6 +16,7 @@
      these do, letting one listener on the row cover every input/button
      inside it. -->
 <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+     :data-tour="{{ field_expr }}.path"
      @mouseenter="$store.dojo.showSettingsHint({{ field_expr }}.description)"
      @mouseleave="$store.dojo.hideSettingsHint()"
      @focusin="$store.dojo.showSettingsHint({{ field_expr }}.description)"
@@ -46,6 +47,7 @@
     <!-- toggle -->
     <template x-if="{{ field_expr }}.widget === 'toggle'">
       <button @click="$store.dojo.updateField({{ field_expr }}.path, !{{ field_expr }}.value)"
+              :aria-label="{{ field_expr }}.title"
               :disabled="!$store.dojo.settingsIsLocalhost"
               class="toggle"
               :class="{{ field_expr }}.value ? 'toggle-on' : ''">
@@ -448,6 +450,7 @@
 
       <template x-if="entry.valueType === 'boolean'">
         <button @click="entry.value = !entry.value"
+                  aria-label="Value"
                 :disabled="!$store.dojo.settingsIsLocalhost"
                 class="toggle"
                 :class="entry.value ? 'toggle-on' : ''">
@@ -613,6 +616,7 @@
           <!-- toggle -->
           <template x-if="field.widget === 'toggle'">
             <button @click="$store.dojo.updateField(field.path, !field.value)"
+                    :aria-label="field.title"
                     :disabled="!$store.dojo.settingsIsLocalhost"
                     class="toggle"
                     :class="field.value ? 'toggle-on' : ''">
@@ -655,6 +659,9 @@
 
 <div x-data
      x-show="$store.dojo.settingsOpen"
+     data-tour-area="Settings"
+     data-tour-opener="Settings"
+     data-tour-confirm="Save"
      class="fixed inset-0 z-950 flex items-center justify-center p-4"
      style="display:none;"
      @keydown.escape.window="$store.dojo.closeSettings()">
@@ -683,6 +690,7 @@
        column without squeezing field labels against the fixed w-72 control
        column in settings_field_row. -->
   <div class="relative w-full max-w-3xl h-[85vh] flex flex-col"
+       data-tour-box
        x-transition:enter="transition duration-150 ease-out"
        x-transition:enter-start="opacity-0 scale-95"
        x-transition:enter-end="opacity-100 scale-100"
@@ -996,6 +1004,7 @@
           Cancel
         </button>
         <button x-show="$store.dojo.settingsIsLocalhost"
+                data-tour="Save"
                 @click="$store.dojo.saveSettings()"
                 :disabled="$store.dojo.settingsSaving || $store.dojo.settingsHasInvalidFields()"
                 :title="$store.dojo.settingsHasInvalidFields() ? 'Fix the highlighted field(s) before saving' : ''"

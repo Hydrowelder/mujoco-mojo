@@ -5,6 +5,7 @@
 
 import type { ColumnManifest } from "../models";
 import type { VersusState } from "./plot-profile";
+import type { PageControl, TourStep } from "./tour-controls";
 import { loadFlag, saveFlag } from "./stored-flag";
 import {
   loadTabsFromStorage,
@@ -39,7 +40,13 @@ export interface SensAIMessage {
   tool_calls?: SensAIToolCall[];
   // the user stopped SensAI before it was done with this reply
   stopped?: boolean;
+  // Tutorial Mode's steps
+  tour?: SensAITour;
   ts: number;
+}
+
+export interface SensAITour {
+  steps: TourStep[];
 }
 
 // one entry of the conversation a request carries: a message, or the summary of
@@ -72,6 +79,8 @@ export interface SensAIResultPayload {
   detail?: string;
   label?: string;
   tool_calls?: SensAIToolCall[];
+  // the controls to point out, empty when the reply has no tour
+  tour?: TourStep[];
   // versus mode as SensAI left it, when the message changed it
   versus_update?: VersusState | null;
   // the conversation to go on from, with any summary made on the way (read through
@@ -429,6 +438,7 @@ export function chatRequestBody(
   context: ContextEntry[] | undefined = undefined,
   trialNum: number | null = null,
   page: string | null = null,
+  controls: PageControl[] = [],
 ): object {
   return {
     message,
@@ -448,6 +458,8 @@ export function chatRequestBody(
     trial_num: trialNum,
     // which page the message is sent from, so "this page" means something
     page,
+    // what can be clicked there, which a Tutorial Mode tour is built from
+    controls,
   };
 }
 

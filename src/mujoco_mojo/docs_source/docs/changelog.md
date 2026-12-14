@@ -55,6 +55,7 @@
   - The Dojo's chat is now a resizable sidebar on the right instead of a floating window
   - Chats are saved in your user data folder, so closed ones can be opened again and continued from any job
   - A tool call opens to show its whole request and result
+  - Added Tutorial Mode, a Show me button under a how-to answer that points out each control to click
   - Fixed any machine that could reach the Dojo being able to chat with SensAI and change its settings
 - Improvements for simulation and visualization
   - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation, and `motor_sound` to motor and servo actuators

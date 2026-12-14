@@ -108,6 +108,7 @@
                                  x-data="{ menuOpen: false, menuCoords: { top: 0, left: 0 } }"
                                  @click.away="menuOpen = false">
                                 <button x-ref="logLevelBtn"
+                        data-tour="Filter log levels"
                                         @click="const r = $refs.logLevelBtn.getBoundingClientRect(); menuCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; menuOpen = !menuOpen"
                                         class="w-full flex items-center justify-between gap-2 bg-well border border-control rounded-md p-1.5 text-sm font-mono text-ink-strong">
                                     <span class="whitespace-nowrap"

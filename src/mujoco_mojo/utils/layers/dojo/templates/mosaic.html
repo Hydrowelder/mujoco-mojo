@@ -115,7 +115,8 @@
             </button>
             <div x-show="open"
                  x-cloak
-                 class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                 data-tour-skip
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                 {{ grouped_options("paretoGroups()", "columns", "column",
                                    active="column.key === paretoPair()[" ~ at ~ "]?.key",
                                    pick="pickPareto('" ~ which ~ "', column); open = false",
@@ -349,6 +350,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </button>
                         <div x-show="open"
                              x-cloak
+                             data-tour-skip
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                             <button type="button"
                                     class="w-full text-left px-3 py-1 text-sm font-mono italic border-b border-subtle cursor-pointer"
@@ -408,6 +410,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </button>
                         <div x-show="open"
                              x-cloak
+                             data-tour-skip
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                             <template x-for="option in requirementOptions()"
                                       :key="option.key">
@@ -458,6 +461,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                x-cloak>No trial matches.</p>
             {# gridColumns() sizes its columns by this element's gap and font #}
             <div class="grid gap-2 font-mono text-sm"
+                 data-tour-skip
                  :style="`grid-template-columns: ${gridColumns()}`">
                 <template x-for="tile in tiles()"
                           :key="tile.trial">
@@ -516,6 +520,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </button>
                         <div x-show="open"
                              x-cloak
+                             data-tour-skip
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                             <template x-for="column in scoreColumns()"
                                       :key="column.key">
@@ -588,7 +593,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <th class="py-1 w-1/2 whitespace-nowrap">Meaning {{ field_help_icon("trendHelp.meaning", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-tour-skip>
                         <template x-for="row in stretchRows"
                                   :key="row.trials">
                             <tr class="text-ink-body">
@@ -675,6 +680,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </button>
                         <div x-show="open"
                              x-cloak
+                             data-tour-skip
                              class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                             {{ grouped_options("inputGroups()", "columns", "column",
                                                active="column.key === shownInput()?.key",
@@ -764,7 +770,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <th class="py-1 whitespace-nowrap">Stat {{ field_help_icon("drawHelp.stat", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-tour-skip>
                         <template x-for="row in inputPage().items"
                                   :key="row.trial">
                             <tr class="text-ink-body">
@@ -838,7 +844,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <th class="py-1 whitespace-nowrap">To meet it {{ field_help_icon("requirementHelp().more", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-tour-skip>
                         <template x-for="rate in requirements?.requirements ?? []"
                                   :key="rate.requirement">
                             <tr class="text-ink-body">
@@ -961,7 +967,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     </template>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody data-tour-skip>
                                 <template x-for="row in correlationRows()"
                                           :key="row.input.key">
                                     <tr>
@@ -1066,7 +1072,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 <th class="py-1 whitespace-nowrap">Reaches {{ field_help_icon("fitHelp.reaches", teleport=True, large=True) }}</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody data-tour-skip>
                             <template x-for="fit in fits()"
                                       :key="fit.kind">
                                 <tr class="align-top text-ink-body"
@@ -1144,7 +1150,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </button>
                     <div x-show="open"
                          x-cloak
-                         class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                         data-tour-skip
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                         <template x-for="column in ruleColumns()"
                                   :key="column.key">
                             <button type="button"
@@ -1217,7 +1224,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     <th class="py-1 whitespace-nowrap">Same effect as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody data-tour-skip>
                                 <template x-for="effect in ruleReport?.rule?.effects ?? []"
                                           :key="effect.input">
                                     <tr class="text-ink-body">
@@ -1243,7 +1250,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     <th class="py-1 w-1/2 whitespace-nowrap">Accounted for so far {{ field_help_icon("ruleHelp.soFar", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody data-tour-skip>
                                 <template x-for="step in ruleReport?.rule?.steps ?? []"
                                           :key="step.term">
                                     <tr class="text-ink-body">
@@ -1314,7 +1321,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </button>
                     <div x-show="open"
                          x-cloak
-                         class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
+                         data-tour-skip
+                             class="dropdown-panel max-h-72 overflow-y-auto custom-scrollbar">
                         <template x-for="column in metricColumns()"
                                   :key="column.key">
                             <button type="button"
@@ -1384,7 +1392,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             </th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-tour-skip>
                         <template x-for="row in pairRows()"
                                   :key="row.key">
                             <tr class="row-clickable text-ink-body cursor-pointer"
@@ -1532,7 +1540,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <th class="py-1 whitespace-nowrap">Trials {{ field_help_icon("boundHelp().trials", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody data-tour-skip>
                         <template x-for="bound in shownBounds()"
                                   :key="bound.column.key">
                             <tr class="row-clickable text-ink-body cursor-pointer"

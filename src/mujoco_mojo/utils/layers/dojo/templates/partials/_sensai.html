@@ -421,6 +421,7 @@
      x-show="enabled !== false"
      @keydown.escape.window="if (open) dismiss()"
      @click.away="dismiss()"
+     data-tour-skip
      class="fixed bottom-6 right-6 z-400">
 
   <!-- chat panel. its color is the question's (.sensai-question), which fades into it, so it has to be the panel's own.
@@ -818,6 +819,13 @@
                          x-html="renderMarkdown(msg.content)"></div>
                   </template>
                 </div>
+
+                <!-- Tutorial Mode: points out each control the answer is about -->
+                <template x-if="msg.role !== 'user' && msg.tour?.steps?.length">
+                  <button @click="showMe(msg.tour)"
+                          title="Point out each control to click, in turn"
+                          class="btn-secondary-sm mt-1">Show me</button>
+                </template>
 
               </div>
             </template>

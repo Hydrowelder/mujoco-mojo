@@ -95,7 +95,7 @@
                 </button>
 
                 <template x-teleport="body">
-                    <div x-show="shareOpen"
+                    <div data-tour-area="Share" data-tour-opener="Share" x-show="shareOpen"
                          x-transition
                          @click.stop
                          @click.away="shareOpen = false"
@@ -156,6 +156,7 @@
                         @click="const r = $refs.plotConfigBtn.getBoundingClientRect(); const w = window.innerWidth >= 640 ? 320 : window.innerWidth - 96; plotConfigCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - w - 16 }; plotConfigOpen = !plotConfigOpen"
                         class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                         :class="plotConfigOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
+                        data-tour="Edit Plot Configuration"
                         title="Edit Plot Configuration">
                     <svg class="w-5 h-5"
                          :class="plotConfigOpen ? 'text-accent-500' : ''"
@@ -172,7 +173,7 @@
 
                 {% from 'partials/trial_viewer/_macros.html' import field_help_icon, field_reset_icon %}
                 <template x-teleport="body">
-                    <div x-show="plotConfigOpen"
+                    <div data-tour-area="Plot configuration" data-tour-opener="Edit Plot Configuration" x-show="plotConfigOpen"
                          x-transition
                          @click.stop
                          @click.away="plotConfigOpen = false"
@@ -429,6 +430,7 @@
                                          :class="config.hover === 'none' ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
                                         <button type="button"
                                                 @click="config.showSpike = !config.showSpike; saveAndRender()"
+                                                aria-label="Show Spikes"
                                                 :disabled="config.hover === 'none'"
                                                 class="toggle"
                                                 :class="config.showSpike ? 'toggle-on' : ''">
@@ -453,6 +455,7 @@
                                     </label>
                                     <div class="field-card">
                                         <button @click="config.plotType = 'cartesian'; saveAndRender()"
+                                                data-tour="Cartesian plot"
                                                 :title="plotEnumOptionHelp('plotType', 'cartesian') || 'Cartesian'"
                                                 class="relative z-10 flex-1 flex items-center justify-center p-1.5 rounded-md border transition-all"
                                                 :class="config.plotType !== 'polar' ? 'btn-primary' : 'btn-secondary'">
@@ -488,6 +491,7 @@
                                             </svg>
                                         </button>
                                         <button @click="config.plotType = 'polar'; saveAndRender()"
+                                                data-tour="Polar plot"
                                                 :title="plotEnumOptionHelp('plotType', 'polar') || 'Polar'"
                                                 class="relative z-10 flex-1 flex items-center justify-center p-1.5 rounded-md border transition-all"
                                                 :class="config.plotType === 'polar' ? 'btn-primary' : 'btn-secondary'">
@@ -793,6 +797,7 @@
                                              :class="config.plotType === 'polar' || config.xScale !== config.yScale ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
                                             <button type="button"
                                                     @click="config.equalAspect = !config.equalAspect; saveAndRender()"
+                                                    aria-label="Equal Axes"
                                                     :disabled="config.plotType === 'polar' || config.xScale !== config.yScale"
                                                     class="toggle"
                                                     :class="config.equalAspect ? 'toggle-on' : ''">
@@ -824,6 +829,7 @@
                                         <button x-show="config.title"
                                                 type="button"
                                                 @mousedown.prevent="config.title = ''"
+                                                    aria-label="Clear plot title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
@@ -857,6 +863,7 @@
                                         <button x-show="config.xAxisTitle"
                                                 type="button"
                                                 @mousedown.prevent="config.xAxisTitle = ''"
+                                                    aria-label="Clear x-axis title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
@@ -890,6 +897,7 @@
                                         <button x-show="config.yAxisTitle"
                                                 type="button"
                                                 @mousedown.prevent="config.yAxisTitle = ''"
+                                                    aria-label="Clear y-axis title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
@@ -940,6 +948,7 @@
                     'text-accent-500 bg-accent-100/50 dark:bg-chip/50': annotationsOpen && config.plotType !== 'polar',
                     'opacity-30 cursor-not-allowed pointer-events-none': config.plotType === 'polar'
                 }"
+                        data-tour="Manage Notes"
                         :title="config.plotType === 'polar' ? 'Notes not available in Polar mode' : 'Manage Notes'">
                     <svg class="w-5 h-5"
                          :class="annotationsOpen ? 'text-accent-500' : ''"
@@ -959,7 +968,7 @@
                 </button>
 
                 <template x-teleport="body">
-                    <div x-show="annotationsOpen"
+                    <div data-tour-area="Notes" data-tour-opener="Manage Notes" x-show="annotationsOpen"
                          x-transition
                          @click.stop
                          @click.away="if ($event.button !== 1) { annotationsOpen = false; annDraft = null; annEditIndex = null; }"
@@ -1053,6 +1062,7 @@
 
                                         <div class="flex items-center gap-1 opacity-20 group-hover:opacity-100 transition-opacity">
                                             <button @click.stop="startAnnEdit(index)"
+                                                        aria-label="Edit note"
                                                     class="p-1 hover:text-accent-500 text-ink-muted">
                                                 <svg class="w-3.5 h-3.5"
                                                      fill="none"
@@ -1067,6 +1077,7 @@
                                                 </svg>
                                             </button>
                                             <button @click.stop="deleteAnnotation(index)"
+                                                        aria-label="Delete note"
                                                     class="p-1 hover:text-danger-500 text-ink-muted">
                                                 <svg class="w-3 h-3 transition-transform hover:scale-110"
                                                      fill="none"
@@ -1100,6 +1111,7 @@
                 'animate-pulse ring-2 ring-accent-500/50 text-accent-500 bg-accent-50 dark:bg-chip': placementMode,
                 'opacity-30 cursor-not-allowed pointer-events-none': config.plotType === 'polar'
             }"
+                        data-tour="Manage Shapes"
                         :title="config.plotType === 'polar' ? 'Shapes not available in Polar mode' : 'Manage Shapes'">
 
                     <svg class="w-5 h-5"
@@ -1141,7 +1153,7 @@
                 </button>
 
                 <template x-teleport="body">
-                    <div x-show="shapesOpen"
+                    <div data-tour-area="Shapes" data-tour-opener="Manage Shapes" x-show="shapesOpen"
                          x-transition
                          @click.stop
                          @click.away="shapesOpen = false"
@@ -1404,6 +1416,7 @@
 
                                         <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button @click="startShapeEdit(index)"
+                                                        aria-label="Edit shape"
                                                     class="p-1 hover:text-accent-500 text-ink-muted">
                                                 <svg class="w-3.5 h-3.5"
                                                      fill="none"
@@ -1414,6 +1427,7 @@
                                                 </svg>
                                             </button>
                                             <button @click="deleteShape(index)"
+                                                        aria-label="Delete shape"
                                                     class="p-1 hover:text-danger-500 text-ink-muted">
                                                 <svg class="w-3.5 h-3.5"
                                                      fill="none"
@@ -1485,6 +1499,7 @@
                         @click="_computeProfilesCoords(); profilesOpen = !profilesOpen; if (profilesOpen) loadProfiles()"
                         class="sidebar-btn"
                         :class="profilesOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
+                        data-tour="Saved Profiles"
                         title="Saved Profiles">
                     <svg class="w-5 h-5"
                          :class="profilesOpen ? 'text-accent-500' : ''"
@@ -1505,7 +1520,7 @@
 
                 {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_indent_guides, tree_search_input, tree_sort_controls %}
                 <template x-teleport="body">
-                    <div x-show="profilesOpen"
+                    <div data-tour-area="Profiles" data-tour-opener="Saved Profiles" x-show="profilesOpen"
                          x-transition
                          @click.stop
                          @click.away="profilesOpen = false"
@@ -1681,6 +1696,7 @@
                                                         Load
                                                     </button>
                                                     <button @click="deleteProfile(row.item.name)"
+                                                    aria-label="Delete profile"
                                                             class="text-ink-muted hover:text-danger-500 transition-colors shrink-0 opacity-0 group-hover:opacity-100">
                                                         <svg class="w-3.5 h-3.5"
                                                              fill="none"
@@ -1735,6 +1751,7 @@
                         @click="const r = $refs.downloadBtn.getBoundingClientRect(); downloadCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - 256 - 16 }; downloadOpen = !downloadOpen"
                         class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                         :class="downloadOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
+                        data-tour="Download Data or Image"
                         title="Download Data or Image">
                     <svg class="w-5 h-5"
                          :class="downloadOpen ? 'text-accent-500' : ''"
@@ -1750,7 +1767,7 @@
                 </button>
 
                 <template x-teleport="body">
-                    <div x-show="downloadOpen"
+                    <div data-tour-area="Download" data-tour-opener="Download Data or Image" x-show="downloadOpen"
                          x-transition
                          @click.stop
                          @click.away="downloadOpen = false"

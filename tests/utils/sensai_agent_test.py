@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from fastapi import FastAPI
@@ -70,6 +70,7 @@ from mujoco_mojo.utils.sensai.agents.job_status import job_status_agent
 from mujoco_mojo.utils.sensai.agents.plot_config import plot_config_agent
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
 from mujoco_mojo.utils.sensai.tools import job_report
+from mujoco_mojo.utils.sensai.tools.tour import PageControl
 from mujoco_mojo.utils.statusing import (
     Completion,
     ExecutionMode,
@@ -100,7 +101,9 @@ Step = Callable[[list[ModelMessage]], ModelResponse]
 
 
 def call(tool: str, **args: Any) -> Step:
-    """A model step that calls one tool."""
+    """A model step that calls one tool. The plot and docs hand-offs take a message as wanting something done unless `asks_how` says otherwise."""
+    if tool in {"ask_plot_config_agent", "ask_docs_agent"}:
+        args.setdefault("asks_how", False)
     return lambda _messages: ModelResponse(parts=[ToolCallPart(tool, args)])
 
 
@@ -2336,9 +2339,8 @@ class TestChatRoute:
         chat_steps, specialist_steps = iter(chat), iter(specialist)
 
         def function(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-            is_chat_agent = "ask_plot_config_agent" in {
-                t.name for t in info.function_tools
-            }
+            # only the chat agent hands off, and which hand-offs it has varies
+            is_chat_agent = any(t.name.startswith("ask_") for t in info.function_tools)
             return next(chat_steps if is_chat_agent else specialist_steps)(messages)
 
         async def stream(
@@ -2813,7 +2815,9 @@ class TestChatRoute:
             [call("get_trendify_script"), say("It plots one signal.")],
         )
 
-        data = self.chat(client, monkeypatch, model, message="how do I plot this?")
+        data = self.chat(
+            client, monkeypatch, model, message="how do I plot this in a script?"
+        )
 
         script = make_config().to_trendify_script()
         assert data["message"].startswith(
@@ -3348,7 +3352,7 @@ class TestChatRoute:
     ) -> None:
         """The first model routes the request and is then rate limited, so the second writes the reply. The name is the second's, not the one that answered first."""
         calls = 0
-        route = {"request": "rename"}
+        route = {"request": "rename", "asks_how": False}
 
         def flaky(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
             nonlocal calls
@@ -3456,7 +3460,9 @@ class TestChatRoute:
 
     @staticmethod
     def chat_offers(
-        deps: SensAIDeps, history: list[ModelMessage] | None = None
+        deps: SensAIDeps,
+        history: list[ModelMessage] | None = None,
+        message: str = "hi",
     ) -> tuple[list[str], str]:
         """The tools the chat agent offers the model, and the instructions it sends with the request."""
         tools: list[str] = []
@@ -3469,7 +3475,7 @@ class TestChatRoute:
 
         asyncio.run(
             chat_agent.run(
-                "hi", model=FunctionModel(look), deps=deps, message_history=history
+                message, model=FunctionModel(look), deps=deps, message_history=history
             )
         )
         return tools, prompt[0]
@@ -3599,7 +3605,7 @@ class TestChatRoute:
             (1, "chat", "ask_plot_config_agent", "ok"),
             (2, "plot_config", "edit_plot_config", "ok"),
         ]
-        assert json.loads(calls[0]["args"]) == {"request": "rename"}
+        assert json.loads(calls[0]["args"]) == {"request": "rename", "asks_how": False}
         assert json.loads(calls[1]["args"]) == {"changes": {"title": "hello"}}
         assert calls[1]["result"]
 
@@ -3889,6 +3895,195 @@ class TestChatRoute:
         assert self.result(text)["versus_update"]["vsPinned"] == [5, 6]
 
 
+class TestTutorialMode:
+    """The Show me button: when the chat agent says a message asks how to do something, a tour of the controls the browser sent is planned from the reply, and nothing is changed."""
+
+    CONTROLS: ClassVar = [
+        {"name": "Manage Notes", "area": "Plot", "shown": True},
+        {"name": "Add", "area": "Notes", "shown": False},
+    ]
+    STEPS: ClassVar = [
+        {"name": "Manage Notes", "area": "Plot", "say": "Open the notes."},
+        {"name": "Add", "area": "Notes", "say": "Start one."},
+    ]
+    SHOW = staticmethod(
+        call(
+            "final_result_show_steps",
+            controls=["Plot > Manage Notes", "Add"],
+            explanations=["Open the notes.", "Start one."],
+        )
+    )
+    ASK = staticmethod(
+        call("ask_docs_agent", request="how do I add a note?", asks_how=True)
+    )
+    client = TestChatRoute.client
+
+    def chat(
+        self,
+        client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
+        chat: Iterable[Step],
+        specialist: Iterable[Step],
+        message: str = "how do I add a note?",
+    ) -> dict[str, Any]:
+        model = TestChatRoute.router_model(chat, specialist)
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": message,
+                "page": "trial_viewer",
+                "controls": self.CONTROLS,
+            },
+        )
+        assert response.status_code == 200
+        return TestChatRoute.result(response.text)
+
+    def test_a_reply_carries_the_steps_after_a_wrong_control_is_put_right(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused: list[Any] = []
+
+        def put_right(messages: list[ModelMessage]) -> ModelResponse:
+            refused.extend(tool_results(messages))
+            return self.SHOW(messages)
+
+        wrong = call(
+            "final_result_show_steps", controls=["Notes"], explanations=["Open."]
+        )
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [self.ASK, say("Use the Notes Editor.")],
+            [say("Use the Notes Editor."), wrong, put_right],
+        )
+
+        assert data["tour"] == self.STEPS
+        assert 'There is no control "Notes"' in refused[0]
+
+    def test_the_tour_is_planned_from_the_reply_which_still_names_the_route(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        told: list[str] = []
+
+        def plan(messages: list[ModelMessage]) -> ModelResponse:
+            told.append(instructions(messages))
+            return self.SHOW(messages)
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [self.ASK, say("Use the Notes Editor.")],
+            [say("Use the Notes Editor."), plan],
+        )
+
+        assert data["routed_to"] == "docs"
+        assert data["tour"] == self.STEPS
+        assert "Use the Notes Editor." in told[0]
+        assert "Plot > Manage Notes\nNotes > Add  (not showing yet)" in told[0]
+
+    def test_a_model_that_cannot_write_the_steps_still_answers(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wrong = call("final_result_show_steps", controls=["Nope"], explanations=["No."])
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [self.ASK, say("Like so.")],
+            [say("Like so."), *[wrong] * 6],
+        )
+
+        assert data["message"] == "Like so."
+        assert data["tour"] == []
+
+    def test_a_how_to_question_handed_to_the_plot_tool_changes_nothing(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        told: list[Any] = []
+
+        def then_the_docs(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return self.ASK(messages)
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [
+                call("ask_plot_config_agent", request="line style", asks_how=True),
+                then_the_docs,
+                say("Use the Notes Editor."),
+            ],
+            [say("Use the Notes Editor."), self.SHOW],
+        )
+
+        assert "Nothing was changed" in told[0]
+        assert "Call ask_docs_agent" in told[0]
+        assert data["plot_config_update"] is None
+        assert data["tour"] == self.STEPS
+
+    def test_a_message_that_does_not_ask_how_gets_no_tour(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        data = self.chat(
+            client,
+            monkeypatch,
+            [call("ask_docs_agent", request="what is a note?"), say("Some text.")],
+            [say("Some text.")],
+            message="what is a note?",
+        )
+
+        assert data["tour"] == []
+
+    def test_a_tour_that_fails_leaves_the_answer(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def fail(_messages: list[ModelMessage]) -> ModelResponse:
+            raise ModelAPIError("test-model", "overloaded")
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [self.ASK, say("Use the Notes Editor.")],
+            [say("Use the Notes Editor."), fail],
+        )
+
+        assert data["message"] == "Use the Notes Editor."
+        assert data["tour"] == []
+
+    def test_the_model_has_to_say_whether_a_message_asks_how(self) -> None:
+        required: dict[str, list[str]] = {}
+
+        def look(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            for tool in info.function_tools:
+                required[tool.name] = tool.parameters_json_schema.get("required", [])
+            return ModelResponse(parts=[TextPart("ok")])
+
+        asyncio.run(
+            chat_agent.run("hi", model=FunctionModel(look), deps=make_deps(None))
+        )
+
+        assert "asks_how" in required["ask_plot_config_agent"]
+        assert "asks_how" in required["ask_docs_agent"]
+
+    @pytest.mark.parametrize("on", [True, False])
+    def test_the_button_is_mentioned_only_with_the_feature_on_and_controls_to_point_at(
+        self, on: bool
+    ) -> None:
+        deps = make_deps(None)
+        deps.features = SensAIFeatures(tutorial=on)
+
+        _, prompt = TestChatRoute.chat_offers(deps)
+        deps.controls = [PageControl(name="Undo", shown=True)]
+        _, prompt_with = TestChatRoute.chat_offers(deps)
+
+        assert "Show me button" not in prompt
+        assert ("Show me button" in prompt_with) == on
+        # off, it only takes away a button, so the model is not told to refuse anything
+        assert "turned off" not in prompt_with
+
+
 class TestLogging:
     """A message that goes wrong has to be diagnosable from the log alone: what the model asked for and why it was refused."""
 
@@ -4082,7 +4277,10 @@ class TestLogging:
             },
         )
 
-        assert 'SensAI ask_plot_config_agent: {"request": "rename"}' in caplog.text
+        assert (
+            'SensAI ask_plot_config_agent: {"request": "rename", "asks_how": false}'
+            in caplog.text
+        )
 
     def test_the_number_of_model_requests_a_message_made_is_logged(
         self,

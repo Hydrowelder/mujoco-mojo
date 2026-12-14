@@ -82,7 +82,7 @@ the menu #}
                     None
                 </button>
             </div>
-            <div class="max-h-56 overflow-y-auto overscroll-contain custom-scrollbar">
+            <div class="max-h-56 overflow-y-auto overscroll-contain custom-scrollbar" data-tour-skip>
                 <template x-for="{{ item }} in {{ options }}"
                           :key="{{ item }}">
                     <label class="flex items-center gap-2 cursor-pointer px-3 py-1.5 text-sm font-mono text-ink-strong hover:bg-chip">
@@ -303,6 +303,7 @@ tracking-widest styling every caller's <label> already has - CSS
         {# the model with `?.` for each `.`, for the picker's first read and its $watch only. This x-init makes them in $nextTick, which Alpine does not tie to the element, so the $watch outlives it: when the shape editor closes, shapeDraft becomes null and the watcher read `shapeDraft.color` once more, which threw "shapeDraft is null" in the console every time #}
         {%- set safe_model = color_model | replace('.', '?.') -%}
         <div class="space-y-2"
+             data-tour="{{ label }} picker"
              x-init="$nextTick(() => {
     const picker = window.mojoCreateColorPicker(
         $refs.{{ ref_name }},
@@ -327,6 +328,8 @@ tracking-widest styling every caller's <label> already has - CSS
                     <template x-for="color in plotColors"
                               :key="color">
                         <button @click="{{ color_model }} = color{% if on_change %}; {{ on_change }}{% endif %}"
+                aria-label="Color"
+                data-tour-skip
                                 class="w-5 h-5 rounded-full border border-white dark:border-canvas shadow-sm transition-transform hover:scale-125 focus:ring-1 focus:ring-accent-500 outline-none"
                                 :style="`background-color: ${color}`"
                                 :class="{{ color_model }} === color ? 'ring-2 ring-accent-500 scale-110' : ''">
@@ -548,6 +551,7 @@ tracking-widest styling every caller's <label> already has - CSS
         the guide inside it would just be stretching to match ITS wrapper's
         too-short height instead of the button's true one. #}
         <button @click="{{ toggle_expr }}"
+                data-tour-skip
                 :title="{{ row_expr }}.path"
                 class="expander-header text-xs normal-case pr-2 rounded-lg hover:bg-chip dark:hover:bg-chip/50">
             <span class="flex items-center self-stretch shrink-0">
@@ -703,6 +707,7 @@ tracking-widest styling every caller's <label> already has - CSS
         picker of bases (`Bodies/b/quat`): the component (`:w`) whose description
         the family shares #}
         <button @click="{{ select_expr }}"
+                data-tour-skip
                 @mouseenter="showSignalTip($event, {{ row_expr }}.item, '', {{ row_expr }}.item + '{{ description_suffix }}')"
                 @mouseleave="hideSignalTip()"
                 class="w-full text-left pr-2 rounded hover:bg-control flex items-center gap-2 group border-b last:border-none border-subtle">

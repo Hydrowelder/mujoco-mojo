@@ -128,6 +128,7 @@
                :title="$store.dojo.settingsIsLocalhost ? '' : 'Only changeable from the machine running Dojo'">
           <button type="button"
                   @click="$store.dojo.setShowWhatsChanged(!$store.dojo.changelogShowWhatsChanged)"
+                aria-label="Show Whats Changed on launch"
                   :disabled="!$store.dojo.settingsIsLocalhost"
                   class="toggle"
                   :class="$store.dojo.changelogShowWhatsChanged ? 'toggle-on' : ''">
