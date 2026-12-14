@@ -175,6 +175,16 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
+    // dist/ is served at /mojo-static/dist/. A lazy chunk's dependencies are
+    // preloaded from the build's base, which is "/" by default, so each was
+    // asked for at /assets/<name>.js, a 404 the browser logs as a blocked
+    // module and which meant no preloading at all. The dev server keeps "/",
+    // where the page loads the sources from Vite itself
+    {
+      name: "mojo-build-base",
+      config: (_, { command }) =>
+        command === "build" ? { base: "/mojo-static/dist/" } : {},
+    },
     watchTemplates(),
     thirdPartyLicenses(),
     // litegraph.js's npm build is a bare global-assigning IIFE with no

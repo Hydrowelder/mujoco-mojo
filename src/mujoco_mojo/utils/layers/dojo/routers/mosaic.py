@@ -1613,8 +1613,9 @@ async def get_trial_data(
 _MEDIA_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".webm", ".gif"})
 
 
-def _read_file_fps(path: Path) -> float | None:
-    """Reads fps from a media file synchronously. Returns None on failure."""
+@lru_cache(maxsize=1024)
+def _read_file_fps(path: Path, mtime_ns: int, size: int) -> float | None:
+    """Reads fps from a media file synchronously. Returns None on failure. The modification time and size are only the cache's key, so a file that is written again is read again."""
     try:
         if path.suffix.lower() in {".mp4", ".webm"}:
             import mediapy as media
@@ -1624,8 +1625,8 @@ def _read_file_fps(path: Path) -> float | None:
         if path.suffix.lower() == ".gif":
             from PIL import Image as _Image
 
-            img = _Image.open(path)
-            duration_ms = float(img.info.get("duration", 100))
+            with _Image.open(path) as img:
+                duration_ms = float(img.info.get("duration", 100))
             return 1000.0 / max(duration_ms, 1.0)
     except Exception:
         pass
@@ -1698,11 +1699,20 @@ async def list_trial_media(trial_id: str) -> dict[str, Any]:
         for p in trial_dir.iterdir()
         if p.suffix.lower() in _MEDIA_EXTENSIONS and not p.stem.endswith(".mojo_webm")
     )
-    files = []
-    for p in paths:
-        fps = await loop.run_in_executor(None, _read_file_fps, p)
-        files.append({"name": p.name, "fps": fps, "mtime": p.stat().st_mtime})
-    return {"files": files}
+    stats = [p.stat() for p in paths]
+    # a video's fps is read by starting ffmpeg, so the files are read at once
+    fps = await asyncio.gather(
+        *(
+            loop.run_in_executor(None, _read_file_fps, p, s.st_mtime_ns, s.st_size)
+            for p, s in zip(paths, stats)
+        )
+    )
+    return {
+        "files": [
+            {"name": p.name, "fps": rate, "mtime": s.st_mtime}
+            for p, s, rate in zip(paths, stats, fps)
+        ]
+    }
 
 
 @router.get("/{trial_id}/media/{filename}/as-webm")

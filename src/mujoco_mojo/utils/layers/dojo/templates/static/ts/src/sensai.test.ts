@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { renderMarkdown } from "./lib/markdown";
-import { BUBBLE_SETTLE_MS, SCROLL_HOLD_MS } from "./lib/sensai";
+import { BUBBLE_SETTLE_MS, DOCK_QUERY, SCROLL_HOLD_MS } from "./lib/sensai";
+import { KEY_STEP, SENSAI_WIDTH } from "./lib/sidebar-width";
 import {
   DEFAULT_PLACEHOLDER,
   ERASE_MS,
@@ -34,6 +35,9 @@ import type { VersusState } from "./lib/plot-profile";
 type SensAI = {
   open: boolean;
   pinned: boolean;
+  width: number | null;
+  nudgeWidth(direction: -1 | 1, from: number): void;
+  resetWidth(): void;
   tabs: SensAITab[];
   activeId: string;
   input: string;
@@ -52,6 +56,11 @@ type SensAI = {
   queue: string[];
   hasNewResponse: boolean;
   toolCalls: SensAIToolCall[];
+  local: boolean;
+  history: Array<{ id: string }>;
+  toggleHistory(): Promise<void>;
+  reopen(id: string): Promise<void>;
+  forget(id: string): Promise<void>;
   messages: SensAIMessage[];
   activeTab: SensAITab | undefined;
   toggle(): void;
@@ -138,6 +147,7 @@ let releaseCompact: (() => void) | undefined;
 
 // the dojo store the component reaches through Alpine, with a copy the tests can watch
 const store = {
+  sensaiDocked: false,
   columnManifest: null,
   versus: null as VersusState | null,
   copyText: vi.fn((_text: string, _message?: string) => Promise.resolve(true)),
@@ -212,6 +222,117 @@ function ask(s: SensAI, text: string): Promise<void> {
 
 const first = (s: SensAI): SensAITab => s.tabs[0]!;
 const second = (s: SensAI): SensAITab => s.tabs[1]!;
+
+describe("the SensAI sidebar beside the page", () => {
+  const dockRight = () => document.documentElement.style.getPropertyValue("--dock-right");
+  const widthVariable = () => document.documentElement.style.getPropertyValue("--sensai-width");
+
+  // a window wide enough, or too narrow, for the sidebar to sit beside the page
+  function windowOf(wide: boolean): void {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === DOCK_QUERY ? wide : false,
+      addEventListener: () => {},
+    }));
+  }
+
+  beforeEach(() => {
+    store.sensaiDocked = false;
+    document.documentElement.style.removeProperty("--dock-right");
+    document.documentElement.style.removeProperty("--sensai-width");
+  });
+
+  it("asks the page for room while it is open, and gives it back when it closes", async () => {
+    windowOf(true);
+    const s = await boot();
+    expect([store.sensaiDocked, dockRight()]).toEqual([false, ""]);
+    s.toggle();
+    expect([store.sensaiDocked, dockRight()]).toEqual([true, "var(--sensai-room)"]);
+    s.close();
+    expect([store.sensaiDocked, dockRight()]).toEqual([false, ""]);
+  });
+
+  it("asks for it again on a page it was left open on", async () => {
+    windowOf(true);
+    localStorage.setItem("sensai-open", "1");
+    await boot();
+    expect([store.sensaiDocked, dockRight()]).toEqual([true, "var(--sensai-room)"]);
+  });
+
+  it("is never closed by a click elsewhere or Escape, pinned or not", async () => {
+    windowOf(true);
+    const s = await boot();
+    s.toggle();
+    s.dismiss();
+    expect(s.open).toBe(true);
+  });
+
+  it("takes no room in a window too narrow for it, where it opens over the page and a click elsewhere closes it", async () => {
+    windowOf(false);
+    const s = await boot();
+    s.toggle();
+    expect([s.open, store.sensaiDocked, dockRight()]).toEqual([true, false, ""]);
+    s.dismiss();
+    expect(s.open).toBe(false);
+  });
+
+  it("takes no room while SensAI is turned off, whatever was saved", async () => {
+    windowOf(true);
+    localStorage.setItem("sensai-open", "1");
+    vi.stubGlobal("fetch", () => Promise.resolve({ ok: true, json: () => Promise.resolve({ enabled: false }) }));
+    await boot();
+    expect([store.sensaiDocked, dockRight()]).toEqual([false, ""]);
+  });
+
+  it("gives the room back when the component goes", async () => {
+    windowOf(true);
+    const s = await boot();
+    s.toggle();
+    s.destroy();
+    expect(dockRight()).toBe("");
+  });
+
+  it("is the default width until the user changes it, and comes back as they left it", async () => {
+    windowOf(true);
+    expect((await boot()).width).toBeNull();
+    expect(widthVariable()).toBe("");
+    localStorage.setItem(SENSAI_WIDTH.key, "560");
+    const s = await boot();
+    expect([s.width, widthVariable()]).toEqual([560, "560px"]);
+  });
+
+  it("is moved by the arrow keys, left growing a sidebar that is on the right, and saved", async () => {
+    windowOf(true);
+    const s = await boot();
+    s.nudgeWidth(-1, 480);
+    expect([s.width, widthVariable()]).toEqual([480 + KEY_STEP, `${480 + KEY_STEP}px`]);
+    s.nudgeWidth(1, 480);
+    s.nudgeWidth(1, 480);
+    expect(s.width).toBe(480 - KEY_STEP);
+    expect(localStorage.getItem(SENSAI_WIDTH.key)).toBe(String(480 - KEY_STEP));
+  });
+
+  it("goes back to the default on a double click, and forgets the saved width", async () => {
+    windowOf(true);
+    localStorage.setItem(SENSAI_WIDTH.key, "560");
+    const s = await boot();
+    s.resetWidth();
+    expect([s.width, widthVariable()]).toEqual([null, ""]);
+    expect(localStorage.getItem(SENSAI_WIDTH.key)).toBeNull();
+  });
+
+  it("tells the plots and the messages once the width has changed", async () => {
+    windowOf(true);
+    const s = await boot();
+    const events: string[] = [];
+    const note = (e: Event) => events.push(e.type);
+    window.addEventListener("resize", note);
+    window.addEventListener("sensai-remeasure", note);
+    s.nudgeWidth(-1, 480);
+    window.removeEventListener("resize", note);
+    window.removeEventListener("sensai-remeasure", note);
+    expect(events).toEqual(["resize", "sensai-remeasure"]);
+  });
+});
 
 describe("the SensAI window", () => {
   it("closes for a click elsewhere or Escape when it is not pinned", async () => {
@@ -933,6 +1054,110 @@ describe("the trial a request is made from", () => {
   });
 });
 
+describe("the saved chats", () => {
+  type Saved = { title: string; open: boolean; job?: string; messages: SensAIMessage[] };
+  let files: Map<string, Saved>;
+  let local: boolean;
+
+  const said = (content: string): SensAIMessage[] => [{ role: "user", content, ts: 1 }];
+
+  beforeEach(() => {
+    files = new Map();
+    local = true;
+    const agents = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const answer = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+      if (url === "/sensai/config") return answer({ enabled: true, is_localhost: local, workdir: "/job" });
+      if (!url.startsWith("/sensai/chats")) return agents(url, init);
+      const id = url.split("/")[3];
+      if (init?.method === "PUT") files.set(id!, JSON.parse(init.body as string) as Saved);
+      if (init?.method === "DELETE") files.delete(id!);
+      if (id) return answer(files.get(id));
+      const chats = [...files].map(([key, f]) => ({ ...f, id: key, updated: 1, messages: f.messages.length }));
+      return answer({ chats });
+    });
+  });
+
+  it("opens the chats that were left open", async () => {
+    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    files.set("t2", { title: "Closed", open: false, messages: said("bye") });
+
+    const s = await boot();
+
+    expect(s.tabs.map((t) => t.title)).toEqual(["Earlier"]);
+    expect(s.activeId).toBe("t1");
+  });
+
+  it("saves a chat once something is said in it", async () => {
+    const s = await boot();
+    expect(files.size).toBe(0);
+
+    const sent = ask(s, "which trials failed?");
+    await settle();
+    calls[0]!.reply.answer("none");
+    await sent;
+    await settle();
+
+    expect(files.get(first(s).id)?.messages.map((m) => m.content)).toEqual(["which trials failed?", "none"]);
+    expect(files.get(first(s).id)?.job).toBe("/job");
+  });
+
+  it("keeps a closed chat's file and opens it again from the history", async () => {
+    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    const s = await boot();
+
+    s.closeTab("t1");
+    await settle();
+    expect(files.get("t1")?.open).toBe(false);
+
+    await s.toggleHistory();
+    expect(s.history.map((c) => c.id)).toEqual(["t1"]);
+    await s.reopen("t1");
+    await settle();
+
+    // it takes the place of the empty chat closing left
+    expect(s.tabs.map((t) => t.id)).toEqual(["t1"]);
+    expect(files.get("t1")?.open).toBe(true);
+  });
+
+  it("deletes a chat from the history", async () => {
+    files.set("t1", { title: "Earlier", open: false, messages: said("hello") });
+    const s = await boot();
+
+    await s.toggleHistory();
+    await s.forget("t1");
+
+    expect(files.size).toBe(0);
+    expect(s.history).toEqual([]);
+  });
+
+  it("carries a chat about another job over, so it can be continued", async () => {
+    files.set("t1", { title: "Earlier", open: true, job: "/other", messages: said("hello") });
+    const s = await boot();
+    expect(s.tabs.map((t) => t.title)).toEqual(["Earlier"]);
+
+    const sent = ask(s, "and in this one?");
+    await settle();
+    calls[0]!.reply.answer("yes");
+    await sent;
+    await settle();
+
+    expect(files.get("t1")?.job).toBe("/job");
+  });
+
+  it("neither reads them nor sends from another machine", async () => {
+    local = false;
+    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    const s = await boot();
+
+    await ask(s, "hi");
+
+    expect(s.local).toBe(false);
+    expect(s.tabs.map((t) => t.title)).not.toContain("Earlier");
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("versus mode and a request", () => {
   const before: VersusState = { vsEnabled: false, vsRange: [0, 2], vsPinned: [] };
   const after: VersusState = { vsEnabled: true, vsRange: null, vsPinned: [3, 4] };
@@ -1578,7 +1803,10 @@ describe("the SensAI input's placeholder", () => {
   });
 
   it("stays the default text with no animation for someone who asks for less motion", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      addEventListener: () => {},
+    }));
     const s = await boot();
 
     s.toggle();
@@ -1598,13 +1826,27 @@ describe("the SensAI input's placeholder", () => {
     expect(s.placeholder).toBe(DEFAULT_PLACEHOLDER.slice(0, -1));
   });
 
-  it("is what the input shows, not fixed text in the page", () => {
+  // drawn over the box, since a textarea's own placeholder cannot be cut with an ellipsis
+  it("is what shows over the empty input, cut where it does not fit, and not fixed text in the page", () => {
     const template = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
     const at = template.indexOf('x-ref="inputArea"');
-    const tag = template.slice(template.lastIndexOf("<textarea", at), template.indexOf("</textarea>", at));
+    const box = template.slice(template.lastIndexOf("<textarea", at), template.indexOf("</textarea>", at));
+    const shownAt = template.indexOf('x-text="placeholder"');
+    const shown = template.slice(template.lastIndexOf("<span", shownAt), template.indexOf("</span>", shownAt));
 
-    expect(tag).toContain(':placeholder="placeholder"');
-    expect(tag).not.toMatch(/\splaceholder="/);
+    expect(box).not.toMatch(/\s:?placeholder="/);
+    for (const part of ['x-show="!input"', "truncate", "pointer-events-none", 'aria-hidden="true"']) {
+      expect(shown, part).toContain(part);
+    }
+    // the color every .input-field gives its placeholder
+    const inputs = readFileSync(resolve(import.meta.dirname, "styles/inputs.css"), "utf-8");
+    expect(inputs).toContain("@apply text-accent-500/70;");
+    expect(shown).toContain("text-accent-500/70");
+    // the box's own padding and type, so typing starts where the placeholder was
+    for (const part of ["px-3", "py-2", "text-base", "leading-snug"]) {
+      expect(box, part).toContain(part);
+      expect(shown, part).toContain(part);
+    }
   });
 });
 
@@ -2957,8 +3199,56 @@ describe("the tool calls in the page", () => {
     expect(template).toContain('x-show="toolsOpen"');
   });
 
+  const start = template.indexOf("{% macro tool_call_rows(");
+  const macro = template.slice(start, template.indexOf("{% endmacro %}", start));
+
+  it("open to a request box and a result box, not a tooltip", () => {
+    for (const part of [
+      '@click="expanded = !expanded"',
+      ':aria-expanded="expanded"',
+      'x-effect="show($el, toolRequestText(call.args))"',
+      'x-effect="show($el, toolResultText(call))"',
+    ]) {
+      expect(macro, part).toContain(part);
+    }
+    expect(macro).not.toContain(":title=");
+  });
+
+  it("close each box on its own", () => {
+    expect(macro).toContain("showRequest: true, showResult: true");
+    expect(macro).toContain("tool_box_toggle('showRequest')");
+    expect(macro).toContain("tool_box_toggle('showResult')");
+  });
+
+  it("show their text in a read-only editor, one per box however often it changes", async () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const box = window.sensaiToolText();
+
+    await Promise.all([box.show(el, "first"), box.show(el, '{\n  "a": 1\n}')]);
+    await box.show(el, "last");
+
+    expect(el.querySelectorAll(".cm-editor")).toHaveLength(1);
+    expect(el.querySelector(".cm-content")?.textContent).toBe("last");
+
+    box.destroy();
+    expect(el.querySelector(".cm-editor")).toBeNull();
+    el.remove();
+  });
+
+  it("draw nothing in a box that closed before the editor arrived", async () => {
+    const el = document.createElement("div");
+    const box = window.sensaiToolText();
+
+    const shown = box.show(el, "text");
+    box.destroy();
+    await shown;
+
+    expect(el.querySelector(".cm-editor")).toBeNull();
+  });
+
   it("keep a paragraph out of the rows, since a message is measured by its first `.sensai-md` or `p`", () => {
-    const macro = template.slice(template.indexOf("{% macro tool_call_rows("), template.indexOf("{% endmacro %}"));
+    expect(macro).toContain('class="sensai-cm-block sensai-cm-tool"');
     expect(macro).not.toMatch(/<p[\s>]/);
   });
 });

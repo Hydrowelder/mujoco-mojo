@@ -50,6 +50,11 @@ requirements, optimization, the examples, which setting does what), about its Py
 ask_docs_agent. Its answer is already written the way the Mojo docs are, so reply with it \
 word for word, its code blocks and "See" link included. Your limits on length and code \
 blocks do not apply to it. Do not add anything it did not say.
+
+The dashboard state says which Dojo page the user is on. A question about what a feature, \
+button, section or number on "this page" does is about that page: send it to ask_docs_agent \
+with the page's name and its guide paths from the state in the request, and do not guess \
+from the job's data.
 """
 
 NO_SIGNALS = "No trial is open, so no signals are listed. Opening a trial from the Mosaic lists them. This says nothing about the job, and metrics are not signals: ask_job_status_agent knows the job and its metrics."

@@ -56,6 +56,9 @@ class SensAIDeps:
     trial_num: int | None = None
     """The trial the user has open in the trial viewer, or None when the message did not come from one."""
 
+    page: str | None = None
+    """The Dojo page the message was sent from, a key of `pages.DOJO_PAGES`, or None when it did not say or the page is not known."""
+
     def open_trial_note(self) -> str | None:
         """What an agent is told about the trial the user is looking at, or None when none is open."""
         if self.trial_num is None:

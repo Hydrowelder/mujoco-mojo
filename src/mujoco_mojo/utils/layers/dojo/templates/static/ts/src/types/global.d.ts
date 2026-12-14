@@ -48,6 +48,7 @@ declare global {
     mojoExpander(storageKey: string): object;
     sensai(): object;
     sensaiMsgData(role: string): object;
+    sensaiToolText(): { show(el: HTMLElement, text: string): Promise<void>; destroy(): void };
     settingsDropdown(): object;
     tableOfContents(): object;
     mojoSearchOffer(): object;

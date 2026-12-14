@@ -25,9 +25,8 @@ class MotorSounds:
     bars: list[Bar]
 
     _times: list[float] = field(default_factory=list, init=False)
-    _speeds: dict[str, list[float | mojo.VecN]] = field(
-        default_factory=dict, init=False
-    )
+    _speeds: list[np.ndarray] = field(default_factory=list, init=False)
+    _addresses: np.ndarray | None = field(default=None, init=False)
 
     @property
     def _voices(self) -> list[tuple[mojo.ActuatorPosition, float, float]]:
@@ -43,24 +42,34 @@ class MotorSounds:
 
     def listen(self, state: mojo.MjState) -> None:
         """Notes how fast every servo is moving. Call it after each step."""
-        self._times.append(state.data.time)
-        for servo, _, _ in self._voices:
-            self._speeds.setdefault(str(servo.name), []).append(
-                servo.rt_velocity(state)
+        addresses = self._addresses
+        if addresses is None:
+            # each servo has one velocity, so its place in the output arrays is fixed for the game
+            model = state.model
+            addresses = np.array(
+                [
+                    model.actuator_outadr[servo.get_id(model)]
+                    for servo, _, _ in self._voices
+                ],
+                dtype=np.intp,
             )
+            self._addresses = addresses
+        self._times.append(state.data.time)
+        self._speeds.append(state.data.actuator_velocity[addresses])
 
     def add_to_video(self) -> None:
         """Gives the recorder the audio. Call it before leaving the runtime manager's `with` block, which saves the video."""
+        speeds = np.array(self._speeds)
         # quiet enough that all the motors together stay under full scale
         self.recorder.audio = [
             servo.motor_sound(
                 self._times,
-                self._speeds[str(servo.name)],
+                speeds[:, column],
                 top_speed=top_speed,
                 frequency=pitch,
                 volume=0.12,
             )
-            for servo, top_speed, pitch in self._voices
+            for column, (servo, top_speed, pitch) in enumerate(self._voices)
         ]
 
 

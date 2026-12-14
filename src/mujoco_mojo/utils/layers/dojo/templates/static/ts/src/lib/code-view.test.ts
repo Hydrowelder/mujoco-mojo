@@ -3,7 +3,7 @@ import { foldedRanges } from "@codemirror/language";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { foldAll, unfoldAll } from "./codemirror";
-import { showScript } from "./code-view";
+import { showScript, showToolText } from "./code-view";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -16,6 +16,34 @@ function shown(): { parent: HTMLElement; view: ReturnType<typeof showScript> } {
   document.body.appendChild(parent);
   return { parent, view: showScript(parent, SCRIPT) };
 }
+
+describe("showToolText", () => {
+  const shownText = (text: string, json: boolean) => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    return { parent, view: showToolText(parent, text, json) };
+  };
+
+  it("is read only, wraps long lines and can be focused", () => {
+    const { view } = shownText("Trial 3", false);
+
+    expect(view.state.readOnly).toBe(true);
+    expect(view.lineWrapping).toBe(true);
+    expect(view.contentDOM.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("folds JSON", () => {
+    const { parent, view } = shownText('{\n  "names": [\n    "a"\n  ]\n}', true);
+
+    expect(parent.querySelector(".cm-foldGutter")).not.toBeNull();
+    foldAll(view);
+    expect(foldedRanges(view.state).size).toBeGreaterThan(0);
+  });
+
+  it("has no fold gutter for plain text", () => {
+    expect(shownText("Trial 3\n  12.5 s", false).parent.querySelector(".cm-foldGutter")).toBeNull();
+  });
+});
 
 describe("showScript", () => {
   it("shows the script, read only", () => {

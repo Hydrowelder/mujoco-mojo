@@ -18,17 +18,17 @@ from .favicons import ensure_favicons
 from .routers import changelog as changelog_router
 from .routers import monitor, morph, mosaic
 from .routers import search_offer as search_offer_router
+from .routers import sensai_lazy
 from .routers import settings as settings_router
 
 logger = get_logger(__name__)
 
-try:
-    # pydantic-ai (the `sensai` optional dependency group) isn't installed by
-    # default, so the whole Dojo must still come up without it - only the
-    # SensAI chat panel goes missing, gated below via `sensai_available`
-    from .routers import sensai as _sensai_router
-except ImportError:
-    _sensai_router = None
+# pydantic-ai (the `sensai` optional dependency group) isn't installed by
+# default, so the whole Dojo must still come up without it - only the SensAI
+# chat panel goes missing, gated below via `sensai_available`. It is looked
+# for and not imported: `sensai_lazy` loads it on the first chat message
+_sensai_installed = sensai_lazy.sensai_installed()
+if not _sensai_installed:
     logger.warning(
         "SensAI is disabled: install it with `pip install mujoco-mojo[sensai]`."
     )
@@ -195,9 +195,9 @@ dojo_app.include_router(
 dojo_app.include_router(
     search_offer_router.router, prefix="/search-offer", dependencies=dependencies
 )
-if _sensai_router is not None:
+if _sensai_installed:
     dojo_app.include_router(
-        _sensai_router.router, prefix="/sensai", dependencies=dependencies
+        sensai_lazy.router, prefix="/sensai", dependencies=dependencies
     )
 dojo_app.include_router(
     changelog_router.router, prefix="/changelog", dependencies=dependencies
@@ -205,6 +205,6 @@ dojo_app.include_router(
 
 # read once at import time: unlike the settings.toml-backed globals above,
 # whether pydantic-ai is installed can't change without a process restart
-shared.template_globals["sensai_available"] = _sensai_router is not None
+shared.template_globals["sensai_available"] = _sensai_installed
 shared.template_globals["sensai_disclosure"] = SENSAI_DISCLOSURE
 shared.template_globals["mojo_version"] = __version__

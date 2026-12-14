@@ -602,13 +602,22 @@ def score_history(job: JobStatus, key: str | None = None) -> ScoreHistory | None
 
 
 def correlation_report(job: JobStatus) -> CorrelationReport:
-    """The rank correlation of each numeric input drawn from a distribution with each metric and requirement of `job`, or why there is none."""
+    """The rank correlation of each numeric input drawn from a distribution with each metric and requirement of `job`, or why there is none. It is worked out once for each count of finished trials, since the page asks again every time it opens."""
+    report = _correlation_report(job.workdir, job.id, job.n_done, job.job_type)
+    # the cached one is shared, so a caller that changes its answer does not change the next one's
+    return report.model_copy(deep=True)
+
+
+@lru_cache(maxsize=4)
+def _correlation_report(
+    workdir: Path, job_id: str, n_done: int, job_type: JobType
+) -> CorrelationReport:
     note = (
         f"{DESIGN_VARIABLES_NOTE} Morph shows which of them mattered."
-        if job.job_type == JobType.OPTIMIZE
+        if job_type == JobType.OPTIMIZE
         else ""
     )
-    table = cached_table(job)
+    table = _read(workdir, job_id, n_done)
     if not (table.of_kind("metric") or table.of_kind("requirement")):
         return CorrelationReport(
             reason="No finished trial has recorded a metric or a requirement.",

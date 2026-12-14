@@ -4,7 +4,8 @@
          versus (comparison) selector
          ══════════════════════════════════════════════════════════════════ -->
 
-<div class="flex flex-col lg:flex-row lg:items-center justify-between border-b border-line pb-4 gap-4">
+<!-- wraps by its own width, not the window's: a docked sidebar narrows the page without changing the window -->
+<div class="flex flex-wrap items-center justify-between border-b border-line pb-4 gap-4">
     <!-- back button + lab trigger - always on one line at every viewport size -->
     <div class="flex items-center gap-3 text-sm sm:text-base font-mono shrink-0">
         <a href="/mosaic"
@@ -26,7 +27,7 @@
         {% include 'partials/trial_viewer/_lab_trigger.html' %}
     </div>
 
-    <div class="flex flex-col sm:flex-row items-end sm:items-center gap-3">
+    <div class="flex flex-col sm:flex-row sm:flex-wrap items-end sm:items-center justify-end gap-3 w-full sm:w-auto ml-auto">
         <!-- help menu -->
         <div class="relative group hidden md:block mr-1">
             <div class="cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150">

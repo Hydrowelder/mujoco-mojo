@@ -8,20 +8,24 @@
 
 ---
 
-## The chat window
+## The chat sidebar
 
-Press the sparkle button to open the chat. Type and press ++enter++ (++shift+enter++ for a new line). While it works, the window shows what it is doing, and the reply follows. On a trial's page SensAI knows which trial you are looking at, so you can ask why "this trial" failed.
+Press the sparkle button to open the chat, a sidebar down the right of the window. The page stays where it is while it has room beside the sidebar and moves over only as far as it needs to, so opening the chat does not shuffle a plot that already fits. Drag the sidebar's left edge to make it wider or narrower, or double-click the edge to put its width back. In a window narrower than 80 rem there is no room beside the page, so the chat opens over it instead.
+
+Type and press ++enter++ (++shift+enter++ for a new line). While it works, the chat shows what it is doing, and the reply follows. SensAI knows which page you are on, so you can ask what a feature "on this page" does, and on a trial's page which trial you are looking at, so you can ask why "this trial" failed.
 
 <figure markdown="span">
     ![SensAI chat](../../../assets/user-guides/light-sensai-chat.jpg#only-light){ width="60%" height="auto" }
     ![SensAI chat](../../../assets/user-guides/dark-sensai-chat.jpg#only-dark){ width="60%" height="auto" }
-    <figcaption>The <b>SensAI</b> window, pinned open, with an answer and the tool calls that produced it.</figcaption>
+    <figcaption>The <b>SensAI</b> sidebar, with an answer and the tool calls that produced it.</figcaption>
 </figure>
 
-- **Tabs:** each tab is its own conversation, titled with the start of its first message. Add one with **+**, rename it by double-clicking its title, and close it with its **x**, which is how you clear a chat. Up to eight can be open, and your browser remembers them.
+- **Tabs:** each tab is its own conversation, titled with the start of its first message. Add one with **+**, rename it by double-clicking its title, and close it with its **x**, which is how you clear a chat. Up to eight can be open.
+- **Saved chats:** each chat is saved as a JSON file in your user data folder (`~/.local/share/mujoco-mojo/sensai/` on Linux), so it survives running a job again and you can continue it from any job. Closing one keeps its file, and the clock button beside **+** lists the closed ones, with the job each was last about, to open again or delete.
+- **Only from this machine:** as with the settings, only a browser on the machine running the Dojo can chat. Viewed over the network, the chat says so and offers to open `127.0.0.1`.
 - **One at a time:** requests run in the order you sent them. While one chat waits, you can write in another, and each answer lands in the tab that asked, with a mark if you were looking elsewhere. Two plot edits running together would overwrite each other, which is why.
-- **Pin:** keeps the window open when you click elsewhere or press ++esc++. Unpinned, a click outside closes it.
-- **Tool calls:** every reply lists the calls behind it, such as what it asked the job report for or which signals it added, live while it works and as a closed _N tool calls_ line afterward. A call the server turned away is shown with its reason.
+- **Pin:** shown only when the chat is over the page, in a narrow window. It keeps the chat open when you click elsewhere or press ++esc++, and unpinned, a click outside closes it. Beside the page the chat stays open until you close it with the sparkle button.
+- **Tool calls:** every reply lists the calls behind it, such as what it asked the job report for or which signals it added, live while it works and as a closed _N tool calls_ line afterward. Click a call to see its request and its result. A call the server turned away is shown with its reason.
 - **Copy and the model:** each message has a copy button, and hovering the row above a reply shows which of your models wrote it, which tells you when a fallback answered.
 - **Long messages:** the latest stays open and older ones fold to a preview you can click open.
 - **Context and Compact:** under the box, how much of the model's context window the chat takes up, and **Compact**, which summarizes it so far so SensAI goes on from the summary. SensAI also does that by itself once the chat grows long (see [long conversations](../sensai/sensai.md#long-conversations)).

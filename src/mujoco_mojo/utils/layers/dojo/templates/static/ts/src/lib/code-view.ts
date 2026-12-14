@@ -33,6 +33,21 @@ export function showCode(parent: HTMLElement, code: string, lang: string): Edito
   return new EditorView({ state: EditorState.create({ doc: code, extensions }), parent });
 }
 
+// a tool call's request or result, read only: long lines wrap, and JSON is colored and its objects and lists fold
+export function showToolText(parent: HTMLElement, text: string, json: boolean): EditorView {
+  const extensions = [
+    EditorView.editable.of(false),
+    EditorState.readOnly.of(true),
+    // not editable, so the content is not focusable on its own, and the fold keys need focus
+    EditorView.contentAttributes.of({ tabindex: "0" }),
+    indentedWrapping,
+    syntaxHighlighting(classHighlighter),
+  ];
+  const language = json ? codeLanguage("json") : null;
+  if (language) extensions.push(language, foldGutter(), keymap.of(foldKeymap));
+  return new EditorView({ state: EditorState.create({ doc: text, extensions }), parent });
+}
+
 // a whole Python script, read only, as the trial viewer's Python tab shows it: with line numbers and a gutter to fold the
 // blocks by their indentation (the fold keys and the active line work too, since the content takes focus). its colors are
 // CSS like a chat block's, so it follows the light/dark toggle

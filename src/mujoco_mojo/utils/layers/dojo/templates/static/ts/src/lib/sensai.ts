@@ -14,8 +14,8 @@ import {
 
 // one tool call made while a message was answered, as the server records it:
 // `agent` is "chat" for a hand-off to a specialist and the specialist's route
-// ("plot_config", "job_status", ...) for its own calls. `args` and `result` are
-// one line each, already cut to a length the chat can preview
+// ("plot_config", "job_status", ...) for its own calls. `args` is JSON and
+// `result` the tool's text, each already cut to a length worth keeping
 export type SensAIToolStatus = "running" | "ok" | "rejected" | "failed";
 
 export interface SensAIToolCall {
@@ -113,6 +113,8 @@ export interface SensAITab {
   unread?: boolean;
   // false once the user renamed it, so a first message no longer retitles it
   autoTitled?: boolean;
+  // the workdir of the job its latest question was asked about
+  job?: string;
   // how far this chat's list was scrolled when it was last in view, so it comes back
   // to the same place
   scrollTop?: number;
@@ -291,12 +293,72 @@ export function toolDotClass(status: string): string {
   }
 }
 
-// the tooltip of a call's row: the whole call, and what it returned or why it was
-// turned away, since the row itself cuts each to one line
-export function toolCallTooltip(call: SensAIToolCall): string {
-  const lines = [`${call.name} ${call.args}`.trim()];
-  if (call.result) lines.push(`${call.status === "rejected" ? "Rejected" : "Returned"}: ${call.result}`);
-  return lines.join("\n");
+// a JSON object or list, or null for any other text, such as arguments that were cut short
+function parseStructure(text: string): object | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ToolArgument {
+  name: string;
+  value: string;
+}
+
+// whether a request or result box holds JSON, which is colored and folded as such
+export function isStructured(text: string): boolean {
+  return parseStructure(text) !== null;
+}
+
+// what a call's request box holds: its arguments as indented JSON, or as they are when they cannot be read (cut
+// short, for one). empty when there are none
+export function toolRequestText(args: string): string {
+  const parsed = parseStructure(args);
+  if (!parsed) return args;
+  return Object.keys(parsed).length > 0 ? JSON.stringify(parsed, null, 2) : "";
+}
+
+// a call's arguments one by one, a string as it is and anything else as indented JSON. ones that cannot be read as an
+// object are a single entry with no name, and no arguments are no entries
+export function toolArguments(args: string): ToolArgument[] {
+  const parsed = parseStructure(args);
+  if (!parsed || Array.isArray(parsed)) return args ? [{ name: "", value: args }] : [];
+  return Object.entries(parsed).map(([name, value]) => ({
+    name,
+    value: typeof value === "string" ? value : JSON.stringify(value, null, 2),
+  }));
+}
+
+// the request on one line, for a call's closed row
+export function toolPreview(args: string): string {
+  return toolArguments(args)
+    .map(({ name, value }) => (name ? `${name}: ${value}` : value))
+    .join(", ")
+    .replace(/\s+/g, " ");
+}
+
+// what a call's result box holds: structured results indented, text as it is, and why there is none
+export function toolResultText(call: SensAIToolCall): string {
+  if (!call.result) return call.status === "running" ? "Waiting for it to return." : "It never returned.";
+  const parsed = parseStructure(call.result);
+  return parsed ? JSON.stringify(parsed, null, 2) : call.result;
+}
+
+// the heading of a call's result box
+export function toolResultLabel(status: string): string {
+  switch (status) {
+    case "ok":
+      return "Result";
+    case "rejected":
+      return "Rejected";
+    case "failed":
+      return "Failed";
+    default:
+      return "Running";
+  }
 }
 
 // what the assistant's reply says: the final message if it sent one, else
@@ -345,6 +407,19 @@ export function chatHistory(
     .map((m) => ({ role: m.role, content: m.content }));
 }
 
+// a window at least this wide has room for the sidebar beside the page, with the table of contents' on the other side.
+// a narrower one has it open over the page
+export const DOCK_QUERY = "(min-width: 80rem)";
+
+// which Dojo page an address is, by the keys the server knows (utils/sensai/pages.py), or null for any other
+export function dojoPage(pathname: string): string | null {
+  const [section, rest] = pathname.split("/").filter(Boolean);
+  if (section === "monitor") return "monitor";
+  if (section === "morph") return "morph";
+  if (section === "mosaic") return rest === undefined ? "mosaic" : "trial_viewer";
+  return null;
+}
+
 export function chatRequestBody(
   message: string,
   messages: SensAIMessage[],
@@ -353,6 +428,7 @@ export function chatRequestBody(
   versus: VersusState | null = null,
   context: ContextEntry[] | undefined = undefined,
   trialNum: number | null = null,
+  page: string | null = null,
 ): object {
   return {
     message,
@@ -370,6 +446,8 @@ export function chatRequestBody(
     versus,
     // which trial the user is looking at, so "this trial" means something
     trial_num: trialNum,
+    // which page the message is sent from, so "this page" means something
+    page,
   };
 }
 
@@ -508,7 +586,7 @@ export function loadSensAITabs(): { tabs: SensAITab[]; activeId: string } {
 
 // saved chats with what an older or damaged save may lack filled in: a title, a list
 // of messages, and a time on each message, with a conversation that cannot be read dropped
-function normalizeTabs(tabs: SensAITab[]): SensAITab[] {
+export function normalizeTabs(tabs: SensAITab[]): SensAITab[] {
   return tabs.map((t) => ({
     ...t,
     title: typeof t.title === "string" ? t.title : "Chat",
@@ -579,6 +657,7 @@ export function mergeSavedTabs(
         ...own,
         title: theirs.title,
         autoTitled: theirs.autoTitled,
+        job: theirs.job,
         messages: theirs.messages,
         context: theirs.context,
         contextUsage: theirs.contextUsage,

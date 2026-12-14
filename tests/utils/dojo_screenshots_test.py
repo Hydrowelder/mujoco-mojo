@@ -9,6 +9,11 @@ DOCS = ROOT / "docs"
 
 SHOT = re.compile(r'^@shot\(\s*"([\w-]+)"', re.MULTILINE)
 IMAGE = re.compile(r"assets/user-guides/(light|dark)-([\w-]+)\.jpg")
+SECTION = re.compile(r'\bsection\(page, "([^"]+)"\)')
+TOC_NAME = re.compile(r'data-toc="([^"]+)"')
+TRIAL_PARTIALS = (
+    ROOT / "src/mujoco_mojo/utils/layers/dojo/templates/partials/trial_viewer"
+)
 
 
 def shots() -> set[str]:
@@ -41,6 +46,19 @@ def test_every_shot_is_shown_in_the_docs() -> None:
     unused = sorted(shots() - images().keys())
 
     assert not unused, f"no page shows: {unused}"
+
+
+def test_every_trial_section_a_shot_looks_for_is_on_the_page() -> None:
+    """A section is found by its `data-toc` name, so one that was renamed or removed would only fail partway through a run."""
+    wanted = set(SECTION.findall(SCRIPT.read_text(encoding="utf-8")))
+    named = {
+        name
+        for partial in TRIAL_PARTIALS.glob("*.html")
+        for name in TOC_NAME.findall(partial.read_text(encoding="utf-8"))
+    }
+
+    assert wanted
+    assert not wanted - named, f"no section is named: {sorted(wanted - named)}"
 
 
 def test_every_image_is_shown_in_both_themes() -> None:

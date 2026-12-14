@@ -13,6 +13,7 @@ import { themeColor } from "./lib/theme-colors";
 import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
+import { announceResize } from "./lib/dock";
 import { searchOffer } from "./lib/search-offer";
 import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
@@ -157,6 +158,7 @@ document.addEventListener("alpine:init", () => {
     ),
     overlayCount: 0,
     tocDocked: false,
+    sensaiDocked: false,
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,
@@ -510,10 +512,14 @@ document.addEventListener("alpine:init", () => {
     toggleFullscreen() {
       this.isFullscreen = !this.isFullscreen;
       localStorage.setItem("mojo_fullscreen", String(this.isFullscreen));
+      announceResize();
     },
     exitFullscreen() {
+      // Escape reaches here on a page that is not fullscreen too
+      const changed = this.isFullscreen;
       this.isFullscreen = false;
       localStorage.setItem("mojo_fullscreen", "false");
+      if (changed) announceResize();
     },
     toggleMute() {
       this.isMuted = !this.isMuted;

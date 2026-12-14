@@ -71,6 +71,9 @@ PROFILES_DIR: Final[Path] = DATA_DIR / "profiles"
 LAB_DIR: Final[Path] = DATA_DIR / "lab"
 """The Signal Lab's saved labs."""
 
+SENSAI_DIR: Final[Path] = DATA_DIR / "sensai"
+"""The Dojo's saved SensAI chats. They are the user's and not a job's, so running a job again keeps them and any job can continue one."""
+
 DOCS_SITES_DIR: Final[Path] = CACHE_DIR / "docs"
 """The docs sites `mujoco-mojo docs build` builds, a folder for each version (`v2.8.6`)."""
 

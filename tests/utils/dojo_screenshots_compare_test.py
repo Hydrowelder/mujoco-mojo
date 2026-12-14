@@ -29,6 +29,13 @@ def shots() -> ModuleType:
     return module
 
 
+def test_the_dojo_has_rag_search_turned_off(shots: ModuleType, tmp_path: Path) -> None:
+    """SensAI is on for the shots, and with no search model named the chat offers to turn RAG search on, over the picture."""
+    env = shots.clean_environment(tmp_path)
+
+    assert env["MUJOCO_MOJO_SENSAI__SEARCH_MODEL"] == "none"
+
+
 def white(path: Path, size: tuple[int, int] = (200, 100)) -> Image.Image:
     """A white image of `size`, saved to `path` and returned so a test can draw on it."""
     image = Image.new("RGB", size, (255, 255, 255))

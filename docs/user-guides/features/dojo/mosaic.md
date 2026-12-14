@@ -33,6 +33,12 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 An optimization's Mosaic has an **Optimization** section with every trial's score against its number, a line of the best score found by then (the lowest, when the job minimizes), and a rolling average through the noise. A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
 
+<figure markdown="span">
+    ![Optimization section](../../../assets/user-guides/light-optimization.jpg#only-light){ width="85%" height="auto" }
+    ![Optimization section](../../../assets/user-guides/dark-optimization.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Optimization</b> for a short study, with the rate of each third of its trials.</figcaption>
+</figure>
+
 The **Show** list swaps the score for any metric of the job, such as the goals a game ended with, in the unit you picked for it. A metric has no best line. **Trials per average** sets how many trials each average takes, and left empty it is a thirtieth of the trials. If the optimizer scores a whole generation on the same serves, a generation's worth of trials is the number to give it.
 
 When the optimizer works in generations (`cmaes`, `nsgaii` and `nsgaiii`), the average defaults to the number of trials in a generation, and a chart under the histogram shows how each generation did: the middle half of its values, its median, and for the score its best. A generation is what the sampler itself recorded for each trial, so the chart is absent for any other sampler.
@@ -42,6 +48,12 @@ When the optimizer works in generations (`cmaes`, `nsgaii` and `nsgaiii`), the a
 ### Pareto Front
 
 The **Pareto Front** section plots every trial by two metrics, the score counting as one, and marks the trials on the front: those that no other trial matches on both metrics and beats on one. It shows when the job has a metric and one more metric or numeric input to compare it with. An input can be an axis for a design choice that trades against a metric, such as a wall thickness against strength. Pick what each axis shows, and which way is better for it. That starts as the direction a metric declared, or lower when it declared none and for an input, and your choice is kept. Click a point to open its trial.
+
+<figure markdown="span">
+    ![Pareto Front section](../../../assets/user-guides/light-pareto-front.jpg#only-light){ width="85%" height="auto" }
+    ![Pareto Front section](../../../assets/user-guides/dark-pareto-front.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Pareto Front</b> of two metrics that pull against each other: less spin and more kinetic energy.</figcaption>
+</figure>
 
 ### Input Distributions
 
@@ -179,6 +191,12 @@ Toggle the **VS.** switch to overlay the current trial against other trials. Thi
 ### Plot Tabs
 
 A page can hold several plots at once, each with its own signals, filters, annotations and settings. Use the tab strip above the selectors:
+
+<figure markdown="span">
+    ![Plot tabs](../../../assets/user-guides/light-plot-tabs.jpg#only-light){ width="85%" height="auto" }
+    ![Plot tabs](../../../assets/user-guides/dark-plot-tabs.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>Three plots open, with <b>Reopen</b> to bring back a closed one.</figcaption>
+</figure>
 
 - **New** adds a tab, and **Duplicate** copies the tab you are on.
 - **Double-click** a tab to rename it. A tab's name is the plot's title.

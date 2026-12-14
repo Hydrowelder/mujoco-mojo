@@ -254,10 +254,67 @@ kbd {
   scroll-margin-top: 0.75rem;
 }
 
-/* room for the sidebar where lib/toc.ts puts it beside the page. a centered page (72rem at most) moves over only
-   as far as its own margin falls short. unlayered, to win over the page's centering utilities */
-[data-toc-room] {
-  margin-left: max(12rem, calc(50% - 36rem));
+/* the sidebar's width, which lib/toc-width.ts replaces on the root element with the one the user dragged it to.
+   half the window is the most it takes, so the same cap is in both places that read it */
+:root {
+  --toc-width: 14rem;
+  --toc-room: min(var(--toc-width), 50vw);
+  /* SensAI's, on the right, which lib/sidebar-width.ts replaces the same way */
+  --sensai-width: 30rem;
+  --sensai-room: min(var(--sensai-width), 50vw);
+  /* the widest a centered page is (Tailwind's max-w-6xl, which those pages also ask for) */
+  --page-width: 72rem;
+}
+
+.toc-nav {
+  width: var(--toc-room);
+}
+
+.sensai-panel {
+  width: var(--sensai-room);
+}
+
+/* the page keeps clear of the sidebars docked beside it (lib/dock.ts), which set --dock-left and --dock-right and
+   leave them unset when there is none. `base.html` marks the page with how it is laid out. unlayered, to win over the
+   page's centering utilities. 100% is the window's width in each place it is used */
+
+/* a fullscreen page is `w-full`, which with a margin would run past the window's edge, so the width is left to fill
+   what the margins leave. it gives up exactly what a sidebar takes */
+[data-dock-room] {
+  width: auto;
+  margin-left: var(--dock-left, 0px);
+  margin-right: var(--dock-right, 0px);
+}
+
+/* a centered page stays where it is while its own margin has room for a sidebar, so opening one does not move it, and
+   only moves as far as it has to once the sidebar would overlap it. it is moved right by the left sidebar, and left
+   by the right one, down to the left sidebar's edge, and is narrower than it is wide only when the window has no more
+   room to give. with no sidebar this is the same as `mx-auto` with `max-w-6xl` */
+[data-dock-room="centered"] {
+  --page-left: max(
+    var(--dock-left, 0px),
+    min(calc((100% - var(--page-width)) / 2), calc(100% - var(--dock-right, 0px) - var(--page-width)))
+  );
+  margin-left: var(--page-left);
+  margin-right: 0;
+  max-width: min(var(--page-width), calc(100% - var(--page-left) - var(--dock-right, 0px)));
+}
+
+/* a line down a docked sidebar's inner edge shows where to grab it */
+.dock-edge::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 2px;
+  translate: -50% 0;
+  background: transparent;
+  transition: background-color 150ms;
+}
+
+.dock-edge:hover::after,
+.dock-edge:focus-visible::after {
+  background: var(--color-accent-500);
 }
 
 /* a full-width entry shrinking on click reads as a wobble, as an expander header does */

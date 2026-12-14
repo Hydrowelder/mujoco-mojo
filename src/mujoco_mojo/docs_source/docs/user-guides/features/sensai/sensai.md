@@ -108,7 +108,7 @@ Two settings keep a message from running away:
 
 ### Long conversations
 
-The conversation so far goes with every message, in the Dojo's [chat](../dojo/sensai.md#the-chat-window) and in [Reloaded](../reloaded/reloaded.md#asking-sensai), so a long one fills the model's context window. Once it fills `sensai.compact_at` of the window (80% by default), SensAI first summarizes its earlier part with the same model, keeping your first question and the latest few as they are, and goes on from the summary.
+The conversation so far goes with every message, in the Dojo's [chat](../dojo/sensai.md#the-chat-sidebar) and in [Reloaded](../reloaded/reloaded.md#asking-sensai), so a long one fills the model's context window. Once it fills `sensai.compact_at` of the window (80% by default), SensAI first summarizes its earlier part with the same model, keeping your first question and the latest few as they are, and goes on from the summary.
 
 Both show how much of the window the conversation takes up, with a way to summarize it on demand: under the Dojo chat's message box, with a **Compact** button, and at the bottom edge of Reloaded's SensAI pane, where clicking **compact** does what `sensai compact` does. The number counts everything that goes with each message, not only the conversation: SensAI's own instructions and tool definitions too, as your model's provider counted them for the last answer, so it shows once SensAI has answered. A `~` before it means the window is a guess (see below).
 

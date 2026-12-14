@@ -2326,7 +2326,7 @@ class TestChatRoute:
         monkeypatch.setattr(sensai_router, "MujocoMojoSettings", _Settings)
         app = FastAPI()
         app.include_router(sensai_router.router, prefix="/sensai")
-        return TestClient(app)
+        return TestClient(app, client=("127.0.0.1", 50000))
 
     @staticmethod
     def router_model(
@@ -3679,7 +3679,6 @@ class TestChatRoute:
         assert edit["name"] == "edit_plot_config"
         assert edit["status"] == "rejected"
         assert "bogus" in edit["result"]
-        assert "\n" not in edit["result"]
 
     def test_the_calls_are_streamed_as_they_start_and_end_before_the_reply(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -3959,7 +3958,7 @@ class TestLogging:
         )
         monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
 
-        TestClient(app).post(
+        TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
                 "message": "x",
@@ -4074,7 +4073,7 @@ class TestLogging:
         )
         monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
 
-        TestClient(app).post(
+        TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
                 "message": "rename",
@@ -4100,7 +4099,7 @@ class TestLogging:
         )
         monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
 
-        TestClient(app).post(
+        TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
                 "message": "rename",

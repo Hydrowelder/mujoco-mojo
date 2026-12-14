@@ -23,6 +23,9 @@
   - Metrics and requirements take a `comment`, which is their function's docstring when none is given, and the Mosaic's pickers show it as markdown, and an input's, when you hover a column
   - Requirements and metrics are now checked at the end of a run that records no signals (`signal_manager = None`), where they were skipped
   - Fixed a requirement with `every` below 1 crashing mid-run, it is now refused when added
+- Improvements for the Dojo's table of contents
+  - The sidebar can be resized by dragging its edge, and its text is larger
+  - In fullscreen the sidebar moves the page aside when you open it, and remembers that separately
 - Improvements for the Dojo's Mosaic
   - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers
   - Added a Pareto Front of any two metrics, which starts from each metric's direction
@@ -48,6 +51,11 @@
   - Docs and API search can match by meaning, once you choose an embedding model or bring your own (`sensai.search_model`)
   - Reloaded and the Dojo index the docs for it in the background, with a progress bar, and offer a model if you have none (`sensai.prompt_to_index`)
   - Both show whether SensAI is using basic or RAG search
+  - SensAI in the Dojo knows which page you are on, so it can answer what a feature "on this page" does
+  - The Dojo's chat is now a resizable sidebar on the right instead of a floating window
+  - Chats are saved in your user data folder, so closed ones can be opened again and continued from any job
+  - A tool call opens to show its whole request and result
+  - Fixed any machine that could reach the Dojo being able to chat with SensAI and change its settings
 - Improvements for simulation and visualization
   - Added audio to `VideoRecorder` from files or arrays, timed to the video or the simulation, and `motor_sound` to motor and servo actuators
   - Added width scales for proximity clearance lines and tracer trails (`visualization.clearance_line_width_scale` and `trace_line_width_scale`, `Proximity.width_scale`)
@@ -60,6 +68,9 @@
   - Added the seed, run ID, versions, recorded metrics, and more to the runtime report
   - Folded long lists of trials in the runtime report, and fixed its doubled rules and its warning for an unfinished job
   - Added the `general.html_report` setting, which also writes the runtime report as an HTML page styled like the Dojo
+  - Sped up the Dojo: it starts faster without SensAI in use, and opening a trial or the Mosaic no longer redoes its media and correlation work
+  - Fixed the Dojo's plots keeping their old width when fullscreen was toggled
+  - Fixed the Dojo logging 404s for lazily loaded scripts in the browser console
   - Fixed the Trendify Script leaving the units out of the axis titles
   - Fixed `watch-workdir` reporting a SLURM job as incomplete before its last trial results had appeared
   - `mujoco-mojo init` now puts its shell scripts in a `scripts/` folder
