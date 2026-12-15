@@ -183,6 +183,8 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
     )
 
     # Handoff
+    mojo_model.us = mojo.UnitSystem.si()  # the units the metrics are recorded in
+
     handoff = Handoff(box1=box1, box2=box2, box1_rot=box1_rot_site)
     mojo_model.user_data = handoff
     handoff.define_spring("pz", box1, box2, mojo_model)
@@ -202,6 +204,41 @@ def runtime(
     with runtime_manager as rm:
         handoff = mojo_model.get_user_data(Handoff)
         assert mojo_model.mjcf.worldbody
+
+        # --8<-- [start:metrics]
+        us = mojo_model.us
+        assert us is not None
+
+        # the objective scores from these, and the Dojo can also compare them across trials
+        @rm.metric(
+            unit=us["rad/s"],
+            direction=mojo.Direction.MINIMIZE,
+            comment="How fast the boxes turn relative to each other when the run ends.",
+        )
+        def relative_spin(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None,
+        ) -> float:
+            handoff = mojo_model.get_user_data(Handoff)
+            w1 = handoff.box1.rt_ang_vel(state)
+            w2 = handoff.box2.rt_ang_vel(state)
+            return float(np.linalg.norm(w1 - w2))
+
+        @rm.metric(
+            unit=us.J,
+            direction=mojo.Direction.MAXIMIZE,
+            comment="The translational kinetic energy of both boxes when the run ends.",
+        )
+        def translational_ke(
+            mojo_model: mojo.MojoModel,
+            state: mojo.MjState,
+            df: mojo.utils.MojoDataFrame | None,
+        ) -> float:
+            handoff = mojo_model.get_user_data(Handoff)
+            return handoff.box1.rt_trans_ke(state) + handoff.box2.rt_trans_ke(state)
+
+        # --8<-- [end:metrics]
 
         # Apply forces defined during generation
         handoff.add_spring_force("pz")
@@ -229,15 +266,14 @@ def objective(
     """
     Score the trial: Low relative angular velocity (stability) weighted against high translational kinetic energy.
     """
-    handoff = mojo_model.get_user_data(Handoff)
+    metrics = rt.load_metrics(telemetry, mojo_model.us)
+    spin, ke = metrics["relative_spin"], metrics["translational_ke"]
+    if spin.value is None or ke.value is None or spin.unit is None or ke.unit is None:
+        return float("inf")  # the worst score for a minimization
 
-    w1 = handoff.box1.rt_ang_vel(state)
-    w2 = handoff.box2.rt_ang_vel(state)
-    omega_score = float(np.linalg.norm(w1 - w2))
-
-    ke1 = handoff.box1.rt_trans_ke(state)
-    ke2 = handoff.box2.rt_trans_ke(state)
-    total_ke = ke1 + ke2
+    # `value` is in the metric's unit, so multiplying by it gives model units
+    omega_score = spin.value * spin.unit
+    total_ke = ke.value * ke.unit
     ke_score = 1 / (total_ke + 1e-6)
 
     # J = 10*Omega + 1*KE_inv

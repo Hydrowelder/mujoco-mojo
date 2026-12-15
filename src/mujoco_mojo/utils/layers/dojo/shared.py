@@ -132,7 +132,9 @@ def is_localhost(request: Request) -> bool:
         return False
 
 
-def set_globals(workdir: Path, owner: str, job_type: JobType) -> None:
+def set_globals(
+    workdir: Path, owner: str, job_type: JobType, has_study: bool = False
+) -> None:
     global WORKDIR
 
     workdir = workdir.resolve()
@@ -145,3 +147,4 @@ def set_globals(workdir: Path, owner: str, job_type: JobType) -> None:
     template_globals.update(owner=owner)
     template_globals.update(job_type=job_type)
     template_globals.update(JobType=JobType)
+    template_globals.update(has_study=has_study)

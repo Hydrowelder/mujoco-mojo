@@ -6,23 +6,17 @@
 
 {% from 'partials/_expander.html' import expander_header %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - a plain mt-8 here previously let
-     the border-t line sit flush against (sometimes overlapping) the
-     preceding section's own content. The divider's own pt-8 (inner div)
-     is the same guarantee for the gap AFTER the line, before this
-     section's header. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Logs"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:trial-logs:open')"
-     x-show="logEntries.length > 0 || logFilename">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+     x-show="logEntries.length > 0 || logFilename"
+     data-tour-when="when the trial has a log">
+    <div class="space-y-2">
 
         <!-- section header -->
         <div class="px-2">
-            {% call expander_header("Logs") %}
+            {% call expander_header("Logs", icon="M9 12h6M9 16h6M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5") %}
             <!-- source file + entry count -->
             <span class="expander-badge"
                   x-show="logFilename"
@@ -37,6 +31,8 @@
             <div class="expander-body">
 
                 <div x-ref="logTable"
+                     data-tour="Log table"
+                     data-about="Lists the trial's log messages, sorted by time or level; pressing a source location copies it"
                      class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 text-sm font-mono overflow-hidden">
 
                     <!-- column headers -->
@@ -115,7 +111,9 @@
                                  x-data="{ menuOpen: false, menuCoords: { top: 0, left: 0 } }"
                                  @click.away="menuOpen = false">
                                 <button x-ref="logLevelBtn"
-                                        @click="const r = $refs.logLevelBtn.getBoundingClientRect(); menuCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; menuOpen = !menuOpen"
+                        data-tour="Filter log levels"
+                        data-about="Picks which levels of message the log shows"
+                                        @click="const r = $refs.logLevelBtn.getBoundingClientRect(); menuCoords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; menuOpen = !menuOpen"
                                         class="w-full flex items-center justify-between gap-2 bg-well border border-control rounded-md p-1.5 text-sm font-mono text-ink-strong">
                                     <span class="whitespace-nowrap"
                                           x-text="logFilterLevels.length === 0
@@ -136,6 +134,11 @@
                                 </button>
                                 <template x-teleport="body">
                                     <div x-show="menuOpen"
+                                         data-tour="Log levels"
+                                         data-about="Ticks the levels of message to show"
+                                         data-tour-area="Logs"
+                                         data-tour-opener="Filter log levels"
+                                         data-tour-when="after pressing Filter log levels"
                                          x-transition
                                          @click.stop
                                          @click.away="menuOpen = false"
@@ -165,10 +168,14 @@
                         <!-- message search -->
                         <div class="flex-1 min-w-0 flex items-center gap-1.5 px-1 py-1">
                             <input type="text"
+                                   data-tour="Filter message"
+                                   data-about="Narrows the log to the messages with that in them"
                                    x-model="logFilterMessage"
                                    :placeholder="logFilterRegex ? 'Filter message (regex)…' : 'Filter message (contains)…'"
                                    class="flex-1 min-w-0 bg-well border border-control rounded-lg px-2 py-1 text-xs font-mono text-ink-strong" />
                             <button @click="logFilterRegex = !logFilterRegex"
+                                    data-tour="Message regular expression"
+                                    data-about="Reads the message filter as a regular expression"
                                     :class="logFilterRegex ? 'bg-accent-500 text-white border-accent-500' : 'bg-well text-ink-secondary border-control'"
                                     class="border rounded-lg px-1.5 py-1 text-xs font-mono transition-colors shrink-0"
                                     title="Toggle regex matching for the message filter">

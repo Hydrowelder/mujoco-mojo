@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChangelogEntry, ChangelogResponse, JobStatus } from "../models";
 import {
+  afterHealthCheck,
   cancelResult,
   changelogNotice,
   clearNewFlags,
@@ -41,6 +42,21 @@ describe("initialFullscreen", () => {
   it("is off for any other saved text", () => {
     expect(initialFullscreen("", true)).toBe(false);
     expect(initialFullscreen("yes", true)).toBe(false);
+  });
+});
+
+describe("afterHealthCheck", () => {
+  it("changes nothing after a single failure", () => {
+    expect(afterHealthCheck(0, false)).toEqual({ failed: 1, connected: null });
+  });
+
+  it("counts the server as lost from the second failure in a row", () => {
+    expect(afterHealthCheck(1, false)).toEqual({ failed: 2, connected: false });
+    expect(afterHealthCheck(2, false)).toEqual({ failed: 3, connected: false });
+  });
+
+  it("is connected again after one success, and starts the count over", () => {
+    expect(afterHealthCheck(3, true)).toEqual({ failed: 0, connected: true });
   });
 });
 
@@ -222,7 +238,7 @@ describe("loading phrases", () => {
 });
 
 describe("changelog decisions", () => {
-  const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({ version: "1.0.0", date: null, bullets: [], is_new: false, ...over });
+  const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({ version: "1.0.0", date: null, sections: [], is_new: false, ...over });
   const data = (over: Partial<ChangelogResponse> = {}): ChangelogResponse => ({
     entries: [entry({ is_new: true })],
     installed_version: "1.0.0",
@@ -291,10 +307,11 @@ describe("changelog decisions", () => {
 
   describe("clearNewFlags", () => {
     it("marks every entry seen and keeps the rest of it", () => {
-      const entries = [entry({ version: "2", is_new: true, bullets: ["a"], date: "d" }), entry({ version: "1" })];
+      const sections = [{ title: "Added", bullets: ["a"] }];
+      const entries = [entry({ version: "2", is_new: true, sections, date: "d" }), entry({ version: "1" })];
       expect(clearNewFlags(entries)).toEqual([
-        { version: "2", date: "d", bullets: ["a"], is_new: false },
-        { version: "1", date: null, bullets: [], is_new: false },
+        { version: "2", date: "d", sections, is_new: false },
+        { version: "1", date: null, sections: [], is_new: false },
       ]);
     });
 

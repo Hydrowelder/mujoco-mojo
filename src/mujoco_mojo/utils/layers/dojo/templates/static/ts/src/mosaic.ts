@@ -149,7 +149,7 @@ import {
   pickMetricUnit,
   withConversions,
 } from './lib/metric-units';
-import { themeColor } from './lib/theme-colors';
+import { themeColor, themeColorAlpha } from './lib/theme-colors';
 import {
   arrangeTrials,
   defaultView,
@@ -159,6 +159,7 @@ import {
   loadView,
   OUTCOMES,
   saveView,
+  TILES_PER_PAGE,
   toggledOutcomes,
   trialNumber,
   valueText,
@@ -167,6 +168,52 @@ import {
   type Outcome,
   type TrialValues,
 } from './lib/trial-grid';
+import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/pagination';
+import { DOUBLE_CLICK_MS, singleClick } from './lib/single-click';
+import { FIELD_HELP } from './lib/field-help';
+import { signalTipAt, type SignalTip } from './lib/signal-description';
+import {
+  directionOf,
+  loadParetoChoice,
+  pairedValues,
+  paretoFigure,
+  paretoFront,
+  paretoSummary,
+  saveParetoChoice,
+  type Direction,
+} from './lib/pareto';
+import {
+  generationFigure,
+  generationStats,
+  generationSummary,
+  hasGenerations,
+} from './lib/generation-stats';
+import {
+  SCORE_LABEL,
+  scoreFigure,
+  scoreHistogramFigure,
+  scoresInView,
+  scoreSummary,
+  scoreZoomAfter,
+  type ScoreColors,
+  type ScoreHistory,
+  type ScoreView,
+  type ScoreZoom,
+} from './lib/score-history';
+import {
+  DEFAULT_STRETCHES,
+  defaultWindow,
+  loadTrendChoice,
+  MAX_STRETCHES,
+  rollingMean,
+  saveTrendChoice,
+  stretchRow,
+  stretchTrends,
+  TREND_HELP,
+  typedStretches,
+  typedWindow,
+  type StretchRow,
+} from './lib/score-trend';
 import {
   barAt,
   BY_VALUE,
@@ -174,6 +221,7 @@ import {
   clickedLimits,
   inputBars,
   inputRows,
+  DRAW_HELP,
   INPUT_VIEW_KEY,
   isCategorical,
   loadInputPick,
@@ -189,7 +237,14 @@ import {
   type Zoom,
 } from './lib/input-draws';
 import { revealSection } from './lib/toc';
-import { categoryFacet, categoryGroups, sortGroups, type CategoryFacet, type ColumnGroup } from './lib/column-groups';
+import {
+  categoryFacet,
+  categoryGroups,
+  paretoGroups,
+  sortGroups,
+  type CategoryFacet,
+  type ColumnGroup,
+} from './lib/column-groups';
 import { toggleFacet } from './lib/dist-table';
 
 // where the page's scroll position is kept for a reload
@@ -201,6 +256,23 @@ const HISTOGRAM_CHART_ID = 'metric-histogram-chart';
 const HISTOGRAM_PANEL_ID = 'metric-histogram-panel';
 const RULE_CHART_ID = 'rule-chart';
 const INPUT_CHART_ID = 'input-draws-chart';
+const SCORE_CHART_ID = 'score-history-chart';
+const SCORE_HISTOGRAM_CHART_ID = 'score-histogram-chart';
+const SCORE_GENERATIONS_CHART_ID = 'score-generations-chart';
+const PARETO_CHART_ID = 'pareto-chart';
+
+const scoreColors = (): ScoreColors => ({
+  text: themeColor('chart-text'),
+  grid: themeColor('chart-grid-major'),
+  point: themeColor('correlation-up'),
+  best: themeColor('best-score'),
+  average: themeColor('warning'),
+  trend: themeColor('chart-text'),
+  band: themeColorAlpha('warning', 0.25),
+  bar: themeColor('correlation-up'),
+  tooltipBg: themeColor('chart-tooltip-bg'),
+  tooltipFont: themeColor('chart-tooltip-font'),
+});
 const TRIALS_SECTION = '[data-toc="Available Trials"]';
 
 // a clicked point. a trial's has its name as customdata, or begins it with that
@@ -213,13 +285,20 @@ interface ChartPoint {
 type PlotElement = HTMLElement & {
   on(event: 'plotly_click', handler: (event: { points: ChartPoint[] }) => void): void;
   on(event: 'plotly_relayout', handler: (event: Record<string, unknown>) => void): void;
+  on(event: 'plotly_doubleclick', handler: () => void): void;
   removeAllListeners?(event: string): void;
 };
+
+// a double-click zooms a chart back out, and its first click must not leave the page
+const pointClick = singleClick();
 
 function openTrial(point: ChartPoint) {
   const data = point.customdata;
   const trial = Array.isArray(data) ? data[0] : data;
-  if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+  if (!trial) return;
+  pointClick.click(() => {
+    window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+  });
 }
 
 // draws a figure into the element `id`, where clicking a trial's point opens the trial unless `clicked` says else
@@ -236,12 +315,15 @@ async function drawChart(
   const el = document.getElementById(id) as PlotElement | null;
   const drawn = el && figure();
   if (!el || !drawn) return;
-  await Plotly.react(el, drawn.traces, drawn.layout, { displayModeBar: false, responsive: true });
+  const config = { displayModeBar: false, responsive: true, doubleClickDelay: DOUBLE_CLICK_MS };
+  await Plotly.react(el, drawn.traces, drawn.layout, config);
   el.removeAllListeners?.('plotly_click');
   el.on('plotly_click', (event) => {
     const point = event.points[0];
     if (point) clicked(point);
   });
+  el.removeAllListeners?.('plotly_doubleclick');
+  el.on('plotly_doubleclick', () => pointClick.doubleClick());
   if (!relaid) return;
   el.removeAllListeners?.('plotly_relayout');
   el.on('plotly_relayout', relaid);
@@ -309,6 +391,28 @@ function mosaic() {
     // the distribution's parameters, as the trial page writes them
     inputParams: '',
     inputView: loadView(INPUT_VIEW_KEY),
+    // an optimization's scores, what the history chart is zoomed to and how many times that was dropped
+    scores: null as ScoreHistory | null,
+    scoreZoom: null as ScoreZoom | null,
+    _scoreResets: 0,
+    // the metric shown, how many trials each average is over and how many stretches the rates are of, the window as
+    // typed, and the rate of each stretch drawn last
+    trendChoice: loadTrendChoice(),
+    windowText: loadTrendChoice().window?.toString() ?? '',
+    stretchesText: loadTrendChoice().stretches.toString(),
+    maxStretches: MAX_STRETCHES,
+    stretchRows: [] as StretchRow[],
+    trendHelp: TREND_HELP,
+    fieldHelp: FIELD_HELP,
+    // the tooltip over a column in the pickers, as the signal pickers have, or null once dismissed
+    columnTip: null as SignalTip | null,
+    // the two metrics of the Pareto front and the direction the user picked for any, and how many trials are on it
+    pareto: loadParetoChoice(),
+    paretoText: '',
+    drawHelp: DRAW_HELP,
+    // the page shown of the tiles and of the table, with what each listed when it was picked
+    tilePager: firstPage(),
+    inputPager: firstPage(),
     // what its chart is zoomed to, how many times the zoom was dropped, and the click that may begin a double-click
     inputZoom: null as Zoom | null,
     _zoomResets: 0,
@@ -319,18 +423,6 @@ function mosaic() {
 
     async init() {
       const place = rememberPlace(PLACE_KEY);
-      try {
-        const statusResp = await fetchWithTimeout('/monitor/api/status/job');
-        const statusData = (await statusResp.json()) as JobStatus;
-        if (statusData && !statusData.error) {
-          const store = Alpine.store('dojo') as DojoStore;
-          store.updateSync(Date.now(), statusData.is_complete);
-          store.applyJobOutcomes(statusData);
-        }
-      } catch (e) {
-        console.warn('Global bootstrap failed for Mosaic.', e);
-      }
-
       await this.refreshTiles();
       (Alpine.store('dojo') as DojoStore).startGlobalSync();
 
@@ -351,6 +443,7 @@ function mosaic() {
         void this.drawHistogram();
         void this.drawRule();
         void this.drawInput();
+        void this.drawScores();
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
       this.loading = false;
@@ -358,30 +451,257 @@ function mosaic() {
       if (place.saved === null) {
         ready();
         // reads every trial, so the page does not wait for it
-        void this.refreshTable();
+        void this.refreshTable(() => this.loadJobStatus());
         return;
       }
       // a reload keeps the loading screen up until what was on the page is back, and opens at the same place
       try {
-        await this.refreshTable();
+        await this.refreshTable(() => this.loadJobStatus());
         await place.restore();
       } finally {
         ready();
       }
     },
 
-    // what comes from the job's table, one after the other so the Dojo reads the trials only once
-    async refreshTable() {
+    // the tiles' outcomes, and whether the job is done
+    async loadJobStatus() {
+      try {
+        const statusResp = await fetchWithTimeout('/monitor/api/status/job');
+        const statusData = (await statusResp.json()) as JobStatus;
+        if (statusData && !statusData.error) {
+          const store = Alpine.store('dojo') as DojoStore;
+          store.updateSync(Date.now(), statusData.is_complete);
+          store.applyJobOutcomes(statusData);
+        }
+      } catch (e) {
+        console.warn('Global bootstrap failed for Mosaic.', e);
+      }
+    },
+
+    // what comes from the job's table. The columns go first, as the dropdowns wait for them, and anything `afterColumns` asks for starts once they are in
+    async refreshTable(afterColumns: () => Promise<void> = () => Promise.resolve()) {
       await this.refreshColumns();
+      const other = afterColumns();
       await this.refreshCorrelations();
       await Promise.all([
+        other,
         this.refreshInput(),
         this.refreshRequirements(),
         this.refreshAnyEffects(),
         this.refreshRule(),
         this.refreshPairs(),
         this.refreshBounds(),
+        this.refreshScores(),
+        this.drawPareto(),
       ]);
+    },
+
+    // the Pareto front
+
+    // what it can compare: the metrics, the score first, and the numeric inputs, for a design choice that trades against a
+    // metric. an input has no direction of its own, so the user picks it
+    paretoGroups(): ColumnGroup[] {
+      return paretoGroups(
+        this.scoreColumns(),
+        this.inputColumns().filter((c) => c.numeric !== false),
+      );
+    },
+
+    paretoColumns(): CorrelationColumn[] {
+      return this.paretoGroups().flatMap((group) => group.columns);
+    },
+
+    // the two it shows: the ones picked, else the first two the job has
+    paretoPair(): [CorrelationColumn | undefined, CorrelationColumn | undefined] {
+      const columns = this.paretoColumns();
+      const x = columns.find((c) => c.key === this.pareto.x) ?? columns[0];
+      const y = columns.find((c) => c.key === this.pareto.y && c.key !== x?.key) ?? columns.find((c) => c.key !== x?.key);
+      return [x, y];
+    },
+
+    paretoDirection(column: CorrelationColumn | undefined): Direction {
+      return directionOf(column?.key ?? '', column?.direction, this.pareto);
+    },
+
+    async pickPareto(which: 'x' | 'y', column: CorrelationColumn) {
+      this.pareto = saveParetoChoice({ ...this.pareto, [which]: column.key });
+      await this.drawPareto();
+    },
+
+    async setParetoDirection(column: CorrelationColumn | undefined, direction: Direction) {
+      if (!column) return;
+      this.pareto = saveParetoChoice({ ...this.pareto, directions: { ...this.pareto.directions, [column.key]: direction } });
+      await this.drawPareto();
+    },
+
+    async drawPareto() {
+      const [cx, cy] = this.paretoPair();
+      if (!cx || !cy) return;
+      await Promise.all([cx, cy].filter((c) => !this.columnValues[c.key]).map((c) => this.loadValues(c.key)));
+      const xs = this.columnValues[cx.key];
+      const ys = this.columnValues[cy.key];
+      if (!xs || !ys) return;
+      const converting = (column: CorrelationColumn) => {
+        const to = this.columnConversion(column);
+        return to ? (value: number) => value * to.scale + to.offset : undefined;
+      };
+      const data = pairedValues(Object.keys(xs), xs, ys, converting(cx), converting(cy));
+      const dx = this.paretoDirection(cx);
+      const dy = this.paretoDirection(cy);
+      const front = paretoFront(data.x.map((x, i) => ({ x, y: data.y[i]! })), dx, dy);
+      this.paretoText = paretoSummary(data, front);
+      const axes = { xLabel: this.scoreLabel(cx), yLabel: this.scoreLabel(cy), dx, dy };
+      await drawChart(PARETO_CHART_ID, () => paretoFigure(data, front, axes, scoreColors()), openTrial);
+    },
+
+    // an optimization's scores
+
+    async refreshScores() {
+      const column = this.trendChoice.column;
+      try {
+        const query = column === null ? '' : `?column=${encodeURIComponent(column)}`;
+        this.scores = await readJson<ScoreHistory | null>(`/mosaic/api/scores${query}`);
+      } catch (e) {
+        console.error('Could not load the scores:', e);
+        // a metric this job no longer has: show the score instead
+        if (column !== null && e instanceof Error && e.message === 'HTTP 404') {
+          this.trendChoice = saveTrendChoice({ ...this.trendChoice, column: null });
+          await this.refreshScores();
+        }
+        return;
+      }
+      await this.drawScores();
+    },
+
+    // the metrics the history can show, the score first
+    scoreColumns(): CorrelationColumn[] {
+      const metrics = this.columns.filter((column) => column.kind === 'metric');
+      return [...metrics.filter((column) => column.is_score), ...metrics.filter((column) => !column.is_score)];
+    },
+
+    // how a metric is named in the list and on the axis: the score by that name, a metric by its label in the unit picked
+    scoreLabel(column: CorrelationColumn | undefined): string {
+      return !column || column.is_score ? SCORE_LABEL : this.columnLabel(column.key);
+    },
+
+    shownScoreLabel(): string {
+      return this.scoreLabel(this.columns.find((column) => column.key === this.scores?.column));
+    },
+
+    async pickScoreColumn(column: CorrelationColumn) {
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, column: column.is_score ? null : column.key });
+      this.scoreZoom = null;
+      this._scoreResets++;
+      await this.refreshScores();
+    },
+
+    // what the history shows, a metric in the unit picked for it
+    shownScores(): ScoreHistory | null {
+      const history = this.scores;
+      if (!history || history.is_score) return history;
+      const to = this.columnConversion(this.columns.find((column) => column.key === history.column));
+      if (!to) return history;
+      return { ...history, scores: history.scores.map((value) => value * to.scale + to.offset) };
+    },
+
+    // the trials each average is over: the one typed, else the trials of a generation when the sampler has them, else
+    // a thirtieth of the trials
+    scoreWindow(): number {
+      return this.trendChoice.window ?? this.scores?.generation_size ?? defaultWindow(this.scores?.scores.length ?? 0);
+    },
+
+    // whether the sampler's generations are known, which is when the generations are plotted
+    hasGenerations(): boolean {
+      return this.scores !== null && hasGenerations(this.scores);
+    },
+
+    generationText(): string {
+      const history = this.shownScores();
+      return history ? generationSummary(generationStats(history, this.scoreZoom), history.generation_size) : '';
+    },
+
+    setScoreWindow() {
+      const typed = typedWindow(this.windowText);
+      if (typed === undefined) {
+        this.windowText = this.trendChoice.window?.toString() ?? '';
+        return;
+      }
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, window: typed });
+      void this.drawScores();
+    },
+
+    setStretches() {
+      const typed = typedStretches(this.stretchesText);
+      if (typed === undefined) {
+        this.stretchesText = this.trendChoice.stretches.toString();
+        return;
+      }
+      const stretches = typed ?? DEFAULT_STRETCHES;
+      this.stretchesText = stretches.toString();
+      this.trendChoice = saveTrendChoice({ ...this.trendChoice, stretches });
+      void this.drawScores();
+    },
+
+    // the rolling average and the stretches of the trials in view, whose rates the table lists
+    scoreView(history: ScoreHistory): ScoreView {
+      const window = this.scoreWindow();
+      const stretches = stretchTrends(
+        history.numbers,
+        history.scores,
+        window,
+        this.trendChoice.stretches,
+        this.scoreZoom?.x ?? null,
+      );
+      this.stretchRows = stretches.map(stretchRow);
+      return { label: this.shownScoreLabel(), average: rollingMean(history.numbers, history.scores, window), stretches };
+    },
+
+    async drawScores() {
+      const history = this.shownScores();
+      if (!history) return;
+      const view = this.scoreView(history);
+      await drawChart(
+        SCORE_CHART_ID,
+        () => scoreFigure(history, scoreColors(), this._scoreResets, view),
+        openTrial,
+        (event) => {
+          this.scoreZoom = scoreZoomAfter(this.scoreZoom, event);
+          void this.drawScores();
+        },
+      );
+      await this.drawScoreHistogram();
+      await this.drawGenerations();
+    },
+
+    async drawGenerations() {
+      const history = this.shownScores();
+      await drawChart(
+        SCORE_GENERATIONS_CHART_ID,
+        () => {
+          if (!history || !hasGenerations(history)) return null;
+          const stats = generationStats(history, this.scoreZoom);
+          return generationFigure(history, stats, scoreColors(), this.shownScoreLabel(), this._scoreResets);
+        },
+        () => {},
+      );
+    },
+
+    async drawScoreHistogram() {
+      const history = this.shownScores();
+      await drawChart(SCORE_HISTOGRAM_CHART_ID, () =>
+        history ? scoreHistogramFigure(history, this.scoreZoom, scoreColors(), this.shownScoreLabel()) : null,
+      );
+    },
+
+    scoreSummaryText(): string {
+      const history = this.shownScores();
+      return history ? scoreSummary(history, scoresInView(history, this.scoreZoom)) : '';
+    },
+
+    resetScoreZoom() {
+      this.scoreZoom = null;
+      this._scoreResets++;
+      void this.drawScores();
     },
 
     async refreshColumns() {
@@ -487,6 +807,34 @@ function mosaic() {
       return column.kind === 'requirement' ? column.name : convertColumn(column, this.columnConversion(column)).label;
     },
 
+    // shows `column`'s name and description beside the row the pointer is over
+    showColumnTip(event: Event, column: CorrelationColumn) {
+      const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      this.columnTip = signalTipAt(
+        row,
+        { width: window.innerWidth, height: window.innerHeight },
+        this.scoreLabel(column),
+        column.description ?? undefined,
+        '',
+        true,
+      );
+    },
+
+    // the same for the column with this key, or nothing for a key that is none, such as the option that filters nothing
+    showTipForKey(event: Event, key: string) {
+      const column = this.columns.find((c) => c.key === key);
+      if (column) this.showColumnTip(event, column);
+    },
+
+    // the pointer left the row: the tip stays long enough to be moved onto
+    hideColumnTip() {
+      if (this.columnTip) this.columnTip.open = false;
+    },
+
+    dismissColumnTip() {
+      this.columnTip = null;
+    },
+
     sortGroups(): ColumnGroup[] {
       return sortGroups(this.columns);
     },
@@ -527,11 +875,20 @@ function mosaic() {
       return arrangeTrials(this.trials, this.view, this.gridData());
     },
 
-    // each shown trial with its outcome and, when sorted by a column, its value there
+    // the page of the shown trials, which starts over when the view changes
+    tilePage(): Page<string> {
+      return paginate(this.shownTrials(), pageOf(this.tilePager, JSON.stringify(this.view)), TILES_PER_PAGE);
+    },
+
+    showTilePage(page: number) {
+      this.tilePager = { page, key: JSON.stringify(this.view) };
+    },
+
+    // each trial of the page with its outcome and, when sorted by a column, its value there
     tiles() {
       if (this.waiting()) return [];
       const data = this.gridData();
-      return arrangeTrials(this.trials, this.view, data).map((trial) => ({
+      return this.tilePage().items.map((trial) => ({
         trial,
         outcome: data.outcomeOf(trial),
         value: data.sorted ? valueText(data.sorted[trial]) : null,
@@ -630,6 +987,19 @@ function mosaic() {
       if (!this.inputDraws) return [];
       return inputRows(this.trials, this.inputDraws, this.inputView, this.outcomeOf(), this.inputZoom);
     },
+
+    // the rows of the page of the table, which starts over when the input, its filter or the chart's zoom changes
+    inputPage(): Page<InputRow> {
+      const key = JSON.stringify([this.shownInput()?.key, this.inputView, this.inputZoom]);
+      return paginate(this.inputRows(), pageOf(this.inputPager, key));
+    },
+
+    showInputPage(page: number) {
+      const key = JSON.stringify([this.shownInput()?.key, this.inputView, this.inputZoom]);
+      this.inputPager = { page, key };
+    },
+
+    pageRange,
 
     setInputView(change: Partial<GridView>) {
       this.inputView = { ...this.inputView, ...change };

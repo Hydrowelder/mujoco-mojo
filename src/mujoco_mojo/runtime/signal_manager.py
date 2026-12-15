@@ -275,6 +275,11 @@ class SignalManager:
         # write value to buffer for next flush
         self._data_buffer[self._buffer_row_idx, idx] = value
 
+    @property
+    def samples_next(self) -> bool:
+        """Whether the next call to `record` takes a sample, and not only counts the step. A caller can skip the work a sample needs on the steps in between."""
+        return (self._step_count + 1) % self.record_decimation == 0
+
     def record(self, state: MjState) -> None:
         """Executes all samplers and advances the buffer index. Flushes if due."""
         logger.debug(f"Recording telemetry at t={state.data.time:.6f}")

@@ -2,8 +2,10 @@
 @import "./fonts.css";
 @import "./theme.css";
 @import "./buttons.css";
+@import "./components.css";
 @import "./expander.css";
 @import "./inputs.css";
+@import "./markdown.css";
 @import "./overlay.css";
 @import "./tooltips.css";
 
@@ -43,22 +45,6 @@
 @utility panel {
   @apply bg-surface border border-line rounded-xl shadow-2xl p-4;
 }
-@utility badge {
-  @apply inline-flex items-center justify-center px-2 py-1 rounded-md font-mono text-sm;
-}
-/* Inline-code chip inside rendered markdown (Field descriptions, chat
-   responses) - one shared definition for what used to be the same long
-   utility list hand-copied in three places (sensai.ts's codespan
-   renderer, and the [&_code] descendant-selector rules on both the
-   settings panel's and the Plot/Line editors' tooltips, _settings_panel.html
-   / _macros.html), exactly the kind of drift theme.css's own header
-   comment warns about - one of the three could get tweaked without the
-   others following. Accent-tinted background (not a plain neutral gray)
-   so the whole chip reads as "this is a value", not just its text. */
-@utility md-inline-code {
-  @apply bg-accent-500/15 dark:bg-accent-400/15 text-accent-600 dark:text-accent-400 rounded px-1 font-mono text-[0.9em];
-}
-
 /* Block-level rendered markdown (the What's Changed modal's bullet lists) -
    Tailwind's preflight strips default <ul>/<ol> styling, and no existing
    spot renders block-level markdown, only inline text into a <p> (the
@@ -84,32 +70,6 @@
   }
 }
 @layer components {
-  /* ── Surfaces ──────────────────────────────────────────────────────── */
-  .card {
-    @apply bg-surface border border-line rounded-xl shadow-md;
-  }
-  .card-hover {
-    @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default;
-  }
-
-  /* ── Trial number badges ───────────────────────────────────────────── */
-  .badge-success {
-    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
-  }
-  .badge-failure {
-    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
-  }
-  .badge-error {
-    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
-  }
-  .badge-disabled {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
-  }
-  /* a number in the tiles' chip with no outcome to color it by, such as a bound on a metric without limits */
-  .badge-plain {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-body shadow-md;
-  }
-
   /* ── Tables with rounded rows (the Mosaic) ─────────────────────────── */
   /* a row's color is on its cells, whose outer corners are rounded and padded. the line above a row is a
      background and not a border, so the rounding trims it instead of bending it */
@@ -228,16 +188,35 @@ html {
   filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-accent-500) 60%, transparent)) !important;
 }
 
-/* --- 4. Custom Scrollbars (For Trial Logs) --- */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
+/* --- 4. Scrollbars --- */
+/* every one is thin, its thumb alone on a clear track, but those of the page and the sidebars stay full width to be grabbed. the webkit rules are for a browser without the two properties */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar-thumb) transparent;
 }
 
-.custom-scrollbar::-webkit-scrollbar-track {
+html,
+body,
+.scrollbar-wide {
+  scrollbar-width: auto;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 3px;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.scrollbar-wide::-webkit-scrollbar {
+  width: 12px;
+}
+
+::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.custom-scrollbar::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--color-scrollbar-thumb);
   border-radius: 10px;
 }
@@ -294,10 +273,90 @@ kbd {
   scroll-margin-top: 0.75rem;
 }
 
-/* room for the sidebar where lib/toc.ts puts it beside the page. a centered page (72rem at most) moves over only
-   as far as its own margin falls short. unlayered, to win over the page's centering utilities */
-[data-toc-room] {
-  margin-left: max(12rem, calc(50% - 36rem));
+/* the sidebar's width, which lib/toc-width.ts replaces on the root element with the one the user dragged it to.
+   half the window is the most it takes, so the same cap is in both places that read it */
+:root {
+  --toc-width: 14rem;
+  --toc-room: min(var(--toc-width), 50vw);
+  /* SensAI's, on the right, which lib/sidebar-width.ts replaces the same way */
+  --sensai-width: 30rem;
+  --sensai-room: min(var(--sensai-width), 50vw);
+  /* the widest a centered page is (Tailwind's max-w-6xl, which those pages also ask for) */
+  --page-width: 72rem;
+}
+
+.toc-nav {
+  width: var(--toc-room);
+}
+
+.sensai-panel {
+  width: var(--sensai-room);
+}
+
+/* with a sidebar docked on the right the body scrolls in place of the window, so the page's scrollbar stands at the
+   sidebar's edge and each has its own (lib/page-scroll.ts, which reads and moves whichever scrolls). positioned, so
+   that the menus teleported to the body scroll with the page */
+html[data-dock-right] {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+html[data-dock-right] body {
+  position: relative;
+  height: 100dvh;
+  margin-right: var(--dock-right, 0px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+/* the page keeps clear of the sidebars docked beside it (lib/dock.ts), which set --dock-left and --dock-right and
+   leave them unset when there is none. `base.html` marks the page with how it is laid out. unlayered, to win over the
+   page's centering utilities. 100% is the body's width, which already ends at the right sidebar, so adding
+   --dock-right to it gives the window's */
+
+/* a fullscreen page is `w-full`, which with a margin would run past the window's edge, so the width is left to fill
+   what the margins leave. it gives up exactly what a sidebar takes */
+[data-dock-room] {
+  width: auto;
+  margin-left: var(--dock-left, 0px);
+  margin-right: 0;
+}
+
+/* a centered page stays where it is while its own margin has room for a sidebar, so opening one does not move it, and
+   only moves as far as it has to once the sidebar would overlap it. it is moved right by the left sidebar, and left
+   by the right one, down to the left sidebar's edge, and is narrower than it is wide only when the window has no more
+   room to give. with no sidebar this is the same as `mx-auto` with `max-w-6xl` */
+[data-dock-room="centered"] {
+  --page-left: max(
+    var(--dock-left, 0px),
+    min(calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width)))
+  );
+  margin-left: var(--page-left);
+  margin-right: 0;
+  max-width: min(var(--page-width), calc(100% - var(--page-left)));
+}
+
+/* a line down a docked sidebar's inner edge shows where to grab it */
+.dock-edge::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 2px;
+  translate: -50% 0;
+  background: transparent;
+  transition: background-color 150ms;
+}
+
+.dock-edge:hover::after,
+.dock-edge:focus-visible::after {
+  background: var(--color-accent-500);
+}
+
+/* a handle that may not reach past its sidebar draws its line on the border */
+.dock-edge-inside::after {
+  left: 0;
+  translate: none;
 }
 
 /* a full-width entry shrinking on click reads as a wobble, as an expander header does */

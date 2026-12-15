@@ -15,11 +15,11 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-ARGS_LENGTH = 200
-"""The most characters of a call's arguments kept for the chat, which shows them on one line."""
+ARGS_LENGTH = 2000
+"""The most characters of a call's arguments kept for the chat."""
 
-RESULT_LENGTH = 300
-"""The most characters of a call's result kept for the chat. A job report or the column list can be thousands, and the chat only previews it."""
+RESULT_LENGTH = 4000
+"""The most characters of a call's result kept for the chat. A job report or the column list can be many times that, and the chat saves every reply with its calls, so it is not kept whole."""
 
 CHAT_AGENT = "chat"
 """The `agent` of a call the chat agent made itself, which is a hand-off to a specialist. A specialist's own calls carry the specialist's route (`job_status`, `plot_config`, ...)."""
@@ -41,12 +41,12 @@ class ToolCallRecord(BaseModel):
     """Who called it: `chat` for a hand-off, else the specialist's route."""
 
     args: str
-    """The arguments the model sent, as one line of JSON, cut to `ARGS_LENGTH`."""
+    """The arguments the model sent, as JSON, cut to `ARGS_LENGTH`."""
 
     status: ToolStatus = "running"
 
     result: str | None = None
-    """What the tool returned, or why it was refused, as one line cut to `RESULT_LENGTH`. None while it runs and when it never returned."""
+    """What the tool returned, or why it was refused, cut to `RESULT_LENGTH`. None while it runs and when it never returned."""
 
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -58,10 +58,10 @@ EventHandler = Callable[
 """An `event_stream_handler` that fits the run of any agent, whatever its deps, since it does not read them."""
 
 
-def _one_line(text: str, limit: int) -> str:
-    """The text with its whitespace collapsed to single spaces, cut to `limit` characters with `...` when it is longer."""
-    flat = " ".join(text.split())
-    return flat if len(flat) <= limit else f"{flat[: limit - 3].rstrip()}..."
+def _cut(text: str, limit: int) -> str:
+    """The text with its lines as they are, cut to `limit` characters with `...` when it is longer."""
+    text = text.strip()
+    return text if len(text) <= limit else f"{text[: limit - 3].rstrip()}..."
 
 
 @dataclass
@@ -113,7 +113,7 @@ class ToolTrace:
                 id=len(self.calls) + 1,
                 name=event.part.tool_name,
                 agent=agent,
-                args=_one_line(event.part.args_as_json_str(), ARGS_LENGTH),
+                args=_cut(event.part.args_as_json_str(), ARGS_LENGTH),
             )
             self.calls.append(record)
             self._running[(agent, event.part.tool_call_id)] = record
@@ -134,7 +134,7 @@ class ToolTrace:
                     record.status = "failed"
             # the content as the tool gave it: the model's copy of a refusal is wrapped in {"error": ...}
             text = part.model_response_str(wrap_if_error=False)
-            record.result = _one_line(text, RESULT_LENGTH)
+            record.result = _cut(text, RESULT_LENGTH)
             await self._send(
                 "tool_end",
                 {"id": record.id, "status": record.status, "result": record.result},

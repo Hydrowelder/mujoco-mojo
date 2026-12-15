@@ -46,6 +46,12 @@
     --tooltip-wait: 0s;
     @apply tooltip-shown;
   }
+
+  /* hidden does not stop an SVG element with pointer-events: all, such as a Plotly chart's drag area,
+     from being hovered, which would bring a closed tooltip back */
+  &:not(:hover) svg * {
+    pointer-events: none !important;
+  }
 }
 
 @utility tooltip-shown {

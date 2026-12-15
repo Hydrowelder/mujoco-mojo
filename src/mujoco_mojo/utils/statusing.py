@@ -5,6 +5,7 @@ import math
 import threading
 import time
 import uuid
+from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
+from statistics import median
 from typing import Any, Literal, TypedDict
 
 from pydantic import Field, PrivateAttr, computed_field, field_validator
@@ -20,6 +22,7 @@ from tabulate import tabulate
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.meta import REPO_URL
 from mujoco_mojo.stochas import UnitDescriptor
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
@@ -37,6 +40,8 @@ __all__ = [
     "RequirementResult",
     "StepStatus",
     "TrialStatus",
+    "average_metrics",
+    "combine_requirements",
     "limits_text",
 ]
 
@@ -56,6 +61,9 @@ REQUIREMENTS_FNAME = "requirements.json"
 
 METRICS_FNAME = "metrics.json"
 """Filename of per-trial metric result files."""
+
+REPORT_FOLD_AFTER = 30
+"""A report names the trials of a section on a line of their own up to this many, and folds the list away beyond it."""
 
 
 class JobType(StrEnum):
@@ -100,6 +108,9 @@ class Completion(StrEnum):
     """An unhandled exception was raised while processing the trial. Distinct from `FAILURE`: the run broke, it did not merely miss its requirements."""
 
 
+REPORT_INTERVAL = 5.0
+"""The fewest seconds between the reports a running job writes after its trials. The last one is always written."""
+
 FAILED_COMPLETIONS = {Completion.FAILURE, Completion.TERMINATED}
 """Completion states counted as requirement failures (the trial ran, but requirements were not met)."""
 
@@ -118,6 +129,9 @@ class RequirementResult(MojoBaseModel):
 
     message: str
     """Human-readable message from the requirement function."""
+
+    comment: str = ""
+    """What the requirement checks, which the Dojo shows beside its name in the pickers. Empty when it was not described."""
 
     decided_at: float = 0.0
     """Simulation time at which the verdict was determined: the time of the first live failure, the time it latched, or the trial's final sim time for a plain end-of-trial verdict."""
@@ -166,12 +180,26 @@ class MetricResult(MojoBaseModel):
     upper: float | None = None
     """Greatest passing value, or `None` for no upper limit."""
 
+    direction: Direction | None = None
+    """Which way is better for this metric, which the Dojo compares metrics by unless told otherwise. `None` for neither."""
+
+    comment: str = ""
+    """What the metric measures, which the Dojo shows beside its name in the pickers. Empty when it was not described."""
+
     message: str = ""
     """What the metric function said about the value. When it said nothing, why there is no value, or empty."""
 
+    verdict: bool | None = None
+    """The metric's verdict as a requirement, which live checks can decide differently from `value`. `None` without limits."""
+
     @property
     def passed(self) -> bool | None:
-        """Whether `value` is within the limits, or `None` for a metric without limits. A limited metric with no value fails."""
+        """Whether the metric passed, or `None` for a metric without limits."""
+        return self.within_limits if self.verdict is None else self.verdict
+
+    @property
+    def within_limits(self) -> bool | None:
+        """Whether `value` is within the limits, or `None` for a metric without limits. A limited metric with no value is not."""
         if self.lower is None and self.upper is None:
             return None
         if self.value is None:
@@ -191,6 +219,89 @@ class MetricResult(MojoBaseModel):
         if self.value is None:
             return "no value"
         return f"{self.value:.6g}{self.unit_suffix}"
+
+
+def average_metrics(
+    evaluations: Sequence[Sequence[MetricResult]],
+) -> list[MetricResult]:
+    """
+    The metrics of a trial that was evaluated several times, one result for each metric named in `evaluations`, whose value is the mean of the evaluations that gave one.
+
+    The last evaluation that has the metric gives the rest, such as its unit, limits and direction. The verdict is left to the mean, since an evaluation's own says nothing of it. A metric no evaluation gave a number for stays as the last one had it.
+    """
+    averaged: list[MetricResult] = []
+    for name in dict.fromkeys(
+        metric.name for evaluation in evaluations for metric in evaluation
+    ):
+        results = [
+            metric
+            for evaluation in evaluations
+            for metric in evaluation
+            if metric.name == name
+        ]
+        last = results[-1]
+        values = [metric.value for metric in results if metric.value is not None]
+        if len(evaluations) == 1 or not values:
+            averaged.append(last)
+            continue
+        message = (
+            f"mean of {len(evaluations)} evaluations"
+            if len(values) == len(evaluations)
+            else f"mean of {len(values)} of {len(evaluations)} evaluations"
+        )
+        averaged.append(
+            last.model_copy(
+                update={
+                    "value": math.fsum(values) / len(values),
+                    "message": message,
+                    "verdict": None,
+                }
+            )
+        )
+    return averaged
+
+
+def combine_requirements(
+    evaluations: Sequence[Sequence[RequirementResult]],
+    metrics: Sequence[MetricResult],
+) -> list[RequirementResult]:
+    """
+    The requirements of a trial that was evaluated several times, one result for each requirement named in `evaluations`.
+
+    A metric's limits are judged on its mean in `metrics`, the averaged results. Any other requirement passes when it passed in every evaluation.
+    """
+    judged = {metric.name: metric for metric in metrics if metric.passed is not None}
+    combined: list[RequirementResult] = []
+    for name in dict.fromkeys(
+        result.name for evaluation in evaluations for result in evaluation
+    ):
+        results = [
+            result
+            for evaluation in evaluations
+            for result in evaluation
+            if result.name == name
+        ]
+        last = results[-1]
+        if len(evaluations) == 1:
+            combined.append(last)
+        elif (metric := judged.get(name)) is not None:
+            combined.append(
+                last.model_copy(
+                    update={"passed": bool(metric.passed), "message": metric.message}
+                )
+            )
+        else:
+            failed = [result for result in results if not result.passed]
+            combined.append(
+                last.model_copy(
+                    update={
+                        "passed": not failed,
+                        "message": f"passed in {len(results) - len(failed)} of {len(results)} evaluations",
+                        "decided_at": (failed or results)[-1].decided_at,
+                    }
+                )
+            )
+    return combined
 
 
 class StepStatus(MojoBaseModel):
@@ -269,8 +380,20 @@ class TrialStatus(MojoBaseModel):
     metrics: list[MetricResult] = Field(default_factory=list)
     """Numbers measured at the end of this trial."""
 
+    score: float | None = None
+    """What the objective gave this trial in an optimization, the mean over its evaluations. `None` for a trial that is not part of an optimization, one that had no run worth scoring, or one not scored yet."""
+
+    generation: int | None = None
+    """Which generation of a generational sampler (`cmaes`, `nsgaii`, `nsgaiii`) proposed this trial, counted from 0. `None` for any other sampler, and for the first trial, which is the nominal values and not proposed by the sampler."""
+
     _path: Path | None = PrivateAttr(default=None)
     """Where this status file is serialized."""
+
+    def record_score(self, score: float) -> None:
+        """Keeps `score` on the trial and saves it. A score that is not a finite number, which is what a trial with no run worth scoring gets, is not kept."""
+        self.score = score if math.isfinite(score) else None
+        if self._path is not None:
+            self.dump_to_path(self._path)
 
     @computed_field
     @property
@@ -317,6 +440,22 @@ class TrialStatus(MojoBaseModel):
         finally:
             # teardown: record duration even if the block failed
             step.elapsed = time.perf_counter() - start_time
+            self.dump_to_path(self._path)
+
+    def include_earlier_run(self, earlier: TrialStatus) -> None:
+        """Adds to each step the time an earlier run of this trial spent in it, and saves the result. An optimization trial runs once for each of its `evals_per_trial` but keeps one status."""
+        for step, before in (
+            (self.pending, earlier.pending),
+            (self.generating, earlier.generating),
+            (self.solving, earlier.solving),
+        ):
+            if before.started is None:
+                continue
+            if step.started is None or before.started < step.started:
+                step.started = before.started
+            if before.elapsed is not None:
+                step.elapsed = (step.elapsed or 0.0) + before.elapsed
+        if self._path is not None:
             self.dump_to_path(self._path)
 
     @property
@@ -415,7 +554,19 @@ class JobStatus(MojoBaseModel):
     """Initial start time of the job. For a SLURM job watched by `watch_job`, it moves forward to when the job's first trial began, since the job file is created when the wizard starts, long before any trial runs."""
 
     elapsed: timedelta = Field(default=timedelta(0))
-    """Time elapsed running the job."""
+    """Time elapsed running the job, in this run. `start_time` and `elapsed` belong to the current run, which is what the throughput and time remaining are measured over; the time of the runs before it is `earlier_elapsed`."""
+
+    direction: Direction | None = None
+    """Which way an optimization looks for a better score. `None` for a job that is not an optimization."""
+
+    sampler: str | None = None
+    """The sampler an optimization searches with, by name. `None` for a job that is not an optimization."""
+
+    population_size: int | None = None
+    """How many trials make a generation, when the optimization set it. `None` when it is not a generational sampler or the sampler chose, in which case `generation_size` works it out from the trials."""
+
+    earlier_elapsed: timedelta = Field(default=timedelta(0))
+    """Time the job spent running in the runs before this one, which a resumed job takes over from the file it replaces (`continue_from_file`), so the total is not lost when the file is rewritten."""
 
     average_trial_duration: timedelta = Field(default=timedelta(0))
 
@@ -454,6 +605,12 @@ class JobStatus(MojoBaseModel):
 
     _lock: threading.RLock = PrivateAttr(default_factory=threading.RLock)
 
+    _timed_seen: dict[int, float] | None = PrivateAttr(default=None)
+    """The duration of each trial counted in `average_trial_duration`, kept by `update_trial`. `None` until it has to be worked out from the cache, and again whenever the cache is filled some other way."""
+
+    _report_written: float | None = PrivateAttr(default=None)
+    """When the report was last written, on the monotonic clock, for `generate_report`'s `min_interval`."""
+
     _refresh_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
     """Held for the whole of `refresh_from_disk`, so two refreshes of one job cannot overlap. The Dojo runs them from separate threads (its monitor loop, and its status endpoint, which forces a re-read), and a refresh that cleared the cache landed in the middle of the other's bookkeeping, which saw a finished job as unfinished and set `elapsed` to the time since the start. A finished job never gives that value back."""
 
@@ -479,6 +636,50 @@ class JobStatus(MojoBaseModel):
     def clear_cache(self) -> None:
         """Wipes the internal trial cache to force a full disk re-scan."""
         self._cache.clear()
+        self._timed_seen = None
+
+    @property
+    def total_elapsed(self) -> timedelta:
+        """Time the job has run in all its runs, which is `elapsed` for a job that was never resumed."""
+        return self.earlier_elapsed + self.elapsed
+
+    def continue_from_file(self, path: Path) -> None:
+        """For a resumed job: takes over the running time of the earlier run that wrote `path`, which this job is about to replace. Does nothing if there is no such file, or it is this run's own."""
+        try:
+            earlier = JobStatus.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            return
+        if earlier.id == self.id:
+            return
+
+        # what the file says was saved while the run went on, and nothing saves it after the last trial of a job whose trials other processes ran, or of one that was killed. Its trials say how long it really ran, as long as nobody counts the time since
+        saved = earlier.elapsed
+        earlier.workdir = self.workdir
+        earlier.padding_style = self.padding_style
+        earlier.refresh_from_disk(persist=False)
+        self.earlier_elapsed = earlier.earlier_elapsed + max(
+            saved, earlier._span_of_trials()
+        )
+
+    def _span_of_trials(self) -> timedelta:
+        """From when the first trial of this run began to when the last one ended, which is how long the run was working. Trials from before `start_time` belong to an earlier run."""
+        with self._lock:
+            statuses = list(self._cache.values())
+
+        starts = [
+            step.started
+            for status in statuses
+            for step in (status.pending, status.generating, status.solving)
+            if step.started is not None and step.started >= self.start_time
+        ]
+        ends = [
+            end
+            for status in statuses
+            if (end := status.ended) is not None and end >= self.start_time
+        ]
+        if not starts or not ends:
+            return timedelta(0)
+        return max(timedelta(0), max(ends) - min(starts))
 
     def reload_if_new_run(self) -> JobStatus | None:
         """
@@ -507,6 +708,45 @@ class JobStatus(MojoBaseModel):
 
     def trial_num_to_path(self, trial_num: int) -> Path:
         return self.workdir / "trials" / f"trial_{trial_num:{self.padding_style}}"
+
+    def record_generation(self, trial_num: int, generation: int) -> None:
+        """Keeps the generation that proposed a trial on its status, and saves that. Does nothing for a trial that has no status."""
+        with self._lock:
+            status = self._cache.get(trial_num)
+            if status is None:
+                return
+            status.generation = generation
+            status.dump_to_path(self.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME)
+
+    @property
+    def generation_size(self) -> int | None:
+        """How many trials make a generation: the `population_size` the optimization set, else the usual number of trials in the generations that are complete, else `None` when the trials show no generation that has ended."""
+        if self.population_size is not None:
+            return self.population_size
+        with self._lock:
+            counts = Counter(
+                status.generation
+                for status in self._cache.values()
+                if status.generation is not None
+            )
+        if len(counts) < 2:
+            return None
+        last = max(counts)
+        return Counter(
+            n for generation, n in counts.items() if generation != last
+        ).most_common(1)[0][0]
+
+    def current_trial_status(self, trial_num: int) -> TrialStatus | None:
+        """Returns a trial's status as it is now, or None if it has not started. A finished trial's status no longer changes, so only the others are read from disk."""
+        cached = self.get_trial_status(trial_num)
+        if cached is not None and cached.completion is not Completion.INCOMPLETE:
+            return cached
+
+        path = self.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME
+        try:
+            return TrialStatus.model_validate_json(path.read_text())
+        except (OSError, ValueError):
+            return cached
 
     def refresh_from_disk(
         self,
@@ -581,6 +821,7 @@ class JobStatus(MojoBaseModel):
 
             # post calculations
             with self._lock:
+                self._timed_seen = None
                 if start_from_trials:
                     self._move_start_to_first_trial()
 
@@ -720,13 +961,17 @@ class JobStatus(MojoBaseModel):
         """
         How many trials run at once, which turns one trial's average duration into the job's throughput and time remaining.
 
-        A local run has `n_proc` of them. For a job whose trials are run by other processes, such as the array tasks of a SLURM job, `n_proc` means nothing: it is the local default unless the user happened to set it for something else, and how many tasks run at once is up to the scheduler and changes as the cluster fills and empties. So it is measured instead, as the average number of trials in flight since the job began (see `_measured_parallelism`), and is `n_proc` only until a trial has run.
+        For a job whose trials are run by other processes, such as the array tasks of a SLURM job, `n_proc` means nothing: it is the local default unless the user happened to set it for something else, and how many tasks run at once is up to the scheduler and changes as the cluster fills and empties. So it is measured instead, as the average number of trials in flight since the job began (see `_measured_parallelism`), and is `n_proc` only until a trial has run.
+
+        A local run has at most `n_proc` of them, and fewer when the main process has work of its own for each trial, such as an optimizer choosing the next candidate, which leaves the other slots waiting. Counting those slots as busy made an optimization's estimate several times too short, so the measured value is used here too, never above `n_proc`.
         """
         fallback = float(max(1, self.n_proc))
-        if self.execution_mode is ExecutionMode.LOCAL:
-            return fallback
         measured = self._measured_parallelism()
-        return fallback if measured is None else measured
+        if measured is None:
+            return fallback
+        if self.execution_mode is ExecutionMode.LOCAL:
+            return min(fallback, measured)
+        return measured
 
     def _measured_parallelism(self) -> float | None:
         """
@@ -829,20 +1074,28 @@ class JobStatus(MojoBaseModel):
             Completion.SUCCESS, Completion.INCOMPLETE, invert=True
         )
 
+    def _timed_durations(self) -> dict[int, float]:
+        """The duration in seconds of each trial whose time counts toward the average."""
+        return {
+            tn: s.td.total_seconds()
+            for tn, s in self._cache.items()
+            if s.completion in TIMED_COMPLETIONS and s.td is not None
+        }
+
     def update_trial(self, status: TrialStatus, save: bool = True) -> None:
         """Updates the internal registry and average trial duration and optionally persists the global status."""
         with self._lock:
+            # the durations are kept as they are counted, since working out every trial's again for each update made the job slower as it went on
+            if self._timed_seen is None:
+                self._timed_seen = self._timed_durations()
+            self._timed_seen.pop(status.trial_num, None)
             self._cache[status.trial_num] = status
+            if status.completion in TIMED_COMPLETIONS and status.td is not None:
+                self._timed_seen[status.trial_num] = status.td.total_seconds()
 
-            timed_durations = [
-                s.td.total_seconds()
-                for s in self._cache.values()
-                if s.completion in TIMED_COMPLETIONS and s.td is not None
-            ]
-
-            if timed_durations:
+            if self._timed_seen:
                 self.average_trial_duration = timedelta(
-                    seconds=sum(timed_durations) / len(timed_durations)
+                    seconds=sum(self._timed_seen.values()) / len(self._timed_seen)
                 )
 
             self.elapsed = datetime.now(UTC) - self.start_time
@@ -886,11 +1139,15 @@ class JobStatus(MojoBaseModel):
 
         data = {
             "Started By": self.started_by,
+            "Run ID": f"`{self.id}`",
             "Workdir": f"`{self.workdir.as_posix()}`",
             "Job Type": str(self.job_type),
             "Execution Mode": str(self.execution_mode),
+            **({"SLURM Job ID": f"`{self.slurm_job_id}`"} if self.slurm_job_id else {}),
+            "Seed": "none" if self.seed is None else f"`{self.seed}`",
             "Number of Trials": str(self.n_trial),
             "Number of Processers": str(self.n_proc),
+            **self._score_rows(),
             "Successes": (
                 f"{self.n_success} ({self.success_rate:.1%}) "
                 f'<progress value="{self.n_success}" max="{self.n_done}" '
@@ -937,9 +1194,59 @@ class JobStatus(MojoBaseModel):
             )
         return list(data.items())
 
+    def _score_rows(self) -> dict[str, str]:
+        """The report's rows about an optimization: which way it searches and its best score so far."""
+        if self.direction is None:
+            return {}
+
+        rows = {"Direction": str(self.direction)}
+        with self._lock:
+            scores = [
+                (status.score, trial_num)
+                for trial_num, status in self._cache.items()
+                if status.score is not None
+            ]
+        if scores:
+            pick = min if self.direction == Direction.MINIMIZE else max
+            score, trial_num = pick(scores, key=lambda scored: scored[0])
+            rows["Best Score"] = (
+                f"{score:.6g} (trial `{trial_num:{self.padding_style}}`)"
+            )
+        return rows
+
+    @property
+    def _recorded_metrics_series(self) -> list[dict[str, str]] | None:
+        """A row for each metric the trials measured, with one for each unit it was recorded in."""
+        with self._lock:
+            statuses = list(self._cache.values())
+
+        recorded: dict[tuple[str, str], list[MetricResult]] = defaultdict(list)
+        for status in statuses:
+            for result in status.metrics:
+                recorded[result.name, result.unit_suffix].append(result)
+        if not recorded:
+            return None
+
+        rows = []
+        for (name, unit), results in sorted(recorded.items()):
+            values = [r.value for r in results if r.value is not None]
+            verdicts = [r.within_limits for r in results if r.within_limits is not None]
+            rows.append(
+                {
+                    "Metric": f"{name} ({unit.strip()})" if unit else name,
+                    "Trials": str(len(results)),
+                    "Min": f"{min(values):.6g}" if values else "-",
+                    "Median": f"{median(values):.6g}" if values else "-",
+                    "Max": f"{max(values):.6g}" if values else "-",
+                    "Outside Limits": str(verdicts.count(False)) if verdicts else "-",
+                }
+            )
+        return rows
+
     def _run_time_series(self) -> list[tuple[str, str]]:
         data = {
-            "Total Elapsed": str(self.elapsed).split(".")[0],
+            "Total Elapsed": str(self.total_elapsed).split(".")[0],
+            "Average Trial Duration": str(self.average_trial_duration).split(".")[0],
             "Total Remaining": str(self.time_remaining_average_success).split(".")[0],
             "Start Time": f"{self._utc_to_local(self.start_time).strftime('%Y-%m-%d %H:%M:%S')} {self.local_tzabbr} (*{self.start_time.strftime('%Y-%m-%d %H:%M:%S')} UTC*)",
             "End Time"
@@ -962,8 +1269,6 @@ class JobStatus(MojoBaseModel):
     @property
     def requirement_summary(self) -> list[RequirementSummary]:
         """Per-requirement pass/fail counts aggregated across all cached trial statuses."""
-        from collections import defaultdict
-
         counts: dict[str, list[bool]] = defaultdict(list)
         with self._lock:
             statuses = list(self._cache.values())
@@ -1015,76 +1320,106 @@ class JobStatus(MojoBaseModel):
             )
         return rows
 
+    def _trials_md(
+        self, heading: str, icon: str, trial_nums: list[int], none_found: str
+    ) -> str:
+        """A report section that names trials. A long list is folded away under its count, since a job can fail thousands of them."""
+        if not trial_nums:
+            return f"## {heading}\n\n✅ **{none_found}** 🎉"
+
+        count = f"**{len(trial_nums)}** trial{'' if len(trial_nums) == 1 else 's'}"
+        names = ", ".join(f"`{tn:{self.padding_style}}`" for tn in sorted(trial_nums))
+        title = f"## {icon} {heading}"
+        if len(trial_nums) <= REPORT_FOLD_AFTER:
+            return f"{title}\n\n{count}\n\n{names}"
+        return f"{title}\n\n{count}\n\n<details>\n<summary>Show the trials</summary>\n\n{names}\n\n</details>"
+
     @property
     def _failed_runs_md(self) -> str:
-        if not self.failed_trial_nums:
-            return "## Failed Trials\n✅ **No requirement failures detected.** 🎉"
-
-        # Using a list with bullet points for clean Markdown rendering
-        nums = [f"`{tn:{self.padding_style}}`" for tn in sorted(self.failed_trial_nums)]
-        return "## ❌ Failed Trials\n* " + "\n* ".join(nums)
+        return self._trials_md(
+            "Failed Trials",
+            "❌",
+            self.failed_trial_nums,
+            "No requirement failures detected.",
+        )
 
     @property
     def _error_runs_md(self) -> str:
-        if not self.error_trial_nums:
-            return "## Errored Trials\n✅ **No errors detected.** 🎉"
-
-        nums = [f"`{tn:{self.padding_style}}`" for tn in sorted(self.error_trial_nums)]
-        return "## ⚠️ Errored Trials\n* " + "\n* ".join(nums)
+        return self._trials_md(
+            "Errored Trials", "⚠️", self.error_trial_nums, "No errors detected."
+        )
 
     def generate_report(
         self,
         filename: str = "MOJO_RUNTIME_REPORT.md",
         alert_generation: bool = False,
+        min_interval: float = 0.0,
+        html: bool | None = None,
     ) -> None:
+        """Writes the report. With a `min_interval`, a report written less than that many seconds ago is left as it is: building it reads every trial, so a job that asks after each trial of many short ones spent more time on it than on the trials. `html` writes the same report as a styled page beside it, and `None` follows the `general.html_report` setting."""
+        now = time.monotonic()
+        if (
+            min_interval > 0
+            and self._report_written is not None
+            and now - self._report_written < min_interval
+        ):
+            return
+        self._report_written = now
+
         report_path = self.workdir / filename
 
-        disclaimer = ""
+        title = f"""# Simulation Campaign Report
+
+> *Report generated at {datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")} UTC*"""
         if not self.is_done:
-            disclaimer = (
-                "\n### ⚠️ **WARNING: JOB INCOMPLETE**\n```\n"
-                f"This report was generated while the job was incomplete.\n"
-                f"Metrics and completion times are estimates based on the current "
-                f"{self.progress:.1%} progress.\n```\n"
+            title += (
+                "\n\n> [!WARNING]\n"
+                f"> **Job incomplete.** This report was written at {self.progress:.1%} progress, so its times are estimates from the trials done so far."
             )
 
-        req_rows = self._requirements_series
-        requirements_section = (
-            f"\n---\n\n## Requirements\n\n{tabulate(req_rows, headers='keys', tablefmt='pipe')}\n"
-            if req_rows is not None
-            else ""
-        )
+        # each section is its own block, so the rules between them can never double up
+        sections = [
+            title,
+            f"""## Job Summary
 
-        content = f"""
-# Simulation Campaign Report
-> *Report generated at {datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")} UTC*
-{disclaimer}
----
+> Progress **{self.progress:.1%}** <progress value="{self.progress}" max="1" data-success="{self.n_success}" data-failed="{self.n_failed}" data-error="{self.n_error}" style="accent-color: #06b6d4;">{self.progress:.1%}</progress>
 
-## Metrics
+{tabulate(self._metrics_series, headers=("Item", "Value"), tablefmt="pipe")}""",
+            f"""## Run Times
 
-> Progress **{self.progress:.1%}** <progress value="{self.progress}" max="1" style="accent-color: #06b6d4;">{self.progress:.1%}</progress>
+{tabulate(self._run_time_series(), headers=("Item", "Value"), tablefmt="pipe")}""",
+        ]
 
-{tabulate(self._metrics_series, headers=("Metric", "Value"), tablefmt="pipe")}
+        if (req_rows := self._requirements_series) is not None:
+            sections.append(
+                f"## Requirements\n\n{tabulate(req_rows, headers='keys', tablefmt='pipe')}"
+            )
 
----
+        if (metric_rows := self._recorded_metrics_series) is not None:
+            sections.append(
+                f"## Recorded Metrics\n\n{tabulate(metric_rows, headers='keys', tablefmt='pipe', disable_numparse=True)}"
+            )
 
-## Run Times
-{tabulate(self._run_time_series(), headers=("Metric", "Value"), tablefmt="pipe")}
-
----
-
-{self._failed_runs_md}
-
-{self._error_runs_md}
-{requirements_section}
----
-
-> **Generated by [`mujoco-mojo`]({REPO_URL})**
-""".strip()
+        sections += [
+            self._failed_runs_md,
+            self._error_runs_md,
+            f"> **Generated by [`mujoco-mojo`]({REPO_URL}) {version('mujoco-mojo')} with MuJoCo {version('mujoco')}**",
+        ]
+        content = "\n\n---\n\n".join(sections)
 
         # i like having an ending newline
         report_path.write_text(content + "\n", encoding="utf-8")
+
+        # the setting is read at each write, so changing it applies to a job already running
+        from mujoco_mojo.settings import MujocoMojoSettings
+
+        if MujocoMojoSettings().general.html_report if html is None else html:
+            # imported here, so a job that writes no html never loads the markdown renderer
+            from mujoco_mojo.utils.report_html import render_report_html
+
+            report_path.with_suffix(".html").write_text(
+                render_report_html(content), encoding="utf-8"
+            )
 
         if alert_generation:
             logger.info(f"MuJoCo Mojo report generated at {report_path}")
@@ -1160,8 +1495,6 @@ class JobStatus(MojoBaseModel):
 
     def to_monitor_json(self) -> dict[str, Any]:
         """Returns a lightweight summary optimized for the Alpine.js dashboard."""
-        from mujoco_mojo.runtime.signal_manager import SignalManager
-
         avg_seconds = self.average_trial_duration.total_seconds()
 
         # Avoid divide by zero if no trials have finished yet
@@ -1172,15 +1505,6 @@ class JobStatus(MojoBaseModel):
         success_tns = self.success_trial_nums
         failed_tns = self.failed_trial_nums
         error_tns = self.error_trial_nums
-
-        def _with_db(tns: list[int]) -> list[int]:
-            return [
-                tn
-                for tn in tns
-                if (
-                    self.trial_num_to_path(tn) / SignalManager.default_output_name()
-                ).exists()
-            ]
 
         return {
             "progress": self.progress * 100,
@@ -1195,7 +1519,7 @@ class JobStatus(MojoBaseModel):
             "throughput": round(throughput, 1),
             "avg_duration": str(self.average_trial_duration).split(".")[0],
             "time_remaining": str(self.time_remaining_average_success).split(".")[0],
-            "elapsed": str(self.elapsed).split(".")[0],
+            "elapsed": str(self.total_elapsed).split(".")[0],
             "is_complete": self.progress >= 1.0,
             "success_tns": success_tns,
             "failure_tns": failed_tns,
@@ -1207,7 +1531,5 @@ class JobStatus(MojoBaseModel):
             "end_time": f"{self._utc_to_local(self.end_time).strftime('%Y-%m-%d %H:%M:%S')} {self.local_tzabbr}",
             "version": f"mujoco-mojo v{version('mujoco-mojo')}",
             "padding_style": self.padding_style,
-            "failure_tns_with_db": _with_db(failed_tns),
-            "error_tns_with_db": _with_db(error_tns),
             "timeline": self.completion_timeline(),
         }

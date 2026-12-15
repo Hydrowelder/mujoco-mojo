@@ -1937,7 +1937,7 @@
 </script>
 
 <!-- ── Overlay ──────────────────────────────────────────────────────────── -->
-<div x-show="labOpen"
+<div data-tour-area="Signal Lab" data-tour-opener="Open Signal Lab" x-show="labOpen" data-tour-when=""
      x-transition:enter="transition-opacity duration-150"
      x-transition:enter-start="opacity-0"
      x-transition:enter-end="opacity-100"
@@ -1984,6 +1984,8 @@
         <div x-hscroll class="flex flex-1 items-center gap-1.5 sm:gap-2 overflow-x-auto overflow-y-hidden custom-scrollbar min-w-0">
             <!-- refresh validation -->
             <button @click="refreshLabValidation()"
+                    data-tour="Refresh validation"
+                    data-about="Checks the graph against the trial's signals again"
                     class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
                     title="Refresh validation">
                 <svg class="w-3.5 h-3.5"
@@ -1999,6 +2001,8 @@
             </button>
             <!-- fit view -->
             <button @click="mojoLabFitView()"
+                    data-tour="Fit view"
+                    data-about="Zooms the canvas so every node shows"
                     class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
                     :title="isMac ? 'Fit (⌘⇧F)' : 'Fit (Ctrl+Shift+F)'">
                 <svg class="w-3.5 h-3.5"
@@ -2014,6 +2018,8 @@
             </button>
             <!-- auto-arrange -->
             <button @click="mojoLabArrange()"
+                    data-tour="Arrange nodes"
+                    data-about="Lays the nodes out tidily from left to right"
                     class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
                     :title="isMac ? 'Arrange (⌘⇧A)' : 'Arrange (Ctrl+Shift+A)'">
                 <svg class="w-3.5 h-3.5"
@@ -2031,7 +2037,9 @@
                 <span class="hidden sm:inline">Arrange</span>
             </button>
             <!-- clear -->
-            <button @click="async () => { const ok = await window.mojoConfirm({title:'Clear graph',message:'Remove all nodes and connections?',confirmLabel:'Clear',cancelLabel:'Cancel',variant:'warning'}); if(ok){ mojoLabClear(); window.mojoLabRebaseline?.(); } }"
+            <button data-tour="Clear graph"
+                    data-about="Removes every node and wire, after asking"
+                    @click="async () => { const ok = await window.mojoConfirm({title:'Clear graph',message:'Remove all nodes and connections?',confirmLabel:'Clear',cancelLabel:'Cancel',variant:'warning'}); if(ok){ mojoLabClear(); window.mojoLabRebaseline?.(); } }"
                     class="btn btn-danger text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
                     :title="isMac ? 'Clear (⌘C)' : 'Clear (Ctrl+C)'">
                 <svg class="w-3.5 h-3.5"
@@ -2067,6 +2075,8 @@
             }"
                  class="relative flex items-center gap-1.5">
                 <input id="lab-name-input"
+                       data-tour="Lab name"
+                       data-about="Names the lab to save, with folder/name for a folder"
                        x-model="labName"
                        @mousedown.stop
                        @focus="focused = true"
@@ -2077,6 +2087,8 @@
                        placeholder="name or folder/name…"
                        class="h-8 px-2 bg-well border border-control rounded text-sm font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500 w-20 md:w-28 xl:w-44" />
                 <button @click="labName && saveLabGraph(labName, mojoLabSerialize())"
+                        data-tour="Save lab"
+                        data-about="Saves the graph under the name typed, for any trial to use"
                         :disabled="!labName"
                         class="btn btn-primary text-sm font-bold uppercase disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1.5">
                     <svg class="w-3.5 h-3.5"
@@ -2098,6 +2110,7 @@
                       x-text="isMac ? '⌘S' : 'Ctrl+S'"></span>
                 <!-- suggestion hint — rendered outside overflow-y-hidden so it's not clipped -->
                 <div class="absolute top-full left-0 mt-0.5 flex items-center gap-1.5 text-sm font-mono px-2 py-0.5 rounded-b bg-surface-inset/95 border border-t-0 border-subtle shadow-sm z-700"
+                     data-tour-skip
                      :class="suggestion ? 'visible' : 'invisible'">
                     <button @click="accept()"
                             class="text-accent-500/40 hover:text-accent-500 truncate transition-colors"
@@ -2110,6 +2123,8 @@
         <!-- close: always visible, pinned to the right (shrink-0) -->
         <button @click="async () => { if (window.mojoLabHasUnsavedChanges?.()) { const ok = await window.mojoConfirm({title:'Unsaved changes',message:'Close the lab and discard unsaved changes?',confirmLabel:'Discard',cancelLabel:'Keep editing',variant:'warning'}); if(!ok) return; window.mojoLabRevertToSaved?.(); } labOpen=false; }"
                 class="shrink-0 btn-icon btn-secondary"
+                data-tour="Close Signal Lab"
+                data-about="Goes back to the plot, asking first about unsaved changes"
                 title="Close (Esc)">
             <svg class="w-5 h-5"
                  fill="none"
@@ -2150,6 +2165,8 @@
                  }"
          @click.outside="open = false">
         <button @click="open = !open; if(open) loadLabSchemas()"
+                data-tour="Load lab"
+                data-about="Lists the saved labs to open in a new tab"
                 class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">
             <svg class="w-3 h-3"
                  fill="none"
@@ -2182,6 +2199,9 @@
         directly instead (below) gives it a size that's stable
         regardless of how tall the header ends up being. #}
         <div x-show="open"
+             data-tour="Saved labs"
+             data-about="Finds a saved lab to open, shows its inputs and outputs, or deletes it"
+             data-tour-when="after pressing Load lab"
              x-transition
              class="absolute right-0 top-full mt-1 w-72 bg-canvas border border-subtle rounded-lg shadow-2xl z-700 flex flex-col"
              style="display:none;">
@@ -2212,7 +2232,7 @@
                          The 70vh ceiling is what actually matters on short
                          windows; 28rem is just a sane upper bound so the
                          panel doesn't keep growing forever on a tall one. -->
-            <div class="overflow-y-auto custom-scrollbar max-h-[min(28rem,70vh)]">
+            <div class="overflow-y-auto custom-scrollbar max-h-[min(28rem,70vh)]" data-tour-skip>
                 <template x-for="row in labVisibleRows"
                           :key="row.key">
                     <div class="expander-body-wrap duration-100 ease-out"
@@ -2277,7 +2297,7 @@
                                             </button>
                                             <!-- action icons -->
                                             <div class="flex items-center gap-0.5 ml-2 shrink-0">
-                                                <button @click.stop="infoOpen = !infoOpen"
+                                                <button @click.stop="infoOpen = !infoOpen" aria-label="Lab details"
                                                         x-show="row.item.signal_in_columns.length || row.item.outputs.length || row.item.template_inputs.length || row.item.template_outputs.length"
                                                         :class="infoOpen ? 'text-accent-500 opacity-100' : 'text-ink-muted opacity-50 group-hover:opacity-100'"
                                                         class="hover:text-accent-500 transition-all p-0.5">
@@ -2299,7 +2319,7 @@
                                                                 stroke="none" />
                                                     </svg>
                                                 </button>
-                                                <button @click.stop="async () => { const ok = await window.mojoConfirm({title:'Delete lab',message:`Delete '${row.item.name}'? This cannot be undone.`,confirmLabel:'Delete',cancelLabel:'Cancel',variant:'danger'}); if(ok) deleteLabGraph(row.item.name); }"
+                                                <button @click.stop="async () => { const ok = await window.mojoConfirm({title:'Delete lab',message:`Delete '${row.item.name}'? This cannot be undone.`,confirmLabel:'Delete',cancelLabel:'Cancel',variant:'danger'}); if(ok) deleteLabGraph(row.item.name); }" aria-label="Delete lab"
                                                         class="opacity-50 group-hover:opacity-100 text-ink-muted hover:text-danger-500 transition-all p-0.5">
                                                     <svg class="w-3.5 h-3.5"
                                                          fill="none"
@@ -2420,6 +2440,8 @@
              $watch('labName', (n) => { if (labOpen) mojoLabSetContext(columns, labSchemas, n, signalDescriptions); });
          ">
         <canvas id="lab-canvas"
+                data-tour="Lab canvas"
+                data-about="Holds the filter nodes and their wires; right click it to add a node"
                 tabindex="0"
                 class="absolute inset-0 outline-none"
                 @change="labGraph = mojoLabSerialize()">
@@ -2428,6 +2450,9 @@
 
     <!-- ── Column picker — fixed so it escapes the overflow-hidden canvas container ── -->
     <div x-show="nodePickingColumn !== null"
+         data-tour="Node signal picker"
+         data-about="Picks the signal that a node reads"
+         data-tour-when="after pressing the signal on a node"
          @click.self="nodePickingColumn = null"
          class="fixed inset-0 z-600 flex items-start justify-center pt-16 bg-scrim/80 backdrop-blur-sm"
          style="display:none;">
@@ -2438,6 +2463,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select Signal
                 </p>
                 <button @click="nodePickingColumn = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2464,7 +2490,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeCol')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeCol', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeCol', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeCol', depth)"
                                   :key="seg">
@@ -2477,7 +2503,7 @@
                     </div>
                 </template>
                 <!-- suffix quick filter -->
-                <div x-hscroll x-show="getAvailableSuffixes('nodeCol').length > 0"
+                <div x-hscroll data-tour-skip x-show="getAvailableSuffixes('nodeCol').length > 0"
                      class="flex items-center gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                     <template x-for="sfx in getAvailableSuffixes('nodeCol')"
                               :key="sfx">
@@ -2526,6 +2552,9 @@
 
     <!-- ── Quaternion base picker — fixed so it escapes the overflow-hidden canvas container ── -->
     <div x-show="nodePickingQuat !== null"
+         data-tour="Node quaternion picker"
+         data-about="Picks the quaternion that a node rotates by"
+         data-tour-when="after pressing the quaternion on a node"
          @click.self="nodePickingQuat = null"
          class="fixed inset-0 z-600 flex items-start justify-center pt-16 bg-scrim/80 backdrop-blur-sm"
          style="display:none;">
@@ -2536,6 +2565,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Quaternion Base</p>
                 <button @click="nodePickingQuat = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2562,7 +2592,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeQuat')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeQuat', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeQuat', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeQuat', depth)"
                                   :key="seg">
@@ -2610,6 +2640,9 @@
 
     <!-- ── Origin (position) base picker — fixed so it escapes the overflow-hidden canvas container ── -->
     <div x-show="nodePickingOrigin !== null"
+         data-tour="Node origin picker"
+         data-about="Picks the position that a node measures from"
+         data-tour-when="after pressing the origin on a node"
          @click.self="nodePickingOrigin = null"
          class="fixed inset-0 z-600 flex items-start justify-center pt-16 bg-scrim/80 backdrop-blur-sm"
          style="display:none;">
@@ -2620,6 +2653,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Origin Vector</p>
                 <button @click="nodePickingOrigin = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2646,7 +2680,7 @@
             <div class="flex flex-col gap-1.5 shrink-0">
                 <template x-for="depth in getActiveLevels('nodeOrigin')"
                           :key="depth">
-                    <div x-hscroll x-show="getSegmentsAtDepth('nodeOrigin', depth).length > 0"
+                    <div x-hscroll data-tour-skip x-show="getSegmentsAtDepth('nodeOrigin', depth).length > 0"
                          class="flex gap-1 overflow-x-auto pb-0.5 custom-scrollbar">
                         <template x-for="seg in getSegmentsAtDepth('nodeOrigin', depth)"
                                   :key="seg">
@@ -2694,6 +2728,9 @@
 
     <!-- ── Template picker — fixed so it escapes the overflow-hidden canvas container ── -->
     <div x-show="nodePickingTemplate !== null"
+         data-tour="Node template picker"
+         data-about="Picks the saved template that a node runs"
+         data-tour-when="after pressing the template on a node"
          x-data="{
              schemas: [],
              search: '',
@@ -2716,6 +2753,7 @@
                 <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select
                     Template</p>
                 <button @click="nodePickingTemplate = null"
+                        aria-label="Close"
                         class="text-ink-muted hover:text-ink-strong transition-colors">
                     <svg class="w-4 h-4"
                          fill="none"
@@ -2738,6 +2776,7 @@
                 <button x-show="search"
                         type="button"
                         @click="search = ''"
+                        aria-label="Clear search"
                         class="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-body">
                     <svg class="w-3 h-3"
                          fill="none"

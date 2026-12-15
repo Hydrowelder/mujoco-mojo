@@ -603,6 +603,13 @@ if True:
             help="Number of evaluations (different seeds) per trial to average."
         ),
     ]
+    PopulationSizeType = Annotated[
+        int | None,
+        typer.Option(
+            min=2,
+            help="Trials per generation of the cmaes, nsgaii and nsgaiii samplers. Leave unset for the sampler's own size.",
+        ),
+    ]
     RefineSearchFactorType = Annotated[
         float | None,
         typer.Option(
@@ -1371,9 +1378,9 @@ def init_project(
     """
     [bold yellow]Initialize a new empty mujoco-mojo project.[/bold yellow]
 
-    Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]run.sh[/bold cyan] and [bold cyan]reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
+    Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]scripts/run.sh[/bold cyan] and [bold cyan]scripts/reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
 
-    It also writes [bold cyan]post_process.py[/bold cyan], which plots the job's inputs and what it measured with Trendify, and [bold cyan]post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone).
+    It also writes [bold cyan]post_process.py[/bold cyan], which plots the job's inputs and what it measured with Trendify, and [bold cyan]scripts/post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone). The scripts run from the current directory wherever they are called from.
     """
     import os
     from importlib.resources import files
@@ -1381,12 +1388,15 @@ def init_project(
     tmpl = files("mujoco_mojo.templates")
 
     py_dest = Path("simulation.py")
-    run_dest = Path("run.sh")
-    reloaded_dest = Path("reloaded.sh")
+    scripts_dir = Path("scripts")
+    run_dest = scripts_dir / "run.sh"
+    reloaded_dest = scripts_dir / "reloaded.sh"
 
     conflicts = [p for p in (py_dest, run_dest, reloaded_dest) if p.exists()]
+    if scripts_dir.is_file():
+        conflicts.append(scripts_dir)
     if conflicts:
-        names = ", ".join(f"[bold cyan]{p}[/bold cyan]" for p in conflicts)
+        names = ", ".join(f"[bold cyan]{p.as_posix()}[/bold cyan]" for p in conflicts)
         console.print(
             f"[bold red]Error:[/bold red] {names} already exist. "
             "Remove them first or rename them before running init."
@@ -1399,6 +1409,7 @@ def init_project(
     py_dest.write_text(
         tmpl.joinpath(py_template).read_text(encoding="utf-8"), encoding="utf-8"
     )
+    scripts_dir.mkdir(exist_ok=True)
     run_dest.write_text(
         tmpl.joinpath(sh_template).read_text(encoding="utf-8"), encoding="utf-8"
     )
@@ -1417,11 +1428,12 @@ def init_project(
         agents_dest.write_text(agents_text, encoding="utf-8")
 
     # not among the conflicts either: a project often has its own post-processing, and it is the user's
+    post_sh_dest = scripts_dir / "post_process.sh"
     post_notes = {
-        "post_process.py": "plot the inputs and outputs with Trendify",
-        "post_process.sh": "run Trendify on the workdir",
+        Path("post_process.py"): "plot the inputs and outputs with Trendify",
+        post_sh_dest: "run Trendify on the workdir",
     }
-    post_written = [p for p in map(Path, post_notes) if not p.exists()]
+    post_written = [p for p in post_notes if not p.exists()]
     for dest in post_written:
         dest.write_text(
             tmpl.joinpath(dest.name).read_text(encoding="utf-8"), encoding="utf-8"
@@ -1432,32 +1444,32 @@ def init_project(
     shown = [py_dest, run_dest, reloaded_dest, *post_written]
     if agents_written:
         shown.append(agents_dest)
-    w = max(len(str(p)) for p in shown)
+    w = max(len(p.as_posix()) for p in shown)
     post_lines = "".join(
-        f"  [bold cyan]{str(p).ljust(w)}[/bold cyan]  - {post_notes[p.name]}\n"
+        f"  [bold cyan]{p.as_posix().ljust(w)}[/bold cyan]  - {post_notes[p]}\n"
         for p in post_written
     )
     agents_line = (
-        f"  [bold cyan]{str(agents_dest).ljust(w)}[/bold cyan]  - points coding agents at the guides\n"
+        f"  [bold cyan]{agents_dest.as_posix().ljust(w)}[/bold cyan]  - points coding agents at the guides\n"
         if agents_written
         else ""
     )
     plot_hint = (
         "\n\n[white]Then plot the results:[/white]\n"
-        "    [bold yellow]bash post_process.sh[/bold yellow]"
-        if Path("post_process.sh") in post_written
+        f"    [bold yellow]bash {post_sh_dest.as_posix()}[/bold yellow]"
+        if post_sh_dest in post_written
         else ""
     )
     console.print(
         Panel(
             f"[bold green]Project initialized![/bold green]\n\n"
-            f"  [bold cyan]{str(py_dest).ljust(w)}[/bold cyan]  - simulation stubs\n"
-            f"  [bold cyan]{str(run_dest).ljust(w)}[/bold cyan]  - run the campaign\n"
-            f"  [bold cyan]{str(reloaded_dest).ljust(w)}[/bold cyan]  - interactive viewer\n"
+            f"  [bold cyan]{py_dest.as_posix().ljust(w)}[/bold cyan]  - simulation stubs\n"
+            f"  [bold cyan]{run_dest.as_posix().ljust(w)}[/bold cyan]  - run the campaign\n"
+            f"  [bold cyan]{reloaded_dest.as_posix().ljust(w)}[/bold cyan]  - interactive viewer\n"
             f"{post_lines}"
             f"{agents_line}\n"
             f"[white]Get started:[/white]\n"
-            f"    [bold yellow]bash run.sh[/bold yellow]"
+            f"    [bold yellow]bash {run_dest.as_posix()}[/bold yellow]"
             f"{plot_hint}",
             title="[cyan]Mojo Init[/cyan]",
             expand=False,
@@ -1996,12 +2008,25 @@ def run_dojo(
 
     shared.CURRENT_JOB = job
     shared.AUTH_PASSWORD = password
-    shared.set_globals(workdir=workdir, owner=job.started_by, job_type=job.job_type)
+    # a study kept in memory leaves no database, and the dashboard fails on a missing or empty one
+    study_db = workdir / STUDY_DB_FNAME
+    optimizing = job.job_type == JobType.OPTIMIZE
+    has_study = optimizing and study_db.is_file() and study_db.stat().st_size > 0
+    if optimizing and not has_study:
+        console.print(
+            f"[yellow]No saved study at {escape(str(study_db))}, so Morph is hidden.[/yellow]"
+        )
+    shared.set_globals(
+        workdir=workdir,
+        owner=job.started_by,
+        job_type=job.job_type,
+        has_study=has_study,
+    )
 
-    if job.job_type == JobType.OPTIMIZE:
+    if has_study:
         from mujoco_mojo.utils.layers.dojo.routers.morph import mount_optuna_engine
 
-        db_path = f"sqlite:///{workdir / STUDY_DB_FNAME}"
+        db_path = f"sqlite:///{study_db}"
         try:
             mount_optuna_engine(dojo_app, db_path)
         except ModuleNotFoundError as e:
@@ -2097,6 +2122,7 @@ def run_optimizer(
     resume: ResumeType = _SETTINGS.run.optimize.resume,
     seed: SeedType = DEFAULT_SEED,
     evals_per_trial: EvalsPerTrialType = _SETTINGS.run.optimize.evals_per_trial,
+    population_size: PopulationSizeType = _SETTINGS.run.optimize.population_size,
     refine_search_factor: RefineSearchFactorType = _SETTINGS.run.optimize.refine_search_factor,
     prune_failed_trials: PruneFailedTrialsType = _SETTINGS.run.optimize.prune_failed_trials,
     clean_workdir: CleanWorkdirType = _SETTINGS.run.optimize.clean_workdir,
@@ -2179,9 +2205,10 @@ def run_optimizer(
         study_name=study_name,
         direction=direction,
         sampler=sampler,
-        storage=f"sqlite:///{workdir / STUDY_DB_FNAME}" if storage else None,
+        storage=storage,
         resume=resume,
         evals_per_trial=evals_per_trial,
+        population_size=population_size,
         refine_search_factor=refine_search_factor,
         prune_failed_trials=prune_failed_trials,
     )

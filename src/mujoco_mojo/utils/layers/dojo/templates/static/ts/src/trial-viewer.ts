@@ -28,11 +28,9 @@ import {
   saveSignalSearch,
 } from "./lib/signal-search";
 import {
-  SIGNAL_TIP_WIDTH,
   signalDescriptions,
   signalSummaries,
-  signalTipHtml,
-  signalTipPosition,
+  signalTipAt,
 } from "./lib/signal-description";
 import {
   refFrameActive,
@@ -169,6 +167,7 @@ import {
   versusState,
   vsActiveColumns,
   vsChipClass as chipClass,
+  vsDataKey,
   vsDraftFromUpdate,
   vsNeedsFetch,
   vsTargetIds,
@@ -215,6 +214,7 @@ import {
 } from "./lib/shortcuts";
 import {
   buildLayout,
+  withAxisTitles,
   type LayoutColors,
 } from "./lib/plot-layout";
 import {
@@ -249,9 +249,11 @@ import {
   type LabTab,
   type RawLabSchema,
 } from "./lib/lab";
+import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import {
   buildProfilePayload,
   profileActiveIndex,
+  profileFromFile,
   profileMissing,
   profileUrl,
   profileWarnings,
@@ -259,6 +261,7 @@ import {
   tabsFromProfile,
 } from "./lib/profiles";
 import { fetchWithTimeout, fetchWithRetry } from "./lib/fetch-timeout";
+import { limiter } from "./lib/limit";
 import {
   describeSchemaPath,
   describeEnumValue,
@@ -272,6 +275,9 @@ import "./lib/color-picker";
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
+import { loadMathJax } from "./lib/mathjax-loader";
+import { plotHasMath, typesetPlot } from "./lib/plot-text";
+import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
 import {
   attachVerticalResizeHandle,
@@ -344,6 +350,9 @@ function plotAreaEl(): PlotAreaEl | null {
 // miniplayer RAF state - kept outside Alpine to avoid proxy overhead
 const _mini: { rafId: number | null } = { rafId: null };
 
+// leaves connections free for the live stream, the connection check and the open trial
+const _versusRequests = limiter(3);
+
 // ---------------------------------------------------------------------------
 // Lab tab state
 // ---------------------------------------------------------------------------
@@ -413,6 +422,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     data: null as Record<string, number[]> | null,
     errorState: null as string | null,
     _renderedPlotType: null as string | null,
+    // counts renders, so one that waited for MathJax can tell it has been overtaken
+    _renderCount: 0,
 
     // --- UI / MENU STATES ---
     theme: "dark",
@@ -674,6 +685,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       pinned: [] as number[],
     },
     vsDatasets: {} as Record<string, Record<string, number[]>>,
+    // the filters, units and point limit `vsDatasets` was loaded with
+    _vsDataKey: "",
     allTrials: [] as string[],
     vsMenuOpen: false,
     vsLoading: false,
@@ -997,6 +1010,30 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     // Data fetching
     // -----------------------------------------------------------------------
+    // fetches the plotted columns again after the display unit system changed, with the column
+    // metadata that names their units
+    async _reloadForUnitSystem() {
+      this.vsDatasets = {};
+      try {
+        const resp = await this.fetchTrialData(this.trialId, activeColumns(this.config));
+        this.columnMetadata = resp.columns.column_metadata ?? {};
+        this._publishColumnManifest();
+        // replace entirely so background-hydrated columns with stale unit values
+        // are not used; startBackgroundDiscovery re-hydrates the rest
+        this.data = resp.data;
+        void this.renderPlot();
+        // re-index frame markers after the plot re-renders with the new unit scale
+        requestAnimationFrame(() => {
+          this._renderFrameMarkers();
+          this._syncOverlayVisibility();
+        });
+        if (this.configTab === "python") void this.refreshTrendifyScript();
+        void this.startBackgroundDiscovery();
+      } catch (e) {
+        console.warn("Display unit system re-fetch failed", e);
+      }
+    },
+
     async fetchTrialData(
       id: string,
       requiredCols: string[] = [],
@@ -1006,9 +1043,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       );
       // lab-virtual columns can change value for the same URL after an
       // in-place edit + save, so always bypass the browser HTTP cache
-      const resp = await fetchWithRetry(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error(`Trial ${id} failed`);
-      const result = (await resp.json()) as TrialDataResponse;
+      const load = async () => {
+        const resp = await fetchWithRetry(url, { cache: "no-store" });
+        if (!resp.ok) throw new Error(`Trial ${id} failed`);
+        // the connection stays busy until the body is read
+        return (await resp.json()) as TrialDataResponse;
+      };
+      // versus mode asks for many other trials at once, which must queue here
+      const result = await (id === this.trialId ? load() : _versusRequests(load));
       if (result.filter_errors && result.filter_errors.length > 0) {
         for (const msg of unseenFilterErrors(
           result.filter_errors,
@@ -1200,15 +1242,13 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // (`Bodies/b/quat`), whose components all share one description
     showSignalTip(event: Event, col: string, note = "", metaCol = col) {
       const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      this.signalTip = {
-        html: signalTipHtml(col, this.columnMetadata[metaCol]?.description, note),
-        ...signalTipPosition(row, {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        }),
-        maxWidth: SIGNAL_TIP_WIDTH,
-        open: true,
-      };
+      this.signalTip = signalTipAt(
+        row,
+        { width: window.innerWidth, height: window.innerHeight },
+        col,
+        this.columnMetadata[metaCol]?.description,
+        note,
+      );
     },
 
     // the pointer left the row: the tip stays long enough to be moved onto
@@ -1225,26 +1265,38 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return signalDescriptions(this.columnMetadata);
     },
 
-    showDistTooltip(event: MouseEvent, entry: DistEntry) {
+    hasDistTooltip(entry: DistEntry): boolean {
+      return hasTooltipContent(entry);
+    },
+
+    showDistTooltip(event: Event, entry: DistEntry) {
       if (!hasTooltipContent(entry)) return;
       this._distTooltipEntry = entry;
       const tooltip = document.getElementById(
         "dist-pdf-tooltip",
       );
       if (!tooltip) return;
-      const minW = tooltipMinWidth(entry.chart_type, entry.cat_labels.length);
-      tooltip.style.minWidth = `${minW}px`;
-      const pos = tooltipPosition(
-        event.clientX,
-        event.clientY,
-        minW,
-        window.innerWidth,
-      );
-      tooltip.style.left = `${pos.left}px`;
-      tooltip.style.top = `${pos.top}px`;
+      const width = tooltipMinWidth(entry.chart_type, entry.cat_labels.length);
+      const row = (event.currentTarget as HTMLElement)
+        .closest("[data-dist-row]")!
+        .getBoundingClientRect();
+      const place = () => {
+        const pos = tooltipPosition(
+          row,
+          { width, height: tooltip.offsetHeight },
+          { width: document.documentElement.clientWidth, height: window.innerHeight },
+        );
+        tooltip.style.left = `${pos.left}px`;
+        tooltip.style.top = `${pos.top}px`;
+      };
+      tooltip.style.width = `${width}px`;
       tooltip.style.display = "block";
+      place();
       tooltip.classList.replace("tooltip-hidden", "tooltip-shown");
-      void this._renderDistTooltipPlot(entry);
+      // its height is only known once the chart and parameters are in it
+      void this._renderDistTooltipPlot(entry).then(() => {
+        if (this._distTooltipEntry?.name === entry.name) place();
+      });
     },
 
     hideDistTooltip() {
@@ -1266,10 +1318,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         chartEl.style.display = "none";
       } else {
         chartEl.style.display = "";
-        await Plotly.react(chartEl, plot.traces, plot.layout, {
-          displayModeBar: false,
-          responsive: true,
-        });
+        // plotly keeps the size of its first draw through later ones, and a
+        // distribution's tooltip is as wide as its choices need, so each is
+        // given its size. `responsive` would resize it behind this
+        const sized = { ...plot.layout, width: chartEl.clientWidth, height: chartEl.clientHeight };
+        // MathJax, once the main plot has loaded it, would otherwise read a pair of `$` here as math
+        await Plotly.react(chartEl, plot.traces, sized, { displayModeBar: false, typesetMath: false });
       }
 
       if (paramsEl) paramsEl.innerHTML = paramsHtml(entry);
@@ -1939,6 +1993,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         );
       if (currentId !== this.discoveryId) return;
 
+      this._dropStaleVsData();
       const [start, end] = orderedRange(this.vsDraft.range);
       const activeCols = activeColumns(this.config);
       const draftIds = vsTargetIds(
@@ -1952,7 +2007,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       for (const id of draftIds) {
         if (currentId !== this.discoveryId) return;
         const existing = this.vsDatasets[id];
-        if (vsNeedsFetch(existing, activeCols, false))
+        if (vsNeedsFetch(existing, activeCols))
           await this.trickleFetch(
             id,
             activeCols,
@@ -2238,6 +2293,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
       try {
         const initialCols = activeColumns(this.config);
+        const fetchedUnitSystem = this.config.displayUnitSystem;
         const response = await this.fetchTrialData(this.trialId, initialCols);
         this.columns = response.columns.all.sort();
         this.rotateableVectors = response.columns.rotatable_vectors ?? [];
@@ -2301,7 +2357,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // may need to run for a restored tab's uncached columns completes
         // before the render below ever starts.
         await this._initPlotTabs(useSharedLink);
-        if (this.configTab === "python") void this.refreshTrendifyScript();
+        // the first fetch ran before the saved config was restored, so its units may be another system's
+        if (this.config.displayUnitSystem !== fetchedUnitSystem) {
+          await this._reloadForUnitSystem();
+        } else if (this.configTab === "python") {
+          void this.refreshTrendifyScript();
+        }
 
         void this.$nextTick(() => {
           this.pushHistory();
@@ -2398,8 +2459,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
               if (annBtn) {
                 this.annCoords = popupCoords(
                   annBtn.getBoundingClientRect(),
-                  window.scrollX,
-                  window.scrollY,
+                  pageScrollX(),
+                  pageScrollY(),
                 );
               }
               this.annotationsOpen = true;
@@ -2853,6 +2914,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           if (this.vs.enabled) await this.syncVsRange();
         }
 
+        // another tab's filters can differ with nothing here to refetch, since
+        // each tab keeps its own data while the comparisons are shared
+        if (
+          this.vs.enabled &&
+          vsDataKey(value, (c) => this.isEnumCol(c)) !== this._vsDataKey
+        )
+          await this.syncVsRange();
+
         // a signal this change added that has no data yet is fetched here, as
         // toggleY does when it adds one, whatever put it in the config (the
         // JSON editor, SensAI, undo, a profile); the filter check above only
@@ -2892,26 +2961,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this.$watch(
         "config.displayUnitSystem",
         async (newVal: string | null, oldVal: string | null) => {
-          if (newVal === oldVal) return;
-          const activeCols = activeColumns(this.config);
-          this.vsDatasets = {};
-          try {
-            const resp = await this.fetchTrialData(this.trialId, activeCols);
-            this.columnMetadata = resp.columns.column_metadata ?? {};
-            this._publishColumnManifest();
-            // replace entirely so background-hydrated columns with stale unit values
-            // are not used; startBackgroundDiscovery re-hydrates the rest
-            this.data = resp.data;
-            void this.renderPlot();
-            // re-index frame markers after the plot re-renders with the new unit scale
-            requestAnimationFrame(() => {
-              this._renderFrameMarkers();
-              this._syncOverlayVisibility();
-            });
-            void this.startBackgroundDiscovery();
-          } catch (e) {
-            console.warn("Display unit system re-fetch failed", e);
-          }
+          if (newVal !== oldVal) await this._reloadForUnitSystem();
         },
       );
 
@@ -3022,7 +3072,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this.vs.enabled = false;
       this.vs.range = range;
       this.vs.pinned = pinned;
-      this.vsDatasets = {};
       this.vsDraft.enabled = false;
       this.vsDraft.range = [...range];
       this.vsDraft.pinned = [...pinned];
@@ -3118,13 +3167,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
 
       if (!this.vsDraft.enabled) {
+        // what was loaded is kept for turning versus back on
         this.vs.enabled = false;
-        this.vsDatasets = {};
         this._persistVsState();
         return;
       }
 
       this.vsLoading = true;
+      this._dropStaleVsData();
       try {
         const [start, end] = orderedRange(this.vsDraft.range);
         const activeCols = vsActiveColumns(this.config);
@@ -3141,12 +3191,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         await Promise.all(
           targetIds.map(async (id) => {
             const existing = this.vsDatasets[id];
-            const needsFetch = vsNeedsFetch(
-              existing,
-              activeCols,
-              refFrameActive(this.config.refFrame),
-            );
-            if (needsFetch) {
+            if (vsNeedsFetch(existing, activeCols)) {
               const response = await this.fetchTrialData(id, activeCols);
               this.vsDatasets[id] = {
                 ...(this.vsDatasets[id] ?? {}),
@@ -3169,10 +3214,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
+    _dropStaleVsData() {
+      const key = vsDataKey(this.config, (c) => this.isEnumCol(c));
+      if (key === this._vsDataKey) return;
+      this.vsDatasets = {};
+      this._vsDataKey = key;
+    },
+
     handleVsToggle() {
       if (!this.vsDraft.enabled) {
         this.vs.enabled = false;
-        this.vsDatasets = {};
         this._persistVsState();
         void this.renderPlot();
       }
@@ -4219,9 +4270,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     downloadJSON() {
+      // every open tab, in the shape of a saved profile
+      this._snapshotActivePlotTab();
+      const profile = buildProfilePayload(this.plotTabs, this.plotActiveTabId, this.vs);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(
-        new Blob([JSON.stringify(this.config)], {
+        new Blob([JSON.stringify(profile)], {
           type: "application/json",
         }),
       );
@@ -4238,7 +4292,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async copyTrendifyScript() {
       this.downloadOpen = false;
       try {
-        const script = await fetchTrendifyScript(this.config);
+        const script = await fetchTrendifyScript(this._scriptConfig());
         await this.copyToClipboard(script, "Trendify script copied!");
       } catch (e) {
         console.error("Trendify script export failed", e);
@@ -4259,9 +4313,25 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       _script.timer = setTimeout(() => void this.refreshTrendifyScript(), SCRIPT_REFRESH_MS);
     },
 
+    // the config the script is written from, with the axis titles the plot shows
+    _scriptConfig() {
+      const numeric = enumContext(
+        Object.keys(this.config.yAxes),
+        this.data ?? {},
+        this.columnMetadata,
+        this.config.plotType === "polar",
+      ).numericKeys;
+      return withAxisTitles(
+        this.config,
+        this.effectiveUnit(this.config.xAxis.col!, this.config.xAxis?.filters ?? []),
+        numeric,
+        numeric.map((c) => this.effectiveUnit(c)),
+      );
+    },
+
     async refreshTrendifyScript() {
       try {
-        this.trendifyScript = await fetchTrendifyScript(this.config);
+        this.trendifyScript = await fetchTrendifyScript(this._scriptConfig());
         this.trendifyScriptError = "";
       } catch (e) {
         this.trendifyScriptError = e instanceof Error ? e.message : "The script could not be written.";
@@ -4336,19 +4406,56 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const imported = JSON.parse(
-            event.target?.result as string,
-          ) as Partial<PlotConfig>;
-          this.config = { ...this.config, ...imported };
-          this.notify("Configuration restored!", "success");
-          this.configRaw = JSON.stringify(this.config, null, 4);
-        } catch {
-          this.notify("Invalid Config File", "error");
-        }
-      };
+      reader.onload = (event) => void this._importConfigFile(event.target?.result as string);
       reader.readAsText(file);
+    },
+
+    // a dropped profile replaces the tabs, one plot's config changes the open one
+    async _importConfigFile(text: string) {
+      try {
+        const imported: unknown = JSON.parse(text);
+        const profile = profileFromFile(imported, this._makeBlankPlotTab().config);
+        if (!profile) {
+          this.config = { ...this.config, ...(imported as Partial<PlotConfig>) };
+          this.configRaw = JSON.stringify(this.config, null, 4);
+          this.notify("Configuration restored!", "success");
+          return;
+        }
+        this._snapshotActivePlotTab();
+        if (this.plotTabs.some(isPlotTabDirty)) {
+          const ok = await window.mojoConfirm?.({
+            title: "Replace plot tabs",
+            message: "The open tabs have unsaved changes. Replace them with the tabs in this file?",
+            confirmLabel: "Replace",
+            cancelLabel: "Cancel",
+            variant: "warning",
+          });
+          if (!ok) return;
+        }
+        await this._applyProfile(profile, "Configuration");
+      } catch {
+        this.notify("Invalid Config File", "error");
+      }
+    },
+
+    // replaces every open tab with a profile's. `label` is what the notice calls it
+    async _applyProfile(profile: PlotProfile, label: string) {
+      const missing = profileMissing(profile, this.columns);
+      const newTabs = tabsFromProfile(profile);
+      const activeIndex = profileActiveIndex(profile, newTabs.length);
+      this.plotTabs = newTabs;
+      await this._activatePlotTab(newTabs[activeIndex]!.id);
+      this._persistPlotTabs();
+      // the comparison range and pinned trials carry over, but versus mode never
+      // turns itself on: pulling comparison data is a deliberate toggle and Apply
+      this._restoreVsRange(profile.vsRange ?? [0, 10], profile.vsPinned ?? []);
+      this._persistVsState();
+
+      if (missing.length) {
+        this.notify(`${label} loaded, but won't plot until added to this trial: ${missing.join(", ")}`, "info");
+      } else {
+        this.notify(`${label} loaded`, "success");
+      }
     },
 
     // -----------------------------------------------------------------------
@@ -4859,6 +4966,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         // evict all stale entries from the client-side data cache
         const eviction = evictLabData(this.data, toInvalidate);
         if (eviction.evicted) this.data = eviction.data;
+        // a lab's values change under the same request, so comparisons reload too
+        this.vsDatasets = {};
+        if (this.vs.enabled) await this.syncVsRange();
         // re-fetch currently plotted cols that were just evicted
         const activeCols = evictedPlottedColumns(
           Object.keys(this.config.yAxes),
@@ -5252,8 +5362,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (!btn) return;
       this.profilesCoords = popupCoords(
         btn.getBoundingClientRect(),
-        window.scrollX,
-        window.scrollY,
+        pageScrollX(),
+        pageScrollY(),
       );
     },
 
@@ -5318,8 +5428,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this._persistPlotTabs();
         await this.loadProfiles();
         this.notify(`Profile "${result.name}" saved`, "success");
-      } catch {
-        this.notify("Failed to save profile", "error");
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        this.notify(`Failed to save profile: ${reason}`, "error");
       }
     },
 
@@ -5332,29 +5443,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           };
           throw new Error(body.detail ?? `HTTP ${resp.status}`);
         }
-        const profile = (await resp.json()) as PlotProfile;
-
-        const missing = profileMissing(profile, this.columns);
-        const newTabs = tabsFromProfile(profile);
-        const activeIndex = profileActiveIndex(profile, newTabs.length);
-        this.plotTabs = newTabs;
-        await this._activatePlotTab(newTabs[activeIndex]!.id);
-        this._persistPlotTabs();
-        // a profile's saved comparison range/pinned trials carry over, but
-        // (like page load) VS mode itself never auto-enables from this -
-        // pulling comparison data is only ever a deliberate toggle+Apply,
-        // even if the profile happened to be saved with it on.
-        this._restoreVsRange(profile.vsRange ?? [0, 10], profile.vsPinned ?? []);
-        this._persistVsState();
-
-        if (missing.length) {
-          this.notify(
-            `Profile "${name}" loaded, but won't plot until added to this trial: ${missing.join(", ")}`,
-            "info",
-          );
-        } else {
-          this.notify(`Profile "${name}" loaded`, "success");
-        }
+        await this._applyProfile((await resp.json()) as PlotProfile, `Profile "${name}"`);
       } catch (e) {
         this.notify(
           `Failed to load "${name}": ${(e as Error).message}`,
@@ -5497,6 +5586,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
     },
 
+    // titles, labels and notes the panels list show their math as the plot does
+    showLabel,
+
     // -----------------------------------------------------------------------
     // Plotly render
     // -----------------------------------------------------------------------
@@ -5591,17 +5683,40 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         showSendToCloud: false,
         doubleClick: false as const,
       };
-      const plotEl = document.getElementById("plot-area");
-      if (plotEl && this._renderedPlotType !== this.config.plotType) {
-        Plotly.purge(plotEl);
-        this._renderedPlotType = this.config.plotType ?? null;
-        // Plotly.purge clears the plot element's event emitter, so the
-        // zoom/relayout/doubleclick handlers must be re-attached after recreating it.
-        return Plotly.newPlot("plot-area", traces, layout, config).then(() =>
-          this._attachPlotEventHandlers(),
-        );
+      const draw = () => {
+        const plotEl = document.getElementById("plot-area");
+        if (plotEl && this._renderedPlotType !== this.config.plotType) {
+          Plotly.purge(plotEl);
+          this._renderedPlotType = this.config.plotType ?? null;
+          // Plotly.purge clears the plot element's event emitter, so the
+          // zoom/relayout/doubleclick handlers must be re-attached after recreating it.
+          return Plotly.newPlot("plot-area", traces, layout, config).then(() =>
+            this._attachPlotEventHandlers(),
+          );
+        }
+        return Plotly.react("plot-area", traces, layout, config);
+      };
+
+      const render = ++this._renderCount;
+      const needsMath = plotHasMath(traces, layout);
+      if (!needsMath || window.MathJax?.version) {
+        // a page that has loaded MathJax would take two prices in a title for math
+        if (window.MathJax) typesetPlot(traces, layout);
+        return draw();
       }
-      return Plotly.react("plot-area", traces, layout, config);
+      return loadMathJax().then(
+        () => {
+          // a render asked for while MathJax was loading has the newer plot
+          if (render !== this._renderCount) return;
+          typesetPlot(traces, layout);
+          return draw();
+        },
+        (error: unknown) => {
+          console.warn("math is shown as typed", error);
+          if (render === this._renderCount) return draw();
+          return;
+        },
+      );
     },
   };
   return self;

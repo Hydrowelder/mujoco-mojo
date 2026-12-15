@@ -13,6 +13,8 @@ import { themeColor } from "./lib/theme-colors";
 import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
+import { announceResize } from "./lib/dock";
+import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import { searchOffer } from "./lib/search-offer";
 import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
@@ -29,6 +31,7 @@ import {
   shouldForwardLog,
 } from "./lib/notifications";
 import {
+  afterHealthCheck,
   cancelResult,
   changelogNotice,
   clearNewFlags,
@@ -66,6 +69,7 @@ import type {
 // fixes that; ES modules are idempotent, so trial-viewer.ts keeping its own
 // import as well is harmless, not a double-registration.
 import type { VersusState } from "./lib/plot-profile";
+import { installNumberStep } from "./lib/number-step";
 import "./lib/color-picker";
 
 // the npm/module build doesn't auto-start itself the way the old vendored
@@ -84,6 +88,9 @@ window.notifTimeAgo = notifTimeAgo;
 // Tailwind's default palette to a lab() string in modern browsers -- a
 // format iro.js can't parse.
 window.themeColor = themeColor;
+// how far the page is scrolled, for the menus the templates teleport to the body
+window.mojoScrollX = pageScrollX;
+window.mojoScrollY = pageScrollY;
 window.settingsDropdown = settingsDropdown;
 window.tableOfContents = tableOfContents;
 window.mojoSearchOffer = searchOffer;
@@ -103,6 +110,9 @@ window.mojoCollapseColorAlias = collapseColorAlias;
 // the Signal Lab's inline script (_signal_lab.html) is not bundled either, and
 // the Signal In node wraps a signal's description with this
 window.mojoWrapText = wrapText;
+
+// a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
+installNumberStep(document);
 
 // `x-hscroll` on a strip that scrolls sideways lets the mouse wheel scroll it, for a mouse with
 // no sideways wheel (lib/wheel-scroll.ts)
@@ -152,6 +162,7 @@ document.addEventListener("alpine:init", () => {
     ),
     overlayCount: 0,
     tocDocked: false,
+    sensaiDocked: false,
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,
@@ -162,6 +173,7 @@ document.addEventListener("alpine:init", () => {
 
     isConnected: false,
     _wasConnected: null as boolean | null,
+    _failedChecks: 0,
     globalToast: {
       show: false,
       message: "",
@@ -425,35 +437,38 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    _applyHealthCheck(ok: boolean) {
+      const { failed, connected } = afterHealthCheck(this._failedChecks, ok);
+      this._failedChecks = failed;
+      if (connected === null) return;
+      this._setConnected(connected);
+      if (!connected) this.stopGlobalSync();
+    },
+
     async checkServerHealth() {
       if (document.hidden) return;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2000);
       try {
-        const response = await fetch("/monitor/api/status/job", {
+        const response = await fetch("/monitor/api/status/alive", {
           method: "GET",
           cache: "no-store",
           signal: controller.signal,
         });
         clearTimeout(timeoutId);
-        this._setConnected(response.ok);
-        if (!response.ok && this.source) {
-          this.stopGlobalSync();
-          return;
+        this._applyHealthCheck(response.ok);
+        if (!response.ok) return;
+        const status = (await response.json()) as { is_complete?: boolean };
+        // a new run started while we were idle after a completed job
+        if (newRunDetected(this.isComplete, status.is_complete)) {
+          this.isComplete = false;
+          this.toast("New run detected", "info");
+          this.addNotification("New run detected", "info");
         }
-        if (response.ok) {
-          const status = (await response.json()) as { is_complete?: boolean };
-          // a new run started while we were idle after a completed job
-          if (newRunDetected(this.isComplete, status.is_complete)) {
-            this.isComplete = false;
-            this.toast("New run detected", "info");
-            this.addNotification("New run detected", "info");
-            this.startGlobalSync();
-          }
-        }
+        // reopens a stream that a lost connection closed
+        this.startGlobalSync();
       } catch {
-        this._setConnected(false);
-        if (this.source) this.stopGlobalSync();
+        this._applyHealthCheck(false);
       }
     },
 
@@ -501,10 +516,14 @@ document.addEventListener("alpine:init", () => {
     toggleFullscreen() {
       this.isFullscreen = !this.isFullscreen;
       localStorage.setItem("mojo_fullscreen", String(this.isFullscreen));
+      announceResize();
     },
     exitFullscreen() {
+      // Escape reaches here on a page that is not fullscreen too
+      const changed = this.isFullscreen;
       this.isFullscreen = false;
       localStorage.setItem("mojo_fullscreen", "false");
+      if (changed) announceResize();
     },
     toggleMute() {
       this.isMuted = !this.isMuted;
@@ -524,7 +543,7 @@ document.addEventListener("alpine:init", () => {
       this.source = new EventSource("/monitor/api/status/stream");
 
       this.source.onopen = () => {
-        this._setConnected(true);
+        this._applyHealthCheck(true);
       };
 
       this.source.onmessage = (event: MessageEvent<string>) => {

@@ -1,6 +1,8 @@
 // keeps a page's place across a reload when its content arrives after it loads. the browser puts the scroll back as
 // the page loads, while it is still short, which loses the place
 
+import { pageScrollHeight, pageScrollY, scrollPageTo } from "./page-scroll";
+
 // how a page was come to when its old place is wanted back, which a followed link is not
 const RETURNS = new Set<string>(["reload", "back_forward"]);
 
@@ -45,7 +47,7 @@ export function rememberPlace(key: string): Place {
     // reloaded again before the place was put back, so the one saved still stands
     if (pending) return;
     try {
-      sessionStorage.setItem(key, String(window.scrollY));
+      sessionStorage.setItem(key, String(pageScrollY()));
     } catch {
       // the page then opens at its top
     }
@@ -58,13 +60,13 @@ export function rememberPlace(key: string): Place {
       let height = -1;
       let still = 0;
       for (let waited = 0; pending && waited < GIVE_UP_MS; waited += STEP_MS) {
-        const now = document.documentElement.scrollHeight;
+        const now = pageScrollHeight();
         still = now === height ? still + 1 : 0;
         height = now;
         if (still >= STILL_LOOKS && height - window.innerHeight >= saved) break;
         await new Promise((resolve) => setTimeout(resolve, STEP_MS));
       }
-      if (pending) window.scrollTo({ top: saved, behavior: "instant" });
+      if (pending) scrollPageTo({ top: saved, behavior: "instant" });
       pending = false;
     },
   };

@@ -31,6 +31,7 @@ from mujoco_mojo.typing import (
 )
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity_mixin import ProximityMixin
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.signal_metadata import (
     MetadataLike,
@@ -425,7 +426,7 @@ class GeomBase(XMLModel, ABC):
                 # Handle 3-vectors (pos, vel, acc)
                 if val.ndim == 1 and len(val) <= 3:
                     # vector output (x, y, z + magnitude)
-                    mag = np.linalg.norm(val)
+                    mag = norm(val)
                     full_vec = np.append(val, mag)
 
                     for v, col in zip(

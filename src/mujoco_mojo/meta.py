@@ -20,6 +20,17 @@ DOCS_SOURCE_DIR: Path = Path(__file__).parent / "docs_source"
 DOCS_ASSETS_DIR: Path = DOCS_SOURCE_DIR / "docs" / "assets"
 """The logos of the docs site, in the bundled docs source. The Dojo serves its light and dark logo from here, and makes its favicons from the light one, so the package carries one copy of each."""
 
+DOJO_DIST_DIR: Path = (
+    Path(__file__).parent
+    / "utils"
+    / "layers"
+    / "dojo"
+    / "templates"
+    / "static"
+    / "dist"
+)
+"""The Dojo's built frontend, which is committed. The HTML runtime report inlines its `report.css`, so the report looks like the Dojo."""
+
 # where the user's files are kept. every path below comes from these four folders, so moving them is a change here
 
 APP_NAME: Final = "mujoco-mojo"
@@ -59,6 +70,9 @@ PROFILES_DIR: Final[Path] = DATA_DIR / "profiles"
 
 LAB_DIR: Final[Path] = DATA_DIR / "lab"
 """The Signal Lab's saved labs."""
+
+SENSAI_DIR: Final[Path] = DATA_DIR / "sensai"
+"""The Dojo's saved SensAI chats. They are the user's and not a job's, so running a job again keeps them and any job can continue one."""
 
 DOCS_SITES_DIR: Final[Path] = CACHE_DIR / "docs"
 """The docs sites `mujoco-mojo docs build` builds, a folder for each version (`v2.8.6`)."""

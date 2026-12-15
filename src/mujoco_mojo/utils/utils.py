@@ -4,6 +4,7 @@ import ctypes
 import ctypes.util
 import hashlib
 import importlib.util
+import math
 import os
 import random
 import socket
@@ -16,6 +17,8 @@ from typing import Any
 from xml.dom import minidom
 from xml.etree.ElementTree import tostring
 
+import numpy as np
+
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
@@ -26,12 +29,18 @@ __all__ = [
     "get_local_ip",
     "headless_reason",
     "is_empty_list",
+    "norm",
     "to_pretty_xml",
     "web_client_available",
     "write_dojo_script",
 ]
 
 logger = get_logger(__name__)
+
+
+def norm(vector: np.ndarray) -> float:
+    """The length of a 1-D vector, the same value as `np.linalg.norm` gives but about twice as fast on a short one, which matters where it runs every timestep."""
+    return math.sqrt(vector.dot(vector))
 
 
 def to_pretty_xml(element) -> str:

@@ -43,7 +43,7 @@ def test_the_reloaded_script_leaves_the_viewer_to_the_settings(project: Path) ->
     result = CliRunner().invoke(cli_app, ["init"])
 
     assert result.exit_code == 0, result.output
-    script = project / "reloaded.sh"
+    script = project / "scripts" / "reloaded.sh"
     assert "-ui" not in script.read_text()
     assert "-g simulation.generate" in script.read_text()
     assert script.stat().st_mode & 0o111
@@ -54,6 +54,57 @@ def run_init() -> str:
 
     assert result.exit_code == 0, result.output
     return result.output
+
+
+@pytest.mark.skipif(
+    shutil.which("bash") is None or sys.platform == "win32", reason="needs bash"
+)
+@pytest.mark.parametrize("script", ["run.sh", "reloaded.sh"])
+def test_the_scripts_run_from_the_project_folder(
+    project: Path, tmp_path: Path, script: str
+) -> None:
+    """Reloaded imports and watches what is in the folder it starts in, which has to be the project's and not `scripts/`."""
+    run_init()
+    stand_in = tmp_path / "bin" / "mujoco-mojo"
+    stand_in.parent.mkdir()
+    stand_in.write_text("#!/bin/bash\npwd\n")
+    stand_in.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(project / "scripts" / script)],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PATH": f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert Path(result.stdout.strip()).resolve() == project.resolve()
+
+
+def test_a_scripts_folder_that_is_there_is_used(project: Path) -> None:
+    (project / "scripts").mkdir()
+    (project / "scripts" / "mine.sh").write_text("# mine\n", encoding="utf-8")
+
+    run_init()
+
+    assert (project / "scripts" / "run.sh").is_file()
+    assert (project / "scripts" / "mine.sh").read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_a_file_named_scripts_stops_init_before_anything_is_written(
+    project: Path,
+) -> None:
+    (project / "scripts").write_text("mine\n", encoding="utf-8")
+
+    result = CliRunner().invoke(cli_app, ["init"])
+
+    assert result.exit_code == 1
+    assert "already exist" in result.output
+    assert not (project / "simulation.py").exists()
 
 
 class TestTheAgentsFile:
@@ -85,7 +136,9 @@ class TestTheAgentsFile:
         run_init()
 
         text = (project / "AGENTS.md").read_text(encoding="utf-8")
-        for script in re.findall(r"`bash ([\w.]+)`", text):
+        named = re.findall(r"`bash ([\w./]+)`", text)
+        assert len(named) == 2
+        for script in named:
             assert (project / script).is_file(), script
 
     def test_it_is_listed_with_the_other_files_init_wrote(self, project: Path) -> None:
@@ -114,7 +167,7 @@ class TestTheAgentsFile:
         assert "AGENTS.md already exists, so it was left alone" in output
         # a line of it, unbroken: no wrapping of rich's own in text meant to be copied
         assert (
-            "- Run the campaign with `bash run.sh` and open the interactive viewer with `bash reloaded.sh`."
+            "- Run the campaign with `bash scripts/run.sh` and open the interactive viewer with `bash scripts/reloaded.sh`."
             in output
         )
 
@@ -125,7 +178,7 @@ class TestTheAgentsFile:
 
         run_init()
 
-        for name in ("simulation.py", "run.sh", "reloaded.sh"):
+        for name in ("simulation.py", "scripts/run.sh", "scripts/reloaded.sh"):
             assert (project / name).is_file(), name
 
     def test_an_existing_script_still_stops_init_and_no_agents_file_is_written(
@@ -142,7 +195,7 @@ class TestTheAgentsFile:
     def test_a_second_run_does_not_rewrite_it(self, project: Path) -> None:
         run_init()
         (project / "AGENTS.md").write_text("# Edited by hand\n", encoding="utf-8")
-        for name in ("simulation.py", "run.sh", "reloaded.sh"):
+        for name in ("simulation.py", "scripts/run.sh", "scripts/reloaded.sh"):
             (project / name).unlink()
 
         run_init()
@@ -212,7 +265,7 @@ class TestThePostProcessFiles:
         run_init()
 
         assert (project / "post_process.py").is_file()
-        assert (project / "post_process.sh").stat().st_mode & 0o111
+        assert (project / "scripts" / "post_process.sh").stat().st_mode & 0o111
 
     def test_they_are_listed_with_the_other_files_init_wrote(
         self, project: Path
@@ -221,26 +274,26 @@ class TestThePostProcessFiles:
 
         assert "post_process.py" in output
         assert "plot the inputs and outputs with Trendify" in output
-        assert "bash post_process.sh" in output
+        assert "bash scripts/post_process.sh" in output
 
     def test_the_optimizer_project_gets_both_too(self, project: Path) -> None:
         result = CliRunner().invoke(cli_app, ["init", "--optimizer"])
 
         assert result.exit_code == 0, result.output
         assert (project / "post_process.py").is_file()
-        assert (project / "post_process.sh").stat().st_mode & 0o111
-        assert "bash post_process.sh" in result.output
+        assert (project / "scripts" / "post_process.sh").stat().st_mode & 0o111
+        assert "bash scripts/post_process.sh" in result.output
 
     def test_files_that_are_there_are_left_alone(self, project: Path) -> None:
         (project / "post_process.py").write_text("# mine\n", encoding="utf-8")
-        (project / "post_process.sh").write_text("# also mine\n", encoding="utf-8")
+        (project / "scripts").mkdir()
+        script = project / "scripts" / "post_process.sh"
+        script.write_text("# also mine\n", encoding="utf-8")
 
         output = run_init()
 
         assert (project / "post_process.py").read_text(encoding="utf-8") == "# mine\n"
-        assert (project / "post_process.sh").read_text(
-            encoding="utf-8"
-        ) == "# also mine\n"
+        assert script.read_text(encoding="utf-8") == "# also mine\n"
         assert "post_process" not in output
         assert (project / "simulation.py").is_file()
 
@@ -250,7 +303,7 @@ class TestThePostProcessFiles:
         run_init()
 
         assert (project / "post_process.py").read_text(encoding="utf-8") == "# mine\n"
-        assert (project / "post_process.sh").is_file()
+        assert (project / "scripts" / "post_process.sh").is_file()
 
     def test_the_generator_hands_each_trial_what_it_saved(
         self, project: Path, monkeypatch: pytest.MonkeyPatch
@@ -310,7 +363,7 @@ class TestThePostProcessFiles:
         }
 
         result = subprocess.run(
-            ["bash", str(project / "post_process.sh")],
+            ["bash", str(project / "scripts" / "post_process.sh")],
             capture_output=True,
             text=True,
             env=env,

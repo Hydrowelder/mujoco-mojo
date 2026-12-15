@@ -1,13 +1,15 @@
 from pathlib import Path
 from typing import Final
 
-from mujoco_mojo.typing import Sampler
+from mujoco_mojo.typing import Direction, Sampler
 
 __all__ = [
     "DEFAULT_MC_N_TRIAL",
     "DEFAULT_MODEL_CONFIG_NAME",
     "DEFAULT_N_PROC",
+    "DEFAULT_OP_DIRECTION",
     "DEFAULT_OP_N_TRIAL",
+    "DEFAULT_OP_POPULATION_SIZE",
     "DEFAULT_OP_SAMPLER",
     "DEFAULT_OP_STORAGE",
     "DEFAULT_OP_STUDY_NAME",
@@ -44,7 +46,9 @@ DEFAULT_MC_N_TRIAL: Final = 2
 DEFAULT_OP_N_TRIAL: Final = 100
 DEFAULT_OP_STUDY_NAME: Final = "mojo-study"
 DEFAULT_OP_TIMEOUT: Final = None
-DEFAULT_OP_STORAGE: Final = None
+DEFAULT_OP_STORAGE: Final = True
+DEFAULT_OP_DIRECTION: Final = Direction.MINIMIZE
+DEFAULT_OP_POPULATION_SIZE: Final = None
 DEFAULT_OP_SAMPLER: Final = Sampler.TPE
 DEFAULT_OP_EVALS_PER_TRIAL: Final = 1
 DEFAULT_OP_REFINE_SEARCH_FACTOR: Final = None

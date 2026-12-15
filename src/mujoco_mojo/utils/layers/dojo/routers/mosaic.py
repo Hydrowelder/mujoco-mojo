@@ -44,6 +44,7 @@ from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
 from .. import shared
 from ..correlations import (
@@ -57,6 +58,7 @@ from ..correlations import (
     PairPoints,
     RequirementsReport,
     RuleReport,
+    ScoreHistory,
     TradeOff,
     any_effect_report,
     bounds_report,
@@ -68,6 +70,7 @@ from ..correlations import (
     pair_points,
     requirements_report,
     rule_report,
+    score_history,
     trade_off,
     trial_columns,
     trial_values,
@@ -334,30 +337,37 @@ async def get_mosaic(request: Request) -> HTMLResponse:
     )
 
 
+async def _latest_job() -> JobStatus | None:
+    """The job being shown, replaced first if another run has taken over its workdir."""
+    job = shared.CURRENT_JOB
+    if job and (new_job := await asyncio.to_thread(job.reload_if_new_run)):
+        shared.CURRENT_JOB = job = new_job
+    return job
+
+
 @router.get("/api/trials")
 async def get_valid_trials() -> dict[str, list[str]]:
-    """Scans the workdir for folders containing telemetry data."""
-    job = shared.CURRENT_JOB
+    """The folders of the trials the Mosaic lists: the finished ones, and any with signals to plot."""
+    job = await _latest_job()
     from mujoco_mojo.runtime.signal_manager import SignalManager
 
     if job is None:
         logger.warning("Mosaic accessed but CURRENT_JOB is None.")
         return {"trials": []}
 
-    valid_trials = []
+    def listed() -> list[str]:
+        found = []
+        for tn in job.trial_nums:
+            status = job.current_trial_status(tn)
+            trial_dir = job.trial_num_to_path(tn)
+            if status is not None and (
+                status.completion is not Completion.INCOMPLETE
+                or (trial_dir / SignalManager.default_output_name()).exists()
+            ):
+                found.append(trial_dir.name)
+        return found
 
-    for tn in job.trial_nums:
-        trial_dir = job.trial_num_to_path(tn)
-
-        # if there is a db and the trial is actually done
-        if (
-            trial_dir / SignalManager.default_output_name()
-        ).exists() and tn in job._cache:
-            valid_trials.append(trial_dir.name)
-
-    valid_trials.sort()
-
-    return {"trials": valid_trials}
+    return {"trials": sorted(await asyncio.to_thread(listed))}
 
 
 @router.get("/api/trials/columns")
@@ -388,6 +398,22 @@ async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool |
     if values is None:
         raise HTTPException(status_code=404, detail=f"No column {column} in this job")
     return values
+
+
+@router.get("/api/scores")
+async def get_score_history(column: str | None = None) -> ScoreHistory | None:
+    """The score of each trial of an optimization, or nothing for a job that has none. `column` is the key of a metric to give instead, such as `metric:peak_height`."""
+    job = shared.CURRENT_JOB
+    if job is None:
+        return None
+    try:
+        found = await asyncio.to_thread(score_history, job, column)
+    except ValueError as exc:
+        logger.exception("Could not read the scores of the job")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if found is None and column is not None:
+        raise HTTPException(status_code=404, detail=f"No metric {column} in this job")
+    return found
 
 
 @router.get("/api/inputs/draws")
@@ -626,7 +652,7 @@ async def get_unit_conversions(
 @router.get("/{trial_id}", response_class=HTMLResponse)
 async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     """Land here when clicking a trial."""
-    job = shared.CURRENT_JOB
+    job = await _latest_job()
 
     if not job:
         raise HTTPException(status_code=404, detail="No active job found.")
@@ -634,19 +660,19 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     server_ip = get_network_ip()
     port = request.url.port or 8000
 
-    # 1. Get the sorted list of all trials that actually have data
-    from mujoco_mojo.runtime.signal_manager import SignalManager
+    # 1. Get the sorted list of all trials that have started, whatever they saved
+    def started(shown: JobStatus) -> list[str]:
+        return [
+            shown.trial_num_to_path(tn).name
+            for tn in shown.trial_nums
+            if shown.current_trial_status(tn) is not None
+        ]
 
-    valid_ids = []
-    for tn in job.trial_nums:
-        path = job.trial_num_to_path(tn)
-        if (path / SignalManager.default_output_name()).exists():
-            valid_ids.append(path.name)
+    valid_ids = await asyncio.to_thread(started, job)
 
     if trial_id not in valid_ids:
         raise HTTPException(
-            status_code=404,
-            detail=f"Trial '{trial_id}' does not exist or has no telemetry data.",
+            status_code=404, detail=f"Trial '{trial_id}' does not exist."
         )
 
     # 2. Find the neighbors of the current trial_id
@@ -820,7 +846,8 @@ async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
 
 
 def _get_profiles_dir() -> Path:
-    d: Path = PROFILES_DIR
+    # resolved, as the paths inside it are, so the two compare when a home folder is a symlink
+    d: Path = PROFILES_DIR.resolve()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -848,7 +875,7 @@ def _resolve_profile_path(name: str) -> Path:
     """Return the resolved path for a profile, raising 400 if it escapes the profiles dir."""
     d = _get_profiles_dir()
     path = (d / f"{_sanitize_profile_name(name)}.json").resolve()
-    if not path.is_relative_to(d.resolve()):
+    if not path.is_relative_to(d):
         raise HTTPException(status_code=400, detail="Invalid profile name")
     return path
 
@@ -945,13 +972,16 @@ async def save_profile(
             status_code=422,
             detail=f"Invalid profile payload: {exc}",
         ) from exc
-    path = _resolve_profile_path(name)
-    d = _get_profiles_dir()
-    stored_name = path.relative_to(d).with_suffix("").as_posix()
-    if path.exists() and not overwrite:
-        raise HTTPException(status_code=409, detail={"name": stored_name})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(profile.model_dump_json(), encoding="utf-8")
+    try:
+        path = _resolve_profile_path(name)
+        stored_name = path.relative_to(_get_profiles_dir()).with_suffix("").as_posix()
+        if path.exists() and not overwrite:
+            raise HTTPException(status_code=409, detail={"name": stored_name})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(profile.model_dump_json(), encoding="utf-8")
+    except OSError as exc:
+        logger.exception(f"Could not save the profile '{name}'")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     return {"name": stored_name}
 
 
@@ -980,7 +1010,8 @@ _LAB_MAX_BYTES = 1024 * 1024  # 1 MB
 
 
 def _get_lab_dir() -> Path:
-    d: Path = LAB_DIR
+    # resolved for the same reason as the profiles folder
+    d: Path = LAB_DIR.resolve()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -1007,7 +1038,7 @@ def _sanitize_lab_name(name: str) -> str:
 def _resolve_lab_path(name: str) -> Path:
     d = _get_lab_dir()
     path = (d / f"{_sanitize_lab_name(name)}.json").resolve()
-    if not path.is_relative_to(d.resolve()):
+    if not path.is_relative_to(d):
         raise HTTPException(status_code=400, detail="Invalid lab name")
     return path
 
@@ -1274,6 +1305,12 @@ async def get_trial_data(
     ).resolve()
 
     if not db_path.exists():
+        # a trial that saved no telemetry still has a page, with nothing to plot
+        if (_resolve_trial_dir(trial_id) / TRIAL_STATUS_FNAME).exists():
+            nothing = ColumnManifest(
+                all=[], rotatable_vectors=[], available_quats=[], column_metadata={}
+            )
+            return {"columns": nothing, "data": {}}
         raise HTTPException(
             status_code=404, detail=f"Database not found for {trial_id}"
         )
@@ -1576,8 +1613,9 @@ async def get_trial_data(
 _MEDIA_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".webm", ".gif"})
 
 
-def _read_file_fps(path: Path) -> float | None:
-    """Reads fps from a media file synchronously. Returns None on failure."""
+@lru_cache(maxsize=1024)
+def _read_file_fps(path: Path, mtime_ns: int, size: int) -> float | None:
+    """Reads fps from a media file synchronously. Returns None on failure. The modification time and size are only the cache's key, so a file that is written again is read again."""
     try:
         if path.suffix.lower() in {".mp4", ".webm"}:
             import mediapy as media
@@ -1587,8 +1625,8 @@ def _read_file_fps(path: Path) -> float | None:
         if path.suffix.lower() == ".gif":
             from PIL import Image as _Image
 
-            img = _Image.open(path)
-            duration_ms = float(img.info.get("duration", 100))
+            with _Image.open(path) as img:
+                duration_ms = float(img.info.get("duration", 100))
             return 1000.0 / max(duration_ms, 1.0)
     except Exception:
         pass
@@ -1661,11 +1699,20 @@ async def list_trial_media(trial_id: str) -> dict[str, Any]:
         for p in trial_dir.iterdir()
         if p.suffix.lower() in _MEDIA_EXTENSIONS and not p.stem.endswith(".mojo_webm")
     )
-    files = []
-    for p in paths:
-        fps = await loop.run_in_executor(None, _read_file_fps, p)
-        files.append({"name": p.name, "fps": fps, "mtime": p.stat().st_mtime})
-    return {"files": files}
+    stats = [p.stat() for p in paths]
+    # a video's fps is read by starting ffmpeg, so the files are read at once
+    fps = await asyncio.gather(
+        *(
+            loop.run_in_executor(None, _read_file_fps, p, s.st_mtime_ns, s.st_size)
+            for p, s in zip(paths, stats)
+        )
+    )
+    return {
+        "files": [
+            {"name": p.name, "fps": rate, "mtime": s.st_mtime}
+            for p, s, rate in zip(paths, stats, fps)
+        ]
+    }
 
 
 @router.get("/{trial_id}/media/{filename}/as-webm")

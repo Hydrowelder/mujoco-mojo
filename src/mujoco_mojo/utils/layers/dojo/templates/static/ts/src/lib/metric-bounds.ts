@@ -19,6 +19,7 @@ export function boundHelp(coverage: number, confidence: number, needed: number) 
   const claim = (side: string) =>
     `${percentText(coverage)} of trials should stay ${side} this value, with ${percentText(confidence)} confidence. It needs at least ${needed} trials.`;
   return {
+    limits: "The metric's own limits, at least the first value and at most the second. They read differ between trials when the trials were judged by different ones.",
     under: claim("under"),
     over: claim("over"),
     trials: "How many trials the bounds come from. Those that errored, were terminated or gave no value are left out.",

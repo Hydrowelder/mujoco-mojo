@@ -67,7 +67,7 @@ export function formatSampled(entry: DistEntry): string {
   if (entry.sampled_labels && entry.sampled_labels.length > 0) {
     return entry.sampled_labels.join(", ");
   }
-  return "—";
+  return "no draw";
 }
 
 // formats a percentile in the standard P{x} notation (e.g. P95.7) rather

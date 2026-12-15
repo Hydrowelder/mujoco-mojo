@@ -93,28 +93,42 @@ describe("tooltipMinWidth", () => {
 });
 
 describe("tooltipPosition", () => {
-  it("sits right of and above the cursor when it fits", () => {
-    expect(tooltipPosition(100, 300, 340, 1024)).toEqual({ left: 118, top: 190 });
+  const row = (top: number, right = 600) => ({ right, top, bottom: top + 20 });
+  const size = { width: 340, height: 200 };
+  const wide = { width: 1024, height: 800 };
+  const narrow = { width: 700, height: 800 };
+
+  it("sits right of the row, level with it, when it fits", () => {
+    expect(tooltipPosition(row(300), size, wide)).toEqual({ left: 608, top: 210 });
   });
 
-  it("still fits when it ends exactly 20px from the right edge", () => {
-    // 600 + 18 + 340 + 20 = 978
-    expect(tooltipPosition(600, 300, 340, 978)).toEqual({ left: 618, top: 190 });
+  it("still fits beside when it ends exactly 8px from the right edge", () => {
+    // 600 + 8 + 340 + 8 = 956
+    expect(tooltipPosition(row(300), size, { width: 956, height: 800 }).left).toBe(608);
   });
 
-  it("flips to the left of the cursor when it would not fit", () => {
-    expect(tooltipPosition(600, 300, 340, 977)).toEqual({ left: 242, top: 190 });
-    expect(tooltipPosition(900, 300, 340, 1024)).toEqual({ left: 542, top: 190 });
+  it("stays inside the window when beside a row near the top or bottom", () => {
+    expect(tooltipPosition(row(0), size, wide).top).toBe(8);
+    expect(tooltipPosition(row(780), size, wide).top).toBe(592);
   });
 
-  it("never goes closer than 8px to the left edge", () => {
-    expect(tooltipPosition(100, 300, 340, 200)).toEqual({ left: 8, top: 190 });
+  it("goes below the row, ending where it does, when there is no room beside it", () => {
+    expect(tooltipPosition(row(300), size, narrow)).toEqual({ left: 260, top: 324 });
   });
 
-  it("never goes closer than 8px to the top edge", () => {
-    expect(tooltipPosition(100, 0, 340, 1024).top).toBe(8);
-    expect(tooltipPosition(100, 118, 340, 1024).top).toBe(8);
-    expect(tooltipPosition(100, 119, 340, 1024).top).toBe(9);
+  it("goes above the row when it does not fit below", () => {
+    // 800 - 620 is less than the height, so it ends 4px over the row
+    expect(tooltipPosition(row(600), size, narrow).top).toBe(396);
+  });
+
+  it("takes the side with more room when it fits on neither", () => {
+    expect(tooltipPosition(row(100), size, { width: 700, height: 300 }).top).toBe(124);
+    expect(tooltipPosition(row(180), size, { width: 700, height: 300 }).top).toBe(-24);
+  });
+
+  it("keeps inside the window sideways when the row runs past it", () => {
+    expect(tooltipPosition(row(300, 900), size, narrow).left).toBe(352);
+    expect(tooltipPosition(row(300, 100), size, { width: 300, height: 800 }).left).toBe(8);
   });
 });
 

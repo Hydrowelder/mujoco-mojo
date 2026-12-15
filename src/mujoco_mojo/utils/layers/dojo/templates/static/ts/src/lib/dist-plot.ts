@@ -6,6 +6,7 @@
 
 import type { DistEntry } from "../models";
 import { escapeHtml } from "./html";
+import { prettyUnit } from "./plot-text";
 import { themeColor, themeColorAlpha } from "./theme-colors";
 
 // the theme colors the tooltip chart uses, resolved by the caller
@@ -49,21 +50,30 @@ export function tooltipMinWidth(chartType: string, labelCount: number): number {
     : 340;
 }
 
-// where the tooltip goes: just right of and above the cursor, flipped to the
-// left of it when too close to the right edge, so it never opens under the
-// cursor. never closer than 8px to the left or top edge.
+// where the tooltip goes, never over the row it describes. right of the row,
+// level with it, when there is room there. otherwise below the row, or above it
+// when that side has more room, ending where the row does.
 export function tooltipPosition(
-  clientX: number,
-  clientY: number,
-  minWidth: number,
-  innerWidth: number,
+  row: { right: number; top: number; bottom: number },
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
 ): { left: number; top: number } {
-  const x = clientX + 18;
-  const y = clientY - 110;
-  const fitsRight = x + minWidth + 20 <= innerWidth;
+  const beside = row.right + 8;
+  if (beside + size.width + 8 <= viewport.width) {
+    const centered = (row.top + row.bottom - size.height) / 2;
+    return {
+      left: beside,
+      top: Math.max(8, Math.min(centered, viewport.height - size.height - 8)),
+    };
+  }
+  // a small gap, so the pointer reaches the tooltip before the next row's icon
+  const gap = 4;
+  const roomBelow = viewport.height - row.bottom - gap - 8;
+  const roomAbove = row.top - gap - 8;
+  const below = size.height <= roomBelow || roomBelow >= roomAbove;
   return {
-    left: fitsRight ? x : Math.max(8, clientX - minWidth - 18),
-    top: Math.max(8, y),
+    left: Math.max(8, Math.min(row.right, viewport.width - 8) - size.width),
+    top: below ? row.bottom + gap : row.top - gap - size.height,
   };
 }
 
@@ -134,7 +144,7 @@ export function distPlot(
 
   // continuous or discrete: PDF/PMF + CDF on secondary y-axis
   const unitsLabel =
-    entry.units !== "unset" && entry.units !== "" ? entry.units : "";
+    entry.units !== "unset" && entry.units !== "" ? prettyUnit(entry.units) : "";
 
   const shapes: object[] = [];
   if (entry.nominal !== null && typeof entry.nominal === "number") {

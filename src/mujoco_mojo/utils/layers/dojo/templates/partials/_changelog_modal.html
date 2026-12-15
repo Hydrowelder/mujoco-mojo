@@ -113,9 +113,17 @@
                       class="text-xs text-ink-muted font-mono"
                       x-text="entry.date"></span>
               </div>
-              <template x-for="(bullet, idx) in entry.bullets"
-                        :key="idx">
-                <div x-html="$store.dojo.renderMarkdown(bullet)"></div>
+              <template x-for="(section, s) in entry.sections"
+                        :key="s">
+                <div class="mt-3">
+                  <p x-show="section.title"
+                     class="text-xs font-black uppercase tracking-widest text-ink-muted"
+                     x-text="section.title"></p>
+                  <template x-for="(bullet, idx) in section.bullets"
+                            :key="idx">
+                    <div x-html="$store.dojo.renderMarkdown(bullet)"></div>
+                  </template>
+                </div>
               </template>
             </div>
           </template>
@@ -128,6 +136,7 @@
                :title="$store.dojo.settingsIsLocalhost ? '' : 'Only changeable from the machine running Dojo'">
           <button type="button"
                   @click="$store.dojo.setShowWhatsChanged(!$store.dojo.changelogShowWhatsChanged)"
+                aria-label="Show Whats Changed on launch"
                   :disabled="!$store.dojo.settingsIsLocalhost"
                   class="toggle"
                   :class="$store.dojo.changelogShowWhatsChanged ? 'toggle-on' : ''">

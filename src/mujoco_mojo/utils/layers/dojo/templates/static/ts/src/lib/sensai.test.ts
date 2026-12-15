@@ -18,6 +18,7 @@ import {
   type ContextEntry,
   chatHistory,
   chatRequestBody,
+  dojoPage,
   composerSize,
   createSseParser,
   defaultTabTitle,
@@ -54,9 +55,14 @@ import {
   saveSensAITabs,
   tabsExport,
   titleFromMessage,
-  toolCallTooltip,
+  toolArguments,
   toolCallsTitle,
   toolDotClass,
+  toolPreview,
+  toolResultLabel,
+  toolResultText,
+  isStructured,
+  toolRequestText,
   type SensAIMessage,
   type SensAITab,
   type SensAIToolCall,
@@ -376,6 +382,21 @@ describe("stoppedReply", () => {
   });
 });
 
+describe("dojoPage", () => {
+  it.each([
+    ["/monitor", "monitor"],
+    ["/monitor/", "monitor"],
+    ["/mosaic", "mosaic"],
+    ["/mosaic/", "mosaic"],
+    ["/mosaic/trial_03", "trial_viewer"],
+    ["/morph/", "morph"],
+    ["/", null],
+    ["/settings", null],
+  ])("reads %s as %s", (path, page) => {
+    expect(dojoPage(path)).toBe(page);
+  });
+});
+
 describe("chatRequestBody", () => {
   it("is the message, the history, and the plot config", () => {
     const body = chatRequestBody("what now", [msg({ content: "earlier" }), msg({ content: "what now" })], '{"title":"T"}', null);
@@ -389,7 +410,18 @@ describe("chatRequestBody", () => {
       current_plot_config_json: '{"title":"T"}',
       versus: null,
       trial_num: null,
+      page: null,
+      controls: [],
     });
+  });
+
+  it("sends the controls of the page, which a tour is built from", () => {
+    const controls = [{ name: "Undo", area: "Plot", shown: true }];
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, "monitor", controls)).toMatchObject({ controls });
+  });
+
+  it("sends the page the message comes from", () => {
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, "monitor")).toMatchObject({ page: "monitor" });
   });
 
   it("sends the trial the user is looking at, trial 0 included", () => {
@@ -1211,23 +1243,61 @@ describe("toolDotClass", () => {
   });
 });
 
-describe("toolCallTooltip", () => {
-  it("gives the whole call and what it returned", () => {
-    expect(toolCallTooltip(tool())).toBe('edit_signal {"name":"x"}\nReturned: Changed.');
+describe("a tool call's request", () => {
+  it("lists each argument, a string as it is and anything else as indented JSON", () => {
+    expect(toolArguments('{"request":"which trials failed?","limit":3,"names":["a"]}')).toEqual([
+      { name: "request", value: "which trials failed?" },
+      { name: "limit", value: "3" },
+      { name: "names", value: '[\n  "a"\n]' },
+    ]);
   });
 
-  it("says a rejected call was rejected, with the reason", () => {
-    expect(toolCallTooltip(tool({ status: "rejected", result: "no such field" }))).toBe(
-      'edit_signal {"name":"x"}\nRejected: no such field',
-    );
+  it("shows arguments it cannot read, such as ones cut short, as they are", () => {
+    expect(toolArguments('{"names":["a...')).toEqual([{ name: "", value: '{"names":["a...' }]);
+    expect(toolArguments("[1]")).toEqual([{ name: "", value: "[1]" }]);
   });
 
-  it("is only the call while it has no result", () => {
-    expect(toolCallTooltip(tool({ status: "running", result: null }))).toBe('edit_signal {"name":"x"}');
+  it("is empty for a call with no arguments", () => {
+    expect(toolArguments("{}")).toEqual([]);
+    expect(toolArguments("")).toEqual([]);
+    expect(toolPreview("{}")).toBe("");
   });
 
-  it("has no trailing space for a call with no arguments", () => {
-    expect(toolCallTooltip(tool({ args: "", result: null }))).toBe("edit_signal");
+  it("is indented JSON in its box, or as it is when it cannot be read", () => {
+    expect(toolRequestText('{"limit":3}')).toBe('{\n  "limit": 3\n}');
+    expect(toolRequestText('{"names":["a...')).toBe('{"names":["a...');
+    expect(toolRequestText("{}")).toBe("");
+    expect(toolRequestText("")).toBe("");
+  });
+
+  it("is colored as JSON only when it reads as JSON", () => {
+    expect(isStructured('{\n  "limit": 3\n}')).toBe(true);
+    expect(isStructured("[1]")).toBe(true);
+    expect(isStructured("Trial 3")).toBe(false);
+    expect(isStructured("3")).toBe(false);
+  });
+
+  it("is one line in a closed row", () => {
+    expect(toolPreview('{"request":"two\\nlines","names":["a"]}')).toBe('request: two lines, names: [ "a" ]');
+  });
+});
+
+describe("a tool call's result", () => {
+  it("keeps a report's lines", () => {
+    expect(toolResultText(tool({ result: "Trial 3\n  12.5 s" }))).toBe("Trial 3\n  12.5 s");
+  });
+
+  it("indents a structured result", () => {
+    expect(toolResultText(tool({ result: '{"all":["time"]}' }))).toBe('{\n  "all": [\n    "time"\n  ]\n}');
+  });
+
+  it("says why there is none", () => {
+    expect(toolResultText(tool({ status: "running", result: null }))).toBe("Waiting for it to return.");
+    expect(toolResultText(tool({ status: "failed", result: null }))).toBe("It never returned.");
+  });
+
+  it("is headed by how the call went", () => {
+    expect(["ok", "rejected", "failed", "running"].map(toolResultLabel)).toEqual(["Result", "Rejected", "Failed", "Running"]);
   });
 });
 

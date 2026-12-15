@@ -125,7 +125,7 @@ def runtime(
             rt.Tracer(
                 target=scene.ball,
                 duration=1.0,
-                width=1,
+                width_scale=1.5,
                 color=mojo.utils.Color.WHITE.rgba,
             ).register_to_rm()
             # --8<-- [end:tracer]

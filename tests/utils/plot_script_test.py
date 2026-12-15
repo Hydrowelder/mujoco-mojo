@@ -16,6 +16,7 @@ import pytest
 import trendify
 from matplotlib.lines import Line2D
 from matplotlib.markers import MarkerStyle
+from matplotlib.mathtext import MathTextParser
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -199,6 +200,21 @@ class TestTheRecords:
 
         assert trace.pen.label == SIGNAL
 
+    @pytest.mark.parametrize(
+        ("over", "equal"),
+        [
+            ({"equalAspect": True}, True),
+            ({}, False),
+            ({"equalAspect": True, "yScale": "log", "yLogBase": 10}, False),
+            ({"equalAspect": True, "plotType": "polar"}, False),
+        ],
+        ids=["asked for", "not asked for", "scales differ", "polar"],
+    )
+    def test_equal_axes_follow_the_plot(
+        self, over: dict[str, Any], equal: bool
+    ) -> None:
+        assert format_of(records_of(plot(**over), reach_frame())).equal_aspect is equal
+
     def test_the_axes_are_formatted_from_the_plot(self) -> None:
         config = plot(
             title="Reach",
@@ -219,6 +235,15 @@ class TestTheRecords:
             trendify.AxisScale.LINEAR,
             trendify.AxisScale.LOG,
         )
+
+    def test_math_in_a_title_is_a_raw_string_matplotlib_can_draw(self) -> None:
+        # the way the page writes a unit it fills into a blank title
+        label = r"Energy ($\mathrm{kg{\cdot}pound\_force{\cdot}m^{2}/s^{-2}}$)"
+        config = plot(yAxisTitle=label)
+
+        assert f'label_y=r"{label}"' in config.to_trendify_script()
+        assert format_of(records_of(config, reach_frame())).label_y == label
+        MathTextParser("path").parse(label)
 
     def test_the_grid_and_the_legend_follow_the_plot(self) -> None:
         shown = format_of(records_of(plot(grid="all"), reach_frame()))

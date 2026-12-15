@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,8 +14,10 @@ from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import get_trial_dists
 from mujoco_mojo.utils.layers.dojo.trial_dists import (
     WITH_MU_AND_SIGMA,
+    from_dimensionless_base,
     in_unit,
     sampled_values_in_dist_unit,
+    sampled_values_of_trials,
     stored_unit,
     z_and_percentile,
 )
@@ -158,6 +161,86 @@ def test_nothing_is_converted_without_a_declared_unit_or_a_recorded_one() -> Non
     assert sampled_values_in_dist_unit({}, declared) is None
 
 
+def test_a_draw_in_degrees_is_read_back_in_degrees() -> None:
+    model = MojoModel().with_seed(7).with_trial_num(2)
+    model = model.with_unit_system(UnitSystem.si())
+    assert model.us is not None
+    dist = NormalDistribution(
+        name=DistName("angle"),
+        nominal=0.0,
+        mu=0.0,
+        sigma=4.0,
+        unit=model.us.degree,
+        category="initial_condition",
+    )
+    sampled = float(model.sample_dist(dist).squeeze())
+    named_raw = json.loads(model.named.model_dump_json())
+    # sampling stored radians and named no unit for them, which is what the Dojo has to cope with
+    assert stored_unit(named_raw, "angle") is None
+    assert abs(sampled) < 0.5
+
+    values = sampled_values_in_dist_unit(named_raw, model.dists["angle"])
+
+    assert values == pytest.approx([math.degrees(sampled)])
+    assert values is not None
+    z_score, _ = z_and_percentile(model.dists["angle"], values[0])
+    assert z_score == pytest.approx(values[0] / 4.0, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "degree",
+        "percent",
+        "degree/second",
+        "degree/second**2",
+        "radian/second",
+        "rpm",
+        "hertz",
+        "newton*meter/degree",
+        "newton*meter/radian",
+        "inch/second",
+    ],
+)
+def test_a_draw_is_read_back_in_the_unit_it_was_declared_in(unit: str) -> None:
+    model = MojoModel().with_seed(7).with_trial_num(2)
+    model = model.with_unit_system(UnitSystem.si())
+    assert model.us is not None
+    declared = getattr(model.us, unit)
+    dist = NormalDistribution(
+        name=DistName("x"),
+        nominal=10.0,
+        mu=10.0,
+        sigma=1.0,
+        unit=declared,
+        category="c",
+    )
+    sampled = float(model.sample_dist(dist).squeeze())
+    named_raw = json.loads(model.named.model_dump_json())
+
+    values = sampled_values_in_dist_unit(named_raw, model.dists["x"])
+
+    # sampling scaled the draw from the declared unit into the base one, so undoing the scale is what the draw was
+    assert values == pytest.approx([sampled / float(declared)])
+    assert values is not None
+    assert abs(values[0] - 10.0) < 6.0
+
+    # a dimensionless unit is saved with no unit at all, and so is an angle's, which the others cannot be
+    recorded = stored_unit(named_raw, "x")
+    if unit in {"degree", "percent"}:
+        assert recorded is None
+
+
+def test_only_a_dimensionless_unit_is_scaled_back_when_none_was_recorded() -> None:
+    assert from_dimensionless_base([0.2, 0.5], "degree") == pytest.approx(
+        [math.degrees(0.2), math.degrees(0.5)]
+    )
+    assert from_dimensionless_base([0.5], "percent") == pytest.approx([50.0])
+    assert from_dimensionless_base([0.5], "inch") == [0.5]
+    assert from_dimensionless_base([0.5], "not_a_unit") == [0.5]
+    assert from_dimensionless_base([0.5], "dimensionless") == [0.5]
+
+
 def _subclasses(
     cls: type[stochas.Distribution[Any]],
 ) -> list[type[stochas.Distribution[Any]]]:
@@ -179,3 +262,26 @@ def test_the_z_score_is_given_for_exactly_the_distributions_with_a_mu_and_a_sigm
     }
 
     assert set(WITH_MU_AND_SIGMA) == with_both
+
+
+def test_trials_stored_in_different_units_convert_as_each_would_alone() -> None:
+    dist = NormalDistribution(
+        name=DistName("a"),
+        nominal=MU,
+        mu=MU,
+        sigma=SIGMA,
+        unit=UnitSystem.si().inch,
+    )
+    named = [
+        {"a": {"stored_value": [INCH_IN_METERS, 2 * INCH_IN_METERS], "unit": "m"}},
+        {"a": {"stored_value": [3.0], "unit": "inch"}},
+        {},
+        {"root": {"a": {"stored_value": [4 * INCH_IN_METERS], "unit": {"name": "m"}}}},
+    ]
+
+    first, second, third, fourth = sampled_values_of_trials(named, dist)
+
+    assert first == pytest.approx([1.0, 2.0])
+    assert second == pytest.approx([3.0])
+    assert third is None
+    assert fourth == pytest.approx([4.0])

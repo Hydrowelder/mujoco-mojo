@@ -13,8 +13,9 @@ import stat
 import subprocess
 import sys
 from bdb import BdbQuit
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from logging.handlers import QueueListener
 from pathlib import Path
@@ -41,8 +42,10 @@ from mujoco_mojo.utils.defaults import (
     DEFAULT_MC_N_TRIAL,
     DEFAULT_MODEL_CONFIG_NAME,
     DEFAULT_N_PROC,
+    DEFAULT_OP_DIRECTION,
     DEFAULT_OP_EVALS_PER_TRIAL,
     DEFAULT_OP_N_TRIAL,
+    DEFAULT_OP_POPULATION_SIZE,
     DEFAULT_OP_PRUNE_FAILED_TRIALS,
     DEFAULT_OP_REFINE_SEARCH_FACTOR,
     DEFAULT_OP_SAMPLER,
@@ -57,6 +60,7 @@ from mujoco_mojo.utils.defaults import (
     NAMED_VALUES_FNAME,
     STOCHAS_DIR_NAME,
     STOCHAS_DISTS_FNAME,
+    STUDY_DB_FNAME,
 )
 from mujoco_mojo.utils.log import get_logger, get_trial_log_handler, worker_init
 from mujoco_mojo.utils.slurm import (
@@ -75,12 +79,19 @@ from mujoco_mojo.utils.slurm import (
 )
 from mujoco_mojo.utils.statusing import (
     JOB_STATUS_FNAME,
+    METRICS_FNAME,
+    REPORT_INTERVAL,
+    REQUIREMENTS_FNAME,
     TRIAL_STATUS_FNAME,
     Completion,
     ExecutionMode,
     JobStatus,
     JobType,
+    MetricResult,
+    RequirementResult,
     TrialStatus,
+    average_metrics,
+    combine_requirements,
     describe_args,
     describe_kwargs,
 )
@@ -369,6 +380,34 @@ class MonteCarloConfig(BaseConfig):
     You are able to resume a previous job and modify the number of runs desired by changing this value. A job already in progress will not be dynamically stopped though if you change this value at runtime."""
 
 
+NSGA_POPULATION = 50
+"""The population Optuna's NSGA samplers use when they are not given one."""
+
+STORAGE_BUSY_TIMEOUT = 120
+"""How many seconds a database connection waits for a lock before it gives up."""
+
+
+def open_study_storage(url: str) -> optuna.storages.RDBStorage:
+    """Opens the study's database. A SQLite file is set up so that the Dojo reading it, and a sampler writing a large state after every trial, do not lock each other out: it is put in write-ahead mode, where readers never block the writer, and a connection waits for a lock instead of failing after Python's default five seconds."""
+    import optuna
+
+    if not url.startswith("sqlite"):
+        return optuna.storages.RDBStorage(url)
+
+    storage = optuna.storages.RDBStorage(
+        url, engine_kwargs={"connect_args": {"timeout": STORAGE_BUSY_TIMEOUT}}
+    )
+    connection = storage.engine.raw_connection()
+    try:
+        # the mode is kept in the database file, so one connection sets it for all
+        # the mode only changes once the pragma's result is read
+        connection.execute("PRAGMA journal_mode=WAL").fetchone()
+        connection.commit()
+    finally:
+        connection.close()
+    return storage
+
+
 class OptimizerConfig(BaseConfig):
     n_trial: int = DEFAULT_OP_N_TRIAL
     """Number of trials to run."""
@@ -376,14 +415,14 @@ class OptimizerConfig(BaseConfig):
     study_name: str = DEFAULT_OP_STUDY_NAME
     """Unique identifier for the Optuna study."""
 
-    direction: Direction
+    direction: Direction = DEFAULT_OP_DIRECTION
     """Whether we want to find the lowest or highest objective value."""
 
     timeout: float | None = DEFAULT_OP_TIMEOUT
     """Stop the study after this many seconds, regardless of trial count."""
 
-    storage: str | None = DEFAULT_OP_STORAGE
-    """Database URL (e.g., 'sqlite:///study.db') for multi-node persistence."""
+    storage: str | bool | None = DEFAULT_OP_STORAGE
+    """Where the study is saved. `True` saves it to `study.db` in the workdir, which the Dojo's Morph page reads. A database URL saves it there instead. `False` or `None` keeps it only in memory."""
 
     sampler: Sampler = DEFAULT_OP_SAMPLER
     """The search algorithm. TPE is generally best for noisy physics."""
@@ -392,7 +431,7 @@ class OptimizerConfig(BaseConfig):
     """
     Number of times to run the sim with different seeds per trial. The average score is returned to Optuna.
 
-    Reduces 'lucky' trials in noisy physics.
+    Reduces 'lucky' trials in noisy physics. The trial's metrics are the mean over its evaluations, and its requirements pass when they did in every one, but its signals and the values it drew are those of the last.
     """
 
     refine_search_factor: float | None = Field(
@@ -409,13 +448,35 @@ class OptimizerConfig(BaseConfig):
     Whether to immediately stop trials that violate physical constraints (e.g., Mujoco instability) to save compute time.
     """
 
+    population_size: int | None = Field(default=DEFAULT_OP_POPULATION_SIZE, ge=2)
+    """
+    How many candidates the search tests before it takes its next step, for the samplers that work in generations (`cmaes`, `nsgaii` and `nsgaiii`). Left unset, the sampler chooses.
+
+    A bigger population averages out a noisy score, usually better than playing each candidate several times with `evals_per_trial`.
+    """
+
     @model_validator(mode="after")
     def validate_storage(self) -> Self:
-        if self.n_proc > 1 and self.storage is None:
+        if self.n_proc > 1 and not self.storage:
             msg = f"Optimization configuration had more than one proc ({self.n_proc}) but no storage location defined."
             logger.error(msg)
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def validate_population_size(self) -> Self:
+        if self.population_size is not None and not self.sampler.is_generational:
+            generational = [s.value for s in Sampler if s.is_generational]
+            msg = f"`population_size` applies to the {', '.join(generational)} samplers, not {self.sampler.value}."
+            logger.error(msg)
+            raise ValueError(msg)
+        return self
+
+    def storage_url(self, workdir: Path) -> str | None:
+        """The database a study run in `workdir` is saved to, or `None` for one kept only in memory."""
+        if self.storage is True:
+            return f"sqlite:///{workdir.resolve() / STUDY_DB_FNAME}"
+        return self.storage or None
 
     def _get_sampler(self, seed: int | None) -> optuna.samplers.BaseSampler:
         """Translates the string config into an Optuna Sampler instance."""
@@ -427,24 +488,30 @@ class OptimizerConfig(BaseConfig):
             raise ModuleNotFoundError(msg)
 
         match self.sampler:
-            case "tpe":
+            case Sampler.TPE:
                 return optuna.samplers.TPESampler(seed=seed)
-            case "cmaes":
-                return optuna.samplers.CmaEsSampler(seed=seed)
-            case "random":
+            case Sampler.CMAES:
+                return optuna.samplers.CmaEsSampler(
+                    seed=seed, popsize=self.population_size
+                )
+            case Sampler.RANDOM:
                 return optuna.samplers.RandomSampler(seed=seed)
-            case "nsgaii":
-                return optuna.samplers.NSGAIISampler(seed=seed)
-            case "nsgaiii":
+            case Sampler.NSGAII:
+                return optuna.samplers.NSGAIISampler(
+                    seed=seed, population_size=self.population_size or NSGA_POPULATION
+                )
+            case Sampler.NSGAIII:
                 # NSGA-III is technically for 3+ objectives, but it works as a robust genetic algorithm for single-objective too.
-                return optuna.samplers.NSGAIIISampler(seed=seed)
-            case "qmc":
+                return optuna.samplers.NSGAIIISampler(
+                    seed=seed, population_size=self.population_size or NSGA_POPULATION
+                )
+            case Sampler.QMC:
                 # Quasi-Monte Carlo: Great for uniform coverage of design space
                 return optuna.samplers.QMCSampler(seed=seed)
-            case "gp":
+            case Sampler.GP:
                 # Gaussian Process: Best for very expensive MuJoCo simulations where you can only afford a few dozen trials.
                 return optuna.samplers.GPSampler(seed=seed)
-            case "brute":
+            case Sampler.BRUTE:
                 # No seed supported for Brute Force
                 return optuna.samplers.BruteForceSampler()
             case _:
@@ -620,6 +687,8 @@ class Trial:
                             / rt.SignalManager.default_output_name(),
                             unit_system=mojo_model.us,
                         ),
+                        # a runtime that records no signals still has its results saved here
+                        results_dir=self.trial_dir,
                         # nobody is watching a trial, so it is never held to real time
                         playback_speed=0,
                     )
@@ -1156,6 +1225,7 @@ class MojoRunner:
             self._renumber_trial_folders(
                 self.workdir.resolve(), self.config.padding_style
             )
+            status_tracker.continue_from_file(self.workdir / JOB_STATUS_FNAME)
             status_tracker.refresh_from_disk(n_proc=self.config.n_proc)
         status_tracker.dump_to_path(self.workdir / JOB_STATUS_FNAME)
 
@@ -1207,7 +1277,7 @@ class MojoRunner:
                                     trial_num=tn, completion=Completion.ERROR
                                 )
                             )
-                        status_tracker.generate_report()
+                        status_tracker.generate_report(min_interval=REPORT_INTERVAL)
                 except (BdbQuit, KeyboardInterrupt):
                     # allows killing the job with one CTRL+C
                     logger.warning("Interrupt recieved. Stopping all trials.")
@@ -1235,7 +1305,7 @@ class MojoRunner:
                     status_tracker.update_trial(
                         status=TrialStatus(trial_num=tn, completion=Completion.ERROR)
                     )
-                status_tracker.generate_report()
+                status_tracker.generate_report(min_interval=REPORT_INTERVAL)
 
         status_tracker.generate_report(alert_generation=True)
         return bool(status_tracker.unsuccessful_trial_nums)
@@ -1245,6 +1315,17 @@ class MojoRunner:
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
     ) -> DesignValueDict:
         logger.info("Performing discovery pass to map design space")
+        pass_dir = Trial._trial_dir(
+            workdir=self.workdir,
+            trial_num=NOMINAL_TRIAL_NUM,
+            padding_style=self.config.padding_style,
+        )
+
+        # the pass runs in the nominal trial's folder and deletes it, which on a resumed job is the job's own nominal trial, so that is put aside and brought back
+        kept = pass_dir.with_name(pass_dir.name + ".kept")
+        if pass_dir.exists():
+            pass_dir.rename(kept)
+
         mojo_model, trial_status, _ = self.execute_single_trial(
             trial_num=NOMINAL_TRIAL_NUM,
             seed=self.seed,
@@ -1253,20 +1334,180 @@ class MojoRunner:
         if mojo_model is None or trial_status.completion == Completion.ERROR:
             msg = "The nominal trial raised an error, so optimization cannot continue. Its log says why."
             logger.error(msg)
+            if kept.exists():
+                # the failed pass keeps its folder, so its log can be read, beside the trial it displaced
+                pass_dir.rename(pass_dir.with_name(pass_dir.name + ".failed"))
+                kept.rename(pass_dir)
             raise ValueError(msg)
         logger.info(f"Number of design space variables found: {len(mojo_model.design)}")
 
-        # delete the workdir
-        self.force_remove_dir(
-            countdown_from=-1,
-            path=Trial._trial_dir(
-                workdir=self.workdir,
-                trial_num=NOMINAL_TRIAL_NUM,
-                padding_style=self.config.padding_style,
-            ),
-        )
+        # delete the pass's folder, and bring back the one it displaced
+        self.force_remove_dir(countdown_from=-1, path=pass_dir)
+        if kept.exists():
+            kept.rename(pass_dir)
 
         return mojo_model.design
+
+    def _close_interrupted_trials(
+        self, study: optuna.Study, status_tracker: JobStatus
+    ) -> None:
+        """Ends the trials a stopped run left running, which Optuna otherwise keeps open for ever and which would hold the job below 100%. Each is failed in the study and marked as an error in its own status file."""
+        import optuna
+
+        for frozen in study.get_trials(
+            deepcopy=False, states=(optuna.trial.TrialState.RUNNING,)
+        ):
+            study.tell(frozen.number, state=optuna.trial.TrialState.FAIL)
+
+            path = status_tracker.trial_num_to_path(frozen.number) / TRIAL_STATUS_FNAME
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                status = TrialStatus.model_validate_json(path.read_text())
+            except (OSError, ValueError):
+                status = TrialStatus(trial_num=frozen.number)
+            status.completion = Completion.ERROR
+            status.dump_to_path(path)
+            logger.warning(
+                f"Trial {frozen.number} was left running by an earlier run and is marked as an error."
+            )
+
+    @staticmethod
+    def _keep_mean_results(
+        status: TrialStatus,
+        trial_dir: Path,
+        metrics_by_eval: list[list[MetricResult]],
+        requirements_by_eval: list[list[RequirementResult]],
+    ) -> None:
+        """
+        Makes the trial's metrics and requirements those of all its evaluations, as each saved its own over the one before. Each metric is the mean of the evaluations, and its limits are judged on that.
+
+        A trial that ran to the end passes when every requirement does. The signals of the evaluations are not combined, so those are the last one's.
+        """
+        status.metrics = average_metrics(metrics_by_eval)
+        status.requirements = combine_requirements(requirements_by_eval, status.metrics)
+        if status.completion in (Completion.SUCCESS, Completion.FAILURE):
+            status.completion = (
+                Completion.SUCCESS
+                if all(r.passed for r in status.requirements)
+                else Completion.FAILURE
+            )
+        for fname, saved in (
+            (REQUIREMENTS_FNAME, status.requirements),
+            (METRICS_FNAME, status.metrics),
+        ):
+            if saved:
+                (trial_dir / fname).write_text(
+                    json.dumps([r.model_dump() for r in saved], indent=2),
+                    encoding="utf-8",
+                )
+
+    def _score_candidate(
+        self, trial_num: int, overrides_payload: dict[str, Any]
+    ) -> tuple[float, TrialStatus]:
+        """
+        Plays every evaluation of one optimization candidate and returns the mean of their scores with one status that covers all of them.
+
+        A candidate with no run worth scoring gets the worst score. Nothing here needs the study, so it can run in a worker process.
+        """
+        assert isinstance(self.config, OptimizerConfig)
+        assert self.objective
+        import mujoco_mojo.runtime as rt
+
+        worst = (
+            float("inf")
+            if self.config.direction == Direction.MINIMIZE
+            else float("-inf")
+        )
+        telemetry_path = (
+            self.workdir
+            / "trials"
+            / f"trial_{trial_num:{self.config.padding_style}}"
+            / rt.SignalManager.default_output_name()
+        )
+
+        scores = []
+        metrics_by_eval: list[list[MetricResult]] = []
+        requirements_by_eval: list[list[RequirementResult]] = []
+        status: TrialStatus | None = None
+        for i in range(self.config.evals_per_trial):
+            seed = self.seed + i if self.seed is not None else None
+
+            mojo_model, iteration_status, state = self.execute_single_trial(
+                trial_num=trial_num, seed=seed, overrides_payload=overrides_payload
+            )
+
+            # the time estimates need what the whole trial took, not its last evaluation
+            if status is not None:
+                iteration_status.include_earlier_run(status)
+            status = iteration_status
+
+            # a trial that raised or was terminated partway has no run worth scoring, so it gets the worst score
+            if (
+                iteration_status.completion in (Completion.ERROR, Completion.TERMINATED)
+                or mojo_model is None
+                or state is None
+            ):
+                if self.config.prune_failed_trials:
+                    return worst, iteration_status
+                continue
+
+            metrics_by_eval.append(iteration_status.metrics)
+            requirements_by_eval.append(iteration_status.requirements)
+            scores.append(
+                self.objective(
+                    mojo_model,
+                    telemetry_path,
+                    state,
+                    *self.args,
+                    **select_kwargs(
+                        self.objective, OBJECTIVE_FIXED_ARGS, self.args, self.kwargs
+                    ),
+                )
+            )
+
+        assert status is not None
+        if self.config.evals_per_trial > 1 and metrics_by_eval:
+            self._keep_mean_results(
+                status,
+                telemetry_path.parent,
+                metrics_by_eval,
+                requirements_by_eval,
+            )
+        score = float(np.mean(scores)) if scores else worst
+        status.record_score(score)
+        return score, status
+
+    @contextmanager
+    def _worker_pool(self) -> Generator[ProcessPoolExecutor | None, None, None]:
+        """
+        The worker processes that score an optimization's candidates, or `None` when `n_proc` is 1 and they are scored here.
+
+        Optuna's own `n_jobs` are threads, which take turns on one interpreter, so games that are mostly Python would not run any faster. They are started fresh instead of forked, since the study's threads and database connection are already running.
+        """
+        if self.config.n_proc <= 1:
+            yield None
+            return
+
+        # needed for logging on Windows
+        with multiprocessing.Manager() as m:
+            log_queue = m.Queue()
+            listener = QueueListener(log_queue, *logging.getLogger().handlers)
+            listener.start()
+            executor = ProcessPoolExecutor(
+                max_workers=self.config.n_proc,
+                mp_context=multiprocessing.get_context("spawn"),
+                initializer=worker_init,
+                initargs=(log_queue, logging.getLogger().getEffectiveLevel()),
+            )
+            try:
+                yield executor
+            except BaseException:
+                # allows killing the job with one CTRL+C
+                executor.shutdown(wait=False, cancel_futures=True)
+                raise
+            finally:
+                executor.shutdown(wait=True)
+                listener.stop()
 
     def run_optimization(
         self,
@@ -1295,11 +1536,8 @@ class MojoRunner:
         design_space = self.discover_design_space(global_overrides=global_overrides)
 
         # initialize the optimization study. the storage is made here, so it can be closed
-        storage = (
-            optuna.storages.RDBStorage(self.config.storage)
-            if self.config.storage
-            else None
-        )
+        url = self.config.storage_url(self.workdir)
+        storage = open_study_storage(url) if url else None
         study = optuna.create_study(
             study_name=self.config.study_name,
             direction=self.config.direction.value,
@@ -1327,7 +1565,9 @@ class MojoRunner:
                     "Refinement requested but no successful trials found. Using original bounds."
                 )
 
-        if not self.config.resume:
+        # a study that already has trials is carried on, and one that has none starts with the nominal trial
+        carrying_on = len(study.get_trials(deepcopy=False)) > 0
+        if not carrying_on:
             nominal_params = {name: dv.value for name, dv in design_space.items()}
             study.enqueue_trial(nominal_params)
             logger.info("Enqueued nominal parameters as the Optuna Trial 0")
@@ -1336,6 +1576,9 @@ class MojoRunner:
             workdir=self.workdir.resolve(),
             job_type=JobType.OPTIMIZE,
             execution_mode=ExecutionMode.LOCAL,
+            direction=self.config.direction,
+            sampler=self.config.sampler.value,
+            population_size=self.config.population_size,
             n_proc=self.config.n_proc,
             seed=self.seed,
             padding_style=self.config.padding_style,
@@ -1347,14 +1590,21 @@ class MojoRunner:
             trial_nums=self.config.trial_nums,
         )
 
-        if self.config.resume:
+        if carrying_on:
+            # a larger `n_trial` can widen the padding of the trial folder names
+            self._renumber_trial_folders(
+                self.workdir.resolve(), self.config.padding_style
+            )
+            self._close_interrupted_trials(study, status_tracker)
+            status_tracker.continue_from_file(self.workdir / JOB_STATUS_FNAME)
             status_tracker.refresh_from_disk(n_proc=self.config.n_proc)
         status_tracker.dump_to_path(self.workdir / JOB_STATUS_FNAME)
 
+        # the worker processes that score candidates, made below. none when they run here one at a time
+        pool: ProcessPoolExecutor | None = None
+
         # define an internal objective for optuna
         def optuna_objective(trial: optuna.Trial) -> float:
-            assert isinstance(self.config, OptimizerConfig)
-
             suggestions = {
                 name: dv.to_optuna(trial) for name, dv in design_space.items()
             }
@@ -1363,82 +1613,50 @@ class MojoRunner:
             # mash the suggestions into the global overrides
             trial_overrides = global_overrides.model_copy(deep=True)
             for name, val in suggestions.items():
+                # the override is what gets saved for the trial, so it carries the design value's details, except the unit, which an override is never converted by
+                details = {
+                    key: value
+                    for key, value in design_space[name].metadata_dict().items()
+                    if key != "unit"
+                }
                 trial_overrides[name] = NamedValue[NDArray](
-                    name=ValueName(name), stored_value=np.array([val])
+                    name=ValueName(name), stored_value=np.array([val]), **details
                 )
 
-            trial_scores = []
-            representative_status: TrialStatus | None = None
-            for i in range(self.config.evals_per_trial):
-                current_seed = self.seed + i if self.seed is not None else None
-
-                # run the trial
-                trial_num = trial.number
-                mojo_model, iteration_status, state = self.execute_single_trial(
-                    trial_num=trial_num,
-                    seed=current_seed,
-                    overrides_payload=trial_overrides.model_dump(),
-                )
-
-                representative_status = iteration_status
-
-                # a trial that raised or was terminated partway has no run worth scoring, so it gets the worst score
-                if (
-                    iteration_status.completion
-                    in (Completion.ERROR, Completion.TERMINATED)
-                    or mojo_model is None
-                    or state is None
-                ):
-                    if self.config.prune_failed_trials:
-                        status_tracker.update_trial(status=iteration_status)
-                        return (
-                            float("inf")
-                            if self.config.direction == Direction.MINIMIZE
-                            else float("-inf")
-                        )
-                    continue
-
-                import mujoco_mojo.runtime as rt
-
-                telemetry_path = (
-                    self.workdir
-                    / "trials"
-                    / f"trial_{trial_num:{self.config.padding_style}}"
-                    / rt.SignalManager.default_output_name()
-                )
-
-                assert self.objective
-                score = self.objective(
-                    mojo_model,
-                    telemetry_path,
-                    state,
-                    *self.args,
-                    **select_kwargs(
-                        self.objective, OBJECTIVE_FIXED_ARGS, self.args, self.kwargs
-                    ),
-                )
-                trial_scores.append(score)
-
-            if representative_status is not None:
-                status_tracker.update_trial(status=representative_status)
+            payload = trial_overrides.model_dump()
+            if pool is None:
+                score, status = self._score_candidate(trial.number, payload)
             else:
-                # This branch is theoretically unreachable due to ge=1, but prevents the static analysis error.
-                logger.error(f"Trial {trial.number} produced no status.")
+                score, status = pool.submit(
+                    self._score_candidate, trial.number, payload
+                ).result()
 
-            if not trial_scores:
-                return (
-                    float("inf")
-                    if self.config.direction == "minimize"
-                    else float("-inf")
-                )
+            status_tracker.update_trial(status=status)
+            status_tracker.generate_report(min_interval=REPORT_INTERVAL)
+            return score
 
-            status_tracker.generate_report()
-            return float(np.mean(trial_scores))
+        generational = self.config.sampler.is_generational
 
         def logging_callback(
             study: optuna.study.Study, frozen_trial: optuna.trial.FrozenTrial
         ) -> None:
             t_num = frozen_trial.number
+
+            # the generational samplers note which generation proposed a trial, under a key named for the sampler
+            generation = (
+                next(
+                    (
+                        value
+                        for key, value in frozen_trial.system_attrs.items()
+                        if key.endswith(":generation") and isinstance(value, int)
+                    ),
+                    None,
+                )
+                if generational
+                else None
+            )
+            if generation is not None:
+                status_tracker.record_generation(t_num, generation)
 
             logger.info(
                 f"COMPLETED trial_{t_num:{self.config.padding_style}}, {frozen_trial.value:.5f} "
@@ -1446,30 +1664,37 @@ class MojoRunner:
             )
 
         try:
-            if not self.config.resume:
-                logger.info(
-                    f"Processing trial_{0:{self.config.padding_style}} sequentially..."
-                )
-                study.optimize(
-                    func=optuna_objective,
-                    n_trials=1,
-                    callbacks=[logging_callback],
-                    timeout=self.config.timeout,
-                    n_jobs=1,
-                )
+            with self._worker_pool() as pool:
+                if not carrying_on:
+                    logger.info(
+                        f"Processing trial_{0:{self.config.padding_style}} sequentially..."
+                    )
+                    study.optimize(
+                        func=optuna_objective,
+                        n_trials=1,
+                        callbacks=[logging_callback],
+                        timeout=self.config.timeout,
+                        n_jobs=1,
+                    )
 
-            remaining = self.config.n_trial - (0 if self.config.resume else 1)
-            if remaining > 0:
-                logger.info(
-                    f"Processing remaining {remaining} trials with {self.config.n_proc} procs..."
-                )
-                study.optimize(
-                    func=optuna_objective,
-                    n_trials=remaining,
-                    callbacks=[logging_callback],
-                    timeout=self.config.timeout,
-                    n_jobs=self.config.n_proc,
-                )
+                # `n_trial` is the total the study should hold, so a resumed job runs what is left of it
+                n_have = len(study.get_trials(deepcopy=False))
+                remaining = self.config.n_trial - n_have
+                if remaining <= 0:
+                    logger.info(
+                        f"The study already has its {n_have} trials. Nothing to do."
+                    )
+                else:
+                    logger.info(
+                        f"Processing remaining {remaining} trials with {self.config.n_proc} procs..."
+                    )
+                    study.optimize(
+                        func=optuna_objective,
+                        n_trials=remaining,
+                        callbacks=[logging_callback],
+                        timeout=self.config.timeout,
+                        n_jobs=self.config.n_proc,
+                    )
         except (BdbQuit, KeyboardInterrupt):
             logger.warning("Optimization inturrupted by user")
             if storage is not None:
@@ -1721,6 +1946,7 @@ class MojoRunner:
             self._renumber_trial_folders(
                 self.workdir.resolve(), self.config.padding_style
             )
+            status_tracker.continue_from_file(self.workdir / JOB_STATUS_FNAME)
             status_tracker.refresh_from_disk(n_proc=self.config.n_proc)
         status_tracker.dump_to_path(self.workdir / JOB_STATUS_FNAME)
 

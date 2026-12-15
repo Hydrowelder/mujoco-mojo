@@ -324,7 +324,10 @@ def test_asking_for_signals_with_no_trial_open_says_so_and_not_that_nothing_is_l
         if not returned:
             return ModelResponse(
                 parts=[
-                    ToolCallPart("ask_column_manifest_agent", {"request": "signals?"})
+                    ToolCallPart(
+                        "ask_column_manifest_agent",
+                        {"request": "signals?", "asks_how": False},
+                    )
                 ]
             )
         told.append(str(returned[0].content))

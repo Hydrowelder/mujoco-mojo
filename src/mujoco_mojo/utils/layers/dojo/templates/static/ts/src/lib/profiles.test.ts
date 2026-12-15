@@ -7,6 +7,7 @@ import type { PlotTab } from "./plot-tabs";
 import {
   buildProfilePayload,
   profileActiveIndex,
+  profileFromFile,
   profileMissing,
   profileUrl,
   profileWarnings,
@@ -147,16 +148,21 @@ describe("saveProfileRequest", () => {
     expect(confirm).toHaveBeenCalledExactlyOnceWith("typed");
   });
 
-  it("throws when the save fails for any other reason", async () => {
+  it("throws the status when the save fails without saying why", async () => {
     for (const status of [400, 413, 422, 500]) {
       stubFetch(reply(status));
-      await expect(saveProfileRequest("p", payload, vi.fn()), String(status)).rejects.toThrow("Save failed");
+      await expect(saveProfileRequest("p", payload, vi.fn()), String(status)).rejects.toThrow(`HTTP ${status}`);
     }
+  });
+
+  it("throws the server's message when it sends one", async () => {
+    stubFetch(reply(500, { detail: "Permission denied" }));
+    await expect(saveProfileRequest("p", payload, vi.fn())).rejects.toThrow("Permission denied");
   });
 
   it("throws when the replacing save fails", async () => {
     stubFetch(reply(409, { detail: { name: "p" } }), reply(500));
-    await expect(saveProfileRequest("p", payload, vi.fn().mockResolvedValue(true))).rejects.toThrow("Save failed");
+    await expect(saveProfileRequest("p", payload, vi.fn().mockResolvedValue(true))).rejects.toThrow("HTTP 500");
   });
 
   it("throws when the request never gets there", async () => {
@@ -388,5 +394,31 @@ describe("profileMissing", () => {
       'B: x-axis "gone"',
       'B: frame "ghost"',
     ]);
+  });
+});
+
+describe("profileFromFile", () => {
+  it("reads back every tab of a downloaded file", () => {
+    const profile = profileOf([config("A", "time", ["a"]), config("B", "time", ["b"])]);
+
+    const read = profileFromFile(JSON.parse(JSON.stringify(profile)), DEFAULT_CONFIG)!;
+
+    expect(read).toEqual(profile);
+  });
+
+  it("fills out a tab that names only what it changes", () => {
+    const read = profileFromFile({ tabs: [{ config: { title: "Short" } }] }, DEFAULT_CONFIG)!;
+
+    expect(read.tabs[0]!.config).toEqual({ ...DEFAULT_CONFIG, title: "Short" });
+  });
+
+  it("leaves one plot's config to the open tab", () => {
+    expect(profileFromFile(config("A", "time", ["a"]), DEFAULT_CONFIG)).toBeNull();
+  });
+
+  it("refuses what has no tabs to open", () => {
+    for (const bad of [null, 3, { tabs: [] }, { tabs: "A" }, { tabs: [{}] }]) {
+      expect(() => profileFromFile(bad, DEFAULT_CONFIG)).toThrow();
+    }
   });
 });

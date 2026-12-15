@@ -51,7 +51,12 @@ async def broadcast_updates() -> None:
                 # refresh, no progress bar) so a client that missed the
                 # earlier "final" message - e.g. a dropped SSE frame - still
                 # gets it on a later tick.
-                await _emit_to_all({"type": "final", "status": job.to_monitor_json()})
+                await _emit_to_all(
+                    {
+                        "type": "final",
+                        "status": await loop.run_in_executor(None, job.to_monitor_json),
+                    }
+                )
             else:
                 # 1. Start event for the progress bar
                 await _emit_to_all({"type": "start", "total": job.n_trial})
@@ -76,7 +81,8 @@ async def broadcast_updates() -> None:
                 )
 
                 # 3. Always send the "final" state to everyone
-                final_data = job.to_monitor_json()
+                # worked out off the event loop: with thousands of trials it takes a good part of a second, which held up every other request, the page's connection check among them
+                final_data = await loop.run_in_executor(None, job.to_monitor_json)
                 await _emit_to_all({"type": "progress", "value": 100})
                 await _emit_to_all({"type": "final", "status": final_data})
 
@@ -153,7 +159,26 @@ async def get_job_status() -> dict[str, Any]:
         functools.partial(job.refresh_from_disk, force_refetch=True, persist=False),
     )
 
-    return job.to_monitor_json()
+    return await loop.run_in_executor(None, job.to_monitor_json)
+
+
+@router.get("/api/status/alive")
+async def get_alive() -> dict[str, Any]:
+    """
+    Answers whether the server is up and whether the job it shows is complete, for the page's connection check.
+
+    That check runs every few seconds and gives up after two, so it cannot be the job status route, which reads every trial again.
+    """
+    job = shared.CURRENT_JOB
+    if not job:
+        return {"error": "No job loaded"}
+
+    loop = asyncio.get_running_loop()
+
+    if new_job := await loop.run_in_executor(None, job.reload_if_new_run):
+        shared.CURRENT_JOB = job = new_job
+
+    return {"is_complete": job.is_done}
 
 
 @router.get("/api/status/trial/{trial_num}")

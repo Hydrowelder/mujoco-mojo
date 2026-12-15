@@ -29,7 +29,7 @@ def my_check(
 
 - `mojo_model`: the [`MojoModel`][mujoco_mojo.mojo_model.MojoModel] for the trial, giving access to `user_data`, distributions, named values, etc.
 - `state`: the last [`MjState`][mujoco_mojo.mj_state.MjState] seen before the trial ended (access `state.data.qpos`, `state.data.time`, etc.)
-- `df`: the full trial telemetry as a `MojoDataFrame` (a Polars DataFrame with Mojo's signal-aware namespace). `None` when the function is called during a live step check (see [Live checks](#live-checks)).
+- `df`: the full trial telemetry as a `MojoDataFrame` (a Polars DataFrame with Mojo's signal-aware namespace). `None` when the function is called during a live step check (see [Live checks](#live-checks)), and when the run records no signals because its `signal_manager` is `None`. Requirements and metrics are still checked then and their results saved, so a function that reads only `state` or the model works either way.
 - **Return value:** `(passed, message)`: the verdict and a human-readable description. `passed` is tri-state:
 - `True`: the requirement is satisfied
 - `False`: the requirement is violated
@@ -70,6 +70,8 @@ Both styles accept the same keyword arguments:
 | Argument            | Meaning                                                                                                                                   |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`              | Label used in results and telemetry                                                                                                       |
+| `comment`           | What the check is for, in markdown, which the Dojo shows when you hover it. Left empty it is the function's docstring, and a `comment` you give always wins |
+| `use_docstring`     | `False` keeps the function's docstring from becoming the comment                                                                          |
 | `every`             | `None`: end-of-trial only. `N`: also evaluate every N steps during the simulation                                                         |
 | `terminate_on_fail` | When `every` is set, a failing live check stops the simulation (trial fails)                                                              |
 | `terminate_on_pass` | When `every` is set, a passing live check stops the simulation (trial succeeds)                                                           |
@@ -294,7 +296,12 @@ us = mojo_model.us  # the unit system `generate()` set
 assert us is not None
 
 # with a limit: the number is recorded, and the trial must stay within it
-@rm.metric(unit=us.inch, upper=12 * us.inch)
+@rm.metric(
+    unit=us.inch,
+    upper=12 * us.inch,
+    direction=Direction.MINIMIZE,  # lower is better, which the Dojo starts from
+    comment="The greatest height of the robot over the whole trial.",
+)
 def peak_height(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> float:
@@ -305,7 +312,7 @@ def peak_height(
     return max_z  # in model units, which Mojo converts to inches
 
 # without one: only a number
-@rm.metric(unit=us.s)
+@rm.metric(unit=us.s, comment="How long the trial ran.")
 def final_time(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> float:
@@ -314,15 +321,21 @@ def final_time(
 
 ```
 
-The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends. [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
+The function takes the same arguments as a requirement and returns a number in model units, or `None` when the trial has none to give. It runs once, when the trial ends, unless it is [checked live](#live-metrics). [`add_metric`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.add_metric] registers one without the decorator.
 
 - `lower` and `upper` are limits in model units. A metric with either one is also a requirement: it counts toward the trial's [completion](#completion-states), appears with the other requirements, and fails if it has no number. Since registration happens inside `runtime`, a limit can differ from trial to trial.
 - A metric without limits cannot fail a trial.
+- `direction` says which way is better, `Direction.MINIMIZE` or `Direction.MAXIMIZE`. It is only recorded, so it changes neither a verdict nor an optimization's search, and the Dojo's Pareto Front starts from it, while the person looking can switch it.
+- `comment` says what the number measures, in markdown. The Dojo shows it when you hover the metric in its pickers, as it does an input's `comment`. Left empty it is the function's docstring, which `use_docstring=False` turns off.
 
 Mojo writes the requirement message of a metric with limits from its value and limits. To have your own message appear, return `(value, message)` instead of just a `value`.
 
 ``` python
-@rm.metric(lower=0.05)
+@rm.metric(
+    lower=0.05,
+    direction=Direction.MAXIMIZE,
+    comment="The lowest height of the chassis over the whole trial.",
+)
 def ground_clearance(
     mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
 ) -> tuple[float, str]:
@@ -335,6 +348,37 @@ def ground_clearance(
 
 ```
 
+### Live metrics
+
+A metric also takes `every`, `terminate_on_fail`, `terminate_on_pass`, `latch_on_fail`, `latch_on_pass` and `post_result`, which work as they do for a [requirement](#live-checks). With `every` set, the function also runs during the simulation, where `df` is `None`, so it has to measure from `state` there.
+
+``` python
+@rm.metric(unit=us.inch, upper=12 * us.inch, every=50)
+def height(
+    mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+) -> float:
+    """The height of the base now, or its greatest over the whole trial."""
+    if df is None:  # a live check
+        return float(state.data.qpos[2])
+    max_z = df["Bodies/Robot/xpos:z"].max()
+    assert isinstance(max_z, float)
+    return max_z
+
+```
+
+The number is posted as `Requirements/{name}:value`, in the metric's unit, and a metric with limits also posts `Requirements/{name}:result`. A limit broken at any point fails the trial, even when the final number is within it. A latch locks in only the verdict, so the number is still measured, both during the run and when the trial ends.
+
+Control code can read the latest live number with [`last_value`][mujoco_mojo.runtime.runtime_manager.RuntimeManager.last_value], and the latest verdict with `last_passed`:
+
+``` python
+for _ in range(10_000):
+    rm.step(state)
+    # the latest live number, in the metric's unit, or None before the first
+    height_now = rm.last_value(height)
+    if height_now is not None and height_now > 10:
+        apply_recovery(state)
+```
+
 A trial that a requirement ended early still measures its metrics, over the shorter history. A trial that raised an error has none.
 
 The results are available using the manager:
@@ -342,6 +386,21 @@ The results are available using the manager:
 ``` python
 for result in rm.metric_results:
     print(result.name, result.value, result.unit)
+```
+
+An [objective function](../optimization/optimization.md#the-objective-function-contract) reads them with [`load_metrics`][mujoco_mojo.runtime.metric.load_metrics], giving it the telemetry path. Only a unit's name is saved, so also give it `mojo_model.us` to convert with the loaded `unit`:
+
+``` python
+def objective(mojo_model: MojoModel, telemetry: Path, state: MjState) -> float:
+    """Scores a trial by how high the robot got."""
+    peak = load_metrics(telemetry, mojo_model.us)["peak_height"]
+    if peak.value is None:  # the metric gave no number
+        return float("-inf")
+    assert peak.unit is not None
+    # `value` is in the metric's unit, so this is the height in model units
+    return peak.value * peak.unit
+
+
 ```
 
 They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus] and written to `metrics.json` in the trial directory:
@@ -354,7 +413,10 @@ They are also stored on [`TrialStatus`][mujoco_mojo.utils.statusing.TrialStatus]
     "unit": { "name": "inch" },
     "lower": null,
     "upper": 12.0,
-    "message": ""
+    "direction": "minimize",
+    "comment": "The greatest height of the robot over the whole trial.",
+    "message": "",
+    "verdict": true
   }
 ]
 ```

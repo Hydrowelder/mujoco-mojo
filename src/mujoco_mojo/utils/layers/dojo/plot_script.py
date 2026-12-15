@@ -83,6 +83,14 @@ def _environment() -> Environment:
 def literal(value: Any) -> str:
     """`value` as Python source, with the double quotes the rest of Mojo's code is written in."""
     if isinstance(value, str):
+        # math reads better raw, where a raw string can hold it
+        if (
+            "\\" in value
+            and '"' not in value
+            and value.isprintable()
+            and not value.endswith("\\")
+        ):
+            return f'r"{value}"'
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, tuple):
         trailing = "," if len(value) == 1 else ""
@@ -517,6 +525,9 @@ def _context(config: PlotConfig) -> dict[str, Any]:
             format_args.append("scale_x=trendify.AxisScale.LOG")
         if config.y_scale == ScaleType.LOG:
             format_args.append("scale_y=trendify.AxisScale.LOG")
+        # Trendify refuses it between axes of different scales
+        if config.equal_aspect and config.x_scale == config.y_scale:
+            format_args.append("equal_aspect=True")
     if (grid := _grid(config.grid)) is not None:
         format_args.append(f"grid={grid}")
     format_args.append(

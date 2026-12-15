@@ -108,7 +108,7 @@ Two settings keep a message from running away:
 
 ### Long conversations
 
-The conversation so far goes with every message, in the Dojo's [chat](../dojo/sensai.md#the-chat-window) and in [Reloaded](../reloaded/reloaded.md#asking-sensai), so a long one fills the model's context window. Once it fills `sensai.compact_at` of the window (80% by default), SensAI first summarizes its earlier part with the same model, keeping your first question and the latest few as they are, and goes on from the summary.
+The conversation so far goes with every message, in the Dojo's [chat](../dojo/sensai.md#the-chat-sidebar) and in [Reloaded](../reloaded/reloaded.md#asking-sensai), so a long one fills the model's context window. Once it fills `sensai.compact_at` of the window (80% by default), SensAI first summarizes its earlier part with the same model, keeping your first question and the latest few as they are, and goes on from the summary.
 
 Both show how much of the window the conversation takes up, with a way to summarize it on demand: under the Dojo chat's message box, with a **Compact** button, and at the bottom edge of Reloaded's SensAI pane, where clicking **compact** does what `sensai compact` does. The number counts everything that goes with each message, not only the conversation: SensAI's own instructions and tool definitions too, as your model's provider counted them for the last answer, so it shows once SensAI has answered. A `~` before it means the window is a guess (see below).
 
@@ -126,8 +126,9 @@ SensAI hands each request to a specialist, and you can switch any of them off un
 | `sensai.features.job_status` | Answer questions about the job: progress, timing, errors and logs, each trial's inputs, its metrics, and which inputs move them.           |
 | `sensai.features.signals`    | Say which signals the open trial recorded.                                                                                                 |
 | `sensai.features.plot`       | Read and change the trial viewer's plot, load saved plot profiles, compare trials in versus mode, and write the plot as a Trendify script. |
+| `sensai.features.tutorial`   | Add a Show me button to a how-to answer in the Dojo, which points out each control to click.                                               |
 
-All four are on by default. Reloaded only uses `docs`, so with that one off, its `sensai` command says so and asks nothing.
+All five are on by default. Reloaded only uses `docs`, so with that one off, its `sensai` command says so and asks nothing.
 
 ``` toml
 [sensai.features]
@@ -184,7 +185,7 @@ Both are kept in the `search` folder of Mojo's cache (`~/.cache/mujoco-mojo/sear
 
 Indexing started by Reloaded or the Dojo runs in a process of its own, so it carries on if you close them, and logs to `search-index.log` in Mojo's state folder (`~/.local/state/mujoco-mojo` on Linux).
 
-If SensAI is on and you have chosen no model, both ask at launch whether to use Granite, which a yes saves as your choice. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, or set it yourself:
+If SensAI is on and `search_model` is not set, both ask at launch whether to use Granite, which a yes saves as your choice. The Dojo only asks a browser on the machine it runs on. To stop being asked, choose **Don't ask again**, set `search_model = "none"`, or turn the question off:
 
 ``` toml
 [sensai]

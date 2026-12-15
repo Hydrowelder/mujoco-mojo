@@ -2,14 +2,22 @@
 // jumps to one. a section is any element marked `data-toc="<its name>"`. the button back to the top of the page,
 // beside the sidebar's own, lives here too.
 //
-// the sidebar sits beside the page, shown unless collapsed. fullscreen and narrow windows keep the whole width for
-// the page, so there it starts collapsed and opens over the page
+// the sidebar sits beside the page, shown unless collapsed, and moves the page aside. fullscreen keeps its own saved
+// choice, which starts collapsed so that going fullscreen still gives the page the whole width, and docks beside the
+// page when the user opens it. only a narrow window has no width to give, so there it opens over the page
 
 import type { DojoStore } from "../models";
 import type { AlpineMagics } from "../types/global";
+import { setDock } from "./dock";
+import { pageScrollHeight, pageScrollY, scrollPageTo } from "./page-scroll";
 import { loadFlag, saveFlag } from "./stored-flag";
+import { TOC_WIDTH, dragEdge } from "./sidebar-width";
+import { KEY_STEP, applyWidth, clampWidth, loadWidth, saveWidth } from "./toc-width";
 
 export const COLLAPSED_KEY = "mojo-toc-collapsed";
+
+// the same choice while the page is fullscreen, where it is collapsed until the user opens it
+export const FULLSCREEN_COLLAPSED_KEY = "mojo-toc-collapsed-fullscreen";
 
 // a narrower window than this has no width to give a sidebar
 export const WIDE_QUERY = "(min-width: 64rem)";
@@ -43,6 +51,13 @@ export function shownSections(root: ParentNode): HTMLElement[] {
 }
 
 const titleOf = (section: HTMLElement): string => section.dataset["toc"] ?? "";
+
+// the path of the icon a section draws before its name, which the sidebar draws too, so each is written once. a
+// header's own icon is marked `data-toc-icon` (partials/_expander.html), and a section with no header names its icon
+// in that attribute itself. empty for a section with none
+export function iconOf(section: HTMLElement): string {
+  return section.dataset["tocIcon"] || section.querySelector("svg[data-toc-icon] path")?.getAttribute("d") || "";
+}
 
 // the index of the section being read, given the top of each in the window and the one last jumped to.
 //
@@ -80,9 +95,15 @@ export function revealSection(section: HTMLElement): void {
 
 const dojo = (): DojoStore => Alpine.store("dojo") as DojoStore;
 
+// where the choice to collapse the sidebar is saved, which is not the same in fullscreen
+const collapsedKey = (): string => (dojo().isFullscreen ? FULLSCREEN_COLLAPSED_KEY : COLLAPSED_KEY);
+
+// the saved choice for the page as it is now. a fullscreen page starts with the sidebar collapsed
+const savedCollapsed = (): boolean => loadFlag(collapsedKey(), dojo().isFullscreen);
+
 export function tableOfContents() {
   return {
-    // the saved choice for the sidebar beside the page
+    // the saved choice for the sidebar beside the page, in fullscreen or out of it
     collapsed: false,
     // whether it is open over the page, which is never saved
     overlaid: false,
@@ -90,8 +111,12 @@ export function tableOfContents() {
     // whether the page is far enough down to offer a way back to its top
     scrolled: false,
     titles: [] as string[],
+    // the icon path of each title, in its order, empty for one with none
+    icons: [] as string[],
     current: "",
     jumpedTo: "",
+    // the width the user dragged the sidebar to, in pixels, or null for the default
+    width: null as number | null,
     _frame: null as number | null,
     _stop: null as AbortController | null,
 
@@ -101,7 +126,7 @@ export function tableOfContents() {
 
     // whether the sidebar belongs beside the page rather than over it
     get beside(): boolean {
-      return this.wide && !dojo().isFullscreen;
+      return this.wide;
     },
 
     get open(): boolean {
@@ -109,7 +134,9 @@ export function tableOfContents() {
     },
 
     init() {
-      this.collapsed = loadFlag(COLLAPSED_KEY);
+      this.collapsed = savedCollapsed();
+      this.width = loadWidth();
+      applyWidth(this.width);
       const stop = new AbortController();
       this._stop = stop;
       const wide = window.matchMedia(WIDE_QUERY);
@@ -123,13 +150,14 @@ export function tableOfContents() {
         { signal: stop.signal },
       );
       (this as unknown as AlpineMagics).$watch("$store.dojo.isFullscreen", () => this._relayout());
+      // in the capture phase, which also hears the body when it is what scrolls
       window.addEventListener(
         "scroll",
         () => {
-          this.scrolled = window.scrollY > TOP_AFTER;
+          this.scrolled = pageScrollY() > TOP_AFTER;
           if (this.open) this._schedule();
         },
-        { passive: true, signal: stop.signal },
+        { capture: true, passive: true, signal: stop.signal },
       );
       // capture, to run ahead of base.html's escape handler, which leaves fullscreen
       window.addEventListener("keydown", (e) => this._onKey(e), { capture: true, signal: stop.signal });
@@ -146,6 +174,7 @@ export function tableOfContents() {
     // called by Alpine when the component is removed from the page
     destroy() {
       this._stop?.abort();
+      setDock("left", null);
       if (this._frame !== null) cancelAnimationFrame(this._frame);
       this._frame = null;
     },
@@ -165,10 +194,12 @@ export function tableOfContents() {
       const titles = sections.map(titleOf);
       // assigned only on a change, so the list is not redrawn on every scroll
       if (titles.join("\n") !== this.titles.join("\n")) this.titles = titles;
-      this.scrolled = window.scrollY > TOP_AFTER;
+      const icons = sections.map(iconOf);
+      if (icons.join("\n") !== this.icons.join("\n")) this.icons = icons;
+      this.scrolled = pageScrollY() > TOP_AFTER;
       const page = {
-        y: window.scrollY,
-        max: document.documentElement.scrollHeight - window.innerHeight,
+        y: pageScrollY(),
+        max: pageScrollHeight() - window.innerHeight,
         viewHeight: window.innerHeight,
       };
       const tops = sections.map((el) => el.getBoundingClientRect().top);
@@ -182,12 +213,16 @@ export function tableOfContents() {
       const docked = this.beside && this.open && this.available;
       if (store.tocDocked === docked) return;
       store.tocDocked = docked;
+      // the width is the variable that sizes the sidebar, so a drag on its edge moves the page without more than that
+      setDock("left", docked ? "var(--toc-room)" : null);
       // plots follow only the window's width, so they are told it changed once the page has its new one
       void (this as unknown as AlpineMagics).$nextTick(() => window.dispatchEvent(new Event("resize")));
     },
 
-    // for a change of fullscreen or window width, which may move the sidebar beside the page or over it
+    // for a change of fullscreen, which has its own choice, or of window width, which may move the sidebar beside the
+    // page or over it
     _relayout() {
+      this.collapsed = savedCollapsed();
       this.overlaid = false;
       this._makeRoom();
       this._schedule();
@@ -196,11 +231,40 @@ export function tableOfContents() {
     toggle() {
       if (this.beside) {
         this.collapsed = !this.collapsed;
-        saveFlag(COLLAPSED_KEY, this.collapsed);
+        saveFlag(collapsedKey(), this.collapsed);
       } else {
         this.overlaid = !this.overlaid;
       }
       this.refresh();
+    },
+
+    // sets the width, which the page beside the sidebar follows through the CSS variable. null is the default
+    _setWidth(px: number | null) {
+      this.width = px === null ? null : clampWidth(px, window.innerWidth);
+      applyWidth(this.width);
+    },
+
+    // plots follow only the window's width, so they are told it changed once the page has its new one
+    _widthChanged() {
+      saveWidth(this.width);
+      void (this as unknown as AlpineMagics).$nextTick(() => window.dispatchEvent(new Event("resize")));
+    },
+
+    // drags the sidebar's right edge
+    startResize(e: PointerEvent) {
+      dragEdge(TOC_WIDTH, e, (px) => this._setWidth(px), () => this._widthChanged());
+    },
+
+    // the arrow keys move the edge when it has the focus
+    nudgeWidth(direction: -1 | 1, from: number) {
+      this._setWidth((this.width ?? from) + direction * KEY_STEP);
+      this._widthChanged();
+    },
+
+    // a double click puts the default back
+    resetWidth() {
+      this._setWidth(null);
+      this._widthChanged();
     },
 
     // closes a sidebar that is over the page. one beside it stays
@@ -219,7 +283,7 @@ export function tableOfContents() {
 
     toTop() {
       this.jumpedTo = "";
-      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      scrollPageTo({ top: 0, behavior: scrollBehavior() });
       this.dismiss();
     },
 

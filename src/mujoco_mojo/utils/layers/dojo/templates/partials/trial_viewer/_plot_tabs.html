@@ -8,7 +8,8 @@
 
 {% from 'partials/trial_viewer/_macros.html' import tab_strip %}
 <div class="card px-2 py-0 w-full"
-     data-toc="Plot">
+     data-toc="Plot"
+     data-toc-icon="M3 3v18h18M7 14c2-5 4-5 6 0s4 4 6-1">
     <!-- same tab_strip() macro Signal Lab uses (_signal_lab.html), so both
          bars stay pixel-identical with nothing to keep in sync by hand. A
          plot tab's name is its own config.title (no separate name field -
@@ -23,8 +24,11 @@
          the tab being closed is part of a multi-selection and closes the
          whole group if so, so both the close button and a middle-click
          (tab_strip's own listener) act on a selection the same way. -->
-    {% call tab_strip('plotTabs', 'plotActiveTabId', 'tab.config.title', '_isPlotTabDirty(tab)', 'switchPlotTab', 'closePlotTab', 'reorderPlotTabs', 'mojo:plot-close-tab', 'newPlotTab', 'New plot tab', renamable=true, duplicate_fn='duplicatePlotTab', select_fn='selectPlotTab', selected_expr='selectedPlotTabIds.includes(tab.id)') %}
+    {% call tab_strip('plotTabs', 'plotActiveTabId', 'tab.config.title', '_isPlotTabDirty(tab)', 'switchPlotTab', 'closePlotTab', 'reorderPlotTabs', 'mojo:plot-close-tab', 'newPlotTab', 'New plot tab', renamable=true, duplicate_fn='duplicatePlotTab', select_fn='selectPlotTab', selected_expr='selectedPlotTabIds.includes(tab.id)', math_names=true) %}
         <button @click="reopenLastClosedPlotTab()"
+                data-tour="Reopen plot tab"
+                data-about="Brings back the plot tab closed last"
+                data-tour-when="after closing a plot tab"
                 x-show="closedPlotTabs.length > 0"
                 :title="closedPlotTabs.length > 0 ? `Reopen '${closedPlotTabs[0].config.title || 'untitled'}'` : ''"
                 class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">

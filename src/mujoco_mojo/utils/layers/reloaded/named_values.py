@@ -1,16 +1,22 @@
 """Pinning a named value in Reloaded: reading a typed value into a pin that fits the value it replaces, and writing a stored value the way it is typed."""
 
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpydantic import NDArray
 
-from mujoco_mojo.stochas import NamedValue, ValueName
+from mujoco_mojo.stochas import NamedValue, NamedValueDict, ValueName
 
-__all__ = ["pinned_value", "shown_value"]
+__all__ = ["overrides_in", "pinned_value", "shown_value"]
 
 _KIND_WORDS = {"b": "True or False", "i": "whole numbers", "u": "whole numbers"}
 """What a value of each NumPy kind takes, for saying why a pin does not fit it."""
+
+
+def overrides_in(path: Path) -> NamedValueDict[NDArray]:
+    """The named values the JSON file `path` holds. Raises `OSError` for a file that cannot be read and `ValueError` for one that is not named values."""
+    return NamedValueDict[NDArray].model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def shown_value(stored: Any) -> Any:

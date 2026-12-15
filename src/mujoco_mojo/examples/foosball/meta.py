@@ -10,6 +10,16 @@ TIMESTEP = 2 * US.ms
 """The physics step, which the servos' command history is sized from."""
 
 
+class Algorithm(StrEnum):
+    """How a side's bars are controlled."""
+
+    SCRIPTED = "scripted"
+    """The hand-written player."""
+
+    NEURAL = "neural"
+    """A small neural net, which only plays well once trained."""
+
+
 class TableDimension(float, Enum):
     LENGTH = 48 * US.inch
     WIDTH = 27 * US.inch

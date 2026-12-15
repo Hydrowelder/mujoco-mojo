@@ -47,7 +47,7 @@ def main() -> int:
     for version in pushed_tags:
         # matched via parse_changelog's structured entries, not a string
         # search - expected_header is only for the error messages below
-        expected_header = f"## Version {version} ({today_str})"
+        expected_header = f"## [{version}] - {today_str}"
         entry = entries_by_version.get(version)
 
         if entry is None:

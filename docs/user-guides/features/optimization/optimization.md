@@ -60,6 +60,14 @@ The **Objective Function** is the "grade" you give to a simulation. It is a stan
 
 A valid objective function must accept the [`MojoModel`][mujoco_mojo.mojo_model.MojoModel], the `Path` to the telemetry outputs requested during runtime, and an [`MjState`][mujoco_mojo.mj_state.MjState] object.
 
+To score on numbers the runtime already measured, read its [metrics](../requirements/requirements.md#metrics) from the telemetry path. The example's runtime registers two, and the Dojo can compare them across trials alongside the score.
+
+???+ example "Example: Registering Metrics"
+
+    ``` python
+    --8<-- "src/mujoco_mojo/examples/boxes_and_springs_optimization/simulation.py:metrics"
+    ```
+
 ???+ example "Example: Scoring Performance"
 
     ``` python
@@ -115,9 +123,9 @@ Open the finished (or running) job in the [Dojo](../dojo/dojo.md) with [`mujoco-
 
 It also has a **Morph** tab, which a Monte Carlo job does not. [Morph](../dojo/morph.md) shows the history of your optimization using [`optuna-dashboard`](https://github.com/optuna/optuna-dashboard): how the score improved, which design variables mattered, and where the search looked.
 
-Morph reads the study's storage database, which an optimization job writes to its workdir by default. Running with `--no-storage` turns it off.
+Morph reads the study's storage database, which an optimization job writes to its workdir by default. Running with `--no-storage`, or `storage=False` from Python, turns it off.
 
-To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../workflow/init.md) comes with `post_process.sh`, which reads the same database. See [Plot an Optimization](../../workflow/post-processing.md#plot-an-optimization).
+To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../workflow/init.md) comes with `scripts/post_process.sh`, which reads the same database. See [Plot an Optimization](../../workflow/post-processing.md#plot-an-optimization).
 
 ---
 

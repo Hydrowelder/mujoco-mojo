@@ -4,7 +4,14 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, cast
 
 import mujoco
 import numpy as np
-from pydantic import Discriminator, PrivateAttr, Tag, field_validator, model_validator
+from pydantic import (
+    Discriminator,
+    Field,
+    PrivateAttr,
+    Tag,
+    field_validator,
+    model_validator,
+)
 
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.mj_state import MjState
@@ -15,6 +22,7 @@ from mujoco_mojo.typing import ProximityType, SignalCategory, Vec3
 from mujoco_mojo.utils.color import Color
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     ColumnMetadata,
     Dimension,
@@ -24,7 +32,7 @@ from mujoco_mojo.utils.signal_metadata import (
     dim,
     merge_signal_metadata,
 )
-from mujoco_mojo.visualization import LineConfig
+from mujoco_mojo.visualization import LineConfig, line_radius
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.runtime_manager import RuntimeManager
@@ -78,6 +86,9 @@ class Proximity(MojoBaseModel):
 
     active: bool = True
     """Whether this pair is being measured. An inactive pair is not drawn, logged or calculated, so a pair that no longer matters costs nothing. A direct call to `get_proximity` still works."""
+
+    width_scale: float | None = Field(default=None, ge=0)
+    """Width multiplier for this pair's clearance line. `None` falls back to `VisualizationSettings.clearance_line_width_scale`."""
 
     _last_t: float = PrivateAttr(default=np.nan)
     _last_p1: Vec3 = PrivateAttr(default_factory=lambda: np.full(3, np.nan))
@@ -159,7 +170,7 @@ class Proximity(MojoBaseModel):
         rad_volume_2 = self.volume_2._rad
 
         vec_volume_1_to_volume_2 = pos_volume_2 - pos_volume_1
-        d_centers = float(np.linalg.norm(vec_volume_1_to_volume_2))
+        d_centers = norm(vec_volume_1_to_volume_2)
         dist = d_centers - (rad_volume_1 + rad_volume_2)
 
         dist = max(0.0, dist)  # clip to zero
@@ -479,11 +490,16 @@ class Proximity(MojoBaseModel):
         # request()'s sampler (or some other caller) already computed it this step
         _dist, p1, p2, _prox_type = self.get_proximity(state)
 
+        scale = (
+            self.width_scale
+            if self.width_scale is not None
+            else self._vis.clearance_line_width_scale
+        )
         return LineConfig(
             pos1=p1,
             pos2=p2,
-            color=Color[self._vis.clearance_line].rgba,
-            width=0.005,
+            color=Color.rgba_of(self._vis.clearance_line),
+            width=line_radius(state.model, scale),
         )
 
     @property

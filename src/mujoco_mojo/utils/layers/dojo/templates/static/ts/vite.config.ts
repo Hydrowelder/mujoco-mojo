@@ -62,6 +62,7 @@ const BUNDLED_LICENSES = "bundled-licenses.json";
 const UNBUNDLED = [
   "@fontsource-variable/roboto", // inlined into main.css as a data url
   "litegraph.js", // copied into vendored/
+  "mathjax", // copied into vendored/
   "tailwindcss", // its base styles are in main.css
 ];
 
@@ -174,6 +175,16 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
+    // dist/ is served at /mojo-static/dist/. A lazy chunk's dependencies are
+    // preloaded from the build's base, which is "/" by default, so each was
+    // asked for at /assets/<name>.js, a 404 the browser logs as a blocked
+    // module and which meant no preloading at all. The dev server keeps "/",
+    // where the page loads the sources from Vite itself
+    {
+      name: "mojo-build-base",
+      config: (_, { command }) =>
+        command === "build" ? { base: "/mojo-static/dist/" } : {},
+    },
     watchTemplates(),
     thirdPartyLicenses(),
     // litegraph.js's npm build is a bare global-assigning IIFE with no
@@ -194,6 +205,12 @@ export default defineConfig({
           src: "node_modules/litegraph.js/css/litegraph.css",
           dest: "vendored",
           rename: { stripBase: true },
+        },
+        // self-contained (its glyphs are inside it), so math needs no other request
+        {
+          src: "node_modules/mathjax/es5/tex-svg.js",
+          dest: "vendored",
+          rename: { stripBase: true, name: "mathjax-tex-svg.js" },
         },
         // marks static/dist/ as a package for hatchling's wheel build to
         // pick up, matching static/__init__.py and static/vendored/__init__.py

@@ -200,7 +200,7 @@ A recorder can draw more than the camera sees. `show_proximities` draws the line
 
     If you need a trail, keep `duration` short and raise `record_decimation`. These times are from a small scene, so yours will differ.
 
-`duration` is how far back the trail reaches, and the trail fades toward its oldest end. `color` and `width` style it, and `record_decimation` records a point only every few steps, which keeps the trail short on a fine timestep. The default color is the `visualization.trace_line` setting.
+`duration` is how far back the trail reaches, and the trail fades toward its oldest end. `color` and `width_scale` style it, and `record_decimation` records a point only every few steps, which keeps the trail short on a fine timestep. The default color and width scale are the `visualization.trace_line` and `visualization.trace_line_width_scale` settings.
 
 ### Drawing Anything Else
 

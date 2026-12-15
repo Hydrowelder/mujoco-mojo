@@ -108,3 +108,36 @@ def test_an_invalid_payload_is_rejected_before_the_conflict_check(
         params={"overwrite": "false"},
     )
     assert response.status_code == 422
+
+
+def test_a_profiles_folder_reached_through_a_symlink_saves_and_deletes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A home folder that is a symlink made every save a 500."""
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.setattr(mosaic, "PROFILES_DIR", link / "profiles")
+    app = FastAPI()
+    app.include_router(mosaic.router, prefix="/mosaic")
+    client = TestClient(app)
+
+    saved = _save(client, "folder/p1")
+
+    assert saved.status_code == 200
+    assert saved.json() == {"name": "folder/p1"}
+    assert client.delete("/mosaic/api/profiles/folder/p1").status_code == 200
+    assert (real / "profiles").is_dir()
+    assert not (real / "profiles" / "folder").exists()
+
+
+def test_a_save_that_cannot_write_says_why(client: TestClient) -> None:
+    # a file where the profile's folder would go
+    assert _save(client, "taken").status_code == 200
+    (mosaic._get_profiles_dir() / "blocked").write_text("")
+
+    response = _save(client, "blocked/p1")
+
+    assert response.status_code == 500
+    assert "blocked" in response.json()["detail"]

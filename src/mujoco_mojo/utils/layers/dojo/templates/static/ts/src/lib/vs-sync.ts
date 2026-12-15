@@ -3,6 +3,7 @@
 // and which columns, what is still missing, and the trial chips.
 
 import { refFrameActive } from "./ref-frame";
+import { trialDataUrl } from "./trial-data";
 import { trialOutcome } from "./trial-status";
 import type { PlotConfig } from "./plot-config.generated";
 import type { PlotProfile, VersusState } from "./plot-profile";
@@ -75,17 +76,28 @@ export function vsActiveColumns(config: PlotConfig): string[] {
   return activeCols;
 }
 
-// whether a comparison trial's data needs fetching: it has none yet, lacks a
-// column, or a reference frame is set (its data depends on the frame)
+// what a trial's numbers are made with, besides which columns are asked for:
+// the filters (a reference frame is one), the unit system and the point limit.
+// Comparison data loaded under another key is stale
+export function vsDataKey(
+  config: PlotConfig,
+  isEnumCol: (col: string) => boolean,
+): string {
+  const url = trialDataUrl("", vsActiveColumns(config), config, isEnumCol);
+  const params = new URLSearchParams(url.split("?")[1] ?? "");
+  params.delete("cols");
+  return params.toString();
+}
+
+// whether a comparison trial's data needs fetching: it has none yet or lacks a
+// column
 export function vsNeedsFetch(
   existing: Record<string, number[]> | undefined,
   cols: string[],
-  frameActive: boolean,
 ): boolean {
   return (
     !existing ||
-    cols.some((col) => !Object.prototype.hasOwnProperty.call(existing, col)) ||
-    frameActive
+    cols.some((col) => !Object.prototype.hasOwnProperty.call(existing, col))
   );
 }
 

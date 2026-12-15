@@ -17,7 +17,12 @@ from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.typing import GeomName, JointName, MeshName
 from mujoco_mojo.utils.proximity import Proximity
 from mujoco_mojo.utils.signal_metadata import TransformType
-from mujoco_mojo.utils.statusing import RequirementResult, TrialStatus
+from mujoco_mojo.utils.statusing import (
+    METRICS_FNAME,
+    REQUIREMENTS_FNAME,
+    RequirementResult,
+    TrialStatus,
+)
 from typing import Any, Never
 
 
@@ -40,6 +45,25 @@ def test_runtime_manager_lifecycle(rm: SignalManager) -> None:
 
         # Verify close was called on exit
         mock_close.assert_called_once()
+
+
+def test_a_step_that_takes_no_sample_skips_the_forward_pass_a_sample_needs(
+    mj_setup, rm: SignalManager
+) -> None:
+    """Every step runs one forward pass at its start, and one more only where signals are sampled, so decimating the signals saves the passes between."""
+    model, data = mj_setup
+    state = MjState(model, data)
+    rm.record_decimation = 3
+    mgr = RuntimeManager(signal_manager=rm)
+
+    with patch(
+        "mujoco_mojo.runtime.runtime_manager.mujoco.mj_forward", wraps=mujoco.mj_forward
+    ) as forward:
+        for _ in range(6):
+            mgr.step(state)
+
+    # six at the start of a step, and one more for each of the two sampled steps
+    assert forward.call_count == 8
 
 
 def test_resolution_on_first_step(mj_setup, rm: SignalManager) -> None:
@@ -1118,6 +1142,70 @@ def test_missing_parquet_does_not_crash(tmp_path: Path) -> None:
 
     assert len(mgr.requirement_results) == 1
     assert mgr.requirement_results[0].passed is True
+
+
+def test_a_requirements_comment_is_given_or_its_functions_docstring(
+    tmp_path: Path,
+) -> None:
+    """A comment that is given wins over the docstring, and `use_docstring` turns the docstring off."""
+
+    def documented(mojo_model, state, df) -> tuple[bool, str]:
+        """Stays **upright** the whole run."""
+        return True, "ok"
+
+    mgr = RuntimeManager(results_dir=tmp_path)
+    mgr._mojo_model = MagicMock()
+    mgr._last_state = MagicMock()
+    mgr.add_requirement(documented)
+    mgr.add_requirement(documented, name="given", comment="Given")
+    mgr.add_requirement(documented, name="off", use_docstring=False)
+    mgr.add_requirement(lambda m, s, df: (True, "ok"), name="lambda")
+
+    mgr._evaluate_requirements()
+
+    assert {r.name: r.comment for r in mgr.requirement_results} == {
+        "documented": "Stays **upright** the whole run.",
+        "given": "Given",
+        "off": "",
+        "lambda": "",
+    }
+
+
+def test_a_run_with_no_signals_still_evaluates_and_saves_its_results(
+    tmp_path: Path,
+) -> None:
+    """With no signal manager the functions get no telemetry, and the files go to `results_dir`."""
+    seen: list[object] = []
+    mgr = RuntimeManager(results_dir=tmp_path)
+    mgr._mojo_model = MagicMock()
+    mgr._last_state = MagicMock()
+    mgr.add_requirement(lambda m, s, df: (seen.append(df) is None, "ok"), name="check")
+    mgr.add_metric(lambda m, s, df: 2.0, name="goals", upper=3.0)
+
+    mgr._evaluate_requirements()
+
+    assert seen == [None]
+    assert {r.name: r.passed for r in mgr.requirement_results} == {
+        "check": True,
+        "goals": True,
+    }
+    assert mgr.metric_results[0].value == pytest.approx(2.0)
+    assert (tmp_path / REQUIREMENTS_FNAME).exists()
+    assert (tmp_path / METRICS_FNAME).exists()
+
+
+def test_a_run_with_no_signals_and_no_folder_keeps_its_results_in_memory(
+    tmp_path: Path,
+) -> None:
+    mgr = RuntimeManager()
+    mgr._mojo_model = MagicMock()
+    mgr._last_state = MagicMock()
+    mgr.add_metric(lambda m, s, df: 2.0, name="goals")
+
+    mgr._evaluate_requirements()
+
+    assert mgr.metric_results[0].value == pytest.approx(2.0)
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize(

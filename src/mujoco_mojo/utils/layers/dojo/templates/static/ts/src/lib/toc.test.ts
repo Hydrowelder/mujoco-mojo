@@ -3,15 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   COLLAPSED_KEY,
+  FULLSCREEN_COLLAPSED_KEY,
   READING_LINE,
   REVEAL_EVENT,
   REVEAL_MS,
   TOP_AFTER,
   WIDE_QUERY,
   currentSection,
+  iconOf,
   shownSections,
   tableOfContents,
 } from "./toc";
+import { KEY_STEP, MAX_WIDTH, MIN_WIDTH, WIDTH_KEY, WIDTH_VARIABLE } from "./toc-width";
 
 // a page 800 px tall that can scroll 1000
 const page = (y: number) => ({ y, max: 1000, viewHeight: 800 });
@@ -137,7 +140,33 @@ describe("shownSections", () => {
   });
 });
 
+describe("iconOf", () => {
+  it("reads the icon of a section's header", () => {
+    const el = section("Logs");
+    el.innerHTML = '<svg data-toc-icon><path d="M1 1h2"/></svg><svg><path d="M9 9"/></svg>';
+    expect(iconOf(el)).toBe("M1 1h2");
+  });
+
+  it("reads the icon a section with no header names itself", () => {
+    const el = section("Plot");
+    el.dataset["tocIcon"] = "M3 3v18";
+    expect(iconOf(el)).toBe("M3 3v18");
+  });
+
+  it("is empty for a section with none, and ignores an unmarked icon", () => {
+    const el = section("Logs");
+    el.innerHTML = '<svg><path d="M9 9"/></svg>';
+    expect(iconOf(el)).toBe("");
+  });
+});
+
 describe("tableOfContents", () => {
+  it("lists the icon of each section, empty for one with none", () => {
+    section("Plot").dataset["tocIcon"] = "M3 3v18";
+    section("Logs");
+    expect(boot().icons).toEqual(["M3 3v18", ""]);
+  });
+
   it("is available only with sections to jump between", () => {
     section("Plot");
     const toc = boot();
@@ -164,12 +193,9 @@ describe("tableOfContents", () => {
     expect(boot().open).toBe(true);
   });
 
-  it.each([
-    ["in fullscreen", () => (dojoStore.isFullscreen = true)],
-    ["in a narrow window", () => (wide.matches = false)],
-  ])("starts collapsed %s, opens over the page and saves nothing", (_where, arrange) => {
+  it("starts collapsed in a narrow window, opens over the page and saves nothing", () => {
     twoSections();
-    arrange();
+    wide.matches = false;
     const toc = boot();
     expect([toc.beside, toc.open]).toEqual([false, false]);
     toc.toggle();
@@ -177,15 +203,50 @@ describe("tableOfContents", () => {
     expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
   });
 
-  it("moves with fullscreen, which it never stays open into or out of", () => {
+  it("tells the page how much room it takes while it is beside it, and gives it back when it is not", () => {
     twoSections();
     const toc = boot();
+    expect(document.documentElement.style.getPropertyValue("--dock-left")).toBe("var(--toc-room)");
+    toc.toggle();
+    expect(document.documentElement.style.getPropertyValue("--dock-left")).toBe("");
+    toc.toggle();
+    toc.destroy();
+    expect(document.documentElement.style.getPropertyValue("--dock-left")).toBe("");
+  });
+
+  it("starts collapsed in fullscreen, so the page keeps its whole width", () => {
+    twoSections();
+    dojoStore.isFullscreen = true;
+    const toc = boot();
+    expect([toc.beside, toc.open, dojoStore.tocDocked]).toEqual([true, false, false]);
+  });
+
+  it("moves the page aside in fullscreen when the user opens it, and remembers that apart from the other choice", () => {
+    twoSections();
+    dojoStore.isFullscreen = true;
+    const toc = boot();
+    toc.toggle();
+    expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
+    expect(localStorage.getItem(FULLSCREEN_COLLAPSED_KEY)).toBe("0");
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+    expect(boot().open).toBe(true);
+  });
+
+  it("has a choice for fullscreen and one for the page out of it, each kept as it was left", () => {
+    twoSections();
+    const toc = boot();
+    expect(toc.open).toBe(true);
     setFullscreen(true);
     expect([toc.open, dojoStore.tocDocked]).toEqual([false, false]);
     toc.toggle();
+    expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
     setFullscreen(false);
     expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
+    toc.toggle();
+    expect(toc.open).toBe(false);
     setFullscreen(true);
+    expect(toc.open).toBe(true);
+    setFullscreen(false);
     expect(toc.open).toBe(false);
   });
 
@@ -248,7 +309,7 @@ describe("tableOfContents", () => {
 
   it("scrolls back to the top, closing a sidebar over the page", () => {
     twoSections();
-    dojoStore.isFullscreen = true;
+    wide.matches = false;
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const toc = boot();
     toc.toggle();
@@ -259,7 +320,7 @@ describe("tableOfContents", () => {
 
   it("closes after a jump when over the page", () => {
     twoSections();
-    dojoStore.isFullscreen = true;
+    wide.matches = false;
     const toc = boot();
     toc.toggle();
     toc.jump("Logs");
@@ -280,8 +341,10 @@ describe("escape", () => {
 
   const pressEscape = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
+  // only a narrow window opens the sidebar over the page, where Escape is its to take
   const openedInFullscreen = () => {
     twoSections();
+    wide.matches = false;
     dojoStore.isFullscreen = true;
     const toc = boot();
     toc.toggle();
@@ -305,6 +368,16 @@ describe("escape", () => {
     expect(leaveFullscreen).toHaveBeenCalledOnce();
   });
 
+  it("passes a sidebar beside a fullscreen page by, which Escape leaves fullscreen from", () => {
+    twoSections();
+    dojoStore.isFullscreen = true;
+    const toc = boot();
+    toc.toggle();
+    pressEscape();
+    expect(toc.open).toBe(true);
+    expect(leaveFullscreen).toHaveBeenCalledOnce();
+  });
+
   it.each(["changelogOpen", "settingsOpen"] as const)("leaves the key to a window over the page (%s)", (flag) => {
     const toc = openedInFullscreen();
     dojoStore[flag] = true;
@@ -319,5 +392,116 @@ describe("escape", () => {
     pressEscape();
     expect(toc.open).toBe(true);
     expect(leaveFullscreen).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the width of the sidebar", () => {
+  const variable = () => document.documentElement.style.getPropertyValue(WIDTH_VARIABLE);
+
+  // the edge that is dragged, in a sidebar that is `width` wide
+  function edge(width = 192) {
+    const nav = document.createElement("nav");
+    nav.getBoundingClientRect = () => ({ width }) as DOMRect;
+    const handle = document.createElement("div");
+    handle.setPointerCapture = vi.fn();
+    nav.appendChild(handle);
+    document.body.appendChild(nav);
+    return handle;
+  }
+
+  const grab = (toc: ReturnType<typeof tableOfContents>, handle: HTMLElement, x: number) =>
+    toc.startResize({ currentTarget: handle, clientX: x, pointerId: 1 } as unknown as PointerEvent);
+
+  const pointer = (handle: HTMLElement, type: string, x = 0) =>
+    handle.dispatchEvent(Object.assign(new Event(type), { clientX: x }));
+
+  beforeEach(() => {
+    document.documentElement.style.removeProperty(WIDTH_VARIABLE);
+    twoSections();
+  });
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty(WIDTH_VARIABLE);
+    document.body.classList.remove("select-none");
+  });
+
+  it("is the default until the user drags it", () => {
+    const toc = boot();
+    expect(toc.width).toBeNull();
+    expect(variable()).toBe("");
+  });
+
+  it("comes back as it was saved", () => {
+    localStorage.setItem(WIDTH_KEY, "300");
+    expect(boot().width).toBe(300);
+    expect(variable()).toBe("300px");
+  });
+
+  it("follows the pointer while the edge is dragged, and is saved when it is let go", () => {
+    const toc = boot();
+    const handle = edge(192);
+    grab(toc, handle, 190);
+    pointer(handle, "pointermove", 250);
+    expect([toc.width, variable()]).toEqual([252, "252px"]);
+    expect(localStorage.getItem(WIDTH_KEY)).toBeNull();
+    pointer(handle, "pointerup");
+    expect(localStorage.getItem(WIDTH_KEY)).toBe("252");
+    // a move after the drop is not part of it
+    pointer(handle, "pointermove", 400);
+    expect(toc.width).toBe(252);
+  });
+
+  it("captures the pointer, and stops the page's text being selected while it is dragged", () => {
+    const toc = boot();
+    const handle = edge();
+    grab(toc, handle, 190);
+    expect(handle.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(document.body.classList.contains("select-none")).toBe(true);
+    pointer(handle, "pointercancel");
+    expect(document.body.classList.contains("select-none")).toBe(false);
+  });
+
+  it("stays within what a sidebar can be", () => {
+    const toc = boot();
+    const handle = edge(192);
+    grab(toc, handle, 190);
+    pointer(handle, "pointermove", -500);
+    expect(toc.width).toBe(MIN_WIDTH);
+    pointer(handle, "pointermove", 5000);
+    expect(toc.width).toBe(MAX_WIDTH);
+    pointer(handle, "pointerup");
+  });
+
+  it("tells the plots once it is let go, not on every move", () => {
+    const toc = boot();
+    const resized = vi.fn();
+    window.addEventListener("resize", resized);
+    const handle = edge();
+    grab(toc, handle, 190);
+    pointer(handle, "pointermove", 220);
+    pointer(handle, "pointermove", 260);
+    expect(resized).not.toHaveBeenCalled();
+    pointer(handle, "pointerup");
+    expect(resized).toHaveBeenCalledOnce();
+    window.removeEventListener("resize", resized);
+  });
+
+  it("is moved by the arrow keys from the width it has", () => {
+    const toc = boot();
+    toc.nudgeWidth(1, 192);
+    expect(toc.width).toBe(192 + KEY_STEP);
+    toc.nudgeWidth(-1, 192);
+    toc.nudgeWidth(-1, 192);
+    expect(toc.width).toBe(192 - KEY_STEP);
+    expect(localStorage.getItem(WIDTH_KEY)).toBe(String(192 - KEY_STEP));
+  });
+
+  it("goes back to the default on a double click, and forgets the saved width", () => {
+    localStorage.setItem(WIDTH_KEY, "300");
+    const toc = boot();
+    toc.resetWidth();
+    expect(toc.width).toBeNull();
+    expect(variable()).toBe("");
+    expect(localStorage.getItem(WIDTH_KEY)).toBeNull();
   });
 });

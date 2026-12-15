@@ -18,6 +18,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from mujoco_mojo.settings import MujocoMojoSettings
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.job_table import further_trials_text, rounded_down
 from mujoco_mojo.utils.statusing import (
     FAILED_COMPLETIONS,
@@ -291,7 +292,7 @@ def describe_summary(job: JobStatus, at: datetime) -> str:
         f"Waiting to start: {_waiting(job, running)}",
         f"Progress: {job.progress:.1%}",
         f"Progress bar: {job.progress_bar}",
-        f"Elapsed: {job.elapsed}",
+        f"Elapsed: {job.total_elapsed}",
         f"Average trial duration: {job.average_trial_duration}",
         f"Estimated time remaining: {job.time_remaining_average_success}",
         f"Complete: {job.is_done}",
@@ -302,6 +303,18 @@ def describe_summary(job: JobStatus, at: datetime) -> str:
             f"Requirement failure rate: {job.failure_rate:.1%}",
             f"Error rate: {job.error_rate:.1%}",
         ]
+    scored = [
+        (status.score, trial_num)
+        for trial_num, status in _statuses(job)
+        if status.score is not None
+    ]
+    if scored:
+        pick = min if job.direction is Direction.MINIMIZE else max
+        score, trial_num = pick(scored)
+        lines.append(
+            f"Best score: {score:.6g} (trial {trial_num}), of {len(scored)} scored trials"
+            " (get_trial_scores ranks them)"
+        )
     return "\n".join(lines)
 
 
@@ -380,6 +393,42 @@ def describe_ranking(
     return "\n".join(lines)
 
 
+def describe_scores(job: JobStatus, count: int, best: bool = True) -> str:
+    """The trials an optimization scored best, or worst, each with its score and how it ended. Which end is best follows the job's direction."""
+    rows = [
+        (status.score, trial_num, status.completion)
+        for trial_num, status in _statuses(job)
+        if status.score is not None
+    ]
+    if not rows:
+        return "No trial has a score. Only an optimization scores its trials, and a trial with no run worth scoring has none."
+
+    maximizing = job.direction is not Direction.MINIMIZE
+    # the highest score first when it is the best one wanted of a maximizing job, or the worst of a minimizing one
+    highest_first = maximizing == best
+    rows.sort(key=lambda item: (item[0], item[1]), reverse=highest_first)
+    shown = rows[: max(1, min(count, _MAX_LISTED))]
+
+    values = [score for score, _, _ in rows]
+    goal = (
+        "The job maximizes its score, so higher is better."
+        if job.direction is Direction.MAXIMIZE
+        else "The job minimizes its score, so lower is better."
+        if job.direction is Direction.MINIMIZE
+        else "The job's direction is not recorded, so higher is taken as better."
+    )
+    lines = [
+        f"{'Best' if best else 'Worst'} {len(shown)} of {len(rows)} scored trials, "
+        f"{'highest' if highest_first else 'lowest'} first. {goal}",
+        f"  the scores run from {min(values):.6g} to {max(values):.6g}, median {statistics.median(values):.6g}",
+    ]
+    lines += [
+        f"  Trial {trial_num}: {score:.6g} ({completion})"
+        for score, trial_num, completion in shown
+    ]
+    return "\n".join(lines)
+
+
 def _quantile(sorted_values: list[float], fraction: float) -> float:
     """The value `fraction` of the way up a sorted list, by nearest rank."""
     return sorted_values[max(0, ceil(fraction * len(sorted_values)) - 1)]
@@ -412,7 +461,7 @@ def describe_duration_statistics(job: JobStatus) -> str:
             f"({totals['generating'] / working:.0%}), solving {fmt_duration(totals['solving'])} "
             f"({totals['solving'] / working:.0%})"
         )
-    elapsed = job.elapsed.total_seconds()
+    elapsed = job.total_elapsed.total_seconds()
     if elapsed > 0 and job.n_done > 0:
         lines.append(
             f"  finishing {job.n_done / (elapsed / 60):.1f} trials per minute "
@@ -656,6 +705,8 @@ def describe_trial(job: JobStatus, trial_num: int, at: datetime) -> str:
         *(f"  {name}: {_step_text(status, name)}" for name in _STEPS),
         f"  total time: {fmt_duration(status.td.total_seconds())}",
     ]
+    if status.score is not None:
+        lines.append(f"  score: {status.score:.6g}")
     live = next((r for r in running_trials(job, at) if r.trial_num == trial_num), None)
     if live is not None:
         lines.append(

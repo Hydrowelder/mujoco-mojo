@@ -11,6 +11,7 @@ import {
   legendLayout,
   plotMargins,
   polarLayout,
+  withAxisTitles,
   xAxisText,
   yAxisText,
   type LayoutColors,
@@ -53,6 +54,29 @@ describe("hoverFlags", () => {
       expect([f.showX, f.showY]).toEqual([false, false]);
       expect(f.isHoverDisabled).toBe(false);
     }
+  });
+});
+
+describe("withAxisTitles", () => {
+  const config: PlotConfig = { ...DEFAULT_CONFIG, xAxis: { col: "time", filters: [] } };
+
+  it("fills blank titles with the ones the plot shows", () => {
+    const filled = withAxisTitles(config, "s", ["height"], ["m"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual(["time (s)", "height (m)"]);
+  });
+
+  it("writes units with products or exponents as math, which matplotlib draws", () => {
+    const filled = withAxisTitles(config, "m / s", ["energy"], ["kg*m**2/s^2"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual([
+      "time (m/s)",
+      "energy ($\\mathrm{kg{\\cdot}m^{2}/s^{2}}$)",
+    ]);
+  });
+
+  it("keeps the titles set in the config", () => {
+    const set = { ...config, xAxisTitle: "T", yAxisTitle: "H" };
+    const filled = withAxisTitles(set, "s", ["height"], ["m"]);
+    expect([filled.xAxisTitle, filled.yAxisTitle]).toEqual(["T", "H"]);
   });
 });
 
@@ -463,6 +487,14 @@ describe("buildLayout", () => {
     const l = build(cfg(), { resolvedRangeX: [1, 2], resolvedRangeY: [3, 4] });
     expect(l["xaxis"]).toMatchObject({ autorange: false, range: [1, 2] });
     expect(l["yaxis"]).toMatchObject({ autorange: false, range: [3, 4] });
+  });
+
+  it("ties the y-axis to the x-axis one to one only when asked and the scales match", () => {
+    const tied = { scaleanchor: "x", scaleratio: 1 };
+    expect(build(cfg({ equalAspect: true }))["yaxis"]).toMatchObject(tied);
+    expect(build(cfg())["yaxis"]).not.toHaveProperty("scaleanchor");
+    const mixed = cfg({ equalAspect: true, yScale: "log", yLogBase: 10 });
+    expect(build(mixed)["yaxis"]).not.toHaveProperty("scaleanchor");
   });
 
   it("uses each axis's own scale and log base", () => {

@@ -197,18 +197,16 @@ class TestRecording:
 
 
 class TestWhatIsKept:
-    def test_whitespace_is_collapsed_so_a_report_is_one_line(self) -> None:
-        trace, _ = watch(
-            [
-                started("a", "1"),
-                returned("a", "1", "Trial 3:\n  12.5 s\n\nTrial 4:\t9 s"),
-            ]
-        )
+    def test_a_report_keeps_its_lines(self) -> None:
+        report = "Trial 3:\n  12.5 s\n\nTrial 4:\t9 s"
+        trace, _ = watch([started("a", "1"), returned("a", "1", f"{report}\n")])
 
-        assert trace.calls[0].result == "Trial 3: 12.5 s Trial 4: 9 s"
+        assert trace.calls[0].result == report
 
     def test_a_long_result_is_cut_with_an_ellipsis(self) -> None:
-        trace, _ = watch([started("a", "1"), returned("a", "1", "word " * 500)])
+        trace, _ = watch(
+            [started("a", "1"), returned("a", "1", "word " * RESULT_LENGTH)]
+        )
 
         result = trace.calls[0].result or ""
         assert len(result) <= RESULT_LENGTH
@@ -221,7 +219,7 @@ class TestWhatIsKept:
         assert trace.calls[0].result == text
 
     def test_long_arguments_are_cut_with_an_ellipsis(self) -> None:
-        trace, _ = watch([started("a", "1", names=["Bodies/box1/xpos:x"] * 50)])
+        trace, _ = watch([started("a", "1", names=["Bodies/box1/xpos:x"] * 200)])
 
         args = trace.calls[0].args
         assert len(args) <= ARGS_LENGTH

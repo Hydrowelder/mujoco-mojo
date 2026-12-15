@@ -482,7 +482,7 @@ class MojoNamespace:
         return self._select_object(SignalCategory.DEFORMABLES, name)
 
     def select_requirement(self, name: str) -> MojoDataFrame:
-        """Select the signals of a requirement that was checked as the run went: its `result`, which is 1.0 for a pass and 0.0 for a fail, held from one check to the next, and NaN before the first verdict."""
+        """Select the signals of a requirement or metric that was checked as the run went: its `result`, which is 1.0 for a pass and 0.0 for a fail, and for a metric its `value`. Both are held from one check to the next, and are NaN before the first."""
         return self._select_object(SignalCategory.REQUIREMENTS, name)
 
     def _get_base_map(

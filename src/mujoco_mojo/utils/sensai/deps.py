@@ -14,6 +14,7 @@ from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.statusing import JobStatus
 
 from .tool_trace import ToolTrace
+from .tools.tour import PageControl, TourStep
 
 
 @dataclass
@@ -55,6 +56,27 @@ class SensAIDeps:
 
     trial_num: int | None = None
     """The trial the user has open in the trial viewer, or None when the message did not come from one."""
+
+    page: str | None = None
+    """The Dojo page the message was sent from, a key of `pages.DOJO_PAGES`, or None when it did not say or the page is not known."""
+
+    controls: list[PageControl] = field(default_factory=list)
+    """The buttons, links and fields of the page the message was sent from, which the tutorial agent builds a tour from. Empty when the message did not say."""
+
+    asks_how: bool = False
+    """Whether the chat agent took the message as asking how to do something, which a hand-off tool records."""
+
+    question: str = ""
+    """What the user asked how to do, as the chat agent put it to the docs agent."""
+
+    docs_answer: str | None = None
+    """What the docs agent answered this message with, which it is not asked for again."""
+
+    answer: str | None = None
+    """The reply to this message, which the tutorial agent is shown."""
+
+    tour: list[TourStep] = field(default_factory=list)
+    """The controls to point out in turn, once the tutorial agent has made a tour. The router sends it with the reply."""
 
     def open_trial_note(self) -> str | None:
         """What an agent is told about the trial the user is looking at, or None when none is open."""

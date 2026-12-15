@@ -17,8 +17,8 @@ from mujoco_mojo.utils.changelog import (
 )
 
 
-REMOTE_TEXT = "# Changelog\n\n## Version 9.0.0 (2030-01-01)\n\n- from github\n"
-CACHED_TEXT = "# Changelog\n\n## Version 8.0.0 (2029-01-01)\n\n- from the cache\n"
+REMOTE_TEXT = "# Changelog\n\n## [9.0.0] - 2030-01-01\n\n- from github\n"
+CACHED_TEXT = "# Changelog\n\n## [8.0.0] - 2029-01-01\n\n- from the cache\n"
 
 
 @pytest.fixture(autouse=True)
@@ -43,37 +43,47 @@ def _fetch_fails(monkeypatch: pytest.MonkeyPatch, exc: Exception) -> list[int]:
     return attempts
 
 
-def test_parse_changelog_extracts_version_date_and_bullets() -> None:
-    text = "# Changelog\n\n## Version 1.2.3 (2026-01-05)\n\n- Did a thing\n- Did another thing\n"
+def test_parse_changelog_extracts_version_date_and_categories() -> None:
+    text = (
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Not out yet\n\n"
+        "## [1.2.3] - 2026-01-05\n\n### Added\n\n- Did a thing\n- Did another thing\n\n"
+        "### Fixed\n\n- Fixed a thing\n\n"
+        "[1.2.3]: https://example.com/v1.2.3\n"
+    )
     entries = parse_changelog(text)
     assert len(entries) == 1
     assert entries[0].version == "1.2.3"
     assert entries[0].date == "2026-01-05"
-    assert entries[0].bullets == ["- Did a thing", "- Did another thing"]
+    assert [(s.title, s.bullets) for s in entries[0].sections] == [
+        ("Added", ["- Did a thing", "- Did another thing"]),
+        ("Fixed", ["- Fixed a thing"]),
+    ]
 
 
 def test_parse_changelog_handles_malformed_year_without_crashing() -> None:
-    """Regression for the real '20206-09-11' heading in this repo's own CHANGELOG.md."""
-    text = "## Version 2.6.10 (20206-09-11)\n\n- Some change\n"
+    text = "## [2.6.10] - 20206-09-11\n\n- Some change\n"
     entries = parse_changelog(text)
     assert entries[0].version == "2.6.10"
     assert entries[0].date is None
-    assert entries[0].bullets == ["- Some change"]
+    # bullets under no category are kept
+    assert entries[0].sections[0].title is None
+    assert entries[0].sections[0].bullets == ["- Some change"]
 
 
 def test_parse_changelog_folds_nested_sub_bullets_into_parent() -> None:
     text = (
-        "## Version 1.0.0 (2026-01-01)\n\n"
+        "## [1.0.0] - 2026-01-01\n\n"
+        "### Changed\n\n"
         "- Parent change\n"
         "    - Sub detail\n"
         "        - Sub-sub detail\n"
         "- Second top-level change\n"
     )
-    entries = parse_changelog(text)
-    assert len(entries[0].bullets) == 2
-    assert "Sub detail" in entries[0].bullets[0]
-    assert "Sub-sub detail" in entries[0].bullets[0]
-    assert entries[0].bullets[1] == "- Second top-level change"
+    bullets = parse_changelog(text)[0].sections[0].bullets
+    assert len(bullets) == 2
+    assert "Sub detail" in bullets[0]
+    assert "Sub-sub detail" in bullets[0]
+    assert bullets[1] == "- Second top-level change"
 
 
 def test_parse_changelog_empty_text_returns_empty_list() -> None:
@@ -81,11 +91,17 @@ def test_parse_changelog_empty_text_returns_empty_list() -> None:
 
 
 def test_parse_changelog_matches_real_repo_changelog() -> None:
-    """Loose regression guard against a future format drift in the real file."""
+    """Guards against format drift in the real file."""
     repo_changelog = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
-    entries = parse_changelog(repo_changelog.read_text(encoding="utf-8"))
+    text = repo_changelog.read_text(encoding="utf-8")
+    entries = parse_changelog(text)
     assert len(entries) > 10
-    assert all(e.version.count(".") == 2 for e in entries)
+    assert all(e.date and e.sections for e in entries)
+    # every release is in a category and has its link
+    categories = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
+    for entry in entries:
+        assert {s.title for s in entry.sections} <= categories, entry.version
+        assert f"\n[{entry.version}]: https://" in text, entry.version
 
 
 @pytest.mark.parametrize(

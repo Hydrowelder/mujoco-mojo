@@ -21,7 +21,7 @@ from mujoco_mojo.utils.arguments import (
 from mujoco_mojo.utils.log import get_logger
 
 from .backends.base import ConnectionInfo, OnReloadCallback, ViewerBackend
-from .named_values import pinned_value, shown_value
+from .named_values import overrides_in, pinned_value, shown_value
 from .watcher import FileWatcher
 
 if TYPE_CHECKING:
@@ -101,6 +101,7 @@ COMMAND_SUGGESTIONS = (
     "functions",
     "pin ",
     "unpin ",
+    "overrides ",
     "values",
     "requirements",
 )
@@ -150,6 +151,7 @@ _COMMAND_WORDS = (
     "functions",
     "pin",
     "unpin",
+    "overrides",
     "values",
     "requirements",
 )
@@ -165,6 +167,7 @@ _TAKES_ARGUMENT = (
     "function",
     "pin",
     "unpin",
+    "overrides",
 )
 """The commands that read what follows them. Any other command is only itself."""
 _ALIASES = {
@@ -432,6 +435,8 @@ class ControllerStatus:
     """What the objective gave the most recent run, or `None` when it was not scored."""
     named_values: tuple[NamedValueView, ...] = ()
     """The named values of the last model in the order they were drawn, then any pin it did not draw, each pin showing the value the next gen or run uses."""
+    overrides_path: str | None = None
+    """The JSON file of named values the next gen or run uses in place of draws, or `None` for no file."""
     pinnable: bool = True
     """Whether named values can be pinned, which they cannot for a model loaded from a saved config."""
     requirements: tuple[RequirementView, ...] = ()
@@ -662,6 +667,7 @@ class ReloadedSession(Protocol):
     run_control: rt.RunControl
     output_sink: Callable[[str], None] | None
     start_key: str | None
+    overrides_path: Path | None
     key_names: tuple[str, ...]
     initial_key: str | None
     args: list[Any]
@@ -806,6 +812,9 @@ class ReloadedController:
                 functions=self._function_views(),
                 last_score=self._last_score,
                 named_values=self._named_value_views(),
+                overrides_path=None
+                if self.session.overrides_path is None
+                else str(self.session.overrides_path),
                 pinnable=bool(self.session.generator),
                 requirements=self._requirement_views(),
                 metrics=tuple(self.session.metric_results),
@@ -937,6 +946,10 @@ class ReloadedController:
             ("pin <name>", "Hold a named value at the value it has"),
             ("unpin <name>", "Let a pinned value be drawn again"),
             (
+                "overrides <path>",
+                "Use another JSON file of named values in place of the draws, from the next gen or run (overrides none uses no file). Pins still come first",
+            ),
+            (
                 "values",
                 "Show the named values of the last model in place of the log, to pin or unpin them",
             ),
@@ -1065,6 +1078,8 @@ class ReloadedController:
                 return self._describe_pin(self._original_argument(text))
             case ("unpin", _):
                 return self._describe_unpin(self._original_argument(text))
+            case ("overrides", _):
+                return self._describe_overrides(self._original_argument(text))
             case _:
                 return self._describe_unknown(raw)
 
@@ -1257,6 +1272,13 @@ class ReloadedController:
             return str(e)
         return f"Pins {name} to {shown_value(pin.stored_value)!r}."
 
+    def _describe_overrides(self, text: str) -> str:
+        if text == "":
+            return "Sets the file of named values used in place of the draws, e.g. overrides trial_0085/named_values.json or overrides none."
+        if text.lower() in ("none", "null"):
+            return "Uses no overrides file."
+        return f"Uses the named values in {text}."
+
     def _describe_unpin(self, text: str) -> str:
         if text == "":
             return "Unpins a named value, e.g. unpin friction."
@@ -1377,6 +1399,8 @@ class ReloadedController:
                 self.pin(self._original_argument(text))
             case ("unpin", _) if arg:
                 self.unpin(self._original_argument(text))
+            case ("overrides", _) if arg:
+                self.set_overrides(self._original_argument(text))
             case ("", ""):
                 with self._lock:
                     last_command = self._last_command
@@ -1979,6 +2003,30 @@ class ReloadedController:
                 f"[bold yellow]The last model did not draw {escape(name)}.[/bold yellow] "
                 "The pin applies once the generator draws it."
             )
+        self._emit_status()
+
+    def set_overrides(self, text: str) -> None:
+        """Sets the JSON file of named values that is used in place of the draws from the next gen or run on, after reading it to be sure it holds named values. An empty string, `none`, or `null` uses no file. Refused during a run."""
+        if not self._idle_or_hint():
+            return
+        text = text.strip()
+        if text.lower() in ("", "none", "null"):
+            self.session.overrides_path = None
+            self._log("[dim]No overrides file is used.[/dim]")
+            self._emit_status()
+            return
+        path = Path(text).expanduser().resolve()
+        try:
+            count = len(overrides_in(path))
+        except (OSError, ValueError) as e:
+            self._refuse(
+                f"[bold red]Not used.[/bold red] {escape(str(path))} could not be read as named values: {escape(str(e))}"
+            )
+            return
+        self.session.overrides_path = path
+        self._log(
+            f"[dim]Overrides come from [bold]{escape(str(path))}[/bold], which holds {count} values. Pins still come first.[/dim]"
+        )
         self._emit_status()
 
     def unpin(self, name: str) -> None:

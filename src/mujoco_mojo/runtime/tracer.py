@@ -11,7 +11,7 @@ from mujoco_mojo.settings import MujocoMojoSettings, VisualizationSettings
 from mujoco_mojo.typing import Vec3, Vec4
 from mujoco_mojo.utils.color import Color
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.visualization import LineConfig, Traceable
+from mujoco_mojo.visualization import LineConfig, Traceable, line_radius
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.runtime_manager import RuntimeManager
@@ -42,8 +42,8 @@ class Tracer:
     color: Vec4 | None = None
     """RGBA color of the trail. Defaults to the user's `visualization.trace_line` setting."""
 
-    width: float = 0.005
-    """Width of the trail line."""
+    width_scale: float | None = None
+    """Width multiplier for this trail. `None` falls back to `VisualizationSettings.trace_line_width_scale`."""
 
     fade: bool = True
     """If True, older segments are drawn more transparent than newer ones."""
@@ -85,7 +85,7 @@ class Tracer:
 
         color = self.color
         if color is None and self._vis.trace_line:
-            color = Color[self._vis.trace_line].rgba
+            color = Color.rgba_of(self._vis.trace_line)
 
         self._resolved_color = color
         self._color_resolved = True
@@ -109,12 +109,17 @@ class Tracer:
         color = self._resolve_color()
         if color is not None and self._history:
             _, prev_pos = self._history[-1]
+            scale = (
+                self.width_scale
+                if self.width_scale is not None
+                else self._vis.trace_line_width_scale
+            )
             self._segments.append(
                 LineConfig(
                     pos1=prev_pos,
                     pos2=pos,
                     color=np.array(color, dtype=float),
-                    width=self.width,
+                    width=line_radius(state.model, scale),
                 )
             )
         self._history.append((t, pos))

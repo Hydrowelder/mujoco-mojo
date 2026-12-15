@@ -104,6 +104,11 @@ def get_trials_by_duration(
     return job_report.describe_ranking(_load_job(workdir), count, longest, outcome)
 
 
+@_counterpart_of(job_status.get_trial_scores)
+def get_trial_scores(workdir: Workdir, count: int = 5, best: bool = True) -> str:
+    return job_report.describe_scores(_load_job(workdir), count, best)
+
+
 @_counterpart_of(job_status.get_duration_statistics)
 def get_duration_statistics(workdir: Workdir) -> str:
     return job_report.describe_duration_statistics(_load_job(workdir))

@@ -9,7 +9,7 @@ import re
 from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.exceptions import UsageLimitExceeded
@@ -29,7 +29,7 @@ from pydantic_ai.usage import RequestUsage
 from pydantic_ai_harness.compaction import compact_now
 from sse_starlette.sse import EventSourceResponse
 
-from mujoco_mojo.settings import MujocoMojoSettings, SensAISettings
+from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.dataframe import ColumnManifest
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.sensai import (
@@ -38,7 +38,12 @@ from mujoco_mojo.utils.sensai import (
     build_fallback_model,
     usage_limits,
 )
-from mujoco_mojo.utils.sensai.agents.chat import PlotEditFailed, chat_agent
+from mujoco_mojo.utils.sensai.agents.chat import (
+    PlotEditFailed,
+    chat_agent,
+    tours_after_answer,
+)
+from mujoco_mojo.utils.sensai.agents.tutorial import plan_tour
 from mujoco_mojo.utils.sensai.compaction import (
     KEEP_ON_REQUEST,
     ContextGauge,
@@ -53,36 +58,24 @@ from mujoco_mojo.utils.sensai.compaction import (
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
 from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
+from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
+from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
+from mujoco_mojo.utils.sensai.tools.ui_map import with_ui_map
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 from .. import shared
+from .sensai_chats import require_localhost
+from .sensai_lazy import config_router
 
 logger = get_logger(__name__)
 # the chat shows what a message did, so the console does not have to
 quiet_in_terminal(__name__)
 
 router = APIRouter()
-
-
-# ---------------------------------------------------------------------------
-# config endpoints
-# ---------------------------------------------------------------------------
-
-
-@router.get("/config")
-async def get_config() -> SensAISettings:
-    """Returns the current SensAI settings."""
-    return MujocoMojoSettings().sensai
-
-
-@router.post("/config")
-async def post_config(body: SensAISettings) -> SensAISettings:
-    """Persists updated SensAI settings to disk."""
-    updated = MujocoMojoSettings().model_copy(update={"sensai": body})
-    updated.save()
-    return updated.sensai
+# the settings routes are in sensai_lazy, which the Dojo registers without importing this module
+router.include_router(config_router)
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +124,9 @@ def _build_context_block(deps: SensAIDeps) -> str:
             f"Job: {job.n_done}/{job.n_trial} trials done"
             f" ({job.progress:.0%}, {job.n_success} succeeded, {job.n_failed} failed requirements, {job.n_error} errored)"
         )
+
+    if page := page_note(deps.page):
+        lines.append(page)
 
     if note := deps.open_trial_note():
         lines.append(note)
@@ -250,6 +246,12 @@ class ChatRequest(BaseModel):
 
     trial_num: int | None = None
     """The number of the trial open in the trial viewer, or None when the message did not come from one."""
+
+    page: str | None = None
+    """Which Dojo page the message was sent from (`monitor`, `mosaic`, `trial_viewer`, `morph`), or None. One the server does not know is ignored, so a page added to the browser first does not fail a chat."""
+
+    controls: list[PageControl] = Field(default_factory=list)
+    """The buttons, links and fields of that page, which Tutorial Mode builds a tour from."""
 
 
 # ---------------------------------------------------------------------------
@@ -408,7 +410,7 @@ class _ToolResultCapture:
             self.routed_to = route
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(require_localhost)])
 async def post_chat(body: ChatRequest) -> EventSourceResponse:
     """Runs the SensAI agents and streams the response as SSE."""
     settings = MujocoMojoSettings()
@@ -442,6 +444,10 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         current_plot_config=current_plot_config,
         versus=body.versus,
         trial_num=body.trial_num,
+        page=body.page if body.page in DOJO_PAGES else None,
+        controls=with_ui_map(with_settings(body.controls), body.page)
+        if body.controls
+        else [],
         max_requests=settings.sensai.max_requests,
         max_versus_trials=settings.sensai.max_versus_trials,
         features=settings.sensai.features,
@@ -527,6 +533,10 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         conversation_only(streamed.all_messages()),
                         streamed.new_messages(),
                     )
+                if accumulated and tours_after_answer(deps):
+                    deps.answer = accumulated
+                    # the chat agent's wording stands alone, where "show me that" does not
+                    await plan_tour(deps, deps.question or body.message, model, usage)
             except PlotEditFailed as exc:
                 # the plot agent gave up: its reason is the reply, as it is, with no
                 # model asked to rephrase it (that is what kept re-asking the plot agent)
@@ -608,6 +618,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         else None
                     ),
                     "routed_to": capture.routed_to,
+                    "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),
                     **_conversation_fields(message_history, conversation, window),
@@ -652,7 +663,11 @@ class CompactResponse(BaseModel):
     """Whether anything was summarized."""
 
 
-@router.post("/compact", response_model_exclude_none=True)
+@router.post(
+    "/compact",
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_localhost)],
+)
 async def post_compact(body: CompactRequest, request: Request) -> CompactResponse:
     """Summarizes a chat's conversation, all but its first question and its latest question and answer, which the chat's Compact button asks for. It gives up when the browser does, which is how the chat's Stop button ends it."""
     settings = MujocoMojoSettings()

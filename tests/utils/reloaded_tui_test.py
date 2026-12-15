@@ -61,6 +61,7 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
 from mujoco_mojo.utils.layers.reloaded.tui import (
     CategoryLink,
     NamedValueRow,
+    OverridesPath,
     PinToggle,
     PinValue,
     RequirementsPane,
@@ -2202,6 +2203,46 @@ class TestTheValuesPane:
                 await pilot.press("enter")
                 await wait_until(pilot, lambda: "v" in session.pins)
                 assert np.asarray(session.pins["v"].stored_value).tolist() == [4.0, 4.0]
+
+        run(scenario())
+
+    def test_the_overrides_file_is_edited_in_place_and_checked_as_it_is_typed(
+        self, tmp_path: Path
+    ) -> None:
+        good = tmp_path / "good.json"
+        good.write_text("{}")
+        session = FakeSession(named_values={"gain": a_named_value("gain", 0.5)})
+        app, _ = make_app(tmp_path, session)
+
+        def shown() -> str:
+            return str(
+                app.query_one(OverridesPath).query_one(".shown", Static).render()
+            )
+
+        def check() -> str:
+            return str(
+                app.query_one(OverridesPath).query_one(".path-check", Static).render()
+            )
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                await wait_until(pilot, lambda: shown() == "none")
+
+                await pilot.click(app.query_one(OverridesPath))
+                editor = app.query_one(OverridesPath).query_one(FieldEditor)
+                editor.value = str(tmp_path / "missing.json")
+                await wait_until(pilot, lambda: check() == "✗ not found")
+                editor.value = str(tmp_path)
+                await wait_until(pilot, lambda: check() == "✗ a folder")
+                editor.value = str(good)
+                await wait_until(pilot, lambda: check() == "✓ found")
+
+                await pilot.press("enter")
+                await wait_until(
+                    pilot, lambda: session.overrides_path == good.resolve()
+                )
+                await wait_until(pilot, lambda: shown() == str(good.resolve()))
 
         run(scenario())
 

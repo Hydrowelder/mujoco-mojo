@@ -4,13 +4,19 @@ import { addCopyButton } from "./lib/code-block";
 import { fetchedOnce } from "./lib/fetched-once";
 import { renderMath } from "./lib/math";
 import { renderMarkdown } from "./lib/markdown";
+import { setDock } from "./lib/dock";
+import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
+import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
+import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
 import {
+  DOCK_QUERY,
   MAX_TABS,
   applyToolEvent,
   blankTab,
   bubbleStyle,
   carriedContext,
   chatRequestBody,
+  dojoPage,
   composerSize,
   contextLabel,
   conversationOf,
@@ -45,9 +51,13 @@ import {
   stoppedReply,
   tabsExport,
   titleFromMessage,
-  toolCallTooltip,
+  isStructured,
   toolCallsTitle,
   toolDotClass,
+  toolPreview,
+  toolRequestText,
+  toolResultLabel,
+  toolResultText,
   BUBBLE_SETTLE_MS,
   SCROLL_HOLD_MS,
   TABS_KEY,
@@ -55,6 +65,7 @@ import {
   type SensAIMessage,
   type SensAITab,
   type SensAIToolCall,
+  type SensAITour,
   type SseEvent,
 } from "./lib/sensai";
 import {
@@ -70,14 +81,27 @@ import { pickNextActiveOnClose } from "./lib/tab-session";
 
 interface SensAIConfig {
   enabled: boolean;
+  // whether this browser is on the machine running the Dojo, the only one that may use SensAI
+  is_localhost?: boolean;
+  // the job that is open, which a chat records
+  workdir?: string;
 }
 
 function sensai() {
   return {
     open: false,
-    // pinned keeps the window open when the user clicks elsewhere or presses
-    // Escape; only the SensAI button closes it then
+    // pinned keeps the sidebar open when the user clicks elsewhere or presses
+    // Escape; only the SensAI button closes it then. a sidebar beside the page
+    // is never closed that way, so the pin matters only while it is over it
     pinned: false,
+    // whether the window is wide enough for the sidebar to sit beside the page
+    // and move it aside, and not over it
+    wide: true,
+    // the width the user dragged the sidebar to, in pixels, or null for the default
+    width: null as number | null,
+    _stopDock: null as AbortController | null,
+    // ends the Tutorial Mode tour being shown
+    _stopTour: null as (() => void) | null,
     // each chat is a tab with its own messages. requests run one at a time, in
     // the order they were sent: a plot edit comes back as the whole plot built
     // from the config the request started with, so two running together would
@@ -86,6 +110,16 @@ function sensai() {
     activeId: "",
     maxTabs: MAX_TABS,
     renamingId: null as string | null,
+    // false for a browser on another machine, which the server refuses
+    local: true,
+    // the saved copy of the chats (lib/sensai-chats.ts)
+    _files: null as ChatFiles | null,
+    // the workdir of the job that is open
+    workdir: "",
+    // the list of closed chats, which can be opened again
+    historyOpen: false,
+    history: [] as ChatSummary[],
+    jobName,
     // the chat whose request is running, and the chats waiting their turn
     runningId: null as string | null,
     queue: [] as string[],
@@ -126,10 +160,18 @@ function sensai() {
     headerTooltip,
     toolCallsTitle,
     toolDotClass,
-    toolCallTooltip,
+    toolPreview,
+    toolRequestText,
+    toolResultText,
+    toolResultLabel,
 
     get activeTab(): SensAITab | undefined {
       return this.tabs.find((t) => t.id === this.activeId);
+    },
+
+    // whether the sidebar belongs beside the page rather than over it
+    get beside(): boolean {
+      return this.wide;
     },
 
     // how full the context window is with the open chat's conversation, under the box
@@ -172,6 +214,7 @@ function sensai() {
     },
 
     async init() {
+      this._files = chatFiles();
       const saved = loadSensAITabs();
       this.tabs = saved.tabs;
       this.activeId = saved.activeId;
@@ -179,6 +222,20 @@ function sensai() {
       // writes the chats back, which also retires the history from before tabs
       this._saveTabs();
       this.pinned = loadPinned();
+      this.width = loadWidth(SENSAI_WIDTH);
+      applyWidth(SENSAI_WIDTH, this.width);
+      const stopDock = new AbortController();
+      this._stopDock = stopDock;
+      const wide = window.matchMedia?.(DOCK_QUERY);
+      this.wide = wide?.matches ?? true;
+      wide?.addEventListener(
+        "change",
+        () => {
+          this.wide = wide.matches;
+          this._makeRoom();
+        },
+        { signal: stopDock.signal },
+      );
       // another browser tab saving its chats changes `sensai-tabs` here (a change this
       // tab makes itself raises no event in it), so this one takes them in
       this._onStorage = (event) => {
@@ -196,6 +253,9 @@ function sensai() {
         if (resp.ok) {
           const cfg = (await resp.json()) as SensAIConfig;
           this.enabled = cfg.enabled;
+          this.local = cfg.is_localhost !== false;
+          this.workdir = cfg.workdir ?? "";
+          if (cfg.is_localhost) await this._restoreChats();
         }
       } catch {
         this.enabled = false;
@@ -205,8 +265,13 @@ function sensai() {
       // neither shown nor animated (the saved choice is kept for when it is on)
       if (this.enabled !== false && loadOpen()) {
         this.open = true;
+        this._makeRoom();
         this._showWindow(this.activeTab?.scrollTop !== undefined);
       }
+
+      // the rest of a tour that led to this page
+      const pending = this.enabled !== false ? takeTour(dojoPage(window.location.pathname)) : null;
+      if (pending) void this._playTour(pending.steps, pending.done);
 
       // keeps this FAB in sync with sensai.enabled if the user flips it
       // in the settings panel without reloading the page - see settings-panel.ts's
@@ -215,14 +280,61 @@ function sensai() {
         const detail = (e as CustomEvent<{ sensai?: { enabled?: boolean } }>).detail;
         const next = enabledFromSettings(detail);
         if (next !== undefined) this.enabled = next;
+        this._makeRoom();
       });
+    },
+
+    // brings back the chats that were left open, whichever job they were about
+    async _restoreChats() {
+      const stored = await this._files?.start();
+      if (!stored) return;
+      this.tabs = restoreTabs(this.tabs, stored.open, stored.ids, (id) => this.isBusy(id));
+      if (!this.tabs.some((t) => t.id === this.activeId)) this.activeId = this.tabs[this.tabs.length - 1]!.id;
+      this.input = this.activeTab?.draft ?? "";
+      this._saveTabs();
+    },
+
+    // shows or hides the list of the saved chats that are not open
+    async toggleHistory() {
+      if (this.historyOpen) {
+        this.historyOpen = false;
+        return;
+      }
+      const chats = (await this._files?.list()) ?? [];
+      this.history = chats.filter((c) => !this.tabs.some((t) => t.id === c.id));
+      this.historyOpen = true;
+    },
+
+    // opens a closed chat again, in the place of an empty chat when that is all there is
+    async reopen(id: string) {
+      this.historyOpen = false;
+      const tab = await this._files?.read(id);
+      if (!tab || this.tabs.some((t) => t.id === id)) return;
+      const only = this.tabs.length === 1 ? this.tabs[0]! : null;
+      if (only && only.messages.length === 0 && !this.input.trim() && !this.isBusy(only.id)) {
+        this.tabs = [tab];
+        this.activeId = tab.id;
+        this._showActiveTab();
+        this._focusInput();
+      } else if (this.tabs.length < MAX_TABS) {
+        this.tabs.push(tab);
+        this.switchTab(tab.id);
+      }
+    },
+
+    // deletes a closed chat's file, which closing it does not
+    async forget(id: string) {
+      await this._files?.remove(id);
+      this.history = this.history.filter((c) => c.id !== id);
     },
 
     toggle() {
       this.open = !this.open;
       saveOpen(this.open);
+      this._makeRoom();
       if (this.open) this._showWindow();
       else {
+        this.historyOpen = false;
         this._stopHold();
         this._stopPlaceholder();
       }
@@ -230,9 +342,55 @@ function sensai() {
 
     close() {
       this.open = false;
+      this.historyOpen = false;
       saveOpen(false);
+      this._makeRoom();
       this._stopHold();
       this._stopPlaceholder();
+    },
+
+    // tells the page whether to keep room beside itself for the sidebar (lib/dock.ts), and the plots, which follow only
+    // the window's width, that it changed once the page has its new one
+    _makeRoom() {
+      const store = Alpine.store("dojo") as DojoStore;
+      const docked = this.enabled !== false && this.open && this.beside;
+      if (store.sensaiDocked === docked) return;
+      store.sensaiDocked = docked;
+      // the width is the variable that sizes the sidebar, so a drag on its edge moves the page with no more than that
+      setDock("right", docked ? "var(--sensai-room)" : null);
+      void (this as unknown as AlpineMagics).$nextTick(() => window.dispatchEvent(new Event("resize")));
+    },
+
+    // sets the width, which the page beside the sidebar follows through the CSS variable. null is the default
+    _setWidth(px: number | null) {
+      this.width = px === null ? null : clampWidth(SENSAI_WIDTH, px, window.innerWidth);
+      applyWidth(SENSAI_WIDTH, this.width);
+    },
+
+    // saves the width, and tells the plots and the messages, which measure themselves against it, once it stops changing
+    _widthChanged() {
+      saveWidth(SENSAI_WIDTH, this.width);
+      void (this as unknown as AlpineMagics).$nextTick(() => {
+        window.dispatchEvent(new Event("resize"));
+        window.dispatchEvent(new CustomEvent("sensai-remeasure"));
+      });
+    },
+
+    // drags the sidebar's left edge
+    startResize(e: PointerEvent) {
+      dragEdge(SENSAI_WIDTH, e, (px) => this._setWidth(px), () => this._widthChanged());
+    },
+
+    // the arrow keys move the edge when it has the focus: left grows a sidebar on the right
+    nudgeWidth(direction: -1 | 1, from: number) {
+      this._setWidth((this.width ?? from) - direction * KEY_STEP);
+      this._widthChanged();
+    },
+
+    // a double click puts the default back
+    resetWidth() {
+      this._setWidth(null);
+      this._widthChanged();
     },
 
     // what happens when the window comes up, from a click or from being left open. it
@@ -259,6 +417,11 @@ function sensai() {
 
     // called by Alpine when the component is removed from the page
     destroy() {
+      this._stopTour?.();
+      this._stopTour = null;
+      this._stopDock?.abort();
+      this._stopDock = null;
+      setDock("right", null);
       this._stopHold();
       this._stopPlaceholder();
       if (this._onStorage) window.removeEventListener("storage", this._onStorage);
@@ -297,15 +460,41 @@ function sensai() {
       this.placeholder = DEFAULT_PLACEHOLDER;
     },
 
-    // what a click elsewhere on the page, or Escape, does: close the window,
-    // unless it is pinned
+    // what a click elsewhere on the page, or Escape, does: close the sidebar
+    // when it is over the page, unless it is pinned. beside the page it stays
     dismiss() {
-      if (!this.pinned) this.close();
+      if (!this.beside && !this.pinned) this.close();
     },
 
     togglePin() {
       this.pinned = !this.pinned;
       savePinned(this.pinned);
+    },
+
+    // ---- Tutorial Mode ----
+
+    async showMe(tour: SensAITour) {
+      // checked on the press and not the page it was planned on: the header and settings
+      // are everywhere, and a line it starts from may have been deleted since
+      if (!canStart(tour.steps, document, dojoPage(window.location.pathname))) {
+        const start = tour.steps[0]?.name ?? "";
+        (Alpine.store("dojo") as DojoStore).toast(`This tour starts at "${start}", which is not on this page.`, "info");
+        return;
+      }
+      await this._playTour(tour.steps);
+    },
+
+    // plays a tour from this page, `done` steps into it when it was carried over from another
+    async _playTour(steps: TourStep[], done = 0) {
+      // over the page, the sidebar would cover what is being pointed at
+      if (!this.beside) this.close();
+      const { startTour, settled } = await loadTour();
+      // a page the tour led to may still be filling in
+      const page = dojoPage(window.location.pathname);
+      if (done > 0) await settled(steps[0]!, { page });
+      // after the waits, so that a second press does not leave the first one's tour running
+      this._stopTour?.();
+      this._stopTour = startTour(steps, { page, done });
     },
 
     // ---- chats (tabs) ----
@@ -337,7 +526,11 @@ function sensai() {
       const tab = blankTab(this.tabs);
       this.tabs.push(tab);
       this.switchTab(tab.id);
-      // a new chat is for typing in, so its box takes the focus
+    },
+
+    // a chat the user brings to the front is for typing in. not part of _showActiveTab,
+    // which another browser tab closing a chat also runs
+    _focusInput() {
       const magics = this as unknown as AlpineMagics;
       void magics.$nextTick(() => magics.$refs["inputArea"]?.focus());
     },
@@ -350,6 +543,7 @@ function sensai() {
       this.renamingId = null;
       this.activeId = id;
       this._showActiveTab();
+      this._focusInput();
     },
 
     // records on the open chat where its list is now, which it gets back when it is
@@ -446,12 +640,15 @@ function sensai() {
       const idx = this.tabs.findIndex((t) => t.id === id);
       if (idx === -1) return;
       this._cancel(id);
+      // its file stays, marked closed, for the history
+      void this._files?.save(this.tabs[idx]!, false);
       const next = pickNextActiveOnClose(this.tabs, idx, this.activeId, () => blankTab([]));
       this.tabs = next.tabs;
       if (next.activeChanged) {
         this.renamingId = null;
         this.activeId = next.nextActiveId;
         this._showActiveTab();
+        this._focusInput();
       } else {
         this._saveTabs();
       }
@@ -532,9 +729,10 @@ function sensai() {
       }
       const tab = this.activeTab;
       const message = this.input.trim();
-      if (!tab || !message || this.isBusy(tab.id)) return;
+      if (!this.local || !tab || !message || this.isBusy(tab.id)) return;
 
       tab.messages.push({ role: "user", content: message, ts: Date.now() });
+      if (this.workdir) tab.job = this.workdir;
       if (tab.autoTitled !== false && tab.messages.length === 1) {
         tab.title = titleFromMessage(message);
       }
@@ -600,6 +798,8 @@ function sensai() {
               (Alpine.store("dojo") as DojoStore).versus,
               tab.context,
               (Alpine.store("dojo") as DojoStore).trialNum,
+              dojoPage(window.location.pathname),
+              listControls(),
             ),
           ),
           signal: controller.signal,
@@ -647,7 +847,7 @@ function sensai() {
     // questions, which its Compact button asks for; the chat goes on from the summary
     async compact() {
       const tab = this.activeTab;
-      if (!tab || tab.messages.length === 0 || this.isBusy(tab.id)) return;
+      if (!this.local || !tab || tab.messages.length === 0 || this.isBusy(tab.id)) return;
       this.compactingId = tab.id;
       const controller = new AbortController();
       this._compactAbort = controller;
@@ -728,6 +928,7 @@ function sensai() {
             routed_to: payload.routed_to,
             model: payload.model ?? undefined,
             ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+            ...(payload.tour?.length ? { tour: { steps: payload.tour } } : {}),
             ts: Date.now(),
           });
           if (payload.plot_config_update) {
@@ -894,6 +1095,7 @@ function sensai() {
 
     _saveTabs() {
       saveSensAITabs(this.tabs, this.activeId);
+      for (const tab of this.tabs) void this._files?.save(tab);
     },
 
     // where the window scrolls by itself (a message sent, a reply arriving, a
@@ -1008,6 +1210,7 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 
 // the read-only code view, with CodeMirror, fetched the first time a reply has a code block
 const loadCodeView = fetchedOnce(() => import("./lib/code-view"));
+const loadTour = fetchedOnce(() => import("./lib/tour"));
 
 // turns each code block placeholder in `container` that has not been done into a read-only editor with a copy
 // button, and says whether it did any (so the message can be measured again). each is marked at once, so two calls
@@ -1035,6 +1238,32 @@ async function initSensAICodeBlocks(container: HTMLElement): Promise<boolean> {
   return true;
 }
 
+// the editor in a tool call's request or result box. the template calls `show` again when the text changes, so the
+// view is replaced, and only the latest call may draw, since CodeMirror arrives after the first one
+function sensaiToolText() {
+  // held here and not on the object, which Alpine would wrap
+  let view: { destroy(): void } | null = null;
+  let latest = 0;
+  return {
+    async show(el: HTMLElement, text: string) {
+      const turn = ++latest;
+      const codeView = await loadCodeView().catch(() => null);
+      if (turn !== latest) return;
+      view?.destroy();
+      view = null;
+      // the text on its own when CodeMirror could not be fetched
+      el.textContent = codeView ? "" : text;
+      if (codeView) view = codeView.showToolText(el, text, isStructured(text));
+    },
+    destroy() {
+      latest++;
+      view?.destroy();
+      view = null;
+    },
+  };
+}
+
+window.sensaiToolText = sensaiToolText;
 window.renderMarkdown = renderMarkdown;
 window.initSensAICodeBlocks = initSensAICodeBlocks;
 window.initSensAIMath = renderMath;

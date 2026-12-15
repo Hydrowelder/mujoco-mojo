@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.sensai.tools import job_report
 from mujoco_mojo.utils.sensai.tools.job_report import (
     describe_breakdown,
@@ -18,6 +19,7 @@ from mujoco_mojo.utils.sensai.tools.job_report import (
     describe_recent,
     describe_requirements,
     describe_running,
+    describe_scores,
     describe_summary,
     describe_timeline,
     describe_trial,
@@ -518,6 +520,75 @@ class TestRanking:
         assert describe_ranking(job, 5, True, outcome) == (
             f"No {label} trial has finished yet, so there are no times to rank."
         )
+
+
+def score(job: JobStatus, trial_num: int, value: float | None) -> None:
+    """Gives a finished trial the score an optimization's objective would have."""
+    status = job.get_trial_status(trial_num)
+    assert status is not None
+    status.score = value
+
+
+class TestScores:
+    @pytest.fixture
+    def job(self, tmp_path: Path) -> JobStatus:
+        job = new_job(tmp_path, 5)
+        for trial_num, value in enumerate((0.5, -1.0, 2.5, None, 2.5)):
+            finish(job, trial_num, 3.0)
+            score(job, trial_num, value)
+        return job
+
+    def test_the_best_of_a_maximizing_job_is_its_highest(self, job: JobStatus) -> None:
+        job.direction = Direction.MAXIMIZE
+
+        assert describe_scores(job, 3, True).splitlines() == [
+            "Best 3 of 4 scored trials, highest first. The job maximizes its score, so higher is better.",
+            "  the scores run from -1 to 2.5, median 1.5",
+            "  Trial 4: 2.5 (success)",
+            "  Trial 2: 2.5 (success)",
+            "  Trial 0: 0.5 (success)",
+        ]
+
+    def test_the_best_of_a_minimizing_job_is_its_lowest(self, job: JobStatus) -> None:
+        job.direction = Direction.MINIMIZE
+
+        lines = describe_scores(job, 2, True).splitlines()
+
+        assert lines[0].startswith("Best 2 of 4 scored trials, lowest first.")
+        assert lines[2:] == ["  Trial 1: -1 (success)", "  Trial 0: 0.5 (success)"]
+
+    def test_the_worst_comes_from_the_other_end(self, job: JobStatus) -> None:
+        job.direction = Direction.MAXIMIZE
+
+        lines = describe_scores(job, 1, False).splitlines()
+
+        assert lines[0].startswith("Worst 1 of 4 scored trials, lowest first.")
+        assert lines[2] == "  Trial 1: -1 (success)"
+
+    def test_a_job_with_no_direction_is_taken_as_maximizing(
+        self, job: JobStatus
+    ) -> None:
+        text = describe_scores(job, 1, True)
+
+        assert "direction is not recorded" in text
+        assert "Trial 4: 2.5" in text
+
+    def test_a_job_with_no_scores_says_so(self, tmp_path: Path) -> None:
+        job = new_job(tmp_path, 1)
+        finish(job, 0, 3.0)
+
+        assert "No trial has a score" in describe_scores(job, 5, True)
+
+    def test_the_summary_names_the_best_score(self, job: JobStatus) -> None:
+        job.direction = Direction.MINIMIZE
+
+        assert "Best score: -1 (trial 1), of 4 scored trials" in describe_summary(
+            job, at(10)
+        )
+
+    def test_a_trial_shows_its_score(self, job: JobStatus) -> None:
+        assert "  score: 2.5" in describe_trial(job, 2, at(10))
+        assert "score" not in describe_trial(job, 3, at(10))
 
 
 class TestDurationStatistics:

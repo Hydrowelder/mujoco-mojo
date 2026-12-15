@@ -50,9 +50,13 @@ export interface InputRow extends InputDraw {
 export type Zoom = readonly [low: number, high: number];
 
 // the zoom after plotly's relayout event, which may say nothing of the value axis, as a resize does not
-export function zoomAfter(zoom: Zoom | null, event: Record<string, unknown>): Zoom | null {
-  if (event["xaxis.autorange"]) return null;
-  const [a, b] = (event["xaxis.range"] ?? [event["xaxis.range[0]"], event["xaxis.range[1]"]]) as unknown[];
+export function zoomAfter(
+  zoom: Zoom | null,
+  event: Record<string, unknown>,
+  axis: "xaxis" | "yaxis" = "xaxis",
+): Zoom | null {
+  if (event[`${axis}.autorange`]) return null;
+  const [a, b] = (event[`${axis}.range`] ?? [event[`${axis}.range[0]`], event[`${axis}.range[1]`]]) as unknown[];
   if (typeof a !== "number" || typeof b !== "number") return zoom;
   return [Math.min(a, b), Math.max(a, b)];
 }
@@ -81,6 +85,11 @@ export function inputRows(
 
 // the tiles' view that shows the table's trials. it is sorted by the input, which is what its limits are on
 export const tilesView = (view: GridView, key: string): GridView => ({ ...view, sort: key, failed: "" });
+
+// what the draws table's stat column is for, as markdown
+export const DRAW_HELP = {
+  stat: "How far the draw is from the middle of its distribution: in standard deviations (σ) when the distribution has a mean and a spread, and otherwise as a percentile. One past 2σ is marked.",
+};
 
 export function statText(draw: InputDraw): string {
   if (draw.z_score !== null) return `${draw.z_score >= 0 ? "+" : ""}${draw.z_score.toFixed(2)}σ`;

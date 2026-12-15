@@ -52,10 +52,15 @@ export interface TimelineBin {
   n_pending: number;
 }
 
+export interface ChangelogSection {
+  title: string | null;
+  bullets: string[];
+}
+
 export interface ChangelogEntry {
   version: string;
   date: string | null;
-  bullets: string[];
+  sections: ChangelogSection[];
   is_new: boolean;
 }
 
@@ -86,8 +91,6 @@ export interface JobStatus {
   success_tns: string[];
   failure_tns: string[];
   error_tns: string[];
-  failure_tns_with_db: string[];
-  error_tns_with_db: string[];
   last_success_tn: number | null;
   last_failure_tn: number | null;
   last_error_tn: number | null;
@@ -134,6 +137,8 @@ export interface TrialStatus {
   requirements: RequirementResult[];
   requirements_passed: boolean | null;
   metrics: MetricResult[];
+  // what an optimization's objective gave this trial, null for any other job or a trial with no score
+  score?: number | null;
 }
 
 // a number measured at the end of a trial. `value` and the limits are already in `unit`
@@ -157,6 +162,14 @@ export interface CorrelationColumn {
   unit: string | null;
   lower: number | null;
   upper: number | null;
+  // whether it is an optimization's scores
+  is_score?: boolean;
+  // which way is better, as the metric declared it or the optimization searches for its scores
+  direction?: "minimize" | "maximize" | null;
+  // whether it holds numbers, which a categorical input's choices are not
+  numeric?: boolean;
+  // what it holds, which the pickers show beside its name
+  description?: string | null;
 }
 
 // a conversion into `unit`. `converted = value * scale + offset`
@@ -645,6 +658,8 @@ export interface DojoStore extends SettingsPanelState {
   overlayCount: number;
   // whether the page keeps room beside itself for the table of contents sidebar (lib/toc.ts)
   tocDocked: boolean;
+  // the same for SensAI's sidebar on the right (sensai.ts)
+  sensaiDocked: boolean;
   // set by the trial viewer, null on every other page
   columnManifest: ColumnManifest | null;
   // versus mode as the trial viewer has it, which SensAI sends with a message
@@ -659,6 +674,7 @@ export interface DojoStore extends SettingsPanelState {
   isAutoRefresh: boolean;
   isConnected: boolean;
   _wasConnected: boolean | null;
+  _failedChecks: number;
   globalToast: {
     show: boolean;
     message: string;
@@ -693,6 +709,7 @@ export interface DojoStore extends SettingsPanelState {
   // true when the text was copied (a toast says so either way)
   copyText(text: string, successMsg?: string): Promise<boolean>;
   _setConnected(connected: boolean): void;
+  _applyHealthCheck(ok: boolean): void;
   checkServerHealth(): Promise<void>;
   setPageReady(val: boolean, force?: boolean): void;
   startLoadingMessages(): void;

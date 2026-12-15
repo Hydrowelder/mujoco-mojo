@@ -533,13 +533,25 @@ class TestTheBundledDocs:
 
     def test_a_release_is_read_alone_from_the_changelog(self) -> None:
         changelog = next(p for p in docs_pages() if p.path == "changelog.md")
-        release = next(s for s in changelog.sections if s.title.startswith("Version "))
+        i, release = next(
+            (i, s)
+            for i, s in enumerate(changelog.sections)
+            if s.level == 2 and s.title[1:2].isdigit()
+        )
+        category = changelog.sections[i + 1]
 
-        text = read_docs("changelog.md", release.title)
+        text = read_docs("changelog.md", release.title.split(" ")[0])
 
         link = f"{SITE_URL}changelog/#{slugify(release.title)}"
         assert text.startswith(f"Changelog > {release.title} ({link})")
-        assert release.body.strip().splitlines()[0] in text
+        assert category.body.strip().splitlines()[0] in text
+
+    def test_a_repeated_heading_links_to_its_own_anchor(self) -> None:
+        changelog = next(p for p in docs_pages() if p.path == "changelog.md")
+        first, second = [s for s in changelog.sections if s.title == "Added"][:2]
+
+        assert first.link.endswith("#added")
+        assert second.link.endswith("#added_1")
 
     def test_a_change_is_found_by_what_it_says(self) -> None:
         hits = search_docs("GLFW context in use warning", limit=3)

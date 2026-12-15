@@ -14,6 +14,15 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "a2wsgi"
+version = "1.10.11"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/e3/af0c6c903c8e333f3f3c299466ecb6b37e8ede90185ca88ea4f32988b0bb/a2wsgi-1.10.11.tar.gz", hash = "sha256:a0e9a63d8120138cdaf63548a6cb4ea477d82bd8037a37ebf7f69448f5946653", size = 25685, upload-time = "2026-12-04T19:23:05.408Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/9d/c1f277ced45353ee6ef9ec4594fcc184a2b58e4bb633e67320d96b1e7650/a2wsgi-1.10.11-py3-none-any.whl", hash = "sha256:baaf08b0822155266d7f3b3302a097e22965fac0d1a58d5b5a74fe453af2ff9e", size = 18538, upload-time = "2026-12-04T19:23:04.321Z" },
+]
+
+[[package]]
 name = "about-time"
 version = "4.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -424,6 +433,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/67/ac/8c27720838e293898671f01b5c452236a0c74f4799a3f2d5fcccbbf50d71/cma-4.4.4.tar.gz", hash = "sha256:632bd654b5dce04c0eaa3166679d3e4773ce7a79eab7934e7f363c341b9a8170", size = 316645, upload-time = "2026-02-25T22:18:16Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/d4/ec46cedab6a6145e21768baa8110db3e2e836a320d8499e4ef18bc894e61/cma-4.4.4-py3-none-any.whl", hash = "sha256:edb6d02eb2aac2d54650f16a8f0c70711ff17445957de7c9de92ff7fd4b7ef38", size = 328311, upload-time = "2026-02-25T22:18:09.602Z" },
+]
+
+[[package]]
+name = "cmaes"
+version = "0.13.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/94/ce/dcf35c4db556fcd25547f62b3b3fbf9e69f44054ff85434310702e29ac52/cmaes-0.13.1.tar.gz", hash = "sha256:5f56a9e8dd769ffd23ac2ad651979bdb6ca8846de60d97d03fe5ad8456c56c79", size = 61781, upload-time = "2026-08-21T13:42:59.347Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ff/18/1004ca44ba64b8b5ee24968246e056ff2110916250cc1a1ac4239ea407a8/cmaes-0.13.1-py3-none-any.whl", hash = "sha256:659881b1d574adf0b378448821e3da24a4f7b7a1989640cd902000c567897db5", size = 73401, upload-time = "2026-08-21T13:42:57.941Z" },
 ]
 
 [[package]]
@@ -2278,6 +2299,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "filelock" },
     { name = "jinja2" },
+    { name = "markdown-it-py" },
     { name = "matplotlib" },
     { name = "mediapy" },
     { name = "mujoco" },
@@ -2312,6 +2334,8 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "a2wsgi" },
+    { name = "cmaes" },
     { name = "coacd" },
     { name = "griffelib" },
     { name = "joblib" },
@@ -2338,6 +2362,8 @@ mesh-decomp = [
     { name = "coacd" },
 ]
 optimize = [
+    { name = "a2wsgi" },
+    { name = "cmaes" },
     { name = "joblib" },
     { name = "optuna" },
     { name = "optuna-dashboard" },
@@ -2354,6 +2380,8 @@ sensai = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "a2wsgi" },
+    { name = "cmaes" },
     { name = "coacd" },
     { name = "ipykernel" },
     { name = "joblib" },
@@ -2374,7 +2402,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "a2wsgi", marker = "extra == 'all'", specifier = ">=1.10.0" },
+    { name = "a2wsgi", marker = "extra == 'optimize'", specifier = ">=1.10.0" },
     { name = "cairosvg", specifier = ">=2.9.1" },
+    { name = "cmaes", marker = "extra == 'all'", specifier = ">=0.12.0" },
+    { name = "cmaes", marker = "extra == 'optimize'", specifier = ">=0.12.0" },
     { name = "coacd", marker = "extra == 'all'", specifier = ">=1.0.7" },
     { name = "coacd", marker = "extra == 'mesh-decomp'", specifier = ">=1.0.7" },
     { name = "fastapi", specifier = ">=0.134.0" },
@@ -2384,6 +2416,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "joblib", marker = "extra == 'all'", specifier = ">=1.5.3" },
     { name = "joblib", marker = "extra == 'optimize'", specifier = ">=1.5.3" },
+    { name = "markdown-it-py", specifier = ">=4.0.0" },
     { name = "matplotlib", specifier = ">=3.10.8" },
     { name = "mcp", marker = "extra == 'all'", specifier = ">=2.2.0" },
     { name = "mcp", marker = "extra == 'sensai'", specifier = ">=2.2.0" },
@@ -2440,6 +2473,8 @@ provides-extras = ["all", "docs", "examples", "mesh-decomp", "optimize", "sensai
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "a2wsgi", specifier = ">=1.10.0" },
+    { name = "cmaes", specifier = ">=0.12.0" },
     { name = "coacd", specifier = ">=1.0.7" },
     { name = "ipykernel", specifier = ">=7.2.0" },
     { name = "joblib", specifier = ">=1.5.3" },

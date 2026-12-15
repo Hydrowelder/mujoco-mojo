@@ -1,27 +1,99 @@
 {#
   one row per tool call, for the list under a reply and for the live list while a request runs. `list_expr` is the Alpine
-  expression for the array of calls. A call a specialist made is indented under the hand-off that started it. each row is
-  cut to one line (the server already collapsed whitespace) and its title holds the whole call and what it returned
+  expression for the array of calls. A call a specialist made is indented under the hand-off that started it. a row is one
+  line until clicked, then shows what was asked and what came back, each in a box that closes on its own.
+  `data-cm-init` keeps a message's code block pass (initSensAICodeBlocks) off these editors
 #}
+{% macro tool_box_toggle(open_expr) %}
+<button type="button"
+        @click="{{ open_expr }} = !{{ open_expr }}"
+        :aria-expanded="{{ open_expr }}"
+        class="flex flex-1 items-center gap-1 text-left hover:text-accent-500 transition-colors cursor-pointer">
+  <svg class="w-2 h-2 shrink-0 transition-transform duration-200"
+       :class="{{ open_expr }} ? '' : '-rotate-90'"
+       fill="none"
+       stroke="currentColor"
+       viewBox="0 0 24 24">
+    <path stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="3"
+          d="M19 9l-7 7-7-7" />
+  </svg>
+  {{ caller() }}
+</button>
+{% endmacro %}
 {% macro tool_call_rows(list_expr) %}
 <template x-for="call in {{ list_expr }}"
           :key="call.id">
-  <div class="flex items-start gap-2 text-xs font-mono min-w-0"
-       :class="call.agent === 'chat' ? '' : 'pl-4'"
-       :title="toolCallTooltip(call)">
-    <span class="mt-1 w-1.5 h-1.5 shrink-0 rounded-full"
-          :class="toolDotClass(call.status)"></span>
-    <div class="min-w-0 flex-1">
-      <div class="truncate">
-        <span class="text-ink-strong"
-              x-text="call.name"></span>
-        <span class="text-ink-muted"
-              x-text="call.args"></span>
+  <div x-data="{ expanded: false, showRequest: true, showResult: true }"
+       class="text-xs font-mono min-w-0"
+       :class="call.agent === 'chat' ? '' : 'ml-1.5 pl-2.5 border-l border-subtle'">
+    <button type="button"
+            @click="expanded = !expanded"
+            :aria-expanded="expanded"
+            class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-control transition-colors cursor-pointer">
+      <span class="w-1.5 h-1.5 shrink-0 rounded-full"
+            :class="toolDotClass(call.status)"></span>
+      <span class="shrink-0 font-bold text-ink-strong"
+            x-text="call.name"></span>
+      <span class="min-w-0 flex-1 truncate text-ink-muted"
+            x-text="expanded ? '' : toolPreview(call.args)"></span>
+      <svg class="w-2.5 h-2.5 shrink-0 text-ink-muted transition-transform duration-200"
+           :class="expanded ? '' : '-rotate-90'"
+           fill="none"
+           stroke="currentColor"
+           viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.5"
+              d="M19 9l-7 7-7-7" />
+      </svg>
+    </button>
+    <template x-if="expanded">
+      <div class="space-y-1.5 pl-4 pt-1 pb-2">
+        <div>
+          <div class="flex items-center gap-2 text-ink-muted">
+            {% call tool_box_toggle('showRequest') %}
+            <span class="uppercase tracking-wider font-bold">Request</span>
+            {% endcall %}
+            <button type="button"
+                    x-show="toolRequestText(call.args)"
+                    @click="$store.dojo.copyText(toolRequestText(call.args))"
+                    class="hover:text-accent-500 transition-colors">Copy</button>
+          </div>
+          <template x-if="showRequest && toolRequestText(call.args)">
+            <div x-data="sensaiToolText()"
+                 x-effect="show($el, toolRequestText(call.args))"
+                 data-cm-init="1"
+                 class="sensai-cm-block sensai-cm-tool"></div>
+          </template>
+          <div x-show="showRequest && !toolRequestText(call.args)"
+               class="italic text-ink-muted pl-3">No arguments</div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 text-ink-muted">
+            {% call tool_box_toggle('showResult') %}
+            <span class="uppercase tracking-wider font-bold"
+                  :class="{ 'text-warning-500': call.status === 'rejected', 'text-danger-500': call.status === 'failed' }"
+                  x-text="toolResultLabel(call.status)"></span>
+            {% endcall %}
+            <button type="button"
+                    x-show="call.result"
+                    @click="$store.dojo.copyText(toolResultText(call))"
+                    class="hover:text-accent-500 transition-colors">Copy</button>
+          </div>
+          <template x-if="showResult && call.result">
+            <div x-data="sensaiToolText()"
+                 x-effect="show($el, toolResultText(call))"
+                 data-cm-init="1"
+                 class="sensai-cm-block sensai-cm-tool"></div>
+          </template>
+          <div x-show="showResult && !call.result"
+               class="italic text-ink-muted pl-3"
+               x-text="toolResultText(call)"></div>
+        </div>
       </div>
-      <div x-show="call.result"
-           class="truncate text-ink-muted"
-           x-text="call.result"></div>
-    </div>
+    </template>
   </div>
 </template>
 {% endmacro %}
@@ -239,6 +311,11 @@
     line-height: 1.625;
   }
 
+  /* a tool call's request and result boxes sit closer to their headings than a code block does to its text */
+  .sensai-cm-tool {
+    margin: 0.125rem 0 0;
+  }
+
   /* CodeMirror's classHighlighter gives each token a tok-* class */
   .sensai-cm-block .tok-propertyName,
   .sensai-cm-block .tok-definition {
@@ -337,23 +414,43 @@
     height: 0.875rem;
   }
 </style>
-<!-- SensAI FAB + compact chat panel - fixed bottom-right -->
+<!-- SensAI: a sidebar down the right of the window, shown and hidden by a button fixed bottom-right that mirrors the
+     table of contents' bottom-left (partials/_toc.html). styles/main.css and lib/dock.ts keep the page clear of it. a
+     window too narrow for that has it over the page, where a click elsewhere or Escape closes it unless it is pinned -->
 <div x-data="sensai()"
      x-show="enabled !== false"
      @keydown.escape.window="if (open) dismiss()"
      @click.away="dismiss()"
+     data-tour-skip
      class="fixed bottom-6 right-6 z-400">
 
-  <!-- chat panel - appears above the FAB -->
+  <!-- chat panel. its color is the question's (.sensai-question), which fades into it, so it has to be the panel's own.
+       the button sits in the input area's bottom right corner, which keeps that side clear for it -->
   <div x-show="open"
        x-cloak
        x-transition:enter="transition ease-out duration-200"
-       x-transition:enter-start="opacity-0 scale-95 translate-y-1"
-       x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+       x-transition:enter-start="translate-x-full"
+       x-transition:enter-end="translate-x-0"
        x-transition:leave="transition ease-in duration-150"
-       x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-       x-transition:leave-end="opacity-0 scale-95 translate-y-1"
-       class="absolute bottom-14 right-0 w-120 h-160 flex flex-col card rounded-xl shadow-2xl overflow-hidden origin-bottom-right">
+       x-transition:leave-start="translate-x-0"
+       x-transition:leave-end="translate-x-full"
+       aria-label="SensAI"
+       class="sensai-panel fixed inset-y-0 right-0 flex flex-col border-l border-line bg-surface will-change-transform"
+       :class="!beside && 'shadow-2xl'">
+
+    <!-- the left edge, which is dragged to set the sidebar's width (lib/sidebar-width.ts), or double clicked to put the
+         default back. the arrow keys move it when it has the focus. wholly inside the panel, since the page's
+         scrollbar is just past the edge -->
+    <div role="separator"
+         aria-orientation="vertical"
+         aria-label="Resize SensAI"
+         tabindex="0"
+         title="Drag to resize, double click to reset"
+         @pointerdown.prevent="startResize($event)"
+         @dblclick="resetWidth()"
+         @keydown.left.prevent="nudgeWidth(-1, $el.parentElement.getBoundingClientRect().width)"
+         @keydown.right.prevent="nudgeWidth(1, $el.parentElement.getBoundingClientRect().width)"
+         class="dock-edge dock-edge-inside absolute inset-y-0 -left-px w-2 z-10 cursor-col-resize touch-none"></div>
 
     <!-- header -->
     <div class="flex items-center justify-between px-4 py-3 border-b border-subtle shrink-0">
@@ -409,8 +506,10 @@
         </div>
       </div>
       <div class="flex items-center gap-3">
-        <!-- pin: keeps the window open when you click elsewhere on the page -->
-        <button @click="togglePin()"
+        <!-- pin: keeps the sidebar open when you click elsewhere on the page. beside the page it is never closed that way -->
+        <button x-show="!beside"
+                x-cloak
+                @click="togglePin()"
                 :aria-pressed="pinned"
                 class="flex items-center transition-colors"
                 :class="pinned ? 'text-accent-500' : 'text-ink-muted hover:text-ink-body'"
@@ -442,7 +541,7 @@
           <div :data-tab-id="tab.id"
                @click="switchTab(tab.id)"
                @auxclick.prevent="if ($event.button === 1) closeTab(tab.id)"
-               @keydown.enter="switchTab(tab.id)"
+               @keydown.enter.prevent="switchTab(tab.id)"
                role="button"
                tabindex="0"
                :title="tab.title"
@@ -509,14 +608,83 @@
                   d="M12 4v16m8-8H4" />
           </svg>
         </button>
+        <!-- the closed chats, saved in the user's data folder, which can be opened again from any job or deleted -->
+        <div x-show="local"
+             class="relative flex items-center"
+             @click.away="historyOpen = false"
+             @keydown.escape.stop="historyOpen = false">
+          <button @click="toggleHistory()"
+                  :aria-expanded="historyOpen"
+                  title="Closed chats"
+                  aria-label="Closed chats"
+                  class="flex items-center p-1 rounded-md text-ink-muted hover:text-accent-500 hover:bg-control transition-colors">
+            <svg class="w-3.5 h-3.5"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 viewBox="0 0 24 24">
+              <path stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </button>
+          <div x-show="historyOpen"
+               x-cloak
+               class="card absolute right-0 top-full mt-1 w-72 max-h-72 overflow-y-auto overscroll-contain custom-scrollbar z-30 py-1 shadow-2xl">
+            <p x-show="history.length === 0"
+               class="px-3 py-2 text-xs text-ink-muted italic">No closed chats.</p>
+            <template x-for="chat in history"
+                      :key="chat.id">
+              <div class="flex items-center gap-2 px-2 hover:bg-control">
+                <button @click="reopen(chat.id)"
+                        :disabled="tabs.length >= maxTabs"
+                        :title="tabs.length >= maxTabs ? 'Close a chat to open this one' : chat.title"
+                        class="flex-1 min-w-0 text-left py-1.5 px-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                  <span class="block truncate text-xs font-mono text-ink-strong"
+                        x-text="chat.title"></span>
+                  <span class="block truncate text-xs text-ink-muted"
+                        :title="chat.job"
+                        x-text="[jobName(chat.job), notifTimeAgo(chat.updated, $store.dojo.notifTick), chat.messages + (chat.messages === 1 ? ' message' : ' messages')].filter(Boolean).join(' · ')"></span>
+                </button>
+                <button @click="forget(chat.id)"
+                        title="Delete this chat's file"
+                        aria-label="Delete this chat's file"
+                        class="shrink-0 p-1 rounded-md text-ink-muted hover:text-danger-500 transition-colors">
+                  <svg class="w-3.5 h-3.5"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="1.75"
+                       viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 7h16m-10 4v6m4-6v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4h6v3" />
+                  </svg>
+                </button>
+              </div>
+            </template>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <!-- the server only serves SensAI to the machine running Dojo, as it does the settings -->
+    <div x-show="!local"
+         x-cloak
+         class="mx-3 mt-3 px-3 py-2 rounded-lg border border-warning-400 dark:border-warning-500/50 bg-warning-50 dark:bg-warning-900/20 flex flex-col items-start gap-2 shrink-0">
+      <p class="text-xs text-warning-700 dark:text-warning-300 leading-relaxed">
+        SensAI can only be used from the machine running Dojo. You're viewing this over the network.
+      </p>
+      <button @click="$store.dojo.openOnLocalhost()"
+              class="btn-secondary-sm whitespace-nowrap">
+        Open on 127.0.0.1
+      </button>
     </div>
 
     <!-- message list -->
     <div class="relative flex-1 min-h-0">
       <div x-ref="messages"
            @scroll="onScroll($el)"
-           class="h-full overflow-y-auto overscroll-contain px-3 pb-3">
+           class="h-full overflow-y-auto overscroll-contain scrollbar-wide px-3 pb-3">
 
         <!-- empty state -->
         <div x-show="messages.length === 0 && !isBusy(activeId)"
@@ -604,7 +772,7 @@
 
                 <!-- the tool calls made to get to this reply, closed until asked for -->
                 <template x-if="msg.role !== 'user' && msg.tool_calls?.length > 0">
-                  <div class="w-full max-w-[85%]">
+                  <div class="w-full">
                     <button @click="toolsOpen = !toolsOpen"
                             :aria-expanded="toolsOpen"
                             class="flex items-center gap-1 text-xs font-mono text-ink-muted hover:text-ink-body px-1 transition-colors cursor-pointer">
@@ -622,7 +790,7 @@
                     </button>
                     <div x-show="toolsOpen"
                          x-cloak
-                         class="mt-1 rounded-xl border border-subtle bg-surface px-3 py-2 space-y-1.5">
+                         class="mt-1 rounded-xl border border-subtle bg-surface px-2 py-1.5">
                       {{ tool_call_rows('msg.tool_calls') }}
                     </div>
                   </div>
@@ -653,6 +821,13 @@
                   </template>
                 </div>
 
+                <!-- Tutorial Mode: points out each control the answer is about -->
+                <template x-if="msg.role !== 'user' && msg.tour?.steps?.length">
+                  <button @click="showMe(msg.tour)"
+                          title="Point out each control to click, in turn"
+                          class="btn-secondary-sm mt-1">Show me</button>
+                </template>
+
               </div>
             </template>
 
@@ -663,7 +838,7 @@
               <div x-show="isRunning(activeId) && toolCalls.length > 0"
                    x-cloak
                    class="flex flex-col gap-0.5 items-start">
-                <div class="w-full max-w-[85%] rounded-xl border border-subtle bg-surface px-3 py-2 space-y-1.5">
+                <div class="w-full rounded-xl border border-subtle bg-surface px-2 py-1.5">
                   {{ tool_call_rows('toolCalls') }}
                 </div>
               </div>
@@ -731,7 +906,9 @@
     </div>
 
     <!-- input area -->
-    <div class="px-3 py-2 border-t border-subtle shrink-0">
+    <!-- the box and its button are as tall as the SensAI button beside them (h-11), and the bottom padding puts
+         them level with it: with the context line, their foot is as far from the window's as its is -->
+    <div class="pl-3 pr-20 pt-2 pb-0.5 border-t border-subtle shrink-0">
       <!-- how far indexing the docs for search by meaning has got -->
       <div x-data="mojoIndexProgress()"
            x-init="follow(open); $watch('open', (value) => follow(value))"
@@ -754,19 +931,27 @@
         </div>
       </div>
       <div class="flex gap-2 items-end">
-        <textarea x-model="input"
-                  x-ref="inputArea"
-                  @input="resize($el)"
-                  @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); send() }"
-                  :disabled="isBusy(activeId)"
-                  rows="1"
-                  :placeholder="placeholder"
-                  class="input-field flex-1 resize-none overscroll-contain px-3 py-2 leading-snug text-base"></textarea>
+        <div class="relative flex-1 min-w-0">
+          <textarea x-model="input"
+                    x-ref="inputArea"
+                    @input="resize($el)"
+                    @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); send() }"
+                    :disabled="!local || isBusy(activeId)"
+                    rows="1"
+                    aria-label="Ask SensAI"
+                    class="input-field focus:border-accent-500 block w-full min-h-11 resize-none overscroll-contain px-3 py-2.5 leading-snug text-base"></textarea>
+          <!-- the placeholder, drawn over the empty box since a textarea's own cannot be cut with an ellipsis. its
+               padding, border and type are the box's, and its color the one .input-field gives a placeholder (inputs.css) -->
+          <span x-show="!input"
+                x-text="placeholder"
+                aria-hidden="true"
+                class="sensai-placeholder pointer-events-none absolute inset-x-0 top-0 truncate border border-transparent px-3 py-2.5 font-mono text-base leading-snug text-accent-500/70"></span>
+        </div>
         <button x-show="!isBusy(activeId)"
                 @click="send()"
-                :disabled="!input.trim()"
-                class="btn-icon shrink-0 transition-all"
-                :class="!input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
+                :disabled="!local || !input.trim()"
+                class="btn-icon h-11 w-11 shrink-0 transition-all"
+                :class="!local || !input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
                 title="Send (Enter)">
           <svg class="w-4 h-4"
                fill="none"
@@ -782,7 +967,7 @@
         <button x-show="isBusy(activeId)"
                 x-cloak
                 @click="stop()"
-                class="btn-icon btn-danger shrink-0"
+                class="btn-icon btn-danger h-11 w-11 shrink-0"
                 title="Stop SensAI"
                 aria-label="Stop SensAI">
           <svg class="w-4 h-4"
@@ -803,7 +988,7 @@
               :title="contextTooltip"
               class="cursor-help"></span>
         <button @click="compact()"
-                :disabled="isBusy(activeId) || messages.length === 0"
+                :disabled="!local || isBusy(activeId) || messages.length === 0"
                 class="hover:text-accent-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-ink-muted"
                 title="Summarize this chat so far, keeping its first and latest questions, so SensAI goes on from the summary">
           <span x-text="compactingId === activeId ? 'Compacting...' : 'Compact'"></span>
@@ -812,7 +997,8 @@
     </div>
   </div>
 
-  <!-- FAB button. no `card`, whose white background would win over btn-primary's fill and hide the icon -->
+  <!-- FAB button, which opens and closes from the same corner. no `card`, whose white background would win over
+       btn-primary's fill and hide the icon -->
   <button @click="toggle()"
           class="btn relative w-11 h-11 rounded-full shadow-lg flex items-center justify-center"
           :class="open ? 'btn-primary' : 'btn-secondary'"

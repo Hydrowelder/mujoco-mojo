@@ -96,13 +96,29 @@ class Ball(mojo.UserData):
             f"{_angle_dist.display_name}={angle / _angle_dist.unit:.2f} {_angle_dist.unit}"
         )
 
+        # either side may serve, so a player is not trained on one end's serve alone
+        serving = Side(
+            np.asarray(
+                mojo_model.sample_dist(
+                    mojo.CategoricalDistribution(
+                        name=mojo.DistName("serving_side"),
+                        display_name="Serving Side",
+                        nominal=Side.BLACK,
+                        choices={Side.BLACK: 0.5, Side.YELLOW: 0.5},
+                        category="initial_condition",
+                    )
+                )
+            ).item()
+        )
+        logger.info(f"Serving Side={serving}")
+
         assert body.name
         keys = []
         for server in Side:
             keys.append(
                 mojo.Key(
                     name=mojo.KeyName(f"{server}_serving"),
-                    initial=server is Side.BLACK,
+                    initial=server is serving,
                     states=[
                         mojo.FreeBodyState(
                             body=body.name,

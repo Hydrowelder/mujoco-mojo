@@ -2,11 +2,47 @@ from typing import Self
 
 import numpy as np
 
+from pydantic import BaseModel
+
 import mujoco_mojo as mojo
+from mujoco_mojo.utils.utils import norm
 
 from .meta import BarPos, Side, TableDimension
 
 WALL_COLOR = mojo.utils.Color.STONE_950.rgba
+
+
+class GoalMouth(BaseModel):
+    """Where a goal is on the table, for telling whether the ball is headed into it."""
+
+    center: tuple[float, float]
+    """The middle of the mouth, along the two axes of the floor."""
+
+    through: int
+    """The floor axis a ball crosses the goal line along."""
+
+    along: int
+    """The floor axis the goal line runs along."""
+
+    half_width: float
+
+    def closing_speed(self, position: np.ndarray, velocity: np.ndarray) -> float:
+        """How fast the ball closes on the middle of the goal, or 0 when it is moving away or its heading would cross the goal line outside the mouth."""
+        to_goal = np.array(self.center) - position[:2]
+        distance = norm(to_goal)
+        if distance == 0.0:
+            return 0.0
+        speed = float(np.dot(velocity[:2], to_goal)) / distance
+        if speed <= 0.0 or velocity[self.through] == 0.0:
+            return 0.0
+        # where the ball would cross the goal line if it kept its heading
+        time = (self.center[self.through] - position[self.through]) / velocity[
+            self.through
+        ]
+        crossing = position[self.along] + velocity[self.along] * time
+        return (
+            speed if abs(crossing - self.center[self.along]) <= self.half_width else 0.0
+        )
 
 
 class Table(mojo.UserData):
@@ -277,6 +313,23 @@ class Table(mojo.UserData):
         )
         body.sites.append(zone)
         return zone
+
+    def goal_mouths(self, state: mojo.MjState) -> dict[Side, GoalMouth]:
+        """The mouth of each side's goal, read from its zone once, since the table does not move."""
+        mouths = {}
+        for side, zone in self.goal_zones.items():
+            half = state.model.site_size[zone.get_id(state.model)]
+            position = zone.rt_pos(state)
+            # the zone is thin across the goal line and wide along it
+            through = int(np.argmin(half[:2]))
+            along = 1 - through
+            mouths[side] = GoalMouth(
+                center=(float(position[0]), float(position[1])),
+                through=through,
+                along=along,
+                half_width=float(half[along]),
+            )
+        return mouths
 
     def goal_against(self, point: np.ndarray, state: mojo.MjState) -> Side | None:
         """The side whose goal zone the point is in, which is the side that has been scored on."""

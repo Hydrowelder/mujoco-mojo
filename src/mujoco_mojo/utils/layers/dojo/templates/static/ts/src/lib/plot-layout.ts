@@ -4,6 +4,7 @@
 
 import { enumAxisIds, enumAxisLayout, enumRange } from "./enum-axes";
 import type { PlotConfig } from "./plot-config.generated";
+import { mathUnit, prettyUnit } from "./plot-text";
 import type { EnumContext } from "./plot-traces";
 import { refFrameActive, refFrameLabel, type RefFrame } from "./ref-frame";
 
@@ -70,6 +71,25 @@ export function yAxisText(
         : yCols[0]!
       : (yUnitsShared ?? "");
   return yAxisTitle || yAxisFallback;
+}
+
+// the config with blank axis titles filled in with the ones the plot shows, for
+// the trendify script, which is written on the server without the trial's units
+export function withAxisTitles(
+  config: PlotConfig,
+  xUnit: string | null,
+  yCols: string[],
+  yUnitList: Array<string | null>,
+): PlotConfig {
+  return {
+    ...config,
+    xAxisTitle: xAxisText(config.xAxisTitle, config.xAxis.col!, xUnit && mathUnit(xUnit)),
+    yAxisTitle: yAxisText(
+      config.yAxisTitle,
+      yCols,
+      yUnitList.map((u) => u && mathUnit(u)),
+    ),
+  };
 }
 
 // the note under the y-axis title naming the reference frame, when one is set
@@ -261,11 +281,11 @@ export function buildLayout(input: LayoutInput): object {
   const { config, isPolar, colors } = input;
   const flags = hoverFlags(config.hover, config.showSpike);
   const xCol = config.xAxis.col!;
-  const xText = xAxisText(config.xAxisTitle, xCol, input.xUnit);
+  const xText = xAxisText(config.xAxisTitle, xCol, input.xUnit && prettyUnit(input.xUnit));
   const yText = yAxisText(
     config.yAxisTitle,
     input.enum.numericKeys,
-    input.yUnitList,
+    input.yUnitList.map((u) => u && prettyUnit(u)),
   );
 
   const xAxisObj = cartesianAxis({
@@ -277,15 +297,21 @@ export function buildLayout(input: LayoutInput): object {
     showSpikes: flags.showX,
     colors,
   });
-  const yAxisObj = cartesianAxis({
-    scale: config.yScale,
-    logBase: config.yLogBase,
-    resolvedRange: input.resolvedRangeY,
-    grid: config.grid,
-    title: yText + frameLabel(config.refFrame, colors.text),
-    showSpikes: flags.showY,
-    colors,
-  });
+  const yAxisObj = {
+    ...cartesianAxis({
+      scale: config.yScale,
+      logBase: config.yLogBase,
+      resolvedRange: input.resolvedRangeY,
+      grid: config.grid,
+      title: yText + frameLabel(config.refFrame, colors.text),
+      showSpikes: flags.showY,
+      colors,
+    }),
+    // plotly can only tie two axes of the same scale
+    ...(config.equalAspect && config.xScale === config.yScale
+      ? { scaleanchor: "x", scaleratio: 1 }
+      : {}),
+  };
 
   const enumLayout = isPolar
     ? {}

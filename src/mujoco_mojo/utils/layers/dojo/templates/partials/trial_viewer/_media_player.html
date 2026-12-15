@@ -6,14 +6,11 @@
 
 {% from 'partials/_expander.html' import expander_header %}
 
-<!-- pt-8 (padding, not margin) on the outer div guarantees clearance
-     before the divider below, immune to margin-collapsing with whatever
-     sibling section precedes this one - see _trial_logs.html's identical
-     comment for the full reasoning. -->
-<div class="pt-6"
+<div class="expander-section"
      data-toc="Animation"
      @mojo-reveal="if (!open) toggle()"
      x-show="mediaFiles.length > 0"
+     data-tour-when="when the trial has an animation"
      x-data="{
          ...mojoExpander('mojo:media-player:open'),
          isVideo(f) {
@@ -22,7 +19,7 @@
              return ext.endsWith('.mp4') || ext.endsWith('.webm');
          }
      }">
-    <div class="pt-2 space-y-2 border-t border-line dark:border-subtle">
+    <div class="space-y-2">
 
         <!-- section header. The trailing controls (miniplayer toggle button,
          file <select>) are interactive elements of their own, which the
@@ -33,11 +30,13 @@
          button is flex-1 (not w-full) so it still absorbs the full click
          area of everything BUT the controls themselves. -->
         <div class="flex items-center justify-between px-2">
-            {{ expander_header("Animation", classes="flex-1") }}
+            {{ expander_header("Animation", classes="flex-1", icon="M10 8.5v7l6-3.5-6-3.5zM21 12a9 9 0 11-18 0 9 9 0 0118 0z") }}
 
             <div class="flex items-center gap-2 shrink-0">
                 <!-- miniplayer toggle -->
                 <button @click="mediaMiniplayerOpen = !mediaMiniplayerOpen"
+                        data-tour="Miniplayer"
+                        data-about="Keeps a small copy of the animation on screen while you scroll"
                         :title="mediaMiniplayerOpen ? 'Close miniplayer' : 'Open miniplayer'"
                         class="transition-colors btn aspect-square"
                         :class="mediaMiniplayerOpen ? 'btn-primary' : 'btn-secondary'">
@@ -63,7 +62,8 @@
                 </button>
 
                 <!-- file selector (multiple files) or filename badge (single file) -->
-                <template x-if="mediaFiles.length > 1">
+                <template x-if="mediaFiles.length > 1"
+                          data-tour-when="when the trial has several animations">
                     <div class="relative shrink-0"
                          x-data="{
                              mediaSelectOpen: false,
@@ -84,6 +84,8 @@
                          }"
                          :style="`width: ${triggerWidth}`">
                         <button @click="mediaSelectOpen = !mediaSelectOpen"
+                        data-tour="Choose video"
+                        data-about="Picks which of the trial's animations plays"
                                 @click.away="mediaSelectOpen = false"
                                 class="dropdown-trigger-sm">
                             <span class="truncate"
@@ -100,6 +102,7 @@
                             </svg>
                         </button>
                         <div x-show="mediaSelectOpen"
+                             data-tour-skip
                              x-transition
                              class="dropdown-panel max-h-52 overflow-y-auto custom-scrollbar">
                             <template x-for="f in mediaFiles"
@@ -130,18 +133,23 @@
             <div class="expander-body space-y-2">
 
                 <!-- controls row -->
-                <template x-if="selectedMedia">
+                <template x-if="selectedMedia"
+                          data-tour-when="once a video is chosen">
                     <div class="flex items-center gap-3 px-1 flex-wrap">
                         <span class="text-sm font-bold uppercase tracking-widest text-ink-muted">Mode</span>
 
                         <!-- play / scrub toggle -->
                         <div class="relative flex gap-1 p-1 bg-control/50 rounded-lg w-fit text-sm font-bold uppercase tracking-widest border border-control shadow-xl">
                             <button @click="mediaScrubMode = 'play'"
+                                    data-tour="Play mode"
+                                    data-about="Plays the animation on its own"
                                     class="relative z-10 px-3 py-1 rounded-md border transition-all "
                                     :class="mediaScrubMode === 'play' ? 'btn-primary' : 'btn-secondary'">
                                 Play
                             </button>
                             <button @click="mediaIsScrubbable && (mediaScrubMode = 'scrub')"
+                                    data-tour="Scrub mode"
+                                    data-about="Makes the animation follow the pointer over the plot"
                                     :disabled="!mediaIsScrubbable"
                                     class="relative z-10 px-3 py-1 rounded-md border transition-all "
                                     :class="!mediaIsScrubbable ? 'opacity-40 cursor-not-allowed text-ink-muted' : mediaScrubMode === 'scrub' ? 'btn-primary' : 'btn-secondary'">
@@ -187,6 +195,7 @@
 
                         <!-- plot line (play mode, scrubbable + time axis) -->
                         <label x-show="mediaScrubMode === 'play'"
+                               data-tour-when=""
                                class="flex items-center gap-1.5 ml-2 text-sm select-none"
                                :class="mediaIsScrubbable && config.xAxis?.col === 'time'
                            ? 'text-ink-secondary cursor-pointer'
@@ -195,6 +204,9 @@
                            ? 'Requires the x-axis to be \'time\''
                            : (!mediaIsScrubbable ? 'Scrubbing is unavailable for this media' : '')">
                             <input type="checkbox"
+                                   data-tour="Plot line"
+                                   data-about="Draws a moving line on the plot at the animation's time, with time on the x-axis"
+                                   data-tour-when="in Play mode"
                                    :checked="mediaShowLine"
                                    @change="(mediaIsScrubbable && config.xAxis?.col === 'time') && (mediaShowLine = $event.target.checked)"
                                    :disabled="!mediaIsScrubbable || config.xAxis?.col !== 'time'"
@@ -210,6 +222,8 @@
                            : 'text-ink-disabled opacity-50 cursor-not-allowed'"
                                :title="config.xAxis?.col !== 'time' ? 'Requires the x-axis to be \'time\'' : ''">
                             <input type="checkbox"
+                                   data-tour="Frames"
+                                   data-about="Marks every video frame on the plot, with time on the x-axis"
                                    :checked="mediaShowFrames"
                                    @change="config.xAxis?.col === 'time' && (mediaShowFrames = $event.target.checked)"
                                    :disabled="config.xAxis?.col !== 'time'"
@@ -220,6 +234,9 @@
 
                         <!-- playback speed (any scrubbable media, play mode only) -->
                         <div x-show="mediaScrubMode === 'play'"
+                             data-tour="Speed"
+                             data-about="Sets how fast the animation plays"
+                             data-tour-when="in Play mode"
                              class="flex items-center gap-1.5"
                              :class="mediaIsScrubbable ? '' : 'opacity-50 pointer-events-none'">
                             <span class="text-sm font-bold uppercase tracking-widest text-ink-muted">Speed</span>
@@ -250,6 +267,9 @@
              preload="metadata" ensures the browser loads duration/dimensions even when hidden,
              which is necessary for the gif-to-webm conversion flow. -->
                 <video id="media-video-player"
+                       data-tour="Animation player"
+                       data-about="Shows the trial's video of the simulation"
+                       data-tour-when=""
                        x-show="isVideo(selectedMedia) || (selectedMedia?.toLowerCase().endsWith('.gif') && _gifConvertStatus === 'ready')"
                        preload="metadata"
                        :src="isVideo(selectedMedia)

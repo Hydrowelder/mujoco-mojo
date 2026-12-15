@@ -285,6 +285,12 @@ class Color(StrEnum):
     def rgb(self) -> Vec3:
         return self.rgba[0:3]
 
+    @classmethod
+    def rgba_of(cls, color: str) -> Vec4:
+        """The RGBA of a color as `parse` returns it, which is a member's name or a hex code."""
+        member = cls.__members__.get(color)
+        return cls.hex_to_rgba(color if member is None else member.value)
+
     def with_alpha(self, alpha: float) -> Vec4:
         """Returns the color with a custom transparency level."""
         return Color.hex_to_rgba(self.value, alpha=alpha)

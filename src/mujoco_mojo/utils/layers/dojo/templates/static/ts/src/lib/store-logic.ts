@@ -12,6 +12,18 @@ export function initialFullscreen(
   return stored === null ? serverDefault : stored === "true";
 }
 
+// what a health check says about the connection. The server counts as lost
+// after two failures in a row, since one slow answer says little. `connected`
+// is null when nothing should change
+export function afterHealthCheck(
+  failedBefore: number,
+  ok: boolean,
+): { failed: number; connected: boolean | null } {
+  if (ok) return { failed: 0, connected: true };
+  const failed = failedBefore + 1;
+  return { failed, connected: failed < 2 ? null : false };
+}
+
 // what a change in the server connection means. The first connection only sets
 // a baseline, with no message; after that a change in either direction is
 // announced. `wasConnected` is null until the server has been seen up once.

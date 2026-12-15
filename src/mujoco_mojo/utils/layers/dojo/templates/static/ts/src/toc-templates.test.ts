@@ -54,17 +54,87 @@ describe("the sections the table of contents lists", () => {
     expect(read("partials/_toc.html")).toContain("{{ page_name");
   });
 
+  const css = () => readFileSync(join(root, "static/ts/src/styles/main.css"), "utf-8");
+
+  // the width is one variable, so the sidebar and the room it publishes to the page cannot disagree
+  it("sizes the sidebar from the variable it publishes as the room it takes", () => {
+    expect(css()).toContain("--toc-room: min(var(--toc-width), 50vw);");
+    expect(css()).toMatch(/\.toc-nav\s*\{\s*width: var\(--toc-room\)/);
+    const toc = read("partials/_toc.html");
+    expect(toc).toContain("toc-nav");
+    expect(toc).not.toMatch(/\bw-48\b/);
+  });
+
+  // a fullscreen page is `w-full`, which a left margin would push past the window's edge
+  it("gives a fullscreen page exactly the room a sidebar takes, and lets it fill what is left", () => {
+    expect(css()).toMatch(/\[data-dock-room\]\s*\{\s*width: auto;\s*margin-left: var\(--dock-left, 0px\);\s*margin-right: 0;/);
+    expect(read("base.html")).toContain("w-full");
+  });
+
+  // opening a sidebar must not move a page that already has the room, which is what max() against the sidebar is for
+  it("moves a centered page only as far as a sidebar would overlap it", () => {
+    const rule = css().match(/\[data-dock-room="centered"\]\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/--page-left: max\(\s*var\(--dock-left, 0px\),\s*min\(/);
+    // the body ends at a right sidebar, so its width plus the sidebar's is the window's
+    expect(rule).toContain("calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width))");
+    expect(rule).toContain("margin-left: var(--page-left)");
+    expect(rule).toContain("max-width: min(var(--page-width), calc(100% - var(--page-left)))");
+    expect(css()).toContain("--page-width: 72rem;");
+  });
+
+  // the page's scrollbar then stands at the sidebar's edge, not under the sidebar's own
+  it("scrolls the body, ending at a sidebar on the right", () => {
+    const rule = css().match(/html\[data-dock-right\] body\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("position: relative");
+    expect(rule).toContain("height: 100dvh");
+    expect(rule).toContain("margin-right: var(--dock-right, 0px)");
+    expect(rule).toContain("overflow: auto");
+  });
+
+  // the page always says how it is laid out, so that a sidebar docked later finds it ready
+  it("marks the header and the footer with how the page is laid out", () => {
+    const bound = read("base.html").match(/:data-dock-room="([^"]+)"/g) ?? [];
+    expect(bound).toHaveLength(2);
+    for (const binding of bound) expect(binding).toBe(`:data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'"`);
+    expect(read("base.html")).not.toContain("data-toc-room");
+  });
+
+  it("has an edge to drag, which the keyboard can reach", () => {
+    const toc = read("partials/_toc.html");
+    expect(toc).toContain('role="separator"');
+    expect(toc).toContain('tabindex="0"');
+    for (const handler of ["startResize($event)", "resetWidth()", "nudgeWidth(-1,", "nudgeWidth(1,"]) {
+      expect(toc, handler).toContain(handler);
+    }
+  });
+
   // a jump to a collapsed section would otherwise land on its closed header
   it("opens a collapsible section that is jumped to", () => {
     const collapsible = marked.flatMap((t) => t.sections).filter((s) => s.tag.includes("mojoExpander("));
-    // five on the trial viewer and seven on the Mosaic
-    expect(collapsible.length).toBe(12);
+    // five on the Monitor, five on the trial viewer and nine on the Mosaic
+    expect(collapsible.length).toBe(19);
     for (const { tag } of collapsible) expect(tag, tag).toContain(`@${REVEAL_EVENT}="if (!open) toggle()"`);
   });
 
   it("gives every collapsible section a storage key of its own", () => {
     const keys = marked.flatMap((t) => t.sections).flatMap((s) => /mojoExpander\('([^']*)'\)/.exec(s.tag)?.[1] ?? []);
-    expect(keys.length).toBe(12);
+    expect(keys.length).toBe(19);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  // the space above a section is one class (styles/expander.css), so a page does not set its own or draw a divider
+  it("spaces the Monitor's and the trial viewer's collapsible sections with `expander-section`", () => {
+    const pages = marked.filter((t) => t.name === "monitor.html" || t.name.startsWith("partials/trial_viewer"));
+    const collapsible = pages.flatMap((t) => t.sections).filter((s) => s.tag.includes("mojoExpander("));
+    expect(collapsible.length).toBe(10);
+    for (const { tag } of collapsible) expect(tag, tag).toContain("expander-section");
+    for (const { name } of pages) expect(read(name), name).not.toContain("border-t border-line");
+  });
+
+  // the sidebar draws the icon a section does, read from the page, so a section without one leaves a gap in its list
+  it("gives every section an icon, from its header or on the section itself", () => {
+    for (const { title, tag, after } of marked.flatMap((t) => t.sections)) {
+      expect(tag.includes("data-toc-icon") || /\sicon="M[^"]+"/.test(after), title).toBe(true);
+    }
   });
 });

@@ -11,9 +11,16 @@ import polars as pl
 import pytest
 
 import mujoco_mojo as mojo
+from mujoco_mojo.runtime import load_metrics
+from mujoco_mojo.runtime.requirements_manager import (
+    RequirementSatisfied,
+    RequirementTerminated,
+    SimulationStopped,
+)
 from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.stochas import UnitDescriptor, UnitSystem
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.statusing import METRICS_FNAME, REQUIREMENTS_FNAME, TrialStatus
 
 PEAK = 0.25
@@ -59,6 +66,69 @@ def test_a_metric_without_limits_records_a_number_and_checks_nothing(
     [saved] = json.loads((tmp_path / METRICS_FNAME).read_text())
     assert saved["value"] == PEAK
     assert not (tmp_path / REQUIREMENTS_FNAME).exists()
+
+
+def test_a_metrics_direction_is_recorded_and_changes_no_verdict(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height, direction=Direction.MAXIMIZE, upper=0.1)
+
+    manager._evaluate_requirements()
+
+    [result] = manager.metric_results
+    assert result.direction is Direction.MAXIMIZE
+    # the peak is over the limit whichever way is better
+    assert result.passed is False
+
+
+def test_a_metrics_comment_is_its_functions_docstring_unless_given_or_turned_off(
+    manager: RuntimeManager,
+) -> None:
+    def described(mojo_model, state, df) -> float:
+        """The `highest` the body got, in **metres**."""
+        return PEAK
+
+    manager.add_metric(described)
+    manager.add_metric(described, name="given", comment="Given")
+    manager.add_metric(described, name="off", use_docstring=False)
+    manager.add_metric(lambda m, s, df: PEAK, name="lambda")
+
+    manager._evaluate_requirements()
+
+    assert {r.name: r.comment for r in manager.metric_results} == {
+        "described": "The `highest` the body got, in **metres**.",
+        "given": "Given",
+        "off": "",
+        "lambda": "",
+    }
+
+
+def test_a_metric_has_no_direction_unless_it_declares_one(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height)
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].direction is None
+
+
+def test_a_metrics_comment_is_recorded_with_its_result(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_metric(peak_height, comment="Highest the body got")
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].comment == "Highest the body got"
+
+
+def test_a_metric_has_no_comment_unless_it_gives_one(manager: RuntimeManager) -> None:
+    manager.add_metric(peak_height)
+
+    manager._evaluate_requirements()
+
+    assert manager.metric_results[0].comment == ""
 
 
 def test_the_value_and_limits_are_recorded_in_the_metrics_unit(
@@ -255,3 +325,197 @@ def test_the_unit_survives_a_round_trip_through_the_trial_status(
     assert result.unit is not None
     assert result.unit.name == "inch"
     assert result.value == pytest.approx(PEAK / 0.0254)
+
+
+def run_live(
+    manager: RuntimeManager, values: list[float | None], **options: Any
+) -> list[float | None]:
+    """Registers a metric that gives `values` one per call, then steps once for each but the last, which the end of the trial takes. Returns the values left over."""
+    left = list(values)
+    manager.add_metric(lambda m, s, df: left.pop(0), name="load", every=1, **options)
+    for time in range(len(values) - 1):
+        state = MagicMock()
+        state.data.time = float(time)
+        manager.requirements.step(
+            state,
+            signal_manager=manager.signal_manager,
+            mojo_model=manager._mojo_model,
+        )
+    return left
+
+
+def posted(manager: RuntimeManager, attr: str) -> list[float]:
+    """What was posted to the metric's `attr` signal, step by step."""
+    signal_manager: Any = manager.signal_manager
+    return [
+        call.kwargs["value"]
+        for call in signal_manager.post.call_args_list
+        if str(call.kwargs["column"]) == f"Requirements/load:{attr}"
+    ]
+
+
+def test_a_live_metric_posts_its_number_and_verdict(manager: RuntimeManager) -> None:
+    run_live(manager, [1.0, None, 3.0, 2.0], upper=5.0)
+
+    assert posted(manager, "value") == [1.0, 1.0, 3.0]
+    assert posted(manager, "result") == [1.0, 1.0, 1.0]
+    manager._evaluate_requirements()
+    [verdict] = manager.requirement_results
+    assert verdict.passed
+    assert verdict.every == 1
+
+
+def test_a_live_breach_fails_a_metric_that_ends_within_its_limits(
+    manager: RuntimeManager,
+) -> None:
+    run_live(manager, [1.0, 9.0, 1.0], upper=5.0, latch_on_fail=False)
+
+    manager._evaluate_requirements()
+
+    [verdict] = manager.requirement_results
+    assert not verdict.passed
+    assert "failed 1/2 live checks, first at t=1.000000" in verdict.message
+    [result] = manager.metric_results
+    assert (result.value, result.within_limits, result.passed) == (1.0, True, False)
+
+
+def test_a_latched_metric_keeps_posting_and_measuring_its_number(
+    manager: RuntimeManager,
+) -> None:
+    run_live(manager, [9.0, 7.0, 2.0], upper=5.0)
+
+    assert posted(manager, "value") == [9.0, 7.0]
+    assert posted(manager, "result") == [0.0, 0.0]
+    manager._evaluate_requirements()
+    [verdict] = manager.requirement_results
+    assert verdict.message.startswith("latched failed at t=0.000000")
+    [result] = manager.metric_results
+    assert (result.value, result.passed) == (2.0, False)
+
+
+def test_a_latched_metric_that_posts_nothing_is_still_measured(
+    manager: RuntimeManager,
+) -> None:
+    run_live(manager, [9.0, 7.0, 2.0], upper=5.0, post_result=False)
+
+    assert manager.last_value("load") == 7.0
+    signal_manager: Any = manager.signal_manager
+    signal_manager.post.assert_not_called()
+
+
+def test_last_value_is_the_latest_number_in_the_metrics_unit(
+    manager: RuntimeManager,
+) -> None:
+    def load(m, s, df) -> float | None:
+        return numbers.pop(0)
+
+    numbers = [None, 0.0254, None]
+    manager.add_metric(load, every=1, unit=UnitSystem.si().inch)
+    seen = [manager.last_value(load)]
+    for time in range(3):
+        state = MagicMock()
+        state.data.time = float(time)
+        manager.requirements.step(
+            state, signal_manager=None, mojo_model=manager._mojo_model
+        )
+        seen.append(manager.last_value("load"))
+
+    assert seen == [None, None, pytest.approx(1.0), pytest.approx(1.0)]
+
+
+def test_saved_metrics_are_read_back_by_name(
+    manager: RuntimeManager, tmp_path: Path
+) -> None:
+    assert load_metrics(tmp_path / "telemetry.parquet") == {}
+    manager.add_metric(peak_height, unit=UnitSystem.si().inch, upper=1.0)
+    manager._evaluate_requirements()
+
+    # an objective is given the telemetry file, and anything else may hold the folder
+    for path in (tmp_path / "telemetry.parquet", tmp_path):
+        result = load_metrics(path)["peak_height"]
+        assert result.value == pytest.approx(PEAK / 0.0254)
+        assert result.passed
+
+
+@pytest.mark.parametrize("name", ["inch", "newton * meter", "degF"])
+def test_a_loaded_unit_converts_back_to_model_units(
+    manager: RuntimeManager, tmp_path: Path, name: str
+) -> None:
+    us = UnitSystem.si()
+    manager.add_metric(peak_height, unit=us[name])
+    manager._evaluate_requirements()
+
+    result = load_metrics(tmp_path, us)["peak_height"]
+
+    assert result.value is not None and result.unit is not None
+    assert result.value * result.unit == pytest.approx(PEAK)
+    # only the name is saved, so there is nothing to convert with without a unit system
+    unresolved = load_metrics(tmp_path)["peak_height"].unit
+    assert unresolved is not None
+    with pytest.raises(RuntimeError):
+        float(unresolved)
+
+
+def test_a_requirement_that_posts_nothing_still_has_its_verdict(
+    manager: RuntimeManager,
+) -> None:
+    manager.add_requirement(
+        lambda m, s, df: (False, "no"), name="check", every=1, post_result=False
+    )
+
+    state = MagicMock()
+    state.data.time = 0.0
+    manager.requirements.step(
+        state, signal_manager=manager.signal_manager, mojo_model=manager._mojo_model
+    )
+    manager._evaluate_requirements()
+
+    signal_manager: Any = manager.signal_manager
+    signal_manager.post.assert_not_called()
+    [verdict] = manager.requirement_results
+    assert not verdict.passed
+
+
+def test_a_live_metric_without_limits_posts_only_its_number(
+    manager: RuntimeManager,
+) -> None:
+    run_live(manager, [1.0, 2.0, 3.0])
+
+    assert posted(manager, "value") == [1.0, 2.0]
+    assert posted(manager, "result") == []
+    manager._evaluate_requirements()
+    assert manager.requirement_results == []
+    [result] = manager.metric_results
+    assert (result.value, result.passed) == (3.0, None)
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "raised"),
+    [
+        ("terminate_on_fail", 9.0, RequirementTerminated),
+        ("terminate_on_pass", 1.0, RequirementSatisfied),
+    ],
+)
+def test_a_metric_can_end_the_trial(
+    manager: RuntimeManager,
+    option: str,
+    value: float,
+    raised: type[SimulationStopped],
+) -> None:
+    with pytest.raises(raised, match="metric 'load'"):
+        run_live(manager, [value, value], upper=5.0, **{option: True})
+
+
+def test_last_passed_reads_a_metrics_live_verdict(manager: RuntimeManager) -> None:
+    def load(m, s, df) -> float:
+        return 9.0
+
+    manager.add_metric(load, every=1, upper=5.0)
+    state = MagicMock()
+    state.data.time = 0.0
+    manager.requirements.step(
+        state, signal_manager=None, mojo_model=manager._mojo_model
+    )
+
+    assert manager.last_passed(load, state) is False
+    assert manager.last_passed("load", state) is False

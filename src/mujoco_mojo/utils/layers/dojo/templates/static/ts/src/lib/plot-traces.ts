@@ -10,6 +10,7 @@ import {
   planEnumAxes,
   type EnumPlan,
 } from "./enum-axes";
+import { prettyUnit } from "./plot-text";
 
 // the resolved look of one signal (color, width, dash, marker, ...)
 export interface YProps {
@@ -128,8 +129,7 @@ export function primaryTraces(
       if (!data[p.name]) {
         return null;
       }
-      const traceLabel =
-        p.label + (unit ? ` (${unit.replace(/\s+/g, "")})` : "");
+      const traceLabel = p.label + (unit ? ` (${prettyUnit(unit)})` : "");
       const lineStyle = {
         width: p.width,
         color: p.color,

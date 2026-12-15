@@ -294,6 +294,20 @@ class VisualizationSettings(BaseModel):
         description="Default width multiplier for torque arrows, on top of MuJoCo's native scaling. Overridden per-`Load` by `torque_width_scale`.",
     )
 
+    clearance_line_width_scale: float = Field(
+        default=1.0,
+        ge=0,
+        title="Clearance Line Width Scale",
+        description="Default width multiplier for proximity clearance lines. Overridden per-`Proximity` by `width_scale`.",
+    )
+
+    trace_line_width_scale: float = Field(
+        default=1.0,
+        ge=0,
+        title="Trace Line Width Scale",
+        description="Default width multiplier for `Tracer` trails. Overridden per-`Tracer` by `width_scale`.",
+    )
+
     @model_validator(mode="before")
     @classmethod
     def _parse_color_fields(cls, data: Any) -> Any:
@@ -391,6 +405,12 @@ class SensAIFeatures(BaseModel):
         default=True,
         title="Plot",
         description="Read and change the trial viewer's plot, load saved plot profiles, and compare trials in versus mode.",
+    )
+
+    tutorial: bool = Field(
+        default=True,
+        title="Tutorial Mode",
+        description="With an answer about how to do something in the Dojo, offer a Show me button that points out each control to click, in turn.",
     )
 
 
@@ -562,7 +582,7 @@ class SensAISettings(BaseModel):
     prompt_to_index: bool = Field(
         default=True,
         title="Offer To Index",
-        description="Reloaded and the Dojo may offer, as they start, to set up search by meaning. They ask only when SensAI is on and no search model is chosen.",
+        description="Reloaded and the Dojo may offer, as they start, to set up search by meaning. They ask only when SensAI is on and `search_model` is not set. Setting it, even to none, stops them.",
     )
 
     search_folder: SearchFolder = Field(
@@ -823,6 +843,12 @@ class GeneralSettings(BaseModel):
         ge=1,
         title="Parallel Processes",
         description="Default number of parallel processes for Monte Carlo/optimization trials and Dojo's status-file rescanning.",
+    )
+
+    html_report: bool = Field(
+        default=False,
+        title="HTML Report",
+        description="Also write the runtime report as `MOJO_RUNTIME_REPORT.html`, a page of its own styled like the Dojo, beside the markdown one.",
     )
 
     default_host: str = Field(
@@ -1146,6 +1172,13 @@ class OptimizeRunSettings(_RunDefaults):
         ge=1,
         title="Evaluations per Trial",
         description="Number of evaluations (different seeds) per trial to average.",
+    )
+
+    population_size: int | None = Field(
+        default=None,
+        ge=2,
+        title="Population Size",
+        description="Trials per generation of the cmaes, nsgaii and nsgaiii samplers. Leave unset for the sampler's own size.",
     )
 
     refine_search_factor: float | None = Field(
@@ -1718,7 +1751,7 @@ class MujocoMojoSettings(BaseSettings):
         """
         Persist settings to `directory` (defaults to the global settings directory, `SETTINGS_DIR`), alongside a freshly (re)generated `settings.schema.json`/`.taplo.toml` pair (see `write_schema_files`) - one method covers both the global settings file and a project-local override file, so there's no separate `init_project_file`-style method to keep in sync with this one.
 
-        `project=False` (the default - the global file): every field's current value is merged into `settings.toml` with `tomlkit`, preserving any comments or formatting added by hand. A key that exists in the file but no longer has a corresponding settings value (e.g. a removed `slurm` entry) is left as-is rather than deleted.
+        `project=False` (the default - the global file): every field's current value is merged into `settings.toml` with `tomlkit`, preserving any comments or formatting added by hand. A key that exists in the file but no longer has a corresponding settings value (e.g. a removed `slurm` entry) is left as-is rather than deleted. The one value held back is a `sensai.search_model` of `none` that the file does not name yet, since naming it there says the user chose it.
 
         `project=True` (for a project's `.mujoco-mojo/settings.toml`): `self`'s field values are never written - a project file is meant to hold only a small, deliberate diff from the global defaults, not a full mirror of every setting (see `set_project_value`) - so an existing file's contents are left completely untouched, and a fresh one gets just the `#:schema` header. Also drops a `.gitignore` (`*`) next to it if one isn't already there, so a project's local overrides - which may be machine-specific - don't get committed by accident.
 
@@ -1761,9 +1794,14 @@ class MujocoMojoSettings(BaseSettings):
                     # tomlkit can't write at all - the real value is never persisted
                     # by this method. exclude_none=True omits an unset Optional field
                     # (e.g. dojo.chime) entirely, since TOML has no null literal to write.
-                    _merge_into_toml(
-                        doc, self.model_dump(mode="json", exclude_none=True), type(self)
-                    )
+                    data = self.model_dump(mode="json", exclude_none=True)
+                    # a written `search_model` counts as the user's choice, even when it is `none`
+                    if (
+                        self.sensai.search_model is SearchModel.NONE
+                        and "search_model" not in doc.get("sensai", {})
+                    ):
+                        del data["sensai"]["search_model"]
+                    _merge_into_toml(doc, data, type(self))
 
                 toml_path.write_text(tomlkit.dumps(doc), encoding="utf-8")
 

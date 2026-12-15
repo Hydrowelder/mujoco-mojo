@@ -117,6 +117,14 @@ Mojo provides high-level force abstractions like [`PointToPointForce`][mujoco_mo
 
         > Use it to hold a servo at a commanded angle or to run a motor from a controller. The [berthing example](../examples/berthing/introduction.md) drives each joint of its arm this way.
 
+    - [`ActuatorGroupControl`][mujoco_mojo.runtime.load.ActuatorGroupControl]
+
+        ---
+
+        **Drives several actuators' control inputs** from one `control_func` that returns a value for each. Each actuator is logged under the name you give it in `actuators`, as if it had an `ActuatorControl` of its own.
+
+        > Use it when the actuators share work, such as a controller that plans once and commands every servo, or when there are enough of them that one call per actuator costs real time. The foosball example drives all of a player's servos this way.
+
     </div>
 
 ### Physics Stepping

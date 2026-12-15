@@ -24,9 +24,36 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 - **Find a trial** keeps the trials whose name holds what you type. Press ++enter++ to open the trial with the number you typed, or the only one left.
 - **Success**, **Failed** and **Error** show only the outcomes you pick, or all of them when you pick none.
-- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories. The arrow beside it reverses the order. A trial with no value goes last.
+- **Sort by** orders the tiles by trial number, by a [metric](../requirements/requirements.md) (an optimization's scores are listed with the metrics as `score`) or by what each trial drew of an input, and writes that value on each tile. The inputs are listed under their categories, and hovering a metric or input in any of the page's pickers shows its `comment` when it has one. The arrow beside it reverses the order. A trial with no value goes last.
+- Below the grid, a job of more than 100 trials is paged, 100 tiles to a page, and the page starts over when you change the search, outcomes, sort or limits.
 - **Between** appears when the tiles are sorted by a number, and keeps the values within the limits you type. Arithmetic works here too, such as `pi/2`. A metric is limited in the unit it is shown in.
 - **Failed requirement** keeps the trials that failed the one you pick.
+
+### Optimization
+
+An optimization's Mosaic has an **Optimization** section with every trial's score against its number, a line of the best score found by then (the lowest, when the job minimizes), and a rolling average through the noise. A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
+
+<figure markdown="span">
+    ![Optimization section](../../../assets/user-guides/light-optimization.jpg#only-light){ width="85%" height="auto" }
+    ![Optimization section](../../../assets/user-guides/dark-optimization.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Optimization</b> for a short study, with the rate of each third of its trials.</figcaption>
+</figure>
+
+The **Show** list swaps the score for any metric of the job, such as the goals a game ended with, in the unit you picked for it. A metric has no best line. **Trials per average** sets how many trials each average takes, and left empty it is a thirtieth of the trials. If the optimizer scores a whole generation on the same serves, a generation's worth of trials is the number to give it.
+
+When the optimizer works in generations (`cmaes`, `nsgaii` and `nsgaiii`), the average defaults to the number of trials in a generation, and a chart under the histogram shows how each generation did: the middle half of its values, its median, and for the score its best. A generation is what the sampler itself recorded for each trial, so the chart is absent for any other sampler.
+
+**Number of rates** splits the trials in view into that many equal stretches, draws a dashed line through each, and lists below the chart how much the value changes for every 100 trials in it, with how far off that could be. A stretch whose change is within the noise is marked no clear change. A line needs at least four averages, so a stretch with fewer says how many it had, and the fix is fewer stretches or a smaller average. The rates come from the averages and not from single trials, since trials that played the same serves are not independent of each other. Zoom in on a range of trials to see how fast the search was learning there.
+
+### Pareto Front
+
+The **Pareto Front** section plots every trial by two metrics, the score counting as one, and marks the trials on the front: those that no other trial matches on both metrics and beats on one. It shows when the job has a metric and one more metric or numeric input to compare it with. An input can be an axis for a design choice that trades against a metric, such as a wall thickness against strength. Pick what each axis shows, and which way is better for it. That starts as the direction a metric declared, or lower when it declared none and for an input, and your choice is kept. Click a point to open its trial.
+
+<figure markdown="span">
+    ![Pareto Front section](../../../assets/user-guides/light-pareto-front.jpg#only-light){ width="85%" height="auto" }
+    ![Pareto Front section](../../../assets/user-guides/dark-pareto-front.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The <b>Pareto Front</b> of two metrics that pull against each other: less spin and more kinetic energy.</figcaption>
+</figure>
 
 ### Input Distributions
 
@@ -38,7 +65,7 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 
 **Input Distributions** shows what the trials drew of one input, picked from a list under their categories, as a histogram with the input's PDF or PMF and CDF over it as the trial page's [Distributions](trial-details.md#distributions) panel draws them. The nominal trial is left out of the histogram, since its value was chosen rather than drawn at random.
 
-The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
+The table under the chart lists the trials with the value each drew and how far out it is, as a z-score or a percentile, 200 to a page. Drag across the histogram to zoom in and the table lists only the trials in view, until you double-click the chart to zoom back out. You can also narrow it by name, outcome and value, or click a bar to list just the trials in it. The tiles don't change until you press **Show in Available Trials**, which sorts them by that input and shows the same trials.
 
 ### Requirements
 
@@ -165,6 +192,12 @@ Toggle the **VS.** switch to overlay the current trial against other trials. Thi
 
 A page can hold several plots at once, each with its own signals, filters, annotations and settings. Use the tab strip above the selectors:
 
+<figure markdown="span">
+    ![Plot tabs](../../../assets/user-guides/light-plot-tabs.jpg#only-light){ width="85%" height="auto" }
+    ![Plot tabs](../../../assets/user-guides/dark-plot-tabs.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>Three plots open, with <b>Reopen</b> to bring back a closed one.</figcaption>
+</figure>
+
 - **New** adds a tab, and **Duplicate** copies the tab you are on.
 - **Double-click** a tab to rename it. A tab's name is the plot's title.
 - **Drag** a tab to reorder them. Click while holding ++shift++ or ++ctrl++ to select several, and closing one of a selection closes them all.
@@ -205,10 +238,10 @@ Your tabs are remembered by your browser, so a reload brings them back. [Profile
 
 ### Per-Signal Settings and Filters
 
-Click a signal's name in the ribbon to open its settings. They apply to that one line:
+Click a signal's name in the ribbon to open its settings. They apply to that one line, once you press **Apply Changes**:
 
 - **Legend Label, Width, Opacity, Style and Marker** change how the line is drawn and named in the legend.
-- **Filters** are a stack that runs in order on the signal before it is plotted: low pass, derivative, rolling mean, unit conversion, rotation and more. Add one from the menu, then set its parameters (a number box accepts arithmetic such as `180/pi` or `sqrt(2)`). You can reorder filters, switch one off without deleting it, duplicate it, or delete it. Press **Apply Changes** to draw the result.
+- **Filters** are a stack that runs in order on the signal before it is plotted: low pass, derivative, rolling mean, unit conversion, rotation and more. Add one from the menu, then set its parameters (a number box accepts arithmetic such as `180/pi` or `sqrt(2)`). You can reorder filters, switch one off without deleting it, duplicate it, or delete it.
 
 <figure markdown="span">
     ![Signal settings](../../../assets/user-guides/light-signal-config.jpg#only-light){ width="40%" height="auto" }
@@ -265,6 +298,7 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
 | **Display Units**     | Converts every signal with a known unit to a system: as logged, SI, CGS, FPS or IPS.                               |
 | **X-Scale / Y-Scale** | Linear or logarithmic, with the base of the logarithm.                                                             |
 | **X-Range / Y-Range** | The limits of each axis. Leave a limit empty for automatic. Arithmetic works here too, such as `-pi` or `sqrt(2)`. |
+| **Equal Axes**        | Draws one unit the same length on both axes, so a path looks the shape it is. Both axes need the same scale.       |
 | **Titles**            | The plot's title and the label of each axis.                                                                       |
 
 **Reset to Defaults** at the bottom returns the plot to its starting appearance.
@@ -291,7 +325,7 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
 
 ### Shapes Editor
 
-Add various shapes to the plot. After selecting an option in the menu, your mouse becomes a placement tool. Clicking on the plot configures the placement of the shape. Press ++esc++ at any time to cancel placement.
+To mark a time or a value with a vertical or horizontal line of your own, or to box a region of the plot, open **Shapes** in the plot's sidebar and pick a shape. Your mouse then becomes a placement tool. Clicking on the plot configures the placement of the shape. Press ++esc++ at any time to cancel placement.
 
 - **V-Line:** Draws a vertical line on the plot. The abscissa of the mouse determines the abscissa of the line.
 - **H-Line:** Draws a horizontal line on the plot. The ordinate of the mouse determines the ordinate of the line.
@@ -339,7 +373,7 @@ Dojo provides a few basic export options to capture an image of the plot or save
 
 - **Capture Plot:** Image options for saving the plot appearance: SVG (a vector image that stays sharp at any size), a 1080p PNG, a high-DPI PNG, or a compressed 1080p JPG.
 - **Filtered CSV:** A CSV file containing the data currently being plotted can be downloaded for a look at the raw data.
-- **Config JSON:** The current page configuration can be downloaded as a JSON so it can be reloaded at a later time.
+- **Config JSON:** Every plot tab is downloaded as one JSON file, in the same shape as a saved profile, so it can be reloaded at a later time.
 - **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#configuring-a-plot-in-dojo).
 - **Column Manifest:** The list of the trial's signals, with which can be rotated and each one's metadata, as JSON, for a script or any other tool that needs to know what the trial recorded.
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
@@ -367,7 +401,7 @@ Everything you do in the UI is mirrored in the JSON in real-time, from selecting
 
 ???+ tip "Tip: Drag and Drop"
 
-    If you downloaded a Config JSON in the [export options menu](#export-options), you can drag and drop that file back on this page to update the JSON configuration!
+    If you downloaded a Config JSON in the [export options menu](#export-options), you can drag and drop that file back on this page to reopen its plot tabs! It asks first if an open tab has unsaved changes.
 
 ---
 

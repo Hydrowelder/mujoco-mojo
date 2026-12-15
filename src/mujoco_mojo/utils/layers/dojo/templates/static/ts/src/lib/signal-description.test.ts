@@ -1,13 +1,56 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  markdownTipHtml,
   SIGNAL_TIP_WIDTH,
   signalDescriptions,
   signalSummaries,
+  signalTipAt,
   signalTipHtml,
   signalTipPosition,
   wrapText,
 } from "./signal-description";
+
+describe("markdownTipHtml", () => {
+  it("formats the description below a bold name", () => {
+    const html = markdownTipHtml("goals", "Goals the `side` scored.\n\n- one\n- two");
+
+    expect(html.startsWith("<b>goals</b>")).toBe(true);
+    expect(html).toContain('<code class="md-inline-code">side</code>');
+    expect(html).toContain("<li>one</li>");
+  });
+
+  it("shows raw html as text", () => {
+    expect(markdownTipHtml("a", "<img src=x onerror=alert(1)>")).not.toContain("<img");
+  });
+
+  it("is the name alone without a description", () => {
+    expect(markdownTipHtml("goals", undefined)).toBe("<b>goals</b>");
+    expect(markdownTipHtml("goals", "  ")).toBe("<b>goals</b>");
+  });
+
+  it("is what a tip made for markdown shows", () => {
+    const row = { left: 10, right: 110, top: 40 };
+
+    const tip = signalTipAt(row, { width: 1000, height: 800 }, "goals", "A *note*", "", true);
+
+    expect(tip.html).toBe(markdownTipHtml("goals", "A *note*"));
+  });
+});
+
+describe("signalTipAt", () => {
+  it("puts the text and the position of a tooltip together, open", () => {
+    const row = { left: 10, right: 110, top: 40 };
+    const viewport = { width: 1000, height: 800 };
+
+    expect(signalTipAt(row, viewport, "speed", "Fastest the ball moved")).toEqual({
+      html: signalTipHtml("speed", "Fastest the ball moved"),
+      ...signalTipPosition(row, viewport),
+      maxWidth: SIGNAL_TIP_WIDTH,
+      open: true,
+    });
+  });
+});
 
 describe("signalTipHtml", () => {
   it("shows the name in bold and the description in italics", () => {

@@ -67,7 +67,13 @@ from playwright.sync_api import (
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from mujoco_mojo.meta import APP_NAME, LAB_DIR, PROFILES_DIR, USER_DIR_VARIABLES
+from mujoco_mojo.meta import (
+    APP_NAME,
+    LAB_DIR,
+    PROFILES_DIR,
+    SENSAI_DIR,
+    USER_DIR_VARIABLES,
+)
 from mujoco_mojo.meta import CACHE_DIR as USER_CACHE_DIR
 
 ROOT = Path(__file__).parents[1]
@@ -207,6 +213,8 @@ def clean_environment(home: Path) -> dict[str, str]:
         MUJOCO_MOJO_DOJO__SHOW_WHATS_CHANGED="false",
         # the chat button is only drawn when SensAI is on; the chat shots fill the chat themselves, so no model is called
         MUJOCO_MOJO_SENSAI__ENABLED="true",
+        # naming no search model, even as the default, keeps the chat from offering to turn RAG search on, and nothing is indexed or downloaded
+        MUJOCO_MOJO_SENSAI__SEARCH_MODEL="none",
         MUJOCO_GL=os.environ.get("MUJOCO_GL", "egl"),
     )
     return env
@@ -376,17 +384,15 @@ def click_sidebar(page: Page, title: str) -> Locator:
 
 
 def section(page: Page, heading: str) -> Locator:
-    """The block of a trial page under `heading` (Animation, Distributions, Trial Execution or Logs): its divider, its header and what it holds. Each is a `div` with a padding of `pt-6` that holds its own Alpine state, and the innermost one that holds the heading is the block."""
-    return page.locator(
-        "div.pt-6[x-data]", has=page.get_by_text(heading, exact=True)
-    ).last
+    """The section of a trial page named `heading` (Animation, Distributions, Trial Execution or Logs): its header and what it holds, found by the name the table of contents lists it under."""
+    return page.locator(f'div[data-toc="{heading}"]')
 
 
 def reset_saved_state(home: Path) -> None:
-    """Deletes what a shot saved on the server, which keeps profiles and labs under the home. Without it the shot of the second theme finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
+    """Deletes what a shot saved on the server, which keeps profiles, labs and SensAI chats under the home. Without it the shot of the second theme finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
     # the empty home holds only Mojo's folders, wherever this platform puts them
     for folder in home.rglob(APP_NAME):
-        for saved in (PROFILES_DIR, LAB_DIR):
+        for saved in (PROFILES_DIR, LAB_DIR, SENSAI_DIR):
             shutil.rmtree(folder / saved.name, ignore_errors=True)
 
 
@@ -484,6 +490,33 @@ def plot_config(changes: dict[str, object] | None = None) -> dict[str, str]:
     config = copy.deepcopy(PLOT)
     config.update(changes or {})
     return {"mojo_mosaic_config": json.dumps(config), "mojo:media:mini": "0"}
+
+
+def plot_tabs_storage() -> dict[str, str]:
+    """`plot_config` with three plot tabs open, the first one showing, and a fourth that was closed, so the strip has its Reopen button."""
+
+    def tab(number: int, title: str) -> dict[str, object]:
+        config = copy.deepcopy(PLOT)
+        config["title"] = title
+        return {
+            "id": f"tab-{number}",
+            "config": config,
+            "data": None,
+            "filterFingerprints": {},
+            "xAxisFilterFingerprint": "[]",
+            "historyStack": [],
+            "historyIndex": -1,
+            # written as the browser writes JSON, so the tab does not show as unsaved
+            "savedSnapshot": json.dumps(config, separators=(",", ":")),
+        }
+
+    tabs = [tab(1, "Box 1 Energy"), tab(2, "Box 2 Energy"), tab(3, "Spring Forces")]
+    return {
+        **plot_config(),
+        "mojo:plot:tabs": json.dumps(tabs),
+        "mojo:plot:activeTab": "tab-1",
+        "mojo:plot:closedTabs": json.dumps([tab(4, "Box Positions")]),
+    }
 
 
 def plot_card(page: Page) -> Locator:
@@ -691,6 +724,50 @@ def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
 
 
 @shot(
+    "optimization",
+    job="optimize",
+    path="/mosaic",
+    # the job is short, so more trials are averaged than the thirtieth of them the page would take
+    storage={
+        "mojo:mosaic:optimization": json.dumps(
+            {"column": None, "window": 5, "stretches": 3}
+        )
+    },
+)
+def optimization_scores(page: Page, save: Save) -> None:
+    """The Mosaic's Optimization section: every trial's score with the best so far and a rolling average, how fast it changed over each stretch, and the histogram of the scores."""
+    save(
+        statistics_section(
+            page,
+            "Optimization",
+            "#score-history-chart .main-svg",
+            "tbody tr",
+            "#score-histogram-chart .main-svg",
+        )
+    )
+
+
+@shot(
+    "pareto-front",
+    job="optimize",
+    path="/mosaic",
+    # the two metrics the objective trades against each other, not the score against one of them
+    storage={
+        "mojo:mosaic:pareto": json.dumps(
+            {
+                "x": "metric:relative_spin",
+                "y": "metric:translational_ke",
+                "directions": {},
+            }
+        )
+    },
+)
+def pareto_front(page: Page, save: Save) -> None:
+    """The Mosaic's Pareto Front section: every trial by two metrics, with the trials on the front marked."""
+    save(statistics_section(page, "Pareto Front", "#pareto-chart .main-svg"))
+
+
+@shot(
     "input-distributions",
     path="/mosaic",
     storage={"mojo:input-distribution": "input:pz_stiffness"},
@@ -777,6 +854,17 @@ def mosaic_view(page: Page, save: Save) -> None:
     """A trial's page: the header with the trial navigation and versus, the signal selectors, and the plot with its sidebar."""
     plot_ready(page)
     save(page)
+
+
+@shot(
+    "plot-tabs",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage=plot_tabs_storage(),
+)
+def plot_tabs(page: Page, save: Save) -> None:
+    """The tab strip above the selectors, with three plots open and the button that reopens a closed one."""
+    plot_ready(page)
+    save(page.locator('div[data-toc="Plot"]'))
 
 
 @shot(
@@ -948,7 +1036,8 @@ def distributions(page: Page, save: Save) -> None:
     # the section at the top of the window, so it and the tooltip under a row are both on screen
     panel.evaluate("el => el.scrollIntoView({ block: 'start' })")
     page.wait_for_timeout(500)
-    page.get_by_text("pz_stiffness", exact=True).first.hover()
+    # the chart opens from the row's icon, not from its name
+    panel.get_by_role("button", name="Distribution of pz_stiffness", exact=True).hover()
     tooltip = page.locator("#dist-pdf-tooltip")
     tooltip.wait_for(state="visible")
     page.wait_for_timeout(900)

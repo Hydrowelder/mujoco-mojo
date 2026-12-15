@@ -1,6 +1,8 @@
 """Tests for the job table and the Trendify records of what a job measured."""
 
 import math
+import os
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,7 @@ from mujoco_mojo.stochas import (
     UnitDescriptor,
     ValueName,
 )
+from mujoco_mojo.utils import job_table
 from mujoco_mojo.utils.defaults import (
     NAMED_VALUES_FNAME,
     STOCHAS_DIR_NAME,
@@ -29,6 +32,7 @@ from mujoco_mojo.utils.defaults import (
     STUDY_DB_FNAME,
 )
 from mujoco_mojo.utils.job_table import (
+    TrialCache,
     noise_floor,
     pass_allowance,
     pass_bounds,
@@ -863,3 +867,75 @@ def test_trendify_renders_the_records(
     assert (out / "assets" / "outputs" / "correlation" / "matrix.jpg").is_file()
     assert (out / "assets" / "outputs" / "correlation" / "table_pivot.csv").is_file()
     assert (out / "assets" / "outputs" / "tables" / "trials_stats.csv").is_file()
+
+
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The trial folders whose named values a job table read opens."""
+    names: list[str] = []
+    read = job_table.read_named_values
+
+    def spy(trial_dir: Path) -> dict[str, Any]:
+        names.append(trial_dir.name)
+        return read(trial_dir)
+
+    monkeypatch.setattr(job_table, "read_named_values", spy)
+    return names
+
+
+def redraw(folder: Path, name: str, value: float) -> None:
+    """Rewrites what a trial drew, as a rerun of it would."""
+    path = folder / NAMED_VALUES_FNAME
+    before = path.stat()
+    named = NamedValueDict[Any]()
+    named.update(NamedValue[Any](name=ValueName(name), stored_value=[value]))
+    path.write_text(named.model_dump_json())
+    # the clock behind a file's time is coarse enough for two writes to share one
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000))
+
+
+def test_a_later_read_only_opens_the_trials_that_are_new_or_changed(
+    tmp_path: Path, opened: list[str]
+) -> None:
+    write_dists(tmp_path, [normal("a")])
+    first = write_trial(tmp_path, 0, {"a": [1.0]})
+    write_trial(tmp_path, 1, {"a": [2.0]})
+    cache = TrialCache()
+    read_job_table(tmp_path, cache)
+
+    opened.clear()
+    redraw(first, "a", 3.0)
+    write_trial(tmp_path, 2, {"a": [4.0]})
+    table = read_job_table(tmp_path, cache)
+
+    assert sorted(opened) == ["trial_000", "trial_002"]
+    assert table.data["input:a"].to_list() == [3.0, 2.0, 4.0]
+
+
+def test_a_removed_trial_leaves_the_table(tmp_path: Path) -> None:
+    write_dists(tmp_path, [normal("a")])
+    first = write_trial(tmp_path, 0, {"a": [1.0]})
+    write_trial(tmp_path, 1, {"a": [2.0]})
+    cache = TrialCache()
+    read_job_table(tmp_path, cache)
+
+    shutil.rmtree(first)
+
+    assert read_job_table(tmp_path, cache).data["input:a"].to_list() == [2.0]
+
+
+def test_a_new_distribution_reads_every_trial_again(
+    tmp_path: Path, opened: list[str]
+) -> None:
+    """Only the draws of the distributions are kept, so one added later was not."""
+    write_dists(tmp_path, [normal("a")])
+    write_trial(tmp_path, 0, {"a": [1.0], "b": [2.0]})
+    cache = TrialCache()
+    read_job_table(tmp_path, cache)
+
+    opened.clear()
+    write_dists(tmp_path, [normal("a"), normal("b")])
+    table = read_job_table(tmp_path, cache)
+
+    assert opened == ["trial_000"]
+    assert table.data["input:b"].to_list() == [2.0]

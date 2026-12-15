@@ -17,24 +17,51 @@
        x-transition:leave-start="translate-x-0"
        x-transition:leave-end="-translate-x-full"
        aria-label="Table of contents"
-       class="fixed inset-y-0 left-0 w-48 flex flex-col pb-20 border-r border-line will-change-transform"
+       class="toc-nav fixed inset-y-0 left-0 flex flex-col pb-20 border-r border-line will-change-transform"
        :class="beside ? 'bg-[color-mix(in_srgb,var(--color-surface)_60%,var(--color-canvas))]' : 'bg-surface/60 backdrop-blur-lg backdrop-saturate-150 shadow-2xl'">
+
+    <!-- the right edge, which is dragged to set the sidebar's width (lib/toc-width.ts), or double clicked to put the
+         default back. the arrow keys move it when it has the focus -->
+    <div role="separator"
+         aria-orientation="vertical"
+         aria-label="Resize the table of contents"
+         tabindex="0"
+         title="Drag to resize, double click to reset"
+         @pointerdown.prevent="startResize($event)"
+         @dblclick="resetWidth()"
+         @keydown.left.prevent="nudgeWidth(-1, $el.parentElement.getBoundingClientRect().width)"
+         @keydown.right.prevent="nudgeWidth(1, $el.parentElement.getBoundingClientRect().width)"
+         class="dock-edge absolute inset-y-0 -right-1.5 w-3 z-10 cursor-col-resize touch-none"></div>
 
     <!-- a page with sections names itself with `page_name` -->
     <div class="px-4 py-4 border-b border-subtle shrink-0">
-      <span class="block truncate font-black uppercase tracking-wider text-base text-ink-strong">{{ page_name | default("Contents") }}</span>
+      <span class="block truncate font-black uppercase tracking-wider text-lg text-ink-strong">{{ page_name | default("Contents") }}</span>
     </div>
 
-    <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-1.5 space-y-0.5">
-      <template x-for="title in titles"
+    <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-wide p-1.5 space-y-0.5">
+      <template x-for="(title, i) in titles"
                 :key="title">
         <li>
           <button type="button"
                   @click="jump(title)"
                   :aria-current="title === current ? 'location' : false"
-                  class="toc-entry block w-full truncate text-left px-2.5 py-1.5 rounded-md border-l-2 text-sm font-bold"
-                  :class="title === current ? 'border-accent-500 bg-accent-500/10 text-accent-500' : 'border-transparent text-ink-secondary hover:bg-control hover:text-accent-500'"
-                  x-text="title"></button>
+                  :title="title"
+                  class="toc-entry flex w-full items-center gap-2.5 text-left px-3 py-2 rounded-md border-l-2 text-base font-bold"
+                  :class="title === current ? 'border-accent-500 bg-accent-500/10 text-accent-500' : 'border-transparent text-ink-secondary hover:bg-control hover:text-accent-500'">
+            <!-- the section's own icon, read from the page (lib/toc.ts) -->
+            <svg x-show="icons[i]"
+                 class="w-5 h-5 shrink-0"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2.5"
+                 viewBox="0 0 24 24">
+              <path stroke-linecap="round"
+                    stroke-linejoin="round"
+                    :d="icons[i]" />
+            </svg>
+            <span class="truncate"
+                  x-text="title"></span>
+          </button>
         </li>
       </template>
     </ul>
@@ -42,8 +69,8 @@
     <a href="https://hydrowelder.github.io/mujoco-mojo/"
        target="_blank"
        rel="noopener"
-       class="shrink-0 flex items-center gap-2 px-4 py-3 border-t border-subtle text-sm font-bold text-ink-secondary hover:text-accent-500">
-      <svg class="w-4 h-4 shrink-0"
+       class="shrink-0 flex items-center gap-2.5 px-4 py-3 border-t border-subtle text-base font-bold text-ink-secondary hover:text-accent-500">
+      <svg class="w-5 h-5 shrink-0"
            fill="none"
            stroke="currentColor"
            viewBox="0 0 24 24">

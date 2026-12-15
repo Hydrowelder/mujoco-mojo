@@ -1,0 +1,112 @@
+/* the runtime report as a page of its own (utils/report_html.py, which inlines this file and report.ts): the Dojo's tokens,
+   font, expanders and badges, with the plain elements markdown renders drawn as the Dojo draws a table and a quote.
+   `source(none)` stops Tailwind scanning the whole project, so the utilities it generates are the ones applied below
+   and the ones in the two files named next */
+@import "tailwindcss" source(none);
+@source "../report.ts";
+@source "../../../../../../../report_html.py";
+@import "./fonts.css";
+@import "./theme.css";
+@import "./components.css";
+@import "./expander.css";
+@import "./markdown.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+  background-color: var(--color-canvas);
+}
+
+body {
+  @apply font-sans text-ink-body antialiased;
+}
+
+@layer components {
+  .report {
+    @apply mx-auto max-w-5xl px-6 py-10 space-y-6;
+  }
+
+  .report h1 {
+    @apply text-3xl font-black tracking-tight text-ink-strong;
+  }
+
+  /* the heading of a section the markdown has, until the script makes it an expander */
+  .report h2 {
+    @apply text-xl font-black uppercase tracking-tight text-accent-500;
+  }
+
+  .report strong {
+    @apply text-ink-strong font-bold;
+  }
+
+  .report a {
+    @apply text-link hover:underline;
+  }
+
+  .report code {
+    @apply md-inline-code;
+  }
+
+  .report blockquote {
+    @apply border-l-2 border-accent-500 pl-4 text-sm text-ink-secondary;
+  }
+
+  /* a GitHub alert (`> [!WARNING]`), which the renderer turns into one of these */
+  .report .alert {
+    @apply rounded-lg border px-4 py-3 text-sm;
+  }
+  .report .alert-warning,
+  .report .alert-caution {
+    @apply bg-warning-100 dark:bg-warning-900/30 border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400;
+  }
+  .report .alert-note,
+  .report .alert-tip,
+  .report .alert-important {
+    @apply bg-accent-100 dark:bg-accent-900/30 border-accent-400 dark:border-accent-500/50 text-accent-700 dark:text-accent-400;
+  }
+  .report .alert strong {
+    @apply text-inherit;
+  }
+
+  /* a table that is wider than the page scrolls on its own, and keeps its rounded edge */
+  .report .table-wrap {
+    @apply overflow-x-auto;
+  }
+  .report table {
+    @apply w-full border-collapse text-sm font-mono;
+  }
+  .report th {
+    @apply bg-well px-3 py-2 text-left text-xs font-black uppercase tracking-wider text-ink-muted border-b border-subtle whitespace-nowrap;
+  }
+  .report td {
+    @apply px-3 py-2 border-b border-subtle align-top;
+  }
+  .report tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .report tbody tr {
+    @apply transition-colors duration-150;
+  }
+  .report tbody tr:hover td {
+    @apply bg-accent-500/5;
+  }
+  .report td code {
+    @apply break-all;
+  }
+
+  /* the fold the long lists of trials sit in */
+  .report details {
+    @apply px-4 py-3;
+  }
+  .report summary {
+    @apply cursor-pointer text-sm font-bold text-accent-500 hover:text-accent-400;
+  }
+  .report details > :not(summary) {
+    @apply mt-3;
+  }
+
+  /* the footer, which is the last quote on the page */
+  .report > blockquote:last-child {
+    @apply text-xs text-ink-muted;
+  }
+}

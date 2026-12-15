@@ -1,7 +1,9 @@
 from pathlib import Path
 
+import numpy as np
+import pytest
 
-from mujoco_mojo.utils.utils import get_checksum, get_local_ip
+from mujoco_mojo.utils.utils import get_checksum, get_local_ip, norm
 
 
 def test_get_checksum_returns_md5_hex(tmp_path: Path) -> None:
@@ -34,3 +36,17 @@ def test_get_local_ip_returns_non_empty_string() -> None:
     ip: str = get_local_ip()
     assert isinstance(ip, str)
     assert len(ip) > 0
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 6])
+def test_norm_gives_the_value_numpy_does(size: int) -> None:
+    """norm() is a faster stand-in for `np.linalg.norm` on a short vector, so it must agree to the last bit."""
+    vector = np.random.default_rng(size).normal(size=size)
+    assert norm(vector) == np.linalg.norm(vector)
+
+
+def test_norm_is_a_python_float_of_a_slice() -> None:
+    """A view of a longer array, such as the part of a velocity that is angular, works and gives a plain float."""
+    velocity = np.array([3.0, 0.0, 0.0, 0.0, 4.0, 0.0])
+    assert norm(velocity[3:6]) == 4.0
+    assert type(norm(velocity[3:6])) is float

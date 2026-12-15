@@ -15,6 +15,7 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
+from mujoco_mojo.typing import Direction
 from mujoco_mojo.utils.curve_fits import (
     FitKind,
     FitPoint,
@@ -33,6 +34,7 @@ from mujoco_mojo.utils.job_table import (
     JobColumn,
     JobTable,
     Kind,
+    TrialCache,
     Verdict,
     default_allowed_failures,
     default_confidence,
@@ -111,10 +113,23 @@ class CorrelationColumn(BaseModel):
     unit: str | None = None
     lower: float | None = None
     upper: float | None = None
+    is_score: bool = False
+    """Whether the column is an optimization's scores."""
+    direction: Direction | None = None
+    """Which way is better for a metric, which the page compares metrics by unless the user picks the other. The optimization's direction for its scores."""
+    numeric: bool = True
+    """Whether the column holds numbers, which a categorical input's choices are not."""
+    description: str | None = None
+    """What the column holds, which the pickers show beside its name."""
 
     @classmethod
-    def of(cls, column: JobColumn) -> CorrelationColumn:
-        """The part of a table column the page needs."""
+    def of(
+        cls,
+        column: JobColumn,
+        score_direction: Direction | None = None,
+        numeric: bool = True,
+    ) -> CorrelationColumn:
+        """The part of a table column the page needs, the scores' direction being `score_direction`."""
         return cls(
             key=column.key,
             kind=column.kind,
@@ -124,6 +139,10 @@ class CorrelationColumn(BaseModel):
             unit=column.unit,
             lower=column.lower,
             upper=column.upper,
+            is_score=column.is_score,
+            direction=score_direction if column.is_score else column.direction,
+            numeric=numeric,
+            description=column.description,
         )
 
 
@@ -150,6 +169,30 @@ class InputDraws(BaseModel):
     """The distribution with nothing sampled, as `trial_dists.dist_entry` gives it."""
 
     draws: list[InputDraw]
+
+
+class ScoreHistory(BaseModel):
+    """The score each trial of an optimization ended with, in trial order, or another metric's value if one was asked for."""
+
+    trials: list[str]
+    """The trial folders' names."""
+
+    numbers: list[int]
+    scores: list[float]
+    column: str
+    """The key of the column the values are from, such as `metric:score`."""
+
+    is_score: bool = True
+    """Whether the values are the optimization's score, the only one that has a best."""
+
+    minimize: bool = False
+    """Whether the lowest score is the best one."""
+
+    generations: list[int | None] = []
+    """The generation that proposed each trial, as long as `numbers`, with `None` for a trial that has none. Empty when the optimization's sampler has no generations."""
+
+    generation_size: int | None = None
+    """How many trials make a generation, or `None` when the sampler has none or no generation has ended."""
 
 
 class Correlation(BaseModel):
@@ -407,8 +450,22 @@ class MetricValues(BaseModel):
 
 
 @lru_cache(maxsize=1)
+def _trial_cache(workdir: Path, job_id: str) -> TrialCache:
+    return TrialCache()
+
+
+@lru_cache(maxsize=1)
+def _built(workdir: Path, job_id: str, n_done: int) -> JobTable:
+    return read_job_table(workdir, _trial_cache(workdir, job_id))
+
+
+_TABLE_LOCK = threading.Lock()
+
+
 def _read(workdir: Path, job_id: str, n_done: int) -> JobTable:
-    return read_job_table(workdir)
+    # the page asks for many sections at once, so one builds and the rest wait
+    with _TABLE_LOCK:
+        return _built(workdir, job_id, n_done)
 
 
 @lru_cache(maxsize=1)
@@ -452,7 +509,13 @@ def _search_of(job: JobStatus, metric: str, size: int) -> _Search:
 
 def trial_columns(job: JobStatus) -> list[CorrelationColumn]:
     """Every input, metric, and requirement of `job`, whether or not the matrix has it."""
-    return [CorrelationColumn.of(column) for column in cached_table(job).columns]
+    table = cached_table(job)
+    return [
+        CorrelationColumn.of(
+            column, job.direction, numeric=table.data[column.key].dtype.is_numeric()
+        )
+        for column in table.columns
+    ]
 
 
 def trial_values(job: JobStatus, key: str) -> dict[str, float | bool | str] | None:
@@ -504,14 +567,57 @@ def input_draws(job: JobStatus, key: str) -> InputDraws | None:
     )
 
 
+def score_history(job: JobStatus, key: str | None = None) -> ScoreHistory | None:
+    """The scores of the optimization `job`, or the values of its metric `key`, or `None` when none of its trials has them. A trial with no finite value is left out."""
+    table = cached_table(job)
+    column = next(
+        (
+            c
+            for c in table.columns
+            if (c.is_score if key is None else c.key == key and c.kind == "metric")
+        ),
+        None,
+    )
+    if column is None:
+        return None
+    scored = sorted(
+        (number, value)
+        for number, value in zip(table.data["trial"], table.data[column.key])
+        if value is not None and math.isfinite(value)
+    )
+    generations = [
+        status.generation if (status := job.get_trial_status(number)) else None
+        for number, _ in scored
+    ]
+    return ScoreHistory(
+        trials=[job.trial_num_to_path(number).name for number, _ in scored],
+        numbers=[number for number, _ in scored],
+        scores=[value for _, value in scored],
+        column=column.key,
+        is_score=column.is_score,
+        minimize=column.is_score and job.direction is Direction.MINIMIZE,
+        generations=generations if any(g is not None for g in generations) else [],
+        generation_size=job.generation_size,
+    )
+
+
 def correlation_report(job: JobStatus) -> CorrelationReport:
-    """The rank correlation of each numeric input drawn from a distribution with each metric and requirement of `job`, or why there is none."""
+    """The rank correlation of each numeric input drawn from a distribution with each metric and requirement of `job`, or why there is none. It is worked out once for each count of finished trials, since the page asks again every time it opens."""
+    report = _correlation_report(job.workdir, job.id, job.n_done, job.job_type)
+    # the cached one is shared, so a caller that changes its answer does not change the next one's
+    return report.model_copy(deep=True)
+
+
+@lru_cache(maxsize=4)
+def _correlation_report(
+    workdir: Path, job_id: str, n_done: int, job_type: JobType
+) -> CorrelationReport:
     note = (
         f"{DESIGN_VARIABLES_NOTE} Morph shows which of them mattered."
-        if job.job_type == JobType.OPTIMIZE
+        if job_type == JobType.OPTIMIZE
         else ""
     )
-    table = cached_table(job)
+    table = _read(workdir, job_id, n_done)
     if not (table.of_kind("metric") or table.of_kind("requirement")):
         return CorrelationReport(
             reason="No finished trial has recorded a metric or a requirement.",

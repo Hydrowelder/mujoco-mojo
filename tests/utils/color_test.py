@@ -94,3 +94,9 @@ def test_rgb_property() -> None:
 
     assert len(rgb) == 3
     assert np.array_equal(rgb, rgba[:3])
+
+
+def test_rgba_of_takes_a_name_or_a_hex_code() -> None:
+    """A color setting holds either, and a hex code with no name was a `KeyError`."""
+    assert np.array_equal(Color.rgba_of("PURPLE_500"), Color.PURPLE_500.rgba)
+    assert np.array_equal(Color.rgba_of("#FF0000"), [1.0, 0.0, 0.0, 1.0])

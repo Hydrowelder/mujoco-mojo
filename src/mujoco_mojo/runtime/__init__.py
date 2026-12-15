@@ -2,6 +2,7 @@ from .audio_track import AudioCodec, AudioTiming, AudioTrack
 from .frame_labels import LabelAnchor, LabelConfig, LabelJustify
 from .load import (
     ActuatorControl,
+    ActuatorGroupControl,
     BodyReactionForce,
     GeneralLoad,
     JointFriction,
@@ -14,6 +15,7 @@ from .load import (
     VectorForce,
     VectorTorque,
 )
+from .metric import load_metrics
 from .requirements_manager import (
     RequirementSatisfied,
     RequirementState,
@@ -27,6 +29,7 @@ from .video_recorder import VideoRecorder
 
 __all__ = [
     "ActuatorControl",
+    "ActuatorGroupControl",
     "AudioCodec",
     "AudioTiming",
     "AudioTrack",
@@ -55,4 +58,5 @@ __all__ = [
     "VectorForce",
     "VectorTorque",
     "VideoRecorder",
+    "load_metrics",
 ]

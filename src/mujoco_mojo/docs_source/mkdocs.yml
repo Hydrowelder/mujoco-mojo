@@ -1,6 +1,6 @@
 site_name: MuJoCo Mojo
 site_url: https://hydrowelder.github.io/mujoco-mojo/
-copyright: <a href="https://www.david-gable.com">Copyright &copy; 2026 David Gable</a>
+copyright: <a href="https://www.david-gable.com">Copyright &copy; <span class="copyright-year">2026</span> David Gable</a>
 repo_url: https://github.com/Hydrowelder/mujoco-mojo
 repo_name: mujoco-mojo
 remote_branch: gh-pages
@@ -258,6 +258,7 @@ extra_javascript:
   - javascripts/tablesort.js
   - javascripts/favicon-switcher.js
   - javascripts/mojo-highlighter.js
+  - javascripts/copyright-year.js
 
 extra_css:
   - stylesheets/extra.css

@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.134.0",
     "filelock>=3.29.0",
     "jinja2>=3.1.6",
+    "markdown-it-py>=4.0.0",
     "matplotlib>=3.10.8",
     "mediapy>=1.2.7",
     "mujoco>=4.1.0",
@@ -76,7 +77,13 @@ keywords = [
 docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.0"]
 examples = ["mink>=1.4.0"]
 mesh-decomp = ["coacd>=1.0.7"]
-optimize = ["optuna>=4.8.0", "joblib>=1.5.3", "optuna-dashboard>=0.20.0"]
+optimize = [
+    "a2wsgi>=1.10.0",
+    "cmaes>=0.12.0",
+    "optuna>=4.8.0",
+    "joblib>=1.5.3",
+    "optuna-dashboard>=0.20.0",
+]
 sensai = [
     "griffelib>=2.0",
     "mcp>=2.2.0",
@@ -91,6 +98,8 @@ all = ["mujoco-mojo[docs,examples,mesh-decomp,optimize,sensai]"]
 
 [dependency-groups]
 dev = [
+    "a2wsgi>=1.10.0",
+    "cmaes>=0.12.0",
     "coacd>=1.0.7",
     "ipykernel>=7.2.0",
     "joblib>=1.5.3",

@@ -211,15 +211,16 @@ class ActuatorBase(XMLModel, ABC):
 
     def _out_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (outadr, outnum) for this actuator's slice of mjData.actuator_length/velocity/force (sized nout = sum(outnum) across all actuators, not nactuator). outnum is 1 for every native actuator except MIMO actuators (e.g. orientation, which always has outnum 3 regardless of its input chart)."""
-        if self._out_dims_cache is not None:
-            return self._out_dims_cache
+        cached = self._out_dims_cache
+        if cached is not None:
+            return cached
 
         aid = self.get_id(state.model)
         outadr = int(state.model.actuator_outadr[aid])
         outnum = int(state.model.actuator_outnum[aid])
 
         self._out_dims_cache = (outadr, outnum)
-        return self._out_dims_cache
+        return outadr, outnum
 
     def rt_ctrl(self, state: MjState) -> float | VecN:
         """Control input to the actuator during runtime (mjData.ctrl). Returns a scalar for single-input actuators, or a vector of length ctrlnum for MIMO actuators (e.g. orientation, pid)."""

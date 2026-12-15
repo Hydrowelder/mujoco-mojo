@@ -201,6 +201,14 @@ describe("the chart", () => {
     expect(layout.xaxis.title.text).toBe("mass (kg)");
   });
 
+  it("draws the histogram on the distribution's own axis, so the two compare", () => {
+    for (const of of [continuous, discrete, categorical]) {
+      const { traces, layout } = figure(of);
+      expect(traces[0].yaxis).toBeUndefined();
+      expect(layout.yaxis3).toBeUndefined();
+    }
+  });
+
   it("shades the limits, out to the draws on an open side", () => {
     const shade = figure(continuous, { min: "3" }).layout.shapes.at(-1);
     expect(shade).toMatchObject({ type: "rect", x0: 3, x1: 8.87654321, fillcolor: COLORS.picked });

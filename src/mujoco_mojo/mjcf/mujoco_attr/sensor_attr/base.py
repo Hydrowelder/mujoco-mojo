@@ -23,6 +23,7 @@ from mujoco_mojo.typing import (
 )
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     MetadataOverrides,
     ColumnMetadata,
@@ -351,7 +352,7 @@ class SensorBase(XMLModel, ABC):
                 return
             if sensor_dim == 3 and self.tag not in ("tactile", "user"):
                 # cartesian vector: x, y, z + magnitude
-                val = np.append(val, np.linalg.norm(val))
+                val = np.append(val, norm(val))
             for v, col in zip(val, cols, strict=True):
                 signal_manager.post(float(v), col)
 

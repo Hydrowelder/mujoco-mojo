@@ -89,12 +89,38 @@ class TestWhenToAsk:
             "[sensai]\nenabled = true\nprompt_to_index = false\n",
             "[sensai]\nenabled = true\n[sensai.features]\ndocs = false\n",
             CHOSEN_AND_ON,
+            f'{SENSAI_ON}search_model = "{SearchModel.NONE}"\n',
         ],
-        ids=["nothing on", "turned off", "no docs answers", "already chosen"],
+        ids=[
+            "nothing on",
+            "turned off",
+            "no docs answers",
+            "already chosen",
+            "chose none",
+        ],
     )
     def test_nobody_else_is_asked(self, global_file: Path, text: str) -> None:
         configure(global_file, text)
 
+        assert search_offer.index_offer() is None
+
+    def test_saving_the_settings_does_not_choose_for_the_user(
+        self, global_file: Path
+    ) -> None:
+        configure(global_file, SENSAI_ON)
+
+        MujocoMojoSettings().save(global_file.parent)
+
+        assert search_offer.index_offer() is not None
+
+    def test_saving_keeps_a_choice_of_none(self, global_file: Path) -> None:
+        configure(global_file, f'{SENSAI_ON}search_model = "{SearchModel.GRANITE}"\n')
+        chosen = MujocoMojoSettings()
+        off = chosen.sensai.model_copy(update={"search_model": SearchModel.NONE})
+
+        chosen.model_copy(update={"sensai": off}).save(global_file.parent)
+
+        assert MujocoMojoSettings().sensai.search_model is SearchModel.NONE
         assert search_offer.index_offer() is None
 
     def test_sensai_with_no_search_model_is_offered_granite(

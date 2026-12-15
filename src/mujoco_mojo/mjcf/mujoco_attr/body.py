@@ -49,7 +49,7 @@ from mujoco_mojo.utils.signal_metadata import (
     dimensionless_metadata,
     merge_signal_metadata,
 )
-from mujoco_mojo.utils.utils import is_empty_list
+from mujoco_mojo.utils.utils import is_empty_list, norm
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -645,7 +645,7 @@ class Body(XMLModel):
 
                 if isinstance(val, np.ndarray):
                     # vector output (x, y, z + magnitude)
-                    mag = np.linalg.norm(val)
+                    mag = norm(val)
                     full_vec = np.append(val, mag)
 
                     for v, col in zip(
