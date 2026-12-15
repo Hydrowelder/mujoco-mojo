@@ -252,6 +252,7 @@ import {
 import {
   buildProfilePayload,
   profileActiveIndex,
+  profileFromFile,
   profileMissing,
   profileUrl,
   profileWarnings,
@@ -4268,9 +4269,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     downloadJSON() {
+      // every open tab, in the shape of a saved profile
+      this._snapshotActivePlotTab();
+      const profile = buildProfilePayload(this.plotTabs, this.plotActiveTabId, this.vs);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(
-        new Blob([JSON.stringify(this.config)], {
+        new Blob([JSON.stringify(profile)], {
           type: "application/json",
         }),
       );
@@ -4401,19 +4405,56 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const imported = JSON.parse(
-            event.target?.result as string,
-          ) as Partial<PlotConfig>;
-          this.config = { ...this.config, ...imported };
-          this.notify("Configuration restored!", "success");
-          this.configRaw = JSON.stringify(this.config, null, 4);
-        } catch {
-          this.notify("Invalid Config File", "error");
-        }
-      };
+      reader.onload = (event) => void this._importConfigFile(event.target?.result as string);
       reader.readAsText(file);
+    },
+
+    // a dropped profile replaces the tabs, one plot's config changes the open one
+    async _importConfigFile(text: string) {
+      try {
+        const imported: unknown = JSON.parse(text);
+        const profile = profileFromFile(imported, this._makeBlankPlotTab().config);
+        if (!profile) {
+          this.config = { ...this.config, ...(imported as Partial<PlotConfig>) };
+          this.configRaw = JSON.stringify(this.config, null, 4);
+          this.notify("Configuration restored!", "success");
+          return;
+        }
+        this._snapshotActivePlotTab();
+        if (this.plotTabs.some(isPlotTabDirty)) {
+          const ok = await window.mojoConfirm?.({
+            title: "Replace plot tabs",
+            message: "The open tabs have unsaved changes. Replace them with the tabs in this file?",
+            confirmLabel: "Replace",
+            cancelLabel: "Cancel",
+            variant: "warning",
+          });
+          if (!ok) return;
+        }
+        await this._applyProfile(profile, "Configuration");
+      } catch {
+        this.notify("Invalid Config File", "error");
+      }
+    },
+
+    // replaces every open tab with a profile's. `label` is what the notice calls it
+    async _applyProfile(profile: PlotProfile, label: string) {
+      const missing = profileMissing(profile, this.columns);
+      const newTabs = tabsFromProfile(profile);
+      const activeIndex = profileActiveIndex(profile, newTabs.length);
+      this.plotTabs = newTabs;
+      await this._activatePlotTab(newTabs[activeIndex]!.id);
+      this._persistPlotTabs();
+      // the comparison range and pinned trials carry over, but versus mode never
+      // turns itself on: pulling comparison data is a deliberate toggle and Apply
+      this._restoreVsRange(profile.vsRange ?? [0, 10], profile.vsPinned ?? []);
+      this._persistVsState();
+
+      if (missing.length) {
+        this.notify(`${label} loaded, but won't plot until added to this trial: ${missing.join(", ")}`, "info");
+      } else {
+        this.notify(`${label} loaded`, "success");
+      }
     },
 
     // -----------------------------------------------------------------------
@@ -5401,29 +5442,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           };
           throw new Error(body.detail ?? `HTTP ${resp.status}`);
         }
-        const profile = (await resp.json()) as PlotProfile;
-
-        const missing = profileMissing(profile, this.columns);
-        const newTabs = tabsFromProfile(profile);
-        const activeIndex = profileActiveIndex(profile, newTabs.length);
-        this.plotTabs = newTabs;
-        await this._activatePlotTab(newTabs[activeIndex]!.id);
-        this._persistPlotTabs();
-        // a profile's saved comparison range/pinned trials carry over, but
-        // (like page load) VS mode itself never auto-enables from this -
-        // pulling comparison data is only ever a deliberate toggle+Apply,
-        // even if the profile happened to be saved with it on.
-        this._restoreVsRange(profile.vsRange ?? [0, 10], profile.vsPinned ?? []);
-        this._persistVsState();
-
-        if (missing.length) {
-          this.notify(
-            `Profile "${name}" loaded, but won't plot until added to this trial: ${missing.join(", ")}`,
-            "info",
-          );
-        } else {
-          this.notify(`Profile "${name}" loaded`, "success");
-        }
+        await this._applyProfile((await resp.json()) as PlotProfile, `Profile "${name}"`);
       } catch (e) {
         this.notify(
           `Failed to load "${name}": ${(e as Error).message}`,

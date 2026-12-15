@@ -26,6 +26,9 @@
          (tab_strip's own listener) act on a selection the same way. -->
     {% call tab_strip('plotTabs', 'plotActiveTabId', 'tab.config.title', '_isPlotTabDirty(tab)', 'switchPlotTab', 'closePlotTab', 'reorderPlotTabs', 'mojo:plot-close-tab', 'newPlotTab', 'New plot tab', renamable=true, duplicate_fn='duplicatePlotTab', select_fn='selectPlotTab', selected_expr='selectedPlotTabIds.includes(tab.id)', math_names=true) %}
         <button @click="reopenLastClosedPlotTab()"
+                data-tour="Reopen plot tab"
+                data-about="Brings back the plot tab closed last"
+                data-tour-when="after closing a plot tab"
                 x-show="closedPlotTabs.length > 0"
                 :title="closedPlotTabs.length > 0 ? `Reopen '${closedPlotTabs[0].config.title || 'untitled'}'` : ''"
                 class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">

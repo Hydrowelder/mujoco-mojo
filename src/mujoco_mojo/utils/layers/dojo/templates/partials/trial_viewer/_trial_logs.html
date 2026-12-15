@@ -10,7 +10,8 @@
      data-toc="Logs"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:trial-logs:open')"
-     x-show="logEntries.length > 0 || logFilename">
+     x-show="logEntries.length > 0 || logFilename"
+     data-tour-when="when the trial has a log">
     <div class="space-y-2">
 
         <!-- section header -->
@@ -30,6 +31,8 @@
             <div class="expander-body">
 
                 <div x-ref="logTable"
+                     data-tour="Log table"
+                     data-about="Lists the trial's log messages, sorted by time or level; pressing a source location copies it"
                      class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 text-sm font-mono overflow-hidden">
 
                     <!-- column headers -->
@@ -109,6 +112,7 @@
                                  @click.away="menuOpen = false">
                                 <button x-ref="logLevelBtn"
                         data-tour="Filter log levels"
+                        data-about="Picks which levels of message the log shows"
                                         @click="const r = $refs.logLevelBtn.getBoundingClientRect(); menuCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; menuOpen = !menuOpen"
                                         class="w-full flex items-center justify-between gap-2 bg-well border border-control rounded-md p-1.5 text-sm font-mono text-ink-strong">
                                     <span class="whitespace-nowrap"
@@ -130,6 +134,11 @@
                                 </button>
                                 <template x-teleport="body">
                                     <div x-show="menuOpen"
+                                         data-tour="Log levels"
+                                         data-about="Ticks the levels of message to show"
+                                         data-tour-area="Logs"
+                                         data-tour-opener="Filter log levels"
+                                         data-tour-when="after pressing Filter log levels"
                                          x-transition
                                          @click.stop
                                          @click.away="menuOpen = false"
@@ -159,10 +168,14 @@
                         <!-- message search -->
                         <div class="flex-1 min-w-0 flex items-center gap-1.5 px-1 py-1">
                             <input type="text"
+                                   data-tour="Filter message"
+                                   data-about="Narrows the log to the messages with that in them"
                                    x-model="logFilterMessage"
                                    :placeholder="logFilterRegex ? 'Filter message (regex)…' : 'Filter message (contains)…'"
                                    class="flex-1 min-w-0 bg-well border border-control rounded-lg px-2 py-1 text-xs font-mono text-ink-strong" />
                             <button @click="logFilterRegex = !logFilterRegex"
+                                    data-tour="Message regular expression"
+                                    data-about="Reads the message filter as a regular expression"
                                     :class="logFilterRegex ? 'bg-accent-500 text-white border-accent-500' : 'bg-well text-ink-secondary border-control'"
                                     class="border rounded-lg px-1.5 py-1 text-xs font-mono transition-colors shrink-0"
                                     title="Toggle regex matching for the message filter">

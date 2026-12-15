@@ -325,7 +325,7 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
 
 ### Shapes Editor
 
-Add various shapes to the plot. After selecting an option in the menu, your mouse becomes a placement tool. Clicking on the plot configures the placement of the shape. Press ++esc++ at any time to cancel placement.
+To mark a time or a value with a vertical or horizontal line of your own, or to box a region of the plot, open **Shapes** in the plot's sidebar and pick a shape. Your mouse then becomes a placement tool. Clicking on the plot configures the placement of the shape. Press ++esc++ at any time to cancel placement.
 
 - **V-Line:** Draws a vertical line on the plot. The abscissa of the mouse determines the abscissa of the line.
 - **H-Line:** Draws a horizontal line on the plot. The ordinate of the mouse determines the ordinate of the line.
@@ -373,7 +373,7 @@ Dojo provides a few basic export options to capture an image of the plot or save
 
 - **Capture Plot:** Image options for saving the plot appearance: SVG (a vector image that stays sharp at any size), a 1080p PNG, a high-DPI PNG, or a compressed 1080p JPG.
 - **Filtered CSV:** A CSV file containing the data currently being plotted can be downloaded for a look at the raw data.
-- **Config JSON:** The current page configuration can be downloaded as a JSON so it can be reloaded at a later time.
+- **Config JSON:** Every plot tab is downloaded as one JSON file, in the same shape as a saved profile, so it can be reloaded at a later time.
 - **Trendify Script:** A Python function that recreates the plot as [Trendify](https://github.com/Hydrowelder/trendify) records, copied to the clipboard to paste into a `post_process.py`. See [Post-Processing](../../workflow/post-processing.md#configuring-a-plot-in-dojo).
 - **Column Manifest:** The list of the trial's signals, with which can be rotated and each one's metadata, as JSON, for a script or any other tool that needs to know what the trial recorded.
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
@@ -401,7 +401,7 @@ Everything you do in the UI is mirrored in the JSON in real-time, from selecting
 
 ???+ tip "Tip: Drag and Drop"
 
-    If you downloaded a Config JSON in the [export options menu](#export-options), you can drag and drop that file back on this page to update the JSON configuration!
+    If you downloaded a Config JSON in the [export options menu](#export-options), you can drag and drop that file back on this page to reopen its plot tabs! It asks first if an open tab has unsaved changes.
 
 ---
 

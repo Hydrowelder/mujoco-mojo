@@ -34,6 +34,7 @@
   - Fixed showing an input declared in degrees or percent in radians or as a fraction, and its z-score with it
 - Improvements for the Dojo's trial viewer
   - Added an **Equal Axes** option to the Plot Editor
+  - **Config JSON** now downloads every plot tab, not only the open one, and dropping the file on the page reopens them
   - Versus mode keeps its loaded trials when turned off, so turning it back on is immediate
   - The distribution chart now opens from an icon at the end of each row
   - The plot typesets `$...$` math in its titles, signal labels, notes, and shape labels, and the notes and shapes lists, signal chips, and plot tabs show that math too

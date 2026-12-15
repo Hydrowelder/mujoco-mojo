@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
 
+from ..pages import DOJO_PAGES
 from .settings_catalog import section_titles, settings
 
 MAX_STEPS = 12
@@ -41,6 +42,9 @@ class PageControl(BaseModel):
     via: str = ""
     """A control of the same area to click first, once the area is open, such as the settings section a setting is in."""
 
+    page: str = ""
+    """The Dojo page the templates say it is on, empty when only the browser listed it."""
+
     @property
     def key(self) -> str:
         """How it is written in a tour: its name, after its area when it has one."""
@@ -55,6 +59,8 @@ class TourStep(BaseModel):
     name: str
     area: str = ""
     say: str
+    page: str = ""
+    """The page it is on, when known. The browser opens that page first if it is on another."""
 
 
 def with_settings(controls: Sequence[PageControl]) -> list[PageControl]:
@@ -90,6 +96,8 @@ def describe_controls(controls: Sequence[PageControl]) -> str:
     lines = []
     for control in controls:
         notes = [control.about] if control.about else []
+        if control.page and not control.shown:
+            notes.append(f"on the {DOJO_PAGES[control.page].title} page")
         if not control.shown:
             notes.append("not showing yet")
         lines.append(
@@ -151,7 +159,8 @@ def resolve_steps(
         raise ValueError(msg)
 
     found = [_find(controls, name) for name in names]
-    if not (found[0].shown or found[0].opener):
+    # the browser works out how to reach a control the templates describe
+    if not (found[0].shown or found[0].opener or found[0].page):
         msg = f'"{found[0].key}" is not showing yet, so the tour cannot start there. Start with the control that opens it.'
         raise ValueError(msg)
 
@@ -165,5 +174,12 @@ def resolve_steps(
                     say=f"Open the {control.via} section.",
                 )
             )
-        steps.append(TourStep(name=control.name, area=control.area, say=say.strip()))
+        steps.append(
+            TourStep(
+                name=control.name,
+                area=control.area,
+                say=say.strip(),
+                page=control.page,
+            )
+        )
     return steps

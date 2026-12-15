@@ -7,7 +7,7 @@ import { renderMarkdown } from "./lib/markdown";
 import { setDock } from "./lib/dock";
 import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
-import { canStart, listControls } from "./lib/tour-controls";
+import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
 import {
   DOCK_QUERY,
   MAX_TABS,
@@ -269,6 +269,10 @@ function sensai() {
         this._showWindow(this.activeTab?.scrollTop !== undefined);
       }
 
+      // the rest of a tour that led to this page
+      const pending = this.enabled !== false ? takeTour(dojoPage(window.location.pathname)) : null;
+      if (pending) void this._playTour(pending.steps, pending.done);
+
       // keeps this FAB in sync with sensai.enabled if the user flips it
       // in the settings panel without reloading the page - see settings-panel.ts's
       // _applySettingsWrite for the dispatch side.
@@ -311,6 +315,7 @@ function sensai() {
         this.tabs = [tab];
         this.activeId = tab.id;
         this._showActiveTab();
+        this._focusInput();
       } else if (this.tabs.length < MAX_TABS) {
         this.tabs.push(tab);
         this.switchTab(tab.id);
@@ -471,17 +476,25 @@ function sensai() {
     async showMe(tour: SensAITour) {
       // checked on the press and not the page it was planned on: the header and settings
       // are everywhere, and a line it starts from may have been deleted since
-      if (!canStart(tour.steps)) {
+      if (!canStart(tour.steps, document, dojoPage(window.location.pathname))) {
         const start = tour.steps[0]?.name ?? "";
         (Alpine.store("dojo") as DojoStore).toast(`This tour starts at "${start}", which is not on this page.`, "info");
         return;
       }
+      await this._playTour(tour.steps);
+    },
+
+    // plays a tour from this page, `done` steps into it when it was carried over from another
+    async _playTour(steps: TourStep[], done = 0) {
       // over the page, the sidebar would cover what is being pointed at
       if (!this.beside) this.close();
-      const { startTour } = await loadTour();
-      // after the wait, so that a second press does not leave the first one's tour running
+      const { startTour, settled } = await loadTour();
+      // a page the tour led to may still be filling in
+      const page = dojoPage(window.location.pathname);
+      if (done > 0) await settled(steps[0]!, { page });
+      // after the waits, so that a second press does not leave the first one's tour running
       this._stopTour?.();
-      this._stopTour = startTour(tour.steps);
+      this._stopTour = startTour(steps, { page, done });
     },
 
     // ---- chats (tabs) ----
@@ -513,7 +526,11 @@ function sensai() {
       const tab = blankTab(this.tabs);
       this.tabs.push(tab);
       this.switchTab(tab.id);
-      // a new chat is for typing in, so its box takes the focus
+    },
+
+    // a chat the user brings to the front is for typing in. not part of _showActiveTab,
+    // which another browser tab closing a chat also runs
+    _focusInput() {
       const magics = this as unknown as AlpineMagics;
       void magics.$nextTick(() => magics.$refs["inputArea"]?.focus());
     },
@@ -526,6 +543,7 @@ function sensai() {
       this.renamingId = null;
       this.activeId = id;
       this._showActiveTab();
+      this._focusInput();
     },
 
     // records on the open chat where its list is now, which it gets back when it is
@@ -630,6 +648,7 @@ function sensai() {
         this.renamingId = null;
         this.activeId = next.nextActiveId;
         this._showActiveTab();
+        this._focusInput();
       } else {
         this._saveTabs();
       }

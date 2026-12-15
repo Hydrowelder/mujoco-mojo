@@ -136,6 +136,7 @@
         <nav class="relative grid grid-flow-col auto-cols-fr gap-1 p-1 bg-control/50 rounded-lg w-fit font-mono text-base uppercase tracking-widest border border-control shadow-xl">
           {% set path = request.url.path %}
           <a href="/monitor"
+             data-tour-page="monitor"
              class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/monitor') else 'btn-secondary' }}">
             Monitor
             {% if path.startswith('/monitor') %}
@@ -143,6 +144,7 @@
             {% endif %}
           </a>
           <a href="/mosaic"
+             data-tour-page="mosaic trial_viewer"
              class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/mosaic') else 'btn-secondary' }}">
             Mosaic
             {% if path.startswith('/mosaic') %}
@@ -151,6 +153,7 @@
           </a>
           {% if has_study %}
           <a href="/morph"
+             data-tour-page="morph"
              class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/morph') else 'btn-secondary' }}">
             Morph
             {% if path.startswith('/morph') %}

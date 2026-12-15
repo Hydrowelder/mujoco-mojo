@@ -13,6 +13,17 @@ export interface TourStep {
   name: string;
   area: string;
   say: string;
+  // the Dojo page its control is on, when the server knows it
+  page?: string;
+}
+
+// what is left of a tour while the browser goes to another page
+export interface PendingTour {
+  steps: TourStep[];
+  // how many steps were gone through before leaving
+  done: number;
+  // the page the last press lands on, when it is only on the way to the steps' page
+  to?: string;
 }
 
 export type IsShown = (el: Element) => boolean;
@@ -146,15 +157,72 @@ export function listControls(doc: Document = document, shown: IsShown = isShown)
   return controls.filter((c) => kept.has(c));
 }
 
-// the panel a step is in, which is there before what it builds on opening
+// the panel or section a step is in, which is there before what it builds on opening
 export function findPanel(area: string, doc: Document = document): Element | undefined {
-  return Array.from(doc.querySelectorAll("[data-tour-area]")).find((p) => p.getAttribute("data-tour-area") === area);
+  for (const attribute of ["data-tour-area", "data-toc"]) {
+    const panels = Array.from(doc.querySelectorAll(`[${attribute}]`));
+    const panel = panels.find((p) => p.getAttribute(attribute) === area);
+    if (panel) return panel;
+  }
+  return undefined;
 }
 
-// whether the page has what a tour starts from, or the panel that will
-export function canStart(steps: TourStep[], doc: Document = document): boolean {
+// the pages a press on a link heads for, the one it lands on first
+export const linkPages = (link: Element): string[] => (link.getAttribute("data-tour-page") ?? "").split(" ");
+
+// what leads to a page from the page `from`: a header link, or a control that opens it, such
+// as the trial tiles. one that can be seen comes first, then one that lands on the page
+export function pageLink(
+  page: string,
+  doc: Document = document,
+  from: string | null = null,
+  shown: IsShown = isShown,
+): Element | undefined {
+  const links = Array.from(doc.querySelectorAll("[data-tour-page]")).filter(
+    (link) => linkPages(link)[0] !== from && linkPages(link).includes(page),
+  );
+  const rank = (link: Element): number => (shown(link) ? 0 : 2) + (linkPages(link)[0] === page ? 0 : 1);
+  return links.sort((a, b) => rank(a) - rank(b))[0];
+}
+
+// what the page says has to happen before a hidden `el` shows (data-tour-when), or ""
+export function shownWhen(el: Element | null | undefined, shown: IsShown = isShown): string {
+  for (let box = el ?? null; box; box = box.parentElement) {
+    const when = box.getAttribute("data-tour-when");
+    if (when && !shown(box)) return when;
+  }
+  return "";
+}
+
+const PENDING_KEY = "mojo-tour-pending";
+
+export function saveTour(tour: PendingTour): void {
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify(tour));
+  } catch {
+    // without storage the tour ends where it leaves the page
+  }
+}
+
+// the tour carried to this page, handed over once. one meant for another page is dropped
+export function takeTour(page: string | null): PendingTour | null {
+  try {
+    const saved = sessionStorage.getItem(PENDING_KEY);
+    if (saved === null) return null;
+    sessionStorage.removeItem(PENDING_KEY);
+    const tour = JSON.parse(saved) as PendingTour;
+    return (tour.to ?? tour.steps[0]?.page) === page ? tour : null;
+  } catch {
+    return null;
+  }
+}
+
+// whether the page has what a tour starts from, the panel that will, or a way to the page it is on
+export function canStart(steps: TourStep[], doc: Document = document, page: string | null = null): boolean {
   const first = withStandIns(steps, doc)[0];
-  return first !== undefined && (findControl(first, doc) !== null || findPanel(first.area, doc) !== undefined);
+  if (first === undefined) return false;
+  if (first.page && first.page !== page && pageLink(first.page, doc, page)) return true;
+  return findControl(first, doc) !== null || findPanel(first.area, doc) !== undefined;
 }
 
 // every element a step could point at, as when each of several panels has one

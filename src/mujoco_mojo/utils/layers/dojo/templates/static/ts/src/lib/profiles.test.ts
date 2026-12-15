@@ -7,6 +7,7 @@ import type { PlotTab } from "./plot-tabs";
 import {
   buildProfilePayload,
   profileActiveIndex,
+  profileFromFile,
   profileMissing,
   profileUrl,
   profileWarnings,
@@ -393,5 +394,31 @@ describe("profileMissing", () => {
       'B: x-axis "gone"',
       'B: frame "ghost"',
     ]);
+  });
+});
+
+describe("profileFromFile", () => {
+  it("reads back every tab of a downloaded file", () => {
+    const profile = profileOf([config("A", "time", ["a"]), config("B", "time", ["b"])]);
+
+    const read = profileFromFile(JSON.parse(JSON.stringify(profile)), DEFAULT_CONFIG)!;
+
+    expect(read).toEqual(profile);
+  });
+
+  it("fills out a tab that names only what it changes", () => {
+    const read = profileFromFile({ tabs: [{ config: { title: "Short" } }] }, DEFAULT_CONFIG)!;
+
+    expect(read.tabs[0]!.config).toEqual({ ...DEFAULT_CONFIG, title: "Short" });
+  });
+
+  it("leaves one plot's config to the open tab", () => {
+    expect(profileFromFile(config("A", "time", ["a"]), DEFAULT_CONFIG)).toBeNull();
+  });
+
+  it("refuses what has no tabs to open", () => {
+    for (const bad of [null, 3, { tabs: [] }, { tabs: "A" }, { tabs: [{}] }]) {
+      expect(() => profileFromFile(bad, DEFAULT_CONFIG)).toThrow();
+    }
   });
 });

@@ -13,6 +13,8 @@
       x-data="{ unitOpen: false, unitCoords: { top: 0, left: 0 } }">
     <button type="button"
             x-ref="unitButton"
+            data-tour="Metric unit"
+            data-about="A metric's number, which opens the units it can be shown in"
             class="flex items-center gap-1 text-left font-bold tabular-nums wrap-break-word enabled:cursor-pointer enabled:hover:text-accent-500"
             :class="{{ value_class_expr }}"
             :disabled="!hasUnitMenu({{ metric_expr }})"
@@ -35,6 +37,11 @@
     <!-- the unit filter's menu, teleported to <body> so it escapes the table's overflow-hidden clipping -->
     <template x-teleport="body">
         <div x-show="unitOpen"
+             data-tour="Unit choices"
+             data-about="Shows a metric's number in another unit"
+             data-tour-area="Trial Execution"
+             data-tour-opener="Metric unit"
+             data-tour-when="after pressing a metric's number"
              x-transition
              @click.away="unitOpen = false"
              @keydown.escape.window="unitOpen = false"
@@ -58,7 +65,8 @@
      data-toc="Trial Execution"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:trial-status:open')"
-     x-show="trialStatus !== null">
+     x-show="trialStatus !== null"
+     data-tour-when="">
     <div class="space-y-2">
 
         <!-- section header -->
@@ -80,8 +88,10 @@
             <div class="expander-body space-y-4">
 
                 <!-- step timing table -->
-                <template x-if="trialStatus">
-                    <div class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 divide-y divide-subtle text-sm font-mono overflow-hidden">
+                <template x-if="trialStatus" data-tour-when="">
+                    <div data-tour="Step timing"
+                         data-about="Shows when the trial's steps started and how long each took, and its score"
+                         class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 divide-y divide-subtle text-sm font-mono overflow-hidden">
 
                         <!-- step rows -->
                         <template x-for="stepName in ['generating', 'solving']"
@@ -131,8 +141,10 @@
                 </template>
 
                 <!-- requirements table, with each metric's number beside its requirement or in a row of its own -->
-                <template x-if="trialStatus && (trialStatus.requirements?.length > 0 || trialStatus.metrics?.length > 0)">
-                    <div>
+                <template x-if="trialStatus && (trialStatus.requirements?.length > 0 || trialStatus.metrics?.length > 0)"
+                          data-tour-when="when the job checks requirements or records metrics">
+                    <div data-tour="Requirements"
+                         data-about="Shows whether each requirement passed, the number behind it and the trial's other metrics">
                         <div class="flex items-center justify-between px-2 mb-1.5">
                             <span class="text-xs font-black uppercase text-ink-muted tracking-widest">Requirements</span>
                             <span class="text-xs font-bold font-mono px-2 py-0.5 rounded-full"
@@ -165,8 +177,10 @@
 
                                     <!-- the number behind the verdict, for a metric with limits -->
                                     <span class="w-44 shrink-0 wrap-break-word"
-                                          x-show="trialStatus.metrics?.length > 0">
-                                        <template x-if="metricNamed(req.name)">
+                                          x-show="trialStatus.metrics?.length > 0"
+                                          data-tour-when="">
+                                        <template x-if="metricNamed(req.name)"
+                                                  data-tour-when="">
                                             {{ metric_number("metricNamed(req.name)", "req.passed ? 'text-ink-strong' : 'text-danger-600 dark:text-danger-400'") }}
                                         </template>
                                     </span>

@@ -98,11 +98,17 @@ def test_every_panel_names_the_button_that_opens_it() -> None:
         for path in sorted(TEMPLATES.rglob("*.html"))
         if "static" not in path.parts
     )
-    areas = re.findall(r'data-tour-area="([^"]+)"', pages)
     openers = re.findall(r'(?<![:\w-])data-tour-opener="([^"]+)"', pages)
-    bound = pages.count(":data-tour-opener=")
+    # the opening tag of each panel, whose quoted attributes may hold a `>`
+    panels = [
+        found.group(0)
+        for found in re.finditer(r'<[a-z]+(?:\s+[^\s=>/]+(?:="[^"]*")?)*\s*/?>', pages)
+        if "data-tour-area=" in found.group(0)
+    ]
 
-    assert len(openers) + bound == len(areas), "a data-tour-area has no opener"
+    assert len(panels) == pages.count("data-tour-area=")
+    for panel in panels:
+        assert "data-tour-opener=" in panel, f"this panel has no opener: {panel[:200]}"
     for opener in openers:
         assert re.search(
             rf'(data-tour|title|aria-label)="{re.escape(opener)}"', pages

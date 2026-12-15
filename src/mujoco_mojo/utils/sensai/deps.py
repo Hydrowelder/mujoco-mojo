@@ -69,6 +69,9 @@ class SensAIDeps:
     question: str = ""
     """What the user asked how to do, as the chat agent put it to the docs agent."""
 
+    docs_answer: str | None = None
+    """What the docs agent answered this message with, which it is not asked for again."""
+
     answer: str | None = None
     """The reply to this message, which the tutorial agent is shown."""
 

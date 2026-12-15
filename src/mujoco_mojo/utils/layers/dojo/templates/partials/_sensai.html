@@ -540,7 +540,7 @@
           <div :data-tab-id="tab.id"
                @click="switchTab(tab.id)"
                @auxclick.prevent="if ($event.button === 1) closeTab(tab.id)"
-               @keydown.enter="switchTab(tab.id)"
+               @keydown.enter.prevent="switchTab(tab.id)"
                role="button"
                tabindex="0"
                :title="tab.title"
@@ -938,7 +938,7 @@
                     :disabled="!local || isBusy(activeId)"
                     rows="1"
                     aria-label="Ask SensAI"
-                    class="input-field block w-full min-h-11 resize-none overscroll-contain px-3 py-2.5 leading-snug text-base"></textarea>
+                    class="input-field focus:border-accent-500 block w-full min-h-11 resize-none overscroll-contain px-3 py-2.5 leading-snug text-base"></textarea>
           <!-- the placeholder, drawn over the empty box since a textarea's own cannot be cut with an ellipsis. its
                padding, border and type are the box's, and its color the one .input-field gives a placeholder (inputs.css) -->
           <span x-show="!input"

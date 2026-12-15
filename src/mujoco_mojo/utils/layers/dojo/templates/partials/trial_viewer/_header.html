@@ -9,6 +9,8 @@
     <!-- back button + lab trigger - always on one line at every viewport size -->
     <div class="flex items-center gap-3 text-sm sm:text-base font-mono shrink-0">
         <a href="/mosaic"
+           data-tour="Back to All"
+           data-about="Goes back to the Mosaic's list of every trial"
            class="flex items-center gap-2 text-ink-secondary hover:text-accent-500 transition-colors whitespace-nowrap group">
             <svg class="w-4 h-4 transition-transform group-hover:-translate-x-1"
                  fill="none"
@@ -141,6 +143,8 @@
             {% if prev_id %}
             <a href="/mosaic/{{ prev_id }}"
                id="nav-prev"
+               data-tour="Previous trial"
+               data-about="Opens the trial before this one"
                class="btn-secondary rounded-lg px-2 text-sm sm:text-base font-mono font-bold flex items-center gap-2 transition-all">
                 <svg class="w-3 h-3"
                      fill="none"
@@ -175,6 +179,8 @@
                 <div class="input-number-wrap input-field-canvas">
                     <input type="text"
                            data-warp-input
+                           data-tour="Trial number"
+                           data-about="Type a trial's number and press Enter to open it"
                            x-model.number="warpId"
                            @keyup.enter="warpToTrial()"
                            @keydown.up.prevent="warpId = Math.max(0, (warpId ?? currentTrialNum) + 1)"
@@ -184,6 +190,9 @@
                            placeholder="#"
                            class="input-number w-10 sm:w-12 h-6 text-sm sm:text-base" />
                     <button x-show="(warpId === 0 || warpId) && warpId != parseInt(trialId.split('_').pop())"
+                            data-tour="Warp"
+                            data-about="Opens the trial whose number was typed"
+                            data-tour-when="after typing another trial's number"
                             @click="warpToTrial()"
                             x-transition
                             class="mr-1 px-2 py-0.5 bg-accent-500 text-white text-xs font-black uppercase rounded-xl shadow-sm hover:bg-accent-500 transition-colors">Warp</button>
@@ -212,6 +221,8 @@
             {% if next_id %}
             <a href="/mosaic/{{ next_id }}"
                id="nav-next"
+               data-tour="Next trial"
+               data-about="Opens the trial after this one"
                class="btn-secondary rounded-lg px-2 text-sm sm:text-base font-mono font-bold flex items-center gap-2 transition-all">
                 NEXT<svg class="w-3 h-3"
                      fill="none"
@@ -247,6 +258,8 @@
 
             <!-- collapsed pill -->
             <div @click="if(vsDraft.enabled) open = !open"
+                 data-tour="Versus range"
+                 data-about="Opens which trials versus mode draws, once it is on"
                  class="flex items-center h-9 bg-control/50 p-1 rounded-md border border-inset transition-all w-full justify-between select-none shadow-md"
                  :class="vsDraft.enabled ? 'cursor-pointer hover:border-line' : 'cursor-default'">
 
@@ -254,6 +267,8 @@
                     <button type="button"
                             @click.stop="vsDraft.enabled = !vsDraft.enabled; handleVsToggle()"
                         aria-label="Versus mode"
+                        data-tour="Versus mode"
+                        data-about="Draws other trials faintly behind this one, to compare"
                             class="toggle shrink-0"
                             :class="vsDraft.enabled ? 'toggle-on' : ''">
                         <span class="toggle-thumb"
@@ -264,8 +279,11 @@
                           :class="vsDraft.enabled ? 'text-ink-secondary' : 'text-ink-secondary/30 dark:text-ink-secondary/20'"
                           x-text="vsDraft.enabled ? `VS. #${Math.min(vsDraft.range[0],vsDraft.range[1])}-${Math.max(vsDraft.range[0],vsDraft.range[1])} · ${vsInRangeCount()}${vsDraft.pinned.length ? ` +${vsDraft.pinned.length}` : ''}` : 'VS.'"></span>
 
-                    <template x-if="vsDraft.enabled">
+                    <template x-if="vsDraft.enabled"
+                              data-tour-when="once versus mode is on">
                         <button @click.stop="applyVs()"
+                                data-tour="Apply"
+                                data-about="Draws the chosen versus trials on the plot"
                                 :disabled="vsLoading"
                                 class="ml-auto px-2 h-6 bg-accent-500 hover:bg-accent-600 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center gap-1.5 disabled:opacity-50 shrink-0">
                             <span x-show="!vsLoading">Apply</span>
@@ -303,6 +321,9 @@
 
             <!-- dropdown -->
             <div x-show="open && vsDraft.enabled"
+                 data-tour-area="Versus"
+                 data-tour-opener="Versus range"
+                 data-tour-when="once versus mode is on"
                  x-transition:enter="transition ease-out duration-100"
                  x-transition:enter-start="opacity-0 scale-95"
                  x-transition:enter-end="opacity-100 scale-100"
@@ -313,7 +334,9 @@
                     Range</p>
 
                 <!-- quick presets -->
-                <div class="flex gap-1.5">
+                <div class="flex gap-1.5"
+                     data-tour="Range presets"
+                     data-about="Compares with this many trials each side of this one, or all">
                     <button @click="setVsPreset(0)"
                             class="btn btn-secondary flex-1 justify-center font-mono font-bold text-sm transition-colors"
                             :class="isVsPreset(0) ? 'border-accent-500! text-accent-500!' : ''">±0</button>
@@ -344,6 +367,8 @@
                      current-trial marker use calc() to stay within those bounds:
                      left = 0.5rem + fraction * (100% - 1rem) -->
                 <div class="relative h-6 flex items-center"
+                     data-tour="Range slider"
+                     data-about="Drag its ends or middle to choose the trials compared with"
                      x-data="{
                          get trialNums() { return allTrials.map(t => parseInt(t.split('_').pop()) || 0) },
                          get fMin() { return this.trialNums.length ? Math.min(...this.trialNums) : 0 },
@@ -426,7 +451,9 @@
                 </div>
 
                 <!-- numeric inputs -->
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-2 gap-3"
+                     data-tour="Range start and end"
+                     data-about="Type the first and last trial of the range compared with">
                     <div class="space-y-1">
                         <label class="text-sm font-bold text-ink-secondary">START</label>
                         <div class="input-number-wrap input-field-canvas">
@@ -454,12 +481,17 @@
                     <div class="flex justify-between items-center">
                         <p class="text-sm font-black uppercase text-ink-muted tracking-widest">Pinned</p>
                         <button x-show="vsDraft.pinned.length > 0"
+                                data-tour="Deselect All"
+                                data-about="Unpins every pinned trial"
+                                data-tour-when="once a trial is pinned"
                                 @click="vsDraft.pinned = []"
                                 class="text-sm font-bold text-ink-muted hover:text-danger-400 transition-colors uppercase tracking-wide">
                             Deselect All
                         </button>
                     </div>
-                    <div class="max-h-28 overflow-y-auto custom-scrollbar">
+                    <div class="max-h-28 overflow-y-auto custom-scrollbar"
+                         data-tour="Pinned trials"
+                         data-about="Click a trial to compare with it, whatever the range">
                         <div class="grid grid-cols-5 gap-1 pb-0.5" data-tour-skip>
                             <template x-for="t in allTrials"
                                       :key="t">

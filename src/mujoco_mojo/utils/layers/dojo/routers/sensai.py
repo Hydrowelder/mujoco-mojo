@@ -61,6 +61,7 @@ from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
+from mujoco_mojo.utils.sensai.tools.ui_map import with_ui_map
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -444,7 +445,9 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         versus=body.versus,
         trial_num=body.trial_num,
         page=body.page if body.page in DOJO_PAGES else None,
-        controls=with_settings(body.controls),
+        controls=with_ui_map(with_settings(body.controls), body.page)
+        if body.controls
+        else [],
         max_requests=settings.sensai.max_requests,
         max_versus_trials=settings.sensai.max_versus_trials,
         features=settings.sensai.features,

@@ -58,11 +58,11 @@ from the job's data.
 """
 
 _ASKS_HOW = """\
-The plot and docs tools each take asks_how, which you decide from the user's message. It is \
-true when they want to learn to do something themselves, such as how to do it or where it is \
-in the Dojo ("can you show me how to change the line style?", "where do I export?"). It is \
-false when they want it done for them ("make the line dashed"), when they ask about their data \
-("show me how the energy changes") and when they ask for a script.
+Each tool takes asks_how, which you decide from the user's message. It is true when they want \
+to learn to do something themselves, such as how to do it or where it is in the Dojo ("can \
+you show me how to change the line style?", "where do I export?", "how do I view the draws of \
+an input?"). It is false when they want it done for them ("make the line dashed"), when they \
+ask about their data ("show me how the energy changes") and when they ask for a script.
 """
 
 _HOW_TO_DOCS = "Send a question with asks_how true to ask_docs_agent."
@@ -105,7 +105,7 @@ def _feature_instructions(ctx: RunContext[SensAIDeps]) -> str:
     """Where docs questions go, when the docs agent is on, and which features are off, so a request for one is answered with that and not with whatever tool is left."""
     features = ctx.deps.features
     parts = [_DOCS_ROUTING] if features.docs else []
-    if features.docs or features.plot:
+    if any((features.docs, features.plot, features.job_status, features.signals)):
         parts.append(_ASKS_HOW)
         if features.docs:
             parts.append(_HOW_TO_DOCS)
@@ -159,19 +159,36 @@ def _watch(ctx: RunContext[SensAIDeps], route: str) -> EventHandler | None:
     return trace.handler(route) if trace is not None else None
 
 
+def _redirect_how(ctx: RunContext[SensAIDeps], request: str) -> str:
+    """Records that the user asked how, and sends the chat agent to the docs for the answer. Said by the tool and not the prompt: told in words, a model still did the thing."""
+    ctx.deps.asks_how = True
+    ctx.deps.question = request
+    explain = (
+        "Call ask_docs_agent with the question."
+        if ctx.deps.features.docs
+        else "Tell them how in a sentence or two."
+    )
+    return f"Nothing was done, since the user asked how. {explain}"
+
+
 @chat_agent.tool(prepare=_offered_when(lambda features: features.job_status))
-async def ask_job_status_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
+async def ask_job_status_agent(
+    ctx: RunContext[SensAIDeps], request: str, asks_how: bool
+) -> str:
     """
     Forward a job-status request to the job-status agent and return its answer. It knows the job's progress, trials, timing, errors and logs, the requirements and metrics measured at the end of each trial, which inputs correlate with them, and the input distributions the trials were sampled from and what each trial drew. It needs no trial open.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `job_status_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
         request: The request to hand off, in natural language (e.g. "how far along is the job?", "which trials are running?", "which trial took the longest?", "what metrics did this run have?", "what drives the touchdown speed?", "what range is the wind speed sampled from?" or "which trials drew a high wind speed?").
+        asks_how: True when the user wants to learn where or how to see something in the Dojo themselves, such as "how do I view all the draws of the wind speed?" or "where can I see which trials failed?": nothing is looked up then. False when they want the answer, such as "what did each trial draw?".
 
     Returns:
         The answer, in words, with the numbers and trial numbers from the job's status. Say it as it is: do not round or change them.
 
     """
+    if asks_how:
+        return _redirect_how(ctx, request)
     result = await job_status_agent.run(
         request,
         model=_delegate_model(ctx),
@@ -185,7 +202,7 @@ async def ask_job_status_agent(ctx: RunContext[SensAIDeps], request: str) -> str
 
 @chat_agent.tool(prepare=_offered_when(lambda features: features.signals))
 async def ask_column_manifest_agent(
-    ctx: RunContext[SensAIDeps], request: str
+    ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> ColumnManifest | str:
     """
     Forward a signal-column request to the column-manifest agent and return its answer. Signals are the time series in a trial's telemetry. A metric, a number measured at the end of each trial, is not a signal: ask_job_status_agent knows those.
@@ -193,11 +210,14 @@ async def ask_column_manifest_agent(
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `column_manifest_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
         request: The request to hand off, in natural language (e.g. "what signals can I plot?").
+        asks_how: True when the user wants to learn where or how to find signals themselves, such as "how do I search for a signal?". False when they want to know which there are, such as "what signals can I plot?".
 
     Returns:
         The current column manifest, or why there is none.
 
     """
+    if asks_how:
+        return _redirect_how(ctx, request)
     if not ctx.deps.column_manifest["all"]:
         # an empty manifest was read as nothing at all being loaded
         if ctx.deps.trial_num is not None:
@@ -232,6 +252,9 @@ async def ask_docs_agent(
         The answer, with the steps or code it found and a link to the page. Reply to the user with it word for word.
 
     """
+    # asked again it reads the same pages, and a model unhappy with an answer spent every request of a message that way. calls made together still each run
+    if ctx.deps.docs_answer is not None:
+        return f"The docs agent has already answered this message. Reply with its answer:\n\n{ctx.deps.docs_answer}"
     if asks_how:
         ctx.deps.asks_how = True
         ctx.deps.question = request
@@ -242,6 +265,7 @@ async def ask_docs_agent(
         usage_limits=usage_limits(ctx.deps.max_requests),
         event_stream_handler=_watch(ctx, "docs"),
     )
+    ctx.deps.docs_answer = result.output
     return result.output
 
 
@@ -268,15 +292,8 @@ async def ask_plot_config_agent(
         A short description of what was changed or found.
 
     """
-    # here and not in the prompt: told in words not to, a model still made the change
     if asks_how:
-        ctx.deps.asks_how = True
-        explain = (
-            "Call ask_docs_agent with the question."
-            if ctx.deps.features.docs
-            else "Tell them how in a sentence or two."
-        )
-        return f"Nothing was changed, since the user asked how. {explain}"
+        return _redirect_how(ctx, request)
     ctx.deps.plot_edit_refusal = None
     try:
         result = await plot_config_agent.run(

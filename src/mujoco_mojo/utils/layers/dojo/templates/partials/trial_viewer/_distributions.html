@@ -11,7 +11,8 @@
      data-toc="Distributions"
      @mojo-reveal="if (!open) toggle()"
      x-data="mojoExpander('mojo:dists:open')"
-     x-show="dists.length > 0">
+     x-show="dists.length > 0"
+     data-tour-when="when the job draws random inputs">
     <div class="space-y-2">
 
         <!-- section header -->
@@ -31,6 +32,8 @@
             <div class="expander-body">
 
                 <div x-ref="distTable"
+                     data-tour="Distributions table"
+                     data-about="Lists each random input with what this trial drew, sorted by its headers and filtered under them. The pointer on a row's chart icon shows the shape of its distribution with the draw marked"
                      class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 text-sm font-mono overflow-x-auto min-w-0">
 
                     <!-- column headers -->
@@ -194,6 +197,8 @@
                         <div :style="{ width: distColWidths.name + 'px' }"
                              class="shrink-0 px-1 py-1">
                             <input type="text"
+                                   data-tour="Filter name"
+                                   data-about="Narrows the table to the inputs with that in their name"
                                    x-model="distFilterName"
                                    placeholder="Filter name…"
                                    class="w-full bg-well border border-control rounded-md px-2 py-1 text-xs font-mono text-ink-strong focus:outline-none focus:border-accent-400 dark:focus:border-accent-600" />
@@ -365,6 +370,7 @@
 
 <!-- floating PDF/PMF tooltip - positioned by JS, lives outside Alpine scope -->
 <div id="dist-pdf-tooltip"
+     data-tour-skip
      style="display:none; position:fixed; z-index:500;"
      class="tooltip-hidden bg-surface border border-subtle rounded-xl shadow-2xl p-3">
     <div id="dist-pdf-chart"

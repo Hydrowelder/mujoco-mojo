@@ -5,6 +5,7 @@
 // warning badges and the notice shown after loading).
 
 import { encodeNamePath } from "./name-path";
+import type { PlotConfig } from "./plot-config.generated";
 import type { PlotProfile } from "./plot-profile";
 import { refFrameActive, refFrameAvailable, refFrameLabel } from "./ref-frame";
 import { newTabId } from "./tab-session";
@@ -65,6 +66,22 @@ export function buildProfilePayload(
     activeTabIndex,
     // VS is workspace-level - saved once for the whole profile, not per tab
     ...versusState(vs),
+  };
+}
+
+// the profile in a dropped file, its tabs filled out from `defaults`. null for one plot's
+// config on its own, which is what the download used to be
+export function profileFromFile(file: unknown, defaults: PlotConfig): PlotProfile | null {
+  if (typeof file !== "object" || file === null) throw new Error("not a config");
+  if (!("tabs" in file)) return null;
+  const { tabs } = file;
+  if (!Array.isArray(tabs) || tabs.length === 0) throw new Error("no tabs");
+  return {
+    ...(file as PlotProfile),
+    tabs: (tabs as { config?: Partial<PlotConfig> }[]).map((tab) => {
+      if (!tab?.config) throw new Error("a tab without a config");
+      return { config: { ...(JSON.parse(JSON.stringify(defaults)) as PlotConfig), ...tab.config } };
+    }),
   };
 }
 

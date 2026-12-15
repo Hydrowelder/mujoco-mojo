@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DONE_MS,
+  DONE_TEXTS,
   FADE_MS,
   FOLLOW_MS,
   LOOK_MS,
@@ -10,9 +11,11 @@ import {
   SETTLE_MS,
   TOUR_ID,
   cardPosition,
+  settled,
   startTour,
   withConfirms,
 } from "./tour";
+import { canStart, saveTour, takeTour } from "./tour-controls";
 
 const shown = (el: Element): boolean => !el.closest("[data-hidden]");
 
@@ -320,6 +323,174 @@ describe("a panel whose changes wait for a button", () => {
       { name: "Apply Changes", area: "", say: "Draw it." },
     ];
     expect(withConfirms(planned, document, shown)).toEqual(planned);
+  });
+});
+
+describe("a tour that goes on at another page", () => {
+  const PLANNED = [{ name: "Input", area: "Input Distributions", say: "Pick the input.", page: "mosaic" }];
+  const BUILT = '<div data-toc="Input Distributions"><button data-tour="Input"></button></div>';
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    document.body.innerHTML = '<header><a href="/mosaic" data-tour-page="mosaic">Mosaic</a></header>';
+    // the browser would leave the page
+    document.querySelector("a")!.addEventListener("click", (event) => event.preventDefault());
+  });
+
+  it("rings the header's link, and leaves the rest for that page", () => {
+    stop = startTour(PLANNED, { shown, page: "monitor" });
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Open the Mosaic page.");
+    expect(button("Skip").hidden).toBe(true);
+    ringedAt("a");
+    click("a");
+    expect(card()).toContain("Step 1 of 2");
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(takeTour("mosaic")).toEqual({ steps: PLANNED, done: 1, to: "mosaic" });
+    expect(takeTour("mosaic")).toBeNull();
+  });
+
+  it("counts on from the steps before, on the page it was carried to", () => {
+    document.body.innerHTML = BUILT;
+    stop = startTour(PLANNED, { shown, page: "mosaic", done: 1 });
+    expect(card()).toContain("Step 2 of 2");
+    expect(card()).toContain("Pick the input.");
+  });
+
+  it("is dropped by any other page", () => {
+    saveTour({ steps: PLANNED, done: 1 });
+    expect(takeTour("morph")).toBeNull();
+    expect(takeTour("mosaic")).toBeNull();
+  });
+
+  it("can start where there is only the link to its page", () => {
+    expect(canStart(PLANNED, document, "monitor")).toBe(true);
+    expect(canStart(PLANNED, document, "mosaic")).toBe(false);
+  });
+
+  it("waits for the page to build its first control", async () => {
+    let ready = false;
+    void settled(PLANNED[0]!, { shown }).then(() => (ready = true));
+    await vi.advanceTimersByTimeAsync(2 * FOLLOW_MS);
+    expect(ready).toBe(false);
+
+    document.body.innerHTML = BUILT;
+    await vi.advanceTimersByTimeAsync(3 * FOLLOW_MS);
+    expect(ready).toBe(true);
+  });
+});
+
+describe("a tour to the trial viewer, which the header has no link to", () => {
+  const PLANNED = [{ name: "Plot", area: "Plot", say: "Read the plot.", page: "trial_viewer" }];
+  const HEADER = '<header><a href="/mosaic" data-tour-page="mosaic trial_viewer">Mosaic</a></header>';
+  const TILES = '<div data-toc="Trials" data-tour="Trial tiles" data-tour-page="trial_viewer"><a>0001</a></div>';
+  const stay = (): void => {
+    for (const link of document.querySelectorAll("a")) link.addEventListener("click", (e) => e.preventDefault());
+  };
+
+  beforeEach(() => sessionStorage.clear());
+
+  it("goes by way of the Mosaic, and is taken up there", () => {
+    document.body.innerHTML = HEADER;
+    stay();
+    stop = startTour(PLANNED, { shown, page: "monitor" });
+    expect(card()).toContain("Step 1 of 3");
+    expect(card()).toContain("Open the Mosaic page.");
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(takeTour("mosaic")).toEqual({ steps: PLANNED, done: 1, to: "mosaic" });
+  });
+
+  it("has a trial opened from the Mosaic's tiles", () => {
+    document.body.innerHTML = HEADER + TILES;
+    stay();
+    stop = startTour(PLANNED, { shown, page: "mosaic", done: 1 });
+    expect(card()).toContain("Step 2 of 3");
+    expect(card()).toContain("Open a trial to go on.");
+    ringedAt("[data-toc]");
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(takeTour("trial_viewer")).toEqual({ steps: PLANNED, done: 2, to: "trial_viewer" });
+  });
+
+  it("takes a list of trials over the way round, when one can be seen", () => {
+    document.body.innerHTML = HEADER + TILES;
+    stop = startTour(PLANNED, { shown, page: "monitor" });
+
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Open a trial to go on.");
+  });
+
+  it("can start from a page that has only the header", () => {
+    document.body.innerHTML = HEADER;
+
+    expect(canStart(PLANNED, document, "monitor")).toBe(true);
+  });
+
+  it("waits for what leads on, on a page it passes through", async () => {
+    document.body.innerHTML = HEADER;
+    let ready = false;
+    void settled(PLANNED[0]!, { shown, page: "mosaic" }).then(() => (ready = true));
+    await vi.advanceTimersByTimeAsync(2 * FOLLOW_MS);
+    expect(ready).toBe(false);
+
+    document.body.innerHTML = HEADER + TILES;
+    await vi.advanceTimersByTimeAsync(3 * FOLLOW_MS);
+    expect(ready).toBe(true);
+  });
+});
+
+describe("the last card", () => {
+  it("says one of several things, never the same one twice running", () => {
+    document.body.innerHTML = '<button data-tour="Undo"></button>';
+    const said = Array.from({ length: 20 }, () => {
+      stop = startTour([{ name: "Undo", area: "", say: "Take it back." }], { shown });
+      click("button[data-tour]");
+      return document.querySelector(`#${TOUR_ID} p`)!.textContent;
+    });
+
+    for (const text of said) expect(DONE_TEXTS).toContain(text);
+    expect(said.every((text, i) => text !== said[i - 1])).toBe(true);
+  });
+});
+
+describe("a control that waits for something else", () => {
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div data-toc="Correlations">
+        <table data-tour="Correlation matrix"><tbody><tr><td>0.9</td></tr></tbody></table>
+        <div data-tour-opener="Correlation matrix" data-tour-when="after clicking a cell of the matrix" data-hidden>
+          <button data-tour="Close selected pair"></button>
+        </div>
+        <div data-tour-when="once a formula is found" data-hidden><button data-tour="Copy formula"></button></div>
+      </div>
+      <div data-toc="Requirements">
+        <h2><button class="expander-header">Requirements</button></h2>
+        <div class="expander-body-wrap"><div class="expander-body"></div></div>
+      </div>
+    `;
+  });
+
+  it("says what brings its panel out, on a step of its own", () => {
+    stop = startTour([{ name: "Close selected pair", area: "Correlations", say: "Close it." }], { shown });
+
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Close selected pair shows after clicking a cell of the matrix.");
+  });
+
+  it("says when it shows, when there is nothing to click to get there", () => {
+    stop = startTour([{ name: "Copy formula", area: "Correlations", say: "Copy it." }], { shown });
+    vi.advanceTimersByTime(LOST_MS);
+
+    expect(card()).toContain("This only shows once a formula is found.");
+  });
+
+  it("opens a collapsed section that has yet to build it", () => {
+    stop = startTour([{ name: "Copy rate", area: "Requirements", say: "Copy it." }], { shown });
+
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Open Requirements, which is where Copy rate is.");
   });
 });
 

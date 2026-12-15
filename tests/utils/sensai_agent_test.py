@@ -101,8 +101,8 @@ Step = Callable[[list[ModelMessage]], ModelResponse]
 
 
 def call(tool: str, **args: Any) -> Step:
-    """A model step that calls one tool. The plot and docs hand-offs take a message as wanting something done unless `asks_how` says otherwise."""
-    if tool in {"ask_plot_config_agent", "ask_docs_agent"}:
+    """A model step that calls one tool. A hand-off takes a message as not asking how unless `asks_how` says otherwise."""
+    if tool.startswith("ask_"):
         args.setdefault("asks_how", False)
     return lambda _messages: ModelResponse(parts=[ToolCallPart(tool, args)])
 
@@ -871,6 +871,29 @@ class TestDocsAgent:
             "https://hydrowelder.github.io/mujoco-mojo/user-guides/workflow/running-jobs/running-jobs/"
             in text
         )
+
+    def test_a_search_shows_the_text_of_its_best_matches(self) -> None:
+        seen = self.results(call("search_docs", query="submit a job to SLURM"))
+
+        text = str(seen[0])
+        assert "--- Text of 1: Running Jobs" in text
+        assert "--- Text of 2:" in text
+        assert "--- Text of 3:" not in text
+
+    def test_the_tools_are_turned_off_once_the_lookups_are_spent(self) -> None:
+        choices: list[str | None] = []
+
+        def search(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            choice = (info.model_settings or {}).get("tool_choice")
+            choices.append(choice if isinstance(choice, str) else None)
+            if choice == "none":
+                return ModelResponse(parts=[TextPart("done")])
+            return ModelResponse(
+                parts=[ToolCallPart("search_docs", {"query": "slurm"})]
+            )
+
+        assert run_docs_agent(FunctionModel(search)) == "done"
+        assert choices == [None, None, None, "none"]
 
     def test_a_search_that_matches_nothing_says_so_and_points_at_the_list(self) -> None:
         seen = self.results(call("search_docs", query="zzzqqq"))
@@ -3458,6 +3481,29 @@ class TestChatRoute:
 
         assert handed == [answer]
 
+    def test_the_docs_agent_is_asked_once_a_message(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handed: list[Any] = []
+
+        def again(messages: list[ModelMessage]) -> ModelResponse:
+            return call("ask_docs_agent", request="how do I add a line?")(messages)
+
+        def relay(messages: list[ModelMessage]) -> ModelResponse:
+            handed.extend(tool_results(messages))
+            return ModelResponse(parts=[TextPart("relayed")])
+
+        model = self.router_model(
+            [call("ask_docs_agent", request="how do I draw?"), again, relay],
+            # one answer only: a second run of the docs agent would find no step left
+            [say("Use the Shapes button.")],
+        )
+
+        self.chat(client, monkeypatch, model)
+
+        assert handed[-1].startswith("The docs agent has already answered")
+        assert handed[-1].endswith("Use the Shapes button.")
+
     @staticmethod
     def chat_offers(
         deps: SensAIDeps,
@@ -3903,8 +3949,8 @@ class TestTutorialMode:
         {"name": "Add", "area": "Notes", "shown": False},
     ]
     STEPS: ClassVar = [
-        {"name": "Manage Notes", "area": "Plot", "say": "Open the notes."},
-        {"name": "Add", "area": "Notes", "say": "Start one."},
+        {"name": "Manage Notes", "area": "Plot", "say": "Open the notes.", "page": ""},
+        {"name": "Add", "area": "Notes", "say": "Start one.", "page": ""},
     ]
     SHOW = staticmethod(
         call(
@@ -4018,7 +4064,7 @@ class TestTutorialMode:
             [say("Use the Notes Editor."), self.SHOW],
         )
 
-        assert "Nothing was changed" in told[0]
+        assert "Nothing was done" in told[0]
         assert "Call ask_docs_agent" in told[0]
         assert data["plot_config_update"] is None
         assert data["tour"] == self.STEPS
@@ -4064,8 +4110,10 @@ class TestTutorialMode:
             chat_agent.run("hi", model=FunctionModel(look), deps=make_deps(None))
         )
 
-        assert "asks_how" in required["ask_plot_config_agent"]
-        assert "asks_how" in required["ask_docs_agent"]
+        # a new hand-off without it could answer a how-to with no Show me
+        hand_offs = [name for name in required if name.startswith("ask_")]
+        assert len(hand_offs) >= 4
+        assert all("asks_how" in required[name] for name in hand_offs)
 
     @pytest.mark.parametrize("on", [True, False])
     def test_the_button_is_mentioned_only_with_the_feature_on_and_controls_to_point_at(

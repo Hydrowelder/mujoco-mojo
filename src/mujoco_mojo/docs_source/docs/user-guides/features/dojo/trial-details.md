@@ -24,6 +24,8 @@ When a trial recorded a video (a [`VideoRecorder`][mujoco_mojo.runtime.video_rec
 | **Frames**      | Marks every video frame on the plot. Needs the x-axis to be `time`.                                                                                             |
 | Miniplayer      | The button in the panel's title floats the video over the plot, so you can keep it in view while you work. Drag it to move it and drag its corner to resize it. |
 
+The plot line belongs to the video and moves with it. For a line that stays where you put it, such as one that marks a time or a value, add a shape with the [Shapes Editor](mosaic.md#shapes-editor).
+
 !!! note "GIFs and scrubbing"
 
     A GIF cannot be scrubbed, so the Dojo converts it to a WebM the first time you open it (the panel says _preparing scrub..._), and keeps the converted copy in your system's temporary folder. If the conversion cannot be done, the panel says _scrub unavailable_ and still plays the GIF. An `.mp4` or `.webm` file needs no conversion.

@@ -25,9 +25,12 @@ something by naming the controls they should click on the page they are on, in o
 Dojo then points out each one in turn and the user clicks it.
 
 Call show_steps once, with the controls and one short sentence for each saying what clicking \
-it does. Write each control exactly as the list below writes it, without "(not showing yet)". \
-A control that is not showing is in a menu or panel that is closed. Name it anyway: the Dojo \
-adds the step that opens its panel. If it is in a dropdown the Dojo cannot open, such as a list \
+it does. Write each control exactly as the list below writes it, without the notes in \
+brackets. A control that is not showing is in a menu or panel that is closed, or on another \
+page. Name it anyway: the Dojo adds the step that opens its panel or page. Prefer the control \
+whose note describes what was asked, whichever page it is on. To see or pick something about \
+one item, such as an input or a metric by name, list the control that picks it and then the \
+one that shows it, and say the name in the sentence. If it is in a dropdown the Dojo cannot open, such as a list \
 of options, put the control that opens the dropdown first. Use only controls that do what was \
 asked, as few as will do it, and leave out choosing what the user already has open, such as the \
 plot tab or the trial, unless that is what was asked. The user types and picks values \
@@ -108,5 +111,5 @@ def page_controls(ctx: RunContext[SensAIDeps]) -> str:
         parts.append(page)
     if ctx.deps.answer:
         parts.append(f"What the user was told:\n{ctx.deps.answer}")
-    parts.append(f"The controls on the page:\n{describe_controls(ctx.deps.controls)}")
+    parts.append(f"The controls of the Dojo:\n{describe_controls(ctx.deps.controls)}")
     return "\n\n".join(parts)

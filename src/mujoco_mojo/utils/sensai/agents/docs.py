@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, RunContext
+from pydantic_ai.settings import ModelSettings
 
 from mujoco_mojo.utils.log import get_logger
 
@@ -17,6 +18,12 @@ from ..tools.docs_catalog import table_of_contents
 from ..tools.settings_catalog import read_settings as _read_settings
 
 logger = get_logger(__name__)
+
+# the model requests the docs agent may spend looking things up before it has to answer
+_LOOKUP_REQUESTS = 3
+# how many matches of a search come with their text, and the most characters of each
+_SHOWN_HITS = 2
+_SHOWN_CHARS = 2000
 
 _INSTRUCTIONS = f"""\
 You are the docs agent of SensAI, the assistant in MuJoCo Mojo. You answer questions about \
@@ -41,8 +48,10 @@ what it does. read_settings(section="dojo") reads a section, and \
 read_settings(section="play a sound when the job ends") finds settings by words.
 
 Rules:
-- Search the docs first, or pick a page from the list below, and read the part you need \
-before you answer. For a question about a setting, use read_settings.
+- Search the docs first, or pick a page from the list below. A search shows the text of its \
+best matches, so answer from that when it covers the question, and read more only when it \
+does not. You have {_LOOKUP_REQUESTS} turns of lookups in all, so make calls that do not \
+depend on each other in the same turn. For a question about a setting, use read_settings.
 - The guides do not cover everything. When they do not answer the question, or you need \
 the exact name or arguments of a class, function or method, use search_api and read_api. \
 They cover every model element (bodies, geoms, joints, sensors, actuators and the rest) \
@@ -54,6 +63,9 @@ release or when something was added, read it (read_docs(path="changelog.md", \
 section="Version 2.7.0") reads one release) or search it.
 - If none of them cover the question, say so plainly and name the closest page. Never \
 guess, and never describe something you did not read.
+- A page named in the question is where to start, not the only place to look. When the \
+words could mean two features, such as a line you place on a plot yourself and one the \
+page draws for its video, say both in a sentence each, the one you place yourself first.
 - Execute immediately; never ask the user to say more unless the question has no subject.
 
 Write your answer in the style of the Mojo docs:
@@ -102,10 +114,17 @@ The pages of the docs, by path:
 {table_of_contents()}
 """
 
+
+def _lookup_settings(ctx: RunContext[None]) -> ModelSettings:
+    """Turns the tools off once the lookups are spent, so that the model answers from what it has read and does not search on until the message runs out of requests."""
+    return {"tool_choice": "none"} if ctx.run_step > _LOOKUP_REQUESTS else {}
+
+
 # instructions, not a system prompt: pydantic-ai leaves the system prompt out of a run given message history, which Reloaded sends with every question after the first
 docs_agent: Agent[None, str] = Agent(
     output_type=str,
     instructions=_INSTRUCTIONS,
+    model_settings=_lookup_settings,
 )
 
 
@@ -118,17 +137,24 @@ def search_docs(query: str) -> str:
         query: What to look for, in a few words such as "submit a job to SLURM" or "early termination of a requirement". Plain words are enough: how, the and similar words are ignored, and an ending such as -ing or -s does not matter.
 
     Returns:
-        Up to five matches, each with the page's path, the section, the line that matched best and the docs site link. Nothing matched is said in words.
+        Up to five matches, each with the page's path, the section, the line that matched best and the docs site link, then the text of the best two. Nothing matched is said in words.
 
     """
     hits = _search_docs(query)
     logger.info("SensAI search_docs %r: %d hit(s)", query, len(hits))
     if not hits:
         return "Nothing in the docs matches those words. Try other words, or pick a page from your list."
-    return "\n".join(
+    listing = "\n".join(
         f"{n}. {hit.section.path} | {hit.section.label}\n   {hit.snippet}\n   {hit.section.link}"
         for n, hit in enumerate(hits, start=1)
     )
+    texts = []
+    for n, hit in enumerate(hits[:_SHOWN_HITS], start=1):
+        body = hit.section.body.strip()
+        if len(body) > _SHOWN_CHARS:
+            body = f"{body[:_SHOWN_CHARS].rsplit(chr(10), 1)[0]}\n[Cut here. read_docs shows the rest.]"
+        texts.append(f"--- Text of {n}: {hit.section.label} ---\n{body}")
+    return "\n\n".join([listing, *texts])
 
 
 @docs_agent.tool_plain

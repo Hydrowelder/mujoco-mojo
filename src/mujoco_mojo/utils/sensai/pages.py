@@ -59,5 +59,5 @@ def page_note(key: str | None) -> str | None:
     return (
         f"The user is on the Dojo's {page.title} page. {page.about} "
         f'"This page", "here" and a feature, button or section the user names without saying where all mean this page. '
-        f"Its guides are {guides}. The docs agent cannot see the dashboard, so a request to it about the page names the page and these paths."
+        f"Its guides are {guides}. The docs agent cannot see the dashboard, so a request to it about the page names the page and all of these paths."
     )

@@ -18,7 +18,7 @@ place of the label's #}
 {% macro grouped_options(groups, items, item, active, pick, label="", key="", size="text-sm", tip="", untip="") %}
 <template x-for="(group, at) in {{ groups }}"
           :key="at">
-    <div>
+    <div data-tour-skip>
         <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
              x-text="group.label"></div>
         <template x-for="{{ item }} in group.{{ items }}"
@@ -41,6 +41,8 @@ of the page. item names the loop's variable, which toggle and label use. noun is
 the menu #}
 {% macro facet_filter(options, selected, counts, toggle, pick_all, pick_none, noun, item, label="", width="w-44") %}
 <div class="w-full px-1 py-1 relative"
+     data-tour="Filter by {{ noun }}"
+     data-about="Narrows the list to the {{ noun }} you tick"
      x-data="{ open: false, coords: { top: 0, left: 0 } }"
      @click.away="open = false">
     <button type="button"
@@ -67,16 +69,23 @@ the menu #}
         <div x-show="open"
              @click.stop
              @click.away="open = false"
+             data-tour-area="{{ noun | capitalize }} filter"
+             data-tour-opener="Filter by {{ noun }}"
+             data-tour-when="after pressing Filter by {{ noun }}"
              :style="`position:absolute; top:${coords.top}px; left:${coords.left}px;`"
              class="bg-surface border border-line rounded-lg shadow-2xl overflow-hidden z-350 {{ width }}"
              style="display:none;">
             <div class="flex items-center gap-1 px-2 py-1 border-b border-subtle">
                 <button type="button"
+                        data-tour="Tick all {{ noun }}"
+                        data-about="Ticks every one of the {{ noun }} in the list"
                         @click.stop="{{ pick_all }}"
                         class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-accent-600 dark:text-accent-400 hover:bg-accent-500/10">
                     All
                 </button>
                 <button type="button"
+                        data-tour="Untick all {{ noun }}"
+                        data-about="Unticks every one of the {{ noun }} in the list"
                         @click.stop="{{ pick_none }}"
                         class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-danger-500 hover:bg-danger-500/10">
                     None
@@ -246,6 +255,9 @@ tracking-widest styling every caller's <label> already has - CSS
     {% macro field_reset_icon_expr(is_default_expr, on_click_expr) %}
     <button type="button"
             x-show="!({{ is_default_expr }})"
+            data-tour="Reset to default"
+            data-about="Puts the setting back to its default"
+            data-tour-when="once the setting differs from its default"
             @click="{{ on_click_expr }}"
             title="Reset to default"
             class="shrink-0 text-ink-muted hover:text-accent-500 transition-colors">
@@ -304,6 +316,7 @@ tracking-widest styling every caller's <label> already has - CSS
         {%- set safe_model = color_model | replace('.', '?.') -%}
         <div class="space-y-2"
              data-tour="{{ label }} picker"
+             data-about="Picks the color from the swatches, the wheel or a typed code"
              x-init="$nextTick(() => {
     const picker = window.mojoCreateColorPicker(
         $refs.{{ ref_name }},
@@ -396,6 +409,8 @@ tracking-widest styling every caller's <label> already has - CSS
                       d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
             </svg>
             <input type="text"
+                   data-tour="Search box"
+                   data-about="Narrows the list to what is typed"
                    x-model="{{ model_expr }}"
                    placeholder="{{ placeholder }}"
                    {{
@@ -416,6 +431,9 @@ tracking-widest styling every caller's <label> already has - CSS
             <div class="absolute right-0 top-0 h-full flex items-center gap-0.5 pr-1 z-10">
                 <button x-show="{{ model_expr }}"
                         type="button"
+                        data-tour="Clear search"
+                        data-about="Empties the search box"
+                        data-tour-when="once something is typed"
                         @mousedown.prevent="{{ model_expr }} = ''"
                         @click="{{ model_expr }} = ''"
                         class="w-6 h-6 rounded flex items-center justify-center text-ink-muted hover:text-danger-500 transition-colors"
@@ -423,6 +441,8 @@ tracking-widest styling every caller's <label> already has - CSS
                     {{ _search_clear_icon() }}
                 </button>
                 <button type="button"
+                        data-tour="Regular expression search"
+                        data-about="Switches the search between a regular expression and plain text"
                         @click="toggleSearchMode()"
                         :class="signalSearch.mode === 'regex' ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
                         :title="signalSearch.mode === 'regex' ? 'Regular expression. Click to match partial text instead.' : 'Partial text. Click to use a regular expression.'"
@@ -430,6 +450,8 @@ tracking-widest styling every caller's <label> already has - CSS
                     .*
                 </button>
                 <button type="button"
+                        data-tour="Search descriptions"
+                        data-about="Makes the search look through descriptions and units as well as names"
                         @click="toggleSearchMetadata()"
                         :class="signalSearch.metadata ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
                         :title="signalSearch.metadata ? 'Searching descriptions as well as names. Click to search names only.' : 'Click to search descriptions as well as names.'"
@@ -448,6 +470,9 @@ tracking-widest styling every caller's <label> already has - CSS
             {% else %}
             <button x-show="{{ model_expr }}"
                     type="button"
+                    data-tour="Clear search"
+                    data-about="Empties the search box"
+                    data-tour-when="once something is typed"
                     @mousedown.prevent="{{ model_expr }} = ''"
                     @click="{{ model_expr }} = ''"
                     class="input-clear-btn"
@@ -599,8 +624,11 @@ tracking-widest styling every caller's <label> already has - CSS
         panel's own search box only shows once there's something to search. #}
         {% macro tree_expand_collapse_buttons(expand_expr, collapse_expr, has_folders_expr) %}
         <div class="flex items-center gap-0.5 shrink-0"
+             data-tour-when=""
              x-show="{{ has_folders_expr }}">
             <button type="button"
+                    data-tour="Expand all folders"
+                    data-about="Opens every folder of the list"
                     @click="{{ expand_expr }}"
                     title="Expand all folders"
                     class="p-1 text-ink-muted hover:text-accent-500 transition-colors">
@@ -618,6 +646,8 @@ tracking-widest styling every caller's <label> already has - CSS
                 </svg>
             </button>
             <button type="button"
+                    data-tour="Collapse all folders"
+                    data-about="Closes every folder of the list"
                     @click="{{ collapse_expr }}"
                     title="Collapse all folders"
                     class="p-1 text-ink-muted hover:text-accent-500 transition-colors">
@@ -664,6 +694,8 @@ tracking-widest styling every caller's <label> already has - CSS
         <div class="flex items-center justify-between gap-2 mt-1.5">
             <div class="flex items-center gap-0.5 text-xs font-mono">
                 <button type="button"
+                        data-tour="Sort A-Z"
+                        data-about="Sorts the list by name, and reverses it when clicked again"
                         @click="{{ set_name_expr }}"
                         title="Click again to reverse"
                         class="px-1.5 py-0.5 rounded font-bold uppercase transition-colors"
@@ -673,6 +705,8 @@ tracking-widest styling every caller's <label> already has - CSS
                           x-text="({{ sort_dir_expr }}) === 'asc' ? '↑' : '↓'"></span>
                 </button>
                 <button type="button"
+                        data-tour="Sort by Recent"
+                        data-about="Sorts the list by when each was saved"
                         @click="{{ set_modified_expr }}"
                         title="Click again to reverse"
                         class="px-1.5 py-0.5 rounded font-bold uppercase transition-colors"
@@ -683,6 +717,9 @@ tracking-widest styling every caller's <label> already has - CSS
                 </button>
             </div>
             <button type="button"
+                    data-tour="Hide invalid"
+                    data-about="Hides saved entries that do not fit this trial's signals"
+                    data-tour-when="when some do not fit this trial"
                     x-show="{{ has_invalid_expr }}"
                     @click="{{ toggle_hide_invalid_expr }}"
                     class="px-1.5 py-0.5 rounded text-xs font-mono font-bold uppercase transition-colors"
@@ -797,6 +834,8 @@ tracking-widest styling every caller's <label> already has - CSS
                 <template x-for="(tab, idx) in {{ tabs_expr }}"
                           :key="tab.id">
                     <div @click="{% if select_fn %}{{ select_fn }}(tab.id, $event){% else %}{{ switch_fn }}(tab.id){% endif %}"
+                         data-tour="Tab"
+                         data-about="Click to bring a tab to the front, drag to reorder, double click its name to rename it"
                          :data-tab-id="tab.id"
                          role="button"
                          tabindex="0"
@@ -889,6 +928,8 @@ tracking-widest styling every caller's <label> already has - CSS
                         {% if duplicate_fn %}
                         <!-- duplicate button -->
                         <button @click.stop="{{ duplicate_fn }}(tab.id)"
+                                data-tour="Duplicate tab"
+                                data-about="Opens a copy of this tab"
                                 title="Duplicate tab"
                                 class="shrink-0 opacity-50 group-hover:opacity-100 p-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-ink-muted hover:text-accent-500">
                             <svg class="w-3 h-3"
@@ -904,6 +945,8 @@ tracking-widest styling every caller's <label> already has - CSS
                         {% endif %}
                         <!-- close button -->
                         <button @click.stop="{{ close_fn }}(tab.id)"
+                                data-tour="Close tab"
+                                data-about="Closes this tab, which can be reopened"
                                 title="Close tab"
                                 class="shrink-0 opacity-50 group-hover:opacity-100 -mr-1 p-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-ink-muted hover:text-danger-500">
                             <svg class="w-3 h-3"
@@ -923,6 +966,8 @@ tracking-widest styling every caller's <label> already has - CSS
          feature-specific extras passed in via a call block -->
             <div class="shrink-0 flex items-center gap-1 px-2 border-l border-subtle">
                 <button @click="{{ new_fn }}()"
+                        data-tour="{{ new_title }}"
+                        data-about="Opens another, empty tab"
                         title="{{ new_title }}"
                         class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">
                     <svg class="w-3 h-3"

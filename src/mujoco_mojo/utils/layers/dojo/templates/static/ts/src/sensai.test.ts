@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { renderMarkdown } from "./lib/markdown";
 import { BUBBLE_SETTLE_MS, DOCK_QUERY, SCROLL_HOLD_MS } from "./lib/sensai";
 import { KEY_STEP, SENSAI_WIDTH } from "./lib/sidebar-width";
+import { saveTour } from "./lib/tour-controls";
 import {
   DEFAULT_PLACEHOLDER,
   ERASE_MS,
@@ -438,15 +439,25 @@ describe("the chats", () => {
     expect(s.messages).toEqual([]);
   });
 
-  it("put the focus in the box of a new chat", async () => {
+  it("put the focus in the box of the chat brought to the front", async () => {
     const s = await boot();
     const box = document.createElement("textarea");
     box.focus = vi.fn();
     s.$refs = { inputArea: box };
 
     s.newTab();
-
     expect(box.focus).toHaveBeenCalledTimes(1);
+
+    s.switchTab(first(s).id);
+    expect(box.focus).toHaveBeenCalledTimes(2);
+
+    // the chat already in front, and one closed behind it, change nothing
+    s.switchTab(first(s).id);
+    s.closeTab(second(s).id);
+    expect(box.focus).toHaveBeenCalledTimes(2);
+
+    s.closeTab(first(s).id);
+    expect(box.focus).toHaveBeenCalledTimes(3);
   });
 
   it("show the messages of whichever chat is open", async () => {
@@ -1096,6 +1107,16 @@ describe("Tutorial Mode", () => {
     await sent;
 
     expect(first(s).messages.at(-1)).not.toHaveProperty("tour");
+  });
+
+  it("takes up a tour that led to the page", async () => {
+    openOn("/mosaic");
+    document.body.innerHTML = '<div data-toc="Plot"><button title="Manage Notes"></button></div>';
+    saveTour({ steps: [{ ...steps[0]!, page: "mosaic" }], done: 1 });
+    const s = await boot();
+
+    await vi.waitFor(() => expect(document.getElementById("sensai-tour")?.textContent).toContain("Step 2 of 2"));
+    s.destroy();
   });
 
   it("closes a sidebar that lies over the page to show the tour", async () => {

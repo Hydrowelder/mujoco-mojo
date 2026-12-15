@@ -27,6 +27,8 @@
            class="input-search input-field-canvas"
            placeholder="Find a trial"
            aria-label="Find a trial"
+           data-tour="Find a trial"
+           data-about="Narrows the trials shown to those whose number matches what is typed"
            :value="{{ value }}"
            @input="{{ set }}({ search: $event.target.value })"
            {% if enter %}@keydown.enter="{{ enter }}"{% endif %} />
@@ -34,6 +36,9 @@
             class="input-clear-btn"
             x-show="{{ value }}"
             x-cloak
+            data-tour="Clear the search"
+            data-about="Empties the trial search"
+            data-tour-when="once something is typed"
             @click="{{ set }}({ search: '' })"
             title="Clear the search"
             aria-label="Clear the search">&times;</button>
@@ -43,19 +48,23 @@
 {# a chip for each outcome, colored as the tiles it shows are. once one is picked, those left out are dimmed. trials,
    when given, are those counted in place of every trial #}
 {% macro outcome_chips(picked, toggle, trials="") %}
-<template x-for="choice in outcomeChoices"
-          :key="choice.outcome">
-    <button type="button"
-            class="h-9 px-3 gap-2 hover:scale-100"
-            :class="[`badge-${choice.outcome}`, {{ picked }}.includes(choice.outcome) ? 'ring-2 ring-accent-500 border-accent-500' : {{ picked }}.length ? 'opacity-50' : '']"
-            :aria-pressed="{{ picked }}.includes(choice.outcome)"
-            :title="`Show ${choice.label.toLowerCase()} trials, along with any other outcome picked`"
-            @click="{{ toggle }}(choice.outcome)">
-        <span x-text="choice.label"></span>
-        <span class="font-black"
-              x-text="outcomeCount(choice.outcome{% if trials %}, {{ trials }}{% endif %})"></span>
-    </button>
-</template>
+<div class="flex flex-wrap items-center gap-2"
+     data-tour="Outcome filter"
+     data-about="Shows only the trials with the outcomes picked, such as those that failed or errored">
+    <template x-for="choice in outcomeChoices"
+              :key="choice.outcome">
+        <button type="button"
+                class="h-9 px-3 gap-2 hover:scale-100"
+                :class="[`badge-${choice.outcome}`, {{ picked }}.includes(choice.outcome) ? 'ring-2 ring-accent-500 border-accent-500' : {{ picked }}.length ? 'opacity-50' : '']"
+                :aria-pressed="{{ picked }}.includes(choice.outcome)"
+                :title="`Show ${choice.label.toLowerCase()} trials, along with any other outcome picked`"
+                @click="{{ toggle }}(choice.outcome)">
+            <span x-text="choice.label"></span>
+            <span class="font-black"
+                  x-text="outcomeCount(choice.outcome{% if trials %}, {{ trials }}{% endif %})"></span>
+        </button>
+    </template>
+</div>
 {% endmacro %}
 
 {# the buttons of a list shown a page at a time (lib/pagination.ts). page is the expression of its Page and show the method that shows one, and
@@ -65,7 +74,10 @@
           :key="1">
     <div class="flex flex-wrap items-center justify-center gap-3 mt-3 text-sm font-mono text-ink-secondary"
          x-show="paging.pages > 1"
-         x-cloak>
+         x-cloak
+         data-tour="Pages"
+         data-about="Steps through the list a page at a time"
+         data-tour-when="when the list is longer than a page">
         {% for label, name, target, off in [("&laquo;", "First page", "0", "paging.page === 0"), ("&lsaquo;", "Previous page", "paging.page - 1", "paging.page === 0")] %}
         <button type="button"
                 class="btn-secondary h-9 px-3 rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-default"
@@ -98,6 +110,8 @@
              @click.away="open = false">
             <button type="button"
                     class="dropdown-trigger-sm h-9"
+                    data-tour="{{ label }} metric"
+                    data-about="Picks the metric or input plotted along the {{ label|lower }} axis of the Pareto front"
                     :aria-expanded="open"
                     @click="open = !open">
                 <span class="truncate"
@@ -126,25 +140,32 @@
                                    untip="hideColumnTip()") }}
             </div>
         </div>
-        <template x-for="direction in ['minimize', 'maximize']"
-                  :key="direction">
-            <button type="button"
-                    class="px-3 py-1 h-9 rounded-md text-sm font-bold font-mono cursor-pointer"
-                    :class="paretoDirection(paretoPair()[{{ at }}]) === direction ? 'bg-accent-500 text-white' : 'btn-secondary'"
-                    :aria-pressed="paretoDirection(paretoPair()[{{ at }}]) === direction"
-                    @click="setParetoDirection(paretoPair()[{{ at }}], direction)"
-                    x-text="direction === 'minimize' ? 'Lower is better' : 'Higher is better'"></button>
-        </template>
+        <div class="flex items-center gap-2"
+             data-tour="{{ label }} direction"
+             data-about="Says whether lower or higher is better along the {{ label|lower }} axis">
+            <template x-for="direction in ['minimize', 'maximize']"
+                      :key="direction">
+                <button type="button"
+                        class="px-3 py-1 h-9 rounded-md text-sm font-bold font-mono cursor-pointer"
+                        :class="paretoDirection(paretoPair()[{{ at }}]) === direction ? 'bg-accent-500 text-white' : 'btn-secondary'"
+                        :aria-pressed="paretoDirection(paretoPair()[{{ at }}]) === direction"
+                        @click="setParetoDirection(paretoPair()[{{ at }}], direction)"
+                        x-text="direction === 'minimize' ? 'Lower is better' : 'Higher is better'"></button>
+            </template>
+        </div>
         {{ field_help_icon("fieldHelp.paretoDirection", teleport=True, large=True) }}
     </div>
 </div>
 {% endmacro %}
 
 {# the least and greatest value shown, as typed #}
-{% macro limit_inputs(show, view, set) %}
+{% macro limit_inputs(show, view, set, when) %}
 <div class="flex items-center gap-2"
      x-show="{{ show }}"
-     x-cloak>
+     x-cloak
+     data-tour="Value limits"
+     data-about="Keeps only the trials whose value is between the least and greatest typed"
+     data-tour-when="{{ when }}">
     <span class="field-label">Between {{ field_help_icon("fieldHelp.between", teleport=True, large=True) }}</span>
     <div class="input-number-wrap w-28">
         <input type="text"
@@ -172,6 +193,8 @@
 {% macro draw_heading(sort, label) %}
 <button type="button"
         class="inline-flex items-center gap-1 font-bold cursor-pointer hover:text-accent-500"
+        data-tour="Sort draws by {{ 'value' if sort == 'byValue' else 'trial' }}"
+        data-about="Orders the table of an input's draws by {{ 'the value drawn' if sort == 'byValue' else 'trial number' }}"
         @click="sortInputRows({{ sort }})">
     <span x-text="{{ label }}"></span>
     <svg class="w-3 h-3 shrink-0 transition-transform"
@@ -193,9 +216,12 @@
 {% macro unit_menu(name, recorded, shown) %}
 <div class="relative w-36"
      x-data="{ open: false }"
-     x-show="hasUnitMenu({{ recorded }})">
+     x-show="hasUnitMenu({{ recorded }})"
+     data-tour-when="when the metric has a unit that converts">
     <button type="button"
             class="dropdown-trigger-sm"
+            data-tour="Unit"
+            data-about="Shows the metric in another unit"
             title="Show the metric in another unit"
             @click="open = !open"
             @click.away="open = false"
@@ -216,6 +242,7 @@
     <!-- the unit filter's menu -->
     <div x-show="open"
          x-transition
+         data-tour-skip
          class="absolute right-0 top-full w-56 mt-1 bg-surface border border-line rounded-lg shadow-2xl z-250 max-h-72 overflow-y-auto custom-scrollbar"
          style="display:none;">
         <button type="button"
@@ -241,6 +268,8 @@
                    class="input-number"
                    x-model="boundsInput.coverage"
                    aria-label="Probability, in percent"
+                   data-tour="Probability"
+                   data-about="Sets the share of trials, in percent, that a requirement or a bound is judged at"
                    @change="applyShare('coverage')">
             <span class="pr-2.5 text-ink-muted">%</span>
         </div>
@@ -253,6 +282,8 @@
                    class="input-number"
                    x-model="boundsInput.confidence"
                    aria-label="Confidence, in percent"
+                   data-tour="Confidence"
+                   data-about="Sets how confident, in percent, a requirement or a bound has to be"
                    @change="applyShare('confidence')">
             <span class="pr-2.5 text-ink-muted">%</span>
         </div>
@@ -267,6 +298,8 @@
                    class="input-number"
                    x-model="boundsInput.failures"
                    aria-label="Failures to allow"
+                   data-tour="Allowed failures"
+                   data-about="Sets how many failures to plan the number of trials around"
                    @change="applyFailures()">
         </div>
     </div>
@@ -274,10 +307,16 @@
     <button type="button"
             class="btn-secondary h-9 px-3 rounded-md font-bold cursor-pointer"
             :class="boundsChoice.coverage === null && boundsChoice.confidence === null && boundsChoice.failures === null ? 'invisible' : ''"
+            data-tour="Reset probability and confidence"
+            data-about="Puts the probability, confidence and failures back to the settings' own"
+            data-tour-when="after changing one of them"
             @click="resetShares()">Reset</button>
     {% if for_requirements %}
     <div class="flex items-center gap-1.5 h-9 ml-auto"
-         x-show="requirements?.errored > 0">
+         x-show="requirements?.errored > 0"
+         data-tour="Count errored trials"
+         data-about="Chooses whether a trial that errored counts as a failure of the requirements"
+         data-tour-when="when some trials errored">
         <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox"
                    class="rounded w-4 h-4 border-control accent-accent-500"
@@ -312,6 +351,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
      class="space-y-8"
      x-cloak>
     <section x-show="trials.length > 0"
+             data-tour-when=""
              data-toc="Available Trials"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:trials:open')">
@@ -333,6 +373,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                          @click.away="open = false">
                         <button type="button"
                                 class="dropdown-trigger-sm h-9"
+                                data-tour="Sort by"
+                                data-about="Orders the trial tiles by trial number, a metric or an input, and shows that value on each"
                                 :aria-expanded="open"
                                 @click="open = !open">
                             <span class="truncate"
@@ -367,6 +409,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </div>
                     <button type="button"
                             class="btn-icon btn-secondary"
+                            data-tour="Sort direction"
+                            data-about="Switches the tiles between ascending and descending"
                             @click="setView({ descending: !view.descending })"
                             :title="view.descending ? 'Descending. Click for ascending' : 'Ascending. Click for descending'"
                             :aria-label="view.descending ? 'Sorted descending' : 'Sorted ascending'">
@@ -386,13 +430,16 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div class="flex items-center gap-2"
-                     x-show="requirementOptions().length > 1">
+                     x-show="requirementOptions().length > 1"
+                     data-tour-when="when trials failed requirements">
                     <span class="field-label">Failed requirement {{ field_help_icon("fieldHelp.failedRequirement", teleport=True, large=True) }}</span>
                     <div class="relative w-56"
                          x-data="{ open: false }"
                          @click.away="open = false">
                         <button type="button"
                                 class="dropdown-trigger-sm h-9"
+                                data-tour="Failed requirement"
+                                data-about="Shows only the trials that failed the requirement picked"
                                 :aria-expanded="open"
                                 @click="open = !open">
                             <span class="truncate"
@@ -427,7 +474,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
 
                 {# limits on the value the tiles are sorted by, in the unit shown #}
-                {{ limit_inputs("canLimit()", "view", "setView") }}
+                {{ limit_inputs("canLimit()", "view", "setView", "when the tiles are sorted by a number") }}
 
                 {# the one value of a categorical input the tiles were narrowed to, from the table of its draws #}
                 <button type="button"
@@ -435,6 +482,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         x-show="view.choice && view.sort"
                         x-cloak
                         title="Show every value"
+                        data-tour="Show every value"
+                        data-about="Drops the one value the tiles were narrowed to"
+                        data-tour-when="after narrowing the tiles to one value"
                         @click="setView({ choice: '' })">
                     <span x-text="`Only ${view.choice}`"></span>
                     <span class="ml-2 font-black">&times;</span>
@@ -446,12 +496,18 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             class="font-bold uppercase tracking-widest text-accent-500 hover:underline cursor-pointer"
                             x-show="viewChanged()"
                             x-cloak
+                            data-tour="Reset the tiles"
+                            data-about="Puts the search, outcomes, sorting and limits of the tiles back"
+                            data-tour-when="after changing one of them"
                             @click="resetView()">Reset</button>
                 </div>
             </div>
         </div>
 
         <div class="card shadow-xl p-6"
+             data-tour="Trial tiles"
+             data-about="One tile for each trial, colored by its outcome. Clicking one opens that trial on the Trial Viewer"
+             data-tour-page="trial_viewer"
              x-ref="tileList">
             <p class="text-ink-secondary font-mono italic"
                x-show="waiting()"
@@ -484,6 +540,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
     {# an optimization's scores, trial by trial and as a histogram of those in view (lib/score-history.ts) #}
     <section x-show="scores"
              x-cloak
+             data-tour-when=""
              data-toc="Optimization"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:optimization:open')">
@@ -496,13 +553,16 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
                 <div class="flex flex-col gap-1"
                      x-show="scoreColumns().length > 1"
-                     x-cloak>
+                     x-cloak
+                     data-tour-when="when there are several scores">
                     <span class="field-label">Show {{ field_help_icon("fieldHelp.show", teleport=True, large=True) }}</span>
                     <div class="relative w-72"
                          x-data="{ open: false }"
                          @click.away="open = false">
                         <button type="button"
                                 class="dropdown-trigger-sm h-9"
+                                data-tour="Score shown"
+                                data-about="Picks which score the optimization history plots"
                                 :aria-expanded="open"
                                 @click="open = !open">
                             <span class="truncate"
@@ -544,6 +604,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                class="input-number"
                                :placeholder="String(scoreWindow())"
                                aria-label="Trials per average"
+                               data-tour="Trials per average"
+                               data-about="Sets how many trials the rolling average of the scores takes"
                                data-step="1"
                                data-min="2"
                                x-model="windowText"
@@ -558,6 +620,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                inputmode="numeric"
                                class="input-number"
                                aria-label="Number of rates"
+                               data-tour="Number of rates"
+                               data-about="Sets how many stretches of trials the rate of improvement is given for"
                                data-step="1"
                                data-min="1"
                                :data-max="maxStretches"
@@ -574,12 +638,20 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         class="btn-secondary h-9 px-3 rounded-md cursor-pointer"
                         x-show="scoreZoom"
                         x-cloak
+                        data-tour="Zoom out of the scores"
+                        data-about="Shows every trial's score again"
+                        data-tour-when="after dragging across the history to zoom"
                         @click="resetScoreZoom()">Zoom out</button>
             </div>
             <div id="score-history-chart"
+                 data-tour="Score history"
+                 data-about="Plots each trial's score with the best so far. Dragging zooms in and clicking a point opens its trial"
                  class="w-full h-80"></div>
             {# the rate of each stretch of the trials in view (lib/score-trend.ts) #}
             <div class="overflow-x-auto custom-scrollbar"
+                 data-tour="Rates of improvement"
+                 data-about="Says how fast the score is changing over each stretch of trials, and whether that is within the noise"
+                 data-tour-when="once there are enough trials for a rate"
                  x-show="stretchRows.length > 0"
                  x-cloak>
                 <table class="row-table w-full text-sm font-mono">
@@ -609,14 +681,19 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </table>
             </div>
             <div id="score-histogram-chart"
+                 data-tour="Score histogram"
+                 data-about="Shows how the scores of the trials in view are spread"
                  class="w-full h-64"></div>
             {# for a sampler that works in generations: how each generation did (lib/generation-stats.ts) #}
             <div x-show="hasGenerations()"
+                 data-tour-when="for a sampler that works in generations"
                  x-cloak
                  class="space-y-2">
                 <p class="text-sm text-ink-secondary">The middle half and the median of each generation's values, which are the trials the sampler proposed together, and for the score the best of each. <span class="font-mono tabular-nums"
                           x-text="generationText()"></span></p>
                 <div id="score-generations-chart"
+                     data-tour="Generations plot"
+                     data-about="Shows how each generation the sampler proposed did"
                      class="w-full h-72"></div>
             </div>
         </div>
@@ -626,6 +703,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
     {# two metrics against each other, and the trials nothing beats on both (lib/pareto.ts) #}
     <section x-show="paretoColumns().length >= 2"
              x-cloak
+             data-tour-when=""
              data-toc="Pareto Front"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:pareto:open')">
@@ -639,6 +717,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 {{ pareto_axis("y", 1, "Up") }}
             </div>
             <div id="pareto-chart"
+                 data-tour="Pareto plot"
+                 data-about="Plots every trial by two metrics with the best trade-offs marked. Clicking a point opens its trial"
                  class="w-full h-96"></div>
         </div>
         {% endcall %}
@@ -646,6 +726,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# what the trials drew of one input, against its distribution, and the trials behind it (lib/input-draws.ts) #}
     <section x-show="inputColumns().length > 0"
+             data-tour-when=""
              data-toc="Input Distributions"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:inputs:open')">
@@ -663,6 +744,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                          @click.away="open = false">
                         <button type="button"
                                 class="dropdown-trigger-sm h-9"
+                                data-tour="Input"
+                                data-about="Picks which sampled input, any distribution by its name, the histogram and the table of draws show"
                                 :aria-expanded="open"
                                 @click="open = !open">
                             <span class="truncate"
@@ -712,6 +795,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                x-cloak>No trial has drawn this input yet.</p>
             <div id="input-draws-chart"
                  class="h-96 w-full"
+                 data-tour="Draws histogram"
+                 data-about="Shows every trial's draw of the picked input against its distribution. Clicking a bar or dragging narrows the trials listed"
+                 data-tour-when="once a trial has drawn the input"
                  x-show="inputBars().length > 0"></div>
 
             {# the table's filter, which is its own: the tiles take it only when asked #}
@@ -722,13 +808,18 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <button type="button"
                             class="btn-primary h-9 px-3 rounded-md text-sm font-bold cursor-pointer sm:ml-auto"
                             title="Sort the tiles by this input and show the trials listed here"
+                            data-tour="Show in Available Trials"
+                            data-about="Sorts the trial tiles by the picked input and shows the trials listed here"
                             @click="showInTiles()">Show in Available Trials</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    {{ limit_inputs("!categoricalInput()", "inputView", "setInputView") }}
+                    {{ limit_inputs("!categoricalInput()", "inputView", "setInputView", "for a numeric input") }}
                     <div class="flex flex-wrap items-center gap-1"
                          x-show="categoricalInput()"
-                         x-cloak>
+                         x-cloak
+                         data-tour="Value drawn"
+                         data-about="Keeps only the trials that drew the value picked"
+                         data-tour-when="for a categorical input">
                         <span class="field-label mr-1">Value {{ field_help_icon("fieldHelp.choice", teleport=True, large=True) }}</span>
                         <template x-for="bar in categoricalInput() ? inputBars() : []"
                                   :key="bar.x">
@@ -746,6 +837,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 x-show="inputZoom"
                                 x-cloak
                                 title="Zoom back out"
+                                data-tour="Zoom out of the draws"
+                                data-about="Lists every draw of the input again"
+                                data-tour-when="after zooming the histogram"
                                 @click="resetInputZoom()">
                             <span x-text="inputZoom ? `Zoomed: ${valueText(inputZoom[0])} to ${valueText(inputZoom[1])}` : ''"></span>
                             <span class="ml-2 font-black">&times;</span>
@@ -755,12 +849,17 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                 class="font-bold uppercase tracking-widest text-accent-500 hover:underline cursor-pointer"
                                 x-show="inputViewChanged()"
                                 x-cloak
+                                data-tour="Reset the draws table"
+                                data-about="Puts the search, outcomes and limits of the draws table back"
+                                data-tour-when="after changing one of them"
                                 @click="resetInputView()">Reset</button>
                     </div>
                 </div>
             </div>
 
             <div class="overflow-auto max-h-96 custom-scrollbar"
+                 data-tour="Draws table"
+                 data-about="Lists every trial with the value it drew of the picked input and how unusual that is"
                  x-ref="inputList">
                 <table class="row-table w-full text-sm font-mono">
                     <thead class="sticky top-0 z-10 bg-surface">
@@ -808,6 +907,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# whether each requirement is met: the trials show it passes at least as often as asked #}
     <section x-show="requirements && requirements.requirements.length > 0"
+             data-tour-when=""
              data-toc="Requirements"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:requirements:open')">
@@ -831,7 +931,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </template>
             </dl>
 
-            <div class="overflow-x-auto custom-scrollbar">
+            <div class="overflow-x-auto custom-scrollbar"
+                 data-tour="Requirements table"
+                 data-about="Gives each requirement's passes, failures and verdict, and how many trials meeting it takes">
                 <table class="row-table w-full text-sm font-mono">
                     <thead>
                         <tr class="text-left text-ink-secondary">
@@ -894,6 +996,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# the correlation of each input with each metric and requirement, and the trials of the cell clicked #}
     <section x-show="correlations !== null"
+             data-tour-when=""
              data-toc="Correlations"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:correlations:open')">
@@ -906,23 +1009,31 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                x-show="correlations?.note"
                x-text="correlations?.note"></p>
 
-            <template x-if="correlations && correlations.pairs.length > 0">
+            <template x-if="correlations && correlations.pairs.length > 0"
+                      data-tour-when="">
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                        <template x-for="choice in matrixViews"
-                                  :key="choice.view">
-                            <span class="inline-flex items-center gap-1.5">
-                                <button type="button"
-                                        class="px-3 py-1 rounded-md text-sm font-bold cursor-pointer"
-                                        :class="matrixView === choice.view ? 'bg-accent-500 text-white' : 'btn-secondary'"
-                                        :aria-pressed="matrixView === choice.view"
-                                        @click="setMatrixView(choice.view)"
-                                        x-text="choice.label"></button>
-                                {{ field_help_icon("viewHelp[choice.view]", teleport=True, large=True) }}
-                            </span>
-                        </template>
+                        <div class="flex flex-wrap items-center gap-x-5 gap-y-2"
+                             data-tour="Matrix view"
+                             data-about="Switches what the correlation matrix shows, such as rank correlation or any effect">
+                            <template x-for="choice in matrixViews"
+                                      :key="choice.view">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <button type="button"
+                                            class="px-3 py-1 rounded-md text-sm font-bold cursor-pointer"
+                                            :class="matrixView === choice.view ? 'bg-accent-500 text-white' : 'btn-secondary'"
+                                            :aria-pressed="matrixView === choice.view"
+                                            @click="setMatrixView(choice.view)"
+                                            x-text="choice.label"></button>
+                                    {{ field_help_icon("viewHelp[choice.view]", teleport=True, large=True) }}
+                                </span>
+                            </template>
+                        </div>
                         <div class="flex items-center gap-1.5"
-                             x-show="correlationFacet().options.length > 1">
+                             x-show="correlationFacet().options.length > 1"
+                             data-tour="Input categories"
+                             data-about="Picks which categories of inputs the correlation matrix has rows for"
+                             data-tour-when="when the inputs have several categories">
                             <span class="field-label">Input categories {{ field_help_icon("fieldHelp.categories", teleport=True, large=True) }}</span>
                             <div class="w-56">
                                 {{ facet_filter("correlationFacet().options", "correlationFacet().picked",
@@ -941,6 +1052,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <p class="text-sm text-ink-secondary font-mono italic"
                        x-show="correlationFacet().inputs.length === 0">No input categories are picked.</p>
                     <div class="overflow-auto max-h-[60vh] custom-scrollbar"
+                         data-tour="Correlation matrix"
+                         data-about="The correlation of each input with each metric and requirement. Clicking a cell plots the two below, and clicking a heading sorts by it"
+                         data-tour-when="with an input category picked"
                          x-show="correlationFacet().inputs.length > 0">
                         {# the gaps between cells are padding inside them, not border spacing, so the pinned headings
                            have no seams for the cells scrolling under them to show through #}
@@ -996,6 +1110,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </template>
 
             <div x-show="selectedPair !== null"
+                 data-tour-opener="Correlation matrix"
+                 data-tour-when="after clicking a cell of the matrix"
                  class="space-y-2 border-t border-line dark:border-subtle pt-4">
                 <div class="flex items-center justify-between gap-3">
                     <span class="font-bold font-mono text-ink-strong wrap-anywhere"
@@ -1004,13 +1120,18 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         {{ unit_menu("selectedPair?.output.name", "selectedPair?.output.unit", "shownPair()?.output.unit") }}
                         <button type="button"
                                 class="text-sm font-bold text-ink-secondary cursor-pointer hover:text-accent-500"
+                                data-tour="Close the pair"
+                                data-about="Closes the plot of the picked input against its output"
                                 @click="closePair()">Close</button>
                     </div>
                 </div>
                 {# curves fitted over a metric's points. a requirement's passes and fails take none #}
                 <div class="flex flex-wrap items-center gap-x-6 gap-y-2"
-                     x-show="selectedPair?.output.kind === 'metric'">
-                    <div class="flex flex-wrap items-center gap-1.5">
+                     x-show="selectedPair?.output.kind === 'metric'"
+                     data-tour-when="for a metric">
+                    <div class="flex flex-wrap items-center gap-1.5"
+                         data-tour="Curve fits"
+                         data-about="Draws fitted curves, such as a line or a polynomial, over the pair's points">
                         <span class="text-sm font-black uppercase tracking-widest text-ink-secondary">Fit</span>
                         <template x-for="button in fitButtons()"
                                   :key="button.kind">
@@ -1025,7 +1146,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     x-html="button.term"></button>
                         </template>
                     </div>
-                    <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body">
+                    <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body"
+                         data-tour="Fit through a point"
+                         data-about="Holds every fitted curve to pass through the point typed">
                         <span class="font-black uppercase tracking-widest text-ink-secondary"
                               title="A point every fit passes through. An intercept is the point at x = 0">Through</span>
                         <label class="flex items-center gap-1">x
@@ -1054,10 +1177,15 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     </div>
                 </div>
                 <div id="correlation-pair-chart"
+                     data-tour="Pair plot"
+                     data-about="Plots the picked input against its output, one point a trial. Clicking a point opens its trial"
                      class="h-96 w-full"></div>
                 <p class="text-sm text-ink-muted"
                    x-text="selectedPair?.nominal ? 'Click a point to open its trial. The star is the nominal trial, which the correlation does not count.' : 'Click a point to open its trial.'"></p>
                 <div class="overflow-x-auto custom-scrollbar space-y-1"
+                     data-tour="Fit equations"
+                     data-about="Gives each fitted curve's equation, its R² and where it reaches the metric's limits"
+                     data-tour-when="once a curve is drawn"
                      x-show="fits().length > 0">
                     {# the icons teleport their text to the body, since this box would clip it #}
                     <table class="row-table w-full text-sm font-mono">
@@ -1119,6 +1247,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# a formula for how the inputs work together on each outcome, and where trials pass #}
     <section x-show="ruleColumns().length > 0"
+             data-tour-when=""
              data-toc="Rules of Thumb"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:rules:open')">
@@ -1133,6 +1262,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                      @click.away="open = false">
                     <button type="button"
                             class="dropdown-trigger-sm h-9"
+                            data-tour="Outcome"
+                            data-about="Picks the metric or requirement to find a formula for from the inputs"
                             :aria-expanded="open"
                             @click="open = !open">
                         <span class="truncate"
@@ -1174,6 +1305,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                x-text="ruleReport ? ruleReport.reason : 'Looking for a formula...'"></p>
 
             <div x-show="ruleReport?.rule"
+                 data-tour-when=""
                  class="space-y-4">
                 <div class="space-y-2">
                     <div class="flex items-start gap-2">
@@ -1213,7 +1345,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                        x-text="ruleReport?.rule ? togetherText(ruleReport.rule) : ''"></p>
                 </div>
 
-                <div class="grid gap-6 xl:grid-cols-2">
+                <div class="grid gap-6 xl:grid-cols-2"
+                     data-tour="Formula terms"
+                     data-about="Gives each input's effect in the formula and how much each term added explains">
                     <div class="overflow-x-auto custom-scrollbar">
                         <table class="row-table w-full text-sm font-mono">
                             <thead>
@@ -1270,6 +1404,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
 
                 <div id="rule-chart"
+                     data-tour="Formula check plot"
+                     data-about="Plots what the formula estimates against what happened, one point a trial"
+                     data-tour-when="once a formula is found"
                      class="h-96 w-full"></div>
                 <p class="text-sm text-ink-muted">Each point is a trial: across is the estimate from the formula refitted without it, and up is what happened. Click a point to open the trial.</p>
                 <div class="space-y-2 border-t border-line dark:border-subtle pt-3">
@@ -1288,6 +1425,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# which two inputs explain most of a metric, and how they trade off #}
     <section x-show="showsPairs()"
+             data-tour-when=""
              data-toc="Input Pairs"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:pairs:open')">
@@ -1304,6 +1442,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                      @click.away="open = false">
                     <button type="button"
                             class="dropdown-trigger-sm h-9"
+                            data-tour="Metric"
+                            data-about="Picks the metric that pairs or groups of inputs are ranked on explaining"
                             :aria-expanded="open"
                             @click="open = !open">
                         <span class="truncate"
@@ -1337,7 +1477,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
                 <span class="field-label ml-3">Inputs together</span>
                 {{ field_help_icon("pairHelp.size", teleport=True, large=True) }}
-                <div class="flex gap-1">
+                <div class="flex gap-1"
+                     data-tour="Inputs together"
+                     data-about="Sets how many inputs are ranked together">
                     <template x-for="size in pairSizes()"
                               :key="size">
                         <button type="button"
@@ -1366,6 +1508,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </div>
 
             <div class="overflow-x-auto custom-scrollbar space-y-1"
+                 data-tour="Input pairs table"
+                 data-about="Ranks the inputs that explain most of the metric together. Clicking a row shows how its first two trade off"
+                 data-tour-when="once the search has results"
                  x-show="pairRows().length > 0">
                 {# each input's name is in the color of its part of the bar #}
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-secondary pb-1">
@@ -1453,6 +1598,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </div>
 
             <div x-show="tradeOff !== null"
+                 data-tour-opener="Input pairs table"
+                 data-tour-when="after clicking a row of the pairs table"
                  class="space-y-2 border-t border-line dark:border-subtle pt-4">
                 <div class="flex items-center justify-between gap-3">
                     <span class="font-bold font-mono text-ink-strong wrap-anywhere"
@@ -1461,10 +1608,14 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         {{ unit_menu("pairsMetric()?.name", "pairsMetric()?.unit", "shownColumn(pairsMetric())?.unit") }}
                         <button type="button"
                                 class="text-sm font-bold text-ink-secondary cursor-pointer hover:text-accent-500"
+                                data-tour="Close the trade-off"
+                                data-about="Closes the trade-off plot"
                                 @click="closeMap()">Close</button>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body">
+                <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body"
+                     data-tour="Line at a value"
+                     data-about="Draws the line where the metric equals the value typed">
                     <span class="font-black uppercase tracking-widest text-ink-secondary">Line at</span>
                     {{ field_help_icon("pairHelp.lines", teleport=True, large=True) }}
                     <input type="text"
@@ -1483,6 +1634,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             @click="holdTarget(null)">Clear</button>
                 </div>
                 <div id="trade-off-chart"
+                     data-tour="Trade-off plot"
+                     data-about="Shows how the metric changes with two inputs together. Clicking a point opens its trial"
                      class="h-112 w-full"></div>
                 <p class="text-sm text-ink-muted"
                    x-text="tradeOff?.nominal ? 'Click a point to open its trial. The star is the nominal trial, which the surface is not fitted to.' : 'Click a point to open its trial.'"></p>
@@ -1516,6 +1669,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
     {# what nearly every possible trial stays within, for each metric #}
     <section x-show="bounds && bounds.metrics.length > 0"
+             data-tour-when=""
              data-toc="Metric Bounds"
              @mojo-reveal="if (!open) toggle()"
              x-data="mojoExpander('mojo:mosaic:bounds:open')">
@@ -1529,7 +1683,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </p>
             {{ share_inputs() }}
 
-            <div class="overflow-x-auto custom-scrollbar">
+            <div class="overflow-x-auto custom-scrollbar"
+                 data-tour="Metric bounds table"
+                 data-about="Gives what nearly every possible trial stays under and over for each metric. Clicking a metric shows its histogram">
                 <table class="row-table w-full text-sm font-mono">
                     <thead>
                         <tr class="text-left text-ink-secondary">
@@ -1573,6 +1729,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
 
             <div id="metric-histogram-panel"
                  x-show="histogram !== null"
+                 data-tour-opener="Metric bounds table"
+                 data-tour-when="after clicking a metric in the bounds table"
                  class="space-y-2 border-t border-line dark:border-subtle pt-4">
                 <div class="flex items-center justify-between gap-3">
                     <span class="font-bold font-mono text-ink-strong wrap-anywhere"
@@ -1581,10 +1739,14 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         {{ unit_menu("openBound()?.column.name", "openBound()?.column.unit", "shownColumn(openBound()?.column)?.unit") }}
                         <button type="button"
                                 class="text-sm font-bold text-ink-secondary cursor-pointer hover:text-accent-500"
+                                data-tour="Close the histogram"
+                                data-about="Closes the metric's histogram"
                                 @click="toggleHistogram(boundsChoice.metric)">Close</button>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body">
+                <div class="flex flex-wrap items-center gap-1.5 text-sm font-mono text-ink-body"
+                     data-tour="Your value"
+                     data-about="Gives the chance of a trial staying under the value typed">
                     <span class="field-label">Your value</span>
                     {{ field_help_icon("boundHelp().at", teleport=True, large=True) }}
                     <input type="text"
@@ -1606,6 +1768,8 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 <p class="min-h-5 text-sm font-mono font-bold text-ink-strong"
                    x-text="atText()"></p>
                 <div id="metric-histogram-chart"
+                     data-tour="Metric histogram"
+                     data-about="Shows how the metric came out over the trials"
                      class="h-96 w-full"></div>
             </div>
         </div>

@@ -15,7 +15,8 @@
      that so the user can pick signals for it rather than the whole panel
      flickering away and back. -->
 <div class="card px-2 py-0 flex flex-col gap-0 w-full"
-     x-show="!loading && !errorState">
+     x-show="!loading && !errorState"
+     data-tour-when="">
 
     <!-- row 1: the two selectors wrap, and then shrink, when a docked sidebar leaves the page too narrow for them -->
     <div class="relative flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-1 sm:gap-x-4 border-b border-subtle dark:border-subtle/50 sm:min-h-12 py-2 sm:py-1">
@@ -59,6 +60,7 @@
                  @click.away="xMenuOpen = false">
                 <button @click="xMenuOpen = !xMenuOpen"
                         data-tour="X-Axis"
+                        data-about="Picks the signal the plot has along its x-axis"
                         class="w-full bg-surface border border-control rounded px-3 py-1 text-xs font-mono font-bold text-ink-strong flex items-center justify-between gap-2 hover:border-accent-500 transition-all min-w-30">
                     <span x-text="config.xAxis.col"
                           class="truncate"></span>
@@ -74,6 +76,11 @@
 
                 {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_signal_leaf_row, tree_indent_guides, tree_search_input %}
                 <div x-show="xMenuOpen"
+                     data-tour="X-Axis signals"
+                     data-about="Lists the trial's signals to pick the x-axis from"
+                     data-tour-area="X-Axis menu"
+                     data-tour-opener="X-Axis"
+                     data-tour-when=""
                      x-transition
                      class="absolute top-full left-0 mt-2 w-full sm:w-80 bg-surface border border-line rounded-xl shadow-2xl z-110 p-2">
 
@@ -113,7 +120,7 @@
                     </div>
                     </template>
 
-                    <div class="max-h-80 overflow-y-auto custom-scrollbar">
+                    <div class="max-h-80 overflow-y-auto custom-scrollbar" data-tour-skip>
                         <template x-for="row in getColumnVisibleRows('x')"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
@@ -180,6 +187,8 @@
                 <button @click="xfOpen = !xfOpen"
                         class="relative h-7 px-2 rounded flex items-center gap-1 border text-xs font-bold transition-all"
                         :class="(config.xAxis?.filters?.length ?? 0) > 0 ? 'bg-accent-500/10 border-accent-500 text-accent-500' : 'btn-secondary'"
+                        data-tour="X-Axis filters"
+                        data-about="Opens the filters applied to the x-axis signal"
                         title="X-Axis Filters">
                     <svg class="w-3 h-3"
                          fill="none"
@@ -197,6 +206,9 @@
 
                 <!-- panel -->
                 <div x-show="xfOpen"
+                     data-tour-area="X-Axis filters"
+                     data-tour-opener="X-Axis filters"
+                     data-tour-when=""
                      data-tour-confirm="Apply"
                      x-transition
                      class="absolute top-full left-0 mt-1 w-64 panel z-200 space-y-3"
@@ -210,6 +222,8 @@
                             <div class="relative"
                                  @click.away="addOpen = false">
                                 <button @click="addOpen = !addOpen"
+                                        data-tour="Add filter"
+                                        data-about="Lists the filters that can be added"
                                         class="btn-secondary flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-mono font-bold">
                                     <svg class="w-3 h-3"
                                          fill="none"
@@ -223,6 +237,9 @@
                                     Add
                                 </button>
                                 <div x-show="addOpen"
+                                     data-tour="Filter types"
+                                     data-about="Adds the filter picked from the list"
+                                     data-tour-when="after pressing Add filter"
                                      x-transition
                                      class="absolute right-0 top-full mt-1 w-64 bg-surface border border-line rounded-lg shadow-2xl z-700 max-h-72 overflow-y-auto custom-scrollbar">
                                     <template x-for="group in groupedFilterSchemas"
@@ -252,6 +269,8 @@
                             </div>
                             <!-- apply button -->
                             <button @click="config.xAxis = JSON.parse(JSON.stringify(temp)); saveAndRender(); isDirty = false; tempSnapshot = JSON.stringify(temp.filters)"
+                                    data-tour="Apply"
+                                    data-about="Puts the filter changes on the plot"
                                     :disabled="!isDirty"
                                     :class="isDirty ? 'bg-accent-500 hover:bg-accent-600 text-white shadow-md' : 'bg-control text-ink-muted cursor-not-allowed grayscale-50'"
                                     class="text-xs px-2 py-1 rounded-md font-bold uppercase tracking-widest transition-all">
@@ -261,7 +280,7 @@
                     </div>
 
                     <!-- filter stack -->
-                    <div class="space-y-1 max-h-80 overflow-y-auto custom-scrollbar">
+                    <div class="space-y-1 max-h-80 overflow-y-auto custom-scrollbar" data-tour-when="once a filter is added">
                         <template x-for="(f, fi) in (temp.filters ?? [])"
                                   :key="fi">
                             <div class="rounded-md border transition-all"
@@ -270,6 +289,8 @@
                                 <div class="flex items-center gap-1.5 px-2 py-1.5">
                                     <div class="flex flex-col shrink-0">
                                         <button @click="moveFilterInTemp(temp, fi, -1); isDirty = true" aria-label="Move filter up"
+                                                data-tour="Move filter up"
+                                                data-about="Applies the filter earlier than the one above it"
                                                 :disabled="fi === 0"
                                                 class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-end justify-center">
                                             <svg class="w-3 h-3"
@@ -283,6 +304,8 @@
                                             </svg>
                                         </button>
                                         <button @click="moveFilterInTemp(temp, fi, 1); isDirty = true" aria-label="Move filter down"
+                                                data-tour="Move filter down"
+                                                data-about="Applies the filter later than the one below it"
                                                 :disabled="fi >= (temp.filters ?? []).length - 1"
                                                 class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-start justify-center">
                                             <svg class="w-3 h-3"
@@ -301,6 +324,9 @@
                                     <span class="flex-1 text-xs font-mono text-ink-secondary truncate min-w-0"
                                           x-text="getFilterSummary(f)"></span>
                                     <button @click="expandedIdx = (expandedIdx === fi) ? null : fi" aria-label="Filter settings"
+                                            data-tour="Filter settings"
+                                            data-about="Shows the values the filter takes"
+                                            data-tour-when="for a filter with settings"
                                             x-show="(getFilterSchema(f.type)?.params ?? []).length > 0"
                                             :class="expandedIdx === fi ? 'text-accent-500' : 'text-ink-secondary'"
                                             class="hover:text-accent-500 transition-colors shrink-0">
@@ -316,6 +342,8 @@
                                         </svg>
                                     </button>
                                     <button @click="f.enabled = (f.enabled !== false) ? false : true; isDirty = true" aria-label="Turn filter on or off"
+                                            data-tour="Turn filter on or off"
+                                            data-about="Keeps the filter in the stack but skips it when off"
                                             :class="f.enabled !== false ? 'text-accent-500' : 'text-ink-muted'"
                                             class="transition-colors shrink-0">
                                         <svg class="w-3.5 h-3.5"
@@ -330,6 +358,8 @@
                                         </svg>
                                     </button>
                                     <button @click="duplicateFilterInTemp(temp, fi); isDirty = true; expandedIdx = fi + 1" aria-label="Duplicate filter"
+                                            data-tour="Duplicate filter"
+                                            data-about="Adds a copy of the filter below it"
                                             class="text-ink-secondary hover:text-accent-500 transition-colors shrink-0">
                                         <svg class="w-3.5 h-3.5"
                                              fill="none"
@@ -348,6 +378,8 @@
                                         </svg>
                                     </button>
                                     <button @click="removeFilterFromTemp(temp, fi); isDirty = true; if(expandedIdx === fi) expandedIdx = null" aria-label="Remove filter"
+                                            data-tour="Remove filter"
+                                            data-about="Takes the filter out of the stack"
                                             class="text-ink-secondary hover:text-danger-500 transition-colors shrink-0">
                                         <svg class="w-3.5 h-3.5"
                                              fill="none"
@@ -362,6 +394,9 @@
                                 </div>
                                 <!-- param editor -->
                                 <div x-show="expandedIdx === fi"
+                                     data-tour="Filter parameters"
+                                     data-about="Sets the values the filter takes"
+                                     data-tour-when="after pressing Filter settings"
                                      x-transition
                                      class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
                                     {% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
@@ -393,11 +428,14 @@
                                                        @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.checked); isDirty = true"
                                                        class="rounded accent-accent-500 w-4 h-4" />
                                             </template>
-                                            <template x-if="param.type === 'string' && f.type === 'unit'">
+                                            <template x-if="param.type === 'string' && f.type === 'unit'"
+                                                      data-tour-when="for a filter that takes a unit">
                                                 <div class="flex-1"
                                                      x-data="{ uOpen: false, uCoords: { top: 0, left: 0, width: 0 } }"
                                                      @click.away="uOpen = false">
                                                     <button x-ref="uBtn"
+                                                            data-tour="X filter unit"
+                                                            data-about="Picks the unit the X-axis filter converts"
                                                             @click="const r = $refs.uBtn.getBoundingClientRect(); uCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; uOpen = !uOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs"
@@ -415,6 +453,11 @@
                                                     </button>
                                                     <template x-teleport="body">
                                                         <div x-show="uOpen"
+                                                             data-tour="Unit choices"
+                                                             data-about="Lists the units the filter can convert between"
+                                                             data-tour-area="X-Axis filters"
+                                                             data-tour-opener="X filter unit"
+                                                             data-tour-when="after pressing a filter's unit"
                                                              x-transition
                                                              @click.stop
                                                              @click.away="uOpen = false"
@@ -451,11 +494,14 @@
                                                     </template>
                                                 </select>
                                             </template>
-                                            <template x-if="param.type === 'col'">
+                                            <template x-if="param.type === 'col'"
+                                                      data-tour-when="for a filter that takes a signal">
                                                 <div class="flex-1 relative"
                                                      x-data="{ cOpen: false, cSearch: '', cCoords: { top: 0, left: 0, width: 0 } }"
                                                      @click.away="cOpen = false">
                                                     <button x-ref="cBtn"
+                                                            data-tour="X filter signal"
+                                                            data-about="Picks the signal the X-axis filter works against"
                                                             @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; cOpen = !cOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
@@ -473,6 +519,11 @@
                                                     </button>
                                                     <template x-teleport="body">
                                                         <div x-show="cOpen"
+                                                             data-tour="Signal choices"
+                                                             data-about="Lists the signals the filter can work against"
+                                                             data-tour-area="X-Axis filters"
+                                                             data-tour-opener="X filter signal"
+                                                             data-tour-when="after pressing a filter's signal"
                                                              x-transition
                                                              @click.stop
                                                              @click.away="cOpen = false"
@@ -504,11 +555,14 @@
                                                     </template>
                                                 </div>
                                             </template>
-                                            <template x-if="param.type === 'quat_col'">
+                                            <template x-if="param.type === 'quat_col'"
+                                                      data-tour-when="for a filter that takes a quaternion">
                                                 <div class="flex-1 relative"
                                                      x-data="{ qOpen: false, qSearch: '', qCoords: { top: 0, left: 0, width: 0 } }"
                                                      @click.away="qOpen = false">
                                                     <button x-ref="qBtn"
+                                                            data-tour="X filter quaternion"
+                                                            data-about="Picks the quaternion the X-axis filter rotates by"
                                                             @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; qOpen = !qOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
@@ -526,6 +580,11 @@
                                                     </button>
                                                     <template x-teleport="body">
                                                         <div x-show="qOpen"
+                                                             data-tour="Quaternion choices"
+                                                             data-about="Lists the quaternions the filter can rotate by"
+                                                             data-tour-area="X-Axis filters"
+                                                             data-tour-opener="X filter quaternion"
+                                                             data-tour-when="after pressing a filter's quaternion"
                                                              x-transition
                                                              @click.stop
                                                              @click.away="qOpen = false"
@@ -560,11 +619,14 @@
                                                     </template>
                                                 </div>
                                             </template>
-                                            <template x-if="param.type === 'vec_col'">
+                                            <template x-if="param.type === 'vec_col'"
+                                                      data-tour-when="for a filter that takes a vector">
                                                 <div class="flex-1 relative"
                                                      x-data="{ oOpen: false, oSearch: '', oCoords: { top: 0, left: 0, width: 0 } }"
                                                      @click.away="oOpen = false">
                                                     <button x-ref="oBtn"
+                                                            data-tour="X filter vector"
+                                                            data-about="Picks the vector the X-axis filter measures from"
                                                             @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; oOpen = !oOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
@@ -582,6 +644,11 @@
                                                     </button>
                                                     <template x-teleport="body">
                                                         <div x-show="oOpen"
+                                                             data-tour="Vector choices"
+                                                             data-about="Lists the vectors the filter can measure from"
+                                                             data-tour-area="X-Axis filters"
+                                                             data-tour-opener="X filter vector"
+                                                             data-tour-when="after pressing a filter's vector"
                                                              x-transition
                                                              @click.stop
                                                              @click.away="oOpen = false"
@@ -676,6 +743,7 @@
                  @click.away="refFrameMenuOpen = false">
                 <button @click="refFrameMenuOpen = !refFrameMenuOpen"
                         data-tour="Reference frame rotation"
+                        data-about="Picks the signal whose frame the vectors are rotated into"
                         class="w-full bg-surface border border-control rounded px-3 py-1 text-xs font-mono font-bold text-ink-strong flex items-center justify-between gap-2 hover:border-accent-500 transition-all min-w-35">
                     <span x-text="config.refFrame[0] || (frameActive ? 'none' : 'world')"
                           class="truncate"></span>
@@ -691,11 +759,18 @@
 
                 {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_signal_leaf_row, tree_search_input %}
                 <div x-show="refFrameMenuOpen"
+                     data-tour="Rotation frame signals"
+                     data-about="Lists the signals that can give the frame's rotation"
+                     data-tour-area="Rotation frame menu"
+                     data-tour-opener="Reference frame rotation"
+                     data-tour-when=""
                      x-transition
                      class="absolute top-full left-0 mt-2 w-full bg-surface border border-line rounded-xl shadow-2xl z-110 p-2 sm:w-64">
 
                     <div class="flex items-center justify-between mb-1">
                         <button @click="setRefFrame(null, null); refFrameMenuOpen = false; saveAndRender()"
+                                data-tour="World frame"
+                                data-about="Goes back to plotting in the world frame"
                                 class="flex-1 text-left px-2 py-1.5 rounded hover:bg-control flex items-center justify-between group">
                             <span class="text-sm font-mono font-bold"
                                   :class="!frameActive ? 'text-accent-500' : 'text-ink-muted'">world</span>
@@ -736,7 +811,7 @@
                          expected to carry ":attribute" suffixes (they're
                          stripped at the source), so there's no suffix-chip row
                          here the way the X/Y-axis trees have one. -->
-                    <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1">
+                    <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1" data-tour-skip>
                         <template x-for="row in getColumnVisibleRows('refFrame')"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
@@ -759,6 +834,7 @@
                  @click.away="refFrameOriginMenuOpen = false">
                 <button @click="refFrameOriginMenuOpen = !refFrameOriginMenuOpen"
                         data-tour="Reference frame origin"
+                        data-about="Picks the signal that positions are measured from"
                         class="w-full bg-surface border border-control rounded px-3 py-1 text-xs font-mono font-bold text-ink-strong flex items-center justify-between gap-2 hover:border-accent-500 transition-all min-w-35">
                     <span x-text="config.refFrame[1] || (frameActive ? 'none' : 'origin')"
                           class="truncate"
@@ -774,11 +850,18 @@
                 </button>
 
                 <div x-show="refFrameOriginMenuOpen"
+                     data-tour="Origin signals"
+                     data-about="Lists the signals that can give the frame's origin"
+                     data-tour-area="Origin menu"
+                     data-tour-opener="Reference frame origin"
+                     data-tour-when=""
                      x-transition
                      class="absolute top-full left-0 mt-2 w-full bg-surface border border-line rounded-xl shadow-2xl z-110 p-2 sm:w-64">
 
                     <div class="flex items-center justify-between mb-1">
                         <button @click="setRefFrame(null, null); refFrameOriginMenuOpen = false; saveAndRender()"
+                                data-tour="World frame"
+                                data-about="Goes back to plotting in the world frame"
                                 class="flex-1 text-left px-2 py-1.5 rounded hover:bg-control flex items-center justify-between group">
                             <span class="text-sm font-mono font-bold"
                                   :class="!frameActive ? 'text-accent-500' : 'text-ink-muted'">world</span>
@@ -818,7 +901,7 @@
                          expected to carry ":attribute" suffixes (they're
                          stripped at the source), so there's no suffix-chip row
                          here the way the X/Y-axis trees have one. -->
-                    <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1">
+                    <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1" data-tour-skip>
                         <template x-for="row in getColumnVisibleRows('refFrameOrigin')"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
@@ -890,6 +973,7 @@
                  @click.away="yMenuOpen = false">
                 <button @click="yMenuOpen = !yMenuOpen"
                         data-tour="Y-Axes (add signals)"
+                        data-about="Picks the signals the plot draws"
                         class="shrink-0 bg-surface border border-control rounded px-3 py-1 text-xs font-mono font-bold text-ink-strong flex items-center gap-2 hover:border-accent-500 transition-all">
                     <span x-text="Object.keys(config.yAxes).length"></span>
                     <svg class="w-3 h-3 transition-transform duration-200"
@@ -903,6 +987,11 @@
                 </button>
 
                 <div x-show="yMenuOpen"
+                     data-tour="Y-Axis signals"
+                     data-about="Ticks the signals to draw, or unticks them"
+                     data-tour-area="Y-Axis menu"
+                     data-tour-opener="Y-Axes (add signals)"
+                     data-tour-when=""
                      x-transition
                      class="absolute top-full left-0 mt-2 w-80 bg-surface border border-line rounded-xl shadow-2xl z-100 p-2">
 
@@ -944,7 +1033,7 @@
                     </div>
                     </template>
 
-                    <div class="max-h-80 overflow-y-auto custom-scrollbar border-b border-t border-subtle py-2">
+                    <div class="max-h-80 overflow-y-auto custom-scrollbar border-b border-t border-subtle py-2" data-tour-skip>
                         <template x-for="row in getColumnVisibleRows('y', (col) => isFrameSelectable(col))"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
@@ -991,6 +1080,9 @@
                               x-show="getColumnCount('y', (col) => isFrameSelectable(col)) > 0"></span>
 
                         <button @click="clearYAxes()"
+                                data-tour="Clear all signals"
+                                data-about="Takes every signal off the plot"
+                                data-tour-when="once a signal is plotted"
                                 x-show="Object.keys(config.yAxes).length > 0"
                                 x-transition
                                 class="flex-1 btn btn-danger justify-center text-sm font-black uppercase tracking-widest group">
@@ -1027,6 +1119,8 @@
      ">
 
             <div x-hscroll.contain x-ref="ribbon"
+                 data-tour="Signal chips"
+                 data-about="Shows each plotted signal, to open its settings, move it or take it off"
                  @scroll="checkScroll()"
                  class="flex items-center h-10 gap-1 overflow-x-auto overscroll-contain touch-pan-x whitespace-nowrap custom-scrollbar transition-all"
                  :style="`
@@ -1146,6 +1240,7 @@
                         <template x-teleport="body">
                             <div x-show="open"
                                  data-tour-area="Signal settings"
+                                 data-tour-when="after pressing a signal's name in Signal chips"
                                  data-tour-confirm="Apply Changes"
                                  :data-tour-opener="'Settings of ' + (config.yAxes[col]?.label || col.split('/').slice(-2).join('/'))"
                                  x-transition
@@ -1237,8 +1332,11 @@
                                            x-text="col"></p>
                                         <div class="flex items-center gap-1 shrink-0">
                                             <!-- metadata viewer toggle -->
-                                            <template x-if="columnMetadata[col] && Object.keys(columnMetadata[col]).length > 0">
+                                            <template x-if="columnMetadata[col] && Object.keys(columnMetadata[col]).length > 0"
+                                                      data-tour-when="for a signal with metadata">
                                                 <button @click.stop="toggleMeta()"
+                                                        data-tour="Metadata"
+                                                        data-about="Shows the signal's units, description and other metadata"
                                                         :class="metaOpen ? 'text-accent-500' : 'text-ink-muted hover:text-accent-500'"
                                                         class="p-0.5 rounded transition-colors"
                                                         title="Metadata">
@@ -1254,6 +1352,8 @@
                                                 </button>
                                             </template>
                                             <button @click="open = false"
+                                                    data-tour="Close"
+                                                    data-about="Closes the signal's settings"
                                                     aria-label="Close"
                                                     class="text-ink-muted hover:text-danger-500 transition-colors">
                                                 <svg class="w-5 h-5"
@@ -1269,6 +1369,7 @@
 
                                     <!-- inline metadata JSON viewer -->
                                     <div x-show="metaOpen"
+                                         data-tour-when="after pressing Metadata"
                                          x-transition:enter="transition-opacity duration-150"
                                          x-transition:enter-start="opacity-0"
                                          x-transition:enter-end="opacity-100"
@@ -1276,6 +1377,8 @@
                                         <div class="flex items-center justify-between px-3 py-1.5 bg-well dark:bg-well/60 border-b border-subtle">
                                             <span class="text-xs font-black uppercase text-ink-muted tracking-widest">Metadata</span>
                                             <button @click="navigator.clipboard.writeText(JSON.stringify(columnMetadata[col] ?? {}, null, 2)).then(() => $store.dojo.toast('Copied', 'success'))"
+                                                    data-tour="Copy metadata"
+                                                    data-about="Copies the signal's metadata as JSON"
                                                     class="text-xs font-bold uppercase tracking-wide text-ink-muted hover:text-accent-500 transition-colors">
                                                 Copy
                                             </button>
@@ -1286,6 +1389,8 @@
                                     </div>
 
                                     <button @click="console.debug('[mojo] applying changes for:', col, JSON.parse(JSON.stringify(temp))); applySignalConfig(col, temp); isDirty = false;"
+                                            data-tour="Apply Changes"
+                                            data-about="Puts the signal's settings on the plot"
                                             :disabled="JSON.stringify(temp) === tempSnapshot"
                                             :class="JSON.stringify(temp) !== tempSnapshot ? 'bg-accent-500 hover:bg-accent-600 text-white shadow-md' : 'bg-control text-ink-muted cursor-not-allowed grayscale-50'"
                                             class="w-full py-2 rounded-md font-bold uppercase text-xs tracking-widest transition-all">
@@ -1300,6 +1405,8 @@
                                             {{ field_reset_icon_expr("temp.label === ''", "temp.label = ''; isDirty = true") }}
                                         </label>
                                         <input type="text"
+                                               data-tour="Legend Label"
+                                               data-about="Renames the signal in the legend"
                                                x-model="temp.label"
                                                @input="isDirty = true"
                                                :placeholder="temp.label || col"
@@ -1316,6 +1423,8 @@
                                                 {{ field_reset_icon_expr("temp.width === 3", "temp.width = 3; isDirty = true") }}
                                             </label>
                                             <input type="range"
+                                                   data-tour="Width"
+                                                   data-about="Sets how thick the signal's line is"
                                                    min="0.5"
                                                    max="8"
                                                    step="0.5"
@@ -1331,6 +1440,8 @@
                                                 {{ field_reset_icon_expr("temp.opacity === 1", "temp.opacity = 1; isDirty = true") }}
                                             </label>
                                             <input type="range"
+                                                   data-tour="Opacity"
+                                                   data-about="Sets how see-through the signal's line is"
                                                    min="0.1"
                                                    max="1"
                                                    step="0.05"
@@ -1349,6 +1460,8 @@
                                                 {{ field_reset_icon_expr("temp.dash === 'solid'", "temp.dash = 'solid'; isDirty = true") }}
                                             </label>
                                             <button @click="sOpen = !sOpen"
+                                                    data-tour="Style"
+                                                    data-about="Picks a solid, dashed or dotted line"
                                                     @click.away="sOpen = false"
                                                     class="dropdown-trigger-sm">
                                                 <span x-text="(temp.dash || 'solid').charAt(0).toUpperCase() + (temp.dash || 'solid').slice(1)"></span>
@@ -1364,6 +1477,7 @@
                                                 </svg>
                                             </button>
                                             <div x-show="sOpen"
+                                                 data-tour-skip
                                                  x-transition
                                                  class="dropdown-panel z-310">
                                                 <template x-for="opt in opts.dash">
@@ -1381,6 +1495,8 @@
                                                 {{ field_reset_icon_expr("temp.marker === 'none'", "temp.marker = 'none'; isDirty = true") }}
                                             </label>
                                             <button @click="mOpen = !mOpen"
+                                                    data-tour="Marker"
+                                                    data-about="Picks the shape drawn at each sample"
                                                     @click.away="mOpen = false"
                                                     class="dropdown-trigger-sm">
                                                 <span x-text="(temp.marker || 'none').charAt(0).toUpperCase() + (temp.marker || 'none').slice(1)"></span>
@@ -1396,6 +1512,7 @@
                                                 </svg>
                                             </button>
                                             <div x-show="mOpen"
+                                                 data-tour-skip
                                                  x-transition
                                                  class="dropdown-panel z-310 max-h-52 overflow-y-auto custom-scrollbar">
                                                 <template x-for="opt in opts.marker">
@@ -1414,6 +1531,7 @@
                                         Integer-coded signal - filters do not apply
                                     </p>
                                     <div x-show="!isEnumCol(col)"
+                                         data-tour-when="for a signal that is not integer coded"
                                          class="space-y-2 pt-2 border-t border-subtle dark:border-subtle/50">
                                         <div class="flex items-center justify-between">
                                             <label class="text-sm font-bold text-ink-secondary uppercase tracking-tight flex items-center gap-1">Filters
@@ -1423,6 +1541,8 @@
                                             <div class="relative"
                                                  @click.away="addFilterOpen = false">
                                                 <button @click="addFilterOpen = !addFilterOpen"
+                                                        data-tour="Add filter"
+                                                        data-about="Lists the filters that can be added"
                                                         class="btn-secondary flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-mono font-bold">
                                                     <svg class="w-3 h-3"
                                                          fill="none"
@@ -1436,6 +1556,9 @@
                                                     Add
                                                 </button>
                                                 <div x-show="addFilterOpen"
+                                                     data-tour="Filter types"
+                                                     data-about="Adds the filter picked from the list"
+                                                     data-tour-when="after pressing Add filter"
                                                      x-transition
                                                      class="absolute right-0 top-full mt-1 w-72 bg-surface border border-line rounded-lg shadow-2xl z-700 max-h-72 overflow-y-auto custom-scrollbar">
                                                     <template x-for="group in groupedFilterSchemas"
@@ -1475,6 +1598,8 @@
                                                         <!-- reorder -->
                                                         <div class="flex flex-col shrink-0">
                                                             <button @click="moveFilterInTemp(temp, fi, -1); isDirty = true" aria-label="Move filter up"
+                                                                    data-tour="Move filter up"
+                                                                    data-about="Applies the filter earlier than the one above it"
                                                                     :disabled="fi === 0"
                                                                     class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-end justify-center">
                                                                 <svg class="w-3 h-3"
@@ -1488,6 +1613,8 @@
                                                                 </svg>
                                                             </button>
                                                             <button @click="moveFilterInTemp(temp, fi, 1); isDirty = true" aria-label="Move filter down"
+                                                                    data-tour="Move filter down"
+                                                                    data-about="Applies the filter later than the one below it"
                                                                     :disabled="fi >= (temp.filters ?? []).length - 1"
                                                                     class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-start justify-center">
                                                                 <svg class="w-3 h-3"
@@ -1509,6 +1636,9 @@
                                                               x-text="getFilterSummary(f)"></span>
                                                         <!-- expand params -->
                                                         <button @click="expandedFilterIdx = (expandedFilterIdx === fi) ? null : fi" aria-label="Filter settings"
+                                                                data-tour="Filter settings"
+                                                                data-about="Shows the values the filter takes"
+                                                                data-tour-when="for a filter with settings"
                                                                 x-show="(getFilterSchema(f.type)?.params ?? []).length > 0"
                                                                 :class="expandedFilterIdx === fi ? 'text-accent-500' : 'text-ink-secondary'"
                                                                 class="hover:text-accent-500 transition-colors shrink-0">
@@ -1525,6 +1655,8 @@
                                                         </button>
                                                         <!-- enable toggle -->
                                                         <button @click="f.enabled = (f.enabled !== false) ? false : true; isDirty = true" aria-label="Turn filter on or off"
+                                                                data-tour="Turn filter on or off"
+                                                                data-about="Keeps the filter in the stack but skips it when off"
                                                                 :class="f.enabled !== false ? 'text-accent-500' : 'text-ink-disabled'"
                                                                 :title="f.enabled !== false ? 'Disable filter' : 'Enable filter'"
                                                                 class="transition-colors shrink-0">
@@ -1541,6 +1673,8 @@
                                                         </button>
                                                         <!-- duplicate -->
                                                         <button @click="duplicateFilterInTemp(temp, fi); isDirty = true; expandedFilterIdx = fi + 1"
+                                                                data-tour="Duplicate filter"
+                                                                data-about="Adds a copy of the filter below it"
                                                                 title="Duplicate filter"
                                                                 class="text-ink-secondary hover:text-accent-500 transition-colors shrink-0">
                                                             <svg class="w-3.5 h-3.5"
@@ -1561,6 +1695,8 @@
                                                         </button>
                                                         <!-- delete -->
                                                         <button @click="removeFilterFromTemp(temp, fi); isDirty = true; if(expandedFilterIdx === fi) expandedFilterIdx = null" aria-label="Remove filter"
+                                                                data-tour="Remove filter"
+                                                                data-about="Takes the filter out of the stack"
                                                                 class="text-ink-secondary hover:text-danger-500 transition-colors shrink-0">
                                                             <svg class="w-3.5 h-3.5"
                                                                  fill="none"
@@ -1575,6 +1711,9 @@
                                                     </div>
                                                     <!-- param editor -->
                                                     <div x-show="expandedFilterIdx === fi"
+                                                         data-tour="Filter parameters"
+                                                         data-about="Sets the values the filter takes"
+                                                         data-tour-when="after pressing Filter settings"
                                                          x-transition
                                                          class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
                                                         {% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
@@ -1609,7 +1748,8 @@
                                                                            class="rounded accent-accent-500 w-4 h-4" />
                                                                 </template>
                                                                 <!-- UnitFilter dropdowns for fromUnit / toUnit -->
-                                                                <template x-if="param.type === 'string' && f.type === 'unit'">
+                                                                <template x-if="param.type === 'string' && f.type === 'unit'"
+                                                                          data-tour-when="for a filter that takes a unit">
                                                                     <div class="flex-1 relative"
                                                                          x-data="{ uOpen: false }"
                                                                          @click.away="uOpen = false">
@@ -1663,11 +1803,14 @@
                                                                     </select>
                                                                 </template>
                                                                 <!-- column reference dropdown -->
-                                                                <template x-if="param.type === 'col'">
+                                                                <template x-if="param.type === 'col'"
+                                                                          data-tour-when="for a filter that takes a signal">
                                                                     <div class="flex-1 relative"
                                                                          x-data="{ cOpen: false, cSearch: '', cCoords: { top: 0, left: 0, width: 0 } }"
                                                                          @click.away="cOpen = false">
                                                                         <button x-ref="cBtn"
+                                                                                data-tour="Y filter signal"
+                                                                                data-about="Picks the signal a Y-axis filter works against"
                                                                                 @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; cOpen = !cOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
@@ -1685,6 +1828,11 @@
                                                                         </button>
                                                                         <template x-teleport="body">
                                                                             <div x-show="cOpen"
+                                                                                 data-tour="Signal choices"
+                                                                                 data-about="Lists the signals the filter can work against"
+                                                                                 data-tour-area="Signal settings"
+                                                                                 data-tour-opener="Y filter signal"
+                                                                                 data-tour-when="after pressing a filter's signal"
                                                                                  x-transition
                                                                                  @click.stop
                                                                                  @click.away="cOpen = false"
@@ -1716,11 +1864,14 @@
                                                                         </template>
                                                                     </div>
                                                                 </template>
-                                                                <template x-if="param.type === 'quat_col'">
+                                                                <template x-if="param.type === 'quat_col'"
+                                                                          data-tour-when="for a filter that takes a quaternion">
                                                                     <div class="flex-1 relative"
                                                                          x-data="{ qOpen: false, qSearch: '', qCoords: { top: 0, left: 0, width: 0 } }"
                                                                          @click.away="qOpen = false">
                                                                         <button x-ref="qBtn"
+                                                                                data-tour="Y filter quaternion"
+                                                                                data-about="Picks the quaternion a Y-axis filter rotates by"
                                                                                 @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; qOpen = !qOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
@@ -1738,6 +1889,11 @@
                                                                         </button>
                                                                         <template x-teleport="body">
                                                                             <div x-show="qOpen"
+                                                                                 data-tour="Quaternion choices"
+                                                                                 data-about="Lists the quaternions the filter can rotate by"
+                                                                                 data-tour-area="Signal settings"
+                                                                                 data-tour-opener="Y filter quaternion"
+                                                                                 data-tour-when="after pressing a filter's quaternion"
                                                                                  x-transition
                                                                                  @click.stop
                                                                                  @click.away="qOpen = false"
@@ -1772,11 +1928,14 @@
                                                                         </template>
                                                                     </div>
                                                                 </template>
-                                                                <template x-if="param.type === 'vec_col'">
+                                                                <template x-if="param.type === 'vec_col'"
+                                                                          data-tour-when="for a filter that takes a vector">
                                                                     <div class="flex-1 relative"
                                                                          x-data="{ oOpen: false, oSearch: '', oCoords: { top: 0, left: 0, width: 0 } }"
                                                                          @click.away="oOpen = false">
                                                                         <button x-ref="oBtn"
+                                                                                data-tour="Y filter vector"
+                                                                                data-about="Picks the vector a Y-axis filter measures from"
                                                                                 @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; oOpen = !oOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
@@ -1794,6 +1953,11 @@
                                                                         </button>
                                                                         <template x-teleport="body">
                                                                             <div x-show="oOpen"
+                                                                                 data-tour="Vector choices"
+                                                                                 data-about="Lists the vectors the filter can measure from"
+                                                                                 data-tour-area="Signal settings"
+                                                                                 data-tour-opener="Y filter vector"
+                                                                                 data-tour-when="after pressing a filter's vector"
                                                                                  x-transition
                                                                                  @click.stop
                                                                                  @click.away="oOpen = false"
