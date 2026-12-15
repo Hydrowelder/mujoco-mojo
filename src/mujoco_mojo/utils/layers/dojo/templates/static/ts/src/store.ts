@@ -14,6 +14,7 @@ import { wrapText } from "./lib/signal-description";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
 import { announceResize } from "./lib/dock";
+import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import { searchOffer } from "./lib/search-offer";
 import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
@@ -87,6 +88,9 @@ window.notifTimeAgo = notifTimeAgo;
 // Tailwind's default palette to a lab() string in modern browsers -- a
 // format iro.js can't parse.
 window.themeColor = themeColor;
+// how far the page is scrolled, for the menus the templates teleport to the body
+window.mojoScrollX = pageScrollX;
+window.mojoScrollY = pageScrollY;
 window.settingsDropdown = settingsDropdown;
 window.tableOfContents = tableOfContents;
 window.mojoSearchOffer = searchOffer;

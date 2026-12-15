@@ -38,7 +38,7 @@
       <span class="block truncate font-black uppercase tracking-wider text-lg text-ink-strong">{{ page_name | default("Contents") }}</span>
     </div>
 
-    <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-1.5 space-y-0.5">
+    <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-wide p-1.5 space-y-0.5">
       <template x-for="(title, i) in titles"
                 :key="title">
         <li>

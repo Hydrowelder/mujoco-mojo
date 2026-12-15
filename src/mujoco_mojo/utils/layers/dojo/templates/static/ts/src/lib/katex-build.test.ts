@@ -17,10 +17,14 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
     // the math script reaches it through a dynamic import, which is what makes it lazy
     expect(mathScript).toMatch(/import\(`\.\/katex\.js`\)/);
     expect(mathScript).not.toMatch(/from\s*[`"']\.\/katex\.js/);
-    // and none of the bundles hold it
-    for (const name of ["main.js", "monitor.js", "mosaic.js", "sensai.js", "trial-viewer.js", "assets/markdown.js", "assets/math.js"]) {
-      expect(readFileSync(resolve(dist, name), "utf-8"), name).not.toContain("KaTeX parse error");
-    }
+    // and none of the other bundles hold it, whatever the build named the ones they share
+    const scripts = [dist, resolve(dist, "assets")].flatMap((folder) =>
+      readdirSync(folder)
+        .filter((name) => name.endsWith(".js") && name !== "katex.js")
+        .map((name) => resolve(folder, name)),
+    );
+    expect(scripts.length).toBeGreaterThan(10);
+    for (const script of scripts) expect(readFileSync(script, "utf-8"), script).not.toContain("KaTeX parse error");
   });
 
   it("brings no fonts with it", () => {

@@ -249,6 +249,7 @@ import {
   type LabTab,
   type RawLabSchema,
 } from "./lib/lab";
+import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import {
   buildProfilePayload,
   profileActiveIndex,
@@ -2458,8 +2459,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
               if (annBtn) {
                 this.annCoords = popupCoords(
                   annBtn.getBoundingClientRect(),
-                  window.scrollX,
-                  window.scrollY,
+                  pageScrollX(),
+                  pageScrollY(),
                 );
               }
               this.annotationsOpen = true;
@@ -5361,8 +5362,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (!btn) return;
       this.profilesCoords = popupCoords(
         btn.getBoundingClientRect(),
-        window.scrollX,
-        window.scrollY,
+        pageScrollX(),
+        pageScrollY(),
       );
     },
 

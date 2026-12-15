@@ -54,6 +54,8 @@ declare global {
     mojoSearchOffer(): object;
     mojoIndexProgress(): object;
     mojoSearchStatus(): object;
+    mojoScrollX(): number;
+    mojoScrollY(): number;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
     initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;

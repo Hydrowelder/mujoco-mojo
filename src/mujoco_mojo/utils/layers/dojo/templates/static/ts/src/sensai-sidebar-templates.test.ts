@@ -54,10 +54,12 @@ describe("the SensAI sidebar's markup", () => {
 
   it("has a left edge to drag, which the keyboard can reach", () => {
     const edge = tagWith(sensai(), 'role="separator"');
-    for (const part of ['tabindex="0"', "startResize($event)", "resetWidth()", "dock-edge", "-left-1.5"]) {
+    for (const part of ['tabindex="0"', "startResize($event)", "resetWidth()", "dock-edge"]) {
       expect(sensai(), part).toContain(part);
     }
     expect(edge).toContain('aria-orientation="vertical"');
+    // the page's scrollbar is just past the edge, so the handle stays inside
+    expect(edge).toContain("dock-edge-inside absolute inset-y-0 -left-px");
     // left grows a sidebar that is on the right
     expect(sensai()).toContain('@keydown.left.prevent="nudgeWidth(-1,');
     expect(sensai()).toContain('@keydown.right.prevent="nudgeWidth(1,');

@@ -2,6 +2,8 @@
 // chart area, ...). Persists the resulting height to localStorage and
 // restores it on the next load.
 
+import { scrollPageBy } from "./page-scroll";
+
 export interface ResizeHandleOptions {
   /** localStorage key the resulting height (e.g. "420px") is stored under. */
   storageKey: string;
@@ -80,7 +82,7 @@ export function attachVerticalResizeHandle(
       const newH = Math.max(minHeight, startH + (ev.clientY - startY));
       hostEl.style.height = newH + "px";
       options.onResize?.(newH);
-      if (dy > 0) window.scrollBy(0, dy);
+      if (dy > 0) scrollPageBy(0, dy);
     };
     const onUp = () => {
       document.body.style.userSelect = "";

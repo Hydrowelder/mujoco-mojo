@@ -436,7 +436,7 @@
                                                     <button x-ref="uBtn"
                                                             data-tour="X filter unit"
                                                             data-about="Picks the unit the X-axis filter converts"
-                                                            @click="const r = $refs.uBtn.getBoundingClientRect(); uCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; uOpen = !uOpen"
+                                                            @click="const r = $refs.uBtn.getBoundingClientRect(); uCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; uOpen = !uOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs"
                                                               x-text="f[param.name] || '- select -'"></span>
@@ -502,7 +502,7 @@
                                                     <button x-ref="cBtn"
                                                             data-tour="X filter signal"
                                                             data-about="Picks the signal the X-axis filter works against"
-                                                            @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; cOpen = !cOpen"
+                                                            @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; cOpen = !cOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
                                                               x-text="f[param.name] || '- none -'"></span>
@@ -563,7 +563,7 @@
                                                     <button x-ref="qBtn"
                                                             data-tour="X filter quaternion"
                                                             data-about="Picks the quaternion the X-axis filter rotates by"
-                                                            @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; qOpen = !qOpen"
+                                                            @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; qOpen = !qOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
                                                               x-text="f[param.name] || '- select -'"></span>
@@ -627,7 +627,7 @@
                                                     <button x-ref="oBtn"
                                                             data-tour="X filter vector"
                                                             data-about="Picks the vector the X-axis filter measures from"
-                                                            @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; oOpen = !oOpen"
+                                                            @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; oOpen = !oOpen"
                                                             class="dropdown-trigger-sm">
                                                         <span class="text-xs truncate"
                                                               x-text="f[param.name] || '- none -'"></span>
@@ -1181,8 +1181,8 @@
                     const rect = $refs.anchor.getBoundingClientRect();
                     // We add the current scroll position to the coordinates
                     coords = {
-                        top: rect.bottom + window.scrollY,
-                        left: rect.left + window.scrollX,
+                        top: rect.bottom + window.mojoScrollY(),
+                        left: rect.left + window.mojoScrollX(),
                         width: rect.width
                     };
                     open = !open;
@@ -1811,7 +1811,7 @@
                                                                         <button x-ref="cBtn"
                                                                                 data-tour="Y filter signal"
                                                                                 data-about="Picks the signal a Y-axis filter works against"
-                                                                                @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; cOpen = !cOpen"
+                                                                                @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; cOpen = !cOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
                                                                                   x-text="f[param.name] || '- none -'"></span>
@@ -1872,7 +1872,7 @@
                                                                         <button x-ref="qBtn"
                                                                                 data-tour="Y filter quaternion"
                                                                                 data-about="Picks the quaternion a Y-axis filter rotates by"
-                                                                                @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; qOpen = !qOpen"
+                                                                                @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; qOpen = !qOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
                                                                                   x-text="f[param.name] || '- select -'"></span>
@@ -1936,7 +1936,7 @@
                                                                         <button x-ref="oBtn"
                                                                                 data-tour="Y filter vector"
                                                                                 data-about="Picks the vector a Y-axis filter measures from"
-                                                                                @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.scrollY + 2, left: r.left + window.scrollX, width: r.width }; oOpen = !oOpen"
+                                                                                @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; oOpen = !oOpen"
                                                                                 class="dropdown-trigger-sm">
                                                                             <span class="text-xs truncate"
                                                                                   x-text="f[param.name] || '- none -'"></span>

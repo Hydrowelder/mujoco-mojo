@@ -439,7 +439,8 @@
        :class="!beside && 'shadow-2xl'">
 
     <!-- the left edge, which is dragged to set the sidebar's width (lib/sidebar-width.ts), or double clicked to put the
-         default back. the arrow keys move it when it has the focus -->
+         default back. the arrow keys move it when it has the focus. wholly inside the panel, since the page's
+         scrollbar is just past the edge -->
     <div role="separator"
          aria-orientation="vertical"
          aria-label="Resize SensAI"
@@ -449,7 +450,7 @@
          @dblclick="resetWidth()"
          @keydown.left.prevent="nudgeWidth(-1, $el.parentElement.getBoundingClientRect().width)"
          @keydown.right.prevent="nudgeWidth(1, $el.parentElement.getBoundingClientRect().width)"
-         class="dock-edge absolute inset-y-0 -left-1.5 w-3 z-10 cursor-col-resize touch-none"></div>
+         class="dock-edge dock-edge-inside absolute inset-y-0 -left-px w-2 z-10 cursor-col-resize touch-none"></div>
 
     <!-- header -->
     <div class="flex items-center justify-between px-4 py-3 border-b border-subtle shrink-0">
@@ -683,7 +684,7 @@
     <div class="relative flex-1 min-h-0">
       <div x-ref="messages"
            @scroll="onScroll($el)"
-           class="h-full overflow-y-auto overscroll-contain px-3 pb-3">
+           class="h-full overflow-y-auto overscroll-contain scrollbar-wide px-3 pb-3">
 
         <!-- empty state -->
         <div x-show="messages.length === 0 && !isBusy(activeId)"

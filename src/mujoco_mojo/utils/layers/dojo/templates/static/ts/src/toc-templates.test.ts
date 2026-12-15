@@ -67,19 +67,28 @@ describe("the sections the table of contents lists", () => {
 
   // a fullscreen page is `w-full`, which a left margin would push past the window's edge
   it("gives a fullscreen page exactly the room a sidebar takes, and lets it fill what is left", () => {
-    expect(css()).toMatch(/\[data-dock-room\]\s*\{\s*width: auto;\s*margin-left: var\(--dock-left, 0px\);\s*margin-right: var\(--dock-right, 0px\);/);
+    expect(css()).toMatch(/\[data-dock-room\]\s*\{\s*width: auto;\s*margin-left: var\(--dock-left, 0px\);\s*margin-right: 0;/);
     expect(read("base.html")).toContain("w-full");
   });
 
   // opening a sidebar must not move a page that already has the room, which is what max() against the sidebar is for
   it("moves a centered page only as far as a sidebar would overlap it", () => {
     const rule = css().match(/\[data-dock-room="centered"\]\s*\{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("calc((100% - var(--page-width)) / 2)");
     expect(rule).toMatch(/--page-left: max\(\s*var\(--dock-left, 0px\),\s*min\(/);
-    expect(rule).toContain("calc(100% - var(--dock-right, 0px) - var(--page-width))");
+    // the body ends at a right sidebar, so its width plus the sidebar's is the window's
+    expect(rule).toContain("calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width))");
     expect(rule).toContain("margin-left: var(--page-left)");
-    expect(rule).toContain("max-width: min(var(--page-width), calc(100% - var(--page-left) - var(--dock-right, 0px)))");
+    expect(rule).toContain("max-width: min(var(--page-width), calc(100% - var(--page-left)))");
     expect(css()).toContain("--page-width: 72rem;");
+  });
+
+  // the page's scrollbar then stands at the sidebar's edge, not under the sidebar's own
+  it("scrolls the body, ending at a sidebar on the right", () => {
+    const rule = css().match(/html\[data-dock-right\] body\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("position: relative");
+    expect(rule).toContain("height: 100dvh");
+    expect(rule).toContain("margin-right: var(--dock-right, 0px)");
+    expect(rule).toContain("overflow: auto");
   });
 
   // the page always says how it is laid out, so that a sidebar docked later finds it ready

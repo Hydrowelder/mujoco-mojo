@@ -47,7 +47,7 @@ the menu #}
      @click.away="open = false">
     <button type="button"
             x-ref="facetButton"
-            @click="const r = $refs.facetButton.getBoundingClientRect(); coords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; open = !open"
+            @click="const r = $refs.facetButton.getBoundingClientRect(); coords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; open = !open"
             class="w-full inline-flex items-center justify-between gap-1 bg-well border border-control rounded-md px-1.5 py-1 text-xs font-mono text-ink-strong">
         <span class="truncate"
               x-text="{{ selected }} === null

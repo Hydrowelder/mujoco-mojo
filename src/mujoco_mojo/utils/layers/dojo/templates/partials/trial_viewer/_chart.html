@@ -80,7 +80,7 @@
             <div class="relative"
                  x-data="{ shareCoords: { top: 0, left: 0 } }">
                 <button x-ref="shareBtn"
-                        @click="const r = $refs.shareBtn.getBoundingClientRect(); const w = window.innerWidth >= 640 ? 288 : window.innerWidth - 96; shareCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - w - 16 }; shareOpen = !shareOpen"
+                        @click="const r = $refs.shareBtn.getBoundingClientRect(); const w = window.innerWidth >= 640 ? 288 : window.innerWidth - 96; shareCoords = { top: r.top + window.mojoScrollY(), left: r.left + window.mojoScrollX() - w - 16 }; shareOpen = !shareOpen"
                         class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                         :class="shareOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
                         data-tour="Share"
@@ -164,7 +164,7 @@
             <div class="relative"
                  x-data="{ plotConfigCoords: { top: 0, left: 0 } }">
                 <button x-ref="plotConfigBtn"
-                        @click="const r = $refs.plotConfigBtn.getBoundingClientRect(); const w = window.innerWidth >= 640 ? 320 : window.innerWidth - 96; plotConfigCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - w - 16 }; plotConfigOpen = !plotConfigOpen"
+                        @click="const r = $refs.plotConfigBtn.getBoundingClientRect(); const w = window.innerWidth >= 640 ? 320 : window.innerWidth - 96; plotConfigCoords = { top: r.top + window.mojoScrollY(), left: r.left + window.mojoScrollX() - w - 16 }; plotConfigOpen = !plotConfigOpen"
                         class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                         :class="plotConfigOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
                         data-tour="Edit Plot Configuration"
@@ -992,7 +992,7 @@
         <div class="flex flex-col gap-2">
             <div class="relative">
                 <button x-ref="annBtn"
-                        @click="const r = $refs.annBtn.getBoundingClientRect(); annCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - 288 - 16 }; annotationsOpen = !annotationsOpen"
+                        @click="const r = $refs.annBtn.getBoundingClientRect(); annCoords = { top: r.top + window.mojoScrollY(), left: r.left + window.mojoScrollX() - 288 - 16 }; annotationsOpen = !annotationsOpen"
                         class="sidebar-btn disabled:opacity-40"
                         :class="{
                     'text-accent-500 bg-accent-100/50 dark:bg-chip/50': annotationsOpen && config.plotType !== 'polar',
@@ -1160,7 +1160,7 @@
             <div class="relative"
                  x-data="{ shapesCoords: { top: 0, left: 0 } }">
                 <button x-ref="shapesBtn"
-                        @click="const r = $refs.shapesBtn.getBoundingClientRect(); shapesCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - 288 - 16 }; shapesOpen = !shapesOpen"
+                        @click="const r = $refs.shapesBtn.getBoundingClientRect(); shapesCoords = { top: r.top + window.mojoScrollY(), left: r.left + window.mojoScrollX() - 288 - 16 }; shapesOpen = !shapesOpen"
                         class="sidebar-btn"
                         :class="{
                 'text-accent-500 bg-accent-100/50 dark:bg-chip/50': shapesOpen && config.plotType !== 'polar',
@@ -1833,7 +1833,7 @@
                      },
                  }">
                 <button x-ref="downloadBtn"
-                        @click="const r = $refs.downloadBtn.getBoundingClientRect(); downloadCoords = { top: r.top + window.scrollY, left: r.left + window.scrollX - 256 - 16 }; downloadOpen = !downloadOpen"
+                        @click="const r = $refs.downloadBtn.getBoundingClientRect(); downloadCoords = { top: r.top + window.mojoScrollY(), left: r.left + window.mojoScrollX() - 256 - 16 }; downloadOpen = !downloadOpen"
                         class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                         :class="downloadOpen ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : ''"
                         data-tour="Download Data or Image"

@@ -19,7 +19,7 @@
             :class="{{ value_class_expr }}"
             :disabled="!hasUnitMenu({{ metric_expr }})"
             :title="hasUnitMenu({{ metric_expr }}) ? 'Show in another unit' : ''"
-            @click="const r = $refs.unitButton.getBoundingClientRect(); unitCoords = { top: r.bottom + window.scrollY + 4, left: r.left + window.scrollX }; unitOpen = !unitOpen">
+            @click="const r = $refs.unitButton.getBoundingClientRect(); unitCoords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; unitOpen = !unitOpen">
         <span x-text="metricValueText({{ metric_expr }})"></span>
         <svg x-show="hasUnitMenu({{ metric_expr }})"
              class="w-2.5 h-2.5 shrink-0"

@@ -9,6 +9,7 @@
 import type { DojoStore } from "../models";
 import type { AlpineMagics } from "../types/global";
 import { setDock } from "./dock";
+import { pageScrollHeight, pageScrollY, scrollPageTo } from "./page-scroll";
 import { loadFlag, saveFlag } from "./stored-flag";
 import { TOC_WIDTH, dragEdge } from "./sidebar-width";
 import { KEY_STEP, applyWidth, clampWidth, loadWidth, saveWidth } from "./toc-width";
@@ -149,13 +150,14 @@ export function tableOfContents() {
         { signal: stop.signal },
       );
       (this as unknown as AlpineMagics).$watch("$store.dojo.isFullscreen", () => this._relayout());
+      // in the capture phase, which also hears the body when it is what scrolls
       window.addEventListener(
         "scroll",
         () => {
-          this.scrolled = window.scrollY > TOP_AFTER;
+          this.scrolled = pageScrollY() > TOP_AFTER;
           if (this.open) this._schedule();
         },
-        { passive: true, signal: stop.signal },
+        { capture: true, passive: true, signal: stop.signal },
       );
       // capture, to run ahead of base.html's escape handler, which leaves fullscreen
       window.addEventListener("keydown", (e) => this._onKey(e), { capture: true, signal: stop.signal });
@@ -194,10 +196,10 @@ export function tableOfContents() {
       if (titles.join("\n") !== this.titles.join("\n")) this.titles = titles;
       const icons = sections.map(iconOf);
       if (icons.join("\n") !== this.icons.join("\n")) this.icons = icons;
-      this.scrolled = window.scrollY > TOP_AFTER;
+      this.scrolled = pageScrollY() > TOP_AFTER;
       const page = {
-        y: window.scrollY,
-        max: document.documentElement.scrollHeight - window.innerHeight,
+        y: pageScrollY(),
+        max: pageScrollHeight() - window.innerHeight,
         viewHeight: window.innerHeight,
       };
       const tops = sections.map((el) => el.getBoundingClientRect().top);
@@ -281,7 +283,7 @@ export function tableOfContents() {
 
     toTop() {
       this.jumpedTo = "";
-      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      scrollPageTo({ top: 0, behavior: scrollBehavior() });
       this.dismiss();
     },
 

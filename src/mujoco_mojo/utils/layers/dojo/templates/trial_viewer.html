@@ -7,23 +7,6 @@
 <script type="module"
         src="{{ asset('trial-viewer.js') }}"></script>
 <style>
-    /* Firefox's scrollbar theming API (no equivalent to ::-webkit-scrollbar-thumb
-       below); main.css's .custom-scrollbar rule doesn't set this, so it's
-       added here rather than duplicating the webkit thumb color rule too.
-       That duplicate previously had its own slightly different dark shade
-       (slate-700 vs main.css's token-driven slate-600) and, loading after
-       main.css in the cascade at equal specificity, silently won on this
-       page only, making the scrollbar thumb one shade darker here than on
-       every other page. */
-    .custom-scrollbar {
-        scrollbar-width: thin;
-        scrollbar-color: var(--color-scrollbar-thumb) transparent;
-    }
-
-    .custom-scrollbar::-webkit-scrollbar {
-        height: 3px;
-    }
-
     /* LiteGraph context menus and dialogs must sit above the lab overlay (z-500) */
     .litecontextmenu,
     .litegraph.litecontextmenu {

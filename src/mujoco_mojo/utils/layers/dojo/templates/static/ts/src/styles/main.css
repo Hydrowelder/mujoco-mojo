@@ -188,16 +188,35 @@ html {
   filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-accent-500) 60%, transparent)) !important;
 }
 
-/* --- 4. Custom Scrollbars (For Trial Logs) --- */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
+/* --- 4. Scrollbars --- */
+/* every one is thin, its thumb alone on a clear track, but those of the page and the sidebars stay full width to be grabbed. the webkit rules are for a browser without the two properties */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar-thumb) transparent;
 }
 
-.custom-scrollbar::-webkit-scrollbar-track {
+html,
+body,
+.scrollbar-wide {
+  scrollbar-width: auto;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 3px;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.scrollbar-wide::-webkit-scrollbar {
+  width: 12px;
+}
+
+::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.custom-scrollbar::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--color-scrollbar-thumb);
   border-radius: 10px;
 }
@@ -274,16 +293,33 @@ kbd {
   width: var(--sensai-room);
 }
 
+/* with a sidebar docked on the right the body scrolls in place of the window, so the page's scrollbar stands at the
+   sidebar's edge and each has its own (lib/page-scroll.ts, which reads and moves whichever scrolls). positioned, so
+   that the menus teleported to the body scroll with the page */
+html[data-dock-right] {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+html[data-dock-right] body {
+  position: relative;
+  height: 100dvh;
+  margin-right: var(--dock-right, 0px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
 /* the page keeps clear of the sidebars docked beside it (lib/dock.ts), which set --dock-left and --dock-right and
    leave them unset when there is none. `base.html` marks the page with how it is laid out. unlayered, to win over the
-   page's centering utilities. 100% is the window's width in each place it is used */
+   page's centering utilities. 100% is the body's width, which already ends at the right sidebar, so adding
+   --dock-right to it gives the window's */
 
 /* a fullscreen page is `w-full`, which with a margin would run past the window's edge, so the width is left to fill
    what the margins leave. it gives up exactly what a sidebar takes */
 [data-dock-room] {
   width: auto;
   margin-left: var(--dock-left, 0px);
-  margin-right: var(--dock-right, 0px);
+  margin-right: 0;
 }
 
 /* a centered page stays where it is while its own margin has room for a sidebar, so opening one does not move it, and
@@ -293,11 +329,11 @@ kbd {
 [data-dock-room="centered"] {
   --page-left: max(
     var(--dock-left, 0px),
-    min(calc((100% - var(--page-width)) / 2), calc(100% - var(--dock-right, 0px) - var(--page-width)))
+    min(calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width)))
   );
   margin-left: var(--page-left);
   margin-right: 0;
-  max-width: min(var(--page-width), calc(100% - var(--page-left) - var(--dock-right, 0px)));
+  max-width: min(var(--page-width), calc(100% - var(--page-left)));
 }
 
 /* a line down a docked sidebar's inner edge shows where to grab it */
@@ -315,6 +351,12 @@ kbd {
 .dock-edge:hover::after,
 .dock-edge:focus-visible::after {
   background: var(--color-accent-500);
+}
+
+/* a handle that may not reach past its sidebar draws its line on the border */
+.dock-edge-inside::after {
+  left: 0;
+  translate: none;
 }
 
 /* a full-width entry shrinking on click reads as a wobble, as an expander header does */

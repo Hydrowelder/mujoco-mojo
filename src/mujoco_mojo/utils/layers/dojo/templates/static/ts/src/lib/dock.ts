@@ -6,6 +6,11 @@
 // each side has one variable, `--dock-left` and `--dock-right`, on the root element. a sidebar sets it to a CSS length,
 // which is usually the variable that sizes it (`var(--toc-room)`) so that a drag on its edge needs no more than that,
 // and removes it when it is closed or not beside the page
+//
+// with a sidebar on the right the body scrolls in place of the window (lib/page-scroll.ts), so that the page's
+// scrollbar is at that sidebar's edge and not behind it
+
+import { scrollPageInBody } from "./page-scroll";
 
 export type DockSide = "left" | "right";
 
@@ -22,4 +27,5 @@ export function setDock(side: DockSide, width: string | null): void {
   const style = document.documentElement.style;
   if (width === null) style.removeProperty(dockVariable(side));
   else style.setProperty(dockVariable(side), width);
+  if (side === "right") scrollPageInBody(width !== null);
 }
