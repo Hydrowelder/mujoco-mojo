@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.filters.filters import ClipFilter
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
+from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 from mujoco_mojo.utils.layers.dojo.lab_graph import (
     NODE_TYPES,
     LabGraph,
@@ -48,6 +49,7 @@ __all__ = [
 ]
 
 _NODE_REF = re.compile(r"^n(\d+)(?:\.(\d+))?$")
+_DECORATED_REF = re.compile(r"^(n\d+(?:\.\d+)?)?\s*\(([^()]+)\)$")
 _NODE_NAME = re.compile(r"^[A-Za-z_][\w \-]*$")
 _VECTOR_PARTS = ("x", "y", "z")
 _QUATERNION_PARTS = ("x", "y", "z", "w")
@@ -90,6 +92,10 @@ def _known(draft: LabDraft) -> str:
 def _find(draft: LabDraft, ref: str) -> tuple[LabNode, int] | None:
     """The node `ref` names (`n3`, or a name given to one, with `.1` for a later output) and the output slot, or None."""
     slot = 0
+    # the lab is listed as `n12 (mag)`, so a model may send the whole of it, or only `(mag)`
+    decorated = _DECORATED_REF.match(ref)
+    if decorated is not None:
+        ref = decorated[1] or decorated[2].strip()
     node_id = draft.names.get(ref)
     if node_id is None:
         match = _NODE_REF.match(ref)
@@ -179,6 +185,9 @@ def _size(node_type: NodeType, inputs: int) -> list[float]:
     if node_type.name == "signal_in":
         return [240.0, 78.0]
     height = 32.0 + 24.0 * len(node_type.fields)
+    # a Signal Out has a plot button under its settings
+    if node_type.name == "signal_out":
+        height += 24.0
     # inputs that grow push the widgets down, above the Lab's line about wiring more
     if node_type.repeats:
         height += 20.0 * inputs + 14.0
@@ -574,7 +583,7 @@ class NewNode(BaseModel):
     """What feeds the node, in order: ids or names of nodes, exact signal names or numbers, such as ["Bodies/box1/xpos:x"] or ["vel", "100"]."""
 
     settings: list[str] | None = None
-    """The node's settings as name=value, such as ["alpha=0.05"]. Leave it out for the defaults."""
+    """The node's settings as name=value, such as ["alpha=0.05"]. Leave it out for the defaults. A signal_out should always have its metadata: ["label=box_speed", "unit=m/s", "quantity=speed", "description=Speed of box1, smoothed"]."""
 
 
 class NodeEdit(BaseModel):
@@ -675,8 +684,24 @@ def remove_nodes(draft: LabDraft, refs: Sequence[str]) -> tuple[LabDraft, list[s
     return _checked(draft, after), [_ref(i, after) for i in sorted(cut)]
 
 
-def describe_lab(draft: LabDraft) -> str:
-    """The lab, one node a line: what it is, what feeds it and the settings that are set."""
+def _units_note(column: object, metadata: Mapping[str, ColumnMetadata]) -> str:
+    """` [unit=m/s, quantity=speed]` for a signal, so what a lab makes from it can be given a unit, or an empty string when nothing is known."""
+    meta = metadata.get(str(column))
+    if meta is None:
+        return ""
+    known = {
+        "unit": meta.unit,
+        "dimension": meta.dimension,
+        "quantity": meta.quantity,
+    }
+    shown = [f"{key}={value}" for key, value in known.items() if value]
+    return f" [{', '.join(shown)}]" if shown else ""
+
+
+def describe_lab(
+    draft: LabDraft, metadata: Mapping[str, ColumnMetadata] | None = None
+) -> str:
+    """The lab, one node a line: what it is, what feeds it and the settings that are set. A signal in is followed by its unit and quantity when `metadata` has them."""
     graph = draft.graph
     if not graph.nodes:
         return "The lab is empty."
@@ -699,10 +724,13 @@ def describe_lab(draft: LabDraft) -> str:
             line += f" {name}" if name else ""
             line += " [changed only in the Lab]"
         else:
-            line += "".join(
-                f" {key}={value}" for key, value in _set_values(node, node_type).items()
-            )
-        lines.append(line)
+            values = _set_values(node, node_type)
+            line += "".join(f" {key}={value}" for key, value in values.items())
+            if node.kind == "signal_in" and metadata:
+                line += _units_note(values.get("column"), metadata)
+        # where the node sits, so "the filter above the subtraction" can be told
+        x, y = (round(v) for v in node.pos[:2]) if len(node.pos) >= 2 else (0, 0)
+        lines.append(f"{line} @({x},{y})")
     return "\n".join(lines)
 
 

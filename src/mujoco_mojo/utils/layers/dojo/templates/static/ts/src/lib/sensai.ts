@@ -33,6 +33,8 @@ export interface SensAIMessage {
   role: "user" | "assistant";
   content: string;
   error?: boolean;
+  // the error is the message running out of model requests, which Continue goes on from
+  limit?: boolean;
   plot_config_update?: object | null;
   routed_to?: string;
   // the model that wrote an assistant reply, when the server said which
@@ -76,6 +78,8 @@ export interface ContextUsage {
 
 export interface SensAIResultPayload {
   message?: string;
+  // on an error: the message ran out of model requests
+  limit?: boolean;
   plot_config_update?: object | null;
   routed_to?: string;
   model?: string | null;
@@ -110,6 +114,10 @@ export const OPEN_KEY = "sensai-open";
 // how many chats can be open at once, so the saved history stays a size the
 // browser's storage can hold
 export const MAX_TABS = 8;
+
+// what the Continue button sends after a message ran out of model requests. the next
+// message has a request budget of its own and the lab and plot as they were left
+export const CONTINUE_MESSAGE = "Continue where you left off.";
 
 // a tab's title is the start of its first message, cut to this many characters.
 // the tab shows only the first few (the strip cuts the rest off), so the title
@@ -263,17 +271,35 @@ export function finalToolCalls(
   return Array.isArray(fromServer) ? fromServer : streamed;
 }
 
+// the plot SensAI changed, as the window event that hands it to the trial viewer carries
+// it: `fold` is true for every step of a message after its first, so the undo history
+// takes the whole message back as one step
+export interface PlotUpdateDetail {
+  config: object;
+  fold: boolean;
+}
+
+// one step of a message's edits, as the server sends it: the lab or the plot as it then stood
+export type EditStep = { kind: "lab"; update: LabUpdate } | { kind: "plot"; config: object };
+
+// how long each step of a message's edits is shown before the next, so a fast model's
+// steps still read as work being done. the last ones are shown at once when the message ends
+export const STEP_REVEAL_MS = 400;
+
 // the reply of a message the user stopped: whatever had been written and the calls made
-// by then, with the ones that had not returned marked as failed
+// by then, with the ones that had not returned marked as failed. `kept` says edits it
+// had already made stay in the plot or lab
 export function stoppedReply(
   written: string,
   calls: SensAIToolCall[],
   ts: number,
+  kept = false,
 ): SensAIMessage {
   const settled = calls.map((c) => (c.status === "running" ? { ...c, status: "failed" as const } : c));
+  const note = kept ? "What it had changed so far was kept." : "";
   return {
     role: "assistant",
-    content: written || "Stopped before there was an answer.",
+    content: [written || "Stopped before there was an answer.", note].filter(Boolean).join("\n\n"),
     stopped: true,
     ...(settled.length > 0 ? { tool_calls: settled } : {}),
     ts,
@@ -445,11 +471,14 @@ export function chatRequestBody(
   page: string | null = null,
   controls: PageControl[] = [],
   lab: OpenLab | null = null,
+  otherPlots: object[] = [],
 ): object {
   return {
     message,
     // the Signal Lab's open tab, so the agent can change the lab in it
     lab,
+    // the other plot tabs, so a lab can be built from a signal and filters plotted there
+    other_plots: otherPlots,
     message_history: context ?? chatHistory(messages),
     // the open trial's signals, so the agent can check the names it uses (empty
     // away from a trial, where there is nothing to check them against)

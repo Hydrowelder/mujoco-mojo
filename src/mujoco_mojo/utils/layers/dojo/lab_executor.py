@@ -161,6 +161,27 @@ class LabExecutor:
         ]
 
     @property
+    def frame_columns(self) -> list[str]:
+        """The quaternion and origin signals that Rotation and Translation nodes name."""
+        return [
+            column
+            for n in self.nodes.values()
+            if self._bare_type(n) in ("rotation", "translation")
+            for key in ("quat_col", "origin_col")
+            if (column := n.get("properties", {}).get(key))
+        ]
+
+    @property
+    def template_names(self) -> list[str]:
+        """The saved templates that Template nodes were picked from."""
+        return [
+            name
+            for n in self.nodes.values()
+            if self._bare_type(n) == "template_ref"
+            if (name := n.get("properties", {}).get("name"))
+        ]
+
+    @property
     def frame_dependencies(self) -> set[str]:
         """
         Parquet columns required by any Rotation or Translation node in this

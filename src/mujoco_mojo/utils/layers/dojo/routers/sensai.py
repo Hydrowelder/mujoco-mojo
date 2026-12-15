@@ -66,6 +66,7 @@ from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.sensai.tools.lab_graph_delta import LabDraft
+from mujoco_mojo.utils.sensai.tools.plot_summary import parse_plots
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
 from mujoco_mojo.utils.sensai.tools.ui_map import with_ui_map
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
@@ -277,6 +278,9 @@ class ChatRequest(BaseModel):
     lab: OpenLab | None = None
     """The tab the Signal Lab has open, or None when it has none."""
 
+    other_plots: list[dict[str, Any]] = Field(default_factory=list)
+    """The configs of the trial viewer's other plot tabs, so the lab agent can build from what they plot. One that is not a plot config is ignored."""
+
     trial_num: int | None = None
     """The number of the trial open in the trial viewer, or None when the message did not come from one."""
 
@@ -331,11 +335,11 @@ _DELEGATION_TOOL_LABELS = {
 _STOPPED_WHILE: dict[str, tuple[str, str]] = {
     "ask_plot_config_agent": (
         " while changing the plot",
-        " The plot was left as it was. Try asking for one change at a time, with the exact signal name if you know it.",
+        " Try asking for one change at a time, with the exact signal name if you know it.",
     ),
     "ask_lab_agent": (
         " while working on the lab",
-        " The lab was left as it was. Try asking for one change at a time, with the exact signal name if you know it.",
+        " Try asking for one change at a time, with the exact signal name if you know it.",
     ),
     "ask_job_status_agent": (
         " while looking at the job",
@@ -358,11 +362,26 @@ def _warn_failed(what: str, exc: BaseException) -> None:
     logger.warning(what, exc_info=exc, extra={"file_only": True})
 
 
-def _stopped_message(delegate: str | None, max_requests: int) -> str:
-    """The error for a message that ran into the request limit of `max_requests`, worded for the specialist that was working on it (none known: the chat agent itself)."""
+_EDITED: dict[str, str] = {
+    "ask_plot_config_agent": "plot",
+    "ask_lab_agent": "lab",
+}
+"""What each editing specialist changes, for saying whether it was left alone."""
+
+
+def _stopped_message(
+    delegate: str | None, max_requests: int, *, kept: bool = False
+) -> str:
+    """The error for a message that ran into the request limit of `max_requests`, worded for the specialist that was working on it (none known: the chat agent itself). `kept` is whether what it had changed by then stays."""
     while_, advice = _STOPPED_WHILE.get(
         delegate or "", ("", " Try rephrasing your request.")
     )
+    if edited := _EDITED.get(delegate or ""):
+        advice = (
+            f" What it had changed in the {edited} so far was kept.{advice}"
+            if kept
+            else f" The {edited} was left as it was.{advice}"
+        )
     return f"SensAI stopped after {max_requests} model requests without finishing{while_}.{advice} The limit is sensai.max_requests in settings."
 
 
@@ -428,6 +447,20 @@ def _lab_update(lab: OpenLab | None, deps: SensAIDeps) -> dict[str, Any] | None:
         "name": name,
         "graph": draft.graph.model_dump(mode="json"),
     }
+
+
+def _changes(
+    lab: OpenLab | None,
+    plot: PlotConfig | None,
+    deps: SensAIDeps,
+) -> dict[str, dict[str, Any]]:
+    """What the message has changed so far, by the name of the event that carries it: the lab and the plot are sent the same way, and a change that was made is the only one listed."""
+    plot_update = _changed_plot_config(plot, deps.current_plot_config)
+    found = {
+        "lab_update": _lab_update(lab, deps),
+        "plot_config_update": plot_update.model_dump() if plot_update else None,
+    }
+    return {event: update for event, update in found.items() if update is not None}
 
 
 def _tool_calls(trace: ToolTrace) -> list[dict[str, Any]]:
@@ -536,6 +569,8 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         job_status=shared.CURRENT_JOB,
         column_manifest=column_manifest,
         current_plot_config=current_plot_config,
+        other_plots=parse_plots(body.other_plots),
+        user_message=body.message,
         versus=body.versus,
         trial_num=body.trial_num,
         page=body.page if body.page in DOJO_PAGES else None,
@@ -576,8 +611,21 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # tool calls after the fact once the whole run finishes.
         queue: asyncio.Queue[dict[str, str] | None] = asyncio.Queue()
 
+        # what the editing agents have changed, as the browser was last told. each tool
+        # call that goes through sends the lab and the plot as they now are, so the page
+        # shows every step as it is made, not only when the reply is done
+        sent: dict[str, dict[str, Any]] = {}
+
+        async def send_changes() -> None:
+            for event, update in _changes(body.lab, current_plot_config, deps).items():
+                if update != sent.get(event):
+                    sent[event] = update
+                    await queue.put({"event": event, "data": json.dumps(update)})
+
         async def emit(event: str, payload: dict[str, Any]) -> None:
             await queue.put({"event": event, "data": json.dumps(payload)})
+            if event == "tool_end" and payload.get("status") == "ok":
+                await send_changes()
 
         # every tool call of the message, the specialists' included, is recorded and
         # sent as it starts and ends, and the whole list goes with the reply
@@ -674,7 +722,9 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # otherwise end as a finished reply that is one word long
         if stream_exc is not None or not accumulated:
             if isinstance(stream_exc, UsageLimitExceeded):
-                detail = _stopped_message(capture.delegate, deps.max_requests)
+                detail = _stopped_message(
+                    capture.delegate, deps.max_requests, kept=bool(sent)
+                )
             elif stream_exc and accumulated:
                 detail = f"The reply was cut off.\n\n{error_message(stream_exc)}"
             elif stream_exc:
@@ -684,35 +734,35 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             if accumulated:
                 # what arrived stays with the error, since it can be most of an answer
                 detail += f"\n\nWhat the model had written:\n\n{accumulated}"
+            if sent and not isinstance(stream_exc, UsageLimitExceeded):
+                detail += "\n\nWhat it had changed before then was kept."
             yield {
                 "event": "error",
                 "data": json.dumps(
-                    {"detail": detail, "tool_calls": _tool_calls(trace)}
+                    {
+                        "detail": detail,
+                        "tool_calls": _tool_calls(trace),
+                        "limit": isinstance(stream_exc, UsageLimitExceeded),
+                    }
                 ),
             }
             return
 
-        plot_config_update = _changed_plot_config(
-            current_plot_config, deps.current_plot_config
-        )
+        changes = _changes(body.lab, current_plot_config, deps)
         versus_update = deps.versus if deps.versus != body.versus else None
         yield {
             "event": "result",
             "data": json.dumps(
                 {
                     "message": _with_script(accumulated, deps.trendify_script),
-                    "plot_config_update": (
-                        plot_config_update.model_dump()
-                        if plot_config_update is not None
-                        else None
-                    ),
+                    "plot_config_update": changes.get("plot_config_update"),
                     "versus_update": (
                         versus_update.model_dump(mode="json")
                         if versus_update is not None
                         else None
                     ),
                     "routed_to": capture.routed_to,
-                    "lab_update": _lab_update(body.lab, deps),
+                    "lab_update": changes.get("lab_update"),
                     "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),

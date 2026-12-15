@@ -375,6 +375,14 @@ describe("stoppedReply", () => {
     expect(reply).not.toHaveProperty("tool_calls");
   });
 
+  it("says what it had changed was kept, when something was", () => {
+    expect(stoppedReply("Half an", [], 5, true).content).toBe("Half an\n\nWhat it had changed so far was kept.");
+    expect(stoppedReply("", [], 5, true).content).toBe(
+      "Stopped before there was an answer.\n\nWhat it had changed so far was kept.",
+    );
+    expect(stoppedReply("Half an", [], 5).content).toBe("Half an");
+  });
+
   it("is marked as stopped in the exported history", () => {
     const out = historyExport([stoppedReply("", [], 5)], new Date(0)) as { messages: object[] };
 
@@ -413,7 +421,15 @@ describe("chatRequestBody", () => {
       page: null,
       controls: [],
       lab: null,
+      other_plots: [],
     });
+  });
+
+  it("sends the other plots, so a lab can be built from what they show", () => {
+    const other = { title: "Reference" };
+    expect(
+      chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], null, [other]),
+    ).toMatchObject({ other_plots: [other] });
   });
 
   it("sends the Signal Lab's open tab", () => {

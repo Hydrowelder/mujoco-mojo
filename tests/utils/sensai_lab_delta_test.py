@@ -74,10 +74,10 @@ class TestBuilding:
         # the derivative is with respect to time, which was wired for it
         assert run(draft) == {"speed": [0.0, 2.0, 4.0]}
         assert describe_lab(draft).splitlines() == [
-            "n1 signal_in column=a/xpos:x",
-            "n2 signal_in column=time",
-            "n3 (vel) derivative(n1, n2)",
-            "n4 (speed) signal_out(n3) label=speed",
+            "n1 signal_in column=a/xpos:x @(40,40)",
+            "n2 signal_in column=time @(40,158)",
+            "n3 (vel) derivative(n1, n2) @(340,40)",
+            "n4 (speed) signal_out(n3) label=speed @(600,40)",
         ]
 
     def test_a_signal_or_number_used_twice_is_read_by_one_node(self) -> None:
@@ -156,9 +156,33 @@ class TestEditing:
         after = edit_node(draft, "smooth", ["size"], [], COLUMNS)
 
         assert describe_lab(after).splitlines()[3] == (
-            "n4 (smooth) low_pass(n6) alpha=0.5"
+            "n4 (smooth) low_pass(n6) alpha=0.5 @(600,40)"
         )
         assert len(after.graph.links) == len(draft.graph.links)
+
+    def test_where_each_node_sits_is_listed_so_above_and_before_can_be_told(
+        self,
+    ) -> None:
+        draft = add(speed(), "size", "absolute_value", ["vel"])
+
+        places = {
+            line.split()[0]: line.rsplit("@", 1)[1]
+            for line in describe_lab(draft).splitlines()
+        }
+
+        # the new node is placed beside the node that feeds it, below the one already there
+        assert places["n6"] == "(600,120)"
+        assert places["n4"] == "(600,40)"
+
+    @pytest.mark.parametrize(
+        "reference", ["n6", "size", "n6 (size)", "(size)", " n6 (size) "]
+    )
+    def test_a_node_is_found_by_the_way_the_lab_lists_it(self, reference: str) -> None:
+        draft = add(speed(), "size", "absolute_value", ["vel"])
+
+        after, _ = remove_nodes(draft, [reference])
+
+        assert [n.id for n in after.graph.nodes if n.kind == "absolute_value"] == []
 
     def test_the_widgets_of_an_edited_node_are_left_to_its_properties(self) -> None:
         draft = speed()

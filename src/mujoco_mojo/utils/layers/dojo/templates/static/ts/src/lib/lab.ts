@@ -22,6 +22,19 @@ export interface LabSchema {
   is_template: boolean;
   template_inputs: string[];
   template_outputs: string[];
+  // signals that rotation and translation nodes name
+  frame_columns?: string[];
+  // saved templates the lab holds as nodes
+  templates?: string[];
+}
+
+// the lab and output a column such as `Lab/folder/name/output` comes from
+export function sourceLab(column: string): { lab: string; output: string } | null {
+  if (!column.startsWith("Lab/")) return null;
+  // lab names may contain '/' (nested folders), so split from the right
+  const rest = column.slice(4);
+  const split = rest.lastIndexOf("/");
+  return split > 0 ? { lab: rest.slice(0, split), output: rest.slice(split + 1) } : null;
 }
 
 export function labUrl(name: string): string {
@@ -123,16 +136,10 @@ export function staleLabs(schemas: LabSchema[], saved: string): Set<string> {
   const dependents = new Map<string, string[]>();
   for (const lab of schemas) {
     for (const col of lab.signal_in_columns) {
-      if (col.startsWith("Lab/")) {
-        // lab names may contain '/' (nested folders); the output label is
-        // always the final segment, so split from the right
-        const depRest = col.slice(4);
-        const depSplitIdx = depRest.lastIndexOf("/");
-        const src = depSplitIdx >= 0 ? depRest.slice(0, depSplitIdx) : "";
-        if (src) {
-          if (!dependents.has(src)) dependents.set(src, []);
-          dependents.get(src)!.push(lab.name);
-        }
+      const src = sourceLab(col)?.lab;
+      if (src) {
+        if (!dependents.has(src)) dependents.set(src, []);
+        dependents.get(src)!.push(lab.name);
       }
     }
   }

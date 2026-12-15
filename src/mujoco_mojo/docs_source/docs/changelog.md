@@ -8,6 +8,10 @@
 
 - SensAI builds a new signal in the Signal Lab from a description of it, and changes the lab that is open
 - The Signal Lab's Add Node list is searchable and shows each node's description, inputs, and settings
+- The Signal Lab shows a lab's lineage, and opens the lab behind a signal or template
+- A Signal Out node can put its signal on the plot
+- SensAI's lab and plot edits appear as it makes them, and stay when you stop it
+- A Continue button on SensAI's reply goes on after a message runs out of model requests
 
 ### Changed
 

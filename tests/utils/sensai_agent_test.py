@@ -3023,6 +3023,37 @@ class TestChatRoute:
             "The last change could not be applied: the plot-config agent could not finish."
         )
 
+    def test_each_edit_to_the_plot_is_sent_as_it_is_made(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="rename twice"), say("Renamed.")],
+            [
+                call("edit_plot_config", changes={"title": "One"}),
+                call("edit_plot_config", changes={"title": "Two"}),
+                say("Renamed."),
+            ],
+        )
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": "rename twice",
+                "all_columns": COLUMNS,
+                "current_plot_config_json": make_config().model_dump_json(),
+            },
+        )
+
+        blocks = response.text.split("\r\n\r\n")
+        steps = [
+            json.loads(b.split("data: ", 1)[1])["title"]
+            for b in blocks
+            if b.startswith("event: plot_config_update")
+        ]
+        assert steps == ["One", "Two"]
+        assert self.result(response.text)["plot_config_update"]["title"] == "Two"
+
     def test_the_edits_before_a_failure_still_reach_the_plot(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -3937,10 +3968,21 @@ class TestChatRoute:
             itertools.repeat(counted(say("nothing to do"))),
         )
 
-        detail = self.error(self.post(client, monkeypatch, model))["detail"]
+        error = self.error(self.post(client, monkeypatch, model))
 
-        assert f"stopped after {limit} model requests" in detail
+        assert f"stopped after {limit} model requests" in error["detail"]
         assert len(requests) == limit
+        assert error["limit"] is True
+
+    def test_an_error_that_is_not_the_limit_is_not_marked_as_it(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Continue is offered only for the limit, since going on from another error would only repeat it."""
+        model = self.router_model([say("")], [say("")])
+
+        error = self.error(self.post(client, monkeypatch, model))
+
+        assert error["limit"] is False
 
     def test_the_versus_limit_is_the_one_in_settings(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

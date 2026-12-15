@@ -31,6 +31,12 @@ class SensAIDeps:
     current_plot_config: PlotConfig | None
     """The plot config currently active in the trial viewer, or None if not set."""
 
+    other_plots: list[PlotConfig] = field(default_factory=list)
+    """The plots open in the trial viewer's other tabs, which the lab agent reads so it can build from a signal and the filters on it."""
+
+    user_message: str = ""
+    """What the user typed, which the editing agents are shown beside the request the chat agent wrote from it, since a paraphrase loses names and details."""
+
     edit_refusal: str | None = None
     """Why the latest edit of the plot or lab agent (or a profile load) was refused, or None if it was not. When the model keeps repeating a refused call until it runs out of tries, the chat agent tells the user this instead of the turn failing."""
 

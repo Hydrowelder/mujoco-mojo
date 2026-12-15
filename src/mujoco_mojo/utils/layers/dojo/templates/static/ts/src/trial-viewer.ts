@@ -287,6 +287,8 @@ import "./lib/color-picker";
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
+import type { PlotUpdateDetail } from "./lib/sensai";
+import { labLineage } from "./lib/lab-lineage";
 import { labPicker } from "./lib/lab-picker";
 import { loadMathJax } from "./lib/mathjax-loader";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
@@ -963,12 +965,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     // History
     // -----------------------------------------------------------------------
+    // set for a change that continues SensAI's last one, which takes its place in the history
+    _foldHistory: false,
+
     pushHistory() {
       if (this.isUndoing) return;
+      const fold = this._foldHistory;
+      this._foldHistory = false;
       const next = pushSnapshot(
         { stack: this.historyStack, index: this.historyIndex },
         JSON.stringify(this.config),
         this.maxHistory,
+        fold,
       );
       if (!next) return;
       this.historyStack = next.stack;
@@ -2571,8 +2579,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   ?.focus();
                 break;
               case "escape": {
-                // the node picker lies over the Lab, so it closes first and alone
-                if (window.mojoLabClosePicker?.()) {
+                // the Lab's node picker and lineage dialog close first and alone
+                if (window.mojoLabClosePicker?.() || window.mojoLabCloseLineage?.()) {
                   e.stopImmediatePropagation();
                   break;
                 }
@@ -3043,9 +3051,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         .catch(() => {});
 
       window.addEventListener("mojo-sensai-plot-config", (e) => {
-        const detail = (e as CustomEvent<PlotConfig>).detail;
-        if (detail && typeof detail === "object") {
-          this.config = { ...detail };
+        const detail = (e as CustomEvent<PlotUpdateDetail>).detail;
+        if (detail?.config && typeof detail.config === "object") {
+          // the steps of one message undo as one
+          this._foldHistory = detail.fold;
+          this.config = { ...(detail.config as PlotConfig) };
         }
       });
 
@@ -4739,10 +4749,17 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // puts a lab from a SensAI reply into the tabs
     _applySensAILab(detail: LabUpdateDetail) {
       if (this.labOpen) this._saveTabs();
-      const applied = applyLabUpdate(this.labTabs, this.labActiveTabId ?? "", detail.update, detail.sent);
+      const applied = applyLabUpdate(
+        this.labTabs,
+        this.labActiveTabId ?? "",
+        detail.update,
+        detail.sent,
+        detail.follow,
+      );
       detail.applied = appliedUpdate(applied, detail.update);
       const { tab } = applied;
-      window.mojoLabRecordChange?.(tab.id, applied.previous);
+      // the steps of one message undo as one
+      window.mojoLabRecordChange?.(tab.id, applied.previous, detail.follow !== undefined);
       // sets the active tab at once, and redraws it when the lab is open
       if (applied.activate || tab.id === this.labActiveTabId) void this._activateTab(tab.id);
       this._persistTabs();
@@ -4962,9 +4979,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    async saveLabGraph(name: string, graph: object) {
+    // whether the lab was saved
+    async saveLabGraph(name: string, graph: object): Promise<boolean> {
       const trimmed = name.trim();
-      if (!trimmed) return;
+      if (!trimmed) return false;
       const exists = this.labSchemas.some((s) => s.name === trimmed);
       if (exists) {
         const ok = await window.mojoConfirm?.({
@@ -4974,7 +4992,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           cancelLabel: "Cancel",
           variant: "warning",
         });
-        if (!ok) return;
+        if (!ok) return false;
       }
       try {
         const resp = await fetch(labUrl(trimmed), {
@@ -4985,7 +5003,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (!resp.ok) {
           const detail = await resp.text().catch(() => resp.statusText);
           this.notify(`Save failed: ${detail}`, "error");
-          return;
+          return false;
         }
         this.notify(`Lab "${trimmed}" saved`, "success");
         // the just-saved content is the new clean baseline for the active tab
@@ -5033,9 +5051,34 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         } catch {
           // non-critical: plot drops stale trace until background discovery refetches
         }
+        return true;
       } catch (err) {
         this.notify(`Save failed: ${String(err)}`, "error");
+        return false;
       }
+    },
+
+    // puts a Signal Out of the open lab on the Y axes and closes the lab
+    async plotLabOutput(label: string) {
+      const name = this.labName.trim();
+      if (!name) {
+        this.notify("Name the lab beside Save, then plot it", "info");
+        document.getElementById("lab-name-input")?.focus();
+        return;
+      }
+      // outputs are computed from the saved lab, so what is on the canvas has to be saved
+      const saved = this.labSchemas.some((s) => s.name === name);
+      if (!saved || window.mojoLabHasUnsavedChanges?.()) {
+        const graph = window.mojoLabSerialize?.();
+        if (!graph || !(await this.saveLabGraph(name, graph))) return;
+      }
+      const column = `Lab/${name}/${label}`;
+      if (!this.columns.includes(column)) {
+        this.notify(`"${name}" can't run on this trial`, "error");
+        return;
+      }
+      if (!this.config.yAxes[column]) this.toggleY(column);
+      this.labOpen = false;
     },
 
     selectNodeColumn(col: string) {
@@ -5764,3 +5807,4 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
 window.trialViewer = trialViewer;
 window.labPicker = labPicker;
+window.labLineage = labLineage;

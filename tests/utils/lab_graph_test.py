@@ -139,6 +139,27 @@ class TestSavingALab:
         assert response.status_code == 422
         assert not list(tmp_path.rglob("*.json"))
 
+    def test_the_list_says_what_a_lab_is_built_from(self, client: TestClient) -> None:
+        lab = graph()
+        lab["nodes"] += [
+            {
+                "id": 90,
+                "type": "Vector/rotation",
+                "properties": {"quat_col": "Lab/a/q", "origin_col": ""},
+            },
+            {
+                "id": 91,
+                "type": "Template/template_ref",
+                "properties": {"name": "smooth"},
+            },
+        ]
+        client.post("/mosaic/api/lab/a", json=lab)
+
+        [listed] = client.get("/mosaic/api/lab").json()
+
+        assert listed["frame_columns"] == ["Lab/a/q"]
+        assert listed["templates"] == ["smooth"]
+
 
 def _one_node(kind: str, columns: list[str]) -> dict[str, Any]:
     """A lab with one node of `kind`, fed by `columns` and named `out`."""

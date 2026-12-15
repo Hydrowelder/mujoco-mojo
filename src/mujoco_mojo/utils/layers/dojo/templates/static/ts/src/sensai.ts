@@ -8,6 +8,7 @@ import { setDock } from "./lib/dock";
 import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
 import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
+import { readOtherPlots } from "./lib/sensai-plots";
 import { openLabInViewer, readOpenLab, sendLabUpdate, type LabUpdate, type OpenLab } from "./lib/sensai-lab";
 import {
   DOCK_QUERY,
@@ -60,11 +61,15 @@ import {
   toolResultLabel,
   toolResultText,
   BUBBLE_SETTLE_MS,
+  CONTINUE_MESSAGE,
   SCROLL_HOLD_MS,
+  STEP_REVEAL_MS,
   TABS_KEY,
+  type EditStep,
   type Exchange,
   type SensAIMessage,
   type SensAITab,
+  type PlotUpdateDetail,
   type SensAIToolCall,
   type SensAITour,
   type SseEvent,
@@ -154,6 +159,14 @@ function sensai() {
     _abort: null as AbortController | null,
     // the Signal Lab tab the running request was sent with
     _sentLab: null as OpenLab | null,
+    // what the running request has put on the page so far: the lab as it went into its
+    // tab (with the graph it was made from, and whether the tab is laid out as it grows),
+    // and the plot
+    _streamedLab: null as { applied: LabUpdate; graph: object; arrange: boolean } | null,
+    _streamedPlot: null as object | null,
+    // the steps of the running request that are held back to be shown one at a time
+    _stepQueue: [] as EditStep[],
+    _stepTimer: null as number | null,
     _compactAbort: null as AbortController | null,
     // the listener that takes in the chats another browser tab saves, kept to remove it
     _onStorage: null as ((event: StorageEvent) => void) | null,
@@ -201,6 +214,19 @@ function sensai() {
     // whether message `i` is the latest one the user sent, which starts open
     isLastUserMessage(i: number): boolean {
       return lastUserIndex(this.messages) === i;
+    },
+
+    // whether message `i` is the chat's latest and is a message that ran out of model
+    // requests, which Continue goes on from
+    canContinue(i: number): boolean {
+      const tab = this.activeTab;
+      if (!tab || i !== tab.messages.length - 1 || !tab.messages[i]?.limit) return false;
+      return !this.isBusy(tab.id);
+    },
+
+    // asks SensAI to go on where the last message ran out of requests, with a budget of its own
+    continueChat() {
+      return this.send(CONTINUE_MESSAGE);
     },
 
     isRunning(id: string): boolean {
@@ -719,12 +745,89 @@ function sensai() {
 
     // puts the reply of a stopped message in its chat, with whatever there was of it. a
     // chat that was closed is gone, and a message already answered needs none
-    _noteStopped(tab: SensAITab, written = "", calls: SensAIToolCall[] = []) {
+    _noteStopped(tab: SensAITab, written = "", calls: SensAIToolCall[] = [], lab: LabUpdate | null = null, kept = false) {
       const open = this.tabs.some((t) => t.id === tab.id);
       if (!open || tab.messages[tab.messages.length - 1]?.role !== "user") return;
       const show = this._followReply(tab);
-      tab.messages.push(stoppedReply(written, calls, Date.now()));
+      tab.messages.push({ ...stoppedReply(written, calls, Date.now(), kept), ...(lab ? { lab_update: lab } : {}) });
       show();
+    },
+
+    // puts a lab the running request changed into the Signal Lab as it is made. the first
+    // step goes where a whole reply would, and each later one goes into the tab the
+    // first made, which it takes over only while nobody has edited it since
+    _streamLab(update: LabUpdate) {
+      const last = this._streamedLab;
+      if (!last) {
+        const applied = sendLabUpdate(update, this._sentLab);
+        this._streamedLab = { applied, graph: update.graph, arrange: update.tab_id === null };
+        return;
+      }
+      const sent: OpenLab = { tab_id: last.applied.tab_id ?? "", name: last.applied.name, graph: last.graph };
+      const applied = sendLabUpdate(
+        { ...update, tab_id: last.applied.tab_id },
+        sent,
+        { name: last.applied.name, arrange: last.arrange },
+      );
+      this._streamedLab = { applied, graph: update.graph, arrange: last.arrange };
+    },
+
+    // puts the plot the running request changed on the page as it is made. it is saved
+    // here too, since the next request in line reads the plot from storage, and every
+    // step after the first replaces the one before in the undo history
+    _streamPlot(config: object) {
+      try {
+        localStorage.setItem("mojo_mosaic_config", JSON.stringify(config));
+      } catch { /* ignore */ }
+      const detail: PlotUpdateDetail = { config, fold: this._streamedPlot !== null };
+      this._streamedPlot = config;
+      window.dispatchEvent(new CustomEvent("mojo-sensai-plot-config", { detail }));
+    },
+
+    // holds a step of the running request's edits and shows one every STEP_REVEAL_MS, so
+    // the steps read as work being done even when the server sends several at once, as
+    // the text does with its reveal
+    _queueStep(step: EditStep) {
+      this._stepQueue.push(step);
+      if (this._stepTimer !== null) return;
+      const next = () => {
+        const queued = this._stepQueue.shift();
+        if (!queued) {
+          this._stepTimer = null;
+          return;
+        }
+        this._showStep(queued);
+        this._stepTimer = window.setTimeout(next, STEP_REVEAL_MS);
+      };
+      next();
+    },
+
+    _showStep(step: EditStep) {
+      if (step.kind === "lab") this._streamLab(step.update);
+      else this._streamPlot(step.config);
+    },
+
+    // shows what is still held, all at once and only as it ends, since every step is the
+    // whole lab or plot and the ones before the last are not worth showing. the message is
+    // over, or stopped, and nothing should trail behind its reply
+    _flushSteps() {
+      if (this._stepTimer !== null) {
+        window.clearTimeout(this._stepTimer);
+        this._stepTimer = null;
+      }
+      const held = this._stepQueue;
+      this._stepQueue = [];
+      const lab = held.filter((s) => s.kind === "lab").pop();
+      const plot = held.filter((s) => s.kind === "plot").pop();
+      if (lab) this._showStep(lab);
+      if (plot) this._showStep(plot);
+    },
+
+    // forgets what the last request streamed
+    _resetStreamed() {
+      this._flushSteps();
+      this._streamedLab = null;
+      this._streamedPlot = null;
     },
 
     // ---- sending ----
@@ -732,7 +835,7 @@ function sensai() {
     // adds the message to the open chat and puts the chat in line for its
     // reply. the returned promise settles once every request in line, this
     // one included, has finished
-    async send() {
+    async send(text?: string) {
       // what the model is sent as context is this chat's messages, so they are brought up
       // to date first, in case a save from another browser tab has not been taken in yet.
       // if that tab closed this chat, another one is open now: the text stays in the box
@@ -745,7 +848,7 @@ function sensai() {
         return;
       }
       const tab = this.activeTab;
-      const message = this.input.trim();
+      const message = (text ?? this.input).trim();
       if (!this.local || !tab || !message || this.isBusy(tab.id)) return;
 
       tab.messages.push({ role: "user", content: message, ts: Date.now() });
@@ -753,8 +856,11 @@ function sensai() {
       if (tab.autoTitled !== false && tab.messages.length === 1) {
         tab.title = titleFromMessage(message);
       }
-      tab.draft = "";
-      this.input = "";
+      // a message given outright (Continue) leaves what the user is typing alone
+      if (text === undefined) {
+        tab.draft = "";
+        this.input = "";
+      }
       this._saveTabs();
       this.queue.push(tab.id);
       const finished = this._drain();
@@ -792,6 +898,7 @@ function sensai() {
       this.streamingContent = "";
       this.thinkingLabel = null;
       this.toolCalls = [];
+      this._resetStreamed();
       const controller = new AbortController();
       this._abort = controller;
       if (tab.id === this.activeId) this._scrollToLastPrompt();
@@ -819,6 +926,7 @@ function sensai() {
               dojoPage(window.location.pathname),
               listControls(),
               this._sentLab,
+              readOtherPlots(),
             ),
           ),
           signal: controller.signal,
@@ -849,8 +957,16 @@ function sensai() {
       } finally {
         this._abort = null;
         if (controller.signal.aborted) {
-          this._noteStopped(tab, this.streamingContent + this._revealQueue, this.toolCalls);
+          this._flushSteps();
+          this._noteStopped(
+            tab,
+            this.streamingContent + this._revealQueue,
+            this.toolCalls,
+            this._streamedLab?.applied ?? null,
+            this._streamedLab !== null || this._streamedPlot !== null,
+          );
         }
+        this._resetStreamed();
         this._saveTabs();
         this.streaming = false;
         this.streamingContent = "";
@@ -926,6 +1042,11 @@ function sensai() {
         } else if (eventType === "tool_start" || eventType === "tool_end") {
           this.toolCalls = applyToolEvent(this.toolCalls, eventType, payload);
           if (tab.id === this.activeId) this._keepUp();
+        } else if (eventType === "lab_update") {
+          // these two events carry the lab or the plot itself, not a reply around it
+          this._queueStep({ kind: "lab", update: payload as unknown as LabUpdate });
+        } else if (eventType === "plot_config_update") {
+          this._queueStep({ kind: "plot", config: payload });
         } else if (eventType === "text_delta" && typeof payload.delta === "string") {
           if (!this.streaming) {
             this.streaming = true;
@@ -936,11 +1057,22 @@ function sensai() {
         } else if (eventType === "result") {
           const show = this._followReply(tab);
           this._flushReveal();
+          this._flushSteps();
           const content = resultContent(payload.message, this.streamingContent);
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
           tab.context = carriedContext(tab.context, latestQuestion(tab.messages), content, payload.conversation);
           tab.contextUsage = parseContextUsage(payload.context) ?? tab.contextUsage;
-          const lab = payload.lab_update ? sendLabUpdate(payload.lab_update, this._sentLab) : null;
+          // each step was put on the page as it was made, so only a result that is not
+          // the last of them (a message with no steps streamed, an older server) goes now
+          const plot = payload.plot_config_update;
+          if (plot && JSON.stringify(plot) !== JSON.stringify(this._streamedPlot)) this._streamPlot(plot);
+          if (
+            payload.lab_update &&
+            JSON.stringify(payload.lab_update.graph) !== JSON.stringify(this._streamedLab?.graph)
+          ) {
+            this._streamLab(payload.lab_update);
+          }
+          const lab = this._streamedLab?.applied ?? null;
           tab.messages.push({
             role: "assistant",
             content,
@@ -952,20 +1084,6 @@ function sensai() {
             ...(lab ? { lab_update: lab } : {}),
             ts: Date.now(),
           });
-          if (payload.plot_config_update) {
-            // saved here as well as by the trial viewer, which does so only after
-            // it has fetched any new signal's data: the next request in line reads
-            // the plot from storage and must not start from the one before this
-            try {
-              localStorage.setItem(
-                "mojo_mosaic_config",
-                JSON.stringify(payload.plot_config_update),
-              );
-            } catch { /* ignore */ }
-            window.dispatchEvent(new CustomEvent("mojo-sensai-plot-config", {
-              detail: payload.plot_config_update,
-            }));
-          }
           if (payload.versus_update) {
             // after the plot update, which the comparison trials' data is fetched for.
             // the store is told now as well, since the viewer publishes its own once it
@@ -986,13 +1104,16 @@ function sensai() {
         } else if (eventType === "error") {
           const show = this._followReply(tab);
           this._flushReveal();
+          this._flushSteps();
           // what it tried before it failed is the most useful thing to show with the error
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
           tab.messages.push({
             role: "assistant",
             content: payload.detail ?? "An error occurred.",
             error: true,
+            ...(payload.limit === true ? { limit: true } : {}),
             ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+            ...(this._streamedLab ? { lab_update: this._streamedLab.applied } : {}),
             ts: Date.now(),
           });
           this.thinkingLabel = null;

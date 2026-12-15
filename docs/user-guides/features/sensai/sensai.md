@@ -101,10 +101,10 @@ Two settings keep a message from running away:
 
 | Setting                    | Default | What it limits                                                                                                                                            |
 | :------------------------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensai.max_requests`      | 12      | The most model requests one message may make. A message that goes over is stopped with an error that names this setting, and your plot is left as it was. |
+| `sensai.max_requests`      | 12      | The most model requests one message may make. A message that goes over is stopped with an error that names this setting, and your edits so far stay.       |
 | `sensai.max_versus_trials` | 50      | The most trials one message may add to [versus mode](../dojo/mosaic.md#versus-mode), since each one loads its data. Ask again to add the next batch.      |
 
-`max_requests` limits each question in Reloaded the same way.
+A message that stops at the request limit has a **Continue** button on its reply. It sends a new message, with a request limit of its own, that asks SensAI to go on from where it left off. `max_requests` limits each question in Reloaded the same way.
 
 ### Long conversations
 

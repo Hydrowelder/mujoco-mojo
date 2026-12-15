@@ -32,7 +32,7 @@ from ..tools.plot_config_delta import (
     remove_plot_signals,
 )
 from ..tools.versus import VersusError, change_versus, describe_versus
-from .editing import refusal
+from .editing import refusal, users_words
 
 logger = get_logger(__name__)
 
@@ -131,6 +131,8 @@ plot_config_agent: Agent[SensAIDeps, str] = Agent(
     system_prompt=_SYSTEM_PROMPT,
 )
 
+plot_config_agent.instructions(users_words)
+
 
 @plot_config_agent.instructions
 async def current_plot(ctx: RunContext[SensAIDeps]) -> str:
@@ -144,24 +146,28 @@ async def current_plot(ctx: RunContext[SensAIDeps]) -> str:
 def _search(
     ctx: RunContext[SensAIDeps], query: str
 ) -> list[str] | list[dict[str, str]]:
-    """The signals one query finds, with their descriptions where any has one."""
+    """The signals one query finds, with their description, unit and quantity where they have them."""
     columns = ctx.deps.column_manifest["all"]
     metadata = ctx.deps.column_manifest["column_metadata"]
     found = _find_signals(columns, query, metadata=metadata)
     logger.info("SensAI find_signals %r: %d match(es)", query, len(found))
-    descriptions = {
-        c: meta.description
-        for c in found
-        if (meta := metadata.get(c)) and meta.description
-    }
-    if not descriptions:
+    entries: list[dict[str, str]] = []
+    for column in found:
+        meta = metadata.get(column)
+        entry = {"name": column}
+        if meta is not None:
+            # a unit says what the signal is measured in, which a signal built from it has to know
+            for key, value in (
+                ("description", meta.description),
+                ("unit", meta.unit or meta.dimension),
+                ("quantity", meta.quantity),
+            ):
+                if value:
+                    entry[key] = value
+        entries.append(entry)
+    if all(len(entry) == 1 for entry in entries):
         return found
-    return [
-        {"name": c, "description": descriptions[c]}
-        if c in descriptions
-        else {"name": c}
-        for c in found
-    ]
+    return entries
 
 
 @plot_config_agent.tool
@@ -176,7 +182,7 @@ async def find_signals(
         queries: Every search to make, such as ["box1 xpos", "box2 angular velocity"]. Each is words from the name or from what the signal measures. Case and separators (spaces, `/`, `:`, `_`) do not matter, and every word of a search has to match.
 
     Returns:
-        For each search, up to 25 exact signal names containing every word, shortest first; the closest spellings if none contain them all. When the trial's signals have descriptions, each is an object with its `name` and, where it has one, its `description`.
+        For each search, up to 25 exact signal names containing every word, shortest first; the closest spellings if none contain them all. When the trial's signals have a description, unit or quantity, each is an object with its `name` and those it has.
 
     """
     if not ctx.deps.column_manifest["all"]:

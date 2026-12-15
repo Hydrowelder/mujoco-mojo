@@ -30,9 +30,18 @@ export interface LabReadDetail {
   lab?: OpenLab | null;
 }
 
+// what an earlier update of the same message did to the tab, for the ones after it
+export interface LabFollow {
+  // the name that update gave the tab, which the tab takes the new one over from
+  name: string;
+  // the tab was built by the message, so it is laid out again as it grows
+  arrange: boolean;
+}
+
 export interface LabUpdateDetail {
   update: LabUpdate;
   sent: OpenLab | null;
+  follow?: LabFollow | undefined;
   // the lab as it went into a tab, filled in by the page that took it
   applied?: LabUpdate;
 }
@@ -68,8 +77,9 @@ function nodeCount(graph: object | null): number {
 }
 
 // what a person can change about a lab. pan, zoom and the colors and sizes
-// LiteGraph works out again on loading are left out.
-export function labSignature(graph: object | null): string {
+// LiteGraph works out again on loading are left out, and so are the positions
+// when `positions` is false, which a lab being laid out again moves on its own.
+export function labSignature(graph: object | null, positions = true): string {
   const { nodes = [], links = [], groups = [] } = (graph ?? {}) as GraphShape;
   return JSON.stringify({
     nodes: [...nodes]
@@ -79,12 +89,22 @@ export function labSignature(graph: object | null): string {
         n.type,
         n.title ?? "",
         // LiteGraph writes a position as a list or as a typed array's keys
-        Object.values(n.pos ?? {}).map((v) => Math.round(Number(v))),
+        positions ? Object.values(n.pos ?? {}).map((v) => Math.round(Number(v))) : null,
         Object.entries(n.properties ?? {}).sort(([a], [b]) => a.localeCompare(b)),
       ]),
     links,
     groups,
   });
+}
+
+// the graph with the nodes it shares with `held` where `held` has them
+function keepPositions(graph: object, held: object | null): object {
+  const places = new Map(((held as GraphShape | null)?.nodes ?? []).map((n) => [n.id, n.pos]));
+  const shape = graph as GraphShape;
+  return {
+    ...graph,
+    nodes: (shape.nodes ?? []).map((n) => (places.has(n.id) ? { ...n, pos: places.get(n.id) } : n)),
+  };
 }
 
 export interface AppliedLab {
@@ -97,22 +117,32 @@ export interface AppliedLab {
 
 // puts a lab from a reply into the tabs, changing the given list. the tab the
 // message was sent with is changed in place only when it is still as it was
-// sent, so an edit made while SensAI worked is never overwritten.
+// sent, so an edit made while SensAI worked is never overwritten. an update
+// that follows another of the same message is given that one's tab as `sent`,
+// and keeps the places the tab's nodes were moved to unless the tab is being
+// laid out again as it grows.
 export function applyLabUpdate(
   tabs: LabTab[],
   activeId: string,
   update: LabUpdate,
   sent: OpenLab | null,
+  follow?: LabFollow,
 ): AppliedLab {
   const target = tabs.find((t) => t.id === update.tab_id);
+  const places = !follow;
 
-  if (target && sent?.tab_id === target.id && labSignature(target.graph) === labSignature(sent.graph)) {
+  if (
+    target &&
+    sent?.tab_id === target.id &&
+    labSignature(target.graph, places) === labSignature(sent.graph, places)
+  ) {
     const previous = target.graph;
     // a tab with no baseline would take the change as its clean state
     target.savedState ??= nodeCount(previous) ? JSON.stringify(previous) : "";
-    target.graph = update.graph;
+    target.graph = follow && !follow.arrange ? keepPositions(update.graph, previous) : update.graph;
     target.dirty = true;
-    if (!nodeCount(previous)) target.arrange = true;
+    if (!nodeCount(previous) || follow?.arrange) target.arrange = true;
+    if (follow && target.name === follow.name) target.name = update.name;
     return { tab: target, previous, activate: false };
   }
 
@@ -152,12 +182,12 @@ export function readOpenLab(): OpenLab | null {
   return openLabOf(tabs.find((t) => t.id === activeId));
 }
 
-export function sendLabUpdate(update: LabUpdate, sent: OpenLab | null): LabUpdate {
-  const detail: LabUpdateDetail = { update, sent };
+export function sendLabUpdate(update: LabUpdate, sent: OpenLab | null, follow?: LabFollow): LabUpdate {
+  const detail: LabUpdateDetail = { update, sent, follow };
   window.dispatchEvent(new CustomEvent(LAB_UPDATE_EVENT, { detail }));
   if (detail.applied) return detail.applied;
   const { tabs, activeId } = loadLabTabs();
-  const applied = applyLabUpdate(tabs, activeId, update, sent);
+  const applied = applyLabUpdate(tabs, activeId, update, sent, follow);
   persistLabTabs(tabs, applied.activate ? applied.tab.id : activeId);
   return appliedUpdate(applied, update);
 }

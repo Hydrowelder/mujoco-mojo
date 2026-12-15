@@ -25,9 +25,9 @@
     const LAB_NODES = {{ lab_node_types | tojson }};
     const labChoices = (type, setting) =>
         LAB_NODES.find((n) => n.type.endsWith(`/${type}`)).settings.find((s) => s.name === setting).choices;
-    // vertical space the metadata widgets add to a Signal Out node. a function, since LiteGraph is only
-    // fetched when the lab first opens (loadLiteGraph) and this script runs with the page
-    const soMetaHeight = () => SO_META_FIELDS.length * (LiteGraph.NODE_WIDGET_HEIGHT + 4);
+    // vertical space the metadata widgets and the plot button add to a Signal Out node. a function, since
+    // LiteGraph is only fetched when the lab first opens (loadLiteGraph) and this script runs with the page
+    const soMetaHeight = () => (SO_META_FIELDS.length + 1) * (LiteGraph.NODE_WIDGET_HEIGHT + 4);
 
     // The description readout under a Signal In node: at most SI_DESC_LINES lines
     // of 10px monospace (SI_DESC_CHAR_W px a character, so a line's width is its
@@ -151,7 +151,7 @@
                 ctx.textBaseline = "top";
                 ctx.fillStyle = themeColor("slate-400");
                 descLines.forEach((line, i) => {
-                    ctx.fillText(line, 16, SI_BASE_HEIGHT + 2 + i * SI_DESC_LINE_H);
+                    ctx.fillText(line, 16, _siBaseHeight(this) + 2 + i * SI_DESC_LINE_H);
                 });
                 ctx.restore();
             }
@@ -225,6 +225,12 @@
                 } else {
                     this.addWidget("text", f.name, "", onChange);
                 }
+            });
+            // a button shows its name. it follows the metadata widgets, which onConfigure finds by position
+            this.addWidget("button", "Plot on chart", null, () => {
+                document.dispatchEvent(new CustomEvent("mojo:lab-plot", {
+                    detail: { label: this.properties.label || `out_${this.id}` }
+                }));
             });
             this.size = [200, 55 + soMetaHeight()];
         }
@@ -825,7 +831,9 @@
                         detail: { nodeId: this.id }
                     }));
                 });
-                this.size = [200, 78];
+                // opens the saved template the node was picked from
+                this.addWidget("button", "Open lab", null, () => _openLab(this.properties.name));
+                this.size = [200, 102];
             }
             TemplateRefNode.title = "Template";
             TemplateRefNode.desc = "Runs a saved template as one node, with the template's inputs and outputs.";
@@ -843,7 +851,7 @@
                     ...(this.outputs || []).map(o => o.name || ''),
                 ];
                 this.size[0] = Math.max(200, name.length * 7 + 80, ...allPortLabels.map(l => l.length * 7 + 80));
-                this.size[1] = Math.max(78, 56 + nPorts * 20);
+                this.size[1] = Math.max(102, 80 + nPorts * 20);
             };
             TemplateRefNode.prototype.onDrawForeground = function (ctx) {
                 const cx = this.size[0] / 2;
@@ -1102,13 +1110,14 @@
     window.mojoLabShownTab = () => _labShownTab;
 
     // a tab's graph was changed from outside the canvas, so make the change one that undo can take back
-    window.mojoLabRecordChange = function (tabId, before) {
+    window.mojoLabRecordChange = function (tabId, before, fold = false) {
         const history = _labHistoryFor(tabId);
         if (before && history.stack.length === 0) {
             history.stack.push(JSON.stringify(before));
             history.index = 0;
         }
         history.pending = true;
+        history.fold = fold;
         if (_labShownTab === tabId) _labShownTab = null;
     };
 
@@ -1120,11 +1129,14 @@
     function mojoLabSnapshot() {
         if (!_lab.graph) return;
         const state = _labNormalizedSnapshot();
+        // a change made in steps (SensAI's) takes the place of the one before it, so it undoes as one
+        const fold = _labHistory.fold && _labHistory.index > 0;
+        _labHistory.fold = false;
         if (_labHistory.stack[_labHistory.index] === state) return;
-        _labHistory.stack = _labHistory.stack.slice(0, _labHistory.index + 1);
+        _labHistory.stack = _labHistory.stack.slice(0, _labHistory.index + (fold ? 0 : 1));
         _labHistory.stack.push(state);
         if (_labHistory.stack.length > _LAB_HIST_MAX) _labHistory.stack.shift();
-        else _labHistory.index++;
+        else _labHistory.index = _labHistory.stack.length - 1;
         _labNotifyDirtyChange();
     }
 
@@ -1372,12 +1384,37 @@
         const isCyclic = col && cyclicCols.has(col);
         const notInTrial = col && !cols.includes(col);
         node.color = (isCyclic || notInTrial) ? themeColor("warning-900") : themeColor("node-src");
+        // a third widget, only when the column is a saved lab's output
+        const source = _labSourceOf(col);
+        const opener = (node.widgets || []).findIndex((w) => w.name === "Open lab");
+        if (source && opener < 0) {
+            node.addWidget("button", "Open lab", null, () => _openLab(_labSourceOf(node.properties.column)));
+        } else if (!source && opener >= 0) {
+            node.widgets.splice(opener, 1);
+        }
         // cyclic gets two warning lines (32 px), not-in-trial gets one (18 px), and the
         // description its own lines (with a little room above them) between the two
         const warningHeight = isCyclic ? 32 : (notInTrial ? 18 : 0);
         const descLines = _siDescriptionLines(node);
         const descHeight = descLines.length ? descLines.length * SI_DESC_LINE_H + 6 : 0;
-        node.size[1] = SI_BASE_HEIGHT + descHeight + warningHeight;
+        node.size[1] = _siBaseHeight(node) + descHeight + warningHeight;
+    }
+
+    // the height a Signal In node's slot and widgets take
+    function _siBaseHeight(node) {
+        const opens = (node.widgets || []).some((w) => w.name === "Open lab");
+        return SI_BASE_HEIGHT + (opens ? LiteGraph.NODE_WIDGET_HEIGHT + 4 : 0);
+    }
+
+    // the saved lab that a column such as `Lab/<name>/<output>` comes from, if there is one
+    function _labSourceOf(column) {
+        if (!(column || "").startsWith("Lab/")) return null;
+        const name = column.slice(4, column.lastIndexOf("/"));
+        return _labContext.schemas.some((s) => s.name === name) ? name : null;
+    }
+
+    function _openLab(name) {
+        if (name) document.dispatchEvent(new CustomEvent("mojo:lab-open", { detail: { name } }));
     }
 
     // The lines a Signal In node shows for its column's description: none when the
@@ -1486,7 +1523,7 @@
         const name = (node.properties && node.properties.name) || '';
         const schema = name ? (schemas || []).find(s => s.name === name) : null;
         const nPorts = Math.max((node.inputs || []).length, (node.outputs || []).length, 1);
-        const baseH = Math.max(78, 56 + nPorts * 20);
+        const baseH = Math.max(102, 80 + nPorts * 20);
         let stale = false;
         if (name && node.inputs && node.inputs.length > 0) {
             // a template has been picked — check whether its ports still match the saved schema
@@ -1918,7 +1955,7 @@
         const name = (node.properties && node.properties.name) || '';
         const allLabels = inLabels.concat(outLabels);
         node.size[0] = Math.max(200, name.length * 7 + 80, ...allLabels.map(l => l.length * 7 + 80));
-        node.size[1] = Math.max(78, 56 + Math.max(inLabels.length, outLabels.length, 1) * 20);
+        node.size[1] = Math.max(102, 80 + Math.max(inLabels.length, outLabels.length, 1) * 20);
     }
 
     function _tmplLoad(node) {
@@ -2233,6 +2270,23 @@
                           d="M17 3l4 3-4 3" />
                 </svg>
                 <span class="hidden sm:inline">Arrange</span>
+            </button>
+            <!-- lineage -->
+            <button @click="$dispatch('mojo:lab-lineage')"
+                    data-tour="Lab lineage"
+                    data-about="Shows the labs and templates this lab is built from, and the labs built on it"
+                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
+                    title="Lineage">
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 4h6v5H4zM14 10h6v5h-6zM14 18h6v3h-6zM7 9v10.5h7M7 12.5h7" />
+                </svg>
+                <span class="hidden sm:inline">Lineage</span>
             </button>
             <!-- clear -->
             <button data-tour="Clear graph"
@@ -2607,6 +2661,8 @@
          @mojo:lab-pick-origin.document="nodePickingOrigin = $event.detail.nodeId"
          @mojo:lab-pick-template.document="nodePickingTemplate = $event.detail.nodeId"
          @mojo:lab-refresh.document="refreshLabValidation()"
+         @mojo:lab-open.document="loadLabInNewTab($event.detail.name)"
+         @mojo:lab-plot.document="plotLabOutput($event.detail.label)"
          @mojo:lab-new.document="newTab()"
          @mojo:lab-clear.document="async () => { const ok = await window.mojoConfirm({title:'Clear graph',message:'Remove all nodes and connections?',confirmLabel:'Clear',cancelLabel:'Cancel',variant:'warning'}); if(ok){ mojoLabClear(); window.mojoLabRebaseline?.(); } }"
          @mojo:lab-activate-tab.document="loadLiteGraph().then(() => $nextTick(() => {
@@ -2646,6 +2702,66 @@
                 class="absolute inset-0 outline-none"
                 @change="labGraph = mojoLabSerialize()">
         </canvas>
+
+        <!-- ── lineage: what the open lab is built from, and what is built on it ── -->
+        <div x-data="labLineage()"
+             x-init="$watch('labActiveTabId', () => close())"
+             x-show="open"
+             x-effect="if (!labOpen) close()"
+             @mojo:lab-lineage.document="await loadLabSchemas(); show(labName.trim(), mojoLabSerialize(), labSchemas)"
+             @click.self="close()"
+             data-tour="Lineage tree"
+             data-about="Lists where this lab's signals and templates come from and what uses them; press a lab to open it"
+             data-tour-when="after pressing Lab lineage"
+             data-tour-area="Lineage tree"
+             data-tour-opener="Lab lineage"
+             class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
+             style="display:none;">
+            <div class="panel w-lg max-w-full max-h-full flex flex-col gap-3">
+                <div class="flex items-center justify-between pb-2 border-b border-subtle shrink-0">
+                    <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Lineage</p>
+                    <button @click="close()"
+                            data-tour="Close lineage"
+                            data-about="Closes the lineage"
+                            aria-label="Close"
+                            class="text-ink-muted hover:text-ink-strong transition-colors">
+                        <svg class="w-4 h-4"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2.5"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <p class="font-mono font-bold text-ink-strong shrink-0" x-text="name || 'Unsaved lab'"></p>
+                <div data-tour-skip class="overflow-y-auto custom-scrollbar space-y-3 text-sm">
+                    <template x-for="tree in [{ title: 'Built from', rows: sources, none: 'Reads no other lab.' }, { title: 'Used by', rows: users, none: name ? 'No saved lab uses it.' : 'Save this lab to see what uses it.' }]"
+                              :key="tree.title">
+                        <div>
+                            <p class="text-xs font-black uppercase tracking-widest text-ink-muted" x-text="tree.title"></p>
+                            <p x-show="!tree.rows.length" class="py-1 text-ink-muted" x-text="tree.none"></p>
+                            <template x-for="(row, i) in tree.rows" :key="i">
+                                <button type="button"
+                                        :disabled="row.missing"
+                                        @click="loadLabInNewTab(row.name); close()"
+                                        :style="`padding-left: ${0.5 + row.depth * 1.25}rem`"
+                                        class="w-full flex items-center justify-between gap-3 pr-2 py-1 rounded text-left text-ink-body enabled:hover:bg-accent-500/15 enabled:hover:text-ink-strong disabled:cursor-default">
+                                    <span class="truncate font-mono"
+                                          :class="row.missing && 'text-ink-muted'"
+                                          x-text="(row.depth ? '└ ' : '') + row.name"></span>
+                                    <span class="truncate text-xs"
+                                          :class="row.missing || row.invalid || row.loops ? 'text-warning' : 'text-ink-muted'"
+                                          x-text="note(row)"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
 
         <!-- ── Add Node picker: inside the canvas area, so it centers on the graph beside any sidebar ── -->
         <div x-data="labPicker()"

@@ -51,7 +51,9 @@ The single-signal nodes are the same filters that work in code on a [`MojoDataFr
 
 ## Building a graph with SensAI
 
-With [SensAI](../sensai/sensai.md) set up, you can describe the signal you want in the [chat](sensai.md) instead of wiring it yourself, such as _low-pass the x velocity of box1, integrate it and call it smoothed position_. SensAI builds the lab in a new tab. It can also change the lab in the tab you have open (_add a low-pass before the integral_), leaving the other nodes as they are.
+With [SensAI](../sensai/sensai.md) set up, you can describe the signal you want in the [chat](sensai.md) instead of wiring it yourself, such as _low-pass the x velocity of box1, integrate it and call it smoothed position_. SensAI builds the lab in a new tab. It can also change the lab in the tab you have open (_add a low-pass before the integral_), leaving the other nodes as they are. SensAI sees where each node sits on the canvas, so you can say _remove the filter above the subtraction_, and it sees the signals and filters of your open plots, so you can build from one (_subtract the filtered curve I plotted from box speed_). If a signal you name is in neither the trial nor a plot, it says which one it could not find and builds nothing in its place.
+
+The lab changes in front of you as SensAI works, one step for each edit it makes, and ++ctrl+z++ takes the whole message back at once. If you press Stop, or the message runs into `sensai.max_requests`, the nodes it had already added stay. The plot edits of SensAI appear the same way.
 
 The reply has an **Open in Signal Lab** button, which opens the Lab if it is closed and switches to that tab. Nothing is saved until you press **Save**, and ++ctrl+z++ in the Lab takes a change back. Asking SensAI to undo only takes back plot changes. If you edit the tab while SensAI is working, its result goes to a new tab so your edit is kept.
 
@@ -67,6 +69,7 @@ SensAI does not save labs, plot their outputs or build templates. To turn this o
 | **Refresh** | Checks again that every signal the lab reads exists in this trial. |
 | **Fit**     | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
 | **Arrange** | Lays the nodes out in tidy columns (++ctrl+shift+a++).             |
+| **Lineage** | Shows what the lab is built from and what uses it.                 |
 | **Clear**   | Empties the canvas.                                                |
 | **Save**    | Saves the lab under the name in the box beside it (++ctrl+s++).    |
 | **Load**    | Opens a saved lab in a new tab.                                    |
@@ -83,6 +86,8 @@ Like the plots, the Lab keeps several graphs open at once as tabs: **New** start
 
 Type a name in the box beside **Save** and press **Save**. Use `folder/name` to keep labs in folders (for example `arm/tip-speed`), and ++tab++ completes the folder names. Saved labs live in your user data folder (`~/.local/share/mujoco-mojo/lab/` on Linux), so they are available for every job.
 
+**Plot on chart** on a Signal Out saves the lab if it needs it, adds that output to the Y axes of the plot and closes the Lab. A lab needs a name first.
+
 A saved lab's outputs become **signals of the trial**. Close the Lab and open the Y-axes dropdown: the new signals are listed under `Lab/<lab name>/<label>`, next to the ones the run recorded, and you can plot them, filter them, and put them in a [profile](mosaic.md#saved-profiles) like any other. They are computed when the plot is drawn, so a lab applies to **every** trial that has the signals it reads, and you can flip between trials and [compare them in versus mode](mosaic.md#versus-mode) with no extra step.
 
 !!! note "Lab signals are not stored in your data"
@@ -94,6 +99,16 @@ The **Load** list shows each saved lab with when it changed, and flags the ones 
 - A lab is **valid** only when every signal it reads exists in this trial. A lab that needs a signal you did not record is marked, with the signals it is missing. **Hide invalid** hides them.
 - A lab can read the outputs of another lab, and the Dojo works out the order. Two labs that read each other are flagged as a **circular dependency**.
 - **A-Z** and **Recent** sort the list by name or by when it was changed, and clicking the active one again reverses the order.
+
+---
+
+## Lineage
+
+Labs build on one another: a Signal In can read another lab's output, and a graph can hold a template. Such a Signal In, and every template node, has an **Open lab** button that opens the lab behind it.
+
+**Lineage** in the toolbar draws the whole chain for the lab you are on. **Built from** lists the labs and templates it takes from, and what those take from in turn. **Used by** lists the saved labs built on it, which are the ones a change here reaches. Press a name to open that lab.
+
+A template node holds a copy of the template as it was when you picked it, so pick it again to take in later changes.
 
 ---
 

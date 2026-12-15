@@ -117,6 +117,74 @@ describe("applyLabUpdate", () => {
     expect(blank).toMatchObject({ savedState: "", dirty: true, arrange: true });
   });
 
+  describe("a step that follows another of the same message", () => {
+    const moved = graph(node(1, [300, 40]));
+    const grown = graph(node(1), node(2, [50, 60]));
+
+    it("takes over a tab whose nodes were only laid out again", () => {
+      const tab = savedTab();
+      const sent = { tab_id: tab.id, name: "speed", graph: before };
+      tab.graph = moved;
+
+      const applied = applyLabUpdate([tab], tab.id, { tab_id: tab.id, name: "speed", graph: grown }, sent, {
+        name: "speed",
+        arrange: false,
+      });
+
+      expect(applied.activate).toBe(false);
+      expect(tab.graph).toEqual(graph(node(1, [300, 40]), node(2, [50, 60])));
+    });
+
+    it("lays the tab out again as it grows when it was built by the message", () => {
+      const tab = savedTab();
+      const sent = { tab_id: tab.id, name: "speed", graph: before };
+      tab.graph = moved;
+
+      applyLabUpdate([tab], tab.id, { tab_id: tab.id, name: "speed", graph: grown }, sent, {
+        name: "speed",
+        arrange: true,
+      });
+
+      expect(tab.graph).toBe(grown);
+      expect(tab.arrange).toBe(true);
+    });
+
+    it("still opens a copy when the user changed what a node does", () => {
+      const tab = savedTab();
+      const sent = { tab_id: tab.id, name: "speed", graph: before };
+      tab.graph = graph(node(1, [10, 20], { alpha: 0.5 }));
+      const tabs = [tab];
+
+      const applied = applyLabUpdate(tabs, tab.id, { tab_id: tab.id, name: "speed", graph: grown }, sent, {
+        name: "speed",
+        arrange: false,
+      });
+
+      expect(applied.activate).toBe(true);
+      expect(tabs).toHaveLength(2);
+    });
+
+    it("takes the new name over only from the name the last step gave", () => {
+      const tab = savedTab("force");
+      const sent = { tab_id: tab.id, name: "force", graph: before };
+      applyLabUpdate([tab], tab.id, { tab_id: tab.id, name: "speed", graph: grown }, sent, {
+        name: "force",
+        arrange: false,
+      });
+      expect(tab.name).toBe("speed");
+
+      const renamed = savedTab("mine");
+      applyLabUpdate(
+        [renamed],
+        renamed.id,
+        { tab_id: renamed.id, name: "speed", graph: grown },
+        { tab_id: renamed.id, name: "mine", graph: before },
+        { name: "force", arrange: false },
+      );
+      expect(renamed.name).toBe("mine");
+    });
+  });
+
   it("opens a new tab when the tab it was for has been closed", () => {
     const tab = savedTab("other");
     const tabs = [tab];

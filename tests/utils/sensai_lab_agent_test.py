@@ -27,6 +27,7 @@ from pydantic_ai.models.function import (
 from mujoco_mojo.settings import SensAISettings
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.layers.dojo.routers import sensai as sensai_router
+from mujoco_mojo.utils.sensai.agents import lab as lab_agent_module
 
 COLUMNS = ["time", "box/xpos:x", "box/xpos:y", "Lab/mine/out"]
 
@@ -101,12 +102,14 @@ def chat(
     monkeypatch: pytest.MonkeyPatch,
     lab_steps: Iterable[Step],
     lab: dict[str, Any] | None = None,
+    message: str = "do it",
+    extra: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], Scripted]:
     script = Scripted([call("ask_lab_agent", request="do it"), say("Done.")], lab_steps)
     monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
     response = client.post(
         "/sensai/chat",
-        json={"message": "do it", "all_columns": COLUMNS, "lab": lab},
+        json={"message": message, "all_columns": COLUMNS, "lab": lab, **(extra or {})},
     )
     assert response.status_code == 200
     block = next(
@@ -191,6 +194,149 @@ def test_the_open_lab_is_edited_in_its_own_tab(
     assert after[1]["pos"] == before[1]["pos"]
     assert after[5]["type"] == "Smoothing/low_pass"
     assert 'The lab "mine" open in the Signal Lab:' in script.shown[0]
+
+
+PLOT = {
+    "title": "Speed check",
+    "yAxes": {
+        "box/xpos:x": {
+            "color": "#00bc7d",
+            "filters": [{"type": "low_pass", "alpha": 0.2}],
+        }
+    },
+}
+OTHER_PLOT = {
+    "title": "Reference",
+    "yAxes": {"box/xpos:y": {"color": "#ff0000", "filters": []}},
+}
+
+
+def test_the_agent_is_shown_the_plots_and_the_users_own_words(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(
+        client,
+        monkeypatch,
+        [say("Nothing to build.")],
+        message="subtract the database curve I plotted from box speed",
+        extra={
+            "current_plot_config_json": json.dumps(PLOT),
+            "other_plots": [OTHER_PLOT, {"yAxes": "not a plot"}],
+        },
+    )
+
+    shown = script.shown[0]
+    assert 'The plot showing now:\nPlot "Speed check"\nx axis: time' in shown
+    assert "- box/xpos:x, filtered by low_pass(alpha=0.2)" in shown
+    assert 'The other open plots:\nPlot "Reference"' in shown
+    assert "- box/xpos:y" in shown
+    assert "subtract the database curve I plotted from box speed" in shown
+
+
+METADATA = {
+    "box/xpos:x": {
+        "description": "Position of the box along x",
+        "unit": "meter",
+        "quantity": "position",
+    }
+}
+
+
+def test_the_agent_is_told_to_give_an_output_its_metadata(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(client, monkeypatch, [say("Nothing to build.")])
+
+    # in the prompt, with an example of it, and in the tool's own description of a node's settings
+    assert "Give every signal_out its metadata" in lab_agent_module._SYSTEM_PROMPT
+    assert '"description=Speed of box1' in lab_agent_module._SYSTEM_PROMPT
+    assert "description=" in json.dumps(script.schemas["add_nodes"])
+
+
+def test_the_units_of_the_signals_are_found_by_a_search_and_shown_on_the_lab(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(
+        client,
+        monkeypatch,
+        [
+            call("find_signals", queries=["box xpos x"]),
+            call("add_nodes", nodes=[node("vel", "derivative", "box/xpos:x")]),
+            say("Built it."),
+        ],
+        extra={"column_metadata": METADATA},
+    )
+
+    assert "'unit': 'meter'" in script.returns[0]
+    assert "'quantity': 'position'" in script.returns[0]
+    assert (
+        "signal_in column=box/xpos:x [unit=meter, quantity=position]"
+        in (script.shown[2])
+    )
+
+
+def test_a_tool_result_shows_the_lab_as_it_now_is(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(client, monkeypatch, BUILD)
+
+    assert script.returns[0].startswith("Done. Added vel as n3, box_speed as n4.")
+    assert "n3 (vel) derivative(n1, n2) @(" in script.returns[0]
+    assert "reply now and call no more tools" in script.returns[0]
+
+
+def test_a_node_the_lab_listed_as_n3_vel_can_be_named_that_way(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, _ = chat(
+        client,
+        monkeypatch,
+        [
+            call("add_nodes", nodes=[node("vel", "derivative", "box/xpos:x")]),
+            call("remove_nodes", nodes=["n3 (vel)"]),
+            say("Removed it."),
+        ],
+    )
+
+    assert "Calculus/derivative" not in [
+        n["type"] for n in data["lab_update"]["graph"]["nodes"]
+    ]
+
+
+def test_each_step_of_a_build_is_sent_as_it_is_made(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Scripted(
+        [call("ask_lab_agent", request="do it"), say("Done.")],
+        [
+            call("add_nodes", nodes=[node("a", "derivative", "box/xpos:x")]),
+            call("add_nodes", nodes=[node("b", "derivative", "box/xpos:y")]),
+            say("Built it."),
+        ],
+    )
+    monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
+
+    response = client.post(
+        "/sensai/chat", json={"message": "do it", "all_columns": COLUMNS}
+    )
+
+    events = [
+        (b.split("\r\n")[0].removeprefix("event: "), b)
+        for b in response.text.split("\r\n\r\n")
+        if b.startswith("event: ")
+    ]
+    names = [name for name, _ in events]
+    steps = [
+        json.loads(block.split("data: ", 1)[1])
+        for name, block in events
+        if name == "lab_update"
+    ]
+    final = json.loads(events[-1][1].split("data: ", 1)[1])["lab_update"]
+    # one step for each call, the second holding the first's nodes and more
+    first, second = (len(step["graph"]["nodes"]) for step in steps)
+    assert first < second
+    assert names.index("lab_update") < names.index("result")
+    assert final == steps[-1]
 
 
 def test_a_question_about_the_open_lab_sends_nothing(

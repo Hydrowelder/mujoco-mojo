@@ -825,13 +825,54 @@
                 <template x-if="msg.role !== 'user' && msg.tour?.steps?.length">
                   <button @click="showMe(msg.tour)"
                           title="Point out each control to click, in turn"
-                          class="btn-secondary-sm mt-1">Show me</button>
+                          class="btn-secondary-sm mt-1 inline-flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 shrink-0"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+                      <path stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M5 3l14 7-6 2-2 6L5 3z" />
+                    </svg>
+                    Show me
+                  </button>
+                </template>
+
+                <template x-if="msg.role !== 'user' && canContinue(group.start + i)">
+                  <button @click="continueChat()"
+                          title="Ask SensAI to go on from here, with a fresh set of model requests"
+                          class="btn-secondary-sm mt-1 inline-flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 shrink-0"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+                      <path stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                    </svg>
+                    Continue
+                  </button>
                 </template>
 
                 <template x-if="msg.role !== 'user' && msg.lab_update">
                   <button @click="openInSignalLab(msg.lab_update)"
                           title="Open the Signal Lab on the tab holding this lab"
-                          class="btn-secondary-sm mt-1">Open in Signal Lab</button>
+                          class="btn-secondary-sm mt-1 inline-flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 shrink-0"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+                      <path stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M9 3h6m-6 0v5L3 20h18L15 8V3" />
+                      <path stroke-linecap="round"
+                            d="M5.5 16h13" />
+                    </svg>
+                    Open in Signal Lab
+                  </button>
                 </template>
 
               </div>
