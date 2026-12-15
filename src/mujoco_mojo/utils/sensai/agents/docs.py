@@ -60,7 +60,7 @@ and the runtime. A question that names a class or method can go straight to read
 one you read in the docs, the Python API or the settings list.
 - changelog.md lists what changed in each release, newest first. For a question about a \
 release or when something was added, read it (read_docs(path="changelog.md", \
-section="Version 2.7.0") reads one release) or search it.
+section="[2.7.0]") reads one release) or search it.
 - If none of them cover the question, say so plainly and name the closest page. Never \
 guess, and never describe something you did not read.
 - A page named in the question is where to start, not the only place to look. When the \

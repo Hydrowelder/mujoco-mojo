@@ -52,10 +52,15 @@ export interface TimelineBin {
   n_pending: number;
 }
 
+export interface ChangelogSection {
+  title: string | null;
+  bullets: string[];
+}
+
 export interface ChangelogEntry {
   version: string;
   date: string | null;
-  bullets: string[];
+  sections: ChangelogSection[];
   is_new: boolean;
 }
 

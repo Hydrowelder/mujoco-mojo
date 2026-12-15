@@ -346,7 +346,7 @@ def test_the_watcher_stops_when_slurm_no_longer_has_the_job(
     assert "1 trials never finished" in output.getvalue()
     # what finished is still reported, flagged as incomplete
     report = (cluster.workdir / REPORT).read_text(encoding="utf-8")
-    assert "JOB INCOMPLETE" in report
+    assert "**Job incomplete.**" in report
     assert "2 (100.0%)" in report
     assert "66.7%" in report
     assert cluster.on_disk().elapsed > timedelta(0)

@@ -130,6 +130,19 @@ class TestCleaning:
 
         assert clean(text) == "a\n\nb\n\n```\nx\n\n\ny\n```\n"
 
+    def test_the_changelogs_version_links_are_dropped(self) -> None:
+        text = (
+            "## [1.2.3] - 2026-01-05\n\n- A change\n\n"
+            "[Unreleased]: https://x.test/a\n[1.2.3]: https://x.test/b\n"
+        )
+
+        assert clean(text) == "## [1.2.3] - 2026-01-05\n\n- A change\n"
+
+    def test_a_link_definition_a_page_uses_is_kept(self) -> None:
+        text = "See [home].\n\n[home]: https://x.test\n"
+
+        assert clean(text) == text
+
 
 class TestTheRealDocs:
     """The docs in the package, so a page that a rule cannot read shows up here and not as a bad answer."""

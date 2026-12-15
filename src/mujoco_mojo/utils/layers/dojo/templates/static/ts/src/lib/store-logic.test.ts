@@ -238,7 +238,7 @@ describe("loading phrases", () => {
 });
 
 describe("changelog decisions", () => {
-  const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({ version: "1.0.0", date: null, bullets: [], is_new: false, ...over });
+  const entry = (over: Partial<ChangelogEntry> = {}): ChangelogEntry => ({ version: "1.0.0", date: null, sections: [], is_new: false, ...over });
   const data = (over: Partial<ChangelogResponse> = {}): ChangelogResponse => ({
     entries: [entry({ is_new: true })],
     installed_version: "1.0.0",
@@ -307,10 +307,11 @@ describe("changelog decisions", () => {
 
   describe("clearNewFlags", () => {
     it("marks every entry seen and keeps the rest of it", () => {
-      const entries = [entry({ version: "2", is_new: true, bullets: ["a"], date: "d" }), entry({ version: "1" })];
+      const sections = [{ title: "Added", bullets: ["a"] }];
+      const entries = [entry({ version: "2", is_new: true, sections, date: "d" }), entry({ version: "1" })];
       expect(clearNewFlags(entries)).toEqual([
-        { version: "2", date: "d", bullets: ["a"], is_new: false },
-        { version: "1", date: null, bullets: [], is_new: false },
+        { version: "2", date: "d", sections, is_new: false },
+        { version: "1", date: null, sections: [], is_new: false },
       ]);
     });
 

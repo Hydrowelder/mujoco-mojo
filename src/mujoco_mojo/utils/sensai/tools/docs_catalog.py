@@ -72,6 +72,8 @@ class Section(BaseModel):
     """The page's title, then each heading above this one, then this section's own."""
     level: int
     body: str
+    repeat: int = 0
+    """How many earlier headings of the page read the same, which the site's anchor has to tell apart."""
 
     @property
     def title(self) -> str:
@@ -85,7 +87,10 @@ class Section(BaseModel):
     def link(self) -> str:
         """Where the section is on the docs site."""
         base = docs_url(self.path)
-        return base if self.level == 1 else f"{base}#{slugify(self.title)}"
+        if self.level == 1:
+            return base
+        suffix = f"_{self.repeat}" if self.repeat else ""
+        return f"{base}#{slugify(self.title)}{suffix}"
 
 
 class DocsPage(BaseModel):
@@ -132,17 +137,21 @@ def _split_sections(path: str, text: str) -> tuple[str, list[Section]]:
     heading: tuple[int, str] | None = None
     body: list[str] = []
     in_code = False
+    seen: dict[str, int] = {}
 
     def close() -> None:
         if heading is not None:
+            slug = slugify(heading[1])
             sections.append(
                 Section(
                     path=path,
                     headings=tuple(title for _, title in stack),
                     level=heading[0],
                     body="\n".join(body).strip("\n"),
+                    repeat=seen.get(slug, 0),
                 )
             )
+            seen[slug] = seen.get(slug, 0) + 1
 
     for line in text.splitlines():
         if _FENCE.match(line):

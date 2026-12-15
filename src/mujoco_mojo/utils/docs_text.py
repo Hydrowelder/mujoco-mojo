@@ -38,6 +38,10 @@ _AUTOREF = re.compile(r"\[(?P<text>[^\]]+)\]\[[\w.]+\]")
 _ICON = re.compile(r"\s*:(?:material|fontawesome|octicons|simple)-[a-z0-9-]+:")
 _KEYS = re.compile(r"\+\+(?P<keys>[a-z0-9][a-z0-9-]*(?:\+[a-z0-9-]+)*)\+\+")
 """A key or a combination of keys as the site writes it, such as `++f12++` or `++ctrl+shift+f++`, which the site draws as keycaps."""
+_VERSION_LINK = re.compile(
+    r"^\[(?:Unreleased|\d+\.\d+\.\d+)\]:\s+\S+$\n?", re.MULTILINE
+)
+"""The changelog's link definition for a release, which compares it with the one before and says nothing to a reader."""
 _FUNCTION_KEY = re.compile(r"f\d+")
 _KEY_NAMES = {"slash": "/"}
 
@@ -67,6 +71,7 @@ def _clean_prose(lines: list[str]) -> list[str]:
     text = _STYLE_OR_SCRIPT.sub("", text)
     text = _BADGE_ROW.sub("", text)
     text = _VIDEO.sub("", text)
+    text = _VERSION_LINK.sub("", text)
     out: list[str] = []
     in_figure: list[str] | None = None
     indent = ""

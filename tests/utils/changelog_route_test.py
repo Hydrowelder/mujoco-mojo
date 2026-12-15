@@ -5,7 +5,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import mujoco_mojo.utils.layers.dojo.routers.changelog as changelog_router
-from mujoco_mojo.utils.changelog import ChangelogEntry, LoadedChangelog
+from mujoco_mojo.utils.changelog import (
+    ChangelogEntry,
+    ChangelogSection,
+    LoadedChangelog,
+)
 
 
 @pytest.fixture
@@ -19,7 +23,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def _loaded(source: str) -> LoadedChangelog:
-    entry = ChangelogEntry(version="99.0.0", date="2030-01-01", bullets=["- a change"])
+    entry = ChangelogEntry(
+        version="99.0.0",
+        date="2030-01-01",
+        sections=[ChangelogSection(title="Added", bullets=["- a change"])],
+    )
     return LoadedChangelog.model_validate({"entries": [entry], "source": source})
 
 

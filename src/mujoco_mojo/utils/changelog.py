@@ -29,6 +29,7 @@ __all__ = [
     "CHANGELOG_CACHE_FILE",
     "CHANGELOG_URL",
     "ChangelogEntry",
+    "ChangelogSection",
     "ChangelogSource",
     "ChangelogUnavailable",
     "LoadedChangelog",
@@ -57,20 +58,29 @@ ChangelogSource = Literal["remote", "cache", "bundled"]
 """Where `load_changelog`'s entries came from: GitHub just now, the copy saved from an earlier fetch, or the changelog that ships with the installed package."""
 
 _HEADING_RE = re.compile(
-    r"^##\s+Version\s+(?P<version>\d+\.\d+\.\d+)\s*\((?P<date>[^)]*)\)",
+    r"^##\s+\[(?P<version>\d+\.\d+\.\d+)\]\s*-\s*(?P<date>\S+)",
     re.MULTILINE,
 )
+_CATEGORY_RE = re.compile(r"^###\s+(?P<title>.+?)\s*$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _VERSION_PREFIX_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 
 
+class ChangelogSection(BaseModel):
+    """The changes under one `###` heading of a release, such as `Added` or `Fixed`."""
+
+    title: str | None
+    """The heading, or None for bullets that come before the first one."""
+    bullets: list[str]
+    """Each top-level `- ` bullet, its marker included, with any of its indented sub-bullets appended as-is - a small, self-contained (possibly nested) markdown list per entry."""
+
+
 class ChangelogEntry(BaseModel):
-    """One `## Version X.Y.Z (YYYY-MM-DD)` section of the changelog."""
+    """One `## [X.Y.Z] - YYYY-MM-DD` release of the changelog, in the Keep a Changelog format."""
 
     version: str
     date: str | None
-    bullets: list[str]
-    """Each top-level `- ` bullet, its marker included, with any of its indented sub-bullets appended as-is - a small, self-contained (possibly nested) markdown list per entry."""
+    sections: list[ChangelogSection]
 
 
 def version_tuple(v: str) -> tuple[int, int, int]:
@@ -82,7 +92,7 @@ def version_tuple(v: str) -> tuple[int, int, int]:
 
 
 def parse_changelog(text: str) -> list[ChangelogEntry]:
-    """Splits `text` into one `ChangelogEntry` per `## Version X.Y.Z (date)` heading, newest first (the file's own order). A malformed date (this repo's own `CHANGELOG.md` has one, a typo'd 5-digit year) does not fail the entry - it becomes `date=None`, with the version and bullets unaffected."""
+    """Splits `text` into one `ChangelogEntry` per `## [X.Y.Z] - date` heading, newest first (the file's own order). `## [Unreleased]` has no version and is left out. A malformed date does not fail the entry - it becomes `date=None`, with the version and changes unaffected."""
     headings = list(_HEADING_RE.finditer(text))
     entries: list[ChangelogEntry] = []
     for i, m in enumerate(headings):
@@ -92,21 +102,24 @@ def parse_changelog(text: str) -> list[ChangelogEntry]:
             ChangelogEntry(
                 version=m.group("version"),
                 date=raw_date if _DATE_RE.match(raw_date) else None,
-                bullets=_parse_bullets(text[m.end() : end]),
+                sections=_parse_sections(text[m.end() : end]),
             )
         )
     return entries
 
 
-def _parse_bullets(body: str) -> list[str]:
-    bullets: list[str] = []
+def _parse_sections(body: str) -> list[ChangelogSection]:
+    sections = [ChangelogSection(title=None, bullets=[])]
     for line in body.splitlines():
-        if line.startswith("- "):
+        bullets = sections[-1].bullets
+        if heading := _CATEGORY_RE.match(line):
+            sections.append(ChangelogSection(title=heading["title"], bullets=[]))
+        elif line.startswith("- "):
             bullets.append(line)
         elif bullets and line[:1].isspace() and line.strip().startswith("-"):
             bullets[-1] += "\n" + line
-        # blank lines and stray prose between headings are dropped
-    return bullets
+        # blank lines, stray prose and link definitions are dropped
+    return [s for s in sections if s.bullets]
 
 
 def _read_url(context: ssl.SSLContext | None) -> str:
