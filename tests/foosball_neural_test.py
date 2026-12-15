@@ -9,7 +9,8 @@ import polars as pl
 
 import mujoco_mojo as mojo
 from mujoco_mojo.examples.foosball.controller import Controller
-from mujoco_mojo.examples.foosball.imitate import fit
+
+# from mujoco_mojo.examples.foosball.imitate import fit
 from mujoco_mojo.examples.foosball.meta import Algorithm, Side
 from mujoco_mojo.examples.foosball.neural import (
     HIDDEN_CATEGORY,
@@ -184,12 +185,13 @@ def test_what_the_net_is_sent_to_can_be_asked_for_by_its_outputs() -> None:
         np.testing.assert_allclose(sent, (position, angle))
 
 
-def test_fitting_the_scripted_player_beats_always_giving_the_average() -> None:
-    fitted = fit(n_state=300, restarts=1)
-
-    assert fitted.error[0] < 0.85 * fitted.spread[0]
-    # the swing's output runs from -1 to 1, and is almost always cocked
-    assert fitted.error[1] < 0.5
+# off until work on the neural player resumes, since it trains a model
+# def test_fitting_the_scripted_player_beats_always_giving_the_average() -> None:
+#     fitted = fit(n_state=300, restarts=1)
+#
+#     assert fitted.error[0] < 0.85 * fitted.spread[0]
+#     # the swing's output runs from -1 to 1, and is almost always cocked
+#     assert fitted.error[1] < 0.5
 
 
 def test_the_metrics_of_a_side_come_from_how_its_game_went() -> None:

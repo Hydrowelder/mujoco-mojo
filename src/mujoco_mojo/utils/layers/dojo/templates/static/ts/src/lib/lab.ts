@@ -3,8 +3,12 @@
 // the lab tab objects, the lab URL, and what a saved lab makes stale in the
 // plot's data cache. the generic tab-strip mechanics live in tab-session.ts.
 
+import type { LabTab } from "./lab-tabs";
 import { encodeNamePath } from "./name-path";
 import { newTabId } from "./tab-session";
+
+// the basics every page needs live in lab-tabs.ts, to keep their download small
+export { isReusableLabTab, legacyLabTabs, type LabTab } from "./lab-tabs";
 
 // one saved lab as the trial viewer holds it: what the server reports about
 // it, plus whether this trial can run it
@@ -18,15 +22,6 @@ export interface LabSchema {
   is_template: boolean;
   template_inputs: string[];
   template_outputs: string[];
-}
-
-export interface LabTab {
-  id: string;
-  name: string;
-  graph: object | null;
-  savedState: string | null; // JSON of the graph at last save/load; null = never saved
-  dirty: boolean;
-  viewport: { scale: number; offset: [number, number] } | null; // remembered pan/zoom
 }
 
 export function labUrl(name: string): string {
@@ -93,34 +88,6 @@ export function makeBlankLabTab(): LabTab {
   };
 }
 
-// the tab a page load starts with when there is no saved tab list: the old
-// single-lab format, a name and a draft graph under their own keys
-export function legacyLabTabs(): { tabs: LabTab[]; activeId: string } {
-  const name = localStorage.getItem("mojo:lab:name") ?? "";
-  const graph = (() => {
-    try {
-      const s = localStorage.getItem("mojo:lab:draft");
-      return s ? (JSON.parse(s) as object) : null;
-    } catch {
-      return null;
-    }
-  })();
-  const id = newTabId();
-  return {
-    tabs: [
-      {
-        id,
-        name,
-        graph,
-        savedState: null,
-        dirty: false,
-        viewport: null,
-      },
-    ],
-    activeId: id,
-  };
-}
-
 // the copy a "duplicate tab" makes: a deep copy of the graph with " copy"
 // appended to a non-empty name
 export function duplicateLabTab(source: LabTab): LabTab {
@@ -148,12 +115,6 @@ export function labTabFor(name: string, graph: object): LabTab {
     viewport: null,
     dirty: false,
   };
-}
-
-// an untitled tab with no unsaved changes can be reused for the lab being
-// opened instead of adding a new tab
-export function isReusableLabTab(tab: LabTab): boolean {
-  return !tab.name && !tab.dirty;
 }
 
 // compute the transitive closure of labs whose outputs may now be stale: the

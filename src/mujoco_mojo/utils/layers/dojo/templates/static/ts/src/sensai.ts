@@ -8,6 +8,7 @@ import { setDock } from "./lib/dock";
 import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
 import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
+import { openLabInViewer, readOpenLab, sendLabUpdate, type LabUpdate, type OpenLab } from "./lib/sensai-lab";
 import {
   DOCK_QUERY,
   MAX_TABS,
@@ -151,6 +152,8 @@ function sensai() {
     _revealQueue: "",
     _revealTimer: null as number | null,
     _abort: null as AbortController | null,
+    // the Signal Lab tab the running request was sent with
+    _sentLab: null as OpenLab | null,
     _compactAbort: null as AbortController | null,
     // the listener that takes in the chats another browser tab saves, kept to remove it
     _onStorage: null as ((event: StorageEvent) => void) | null,
@@ -471,6 +474,20 @@ function sensai() {
       savePinned(this.pinned);
     },
 
+    // ---- Signal Lab ----
+
+    openInSignalLab(lab: LabUpdate) {
+      if (openLabInViewer(lab)) {
+        // over the page, the sidebar would cover the lab
+        this.dismiss();
+        return;
+      }
+      (Alpine.store("dojo") as DojoStore).toast(
+        "The Signal Lab is on a trial's page. Open a trial and the lab is in its tabs.",
+        "info",
+      );
+    },
+
     // ---- Tutorial Mode ----
 
     async showMe(tour: SensAITour) {
@@ -785,6 +802,7 @@ function sensai() {
         // read now, not when the message was sent: the request ahead of this
         // one may have changed the plot since
         const currentPlotConfigJson = localStorage.getItem("mojo_mosaic_config");
+        this._sentLab = readOpenLab();
 
         const response = await fetch("/sensai/chat", {
           method: "POST",
@@ -800,6 +818,7 @@ function sensai() {
               (Alpine.store("dojo") as DojoStore).trialNum,
               dojoPage(window.location.pathname),
               listControls(),
+              this._sentLab,
             ),
           ),
           signal: controller.signal,
@@ -921,6 +940,7 @@ function sensai() {
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
           tab.context = carriedContext(tab.context, latestQuestion(tab.messages), content, payload.conversation);
           tab.contextUsage = parseContextUsage(payload.context) ?? tab.contextUsage;
+          const lab = payload.lab_update ? sendLabUpdate(payload.lab_update, this._sentLab) : null;
           tab.messages.push({
             role: "assistant",
             content,
@@ -929,6 +949,7 @@ function sensai() {
             model: payload.model ?? undefined,
             ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
             ...(payload.tour?.length ? { tour: { steps: payload.tour } } : {}),
+            ...(lab ? { lab_update: lab } : {}),
             ts: Date.now(),
           });
           if (payload.plot_config_update) {

@@ -108,8 +108,17 @@ declare global {
     mojoLabFlushSnapshot?(): void;
     // Drops a closed tab's undo/redo history stack
     mojoLabDiscardHistory?(tabId: string): void;
-    // Discards in-progress edits, restoring the graph to the last saved/loaded baseline
-    mojoLabRevertToSaved?(): void;
+    mojoLabShownTab?(): string | null;
+    mojoLabRecordChange?(tabId: string, before: object | null): void;
+    // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it
+    labPicker(): object;
+    mojoLabNodeList?(): import("../lib/lab-picker").LabPickerNode[];
+    mojoLabAddNode?(
+      type: string,
+      settings: Record<string, string>,
+      place: import("../lib/lab-picker").LabPickerPlace,
+    ): void;
+    mojoLabClosePicker?(): boolean;
     mojoLabArrange?(): void;
     mojoLabFitView?(): void;
     mojoLabSerialize?(): object | null;

@@ -22,6 +22,7 @@ from ..tool_trace import EventHandler
 from .column_manifest import column_manifest_agent
 from .docs import docs_agent
 from .job_status import job_status_agent
+from .lab import lab_agent
 from .plot_config import plot_config_agent
 
 _INSTRUCTIONS = """\
@@ -77,8 +78,13 @@ NO_SIGNALS = "No trial is open, so no signals are listed. Opening a trial from t
 logger = get_logger(__name__)
 
 
-class PlotEditFailed(Exception):
-    """The plot agent could not make the change. The message is what to tell the user, and the chat agent is not asked to put it in its own words: a model that was told the change failed would keep sending the same request to the plot agent again."""
+class EditFailed(Exception):
+    """The plot or lab agent could not make the change. The message is what to tell the user, and the chat agent is not asked to put it in its own words: a model that was told the change failed would keep sending the same request to that agent again."""
+
+    def __init__(self, message: str, route: str) -> None:
+        super().__init__(message)
+        self.route = route
+        """The specialist that gave up, as the tool traces name it."""
 
 
 # instructions, not a system prompt: pydantic-ai leaves the system prompt out of a run given message history, which every message after a chat's first one is
@@ -105,7 +111,14 @@ def _feature_instructions(ctx: RunContext[SensAIDeps]) -> str:
     """Where docs questions go, when the docs agent is on, and which features are off, so a request for one is answered with that and not with whatever tool is left."""
     features = ctx.deps.features
     parts = [_DOCS_ROUTING] if features.docs else []
-    if any((features.docs, features.plot, features.job_status, features.signals)):
+    specialists = (
+        features.docs,
+        features.plot,
+        features.lab,
+        features.job_status,
+        features.signals,
+    )
+    if any(specialists):
         parts.append(_ASKS_HOW)
         if features.docs:
             parts.append(_HOW_TO_DOCS)
@@ -294,20 +307,61 @@ async def ask_plot_config_agent(
     """
     if asks_how:
         return _redirect_how(ctx, request)
-    ctx.deps.plot_edit_refusal = None
+    return await _run_editor(ctx, plot_config_agent, "plot_config", request)
+
+
+@chat_agent.tool(prepare=_offered_when(lambda features: features.lab))
+async def ask_lab_agent(
+    ctx: RunContext[SensAIDeps], request: str, asks_how: bool
+) -> str:
+    """
+    Forward a Signal Lab request to the lab agent and return what it did or found.
+
+    Use this to make a new signal out of the trial's signals (a speed from a position, the \
+    length of a vector, a difference, an integral, a smoothed copy under a new name, ...) and \
+    for any request about the lab open in the Signal Lab or its nodes. Changing how a line \
+    that is already plotted looks or is filtered is the plot agent's, unless the user means \
+    the lab. The change is not saved or plotted: a button under your reply opens it.
+
+    Args:
+        ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `lab_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
+        request: The request to hand off, in natural language (e.g. "build the speed of box1 from its position" or "add a low-pass before the integral"). The lab agent sees none of the conversation, so name what it is about. Pass a question on as a question, never reworded as a change: "why not use the mean node?" asks for a reason and changes nothing.
+        asks_how: True when the user wants to learn to do this themselves, such as "how do I make a derivative in the lab?": nothing is built then. False when they want it done or looked up.
+
+    Returns:
+        A short description of what was built, changed or found.
+
+    """
+    if asks_how:
+        return _redirect_how(ctx, request)
+    return await _run_editor(ctx, lab_agent, "lab", request)
+
+
+async def _run_editor(
+    ctx: RunContext[SensAIDeps],
+    agent: Agent[SensAIDeps, str],
+    route: str,
+    request: str,
+) -> str:
+    """Runs an agent that edits something, and raises `EditFailed` with its last refusal when it gives up."""
+    ctx.deps.edit_refusal = None
     try:
-        result = await plot_config_agent.run(
+        result = await agent.run(
             request,
             model=_delegate_model(ctx),
             deps=ctx.deps,
             usage=ctx.usage,
             usage_limits=usage_limits(ctx.deps.max_requests),
-            event_stream_handler=_watch(ctx, "plot_config"),
+            event_stream_handler=_watch(ctx, route),
         )
     except UnexpectedModelBehavior as exc:
         # the model kept repeating a refused call until it ran out of tries; its reason
         # is the reply, so it does not fail the message and the chat agent cannot retry
-        reason = ctx.deps.plot_edit_refusal or "the plot-config agent could not finish."
-        logger.info("SensAI plot agent gave up: %s", reason)
-        raise PlotEditFailed(f"The last change could not be applied: {reason}") from exc
+        name = route.replace("_", "-")
+        reason = ctx.deps.edit_refusal or f"the {name} agent could not finish."
+        logger.info(
+            "SensAI %s agent gave up: %s", route.removesuffix("_config"), reason
+        )
+        msg = f"The last change could not be applied: {reason}"
+        raise EditFailed(msg, route) from exc
     return result.output

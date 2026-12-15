@@ -407,6 +407,12 @@ class SensAIFeatures(BaseModel):
         description="Read and change the trial viewer's plot, load saved plot profiles, and compare trials in versus mode.",
     )
 
+    lab: bool = Field(
+        default=True,
+        title="Signal Lab",
+        description="Build new signals in the trial viewer's Signal Lab and change the lab open there.",
+    )
+
     tutorial: bool = Field(
         default=True,
         title="Tutorial Mode",

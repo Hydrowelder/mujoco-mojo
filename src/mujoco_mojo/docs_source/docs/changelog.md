@@ -2,6 +2,21 @@
 
 <!-- the format is based on Keep a Changelog: https://keepachangelog.com/en/1.1.0/ -->
 
+## [Unreleased]
+
+### Added
+
+- SensAI builds a new signal in the Signal Lab from a description of it, and changes the lab that is open
+- The Signal Lab's Add Node list is searchable and shows each node's description, inputs, and settings
+
+### Changed
+
+- The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
+
+### Fixed
+
+- SensAI's resize handle no longer thins beside your messages
+
 ## [2.9.0] - 2026-12-14
 
 ### Added

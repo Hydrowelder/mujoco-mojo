@@ -412,7 +412,13 @@ describe("chatRequestBody", () => {
       trial_num: null,
       page: null,
       controls: [],
+      lab: null,
     });
+  });
+
+  it("sends the Signal Lab's open tab", () => {
+    const lab = { tab_id: "t1", name: "speed", graph: { nodes: [] } };
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], lab)).toMatchObject({ lab });
   });
 
   it("sends the controls of the page, which a tour is built from", () => {

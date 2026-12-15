@@ -5,6 +5,7 @@
 
 import type { ColumnManifest } from "../models";
 import type { VersusState } from "./plot-profile";
+import type { LabUpdate, OpenLab } from "./sensai-lab";
 import type { PageControl, TourStep } from "./tour-controls";
 import { loadFlag, saveFlag } from "./stored-flag";
 import {
@@ -42,6 +43,8 @@ export interface SensAIMessage {
   stopped?: boolean;
   // Tutorial Mode's steps
   tour?: SensAITour;
+  // the Signal Lab lab this reply built or changed
+  lab_update?: LabUpdate;
   ts: number;
 }
 
@@ -83,6 +86,8 @@ export interface SensAIResultPayload {
   tour?: TourStep[];
   // versus mode as SensAI left it, when the message changed it
   versus_update?: VersusState | null;
+  // the lab SensAI built or changed, when it did
+  lab_update?: LabUpdate | null;
   // the conversation to go on from, with any summary made on the way (read through
   // parseContext), and how full the context window is with it (parseContextUsage)
   conversation?: unknown;
@@ -439,9 +444,12 @@ export function chatRequestBody(
   trialNum: number | null = null,
   page: string | null = null,
   controls: PageControl[] = [],
+  lab: OpenLab | null = null,
 ): object {
   return {
     message,
+    // the Signal Lab's open tab, so the agent can change the lab in it
+    lab,
     message_history: context ?? chatHistory(messages),
     // the open trial's signals, so the agent can check the names it uses (empty
     // away from a trial, where there is nothing to check them against)
@@ -734,6 +742,7 @@ export function historyExport(messages: SensAIMessage[], now: Date): object {
       if (m.model) entry["model"] = m.model;
       if (m.plot_config_update !== undefined)
         entry["plot_config_update"] = m.plot_config_update;
+      if (m.lab_update) entry["lab_update"] = m.lab_update;
       if (m.tool_calls?.length) entry["tool_calls"] = m.tool_calls;
       return entry;
     }),

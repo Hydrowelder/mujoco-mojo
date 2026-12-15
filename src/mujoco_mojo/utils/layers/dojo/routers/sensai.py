@@ -10,7 +10,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
@@ -31,7 +31,12 @@ from sse_starlette.sse import EventSourceResponse
 
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.dataframe import ColumnManifest
+from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
+from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
+    _resolve_lab_path,
+    _sanitize_lab_name,
+)
 from mujoco_mojo.utils.sensai import (
     CHAT_AGENT,
     ToolTrace,
@@ -39,7 +44,7 @@ from mujoco_mojo.utils.sensai import (
     usage_limits,
 )
 from mujoco_mojo.utils.sensai.agents.chat import (
-    PlotEditFailed,
+    EditFailed,
     chat_agent,
     tours_after_answer,
 )
@@ -60,6 +65,7 @@ from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
+from mujoco_mojo.utils.sensai.tools.lab_graph_delta import LabDraft
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
 from mujoco_mojo.utils.sensai.tools.ui_map import with_ui_map
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
@@ -127,6 +133,17 @@ def _build_context_block(deps: SensAIDeps) -> str:
 
     if page := page_note(deps.page):
         lines.append(page)
+
+    if deps.lab.graph.nodes and not deps.lab.new:
+        outputs = [
+            str(n.properties.get("label"))
+            for n in deps.lab.graph.nodes
+            if n.kind == "signal_out" and n.properties.get("label")
+        ]
+        lines.append(
+            f"Signal Lab: a lab is open ({len(deps.lab.graph.nodes)} nodes, "
+            f"outputs: {', '.join(outputs) or 'none'})"
+        )
 
     if note := deps.open_trial_note():
         lines.append(note)
@@ -210,6 +227,19 @@ def _to_history(conversation: Sequence[ModelMessage]) -> list[HistoryEntry]:
     return entries
 
 
+class OpenLab(BaseModel):
+    """A tab of the Signal Lab."""
+
+    tab_id: str
+    """The browser's id of the tab."""
+
+    name: str = ""
+    """The name the tab shows."""
+
+    graph: dict[str, Any] | None = None
+    """The tab's lab as LiteGraph writes it, or None for one that was never opened. It is validated separately, so a graph that cannot be read does not fail the message."""
+
+
 class ChatRequest(BaseModel):
     """Request body for the chat endpoint."""
 
@@ -243,6 +273,9 @@ class ChatRequest(BaseModel):
 
     versus: VersusState | None = None
     """Versus mode as the trial viewer has it, or None when the message did not come from a trial viewer."""
+
+    lab: OpenLab | None = None
+    """The tab the Signal Lab has open, or None when it has none."""
 
     trial_num: int | None = None
     """The number of the trial open in the trial viewer, or None when the message did not come from one."""
@@ -278,6 +311,7 @@ _DELEGATION_TOOL_ROUTES = {
     "ask_job_status_agent": "job_status",
     "ask_column_manifest_agent": "column_manifest",
     "ask_plot_config_agent": "plot_config",
+    "ask_lab_agent": "lab",
     "ask_docs_agent": "docs",
 }
 
@@ -285,6 +319,7 @@ _DELEGATION_TOOL_LABELS = {
     "ask_job_status_agent": "Checking job status...",
     "ask_column_manifest_agent": "Looking up available signals...",
     "ask_plot_config_agent": "Reading the plot configuration...",
+    "ask_lab_agent": "Working in the Signal Lab...",
     "ask_docs_agent": "Looking through the Mojo docs...",
 }
 
@@ -297,6 +332,10 @@ _STOPPED_WHILE: dict[str, tuple[str, str]] = {
     "ask_plot_config_agent": (
         " while changing the plot",
         " The plot was left as it was. Try asking for one change at a time, with the exact signal name if you know it.",
+    ),
+    "ask_lab_agent": (
+        " while working on the lab",
+        " The lab was left as it was. Try asking for one change at a time, with the exact signal name if you know it.",
     ),
     "ask_job_status_agent": (
         " while looking at the job",
@@ -337,6 +376,58 @@ def _with_script(message: str, script: str | None) -> str:
     return "\n\n".join(
         part for part in (said, f"```python\n{script.rstrip()}\n```", use) if part
     )
+
+
+def _open_lab(lab: OpenLab | None) -> tuple[LabDraft, str | None]:
+    """The draft the lab agent starts from, and the open lab's name. A tab whose graph cannot be read is left alone, and anything built goes to a new one."""
+    if lab is None:
+        return LabDraft(new=True), None
+    try:
+        graph = LabGraph.model_validate(lab.graph or {})
+    except ValidationError as exc:
+        logger.warning("Failed to read the open lab; proceeding without it: %s", exc)
+        return LabDraft(new=True), None
+    return LabDraft(graph=graph), lab.name or None
+
+
+def _new_lab_name(graph: LabGraph) -> str:
+    """A name for a lab SensAI built, from its first output, that no saved lab has, so saving it cannot overwrite one."""
+    label = next(
+        (
+            str(n.properties["label"])
+            for n in graph.nodes
+            if n.kind == "signal_out" and n.properties.get("label")
+        ),
+        "",
+    )
+    base = _sanitize_lab_name(label)
+    name = base
+    number = 2
+    while _resolve_lab_path(name).exists():
+        name = f"{base}_{number}"
+        number += 1
+    return name
+
+
+def _lab_update(lab: OpenLab | None, deps: SensAIDeps) -> dict[str, Any] | None:
+    """What the browser is sent of a lab the message changed or built: the tab it changed (None for a new one), its name and its graph. None when there is nothing new."""
+    draft = deps.lab
+    if not draft.graph.nodes and (draft.new or lab is None):
+        return None
+    if draft.new:
+        tab_id = None
+        name = _new_lab_name(draft.graph)
+    else:
+        start, _ = _open_lab(lab)
+        if lab is None or draft.graph == start.graph:
+            return None
+        tab_id = lab.tab_id
+        name = lab.name
+    return {
+        "tab_id": tab_id,
+        "name": name,
+        "graph": draft.graph.model_dump(mode="json"),
+    }
 
 
 def _tool_calls(trace: ToolTrace) -> list[dict[str, Any]]:
@@ -438,7 +529,10 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         "column_metadata": body.column_metadata,
     }
 
+    lab, lab_name = _open_lab(body.lab)
     deps = SensAIDeps(
+        lab=lab,
+        lab_name=lab_name,
         job_status=shared.CURRENT_JOB,
         column_manifest=column_manifest,
         current_plot_config=current_plot_config,
@@ -537,11 +631,11 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     deps.answer = accumulated
                     # the chat agent's wording stands alone, where "show me that" does not
                     await plan_tour(deps, deps.question or body.message, model, usage)
-            except PlotEditFailed as exc:
-                # the plot agent gave up: its reason is the reply, as it is, with no
-                # model asked to rephrase it (that is what kept re-asking the plot agent)
+            except EditFailed as exc:
+                # the plot or lab agent gave up: its reason is the reply, as it is, with no
+                # model asked to rephrase it (that is what kept re-asking the agent)
                 accumulated = str(exc)
-                capture.routed_to = _DELEGATION_TOOL_ROUTES["ask_plot_config_agent"]
+                capture.routed_to = exc.route
                 await queue.put(
                     {"event": "text_delta", "data": json.dumps({"delta": accumulated})}
                 )
@@ -618,6 +712,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         else None
                     ),
                     "routed_to": capture.routed_to,
+                    "lab_update": _lab_update(body.lab, deps),
                     "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),

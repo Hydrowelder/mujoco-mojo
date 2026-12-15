@@ -1133,6 +1133,47 @@ describe("Tutorial Mode", () => {
   });
 });
 
+describe("a lab from a reply", () => {
+  const graph = { nodes: [{ id: 1, type: "Signals/signal_out", pos: [0, 0], properties: {} }], links: [] };
+  type LabChat = SensAI & { openInSignalLab(lab: object): void };
+
+  it("goes to the lab's tabs, stays on the reply, and is sent with the next message", async () => {
+    const s = await boot();
+    const sent = ask(s, "make me a speed signal");
+    await settle();
+    calls[0]!.reply.answer("Built it.", { lab_update: { tab_id: null, name: "speed", graph } });
+    await sent;
+
+    const stored = JSON.parse(localStorage.getItem("mojo:lab:tabs")!) as Array<{ id: string; name: string }>;
+    expect(stored.map((t) => t.name)).toEqual(["speed"]);
+    expect(first(s).messages.at(-1)!.lab_update).toEqual({ tab_id: stored[0]!.id, name: "speed", graph });
+
+    void ask(s, "add a low-pass");
+    await settle();
+    expect((calls[1]!.body as unknown as { lab: object }).lab).toEqual({ tab_id: stored[0]!.id, name: "speed", graph });
+  });
+
+  it("says where to find the lab on a page without the Signal Lab", async () => {
+    store.toast.mockClear();
+    const s = (await boot()) as LabChat;
+    s.openInSignalLab({ tab_id: "t1", name: "speed", graph });
+    expect(store.toast).toHaveBeenCalledWith(expect.stringContaining("Open a trial"), "info");
+  });
+
+  it("closes a sidebar that lies over the page once the lab opens", async () => {
+    const opened = vi.fn((e: Event) => e.preventDefault());
+    window.addEventListener("mojo-sensai-lab-open", opened);
+    const s = (await boot()) as LabChat & { wide: boolean };
+    s.wide = false;
+    s.open = true;
+    s.openInSignalLab({ tab_id: "t1", name: "speed", graph });
+    window.removeEventListener("mojo-sensai-lab-open", opened);
+
+    expect(opened).toHaveBeenCalledOnce();
+    expect(s.open).toBe(false);
+  });
+});
+
 describe("the trial a request is made from", () => {
   it("goes with the message", async () => {
     (store as { trialNum?: number | null }).trialNum = 7;

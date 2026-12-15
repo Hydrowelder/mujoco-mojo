@@ -241,7 +241,6 @@ import {
   isReusableLabTab,
   labTabFor,
   labUrl,
-  legacyLabTabs,
   makeBlankLabTab,
   resolveLabSchemas,
   staleLabs,
@@ -249,6 +248,19 @@ import {
   type LabTab,
   type RawLabSchema,
 } from "./lib/lab";
+import {
+  LAB_OPEN_EVENT,
+  LAB_READ_EVENT,
+  LAB_UPDATE_EVENT,
+  appliedUpdate,
+  applyLabUpdate,
+  loadLabTabs,
+  openLabOf,
+  persistLabTabs,
+  type LabReadDetail,
+  type LabUpdate,
+  type LabUpdateDetail,
+} from "./lib/sensai-lab";
 import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import {
   buildProfilePayload,
@@ -275,6 +287,7 @@ import "./lib/color-picker";
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
+import { labPicker } from "./lib/lab-picker";
 import { loadMathJax } from "./lib/mathjax-loader";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
@@ -2558,6 +2571,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   ?.focus();
                 break;
               case "escape": {
+                // the node picker lies over the Lab, so it closes first and alone
+                if (window.mojoLabClosePicker?.()) {
+                  e.stopImmediatePropagation();
+                  break;
+                }
                 const anyOpen = anyPanelOpen({
                   placementMode: this.placementMode,
                   annotationsOpen: this.annotationsOpen,
@@ -2589,24 +2607,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 this.profilesOpen = this.vsMenuOpen = this.shareOpen = false;
                 (Alpine.store("dojo") as DojoStore).notifOpen = false;
                 this.profileSearch = "";
-                if (!this.labOpen || !window.mojoLabHasUnsavedChanges?.()) {
-                  this.labOpen = false;
-                } else {
-                  void (
-                    window.mojoConfirm?.({
-                      title: "Unsaved changes",
-                      message: "Close the lab and discard unsaved changes?",
-                      confirmLabel: "Discard",
-                      cancelLabel: "Keep editing",
-                      variant: "warning",
-                    }) ?? Promise.resolve(false)
-                  ).then((ok) => {
-                    if (ok) {
-                      window.mojoLabRevertToSaved?.();
-                      this.labOpen = false;
-                    }
-                  });
-                }
+                // the tabs keep their unsaved changes, so closing asks nothing
+                this.labOpen = false;
                 window.dispatchEvent(new CustomEvent("mojo:escape"));
                 // Stop immediate propagation when something was open so Alpine's
                 // bubble-phase @keydown.escape.window handler doesn't also fire.
@@ -3054,6 +3056,22 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.addEventListener("mojo-sensai-versus", (e) => {
         const detail = (e as CustomEvent<VersusState>).detail;
         if (detail && typeof detail === "object") void this._applySensAIVersus(detail);
+      });
+
+      window.addEventListener(LAB_READ_EVENT, (e) => {
+        if (this.labOpen) this._saveTabs();
+        (e as CustomEvent<LabReadDetail>).detail.lab = openLabOf(
+          this.labTabs.find((t) => t.id === this.labActiveTabId),
+        );
+      });
+
+      window.addEventListener(LAB_UPDATE_EVENT, (e) => {
+        this._applySensAILab((e as CustomEvent<LabUpdateDetail>).detail);
+      });
+
+      window.addEventListener(LAB_OPEN_EVENT, (e) => {
+        e.preventDefault();
+        void this._openSensAILab((e as CustomEvent<LabUpdate>).detail);
       });
     },
 
@@ -4678,11 +4696,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     _initTabs() {
-      const { tabs, activeId } = loadTabsFromStorage<LabTab>(
-        "mojo:lab:tabs",
-        "mojo:lab:activeTab",
-        legacyLabTabs,
-      );
+      const { tabs, activeId } = loadLabTabs();
       this.labTabs = tabs;
       this.labActiveTabId = activeId;
       const active = tabs.find((t) => t.id === activeId)!;
@@ -4697,12 +4711,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       // run any pending debounced undo-history snapshot first so the stack's
       // top entry matches exactly what we persist onto the tab
       window.mojoLabFlushSnapshot?.();
-      tab.graph = window.mojoLabSerialize?.() ?? tab.graph;
       tab.name = this.labName;
       // tab.savedState is NOT touched here - it's the tab's own baseline,
       // owned exclusively by this LabTab object (see mojoLabGetBaseline /
       // mojoLabSetBaseline) and never derived from a transient local copy.
-      tab.viewport = window.mojoLabGetViewport?.() ?? tab.viewport;
+      // the canvas lags behind a tab until it is built from it
+      if (window.mojoLabShownTab?.() === tab.id) {
+        tab.graph = window.mojoLabSerialize?.() ?? tab.graph;
+        tab.viewport = window.mojoLabGetViewport?.() ?? tab.viewport;
+      }
       // keep labGraph (the value mojoLabInit reloads from on reopen) in sync,
       // otherwise closing and reopening the lab restores the pre-edit graph
       this.labGraph = tab.graph;
@@ -4711,17 +4728,40 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _persistTabs() {
       // persist tab list to localStorage WITHOUT snapshotting the live canvas —
       // safe to call immediately after _activateTab() before mojoLabInit fires
-      persistTabsToStorage(
-        "mojo:lab:tabs",
-        "mojo:lab:activeTab",
-        this.labTabs,
-        this.labActiveTabId ?? "",
-      );
+      persistLabTabs(this.labTabs, this.labActiveTabId ?? "");
     },
 
     _saveTabs() {
       this._snapshotActiveTab();
       this._persistTabs();
+    },
+
+    // puts a lab from a SensAI reply into the tabs
+    _applySensAILab(detail: LabUpdateDetail) {
+      if (this.labOpen) this._saveTabs();
+      const applied = applyLabUpdate(this.labTabs, this.labActiveTabId ?? "", detail.update, detail.sent);
+      detail.applied = appliedUpdate(applied, detail.update);
+      const { tab } = applied;
+      window.mojoLabRecordChange?.(tab.id, applied.previous);
+      // sets the active tab at once, and redraws it when the lab is open
+      if (applied.activate || tab.id === this.labActiveTabId) void this._activateTab(tab.id);
+      this._persistTabs();
+    },
+
+    // the reply's button: opens the lab on the tab that holds it, else on the
+    // saved lab of that name, else on a tab rebuilt from the reply
+    async _openSensAILab(lab: LabUpdate) {
+      const tab =
+        this.labTabs.find((t) => t.id === lab.tab_id) ??
+        this.labTabs.find((t) => lab.name && t.name === lab.name);
+      if (tab) {
+        if (tab.id !== this.labActiveTabId) await this.switchTab(tab.id);
+      } else if (this.labSchemas.some((s) => s.name === lab.name)) {
+        await this.loadLabInNewTab(lab.name);
+      } else {
+        this._applySensAILab({ update: { ...lab, tab_id: null }, sent: null });
+      }
+      this.labOpen = true;
     },
 
     reorderLabTabs(draggedId: string, dropIndex: number) {
@@ -5723,3 +5763,4 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 }
 
 window.trialViewer = trialViewer;
+window.labPicker = labPicker;

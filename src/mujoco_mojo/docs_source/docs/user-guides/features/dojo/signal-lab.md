@@ -8,7 +8,7 @@
 
 ## Opening the Lab
 
-Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) trial page. The Lab covers the page as an overlay, with a toolbar across the top, a tab for each lab you have open, a canvas, and a status bar of shortcuts at the bottom. ++esc++ closes it.
+Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) trial page. The Lab covers the page as an overlay, with a toolbar across the top, a tab for each lab you have open, a canvas, and a status bar of shortcuts at the bottom. ++esc++ closes it, keeping your tabs as they are, unsaved changes included.
 
 <figure markdown="span">
     ![Signal Lab](../../../assets/user-guides/light-signal-lab.jpg#only-light){ width="85%" height="auto" }
@@ -20,30 +20,42 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 
 ## Building a graph
 
-A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Right-click** the canvas to add a node, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
+A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
+
+The list that opens shows the nodes by group, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list, and so does dragging a wire onto empty canvas, which also wires the new node to it.
 
 Every graph has the same two ends:
 
 - **Signal In** picks one of the trial's signals as the start of a wire. Click its dropdown to search the signals the same way the Mosaic selectors do.
 - **Signal Out** ends a wire and **names the new signal**. Give it a label (it becomes the signal's name and the y-axis label), and set the metadata of the result: its unit, dimension, quantity, transform type and description, so that the Dojo can convert units and change reference frames for it like any recorded signal.
 
-Between them, the nodes are grouped in the add-node menu:
+Between them, the nodes are grouped like this:
 
 | Group            | Nodes                                                                                                                                                                                           |
 | :--------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Signal**       | Signal In, Signal Out, and **Constant** (a number as a signal).                                                                                                                                 |
 | **Smoothing**    | Low Pass, High Pass, Rolling Mean, Median and Savitzky-Golay, with their parameters as widgets on the node.                                                                                     |
 | **Calculus**     | **Derivative** and **Integral**. Each has an optional second input, `wrt`, to differentiate or integrate with respect to another signal instead of time.                                        |
-| **Arithmetic**   | **Add**, **Subtract**, **Multiply** and **Divide** of two signals, the **Norm** of several (the length of a vector, from its components), and Scale, Absolute Value, Log, Exp and Power of one. |
-| **Trigonometry** | Sine, cosine, tangent, their inverses and hyperbolic forms, and conversions between degrees and radians.                                                                                        |
-| **Comparison**   | **Greater Than**, **Less Than**, **Equal** and the rest, which compare two signals and give 1 or 0, and Sign.                                                                                   |
+| **Arithmetic**   | **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                                                                       |
+| **Trigonometry** | **Trig**: sine, cosine, tangent, their inverses and hyperbolic forms, or a conversion between degrees and radians, as its function says.                                                        |
+| **Comparison**   | **Compare**, which gives 1 where its operator holds between two signals and 0 elsewhere, and Sign.                                                                                              |
 | **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize and Round.                                                                                                                                              |
-| **Statistics**   | Max, Min, Mean, Median, Mode, Standard Deviation, First and Last, each reduced to a single value.                                                                                               |
+| **Statistics**   | **Over Time** reduces one signal to a single value, such as its mean. **Across Signals** combines several at each time step: mean, sum, median and so on, or the norm (the length of a vector). |
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
-The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script.
+The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script. A lab saved with the earlier one-per-function nodes still opens and runs.
+
+---
+
+## Building a graph with SensAI
+
+With [SensAI](../sensai/sensai.md) set up, you can describe the signal you want in the [chat](sensai.md) instead of wiring it yourself, such as _low-pass the x velocity of box1, integrate it and call it smoothed position_. SensAI builds the lab in a new tab. It can also change the lab in the tab you have open (_add a low-pass before the integral_), leaving the other nodes as they are.
+
+The reply has an **Open in Signal Lab** button, which opens the Lab if it is closed and switches to that tab. Nothing is saved until you press **Save**, and ++ctrl+z++ in the Lab takes a change back. Asking SensAI to undo only takes back plot changes. If you edit the tab while SensAI is working, its result goes to a new tab so your edit is kept.
+
+SensAI does not save labs, plot their outputs or build templates. To turn this off, set `sensai.features.lab` to `false`.
 
 ---
 
@@ -51,6 +63,7 @@ The single-signal nodes are the same filters that work in code on a [`MojoDataFr
 
 | Button      | What it does                                                       |
 | :---------- | :----------------------------------------------------------------- |
+| **Add**     | Opens the list of nodes, and adds one in the middle of the canvas. |
 | **Refresh** | Checks again that every signal the lab reads exists in this trial. |
 | **Fit**     | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
 | **Arrange** | Lays the nodes out in tidy columns (++ctrl+shift+a++).             |

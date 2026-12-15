@@ -16,15 +16,14 @@ from mujoco_mojo.utils.layers.dojo.plot_config import (
     YAxisConfig,
 )
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import get_filter_schema
+from mujoco_mojo.utils.sensai.tools.model_patch import PatchError, merge_patch
 from mujoco_mojo.utils.sensai.tools.plot_config_catalog import (
     filter_catalog,
     find_signals,
     plot_config_catalog,
 )
 from mujoco_mojo.utils.sensai.tools.plot_config_delta import (
-    PlotConfigDeltaError,
     apply_plot_config_delta,
-    _merge_patch,
     compact_plot_config,
     remove_plot_signals,
 )
@@ -181,13 +180,13 @@ class TestApplyingAnEdit:
         """A model writes `null` for "nothing here", which must not reset what the user set: it used to put the title and the grid back to their defaults."""
         config = make_config(grid="none")
 
-        with pytest.raises(PlotConfigDeltaError, match="cannot be null") as err:
+        with pytest.raises(PatchError, match="cannot be null") as err:
             apply_plot_config_delta(config, {"title": None, "grid": None}, COLUMNS)
 
         assert "Leave out any field you are not changing" in str(err.value)
 
     def test_the_refusal_of_a_null_says_what_the_default_is(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match='"all"'):
+        with pytest.raises(PatchError, match='"all"'):
             apply_plot_config_delta(make_config(), {"grid": None}, COLUMNS)
 
     def test_no_field_is_ever_reset_by_null(self) -> None:
@@ -200,7 +199,7 @@ class TestApplyingAnEdit:
                 continue
             try:
                 edited = apply_plot_config_delta(config, {alias: None}, COLUMNS)
-            except PlotConfigDeltaError:
+            except PatchError:
                 continue
             assert dump(edited)[alias] is None, alias
 
@@ -211,7 +210,7 @@ class TestApplyingAnEdit:
 
     def test_the_merge_keeps_a_null_as_a_value(self) -> None:
         """A JSON Merge Patch would delete the key. Here `null` is a value for the fields that allow it, which matters for one that is not `null` by default."""
-        assert _merge_patch({"a": 1, "b": 2}, {"a": None}) == {"a": None, "b": 2}
+        assert merge_patch({"a": 1, "b": 2}, {"a": None}) == {"a": None, "b": 2}
 
     def test_a_list_replaces_the_one_there(self) -> None:
         config = make_config(annotations=[{"x": 1, "y": 2, "text": "a"}])
@@ -331,13 +330,13 @@ class TestEditingSignals:
 
     def test_null_for_all_signals_is_refused(self) -> None:
         """The incident: an agent sent `{"yAxes": null}` to "add a signal", and the plot lost every signal."""
-        with pytest.raises(PlotConfigDeltaError, match="yAxes cannot be null") as err:
+        with pytest.raises(PatchError, match="yAxes cannot be null") as err:
             apply_plot_config_delta(make_config(), {"yAxes": None}, COLUMNS)
 
         assert "remove_signals" in str(err.value)
 
     def test_null_does_not_stop_plotting_a_signal(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="cannot be null") as err:
+        with pytest.raises(PatchError, match="cannot be null") as err:
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: None}}, COLUMNS
             )
@@ -345,7 +344,7 @@ class TestEditingSignals:
         assert "remove_signals" in str(err.value)
 
     def test_null_does_not_add_a_signal_and_the_refusal_shows_how(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="cannot be null") as err:
+        with pytest.raises(PatchError, match="cannot be null") as err:
             apply_plot_config_delta(
                 make_config(), {"yAxes": {"Bodies/box2/xpos:x": None}}, COLUMNS
             )
@@ -353,7 +352,7 @@ class TestEditingSignals:
         assert '{"yAxes": {"Bodies/box2/xpos:x": {}}}' in str(err.value)
 
     def test_null_for_a_field_of_a_signal_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="cannot be null"):
+        with pytest.raises(PatchError, match="cannot be null"):
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: {"label": None}}}, COLUMNS
             )
@@ -374,9 +373,7 @@ class TestEditingSignals:
     def test_a_signal_the_trial_does_not_have_is_refused_with_close_matches(
         self,
     ) -> None:
-        with pytest.raises(
-            PlotConfigDeltaError, match="not a signal of this trial"
-        ) as err:
+        with pytest.raises(PatchError, match="not a signal of this trial") as err:
             apply_plot_config_delta(
                 make_config(), {"yAxes": {"Bodies/box1/xvel:y": {}}}, COLUMNS
             )
@@ -386,7 +383,7 @@ class TestEditingSignals:
 
     def test_a_shortened_signal_name_is_not_accepted(self) -> None:
         """A name cut off at a folder, which a model that is copying carelessly produces, must not land in the plot."""
-        with pytest.raises(PlotConfigDeltaError):
+        with pytest.raises(PatchError):
             apply_plot_config_delta(make_config(), {"yAxes": {"Bodies": {}}}, COLUMNS)
 
     def test_names_are_not_checked_when_the_trial_is_unknown(self) -> None:
@@ -403,7 +400,7 @@ class TestEditingSignals:
         assert edited.y_axes[self.SIGNAL].width == 5
 
     def test_a_signal_field_that_does_not_exist_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match='has no field "colour"') as err:
+        with pytest.raises(PatchError, match='has no field "colour"') as err:
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: {"colour": "#fff000"}}}, COLUMNS
             )
@@ -411,23 +408,23 @@ class TestEditingSignals:
         assert "Did you mean: color" in str(err.value)
 
     def test_a_color_that_is_not_hex_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="color"):
+        with pytest.raises(PatchError, match="color"):
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: {"color": "red"}}}, COLUMNS
             )
 
     def test_a_value_out_of_range_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="opacity"):
+        with pytest.raises(PatchError, match="opacity"):
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: {"opacity": 5}}}, COLUMNS
             )
 
     def test_signals_must_be_an_object(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="yAxes must be an object"):
+        with pytest.raises(PatchError, match="yAxes must be an object"):
             apply_plot_config_delta(make_config(), {"yAxes": ["a"]}, COLUMNS)
 
     def test_a_signal_entry_must_be_an_object(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="must be an object"):
+        with pytest.raises(PatchError, match="must be an object"):
             apply_plot_config_delta(
                 make_config(), {"yAxes": {self.SIGNAL: "#ff0000"}}, COLUMNS
             )
@@ -442,7 +439,7 @@ class TestEditingSignals:
     def test_a_filter_of_an_unknown_type_is_refused_and_points_at_the_reference(
         self,
     ) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="describe_filters"):
+        with pytest.raises(PatchError, match="describe_filters"):
             apply_plot_config_delta(
                 make_config(),
                 {"yAxes": {self.SIGNAL: {"filters": [{"type": "nonsense"}]}}},
@@ -459,7 +456,7 @@ class TestEditingTheXAxis:
         assert edited.x_axis.col == "Bodies/box1/xpos:x"
 
     def test_a_column_the_trial_does_not_have_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="not a column of this trial"):
+        with pytest.raises(PatchError, match="not a column of this trial"):
             apply_plot_config_delta(make_config(), {"xAxis": {"col": "nope"}}, COLUMNS)
 
     def test_null_is_refused_and_the_message_says_how_to_get_back_to_time(
@@ -467,7 +464,7 @@ class TestEditingTheXAxis:
     ) -> None:
         config = make_config(xAxis={"col": "Bodies/box1/xpos:x"})
 
-        with pytest.raises(PlotConfigDeltaError, match="xAxis cannot be null") as err:
+        with pytest.raises(PatchError, match="xAxis cannot be null") as err:
             apply_plot_config_delta(config, {"xAxis": None}, COLUMNS)
 
         assert '{"xAxis": {"col": "time"}}' in str(err.value)
@@ -480,15 +477,15 @@ class TestEditingTheXAxis:
         assert edited.x_axis == XAxisConfig()
 
     def test_null_for_a_field_of_it_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="cannot be null"):
+        with pytest.raises(PatchError, match="cannot be null"):
             apply_plot_config_delta(make_config(), {"xAxis": {"col": None}}, COLUMNS)
 
     def test_it_must_be_an_object(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="xAxis must be an object"):
+        with pytest.raises(PatchError, match="xAxis must be an object"):
             apply_plot_config_delta(make_config(), {"xAxis": "time"}, COLUMNS)
 
     def test_a_field_that_does_not_exist_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match='xAxis has no field "column"'):
+        with pytest.raises(PatchError, match='xAxis has no field "column"'):
             apply_plot_config_delta(
                 make_config(), {"xAxis": {"column": "time"}}, COLUMNS
             )
@@ -539,13 +536,13 @@ class TestRemovingSignals:
         assert remove_plot_signals(self.two(), list(self.two().y_axes)).y_axes == {}
 
     def test_no_names_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="at least one"):
+        with pytest.raises(PatchError, match="at least one"):
             remove_plot_signals(self.two(), [])
 
     def test_a_signal_that_is_not_plotted_is_refused_and_the_plotted_ones_are_listed(
         self,
     ) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="Not plotted") as err:
+        with pytest.raises(PatchError, match="Not plotted") as err:
             remove_plot_signals(self.two(), ["Bodies/box9/xpos:x"])
 
         assert "Bodies/box9/xpos:x" in str(err.value)
@@ -555,7 +552,7 @@ class TestRemovingSignals:
         """All or nothing: the model is told what was wrong and sends the corrected list."""
         config = self.two()
 
-        with pytest.raises(PlotConfigDeltaError):
+        with pytest.raises(PatchError):
             remove_plot_signals(config, [self.SECOND, "nope"])
 
         assert list(config.y_axes) == [self.FIRST, self.SECOND, "Bodies/box2/xpos:x"]
@@ -564,11 +561,11 @@ class TestRemovingSignals:
 class TestRefusedEdits:
     def test_a_field_the_config_does_not_have_is_refused(self) -> None:
         """The config model silently ignores unknown keys, so an invented field name would otherwise vanish without a trace."""
-        with pytest.raises(PlotConfigDeltaError, match='has no field "bogus"'):
+        with pytest.raises(PatchError, match='has no field "bogus"'):
             apply_plot_config_delta(make_config(), {"bogus": 1}, COLUMNS)
 
     def test_the_refusal_lists_the_fields_and_suggests_one(self) -> None:
-        with pytest.raises(PlotConfigDeltaError) as err:
+        with pytest.raises(PatchError) as err:
             apply_plot_config_delta(make_config(), {"titel": "x"}, COLUMNS)
 
         message = str(err.value)
@@ -577,20 +574,20 @@ class TestRefusedEdits:
         assert "yAxes" in message
 
     def test_a_value_that_is_not_a_choice_is_refused_and_names_the_field(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="grid") as err:
+        with pytest.raises(PatchError, match="grid") as err:
             apply_plot_config_delta(make_config(), {"grid": "bogus"}, COLUMNS)
 
         assert "major" in str(err.value)
 
     def test_a_value_of_the_wrong_type_is_refused(self) -> None:
-        with pytest.raises(PlotConfigDeltaError, match="showSpike"):
+        with pytest.raises(PatchError, match="showSpike"):
             apply_plot_config_delta(make_config(), {"showSpike": "maybe"}, COLUMNS)
 
     def test_a_refused_edit_changes_nothing(self) -> None:
         config = make_config()
         before = dump(config)
 
-        with pytest.raises(PlotConfigDeltaError):
+        with pytest.raises(PatchError):
             apply_plot_config_delta(config, {"title": "ok", "grid": "bogus"}, COLUMNS)
 
         assert dump(config) == before
@@ -606,7 +603,7 @@ class TestRefusedEdits:
             "yScale": "x",
         }
 
-        with pytest.raises(PlotConfigDeltaError) as err:
+        with pytest.raises(PatchError) as err:
             apply_plot_config_delta(make_config(), bad, COLUMNS)
 
         message = str(err.value)
@@ -614,7 +611,7 @@ class TestRefusedEdits:
         assert message.count(": Input should be") == 5
 
     def test_a_few_problems_are_all_listed_with_no_note_about_more(self) -> None:
-        with pytest.raises(PlotConfigDeltaError) as err:
+        with pytest.raises(PatchError) as err:
             apply_plot_config_delta(
                 make_config(), {"grid": "x", "lineMode": "x"}, COLUMNS
             )

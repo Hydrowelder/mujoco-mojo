@@ -119,11 +119,21 @@ class TestSearchingByMeaning:
         assert loads.count == 0
 
     def test_words_are_matched_until_the_index_is_built(
-        self, loads: Loads, pages: Path
+        self, loads: Loads, pages: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        searched = threading.Event()
+
+        def held(model: SearchModel) -> semantic_search.Embed:
+            # keeps the background thread from finishing before the first search reads the index
+            searched.wait(timeout=10)
+            return loads(model)
+
+        monkeypatch.setattr(semantic_search, "load_embedder", held)
+
         # no page has the word, so matching words finds nothing
         assert found("movie", pages) == []
 
+        searched.set()
         semantic_search.wait()
 
         assert found("movie", pages)[0] == "recording.md"

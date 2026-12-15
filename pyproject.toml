@@ -110,6 +110,7 @@ dev = [
     "playwright>=1.65.0",
     "pybind11-stubgen>=2.5.5",
     "pyright[nodejs]>=1.1.411",
+    "pytest-xdist>=3.9.0",
     "pytest>=9.1.1",
     "ruff>=0.16.6",
     "scipy-stubs[scipy]>=1.17.0.2",
@@ -202,6 +203,8 @@ possibly-unresolved-reference = "warn"
 unsound-return = "error"
 
 [tool.pytest.ini_options]
+# one worker per logical core, at most 8 (more was slower here). `-n 0` runs in one process
+addopts = ["-n", "logical", "--maxprocesses", "8"]
 filterwarnings = [
     "error",
     # key_value (a pydantic-ai dependency) declares a class using

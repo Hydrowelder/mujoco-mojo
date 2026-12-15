@@ -1,0 +1,456 @@
+"""
+The Signal Lab's graph, in the JSON that LiteGraph writes (`graph.serialize()` in the browser).
+
+`LabGraph`, `LabNode` and `LabLink` describe its structure. `NODE_TYPES` describes the nodes that can be built outside the browser: the inputs each has and the settings it accepts. The nodes themselves are registered by hand in `_signal_lab.html`, and a test keeps the two in step.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any, Literal, Self, get_args, get_origin
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticUndefined, to_jsonable_python
+
+from mujoco_mojo.utils.filters import filters
+from mujoco_mojo.utils.signal_metadata import ColumnMetadata
+
+__all__ = [
+    "NODE_TYPES",
+    "LabGraph",
+    "LabInput",
+    "LabLink",
+    "LabNode",
+    "LabOutput",
+    "NodeType",
+    "node_catalog",
+]
+
+# fields are documented by their docstrings, which is where SensAI reads them from
+_OPEN = ConfigDict(extra="allow", use_attribute_docstrings=True)
+_CLOSED = ConfigDict(extra="forbid", use_attribute_docstrings=True)
+
+
+class LabInput(BaseModel):
+    """An input slot of a node, and the link that feeds it."""
+
+    model_config = _OPEN
+
+    name: str = Field(default="")
+    """The slot's name, such as `signal` or `wrt`."""
+
+    type: str | int = Field(default="series")
+    """What the slot carries."""
+
+    link: int | None = Field(default=None)
+    """The id of the link that feeds the slot, or None when nothing does."""
+
+
+class LabOutput(BaseModel):
+    """An output slot of a node, and the links that leave it."""
+
+    model_config = _OPEN
+
+    name: str = Field(default="")
+    """The slot's name."""
+
+    type: str | int = Field(default="series")
+    """What the slot carries."""
+
+    links: list[int] | None = Field(default=None)
+    """The ids of the links that leave the slot."""
+
+
+class LabNode(BaseModel):
+    """One node. Fields that only LiteGraph reads are kept as they are."""
+
+    model_config = _OPEN
+
+    id: int
+    """The node's number, unique in its graph."""
+
+    type: str
+    """The LiteGraph type, `Category/name`."""
+
+    pos: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+    """Where the node is on the canvas, `[x, y]`."""
+
+    size: list[float] = Field(default_factory=lambda: [200.0, 55.0])
+    """The node's `[width, height]`."""
+
+    inputs: list[LabInput] = Field(default_factory=list)
+    """The input slots, in order."""
+
+    outputs: list[LabOutput] = Field(default_factory=list)
+    """The output slots, in order."""
+
+    properties: dict[str, Any] = Field(default_factory=dict)
+    """The node's settings, as the model of its `NodeType` describes them."""
+
+    @field_validator("pos", "size", mode="before")
+    @classmethod
+    def _pair_from_typed_array(cls, value: Any) -> Any:
+        # LiteGraph sometimes holds these in a typed array, which JSON writes as {"0": x, "1": y}
+        if isinstance(value, dict):
+            return [value[key] for key in sorted(value, key=int)]
+        return value
+
+    @property
+    def kind(self) -> str:
+        """The node type without its menu category, such as `low_pass`."""
+        return self.type.split("/")[-1]
+
+
+class LabLink(
+    RootModel[tuple[int, int, int, int, int, str | int]],
+):
+    """A link, written by LiteGraph as `[id, from_node, from_slot, to_node, to_slot, type]`."""
+
+    @property
+    def id(self) -> int:
+        return self.root[0]
+
+    @property
+    def origin(self) -> int:
+        return self.root[1]
+
+    @property
+    def origin_slot(self) -> int:
+        return self.root[2]
+
+    @property
+    def target(self) -> int:
+        return self.root[3]
+
+    @property
+    def target_slot(self) -> int:
+        return self.root[4]
+
+
+class LabGraph(BaseModel):
+    """A whole lab. A link to a node or slot that does not exist is refused."""
+
+    model_config = _OPEN
+
+    last_node_id: int = Field(default=0)
+    """The highest node id used so far."""
+
+    last_link_id: int = Field(default=0)
+    """The highest link id used so far."""
+
+    nodes: list[LabNode] = Field(default_factory=list)
+    """Every node of the lab."""
+
+    links: list[LabLink] = Field(default_factory=list)
+    """Every connection between two nodes."""
+
+    @model_validator(mode="after")
+    def _links_join_real_slots(self) -> Self:
+        by_id = {node.id: node for node in self.nodes}
+        if len(by_id) != len(self.nodes):
+            raise ValueError("Two nodes have the same id.")
+        for link in self.links:
+            origin = by_id.get(link.origin)
+            target = by_id.get(link.target)
+            if origin is None or target is None:
+                raise ValueError(f"Link {link.id} joins a node that does not exist.")
+            # a node written without its slots (by hand, or by an older lab) is taken as is
+            if origin.outputs and not 0 <= link.origin_slot < len(origin.outputs):
+                raise ValueError(f"Link {link.id} leaves a slot that does not exist.")
+            if target.inputs and not 0 <= link.target_slot < len(target.inputs):
+                raise ValueError(f"Link {link.id} enters a slot that does not exist.")
+        return self
+
+    def node(self, node_id: int) -> LabNode | None:
+        return next((n for n in self.nodes if n.id == node_id), None)
+
+    def link(self, link_id: int) -> LabLink | None:
+        return next((link for link in self.links if link.id == link_id), None)
+
+
+class NoSettings(BaseModel):
+    """A node with nothing to set."""
+
+    model_config = _CLOSED
+
+
+class SignalInSettings(BaseModel):
+    """What a Signal In node reads."""
+
+    model_config = _CLOSED
+
+    column: str = Field(default="time")
+    """The exact name of the signal this node reads."""
+
+
+class SignalOutSettings(ColumnMetadata):
+    """What a Signal Out node names its signal, and the metadata it gives it."""
+
+    label: str = Field(default="")
+    """The name of the new signal, which must not contain `/`."""
+
+
+class ConstantSettings(BaseModel):
+    """The number a Constant node gives."""
+
+    model_config = _CLOSED
+
+    value: float = Field(default=0.0)
+    """The value of every sample."""
+
+
+class OverTimeSettings(BaseModel):
+    """What an Over Time node takes of its signal."""
+
+    model_config = _CLOSED
+
+    statistic: Literal[
+        "mean",
+        "median",
+        "min",
+        "max",
+        "standard_deviation",
+        "mode",
+        "first",
+        "last",
+    ] = Field(default="mean")
+    """What to take of the signal over the whole trial."""
+
+
+class AcrossSignalsSettings(BaseModel):
+    """What an Across Signals node takes of its inputs."""
+
+    model_config = _CLOSED
+
+    statistic: Literal[
+        "mean", "sum", "median", "min", "max", "standard_deviation", "norm"
+    ] = Field(default="mean")
+    """What to take of the inputs at each time step. `norm` is the length of the vector they make."""
+
+
+class CompareSettings(BaseModel):
+    """How a Compare node compares its two inputs."""
+
+    model_config = _CLOSED
+
+    operator: Literal["gt", "gte", "lt", "lte", "eq", "neq"] = Field(default="gt")
+    """How a is compared with b: gt (>), gte (>=), lt (<), lte (<=), eq (==) or neq (!=)."""
+
+
+def _choices(annotation: Any) -> tuple[str, ...]:
+    """The values a `Literal` or enum annotation allows, looking through `Optional` and `Annotated`."""
+    if get_origin(annotation) is Literal:
+        return tuple(str(value) for value in get_args(annotation))
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return tuple(str(member.value) for member in annotation)
+    for arg in get_args(annotation):
+        if found := _choices(arg):
+            return found
+    return ()
+
+
+class NodeType(BaseModel):
+    """A node that can be built: where it sits in the Add Node menu, what feeds it and what can be set."""
+
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    key: str
+    """The LiteGraph type, `Category/name`."""
+
+    description: str
+    """What the node does, in a sentence."""
+
+    inputs: tuple[str, ...] = Field(default=("signal",))
+    """The names of its input slots."""
+
+    optional_inputs: int = Field(default=0)
+    """How many of the last inputs may be left unwired."""
+
+    repeats: bool = Field(default=False)
+    """Whether more inputs may be added after the last one."""
+
+    has_output: bool = Field(default=True)
+    """Whether other nodes can be wired to it."""
+
+    settings: type[BaseModel] = Field(default=NoSettings)
+    """The model its settings are checked against, whose field descriptions document them."""
+
+    fields: tuple[str, ...] = Field(default=())
+    """The fields of `settings` the node exposes."""
+
+    @property
+    def name(self) -> str:
+        return self.key.split("/")[-1]
+
+    @property
+    def min_inputs(self) -> int:
+        return len(self.inputs) - self.optional_inputs
+
+    def choices(self, field: str) -> tuple[str, ...]:
+        """The values a setting is limited to, or none when it takes any."""
+        return _choices(self.settings.model_fields[field].annotation)
+
+    def input_names(self, count: int) -> list[str]:
+        """The names of `count` wired inputs, never fewer slots than the node is made with."""
+        total = max(count, len(self.inputs))
+        return [
+            self.inputs[i] if i < len(self.inputs) else f"x{i}" for i in range(total)
+        ]
+
+
+def _summary(model: type[BaseModel]) -> str:
+    return (model.__doc__ or "").strip().split("\n")[0]
+
+
+def _filter(
+    key: str, settings: type[BaseModel], fields: tuple[str, ...] = ()
+) -> NodeType:
+    """A one-in, one-out filter node, described by its filter's docstring."""
+    return NodeType(
+        key=key, description=_summary(settings), settings=settings, fields=fields
+    )
+
+
+def _plain(key: str, description: str, inputs: tuple[str, ...]) -> NodeType:
+    return NodeType(key=key, description=description, inputs=inputs)
+
+
+_PAIR = ("a", "b")
+
+NODE_TYPES: dict[str, NodeType] = {
+    node.name: node
+    for node in (
+        NodeType(
+            key="Signal/signal_in",
+            description="Reads one signal of the trial.",
+            inputs=(),
+            settings=SignalInSettings,
+            fields=("column",),
+        ),
+        NodeType(
+            key="Signal/signal_out",
+            description="Names the result as a new signal, which can then be plotted.",
+            has_output=False,
+            settings=SignalOutSettings,
+            fields=("label", *ColumnMetadata.model_fields),
+        ),
+        NodeType(
+            key="Signal/constant",
+            description="A number, the same at every sample.",
+            inputs=(),
+            settings=ConstantSettings,
+            fields=("value",),
+        ),
+        _filter("Smoothing/low_pass", filters.LowPassFilter, ("alpha",)),
+        _filter("Smoothing/high_pass", filters.HighPassFilter, ("alpha",)),
+        _filter(
+            "Smoothing/rolling_mean", filters.RollingMeanFilter, ("window", "center")
+        ),
+        _filter("Smoothing/median", filters.RollingMedianFilter, ("window",)),
+        _filter(
+            "Smoothing/savitzky_golay",
+            filters.SavitzkyGolayFilter,
+            ("window", "order"),
+        ),
+        _filter("Arithmetic/scale", filters.ScaleFilter, ("factor", "offset")),
+        _filter("Arithmetic/absolute_value", filters.AbsoluteValueFilter),
+        _filter("Arithmetic/log", filters.LogFilter, ("base",)),
+        _filter("Arithmetic/exp", filters.ExpFilter, ("base",)),
+        _filter("Arithmetic/power", filters.PowerFilter, ("exponent",)),
+        _filter("Trigonometry/trig", filters.TrigFilter, ("func",)),
+        _filter("Comparison/sign", filters.SignFilter),
+        NodeType(
+            key="Comparison/compare",
+            description="1 where a is greater than, less than or equal to b, as the operator says, else 0.",
+            inputs=_PAIR,
+            settings=CompareSettings,
+            fields=("operator",),
+        ),
+        _filter("Bounding/clip", filters.ClipFilter, ("min", "max")),
+        _filter("Bounding/deadband", filters.DeadbandFilter, ("threshold",)),
+        _filter("Bounding/wrap", filters.WrapFilter, ("lb", "ub")),
+        _filter("Bounding/taring", filters.TaringFilter),
+        _filter("Bounding/normalize", filters.NormalizeFilter),
+        _filter("Bounding/round", filters.RoundFilter, ("method", "decimals")),
+        NodeType(
+            key="Statistics/over_time",
+            description="Reduces one signal over the whole trial to one value, the same at every sample. It does not combine several signals, which across_signals does.",
+            settings=OverTimeSettings,
+            fields=("statistic",),
+        ),
+        NodeType(
+            key="Statistics/across_signals",
+            description="Combines two or more signals into one, such as their mean, sample by sample.",
+            inputs=("x0", "x1"),
+            repeats=True,
+            settings=AcrossSignalsSettings,
+            fields=("statistic",),
+        ),
+        _filter("Ordering/sort", filters.SortFilter, ("descending",)),
+        _filter("Ordering/reverse", filters.ReverseFilter),
+        NodeType(
+            key="Vector/rotation",
+            description=f"{_summary(filters.RotationFilter)} Its input has to be a signal itself, ending in :x, :y or :z.",
+            settings=filters.RotationFilter,
+            fields=("quat_col", "invert", "origin_col"),
+        ),
+        NodeType(
+            key="Vector/translation",
+            description=f"{_summary(filters.TranslationFilter)} Its input has to be a signal itself, ending in :x, :y or :z.",
+            settings=filters.TranslationFilter,
+            fields=("origin_col", "subtract"),
+        ),
+        _plain("Arithmetic/add", "a + b.", _PAIR),
+        _plain("Arithmetic/subtract", "a - b.", _PAIR),
+        _plain("Arithmetic/multiply", "a * b.", _PAIR),
+        _plain("Arithmetic/divide", "a / b.", _PAIR),
+        NodeType(
+            key="Calculus/derivative",
+            description=f"{_summary(filters.DerivativeFilter)} Of signal with respect to wrt, which is time unless given.",
+            inputs=("signal", "wrt"),
+            optional_inputs=1,
+        ),
+        NodeType(
+            key="Calculus/integral",
+            description=f"{_summary(filters.IntegralFilter)} Of signal over wrt, which is time unless given.",
+            inputs=("signal", "wrt"),
+            optional_inputs=1,
+        ),
+    )
+}
+"""Every node that can be built, by its name. Template nodes are not here: a lab may hold them, but they are built in the Lab. Nodes that older labs hold, such as `stat_mean`, are not here either: they still run."""
+
+
+def _setting(node_type: NodeType, field: str) -> dict[str, Any]:
+    info = node_type.settings.model_fields[field]
+    default = info.get_default(call_default_factory=True)
+    return {
+        "name": field,
+        "description": info.description or "",
+        "default": None
+        if default is PydanticUndefined
+        else to_jsonable_python(default),
+        "choices": list(node_type.choices(field)),
+    }
+
+
+def node_catalog() -> list[dict[str, Any]]:
+    """What the Lab's Add Node picker shows of each node: the same descriptions SensAI reads, as plain data."""
+    return [
+        {
+            "type": node.key,
+            "description": node.description,
+            "inputs": list(node.inputs),
+            "required": node.min_inputs,
+            "repeats": node.repeats,
+            "settings": [_setting(node, field) for field in node.fields],
+        }
+        for node in NODE_TYPES.values()
+    ]

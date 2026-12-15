@@ -99,9 +99,10 @@ def _first_sentence(text: str) -> str:
     return text[: end.start()] if end else text
 
 
-def _field_line(model: type[BaseModel], name: str) -> str:
+def field_line(model: type[BaseModel], name: str, *, by_alias: bool = True) -> str:
+    """One field of a model for an agent's prompt: how it is written (its alias, or its name without `by_alias`), its choices, its default and the first sentence of its description."""
     info = model.model_fields[name]
-    alias = info.alias or name
+    alias = (info.alias or name) if by_alias else name
     enum = _enum_type(info.annotation)
     default = info.get_default(call_default_factory=True)
     notes: list[str] = []
@@ -121,17 +122,17 @@ def plot_config_catalog() -> str:
     """One line per editable field of the plot config, its x-axis and each signal, for the plot agent's prompt."""
     plot_fields = [n for n in PlotConfig.model_fields if n not in _STRUCTURED_FIELDS]
     lines = ["Plot-wide fields (change them with edit_plot_config):"]
-    lines += [_field_line(PlotConfig, n) for n in plot_fields]
+    lines += [field_line(PlotConfig, n) for n in plot_fields]
     lines += [
         "",
         'xAxis (an object, also changed with edit_plot_config, such as {"xAxis": {"col": "time"}}):',
     ]
-    lines += [_field_line(XAxisConfig, n) for n in XAxisConfig.model_fields]
+    lines += [field_line(XAxisConfig, n) for n in XAxisConfig.model_fields]
     lines += [
         "",
         "Signal fields (every plotted signal has these; change one signal's with edit_signal, and add or remove signals with add_signals and remove_signals):",
     ]
-    lines += [_field_line(YAxisConfig, n) for n in YAxisConfig.model_fields]
+    lines += [field_line(YAxisConfig, n) for n in YAxisConfig.model_fields]
     return "\n".join(lines)
 
 

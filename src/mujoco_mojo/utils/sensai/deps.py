@@ -14,6 +14,7 @@ from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.statusing import JobStatus
 
 from .tool_trace import ToolTrace
+from .tools.lab_graph_delta import LabDraft
 from .tools.tour import PageControl, TourStep
 
 
@@ -30,8 +31,14 @@ class SensAIDeps:
     current_plot_config: PlotConfig | None
     """The plot config currently active in the trial viewer, or None if not set."""
 
-    plot_edit_refusal: str | None = None
-    """Why the plot agent's latest edit or profile load was refused, or None if it was not. When the model keeps repeating a refused call until it runs out of tries, the chat agent tells the user this instead of the turn failing."""
+    edit_refusal: str | None = None
+    """Why the latest edit of the plot or lab agent (or a profile load) was refused, or None if it was not. When the model keeps repeating a refused call until it runs out of tries, the chat agent tells the user this instead of the turn failing."""
+
+    lab: LabDraft = field(default_factory=lambda: LabDraft(new=True))
+    """The lab open in the Signal Lab, or an empty new one when none is. The lab agent replaces it, and the router sends the browser the new graph if it differs."""
+
+    lab_name: str | None = None
+    """The name of the open lab, or None when it has none."""
 
     trace: ToolTrace | None = None
     """Where the tool calls of this message are recorded for the chat to show, or None when nothing is watching. The chat agent hands it to each specialist's run, which is how a specialist's own tool calls are seen."""

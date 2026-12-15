@@ -14,6 +14,7 @@ from typing import Any, TypedDict, get_args
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import ValidationError
 
 from mujoco_mojo.meta import LAB_DIR, PROFILES_DIR
 from mujoco_mojo.settings import GenerateJsonSchemaWithDefaults, MujocoMojoSettings
@@ -75,6 +76,7 @@ from ..correlations import (
     trial_columns,
     trial_values,
 )
+from ..lab_graph import LabGraph, node_catalog
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
     dist_entry,
@@ -691,6 +693,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
             "external_url": f"http://{server_ip}:{port}",
             "show_quick_filters": MujocoMojoSettings().dojo.show_quick_filters,
             "column_metadata_fields": _column_metadata_fields(),
+            "lab_node_types": node_catalog(),
         },
     )
 
@@ -1101,6 +1104,10 @@ async def save_lab(name: str, request: Request) -> dict[str, str]:
     if cl and int(cl) > _LAB_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Lab payload too large")
     body = await request.json()
+    try:
+        LabGraph.model_validate(body)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=f"Not a lab graph: {e}") from e
     path = _resolve_lab_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(body), encoding="utf-8")

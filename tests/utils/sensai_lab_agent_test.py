@@ -1,0 +1,307 @@
+"""Tests for SensAI's Signal Lab agent and what `/sensai/chat` sends the browser of a lab, with a scripted model."""
+
+import json
+from collections.abc import AsyncIterator, Callable, Iterable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaToolCall,
+    DeltaToolCalls,
+    FunctionModel,
+)
+
+from mujoco_mojo.settings import SensAISettings
+from mujoco_mojo.utils.layers.dojo.routers import mosaic
+from mujoco_mojo.utils.layers.dojo.routers import sensai as sensai_router
+
+COLUMNS = ["time", "box/xpos:x", "box/xpos:y", "Lab/mine/out"]
+
+Step = Callable[[list[ModelMessage]], ModelResponse]
+
+
+def call(tool: str, **args: Any) -> Step:
+    if tool.startswith("ask_"):
+        args.setdefault("asks_how", False)
+    return lambda _messages: ModelResponse(parts=[ToolCallPart(tool, args)])
+
+
+def say(text: str) -> Step:
+    return lambda _messages: ModelResponse(parts=[TextPart(text)])
+
+
+class _Settings(BaseModel):
+    sensai: SensAISettings = SensAISettings(enabled=True)
+
+
+class Scripted:
+    """One model for the chat agent and the lab agent, each following its own steps, which keeps what the lab agent was shown."""
+
+    def __init__(self, chat: Iterable[Step], lab: Iterable[Step]) -> None:
+        self.chat = iter(chat)
+        self.lab = iter(lab)
+        self.shown: list[str] = []
+        self.returns: list[str] = []
+        self.schemas: dict[str, Any] = {}
+
+    def respond(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if any(t.name.startswith("ask_") for t in info.function_tools):
+            return next(self.chat)(messages)
+        self.schemas = {t.name: t.parameters_json_schema for t in info.function_tools}
+        self.shown.append(info.instructions or "")
+        last = messages[-1]
+        if isinstance(last, ModelRequest):
+            self.returns += [
+                str(p.content) for p in last.parts if isinstance(p, ToolReturnPart)
+            ]
+        return next(self.lab)(messages)
+
+    async def stream(
+        self, messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str | DeltaToolCalls]:
+        for part in self.respond(messages, info).parts:
+            if isinstance(part, TextPart):
+                yield part.content
+            elif isinstance(part, ToolCallPart):
+                yield {
+                    0: DeltaToolCall(
+                        name=part.tool_name, json_args=json.dumps(part.args)
+                    )
+                }
+
+    @property
+    def model(self) -> FunctionModel:
+        return FunctionModel(self.respond, stream_function=self.stream)
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setattr(mosaic, "LAB_DIR", tmp_path)
+    monkeypatch.setattr(sensai_router, "MujocoMojoSettings", _Settings)
+    app = FastAPI()
+    app.include_router(sensai_router.router, prefix="/sensai")
+    return TestClient(app, client=("127.0.0.1", 50000))
+
+
+def chat(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    lab_steps: Iterable[Step],
+    lab: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], Scripted]:
+    script = Scripted([call("ask_lab_agent", request="do it"), say("Done.")], lab_steps)
+    monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
+    response = client.post(
+        "/sensai/chat",
+        json={"message": "do it", "all_columns": COLUMNS, "lab": lab},
+    )
+    assert response.status_code == 200
+    block = next(
+        b for b in response.text.split("\r\n\r\n") if b.startswith("event: result")
+    )
+    return json.loads(block.split("data: ", 1)[1]), script
+
+
+def node(name: str, operation: str, *inputs: str) -> dict[str, Any]:
+    return {"name": name, "operation": operation, "inputs": list(inputs)}
+
+
+BUILD = [
+    call(
+        "add_nodes",
+        nodes=[
+            node("vel", "derivative", "box/xpos:x"),
+            node("box_speed", "signal_out", "vel"),
+        ],
+    ),
+    say("Built it."),
+]
+
+
+def open_lab(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """A tab holding the lab `BUILD` makes."""
+    data, _ = chat(client, monkeypatch, BUILD)
+    return {"tab_id": "t1", "name": "mine", "graph": data["lab_update"]["graph"]}
+
+
+def test_a_lab_built_from_nothing_is_sent_as_a_new_tab_named_for_its_output(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, script = chat(client, monkeypatch, BUILD)
+
+    update = data["lab_update"]
+    assert update["tab_id"] is None
+    assert update["name"] == "box_speed"
+    assert [n["type"] for n in update["graph"]["nodes"]] == [
+        "Signal/signal_in",
+        "Signal/signal_in",
+        "Calculus/derivative",
+        "Signal/signal_out",
+    ]
+    assert data["routed_to"] == "lab"
+    assert data["plot_config_update"] is None
+    # the agent is shown the lab again after each change
+    assert "The lab is empty." in script.shown[0]
+    assert "n3 (vel) derivative(n1, n2)" in script.shown[1]
+
+
+def test_a_new_lab_does_not_take_the_name_of_a_saved_one(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "box_speed.json").write_text("{}")
+
+    data, _ = chat(client, monkeypatch, BUILD)
+
+    assert data["lab_update"]["name"] == "box_speed_2"
+
+
+def test_the_open_lab_is_edited_in_its_own_tab(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [
+            call("add_nodes", nodes=[node("smooth", "low_pass", "n3")]),
+            call("edit_nodes", edits=[{"node": "n4", "inputs": ["smooth"]}]),
+            say("Smoothed."),
+        ],
+        lab,
+    )
+
+    update = data["lab_update"]
+    assert (update["tab_id"], update["name"]) == ("t1", "mine")
+    before = {n["id"]: n for n in lab["graph"]["nodes"]}
+    after = {n["id"]: n for n in update["graph"]["nodes"]}
+    assert after[1]["pos"] == before[1]["pos"]
+    assert after[5]["type"] == "Smoothing/low_pass"
+    assert 'The lab "mine" open in the Signal Lab:' in script.shown[0]
+
+
+def test_a_question_about_the_open_lab_sends_nothing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, _ = chat(client, monkeypatch, [say("It is a speed.")], lab)
+
+    assert data["lab_update"] is None
+
+
+def test_a_new_signal_leaves_the_open_lab_alone(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, _ = chat(client, monkeypatch, [call("start_new_lab"), *BUILD], lab)
+
+    assert data["lab_update"]["tab_id"] is None
+
+
+def test_an_open_lab_cannot_be_fed_its_own_output(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [
+            call("add_nodes", nodes=[node("q", "sign", "Lab/mine/out")]),
+            say("I cannot."),
+        ],
+        lab,
+    )
+
+    assert data["lab_update"] is None
+    assert "Lab/mine/out" in "".join(script.returns)
+
+
+def test_a_model_that_keeps_being_refused_is_the_reply(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = call("add_nodes", nodes=[node("q", "fft", "time")])
+
+    data, _ = chat(client, monkeypatch, [bad] * 4)
+
+    assert data["message"].startswith(
+        'The last change could not be applied: There is no operation "fft".'
+    )
+    assert data["routed_to"] == "lab"
+    assert data["lab_update"] is None
+
+
+def test_the_lab_agent_can_look_things_up(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(
+        client,
+        monkeypatch,
+        [
+            call("find_signals", queries=["box xpos", "time"]),
+            call("describe_operations", operation="low_pass"),
+            say("Found."),
+        ],
+    )
+
+    assert "box/xpos:x" in script.returns[0]
+    assert "'time': ['time']" in script.returns[0]
+    assert "alpha" in script.returns[1]
+
+
+def test_a_refused_batch_adds_none_of_its_nodes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, script = chat(
+        client,
+        monkeypatch,
+        [
+            call(
+                "add_nodes",
+                nodes=[
+                    node("vel", "derivative", "box/xpos:x"),
+                    node("q", "fft", "vel"),
+                ],
+            ),
+            # `vel` is free again, or this would be refused too
+            *BUILD,
+        ],
+    )
+
+    assert 'That was for "q", so none of the 2 nodes were added.' in script.returns[0]
+    assert len(data["lab_update"]["graph"]["nodes"]) == 4
+
+
+def test_the_model_is_told_what_each_field_of_a_node_is(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, script = chat(client, monkeypatch, [say("ok")])
+
+    for tool, model in (("add_nodes", "NewNode"), ("edit_nodes", "NodeEdit")):
+        for field, schema in script.schemas[tool]["$defs"][model]["properties"].items():
+            assert "such as" in schema.get("description", ""), (tool, field)
+
+
+def test_a_graph_that_cannot_be_read_does_not_fail_the_message(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = {"tab_id": "t1", "name": "bad", "graph": {"nodes": 4}}
+
+    data, _ = chat(client, monkeypatch, BUILD, lab)
+
+    assert data["lab_update"]["tab_id"] is None

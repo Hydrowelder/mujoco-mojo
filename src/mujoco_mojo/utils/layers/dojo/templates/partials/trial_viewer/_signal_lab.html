@@ -20,6 +20,11 @@
     // free text. Property names are the model's field names, which is also what
     // lab_executor.py reads back.
     const SO_META_FIELDS = {{ column_metadata_fields | tojson }};
+    // what each node does, takes and can be set to (dojo/lab_graph.py), which the Add Node
+    // picker shows and the combo widgets take their choices from
+    const LAB_NODES = {{ lab_node_types | tojson }};
+    const labChoices = (type, setting) =>
+        LAB_NODES.find((n) => n.type.endsWith(`/${type}`)).settings.find((s) => s.name === setting).choices;
     // vertical space the metadata widgets add to a Signal Out node. a function, since LiteGraph is only
     // fetched when the lab first opens (loadLiteGraph) and this script runs with the page
     const soMetaHeight = () => SO_META_FIELDS.length * (LiteGraph.NODE_WIDGET_HEIGHT + 4);
@@ -369,6 +374,7 @@
         ["sinh", "Sinh"], ["cosh", "Cosh"], ["tanh", "Tanh"],
         ["degrees", "Degrees (rad→°)"], ["radians", "Radians (°→rad)"]
         ].forEach(([fn, label]) => reg(fn, label, [], C_TRIG, "Trigonometry"));
+        reg("trig", "Trig", [{ name: "func", default: "sin", widget: "combo", values: labChoices("trig", "func") }], C_TRIG, "Trigonometry");
 
         // ── Comparison: one node per operator (two-input, signal vs signal) ──
         reg("sign", "Sign", [], C_COMP, "Comparison");
@@ -392,6 +398,37 @@
             makeCmp("eq", "Equal  (a == b)");
             makeCmp("neq", "Not Equal  (a != b)");
         })();
+        (function () {
+            const SYMBOLS = { gt: ">", gte: ">=", lt: "<", lte: "<=", eq: "==", neq: "!=" };
+            function CompareNode() {
+                this.addInput("a", SER);
+                this.addInput("b", SER);
+                this.addOutput("signal", SER);
+                this.properties = { operator: "gt" };
+                this._operator = this.addWidget("combo", "operator", "gt",
+                    (v) => { this.properties.operator = v; },
+                    { values: labChoices("compare", "operator") });
+                this.size = [180, 96];
+            }
+            CompareNode.title = "Compare";
+            CompareNode.color = C_COMP;
+            CompareNode.bgcolor = BG;
+            CompareNode.prototype.onConfigure = function () {
+                if (this.properties.operator) this._operator.value = this.properties.operator;
+            };
+            // the comparison spelled out under the choice
+            CompareNode.prototype.onDrawForeground = function (ctx) {
+                if (this.flags.collapsed) return;
+                ctx.save();
+                ctx.font = "italic 12px monospace";
+                ctx.fillStyle = themeColor("slate-500");
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                ctx.fillText(`a ${SYMBOLS[this.properties.operator] ?? "?"} b`, this.size[0] / 2, this.size[1] - 3);
+                ctx.restore();
+            };
+            LiteGraph.registerNodeType("Comparison/compare", CompareNode);
+        })();
 
         // ── Bounding ──────────────────────────────────────────────────────────
         reg("clip", "Clip", [{ name: "min", default: null, opts: {} },
@@ -407,6 +444,7 @@
         ], C_UTIL, "Bounding");
 
         // ── Statistics: reduce the whole signal to one value, broadcast back ──
+        reg("over_time", "Over Time", [{ name: "statistic", default: "mean", widget: "combo", values: labChoices("over_time", "statistic") }], C_MATH, "Statistics");
         reg("stat_max", "Max", [], C_MATH, "Statistics");
         reg("stat_min", "Min", [], C_MATH, "Statistics");
         reg("stat_mean", "Mean", [], C_MATH, "Statistics");
@@ -655,18 +693,12 @@
             makeArith("divide", "Divide  (a ÷ b)");
         })();
 
-        // ── Norm (N inputs → ‖x‖₂) ───────────────────────────────────────────
-        (function () {
-            function NormNode() {
-                this.addInput("x0", SER);
-                this.addInput("x1", SER);
-                this.addOutput("signal", SER);
-                this.size = [180, 72];
-            }
-            NormNode.title = "Norm  ‖x‖₂";
-            NormNode.color = C_MATH;
-            NormNode.bgcolor = BG;
-            NormNode.prototype.onConnectionsChange = function (type, slot, connected) {
+        // an input for each signal wired and one spare. `below` is the room widgets need
+        function growsInputs(Node, below) {
+            const fit = (node) => {
+                node.size[1] = Math.max(72, 32 + node.inputs.length * 20 + below + 14);
+            };
+            Node.prototype.onConnectionsChange = function (type, slot, connected) {
                 if (type !== LiteGraph.INPUT) return;
                 const n = (this.inputs || []).length;
                 // auto-add a new slot when the last one gets wired up
@@ -681,9 +713,9 @@
                 ) {
                     this.removeInput(this.inputs.length - 1);
                 }
-                this.size[1] = Math.max(72, 32 + this.inputs.length * 20 + 14);
+                fit(this);
             };
-            NormNode.prototype.onDrawForeground = function (ctx) {
+            Node.prototype.onDrawForeground = function (ctx) {
                 // hint below the last (unconnected) input slot
                 if (!this.inputs || this.inputs.length === 0) return;
                 if (this.inputs[this.inputs.length - 1].link != null) return;
@@ -695,6 +727,44 @@
                 ctx.fillText("wire to add inputs", this.size[0] / 2, this.size[1] - 3);
                 ctx.restore();
             };
+            return fit;
+        }
+
+        // ── Across Signals (N inputs → one statistic at each sample) ─────────
+        (function () {
+            function AcrossSignalsNode() {
+                this.addInput("x0", SER);
+                this.addInput("x1", SER);
+                this.addOutput("signal", SER);
+                this.properties = { statistic: "mean" };
+                this._statistic = this.addWidget("combo", "statistic", "mean",
+                    (v) => { this.properties.statistic = v; },
+                    { values: labChoices("across_signals", "statistic") });
+                this.size = [200, 110];
+            }
+            AcrossSignalsNode.title = "Across Signals";
+            AcrossSignalsNode.color = C_MATH;
+            AcrossSignalsNode.bgcolor = BG;
+            const fit = growsInputs(AcrossSignalsNode, 24);
+            AcrossSignalsNode.prototype.onConfigure = function () {
+                if (this.properties.statistic) this._statistic.value = this.properties.statistic;
+                fit(this);
+            };
+            LiteGraph.registerNodeType("Statistics/across_signals", AcrossSignalsNode);
+        })();
+
+        // ── Norm (N inputs → ‖x‖₂) ───────────────────────────────────────────
+        (function () {
+            function NormNode() {
+                this.addInput("x0", SER);
+                this.addInput("x1", SER);
+                this.addOutput("signal", SER);
+                this.size = [180, 72];
+            }
+            NormNode.title = "Norm  ‖x‖₂";
+            NormNode.color = C_MATH;
+            NormNode.bgcolor = BG;
+            growsInputs(NormNode, 0);
             LiteGraph.registerNodeType("Arithmetic/norm", NormNode);
         })();
 
@@ -719,6 +789,9 @@
                     this.size = [180, 55];
                 }
                 Node.title = isInput ? "Template In" : "Template Out";
+                Node.desc = isInput
+                    ? "An input of a template, fed by what is wired to it where the template is used."
+                    : "An output of a template.";
                 Node.color = C_TMPL_IO;
                 Node.bgcolor = BG;
                 Node.prototype.onConfigure = function () {
@@ -755,6 +828,7 @@
                 this.size = [200, 78];
             }
             TemplateRefNode.title = "Template";
+            TemplateRefNode.desc = "Runs a saved template as one node, with the template's inputs and outputs.";
             TemplateRefNode.color = C_TMPL_REF;
             TemplateRefNode.bgcolor = BG;
             TemplateRefNode.prototype.onConfigure = function () {
@@ -818,6 +892,98 @@
         IntegralNode.color = C_CALC;
         IntegralNode.bgcolor = BG;
         LiteGraph.registerNodeType("Calculus/integral", IntegralNode);
+
+        // nodes that older labs hold: they still open and run, but are not offered
+        const LEGACY_NODES = [
+            "Trigonometry/sin", "Trigonometry/cos", "Trigonometry/tan",
+            "Trigonometry/asin", "Trigonometry/acos", "Trigonometry/atan",
+            "Trigonometry/sinh", "Trigonometry/cosh", "Trigonometry/tanh",
+            "Trigonometry/degrees", "Trigonometry/radians",
+            "Comparison/gt", "Comparison/gte", "Comparison/lt",
+            "Comparison/lte", "Comparison/eq", "Comparison/neq",
+            "Statistics/stat_max", "Statistics/stat_min", "Statistics/stat_mean",
+            "Statistics/stat_median", "Statistics/stat_mode",
+            "Statistics/stat_standard_deviation",
+            "Statistics/stat_first", "Statistics/stat_last",
+            "Arithmetic/norm",
+        ];
+        LEGACY_NODES.forEach((type) => { LiteGraph.registered_node_types[type].skip_list = true; });
+    }
+
+    // ── Add Node picker ───────────────────────────────────────────────────────
+    // what the picker (lib/lab-picker.ts) lists: every node that may be added
+    window.mojoLabNodeList = function () {
+        return Object.entries(LiteGraph.registered_node_types)
+            .filter(([, node]) => !node.skip_list)
+            .map(([type, node]) => ({
+                type,
+                title: node.title,
+                desc: node.desc,
+                info: LAB_NODES.find((n) => n.type === type),
+            }));
+    };
+
+    // opens the picker for the point an event happened at, or the middle of the canvas.
+    // `from` or `to` is the slot a dragged link came from, to wire the new node to
+    function mojoLabOpenPicker(event, link = {}) {
+        if (!_lab.canvas) return;
+        const canvas = _lab.canvas.canvas;
+        const pos = event
+            ? _lab.canvas.convertEventToCanvasOffset(event)
+            : _lab.canvas.convertCanvasToOffset([canvas.width / 2, canvas.height / 2]);
+        document.dispatchEvent(new CustomEvent("mojo:lab-add-node", {
+            detail: { pos: [pos[0], pos[1]], ...link },
+        }));
+    }
+    window.mojoLabOpenPicker = mojoLabOpenPicker;
+
+    window.mojoLabAddNode = function (type, settings, place) {
+        const node = _lab.graph && LiteGraph.createNode(type);
+        if (!node) return;
+        _lab.graph.beforeChange();
+        node.pos = place.pos;
+        _lab.graph.add(node);
+        if (Object.keys(settings).length) {
+            Object.assign(node.properties, settings);
+            node.onConfigure?.({});
+        }
+        const from = place.from && _lab.graph.getNodeById(place.from.node);
+        if (from) from.connect(place.from.slot, node, 0);
+        const to = place.to && _lab.graph.getNodeById(place.to.node);
+        if (to) node.connect(0, to, place.to.slot);
+        _lab.graph.afterChange();
+        _lab.canvas.selectNode(node);
+        _lab.canvas.setDirty(true, true);
+        _lab.canvas.canvas.focus();
+        mojoLabDeferredSnapshot();
+    };
+
+    // LiteGraph names a slot by its index, its name or the slot itself
+    function _labSlotIndex(slots, slot) {
+        if (typeof slot === "number") return slot;
+        return (slots || []).findIndex((s) => s === slot || s.name === slot);
+    }
+
+    // the picker takes the place of LiteGraph's Add Node submenu, of the search box a double
+    // click opens and of the menu for a wire dropped on empty canvas
+    function _labUsePicker(canvas) {
+        LGraphCanvas.onMenuAdd = function (node, options, e, prevMenu) {
+            mojoLabOpenPicker(prevMenu?.getFirstEvent?.() || e);
+            return false;
+        };
+        // a dropped wire comes `from` a node's output or goes `to` a node's input
+        const open = (event, from, to, slot) => {
+            const link = {};
+            if (from) link.from = { node: from.id, slot: _labSlotIndex(from.outputs, slot) };
+            else if (to) link.to = { node: to.id, slot: _labSlotIndex(to.inputs, slot) };
+            mojoLabOpenPicker(event, link);
+        };
+        canvas.showSearchBox = (event, options) =>
+            open(event, options?.node_from, options?.node_to, options?.slot_from);
+        // LiteGraph does nothing with a dropped wire unless told to
+        LiteGraph.release_link_on_empty_shows_menu = true;
+        canvas.showConnectionMenu = ({ e, nodeFrom, slotFrom, nodeTo, slotTo }) =>
+            open(e, nodeFrom, nodeTo, nodeFrom ? slotFrom : slotTo);
     }
 
     // ── Lab canvas management ─────────────────────────────────────────────────
@@ -928,7 +1094,23 @@
     // that the seed snapshot (and any subsequent edits) land in the right stack.
     function mojoLabSetActiveHistoryTab(tabId) {
         _labHistory = tabId ? _labHistoryFor(tabId) : { stack: [], index: -1 };
+        _labShownTab = tabId || null;
     }
+
+    // the tab whose graph the canvas holds, or null when that graph is out of date
+    let _labShownTab = null;
+    window.mojoLabShownTab = () => _labShownTab;
+
+    // a tab's graph was changed from outside the canvas, so make the change one that undo can take back
+    window.mojoLabRecordChange = function (tabId, before) {
+        const history = _labHistoryFor(tabId);
+        if (before && history.stack.length === 0) {
+            history.stack.push(JSON.stringify(before));
+            history.index = 0;
+        }
+        history.pending = true;
+        if (_labShownTab === tabId) _labShownTab = null;
+    };
 
     // Drop a closed tab's history so it doesn't linger in memory.
     window.mojoLabDiscardHistory = function (tabId) {
@@ -963,11 +1145,6 @@
     }
     window.mojoLabFlushSnapshot = mojoLabFlushSnapshot;
 
-    function mojoLabClearHistory() {
-        _labHistory.stack = [];
-        _labHistory.index = -1;
-    }
-
     // mojoLabSnapshot is the only other place that notifies the dirty callback,
     // and undo/redo don't go through it (they jump directly to a stack entry
     // via configure()) - without this, tab.dirty stays stuck at whatever it was
@@ -996,19 +1173,6 @@
         _labNotifyDirtyChange();
     };
 
-    // Discard in-progress edits: restore the live graph to the last saved/loaded
-    // baseline so that closing the lab doesn't snapshot the dirty state into the tab.
-    window.mojoLabRevertToSaved = function () {
-        const baseline = window.mojoLabGetBaseline ? window.mojoLabGetBaseline() : null;
-        if (!_lab.graph || baseline === null) return;
-        _lab.graph.configure(JSON.parse(baseline));
-        mojoLabRefreshSiColors();
-        if (_lab.canvas) _lab.canvas.setDirty(true, true);
-        mojoLabClearHistory();
-        mojoLabSnapshot();
-    };
-
-
     // savedViewport: the tab's remembered pan/zoom ({scale, offset}), restored onto the
     // canvas after the graph loads. Falls back to graph.extra.viewport (e.g. a lab freshly
     // loaded from its saved schema file, before any tab has cached a viewport for it).
@@ -1027,6 +1191,7 @@
         if (!_lab.canvas || _lab.canvas.canvas !== canvasEl) {
             if (_lab.canvas) _lab.canvas.stopRendering();
             _lab.canvas = new LGraphCanvas(canvasEl, _lab.graph);
+            _labUsePicker(_lab.canvas);
 
             // Remove "Mode" from node menu (irrelevant LiteGraph execution mode).
             // Also inject "Save selection as Template" when 2+ nodes are selected.
@@ -1071,7 +1236,7 @@
                 ctx.font = "italic 13px 'Courier New', monospace";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText("Right-click to add nodes", this.canvas.width / 2, this.canvas.height / 2);
+                ctx.fillText("Double-click to add a node", this.canvas.width / 2, this.canvas.height / 2);
                 ctx.restore();
             };
 
@@ -1139,8 +1304,24 @@
             window.mojoLabRebaseline();
         }
 
-        // Seed history with the initial state on first open (or after mojoLabClearHistory).
-        if (_labHistory.stack.length === 0) mojoLabSnapshot();
+        // Seed history with the initial state on first open, and record a change made from
+        // outside the canvas.
+        if (_labHistory.stack.length === 0 || _labHistory.pending) {
+            _labHistory.pending = false;
+            mojoLabSnapshot();
+        }
+    }
+
+    // lays out a new tab's lab once its nodes have their final sizes
+    function mojoLabArrangeNew(tab) {
+        if (!tab || !tab.arrange || !_lab.graph) return;
+        delete tab.arrange;
+        window.mojoLabArrange();
+        window.mojoLabFitView();
+        clearTimeout(_labSnapshotTimer);
+        _labSnapshotTimer = null;
+        // the layout is part of the change, not a step of its own to undo
+        _labHistory.stack[_labHistory.index] = _labNormalizedSnapshot();
     }
 
     function mojoLabResize(canvasEl) {
@@ -1944,11 +2125,11 @@
      x-transition:leave="transition-opacity duration-150"
      x-transition:leave-start="opacity-100"
      x-transition:leave-end="opacity-0"
-     class="fixed top-0! right-0! bottom-0! left-0! mt-0! z-500 bg-surface-inset flex flex-col"
+     class="fixed top-0! right-(--dock-right,0px)! bottom-0! left-0! mt-0! z-500 bg-surface-inset flex flex-col"
      style="display:none;">
 
-    <!-- toolbar -->
-    <div class="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-subtle min-w-0">
+    <!-- toolbar, which wraps when a docked sidebar leaves it too little room -->
+    <div class="shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-subtle min-w-0">
         <!-- left: branding (always visible, shrink-0) -->
         <div class="shrink-0 flex items-center gap-2 sm:gap-3">
             <!-- icon -->
@@ -1981,7 +2162,24 @@
 
         <!-- middle: action buttons (scrollable so adding more buttons doesn't crowd the bar) -->
         <!-- overflow-y-hidden prevents vertical scroll: overflow-x:auto forces overflow-y to auto -->
-        <div x-hscroll class="flex flex-1 items-center gap-1.5 sm:gap-2 overflow-x-auto overflow-y-hidden custom-scrollbar min-w-0">
+        <div x-hscroll class="flex flex-1 items-center gap-1.5 sm:gap-2 overflow-x-auto overflow-y-hidden custom-scrollbar min-w-24">
+            <!-- add a node -->
+            <button @click="mojoLabOpenPicker()"
+                    data-tour="Add node"
+                    data-about="Opens the list of nodes, with what each one does"
+                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
+                    title="Add node (or double-click the canvas)">
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+                <span class="hidden sm:inline">Add</span>
+            </button>
             <!-- refresh validation -->
             <button @click="refreshLabValidation()"
                     data-tour="Refresh validation"
@@ -2121,10 +2319,10 @@
         </div>
 
         <!-- close: always visible, pinned to the right (shrink-0) -->
-        <button @click="async () => { if (window.mojoLabHasUnsavedChanges?.()) { const ok = await window.mojoConfirm({title:'Unsaved changes',message:'Close the lab and discard unsaved changes?',confirmLabel:'Discard',cancelLabel:'Keep editing',variant:'warning'}); if(!ok) return; window.mojoLabRevertToSaved?.(); } labOpen=false; }"
+        <button @click="labOpen = false"
                 class="shrink-0 btn-icon btn-secondary"
                 data-tour="Close Signal Lab"
-                data-about="Goes back to the plot, asking first about unsaved changes"
+                data-about="Goes back to the plot; the tabs keep their unsaved changes"
                 title="Close (Esc)">
             <svg class="w-5 h-5"
                  fill="none"
@@ -2419,6 +2617,7 @@
                  mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
              }
              mojoLabSetContext(columns, labSchemas, labName, signalDescriptions);
+             mojoLabArrangeNew(tab);
          })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'))"
          x-init="
              const _labInitCanvas = () => loadLiteGraph().then(() => $nextTick(() => {
@@ -2429,6 +2628,7 @@
                      mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
                  }
                  mojoLabSetContext(columns, labSchemas, labName, signalDescriptions);
+                 mojoLabArrangeNew(tab);
              })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'));
              $watch('labOpen', (open) => {
                  try { localStorage.setItem('mojo:lab:open', open ? '1' : '0'); } catch {}
@@ -2441,11 +2641,107 @@
          ">
         <canvas id="lab-canvas"
                 data-tour="Lab canvas"
-                data-about="Holds the filter nodes and their wires; right click it to add a node"
+                data-about="Holds the filter nodes and their wires; double click it to add a node"
                 tabindex="0"
                 class="absolute inset-0 outline-none"
                 @change="labGraph = mojoLabSerialize()">
         </canvas>
+
+        <!-- ── Add Node picker: inside the canvas area, so it centers on the graph beside any sidebar ── -->
+        <div x-data="labPicker()"
+             x-init="$watch('labActiveTabId', () => close())"
+             x-show="open"
+             x-effect="if (!labOpen) close()"
+             @mojo:lab-add-node.document="show($event.detail)"
+             @click.self="close()"
+             data-tour="Add node picker"
+             data-about="Finds a node by name, by what it does or by a choice such as mean, and adds it"
+             data-tour-when="after pressing Add node"
+             data-tour-area="Add node picker"
+             data-tour-opener="Add node"
+             class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
+             style="display:none;">
+            <div class="panel w-176 max-w-full h-112 max-h-full flex flex-col gap-3">
+                <div class="flex items-center justify-between pb-2 border-b border-subtle shrink-0">
+                    <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Add Node</p>
+                    <button @click="close()"
+                            data-tour="Close node picker"
+                            data-about="Closes the list without adding anything"
+                            aria-label="Close"
+                            class="text-ink-muted hover:text-ink-strong transition-colors">
+                        <svg class="w-4 h-4"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2.5"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <input x-ref="search"
+                       x-model="query"
+                       data-tour="Node search"
+                       data-about="Narrows the list to nodes that match by name, description or choice"
+                       @input="search()"
+                       @keydown.down.prevent="move(1)"
+                       @keydown.up.prevent="move(-1)"
+                       @keydown.enter.prevent.stop="add()"
+                       placeholder="Search by name or by what it does…"
+                       class="shrink-0 h-8 px-2 bg-well border border-control rounded text-sm font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500" />
+                <div class="flex flex-1 min-h-0 gap-3">
+                    <ul x-ref="list"
+                        data-tour-skip
+                        class="w-1/2 overflow-y-auto custom-scrollbar">
+                        <template x-for="(entry, i) in entries" :key="entry.key">
+                            <li>
+                                <div x-show="startsCategory(i)"
+                                     x-text="entry.category"
+                                     class="px-2 pt-2 pb-1 text-xs font-black uppercase tracking-widest text-ink-muted"></div>
+                                <button type="button"
+                                        :data-index="i"
+                                        @mousedown.prevent
+                                        @mousemove="selected = i"
+                                        @click="add(entry)"
+                                        :class="selected === i ? 'bg-accent-500/15 text-ink-strong' : 'text-ink-body'"
+                                        class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left text-sm">
+                                    <span class="truncate" x-text="entry.label"></span>
+                                    <span class="shrink-0 font-mono text-xs text-ink-muted" x-text="inputBadge(entry)"></span>
+                                </button>
+                            </li>
+                        </template>
+                        <li x-show="!entries.length" class="px-2 py-1 text-sm text-ink-muted">No node matches.</li>
+                    </ul>
+                    <div data-tour-skip class="w-1/2 overflow-y-auto custom-scrollbar border-l border-subtle pl-3 space-y-3 text-sm">
+                        <template x-if="current">
+                            <div class="space-y-3">
+                                <div>
+                                    <p class="font-bold text-ink-strong" x-text="current.label"></p>
+                                    <p class="text-ink-body" x-text="current.node.info?.description ?? current.node.desc ?? ''"></p>
+                                </div>
+                                <div x-show="current.node.info">
+                                    <p class="text-xs font-black uppercase tracking-widest text-ink-muted">Inputs</p>
+                                    <p class="font-mono text-ink-body" x-text="inputText(current)"></p>
+                                </div>
+                                <div x-show="current.node.info?.settings.length">
+                                    <p class="text-xs font-black uppercase tracking-widest text-ink-muted">Settings</p>
+                                    <template x-for="setting in current.node.info?.settings ?? []" :key="setting.name">
+                                        <div class="pt-1">
+                                            <p class="font-mono text-ink-strong" x-text="settingTitle(setting)"></p>
+                                            <p class="text-ink-body" x-text="setting.description"></p>
+                                            <p x-show="setting.choices.length"
+                                               class="font-mono text-xs text-ink-muted"
+                                               x-text="setting.choices.join(', ')"></p>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ── Column picker — fixed so it escapes the overflow-hidden canvas container ── -->

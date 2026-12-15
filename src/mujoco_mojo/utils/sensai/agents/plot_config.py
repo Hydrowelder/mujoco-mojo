@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from pydantic import ValidationError
-from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai import Agent, RunContext
 
 from mujoco_mojo.utils.layers.dojo.plot_config import PLOT_COLORS, PlotConfig
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
@@ -25,13 +25,14 @@ from ..tools.dist_report import trials_beyond
 from ..tools.job_report import trials_that_missed
 from ..tools.plot_config_catalog import filter_catalog, plot_config_catalog
 from ..tools.plot_config_catalog import find_signals as _find_signals
+from ..tools.model_patch import PatchError
 from ..tools.plot_config_delta import (
-    PlotConfigDeltaError,
     apply_plot_config_delta,
     compact_plot_config,
     remove_plot_signals,
 )
 from ..tools.versus import VersusError, change_versus, describe_versus
+from .editing import refusal
 
 logger = get_logger(__name__)
 
@@ -54,8 +55,8 @@ add_signals(names=["Bodies/box2/xvelr:y"])
 edit_signal(name="Bodies/box1/xvelr:y", changes={{"color": "{_EXAMPLE_COLOR}", "width": 4}})
 - edit_plot_config: change plot-wide fields, never signals. \
 edit_plot_config(changes={{"title": "Wheel speed", "grid": "none", "rangeX": [0, 5]}})
-- find_signals: look up exact signal names from words of a name or a description. \
-find_signals(query="box2 xvelr") or find_signals(query="box2 angular velocity")
+- find_signals: look up exact signal names from words of a name or a description, all the \
+searches you need in one call. find_signals(queries=["box2 xvelr", "box1 angular velocity"])
 - describe_filters: how to write a filter. Call it before adding or changing a filter.
 - get_trendify_script: the Python function that recreates the plot as Trendify records, for a post_process.py. get_trendify_script()
 - set_versus: versus mode, which draws other trials behind this one. Pinning trials, setting a \
@@ -94,12 +95,6 @@ fix that and call again. Never repeat a call that was refused.
 _SYSTEM_PROMPT = _INSTRUCTIONS + "\n" + plot_config_catalog()
 
 
-def _refusal(ctx: RunContext[SensAIDeps], reason: str) -> ModelRetry:
-    """The retry that sends `reason` back to the model, with the reason kept in the deps so the user can be told it if the model runs out of tries."""
-    ctx.deps.plot_edit_refusal = reason
-    return ModelRetry(reason)
-
-
 def _commit(ctx: RunContext[SensAIDeps], before: PlotConfig, after: PlotConfig) -> str:
     """Makes `after` the plot and says which fields of it differ from `before`."""
     if after == before:
@@ -123,10 +118,10 @@ def _edit(
         edited = apply_plot_config_delta(
             config, changes, ctx.deps.column_manifest["all"]
         )
-    except PlotConfigDeltaError as exc:
+    except PatchError as exc:
         logger.info("SensAI %s refused: %s", tool, exc)
-        raise _refusal(ctx, str(exc)) from exc
-    ctx.deps.plot_edit_refusal = None
+        raise refusal(ctx, str(exc)) from exc
+    ctx.deps.edit_refusal = None
     return _commit(ctx, config, edited)
 
 
@@ -146,24 +141,11 @@ async def current_plot(ctx: RunContext[SensAIDeps]) -> str:
     return "The plot right now:\n" + json.dumps(compact_plot_config(config))
 
 
-@plot_config_agent.tool
-async def find_signals(
+def _search(
     ctx: RunContext[SensAIDeps], query: str
-) -> list[str] | list[dict[str, str]] | str:
-    """
-    Searches this trial's signals by name, and by description where they have one, so a signal can be named exactly.
-
-    Args:
-        ctx: The run context holding the dashboard state; it is not something you send.
-        query: Words from the name or from what the signal measures, such as 'box1 xpos' or 'box1 angular velocity'. Case and separators (spaces, `/`, `:`, `_`) do not matter, and every word has to match.
-
-    Returns:
-        Up to 25 exact signal names containing every word, shortest first; the closest spellings if none contain them all. When the trial's signals have descriptions, each is an object with its `name` and, where it has one, its `description`.
-
-    """
+) -> list[str] | list[dict[str, str]]:
+    """The signals one query finds, with their descriptions where any has one."""
     columns = ctx.deps.column_manifest["all"]
-    if not columns:
-        return "No signal list is available, so signal names cannot be checked."
     metadata = ctx.deps.column_manifest["column_metadata"]
     found = _find_signals(columns, query, metadata=metadata)
     logger.info("SensAI find_signals %r: %d match(es)", query, len(found))
@@ -180,6 +162,26 @@ async def find_signals(
         else {"name": c}
         for c in found
     ]
+
+
+@plot_config_agent.tool
+async def find_signals(
+    ctx: RunContext[SensAIDeps], queries: list[str]
+) -> dict[str, list[str] | list[dict[str, str]]] | str:
+    """
+    Searches this trial's signals by name, and by description where they have one, so signals can be named exactly.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        queries: Every search to make, such as ["box1 xpos", "box2 angular velocity"]. Each is words from the name or from what the signal measures. Case and separators (spaces, `/`, `:`, `_`) do not matter, and every word of a search has to match.
+
+    Returns:
+        For each search, up to 25 exact signal names containing every word, shortest first; the closest spellings if none contain them all. When the trial's signals have descriptions, each is an object with its `name` and, where it has one, its `description`.
+
+    """
+    if not ctx.deps.column_manifest["all"]:
+        return "No signal list is available, so signal names cannot be checked."
+    return {query: _search(ctx, query) for query in queries}
 
 
 @plot_config_agent.tool(retries=3)
@@ -200,7 +202,7 @@ async def add_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
         return "No plot config is currently loaded, so nothing was changed."
     wanted = list(dict.fromkeys(names))
     if not wanted:
-        raise _refusal(ctx, "Name at least one signal to add.")
+        raise refusal(ctx, "Name at least one signal to add.")
     return _edit(ctx, "add_signals", config, {"yAxes": {name: {} for name in wanted}})
 
 
@@ -225,7 +227,7 @@ async def edit_signal(
         return "No plot config is currently loaded, so nothing was changed."
     if name not in config.y_axes:
         plotted = ", ".join(config.y_axes) or "none"
-        raise _refusal(
+        raise refusal(
             ctx,
             f'"{name}" is not plotted, so there is nothing to edit. Plotted signals: '
             f"{plotted}. To plot it, call add_signals.",
@@ -271,10 +273,10 @@ async def remove_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
     logger.info("SensAI remove_signals: %s", names)
     try:
         edited = remove_plot_signals(config, names)
-    except PlotConfigDeltaError as exc:
+    except PatchError as exc:
         logger.info("SensAI remove_signals refused: %s", exc)
-        raise _refusal(ctx, str(exc)) from exc
-    ctx.deps.plot_edit_refusal = None
+        raise refusal(ctx, str(exc)) from exc
+    ctx.deps.edit_refusal = None
     return _commit(ctx, config, edited)
 
 
@@ -398,8 +400,8 @@ async def set_versus(
         )
     except VersusError as exc:
         logger.info("SensAI set_versus refused: %s", exc)
-        raise _refusal(ctx, str(exc)) from exc
-    ctx.deps.plot_edit_refusal = None
+        raise refusal(ctx, str(exc)) from exc
+    ctx.deps.edit_refusal = None
     ctx.deps.versus = change.state
     ctx.deps.versus_trials_added += change.added
     if change.state == state:
@@ -490,15 +492,15 @@ async def load_plot_config(ctx: RunContext[SensAIDeps], name: str) -> str:
     """
     path = _resolve_profile_path(name)
     if not path.exists():
-        raise _refusal(ctx, f"No saved profile named {name!r} found.")
+        raise refusal(ctx, f"No saved profile named {name!r} found.")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         profile = _parse_profile(data, name)
     except (json.JSONDecodeError, ValidationError) as exc:
-        raise _refusal(
+        raise refusal(
             ctx, f"Profile {name!r} failed validation and cannot be loaded: {exc}"
         ) from exc
     config = profile.tabs[profile.active_tab_index].config
-    ctx.deps.plot_edit_refusal = None
+    ctx.deps.edit_refusal = None
     ctx.deps.current_plot_config = config
     return f"Loaded {name!r}: it plots {len(config.y_axes)} signal(s)."

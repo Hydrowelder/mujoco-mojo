@@ -422,7 +422,7 @@
      @keydown.escape.window="if (open) dismiss()"
      @click.away="dismiss()"
      data-tour-skip
-     class="fixed bottom-6 right-6 z-400">
+     class="fixed bottom-6 right-6 z-550">
 
   <!-- chat panel. its color is the question's (.sensai-question), which fades into it, so it has to be the panel's own.
        the button sits in the input area's bottom right corner, which keeps that side clear for it -->
@@ -450,11 +450,11 @@
          @dblclick="resetWidth()"
          @keydown.left.prevent="nudgeWidth(-1, $el.parentElement.getBoundingClientRect().width)"
          @keydown.right.prevent="nudgeWidth(1, $el.parentElement.getBoundingClientRect().width)"
-         class="dock-edge dock-edge-inside absolute inset-y-0 -left-px w-2 z-10 cursor-col-resize touch-none"></div>
+         class="dock-edge dock-edge-inside absolute inset-y-0 -left-px w-2 z-20 cursor-col-resize touch-none"></div>
 
-    <!-- header -->
-    <div class="flex items-center justify-between px-4 py-3 border-b border-subtle shrink-0">
-      <div class="flex items-center gap-2.5">
+    <!-- header, padded like the Signal Lab's toolbar and with a row as tall as its buttons, so their edges line up -->
+    <div class="flex items-center justify-between px-4 py-2 border-b border-subtle shrink-0">
+      <div class="flex items-center gap-2.5 h-9">
         <svg class="w-4 h-4 text-accent-500 shrink-0"
              fill="none"
              stroke="currentColor"
@@ -532,7 +532,7 @@
     </div>
 
     <!-- chats: one tab each, with its own messages -->
-    <div class="shrink-0 flex items-stretch border-b border-subtle">
+    <div class="shrink-0 flex items-stretch border-b border-subtle min-h-9">
       <div x-hscroll
            x-reveal-active="activeId"
            class="flex items-stretch overflow-x-auto overflow-y-hidden overscroll-contain custom-scrollbar flex-1 min-w-0 px-1 gap-0.5">
@@ -545,7 +545,7 @@
                role="button"
                tabindex="0"
                :title="tab.title"
-               class="relative shrink-0 flex items-center gap-1.5 px-2.5 h-8 border-b-2 text-xs font-mono select-none group transition-colors rounded-t-lg"
+               class="relative shrink-0 flex items-center gap-1.5 px-2.5 h-9 border-b-2 text-xs font-mono select-none group transition-colors rounded-t-lg"
                :class="tab.id === activeId ? 'border-accent-500 text-ink-strong bg-accent-100/50 dark:bg-chip/50 font-bold cursor-default' : 'border-transparent text-ink-muted hover:text-accent-500 hover:bg-control cursor-pointer'">
             <!-- a request is running -->
             <span x-show="isRunning(tab.id)"
@@ -826,6 +826,12 @@
                   <button @click="showMe(msg.tour)"
                           title="Point out each control to click, in turn"
                           class="btn-secondary-sm mt-1">Show me</button>
+                </template>
+
+                <template x-if="msg.role !== 'user' && msg.lab_update">
+                  <button @click="openInSignalLab(msg.lab_update)"
+                          title="Open the Signal Lab on the tab holding this lab"
+                          class="btn-secondary-sm mt-1">Open in Signal Lab</button>
                 </template>
 
               </div>

@@ -556,7 +556,7 @@ def _optimize(workdir: Path, n_trial: int, *, resume: bool) -> MojoRunner:
         workdir=workdir,
         config=OptimizerConfig(n_trial=n_trial, n_proc=1, resume=resume),
     )
-    runner.run(clean_workdir=not resume)
+    runner.run(clean_workdir=not resume, cleanup_delay=0)
     return runner
 
 
@@ -597,7 +597,7 @@ def test_an_optimization_records_each_trials_score_and_its_direction(
             resume=False,
         ),
     )
-    runner.run(clean_workdir=True)
+    runner.run(clean_workdir=True, cleanup_delay=0)
 
     job = _job_on_disk(tmp_path)
     assert job.direction == Direction.MAXIMIZE
@@ -619,7 +619,7 @@ def test_a_trial_with_no_run_worth_scoring_has_no_score(tmp_path: Path) -> None:
             n_trial=2, n_proc=1, prune_failed_trials=True, resume=False
         ),
     )
-    runner.run(clean_workdir=True)
+    runner.run(clean_workdir=True, cleanup_delay=0)
 
     for status in _job_on_disk(tmp_path)._cache.values():
         assert status.score is None
