@@ -168,7 +168,7 @@ describe("signalSummaries", () => {
     });
   });
 
-  it("leaves out a column with nothing to say, and anything but those three fields", () => {
+  it("leaves out a column with nothing to say, and anything but those fields", () => {
     // the metadata a trial really has carries more than the summary keeps
     const full = {
       description: " padded ",
@@ -182,7 +182,17 @@ describe("signalSummaries", () => {
         c: { description: "  ", quantity: null, unit: null },
         d: full,
       }),
-    ).toEqual({ d: { description: "padded" } });
+    ).toEqual({ d: { description: "padded", dimension: "[length]" } });
+  });
+
+  it("keeps a dimension only for a column with no unit, and not an empty one", () => {
+    expect(
+      signalSummaries({
+        a: { unit: "meter", dimension: "[length]" },
+        b: { dimension: "[length] / [time]" },
+        c: { dimension: "[]" },
+      }),
+    ).toEqual({ a: { unit: "meter" }, b: { dimension: "[length] / [time]" } });
   });
 
   it("is empty for no metadata", () => {

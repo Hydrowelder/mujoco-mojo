@@ -2889,7 +2889,7 @@
                 </button>
             </div>
 
-            {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_indent_guides, tree_search_input %}
+            {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_indent_guides, tree_search_input, similar_signals %}
             <!-- search -->
             <div class="flex items-center gap-1 shrink-0">
                 <div class="flex-1">
@@ -2955,9 +2955,7 @@
                         </div>
                     </div>
                 </template>
-                <p x-show="getColumnVisibleRows('nodeCol').every(r => r.hidden)"
-                   class="px-2 py-2 text-sm font-mono italic text-ink-secondary">No matching
-                    signals</p>
+                {{ similar_signals('nodeCol', "selectNodeColumn(row.item)", "false") }}
             </div>
         </div>
     </div>
@@ -3042,10 +3040,7 @@
                         </div>
                     </div>
                 </template>
-                <p x-show="getColumnVisibleRows('nodeQuat').every(r => r.hidden)"
-                   class="px-2 py-2 text-sm font-mono italic text-ink-secondary">No matching
-                    quaternions
-                </p>
+                {{ similar_signals('nodeQuat', "selectNodeQuat(row.item)", "false", ":w", empty="No matching quaternions...") }}
             </div>
         </div>
     </div>
@@ -3130,10 +3125,7 @@
                         </div>
                     </div>
                 </template>
-                <p x-show="getColumnVisibleRows('nodeOrigin').every(r => r.hidden)"
-                   class="px-2 py-2 text-sm font-mono italic text-ink-secondary">No matching
-                    vectors
-                </p>
+                {{ similar_signals('nodeOrigin', "selectNodeOrigin(row.item)", "false", ":x", empty="No matching vectors...") }}
             </div>
         </div>
     </div>

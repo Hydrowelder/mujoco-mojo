@@ -12,6 +12,7 @@
 - A Signal Out node can put its signal on the plot
 - SensAI's lab and plot edits appear as it makes them, and stay when you stop it
 - A Continue button on SensAI's reply goes on after a message runs out of model requests
+- A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
 
 ### Changed
 

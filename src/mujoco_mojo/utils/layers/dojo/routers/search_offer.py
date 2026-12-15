@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Literal
+import hashlib
+import json
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 
 from mujoco_mojo.utils.index_progress import IndexProgress, indexing_progress
 from mujoco_mojo.utils.search_offer import (
@@ -19,6 +21,7 @@ from mujoco_mojo.utils.search_offer import (
 )
 
 from .. import shared
+from .sensai_chats import require_localhost
 
 router = APIRouter()
 
@@ -40,13 +43,113 @@ async def get_offer(request: Request) -> IndexOffer | None:
 @router.get("/status")
 async def get_status() -> SearchStatus | None:
     """How SensAI searches the docs now, or null while it does not."""
-    return await asyncio.to_thread(search_status)
+    return await asyncio.to_thread(search_status, True)
 
 
 @router.get("/progress")
 async def get_progress() -> IndexProgress | None:
     """How far indexing has got, or null when none is going on."""
     return indexing_progress()
+
+
+class SignalsBody(BaseModel):
+    """A trial's signals, which the picker searches by meaning."""
+
+    columns: list[str]
+    column_metadata: dict[str, Any] = Field(default_factory=dict)
+    """Each signal's `description`, `quantity` and `unit`, for the ones that have them."""
+
+
+class SignalsRegistered(BaseModel):
+    """Whether the trial's signals are searched by meaning, and the key to search them by."""
+
+    enabled: bool
+    key: str = ""
+    ready: bool = False
+    """Whether every signal is embedded already."""
+
+
+class SignalMatches(BaseModel):
+    """The signals RAG search finds for a query."""
+
+    ready: bool
+    names: list[str]
+
+
+# the signals of the last few trials opened, found again by the key `register_signals` made
+_REGISTERED: dict[str, tuple[list[str], dict[str, Any]]] = {}
+_KEPT_TRIALS = 4
+# more than the picker shows, since a base picker's signals share one entry for each of their components
+_MAX_SIMILAR = 40
+
+
+@router.post("/signals", dependencies=[Depends(require_localhost)])
+async def register_signals(body: SignalsBody) -> SignalsRegistered:
+    """Takes a trial's signals and starts embedding them, which is what the picker's search by meaning waits for."""
+    return await asyncio.to_thread(_register, body)
+
+
+def _register(body: SignalsBody) -> SignalsRegistered:
+    try:
+        from mujoco_mojo.utils.sensai.tools import signal_search
+        from mujoco_mojo.utils.signal_metadata import ColumnMetadata
+    except ModuleNotFoundError:
+        return SignalsRegistered(enabled=False)
+    if not signal_search.enabled():
+        return SignalsRegistered(enabled=False)
+    metadata = {
+        name: ColumnMetadata.lenient(meta)
+        for name, meta in body.column_metadata.items()
+    }
+    key = hashlib.sha1(
+        json.dumps([body.columns, body.column_metadata], sort_keys=True).encode()
+    ).hexdigest()[:16]
+    _REGISTERED.pop(key, None)
+    _REGISTERED[key] = (body.columns, metadata)
+    while len(_REGISTERED) > _KEPT_TRIALS:
+        del _REGISTERED[next(iter(_REGISTERED))]
+    ready = signal_search.prepare(body.columns, metadata)
+    return SignalsRegistered(enabled=True, key=key, ready=ready)
+
+
+class SignalsSearch(BaseModel):
+    """What the picker searches for, and what it lists."""
+
+    key: str
+    q: str
+    only: list[str] | None = None
+    """What the picker lists, when that is not every signal. Others are not searched, so the best of them is the best the picker can use. A base such as `Bodies/b/quat` stands for its components."""
+
+
+@router.post("/signals/search", dependencies=[Depends(require_localhost)])
+async def search_signals(body: SignalsSearch) -> SignalMatches:
+    """The signals of a registered trial that RAG search finds for `q`, or none while they are being embedded. A key the server does not know (it was restarted) is a 404, and the page registers again."""
+    entry = _REGISTERED.get(body.key)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return await asyncio.to_thread(_search, *entry, body)
+
+
+def _covering(columns: list[str], names: list[str]) -> set[str]:
+    """The signals that `names` stand for: each itself, and the components of a base (`Bodies/b/quat` for `Bodies/b/quat:w`)."""
+    named = set(names)
+    return {c for c in columns if c in named or c.rsplit(":", 1)[0] in named}
+
+
+def _search(
+    columns: list[str], metadata: dict[str, Any], body: SignalsSearch
+) -> SignalMatches:
+    from mujoco_mojo.utils.sensai.tools import signal_search
+
+    if not signal_search.prepare(columns, metadata):
+        return SignalMatches(ready=False, names=[])
+    candidates = columns if body.only is None else sorted(_covering(columns, body.only))
+    return SignalMatches(
+        ready=True,
+        names=signal_search.by_meaning(
+            candidates, metadata, body.q, limit=_MAX_SIMILAR
+        ),
+    )
 
 
 @router.post("")

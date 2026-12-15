@@ -500,7 +500,7 @@
                 :aria-label="latest?.detail"
                 class="rounded-full border px-2 py-0.5 text-xs cursor-help outline-none transition-colors"
                 :class="latest?.by_meaning ? 'border-accent-500 text-accent-500' : 'border-subtle text-ink-muted hover:text-ink-body focus:text-ink-body'"
-                x-text="latest?.by_meaning ? 'RAG search' : 'Basic search'"></span>
+                x-text="label"></span>
           <div class="panel p-3! tooltip-hidden group-hover/search:tooltip-shown group-focus-within/search:tooltip-shown absolute left-0 top-full mt-2 w-64 z-300 text-xs font-normal normal-case tracking-normal leading-relaxed text-ink-body"
                x-text="latest?.detail"></div>
         </div>

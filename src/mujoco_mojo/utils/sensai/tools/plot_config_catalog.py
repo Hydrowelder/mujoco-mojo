@@ -24,7 +24,13 @@ from mujoco_mojo.utils.layers.dojo.plot_config import (
 )
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
-__all__ = ["filter_catalog", "find_signals", "plot_config_catalog"]
+__all__ = [
+    "close_spellings",
+    "filter_catalog",
+    "find_signals",
+    "match_words",
+    "plot_config_catalog",
+]
 
 _MAX_SIGNAL_MATCHES = 25
 
@@ -50,16 +56,16 @@ def _metadata_text(meta: ColumnMetadata) -> str:
     return " ".join(p for p in (meta.description, meta.quantity, meta.unit) if p)
 
 
-def find_signals(
+def match_words(
     columns: Collection[str],
     query: str,
     limit: int = _MAX_SIGNAL_MATCHES,
     metadata: Mapping[str, ColumnMetadata] | None = None,
 ) -> list[str]:
     """
-    The columns that match `query`, so a signal can be named exactly without listing every column.
+    The columns that have every word of `query` (case is ignored, and spaces, `/`, `:`, `_`, `.` and `-` separate words) in their name or, where `metadata` has some for them, as the start of a word of their description, quantity or unit.
 
-    A column matches when every word of the query (case is ignored, and spaces, `/`, `:`, `_`, `.` and `-` separate words) is in its name or, where `metadata` has some for it, is the start of a word of its description, quantity or unit. That way `box1 angular velocity` finds `Bodies/box1/xvelr:y`, and `veloc` finds a `velocity`, while `y` does not find every description with a `y` somewhere in it. The columns with the most of the words in their name come first, then the shortest. When nothing matches, the closest spellings of the name are returned instead.
+    That way `box1 angular velocity` finds `Bodies/box1/xvelr:y`, and `veloc` finds a `velocity`, while `y` does not find every description with a `y` somewhere in it. The columns with the most of the words in their name come first, then the shortest.
     """
     words = [w for w in re.split(r"[\s/:_.\-]+", query.lower()) if w]
     if not words:
@@ -75,10 +81,27 @@ def find_signals(
             if not all(w in name or any(t.startswith(w) for t in known) for w in words):
                 continue
         ranked.append((-in_name, len(column), column))
-    if ranked:
-        ranked.sort()
-        return [column for _, _, column in ranked[:limit]]
+    ranked.sort()
+    return [column for _, _, column in ranked[:limit]]
+
+
+def close_spellings(
+    columns: Collection[str], query: str, limit: int = _MAX_SIGNAL_MATCHES
+) -> list[str]:
+    """The columns whose names are spelled most like `query`."""
     return difflib.get_close_matches(query, list(columns), n=min(limit, 10), cutoff=0.4)
+
+
+def find_signals(
+    columns: Collection[str],
+    query: str,
+    limit: int = _MAX_SIGNAL_MATCHES,
+    metadata: Mapping[str, ColumnMetadata] | None = None,
+) -> list[str]:
+    """The columns that match `query` (see `match_words`), so a signal can be named exactly without listing every column, or the closest spellings of the name when none does."""
+    return match_words(columns, query, limit, metadata) or close_spellings(
+        columns, query, limit
+    )
 
 
 def _enum_type(annotation: Any) -> type[Enum] | None:

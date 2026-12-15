@@ -99,10 +99,10 @@ A provider whose client does not accept a `base_url` (not every one does) refuse
 
 Two settings keep a message from running away:
 
-| Setting                    | Default | What it limits                                                                                                                                            |
-| :------------------------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensai.max_requests`      | 12      | The most model requests one message may make. A message that goes over is stopped with an error that names this setting, and your edits so far stay.       |
-| `sensai.max_versus_trials` | 50      | The most trials one message may add to [versus mode](../dojo/mosaic.md#versus-mode), since each one loads its data. Ask again to add the next batch.      |
+| Setting                    | Default | What it limits                                                                                                                                       |
+| :------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sensai.max_requests`      | 12      | The most model requests one message may make. A message that goes over is stopped with an error that names this setting, and your edits so far stay. |
+| `sensai.max_versus_trials` | 50      | The most trials one message may add to [versus mode](../dojo/mosaic.md#versus-mode), since each one loads its data. Ask again to add the next batch. |
 
 A message that stops at the request limit has a **Continue** button on its reply. It sends a new message, with a request limit of its own, that asks SensAI to go on from where it left off. `max_requests` limits each question in Reloaded the same way.
 
@@ -196,6 +196,19 @@ prompt_to_index = false
 ### Choosing another model
 
 The **Search Model** menu gives each one's size and license. The other models Mojo can download are `snowflake-arctic-embed-s`, `snowflake-arctic-embed-xs`, `nomic-embed-text-v1.5` and `embeddinggemma-300m`. The last is much larger, and comes under [Google's Gemma terms of use](https://ai.google.dev/gemma/terms) and not an open source license. To go back to matching words, set `search_model = "none"`.
+
+### Searching your signals
+
+The same model can find a trial's signals by meaning, so the plot and lab agents find `Bodies/box1/xvelp:x` when asked for a speed, and report a signal that is not there instead of settling for another. This is on once you have chosen a model, but it has a switch of its own, since the docs hold nothing of yours and your signals' names and descriptions do. They are sent to the model, which is a provider's server if you chose one. To keep the model to the docs:
+
+``` toml
+[sensai]
+search_signals = false
+```
+
+The signals that have every word of a search come first, and a few more that RAG search finds follow, marked as such. Each signal is embedded once and kept in memory, so opening another trial embeds only its signals the last did not have, and a lab saved since is picked up too. Nothing is written to disk. The signals are embedded when you open the trial, so searches by meaning work once that is done. It takes a few seconds with Granite, and until then searches match words. The top of the Dojo's chat window says `indexing signals...` while that goes on and `+ signals` once it is done (it only asks every few seconds, so the first can be missed), and `mojo.log` records when it is done. SensAI has to be on, since a model is only used for what you turned on.
+
+The signal pickers of the trial viewer (the x-axis, the y-axes, the reference frame and the Signal Lab's pickers) use it too. Once you stop typing, a **RAG search** section appears under the matches for what you typed, listing the signals it finds for what you mean, such as `how fast` finding a speed. A signal the regular search shows can be in both. The cutoff for what counts as close was set with Granite, so another model may find too much or too little.
 
 ### Using your own model
 

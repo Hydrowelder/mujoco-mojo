@@ -38,9 +38,9 @@ describe("nextSearchMode", () => {
 });
 
 describe("loadSignalSearch", () => {
-  it("is regex with no metadata search when nothing is saved", () => {
+  it("is regex with metadata search when nothing is saved", () => {
     stubStorage();
-    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: false });
+    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: true });
     expect(loadSignalSearch()).toEqual(DEFAULT_SIGNAL_SEARCH);
   });
 
@@ -53,19 +53,24 @@ describe("loadSignalSearch", () => {
   it("takes the defaults for what is missing or not one of the choices", () => {
     const data = stubStorage();
     data.set("mojo-signal-search", JSON.stringify({ mode: "fuzzy", metadata: "yes" }));
-    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: false });
-    data.set("mojo-signal-search", JSON.stringify({ metadata: true }));
     expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: true });
+    data.set("mojo-signal-search", JSON.stringify({ metadata: false }));
+    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: false });
+  });
+
+  it("keeps a choice to leave metadata search off", () => {
+    stubStorage().set("mojo-signal-search", JSON.stringify({ mode: "text", metadata: false }));
+    expect(loadSignalSearch()).toEqual({ mode: "text", metadata: false });
   });
 
   it.each(["not json", "null", "7", '"text"', "[]"])("takes the defaults for saved text that is %s", (saved) => {
     stubStorage().set("mojo-signal-search", saved);
-    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: false });
+    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: true });
   });
 
   it("does not throw when storage refuses to read", () => {
     stubStorage({ read: true });
-    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: false });
+    expect(loadSignalSearch()).toEqual({ mode: "regex", metadata: true });
   });
 });
 

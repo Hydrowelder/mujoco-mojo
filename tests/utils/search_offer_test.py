@@ -1,8 +1,11 @@
 """Tests for what Reloaded and the Dojo do to get search by meaning ready (`utils/search_offer.py`), with a stand-in for the embedding model: nothing is downloaded."""
 
+import logging
+import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -13,6 +16,7 @@ from mujoco_mojo import settings as settings_module
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils import index_progress, search_offer
+from mujoco_mojo.utils.search_offer import SearchStatus
 from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.routers import search_offer as offer_router
 from mujoco_mojo.utils.sensai.tools import semantic_search
@@ -42,7 +46,7 @@ def global_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(semantic_search, "SEARCH_DIR", tmp_path / "search")
     monkeypatch.setattr(index_progress, "SEARCH_DIR", tmp_path / "search")
     monkeypatch.chdir(tmp_path)
-    for name in ("ENABLED", "SEARCH_MODEL", "PROMPT_TO_INDEX"):
+    for name in ("ENABLED", "SEARCH_MODEL", "SEARCH_SIGNALS", "PROMPT_TO_INDEX"):
         monkeypatch.delenv(f"MUJOCO_MOJO_SENSAI__{name}", raising=False)
     return path
 
@@ -278,6 +282,211 @@ class TestHowItSearches:
 
         assert status is not None
         assert "could not be used" in status.detail
+
+
+class TestHowItSearchesSignals:
+    PIECES: ClassVar[list[tuple[str, str]]] = [
+        ("Bodies box1 xvelp", "Linear velocity"),
+        ("time", "Simulation time"),
+    ]
+
+    @pytest.fixture
+    def chosen(self, stand_in_model: None, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            semantic_search, "chosen_model", lambda: SearchModel.GRANITE
+        )
+
+    def status(self, global_file: Path, text: str = CHOSEN_AND_ON) -> SearchStatus:
+        configure(global_file, text)
+        status = search_offer.search_status(with_signals=True)
+        assert status is not None
+        return status
+
+    def test_reloaded_has_no_signals_to_say_anything_of(
+        self, global_file: Path, chosen: None
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        status = search_offer.search_status()
+
+        assert status is not None
+        assert status.signals == ""
+        assert "signals" not in status.detail
+
+    def test_nothing_is_said_until_a_search_asks(
+        self, global_file: Path, chosen: None
+    ) -> None:
+        status = self.status(global_file)
+
+        assert status.signals == ""
+        assert "once a trial is open" in status.detail
+
+    def test_it_says_while_signals_are_embedded_and_when_they_are_done(
+        self, global_file: Path, chosen: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = threading.Event()
+
+        def slow(model: SearchModel) -> semantic_search.Embed:
+            held.wait(timeout=10)
+            return stand_in
+
+        monkeypatch.setattr(semantic_search, "load_embedder", slow)
+        assert semantic_search.similarities_in_memory(self.PIECES, "velocity") is None
+
+        embedding = self.status(global_file)
+        held.set()
+        semantic_search.wait()
+        done = self.status(global_file)
+
+        assert embedding.signals == "indexing"
+        assert "being embedded" in embedding.detail
+        assert done.signals == "ready"
+        assert "signal pickers and SensAI's plot and lab agents" in done.detail
+
+    def test_it_says_nothing_of_signals_when_they_are_switched_off(
+        self, global_file: Path, chosen: None
+    ) -> None:
+        semantic_search.similarities_in_memory(self.PIECES, "velocity")
+        semantic_search.wait()
+
+        status = self.status(global_file, f"{CHOSEN_AND_ON}search_signals = false\n")
+
+        assert status.signals == ""
+        assert "signals" not in status.detail
+
+    @pytest.fixture
+    def client(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+        monkeypatch.setattr(shared, "is_localhost", lambda request: True)
+        app = FastAPI()
+        app.include_router(offer_router.router, prefix="/search-offer")
+        with TestClient(app) as client:
+            yield client
+
+    BODY: ClassVar[dict[str, object]] = {
+        "columns": ["Bodies/box1/xvelp:x", "time"],
+        "column_metadata": {
+            "Bodies/box1/xvelp:x": {"description": "Linear velocity", "unit": "m/s"},
+            "time": {"description": "Simulation time", "unit": "s"},
+        },
+    }
+
+    def test_the_picker_registers_signals_and_they_are_embedded(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        registered = client.post("/search-offer/signals", json=self.BODY).json()
+        semantic_search.wait()
+        again = client.post("/search-offer/signals", json=self.BODY).json()
+
+        assert registered["enabled"] is True
+        assert registered["ready"] is False
+        assert again["ready"] is True
+        assert again["key"] == registered["key"]
+        assert semantic_search.signals_state() == "ready"
+
+    def test_registering_does_nothing_with_the_search_off(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, f"{CHOSEN_AND_ON}search_signals = false\n")
+
+        assert client.post("/search-offer/signals", json=self.BODY).json() == {
+            "enabled": False,
+            "key": "",
+            "ready": False,
+        }
+        assert semantic_search.signals_state() == ""
+
+    def test_registering_does_nothing_while_sensai_is_off(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, GRANITE_CHOSEN)
+
+        assert (
+            client.post("/search-offer/signals", json=self.BODY).json()["enabled"]
+            is False
+        )
+
+    def test_a_search_waits_for_the_signals_and_then_answers(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+        key = client.post("/search-offer/signals", json=self.BODY).json()["key"]
+        semantic_search.wait()
+
+        found = client.post("/search-offer/signals/search", json={"key": key, "q": "x"})
+
+        assert found.status_code == 200
+        assert found.json()["ready"] is True
+        assert isinstance(found.json()["names"], list)
+
+    def test_a_key_the_server_does_not_know_is_a_404(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        found = client.post(
+            "/search-offer/signals/search", json={"key": "nope", "q": "x"}
+        )
+
+        assert found.status_code == 404
+
+    # the stand-in takes every signal to be as near as any other, so what a search
+    # leaves out is down to the request's `only`
+    COLUMNS: ClassVar[list[str]] = [
+        "Bodies/b/quat:w",
+        "Bodies/b/quat:x",
+        "Bodies/c/xvelp:x",
+        "time",
+    ]
+
+    def searched(self, client: TestClient, **scope: object) -> list[str]:
+        key = client.post(
+            "/search-offer/signals", json={"columns": self.COLUMNS}
+        ).json()["key"]
+        semantic_search.wait()
+        found = client.post(
+            "/search-offer/signals/search", json={"key": key, "q": "anything", **scope}
+        )
+        return sorted(found.json()["names"])
+
+    def test_a_search_finds_every_signal_that_is_near(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        assert self.searched(client) == sorted(self.COLUMNS)
+
+    def test_a_picker_that_lists_only_some_signals_searches_only_those(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+
+        assert self.searched(client, only=["Bodies/b/quat"]) == [
+            "Bodies/b/quat:w",
+            "Bodies/b/quat:x",
+        ]
+        assert self.searched(client, only=["time"]) == ["time"]
+
+    def test_only_the_last_few_trials_are_kept(
+        self, global_file: Path, chosen: None, client: TestClient
+    ) -> None:
+        configure(global_file, CHOSEN_AND_ON)
+        offer_router._REGISTERED.clear()
+
+        for n in range(offer_router._KEPT_TRIALS + 2):
+            client.post("/search-offer/signals", json={"columns": [f"sig{n}"]})
+
+        assert len(offer_router._REGISTERED) == offer_router._KEPT_TRIALS
+
+    def test_the_log_says_when_they_are_done(
+        self, chosen: None, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger=semantic_search.logger.name):
+            semantic_search.similarities_in_memory(self.PIECES, "velocity")
+            semantic_search.wait()
+
+        assert any("embedded 2 signal(s)" in r.getMessage() for r in caplog.records)
 
 
 class TestAnswering:

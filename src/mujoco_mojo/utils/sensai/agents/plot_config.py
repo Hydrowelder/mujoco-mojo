@@ -23,9 +23,14 @@ from mujoco_mojo.utils.log import get_logger
 from ..deps import SensAIDeps
 from ..tools.dist_report import trials_beyond
 from ..tools.job_report import trials_that_missed
-from ..tools.plot_config_catalog import filter_catalog, plot_config_catalog
-from ..tools.plot_config_catalog import find_signals as _find_signals
 from ..tools.model_patch import PatchError
+from ..tools.plot_config_catalog import (
+    close_spellings,
+    filter_catalog,
+    match_words,
+    plot_config_catalog,
+)
+from ..tools.signal_search import by_meaning
 from ..tools.plot_config_delta import (
     apply_plot_config_delta,
     compact_plot_config,
@@ -146,15 +151,25 @@ async def current_plot(ctx: RunContext[SensAIDeps]) -> str:
 def _search(
     ctx: RunContext[SensAIDeps], query: str
 ) -> list[str] | list[dict[str, str]]:
-    """The signals one query finds, with their description, unit and quantity where they have them."""
+    """The signals one query finds, with their description, unit and quantity where they have them. Those that only match in meaning come after the ones that match the words and say so."""
     columns = ctx.deps.column_manifest["all"]
     metadata = ctx.deps.column_manifest["column_metadata"]
-    found = _find_signals(columns, query, metadata=metadata)
-    logger.info("SensAI find_signals %r: %d match(es)", query, len(found))
+    found = match_words(columns, query, metadata=metadata)
+    similar = by_meaning(columns, metadata, query, exclude=found)
+    if not found and not similar:
+        found = close_spellings(columns, query)
+    logger.info(
+        "SensAI find_signals %r: %d match(es), %d by meaning",
+        query,
+        len(found),
+        len(similar),
+    )
     entries: list[dict[str, str]] = []
-    for column in found:
+    for column in [*found, *similar]:
         meta = metadata.get(column)
         entry = {"name": column}
+        if column in similar:
+            entry["match"] = "found by RAG search, not by the words"
         if meta is not None:
             # a unit says what the signal is measured in, which a signal built from it has to know
             for key, value in (
@@ -182,7 +197,7 @@ async def find_signals(
         queries: Every search to make, such as ["box1 xpos", "box2 angular velocity"]. Each is words from the name or from what the signal measures. Case and separators (spaces, `/`, `:`, `_`) do not matter, and every word of a search has to match.
 
     Returns:
-        For each search, up to 25 exact signal names containing every word, shortest first; the closest spellings if none contain them all. When the trial's signals have a description, unit or quantity, each is an object with its `name` and those it has.
+        For each search, up to 25 exact signal names containing every word, shortest first; when search by meaning is on, a few more that only mean the same come after, marked `match`; the closest spellings if none of either. When the trial's signals have a description, unit or quantity, each is an object with its `name` and those it has.
 
     """
     if not ctx.deps.column_manifest["all"]:

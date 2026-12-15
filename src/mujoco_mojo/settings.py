@@ -585,6 +585,12 @@ class SensAISettings(BaseModel):
         description="Choose a model to rank docs and API searches by meaning: Granite is recommended, or use your own with folder or provider. A listed model is downloaded on first use.",
     )
 
+    search_signals: bool = Field(
+        default=True,
+        title="Search Signals By Meaning",
+        description="Also find a trial's signals by meaning with the search model. This sends your signals' names and descriptions to it, and to your provider if that is the model. Off, the model sees only the docs.",
+    )
+
     prompt_to_index: bool = Field(
         default=True,
         title="Offer To Index",

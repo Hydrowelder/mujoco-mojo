@@ -619,19 +619,20 @@ tracking-widest styling every caller's <label> already has - CSS
         {# Expand-all/collapse-all icon buttons for a folder tree above. Double-chevron
         glyphs (plain straight diagonal lines, not a hand-typed curve) - see the
         "no browser, no screenshots" note in CLAUDE.md for why this file avoids
-        curve paths nobody can render to check. Hidden entirely via has_folders_expr
-        when the current list has no subfolders at all, matching how the settings
-        panel's own search box only shows once there's something to search. #}
+        curve paths nobody can render to check. Always shown, so the search box does
+        not change size as a search narrows the list, and disabled via
+        has_folders_expr when the current list has no subfolders, since they would
+        do nothing. #}
         {% macro tree_expand_collapse_buttons(expand_expr, collapse_expr, has_folders_expr) %}
         <div class="flex items-center gap-0.5 shrink-0"
-             data-tour-when=""
-             x-show="{{ has_folders_expr }}">
+             data-tour-when="">
             <button type="button"
                     data-tour="Expand all folders"
                     data-about="Opens every folder of the list"
                     @click="{{ expand_expr }}"
+                    :disabled="!({{ has_folders_expr }})"
                     title="Expand all folders"
-                    class="p-1 text-ink-muted hover:text-accent-500 transition-colors">
+                    class="p-1 text-ink-muted enabled:hover:text-accent-500 disabled:opacity-40 transition-colors">
                 <svg class="w-3.5 h-3.5"
                      fill="none"
                      stroke="currentColor"
@@ -649,8 +650,9 @@ tracking-widest styling every caller's <label> already has - CSS
                     data-tour="Collapse all folders"
                     data-about="Closes every folder of the list"
                     @click="{{ collapse_expr }}"
+                    :disabled="!({{ has_folders_expr }})"
                     title="Collapse all folders"
-                    class="p-1 text-ink-muted hover:text-accent-500 transition-colors">
+                    class="p-1 text-ink-muted enabled:hover:text-accent-500 disabled:opacity-40 transition-colors">
                 <svg class="w-3.5 h-3.5"
                      fill="none"
                      stroke="currentColor"
@@ -757,6 +759,53 @@ tracking-widest styling every caller's <label> already has - CSS
                       class="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
             </span>
         </button>
+        {% endmacro %}
+
+        {# the signals near what is typed in meaning, below a signal picker's own list
+        (similarRows, lib/signal-meaning.ts). `field` is the picker's name in
+        trial-viewer.ts, and select_expr and is_selected_expr are the picker's own,
+        written against `row`, as for tree_signal_leaf_row. it shows only when the
+        server has some, which needs sensai.enabled, a search model and
+        sensai.search_signals. `checkbox` draws a row as the Y-axis picker's, which
+        takes several signals. it also says when neither the picker's own search
+        nor RAG search found anything #}
+        {% macro similar_signals(field, select_expr, is_selected_expr, description_suffix='', checkbox=False, empty='No matching signals...') %}
+        <div x-show="getFilteredCols('{{ field }}').length === 0 && similarRows('{{ field }}').length === 0"
+             class="text-sm font-mono italic text-ink-muted p-2">
+            {{ empty }}
+        </div>
+        <template x-if="similarRows('{{ field }}').length > 0">
+            {# the divider only separates it from matches above it #}
+            <div :class="getFilteredCols('{{ field }}').length > 0 ? 'mt-2 pt-2 border-t border-subtle' : ''"
+                 data-tour-skip>
+                <div class="px-1 pb-1 text-xs font-black uppercase text-ink-muted tracking-tighter"
+                     title="The signals RAG search finds for what you typed, by what they mean and not only by their words">
+                    RAG search
+                </div>
+                <template x-for="row in similarRows('{{ field }}')"
+                          :key="row.key">
+                    {% if checkbox %}
+                    <label class="flex items-center gap-2 pr-2 rounded hover:bg-control cursor-pointer group border-b last:border-none border-subtle"
+                           @mouseenter="showSignalTip($event, row.item)"
+                           @mouseleave="hideSignalTip()"
+                           @mousedown.prevent
+                           @click.prevent="{{ select_expr }}">
+                        <span class="flex items-center gap-2 min-w-0 flex-1 py-1">
+                            <input type="checkbox"
+                                   :checked="{{ is_selected_expr }}"
+                                   @click.stop="{{ select_expr }}"
+                                   class="pointer-events-none rounded text-accent-500 w-3 h-3 border-control accent-accent-500 bg-surface shrink-0 ml-1" />
+                            <span class="text-sm font-mono font-bold min-w-0 flex-1 truncate"
+                                  :class="({{ is_selected_expr }}) ? 'text-accent-500' : 'text-ink-secondary'"
+                                  x-text="row.name"></span>
+                        </span>
+                    </label>
+                    {% else %}
+                    {{ tree_signal_leaf_row('row', select_expr, is_selected_expr, description_suffix) }}
+                    {% endif %}
+                </template>
+            </div>
+        </template>
         {% endmacro %}
 
         {# Generic tab bar shared by every tabbed panel in the trial viewer (Signal

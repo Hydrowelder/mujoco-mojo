@@ -55,6 +55,14 @@ import { paddedRange, selectVsDatasets } from "./lib/plot-range";
 import { validatePlotConfig } from "./lib/config-validate";
 import { countInRange, countWithPinned, presetRange, togglePinned, trialBounds, trialNumber } from "./lib/vs-range";
 import { pushSnapshot } from "./lib/history";
+import {
+  MAX_RETRIES,
+  MEANING_DEBOUNCE_MS,
+  meaningQuery,
+  RETRY_MS,
+  signalMeaning,
+  similarItems,
+} from "./lib/signal-meaning";
 import { countBy, distinctSorted, filterDists, toggleFacet } from "./lib/dist-table";
 import { highlightJson } from "./lib/json-highlight";
 import {
@@ -372,6 +380,13 @@ const _versusRequests = limiter(3);
 // Lab tab state
 // ---------------------------------------------------------------------------
 
+// the signal pickers that search by meaning (lib/signal-meaning.ts), and the
+// timer of each one's pending search. outside the component, which Alpine would
+// wrap, since the server's session of the open trial is not state to render
+const MEANING_PICKERS = ["x", "y", "refFrame", "refFrameOrigin", "nodeCol", "nodeQuat", "nodeOrigin"];
+const meaning = signalMeaning();
+const meaningTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
 // the pickers of a family's base (`Bodies/b/quat`) have no metadata of their
 // own: the description is the family's, which every component shares, so it is
 // read from the first component. the other pickers list whole columns
@@ -447,6 +462,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // how every signal picker's search box reads what is typed, and whether it
     // also searches descriptions (lib/signal-search.ts)
     signalSearch: loadSignalSearch(),
+    // each picker's "RAG search" signals for what is typed in its box
+    similarSignals: Object.fromEntries(MEANING_PICKERS.map((field) => [field, [] as string[]])),
     yMenuOpen: false,
     ySearch: "",
     refFrameMenuOpen: false,
@@ -2197,12 +2214,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // shares this trial's signals with SensAI, which sends them with each message
     // so the agent can check the signal names it uses against the real ones
     _publishColumnManifest() {
+      const summaries = signalSummaries(this.columnMetadata);
       (Alpine.store("dojo") as DojoStore).columnManifest = {
         all: [...this.columns],
         rotatable_vectors: [...this.rotateableVectors],
         available_quats: this.availableQuats,
-        column_metadata: signalSummaries(this.columnMetadata),
+        column_metadata: summaries,
       };
+      // gives the server the signals to search by meaning, which also starts
+      // embedding them, so they are ready when a search or SensAI asks
+      void meaning.register([...this.columns], summaries);
     },
 
     get availableQuats(): string[] {
@@ -2730,6 +2751,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           if (this.vsDraft.enabled) void this.startBackgroundDiscovery();
         }, 500);
       });
+
+      for (const field of MEANING_PICKERS) {
+        this.$watch(`${field}Search`, () => this._queueSimilar(field));
+      }
 
       this.$watch("profileSearch", (val: string) => {
         try {
@@ -3305,19 +3330,67 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     smartSort,
 
+    // what picker `field` lists before its box narrows it
+    _pickerColumns(field: string): string[] {
+      if (!this.columns || !Array.isArray(this.columns)) return [];
+      return field === "x" || field === "nodeCol"
+        ? this.columns
+        : field === "nodeQuat" || field === "refFrame"
+          ? this.availableQuats
+          : field === "nodeOrigin" || field === "refFrameOrigin"
+            ? this.rotateableVectors
+            : this.selectableYColumns;
+    },
+
     getFilteredCols(field: string): string[] {
       if (!this.columns || !Array.isArray(this.columns)) return [];
-      const base =
-        field === "x" || field === "nodeCol"
-          ? this.columns
-          : field === "nodeQuat" || field === "refFrame"
-            ? this.availableQuats
-            : field === "nodeOrigin" || field === "refFrameOrigin"
-              ? this.rotateableVectors
-              : this.selectableYColumns;
       const search =
         (this as unknown as Record<string, string>)[field + "Search"] ?? "";
-      return filterColumns(base, search, this._searchOptions(field));
+      return filterColumns(this._pickerColumns(field), search, this._searchOptions(field));
+    },
+
+    // the rows of picker `field`'s "RAG search" section, shaped as
+    // the tree's file rows so the picker's own leaf row draws them
+    similarRows(field: string): { item: string; name: string; depth: number; key: string }[] {
+      return (this.similarSignals[field] ?? []).map((item) => ({ item, name: item, depth: 0, key: item }));
+    },
+
+    // starts a search by meaning for what picker `field`'s box now holds, once
+    // typing pauses. the section empties at once, since what it showed was for
+    // other text
+    _queueSimilar(field: string) {
+      clearTimeout(meaningTimers.get(field));
+      const search = (this as unknown as Record<string, string>)[field + "Search"] ?? "";
+      const query = meaningQuery(search);
+      if ((this.similarSignals[field] ?? []).length > 0) this.similarSignals[field] = [];
+      if (!query || !meaning.enabled) return;
+      meaningTimers.set(
+        field,
+        setTimeout(() => void this._fetchSimilar(field, query, 0), MEANING_DEBOUNCE_MS),
+      );
+    },
+
+    async _fetchSimilar(field: string, query: string, attempt: number) {
+      const listed = this._pickerColumns(field);
+      // a picker that lists only some signals (the quaternions, the vectors)
+      // is searched among those
+      const names = await meaning.search(query, {
+        only: listed === this.columns ? undefined : listed,
+      });
+      const search = (this as unknown as Record<string, string>)[field + "Search"] ?? "";
+      // the box has changed since, so its own search has the say
+      if (meaningQuery(search) !== query) return;
+      if (names === null) {
+        // the signals are still being embedded
+        if (meaning.enabled && attempt < MAX_RETRIES) {
+          meaningTimers.set(
+            field,
+            setTimeout(() => void this._fetchSimilar(field, query, attempt + 1), RETRY_MS),
+          );
+        }
+        return;
+      }
+      this.similarSignals[field] = similarItems(names, new Set(listed));
     },
 
     // cycles the search box between regular expression and plain text
@@ -3398,7 +3471,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // getFilteredCols itself should know about.
     getColumnTreeRows(field: string, extraFilter?: (col: string) => boolean): TreeRow<string>[] {
       // 'y' is called both without extraFilter (the has-folders check
-      // driving tree_expand_collapse_buttons' x-show) and with it (actual
+      // driving tree_expand_collapse_buttons' :disabled) and with it (actual
       // row rendering) - two different result sets for the same field, so
       // they need their own cache slots or one call would silently return
       // the other's (stale, wrongly filtered or wrongly unfiltered) rows.
@@ -3437,6 +3510,17 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     getColumnCount(field: string, extraFilter?: (col: string) => boolean): number {
       let count = 0;
       for (const row of this.getColumnTreeRows(field, extraFilter)) if (row.type === "file") count++;
+      return count;
+    },
+    // how many signals the picker lists now: those its filter passes and
+    // those only RAG search found, each counted once
+    getSignalCount(field: string, extraFilter?: (col: string) => boolean): number {
+      const listed = new Set<string>();
+      for (const row of this.getColumnTreeRows(field, extraFilter)) {
+        if (row.type === "file" && row.item !== null) listed.add(row.item);
+      }
+      let count = listed.size;
+      for (const item of this.similarSignals[field] ?? []) if (!listed.has(item)) count++;
       return count;
     },
     // Single source of truth for "is this column-tree folder currently
