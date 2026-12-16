@@ -44,6 +44,7 @@ LEFT_OUT = {
     "edit_nodes": _BROWSER_LAB,
     "remove_nodes": _BROWSER_LAB,
     "start_new_lab": _BROWSER_LAB,
+    "make_template": _BROWSER_LAB,
     "get_available_signals": _BROWSER_SIGNALS,
     "get_quat_signals": _BROWSER_SIGNALS,
     "get_rotatable_signals": _BROWSER_SIGNALS,

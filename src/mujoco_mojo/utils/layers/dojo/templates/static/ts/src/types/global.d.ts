@@ -39,6 +39,7 @@ declare global {
     __mojoDefaultHideInvalidLabs?: boolean;
     __mojoDefaultLabSort?: string;
     __mojoDefaultLabSortDir?: string;
+    __mojoFormatLabOnSave?: boolean;
     formatTimeAgo(seconds: number): string;
     notifTimeAgo(timestamp: number, tick?: number): string;
     themeColor(name: string): string;
@@ -56,6 +57,7 @@ declare global {
     mojoSearchStatus(): object;
     mojoScrollX(): number;
     mojoScrollY(): number;
+    mojoIsTextBox(el: EventTarget | null): boolean;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
     initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;
@@ -120,6 +122,8 @@ declare global {
       place: import("../lib/lab-picker").LabPickerPlace,
     ): void;
     mojoLabClosePicker?(): boolean;
+    // the saved labs sidebar (lib/lab-list.ts)
+    labList(): object;
     // the lineage dialog (lib/lab-lineage.ts)
     labLineage(): object;
     mojoLabCloseLineage?(): boolean;

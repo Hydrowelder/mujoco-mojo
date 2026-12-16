@@ -7,6 +7,7 @@ import math
 import re
 import socket
 import tempfile
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, TypedDict, get_args
@@ -14,9 +15,9 @@ from typing import Any, TypedDict, get_args
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from mujoco_mojo.meta import LAB_DIR, PROFILES_DIR
+from mujoco_mojo.meta import LAB_DIR, LAB_TRASH_DIR, PROFILES_DIR
 from mujoco_mojo.settings import GenerateJsonSchemaWithDefaults, MujocoMojoSettings
 from mujoco_mojo.typing import SignalCategory
 from mujoco_mojo.utils.dataframe import (
@@ -47,7 +48,7 @@ from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
-from .. import shared
+from .. import lab_move, lab_run, lab_trash, shared
 from ..correlations import (
     AnyEffectReport,
     BoundsReport,
@@ -1020,8 +1021,13 @@ def _get_lab_dir() -> Path:
 
 
 def _sanitize_lab_name(name: str) -> str:
+    """`_sanitize_lab_path`, naming a lab `lab` when nothing of its name is left."""
+    return _sanitize_lab_path(name) or "lab"
+
+
+def _sanitize_lab_path(name: str) -> str:
     """
-    Return a filesystem-safe relative path from the user-supplied lab name.
+    Return a filesystem-safe relative path from the user-supplied name of a lab or folder.
 
     Supports folder separators, e.g. 'robotics/arm_reach/baseline'.
     Each segment is sanitized independently; empty segments are dropped.
@@ -1035,7 +1041,7 @@ def _sanitize_lab_name(name: str) -> str:
         seg = re.sub(r"_+", "_", seg).strip("_")
         if seg:
             safe.append(seg[:64])
-    return "/".join(safe) or "lab"
+    return "/".join(safe)
 
 
 def _resolve_lab_path(name: str) -> Path:
@@ -1102,8 +1108,8 @@ async def get_lab(name: str) -> Any:
 
 
 @router.post("/api/lab/{name:path}")
-async def save_lab(name: str, request: Request) -> dict[str, str]:
-    """Save a LiteGraph graph JSON as a named lab."""
+async def save_lab(name: str, request: Request, create: bool = False) -> dict[str, str]:
+    """Save a LiteGraph graph JSON as a named lab. With `create` it has to be a new one."""
     cl = request.headers.get("content-length")
     if cl and int(cl) > _LAB_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Lab payload too large")
@@ -1113,6 +1119,15 @@ async def save_lab(name: str, request: Request) -> dict[str, str]:
     except ValidationError as e:
         raise HTTPException(status_code=422, detail=f"Not a lab graph: {e}") from e
     path = _resolve_lab_path(name)
+    if create:
+        # cleaning the name would otherwise call it `lab`, or take a folder for it
+        if not _sanitize_lab_path(name.rpartition("/")[2]):
+            raise HTTPException(status_code=400, detail="Give it a name.")
+        if path.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=f'A lab named "{_sanitize_lab_name(name)}" is already there.',
+            )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(body), encoding="utf-8")
     d = _get_lab_dir()
@@ -1121,18 +1136,131 @@ async def save_lab(name: str, request: Request) -> dict[str, str]:
 
 @router.delete("/api/lab/{name:path}")
 async def delete_lab(name: str) -> dict[str, str]:
-    """Delete a saved lab."""
+    """Move a saved lab to the trash, from which it can be restored for a while."""
     path = _resolve_lab_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
-    path.unlink()
     d = _get_lab_dir()
-    # Remove empty parent directories up to (but not including) the lab root.
-    parent = path.parent
-    while parent != d and parent.is_dir() and not any(parent.iterdir()):
-        parent.rmdir()
-        parent = parent.parent
+    lab_trash.trash_lab(d, LAB_TRASH_DIR.resolve(), path, time.time_ns())
     return {"deleted": path.relative_to(d).with_suffix("").as_posix()}
+
+
+@router.get("/api/lab-trash")
+async def list_deleted_labs() -> list[lab_trash.TrashedLab]:
+    """List the deleted labs that can still be restored, the last deleted first."""
+    return lab_trash.list_trash(LAB_TRASH_DIR.resolve(), time.time_ns())
+
+
+@router.post("/api/lab-trash/{entry_id}")
+async def restore_deleted_lab(entry_id: str) -> dict[str, str]:
+    """Put a deleted lab back where it was."""
+    try:
+        name = lab_trash.restore_lab(
+            _get_lab_dir(), LAB_TRASH_DIR.resolve(), entry_id, time.time_ns()
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"name": name}
+
+
+@router.get("/api/lab-folders")
+async def list_lab_folders() -> list[str]:
+    """List every folder of saved labs, the empty ones included."""
+    d = _get_lab_dir()
+    return sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_dir())
+
+
+class _LabFolder(BaseModel):
+    """A folder of saved labs, e.g. `arm/reach`."""
+
+    path: str
+
+
+@router.post("/api/lab-folder")
+async def make_lab_folder(folder: _LabFolder) -> _LabFolder:
+    """Make a folder, and any above it that are not there yet."""
+    name = _sanitize_lab_path(folder.path)
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the folder a name.")
+    d = _get_lab_dir()
+    path = d / name
+    if path.exists():
+        raise HTTPException(status_code=409, detail=f'"{name}" is already there.')
+    path.mkdir(parents=True)
+    return _LabFolder(path=name)
+
+
+@router.delete("/api/lab-folder/{path:path}")
+async def delete_lab_folder(path: str) -> _LabFolder:
+    """Delete a folder that holds no labs, with the empty folders in it."""
+    d = _get_lab_dir()
+    folder = (d / path).resolve()
+    if folder == d or not folder.is_relative_to(d):
+        raise HTTPException(status_code=400, detail="Invalid folder name")
+    if not folder.is_dir():
+        raise HTTPException(status_code=404, detail="Folder not found")
+    inside = list(folder.rglob("*"))
+    if any(p.is_symlink() or not p.is_dir() for p in inside):
+        raise HTTPException(status_code=409, detail="The folder is not empty.")
+    # deepest first
+    for sub in sorted(inside, reverse=True):
+        sub.rmdir()
+    folder.rmdir()
+    return _LabFolder(path=folder.relative_to(d).as_posix())
+
+
+class _LabMove(BaseModel):
+    """A saved lab, or with `is_folder` a folder of them, to move into the folder `into` (empty for the top), and to rename when `name` is given."""
+
+    source: str
+    into: str = ""
+    is_folder: bool = False
+    name: str | None = None
+
+
+class _LabMoved(BaseModel):
+    """Where the lab or folder is now, what that renamed, by old name, and the saved labs and profiles rewritten to follow."""
+
+    path: str
+    moved: dict[str, str]
+    labs: list[str]
+    profiles: list[str]
+
+
+@router.post("/api/lab-move")
+async def move_lab(move: _LabMove) -> _LabMoved:
+    """Move a saved lab or folder, renaming what refers to it in the saved labs and profiles."""
+    d = _get_lab_dir()
+    name = ""
+    if move.name is not None:
+        name = _sanitize_lab_path(move.name)
+        if not name:
+            raise HTTPException(status_code=400, detail="Give it a name.")
+    try:
+        renames = lab_move.move_labs(d, move.source, move.into, move.is_folder, name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    path = lab_move.moved_path(move.source, move.into, name)
+    if not renames:
+        return _LabMoved(path=path, moved={}, labs=[], profiles=[])
+
+    labs = lab_move.rename_in_files(d, renames)
+    profiles = lab_move.rename_in_files(_get_profiles_dir(), renames)
+    # both are keyed on the newest file's time, which a rename does not change
+    _valid_lab_columns_cached.cache_clear()
+    _lab_column_metadata_cached.cache_clear()
+    return _LabMoved(
+        path=path,
+        moved=renames,
+        labs=[n for n in labs if n not in renames.values()],
+        profiles=profiles,
+    )
 
 
 def _lab_dir_mtime() -> float:
@@ -1363,61 +1491,19 @@ async def get_trial_data(
         # Lab virtual columns are computed from the graph, not read from parquet.
         # We load executors now so we can add their parquet SI deps to fetch_targets.
         lab_cols = [c for c in requested if c.startswith(f"{_LAB_PREFIX}/")]
-        from collections import defaultdict as _dd
-
-        by_lab: dict[str, list[tuple[str, str]]] = _dd(list)
         lab_executors: dict[str, Any] = {}
 
         if lab_cols:
-            from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-            for col in lab_cols:
-                # Lab names may themselves contain '/' (nested folders), so split
-                # from the right - the output label is always the final segment.
-                rest = col[len(_LAB_PREFIX) + 1 :]
-                if "/" in rest:
-                    lab_name, output_label = rest.rsplit("/", 1)
-                    by_lab[lab_name].append((col, output_label))
-
-            # Load executors transitively so chained labs have their deps available.
-            to_load = list(by_lab.keys())
-            while to_load:
-                name = to_load.pop()
-                if name in lab_executors:
-                    continue
-                lab_path = _resolve_lab_path(name)
-                if not lab_path.exists():
-                    continue
-                try:
-                    g = json.loads(lab_path.read_text(encoding="utf-8"))
-                    lab_executors[name] = LabExecutor(g)
-                    for si_col in lab_executors[name].signal_in_columns:
-                        if si_col.startswith(f"{_LAB_PREFIX}/"):
-                            dep_rest = si_col[len(_LAB_PREFIX) + 1 :]
-                            if "/" in dep_rest:
-                                dep_lab_name = dep_rest.rsplit("/", 1)[0]
-                                if dep_lab_name not in lab_executors:
-                                    to_load.append(dep_lab_name)
-                except Exception:
-                    pass
-
-            # Add parquet SI columns and the time column to fetch_targets.
-            extra_si: set[str] = set()
-            for executor in lab_executors.values():
-                for si_col in executor.signal_in_columns:
-                    if si_col in available_cols:
-                        extra_si.add(si_col)
-                # Sibling vector components and quaternion/origin columns needed by
-                # any in-graph Rotation or Translation node - without these,
-                # apply_with_context() can't find the columns it needs and the
-                # transform is a no-op.
-                for dep_col in executor.frame_dependencies:
-                    if dep_col in available_cols:
-                        extra_si.add(dep_col)
-            if _TIME_COLUMN_NAME in available_cols:
-                extra_si.add(_TIME_COLUMN_NAME)
+            lab_executors = lab_run.load_executors(
+                (read[0] for c in lab_cols if (read := lab_run.split_lab_column(c))),
+                _resolve_lab_path,
+            )
             existing_targets = set(fetch_targets)
-            fetch_targets.extend(c for c in extra_si if c not in existing_targets)
+            fetch_targets.extend(
+                c
+                for c in lab_run.lab_inputs(lab_executors.values(), available_cols)
+                if c not in existing_targets
+            )
 
         # ── Pre-flight: ensure Rotation/Translation filter dependencies are fetched ──
         # Parse filters early (errors are tolerated; full parse happens again below).
@@ -1506,56 +1592,11 @@ async def get_trial_data(
         # that stacked filters on Lab/... columns (e.g. RotationFilter) can find
         # sibling Lab/... vector components via apply_with_context.
         exec_df = df
-        if lab_cols and lab_executors:
-            lab_cols_set = set(lab_cols)
-
-            # For transitive deps not directly requested, expose all their outputs
-            # so downstream labs can use them as inputs via exec_df.
-            all_by_lab: dict[str, list[tuple[str, str]]] = dict(by_lab)
-            for lab_name, executor in lab_executors.items():
-                if lab_name not in all_by_lab:
-                    all_by_lab[lab_name] = [
-                        (f"{_LAB_PREFIX}/{lab_name}/{out}", out)
-                        for out in executor.output_labels
-                    ]
-
-            remaining = dict(all_by_lab)
-            for _ in range(len(remaining) + 1):
-                if not remaining:
-                    break
-                progress = False
-                for lab_name in list(remaining.keys()):
-                    if lab_name not in lab_executors:
-                        del remaining[lab_name]
-                        progress = True
-                        continue
-                    executor = lab_executors[lab_name]
-                    # Wait until all lab-virtual SI deps are present in exec_df.
-                    if any(
-                        c not in exec_df.columns
-                        for c in executor.signal_in_columns
-                        if c.startswith(f"{_LAB_PREFIX}/")
-                    ):
-                        continue
-                    try:
-                        outputs = executor.execute(exec_df)
-                        new_series: list[pl.Series] = []
-                        for full_col, output_label in remaining[lab_name]:
-                            if output_label in outputs:
-                                s = outputs[output_label].rename(full_col)
-                                new_series.append(s)
-                                if full_col in lab_cols_set:
-                                    data[full_col] = _json_safe_list(s)
-                        if new_series:
-                            exec_df = MojoDataFrame.from_pl(exec_df.hstack(new_series))
-                        del remaining[lab_name]
-                        progress = True
-                    except Exception as exc:
-                        logger.warning(f"Lab '{lab_name}' execution failed: {exc}")
-                        del remaining[lab_name]
-                        progress = True
-                if not progress:
-                    break
+        if lab_executors:
+            exec_df = lab_run.run_labs(df, lab_executors)
+            for col in lab_cols:
+                if col in exec_df.columns:
+                    data[col] = _json_safe_list(exec_df[col])
 
         column_meta = column_manifest["column_metadata"]
 

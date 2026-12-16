@@ -70,6 +70,7 @@ import type {
 // import as well is harmless, not a double-registration.
 import type { VersusState } from "./lib/plot-profile";
 import { installNumberStep } from "./lib/number-step";
+import { installEscapeGuard, isTextBox } from "./lib/escape-guard";
 import "./lib/color-picker";
 
 // the npm/module build doesn't auto-start itself the way the old vendored
@@ -113,6 +114,11 @@ window.mojoWrapText = wrapText;
 
 // a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
 installNumberStep(document);
+
+// escape in a text box leaves the box, on every page (lib/escape-guard.ts). Morph's inline script asks `isTextBox`
+// for the dashboard it frames
+installEscapeGuard(() => !!(Alpine.store("dojo") as DojoStore | undefined)?.dialog.show);
+window.mojoIsTextBox = isTextBox;
 
 // `x-hscroll` on a strip that scrolls sideways lets the mouse wheel scroll it, for a mouse with
 // no sideways wheel (lib/wheel-scroll.ts)

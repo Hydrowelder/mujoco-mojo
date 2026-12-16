@@ -749,6 +749,12 @@ class DojoSettings(BaseModel):
         description="Sort direction for the Signal Lab file browser.",
     )
 
+    format_lab_on_save: bool = Field(
+        default=False,
+        title="Format Lab on Save",
+        description="Lay a Signal Lab's nodes out in tidy columns each time it is saved, as the Lab's Format button does.",
+    )
+
     @field_validator("chime_source", mode="before")
     @classmethod
     def _empty_chime_is_unset(cls, v: Any) -> Any:

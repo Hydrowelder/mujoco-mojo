@@ -1,6 +1,7 @@
 """Tests for how SensAI builds and edits a lab (`sensai/tools/lab_graph_delta.py`)."""
 
 from collections.abc import Callable
+from typing import Any
 
 import polars as pl
 import pytest
@@ -8,10 +9,13 @@ import pytest
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.sensai.tools.lab_graph_delta import (
     LabDraft,
+    NewNode,
     add_node,
+    add_nodes,
     describe_lab,
     describe_operations,
     edit_node,
+    make_template,
     operation_list,
     remove_nodes,
 )
@@ -200,7 +204,7 @@ class TestEditing:
         assert cut == ["n5 (speed)"]
         assert "signal_out(-)" in describe_lab(after)
 
-    def test_a_template_node_can_be_wired_from_but_not_changed(self) -> None:
+    def test_a_template_node_can_be_wired_from_but_not_renamed(self) -> None:
         draft = LabDraft.model_validate(
             {
                 "graph": {
@@ -219,9 +223,33 @@ class TestEditing:
         after = add(draft, "out", "signal_out", ["n1.1"])
 
         assert "signal_out(n1.1)" in describe_lab(after)
-        assert "n1 template_ref scaled [changed only in the Lab]" in describe_lab(after)
-        with pytest.raises(PatchError, match="only be changed in the Lab"):
+        assert (
+            "n1 template_ref name=scaled [outputs n1.0=out, n1.1=out2]"
+            in describe_lab(after)
+        )
+        with pytest.raises(PatchError, match="runs a saved template"):
             edit_node(after, "n1", None, ["name=x"], COLUMNS)
+
+    def test_a_node_the_agent_does_not_know_can_only_be_changed_in_the_lab(
+        self,
+    ) -> None:
+        draft = LabDraft.model_validate(
+            {
+                "graph": {
+                    "nodes": [
+                        {
+                            "id": 1,
+                            "type": "Statistics/stat_mean",
+                            "outputs": [{"name": "signal"}],
+                        }
+                    ]
+                }
+            }
+        )
+
+        assert "n1 stat_mean [changed only in the Lab]" in describe_lab(draft)
+        with pytest.raises(PatchError, match="only be changed in the Lab"):
+            edit_node(draft, "n1", None, ["name=x"], COLUMNS)
 
 
 REFUSED: list[tuple[str, Callable[[LabDraft], object], str]] = [
@@ -318,3 +346,132 @@ def test_the_agent_is_told_each_operation_and_its_settings() -> None:
     assert "Settings: func=sin|cos|" in operation_list()
     assert "One of: gt, gte, lt" in describe_operations("compare")
     assert describe_operations("fft").startswith('There is no operation "fft"')
+
+
+def _built(*nodes: tuple[str, str, list[str]]) -> LabDraft:
+    draft = LabDraft()
+    for name, operation, inputs in nodes:
+        draft = add(draft, name, operation, inputs)
+    return draft
+
+
+class TestTemplates:
+    def smoothed(self) -> LabDraft:
+        return _built(
+            ("sum", "add", ["a/xpos:x", "a/xpos:y"]),
+            ("out", "signal_out", ["sum"]),
+        )
+
+    def template(self) -> dict[str, Any]:
+        return make_template(self.smoothed()).graph.model_dump(mode="json")
+
+    def test_every_signal_and_output_becomes_a_port(self) -> None:
+        draft = self.smoothed()
+
+        made = make_template(draft)
+
+        assert made.new
+        kinds = {n.kind: n.properties for n in made.graph.nodes}
+        assert "signal_in" not in kinds
+        assert "signal_out" not in kinds
+        assert [
+            n.properties["label"] for n in made.graph.nodes if n.kind == "template_in"
+        ] == ["xpos:x", "xpos:y"]
+        assert kinds["template_out"] == {"label": "out"}
+        # the lab it came from is left as it was
+        assert any(n.kind == "signal_in" for n in draft.graph.nodes)
+
+    def test_time_stays_a_signal(self) -> None:
+        draft = _built(("d", "derivative", ["a/xpos:x"]), ("out", "signal_out", ["d"]))
+
+        made = make_template(draft)
+
+        assert [
+            n.properties["column"] for n in made.graph.nodes if n.kind == "signal_in"
+        ] == ["time"]
+
+    def test_a_saved_template_runs_on_other_signals(self) -> None:
+        used = add_nodes(
+            LabDraft(),
+            [
+                NewNode(
+                    name="t",
+                    operation="template",
+                    inputs=["a/xpos:y", "a/xpos:y"],
+                    settings=["name=sum"],
+                ),
+                NewNode(name="doubled", operation="signal_out", inputs=["t"]),
+            ],
+            COLUMNS,
+            {"sum": self.template()},
+        )
+
+        outputs = LabExecutor(used.graph.model_dump(mode="json")).execute(
+            pl.DataFrame({"a/xpos:y": [1.0, 2.0], "time": [0.0, 1.0]})
+        )
+
+        assert outputs["doubled"].to_list() == [2.0, 4.0]
+        node = next(n for n in used.graph.nodes if n.kind == "template_ref")
+        assert [slot.name for slot in node.inputs] == ["xpos:x", "xpos:y"]
+        assert [slot.name for slot in node.outputs] == ["out"]
+
+    def test_a_template_takes_as_many_inputs_as_it_has_ports(self) -> None:
+        with pytest.raises(PatchError, match=r"takes 2 inputs \(xpos:x, xpos:y\)"):
+            add_nodes(
+                LabDraft(),
+                [
+                    NewNode(
+                        name="t",
+                        operation="template_ref",
+                        inputs=["a/xpos:x"],
+                        settings=["name=sum"],
+                    )
+                ],
+                COLUMNS,
+                {"sum": self.template()},
+            )
+
+    def test_an_unknown_template_is_refused_with_the_saved_ones(self) -> None:
+        with pytest.raises(PatchError, match="The saved templates are: sum"):
+            add_nodes(
+                LabDraft(),
+                [
+                    NewNode(
+                        name="t",
+                        operation="template_ref",
+                        inputs=[],
+                        settings=["name=nope"],
+                    )
+                ],
+                COLUMNS,
+                {"sum": self.template()},
+            )
+
+    def test_one_can_be_built_from_its_ports(self) -> None:
+        draft = _built(
+            ("a", "template_in", []),
+            ("b", "low_pass", ["a"]),
+            ("c", "template_out", ["b"]),
+        )
+
+        assert [
+            n.properties["label"]
+            for n in draft.graph.nodes
+            if n.kind.startswith("template_")
+        ] == ["a", "c"]
+
+    @pytest.mark.parametrize(
+        "nodes, reason",
+        [
+            ([("a", "low_pass", ["a/xpos:x"])], "needs an output"),
+            (
+                [("a", "template_in", []), ("c", "template_out", ["a"])],
+                "already is a template",
+            ),
+        ],
+    )
+    def test_what_cannot_be_a_template(
+        self, nodes: list[tuple[str, str, list[str]]], reason: str
+    ) -> None:
+        with pytest.raises(PatchError, match=reason):
+            make_template(_built(*nodes))

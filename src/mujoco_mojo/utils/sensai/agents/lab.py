@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
+from pathlib import Path
 
 from pydantic_ai import Agent, RunContext
 
+from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.log import get_logger
 
 from ..deps import SensAIDeps
+from ..tools import lab_check, lab_units
 from ..tools import lab_graph_delta as engine
 from ..tools.model_patch import PatchError
 from ..tools.plot_summary import describe_plots
@@ -37,19 +41,21 @@ Your tools, each with an example call:
 add_nodes(nodes=[{"name": "vel", "operation": "derivative", "inputs": ["Bodies/box1/xpos:x"]}, \
 {"name": "smooth", "operation": "low_pass", "inputs": ["vel"], "settings": ["alpha=0.05"]}, \
 {"name": "box_speed", "operation": "signal_out", "inputs": ["smooth"], \
-"settings": ["unit=m/s", "quantity=speed", "description=Speed of box1 along x, smoothed"]}])
+"settings": ["quantity=speed", "description=Speed of box1 along x, smoothed"]}])
 - An input is the id or name of a node, the exact name of a signal of the trial, or a number. \
 A signal or a number named as an input is read by a node made for you, so never add \
 signal_in or constant nodes yourself.
 - Settings are written as name=value.
 - A new signal is only kept once it is named by an output, a signal_out node.
-- Give every signal_out its metadata in the same add_nodes call that creates it: a unit (or a \
-dimension when only the kind of quantity is known), a quantity word such as "speed" or \
-"torque", and a description, one sentence on what the signal is and how it is made. The \
-signal_in lines show the unit and quantity of the signals they read, so work the unit out from \
-them (a derivative divides the unit by time, an integral multiplies by it, a difference or a \
-filter keeps it). When you cannot tell the unit, leave it out and do not guess; still write the \
-description. Anything a user states about the output, such as its name or unit, is used as given.
+- Give every signal_out a quantity word such as "speed" or "torque" and a description, one \
+sentence on what the signal is and how it is made, in the same add_nodes call that creates it. \
+Its unit is worked out for you from the signals it reads, so leave unit and dimension out \
+unless the user states one, or the result of a call says it could not be worked out and you \
+know it (such as after scale converts radians to degrees). Never guess one. Anything a user \
+states about the output, such as its name or unit, is used as given.
+- After each change you are told what every output looks like on the open trial. When one has a \
+warning it should not have, such as all zeros for a signal that moves, fix it once. If it is \
+still there, say what is wrong.
 - edit_nodes: change nodes' inputs, settings or both. \
 edit_nodes(edits=[{"node": "n3", "settings": ["alpha=0.2"]}, {"node": "n4", "inputs": ["n3"]}])
 - remove_nodes: remove_nodes(nodes=["n3"])
@@ -57,6 +63,8 @@ edit_nodes(edits=[{"node": "n3", "settings": ["alpha=0.2"]}, {"node": "n4", "inp
 - find_signals: look signals up by name or description. \
 find_signals(queries=["box1 xpos", "box2 xpos"])
 - describe_operations: what an operation's settings mean. describe_operations(operation="clip")
+- make_template: copy the lab into a new tab as a template, with its signals as inputs and its \
+outputs as the template's outputs. make_template()
 
 Rules:
 - Each call takes time, so send all you can in one: every signal you need in one find_signals, \
@@ -79,6 +87,13 @@ stand-in from another signal, and do not build the parts that do not depend on i
 sentences and call nothing else. Do not remove or redo what you just made.
 - If the request is a question, such as "why not use X?", answer it and call no tool that \
 changes the lab.
+- A template is a chain saved to be used on other signals. To use one of the saved templates \
+listed below, add a template_ref node: {"name": "s", "operation": "template_ref", "inputs": \
+["Bodies/box2/xpos:x"], "settings": ["name=my_template"]}. When a request fits a saved \
+template, use it instead of building its nodes again.
+- To make a template, build the chain on real signals with a signal_out for each result, then \
+call make_template(). You never save, so tell the user to press Save on the new tab: the \
+template can be used only once it is saved.
 - When no operation does what is asked, say so and change nothing. Do not try others in its place.
 - Execute immediately; never ask for confirmation. If a call is refused, read the reason, fix \
 that and call again. Never repeat a call that was refused.
@@ -106,7 +121,9 @@ async def current_lab(ctx: RunContext[SensAIDeps]) -> str:
     else:
         named = f' "{ctx.deps.lab_name}"' if ctx.deps.lab_name else ""
         title = f"The lab{named} open in the Signal Lab:"
-    metadata = ctx.deps.column_manifest["column_metadata"]
+    metadata = lab_check.input_metadata(
+        _telemetry(ctx.deps), ctx.deps.column_manifest["column_metadata"]
+    )
     return f"{title}\n{engine.describe_lab(draft, metadata)}"
 
 
@@ -114,6 +131,20 @@ async def current_lab(ctx: RunContext[SensAIDeps]) -> str:
 async def open_plots(ctx: RunContext[SensAIDeps]) -> str:
     """The plot showing now and the other open ones, with each signal's filters, which a request can point at."""
     return describe_plots(ctx.deps.current_plot_config, ctx.deps.other_plots)
+
+
+@lab_agent.instructions
+async def saved_templates(ctx: RunContext[SensAIDeps]) -> str:
+    """The saved templates and their ports, when there are any."""
+    lines = []
+    for name, graph in lab_check.saved_templates().items():
+        nodes = LabGraph.model_validate(graph).nodes
+        ins, outs = (
+            ", ".join(str(n.properties.get("label")) for n in nodes if n.kind == kind)
+            for kind in ("template_in", "template_out")
+        )
+        lines.append(f"- {name}: inputs ({ins}), outputs ({outs})")
+    return "\n".join(["Saved templates:", *lines]) if lines else ""
 
 
 lab_agent.instructions(users_words)
@@ -128,15 +159,37 @@ def _columns(ctx: RunContext[SensAIDeps]) -> list[str]:
     return [c for c in columns if not c.startswith(f"Lab/{name}/")]
 
 
-def _done(what: str, draft: engine.LabDraft) -> str:
-    """What a call that went through tells the model: what it did and how the lab is now wired, so it can see the request is met and stop."""
-    return (
-        f"Done. {what}\nThe lab is now:\n{engine.describe_lab(draft)}\n"
+def _telemetry(deps: SensAIDeps) -> Path | None:
+    return lab_check.trial_telemetry(deps.job_status, deps.trial_num)
+
+
+def _done(what: str, draft: engine.LabDraft, report: list[str]) -> str:
+    """What a call that went through tells the model: what it did, how the lab is now wired and what comes out of it, so it can see the request is met and stop."""
+    lines = [f"Done. {what}", "The lab is now:", engine.describe_lab(draft), *report]
+    lines.append(
         "If this is what the request asked for, reply now and call no more tools."
     )
+    return "\n".join(lines)
 
 
-def _apply(
+def _report(deps: SensAIDeps, before: LabGraph, after: LabGraph) -> list[str]:
+    """Writes the worked-out units into `after`, and says what the model should know of the result."""
+    telemetry = _telemetry(deps)
+    metadata = lab_check.input_metadata(
+        telemetry, deps.column_manifest["column_metadata"]
+    )
+    lines = lab_units.apply_units(before, after, metadata)
+    for node in after.nodes:
+        props = node.properties
+        if node.kind == "signal_out" and not (
+            props.get("unit") or props.get("dimension")
+        ):
+            label = props.get("label") or f"n{node.id}"
+            lines.append(f'The unit of "{label}" could not be worked out.')
+    return [*lines, *lab_check.check_outputs(after, telemetry)]
+
+
+async def _apply(
     ctx: RunContext[SensAIDeps],
     tool: str,
     arguments: object,
@@ -145,13 +198,19 @@ def _apply(
     """Makes the draft `change` returns the lab. A refusal goes back to the model as a retry with its reason, so it can send the corrected call."""
     logger.info("SensAI %s: %s", tool, str(arguments)[:500])
     try:
-        draft, message = change()
+        draft, what = change()
     except PatchError as exc:
         logger.info("SensAI %s refused: %s", tool, exc)
         raise refusal(ctx, str(exc)) from exc
     ctx.deps.edit_refusal = None
+    before = ctx.deps.lab.graph
+    if draft.graph == before:
+        ctx.deps.lab = draft
+        return what
+    # reading the trial is file work, which would hold up the server's event loop
+    report = await asyncio.to_thread(_report, ctx.deps, before, draft.graph)
     ctx.deps.lab = draft
-    return message
+    return _done(what, draft, report)
 
 
 @lab_agent.tool(retries=3)
@@ -169,12 +228,14 @@ async def add_nodes(ctx: RunContext[SensAIDeps], nodes: list[engine.NewNode]) ->
     """
 
     def change() -> tuple[engine.LabDraft, str]:
-        draft = engine.add_nodes(ctx.deps.lab, nodes, _columns(ctx))
+        draft = engine.add_nodes(
+            ctx.deps.lab, nodes, _columns(ctx), lab_check.saved_templates()
+        )
         added = ", ".join(f"{n.name} as n{draft.names[n.name.strip()]}" for n in nodes)
-        return draft, _done(f"Added {added}.", draft)
+        return draft, f"Added {added}."
 
     sent = [n.model_dump(exclude_none=True) for n in nodes]
-    return _apply(ctx, "add_nodes", sent, change)
+    return await _apply(ctx, "add_nodes", sent, change)
 
 
 @lab_agent.tool(retries=3)
@@ -195,10 +256,10 @@ async def edit_nodes(ctx: RunContext[SensAIDeps], edits: list[engine.NodeEdit]) 
         draft = engine.edit_nodes(ctx.deps.lab, edits, _columns(ctx))
         if draft.graph == ctx.deps.lab.graph:
             return draft, "Nothing changed: the lab already is that way."
-        return draft, _done(f"Changed {', '.join(e.node for e in edits)}.", draft)
+        return draft, f"Changed {', '.join(e.node for e in edits)}."
 
     sent = [e.model_dump(exclude_none=True) for e in edits]
-    return _apply(ctx, "edit_nodes", sent, change)
+    return await _apply(ctx, "edit_nodes", sent, change)
 
 
 @lab_agent.tool(retries=3)
@@ -222,9 +283,30 @@ async def remove_nodes(ctx: RunContext[SensAIDeps], nodes: list[str]) -> str:
             message += (
                 f" Now missing an input, which edit_nodes can wire: {', '.join(cut)}."
             )
-        return draft, _done(message, draft)
+        return draft, message
 
-    return _apply(ctx, "remove_nodes", nodes, change)
+    return await _apply(ctx, "remove_nodes", nodes, change)
+
+
+@lab_agent.tool(retries=3)
+async def make_template(ctx: RunContext[SensAIDeps]) -> str:
+    """
+    Copies the lab into a new tab as a template: every signal it reads becomes an input and every output becomes an output of the template.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+
+    Returns:
+        The template that was made, which the user has to save before a lab can use it.
+
+    """
+
+    def change() -> tuple[engine.LabDraft, str]:
+        return engine.make_template(ctx.deps.lab), (
+            "Made a template of it in a new tab. Tell the user to press Save there before it can be used."
+        )
+
+    return await _apply(ctx, "make_template", "", change)
 
 
 @lab_agent.tool

@@ -221,6 +221,8 @@ export interface SettingsPanelState {
   // has had a chance to seed it with the page's own initial value) and is
   // refreshed on every settings fetch/save/reset below.
   showQuickFilters?: boolean;
+  // dojo.format_lab_on_save, mirrored the same way. undefined until the settings have been read here
+  formatLabOnSave?: boolean;
 
   // Both methods, not getters: this whole state slice gets merged into the
   // wider dojoStore object via `{ ...createSettingsPanelState(), ... }`
@@ -935,16 +937,16 @@ function notifyDojo(message: string, type: "success" | "error" | "info") {
   (Alpine.store("dojo") as { toast?: (m: string, t?: string) => void }).toast?.(message, type);
 }
 
-// Pulls dojo.show_quick_filters back out of a /settings response's raw
+// Pulls a `dojo.*` switch back out of a /settings response's raw
 // `values` tree (typed as Record<string, unknown> since it's the live
 // MujocoMojoSettings dump, not a shape this module otherwise needs to know)
 // - returns undefined rather than throwing if the shape isn't what's
 // expected, so a malformed/older response degrades to "leave the store
 // value alone" instead of clobbering it with undefined.
-function extractShowQuickFilters(values: Record<string, unknown>): boolean | undefined {
+function extractDojoFlag(values: Record<string, unknown>, key: string): boolean | undefined {
   const dojo = values.dojo;
   if (!dojo || typeof dojo !== "object") return undefined;
-  const v = (dojo as Record<string, unknown>).show_quick_filters;
+  const v = (dojo as Record<string, unknown>)[key];
   return typeof v === "boolean" ? v : undefined;
 }
 
@@ -1173,7 +1175,8 @@ export function createSettingsPanelState(): SettingsPanelState {
       this.settingsColorChoices = data.color_choices;
       this.settingsIsLocalhost = data.is_localhost;
       this.settingsSections = parseSettingsSchema(data.schema, data.values, data.value_meta);
-      this.showQuickFilters = extractShowQuickFilters(data.values) ?? this.showQuickFilters;
+      this.showQuickFilters = extractDojoFlag(data.values, "show_quick_filters") ?? this.showQuickFilters;
+      this.formatLabOnSave = extractDojoFlag(data.values, "format_lab_on_save") ?? this.formatLabOnSave;
     },
 
     _applySettingsWrite(data) {
@@ -1183,7 +1186,8 @@ export function createSettingsPanelState(): SettingsPanelState {
         data.values,
         data.value_meta,
       );
-      this.showQuickFilters = extractShowQuickFilters(data.values) ?? this.showQuickFilters;
+      this.showQuickFilters = extractDojoFlag(data.values, "show_quick_filters") ?? this.showQuickFilters;
+      this.formatLabOnSave = extractDojoFlag(data.values, "format_lab_on_save") ?? this.formatLabOnSave;
       // lets other Alpine components on the page (e.g. sensai()) react to a
       // settings save/reset without a full page reload - see mojo-data-updated
       // and mojo-sensai-plot-config for the same window-event pattern.

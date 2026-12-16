@@ -44,6 +44,7 @@ __all__ = [
     "describe_operations",
     "edit_node",
     "edit_nodes",
+    "make_template",
     "operation_list",
     "remove_nodes",
 ]
@@ -52,6 +53,11 @@ _NODE_REF = re.compile(r"^n(\d+)(?:\.(\d+))?$")
 _DECORATED_REF = re.compile(r"^(n\d+(?:\.\d+)?)?\s*\(([^()]+)\)$")
 _NODE_NAME = re.compile(r"^[A-Za-z_][\w \-]*$")
 _VECTOR_PARTS = ("x", "y", "z")
+# the node that runs a saved template, and what a model may also call it
+_TEMPLATE = "template_ref"
+_TEMPLATE_ALIAS = "template"
+# nodes that nothing is wired from
+_ENDS = ("signal_out", "template_out")
 _QUATERNION_PARTS = ("x", "y", "z", "w")
 
 # where new nodes go, in canvas units
@@ -290,7 +296,7 @@ def _source(
     found = _find(draft, token)
     if found is not None:
         node, slot = found
-        if node.kind == "signal_out" or (node.outputs and slot >= len(node.outputs)):
+        if node.kind in _ENDS or (node.outputs and slot >= len(node.outputs)):
             raise PatchError(f"{_ref(node.id, draft)} has no output to wire from.")
         return node, slot
 
@@ -352,7 +358,8 @@ def _connect(
     for slot in node.inputs:
         if slot.link is not None:
             _unwire(graph, slot.link)
-    if node_type.repeats:
+    # a template's ports are its own, however many inputs it repeats to
+    if node_type.repeats and node_type.name != _TEMPLATE:
         node.inputs = [LabInput(name=n) for n in node_type.input_names(len(sources))]
     for index, (origin, slot) in enumerate(sources):
         _wire(graph, origin, slot, node, index)
@@ -397,6 +404,17 @@ def _check_node(
             for other in draft.graph.nodes
         ):
             raise PatchError(f'Another output is already labeled "{label}".')
+    elif node_type.name in ("template_in", "template_out"):
+        label = str(props.get("label", ""))
+        if not label:
+            raise PatchError(f'{where} needs a label, such as "label=position".')
+        if any(
+            other.id != node.id
+            and other.kind == node.kind
+            and other.properties.get("label") == label
+            for other in draft.graph.nodes
+        ):
+            raise PatchError(f'Another {node.kind} is already labeled "{label}".')
     elif node_type.name in ("rotation", "translation"):
         _check_vector(draft, node, node_type, columns)
 
@@ -462,8 +480,15 @@ def _run(graph: LabGraph) -> str | None:
     frame = pl.DataFrame(
         {column: ramp for column in [*needed, TIME_COLUMN_NAME] if column}
     )
+    # a template has inputs of its own to feed, and gives its Template Outs
+    ports = {
+        str(n.properties.get("label", "")): pl.Series(ramp)
+        for n in graph.nodes
+        if n.kind == "template_in"
+    }
+    is_template = bool(ports) or any(n.kind == "template_out" for n in graph.nodes)
     try:
-        executor.execute(frame)
+        executor.execute(frame, template_inputs=ports if is_template else None)
     except Exception as exc:
         return str(exc).split("\n")[0]
     return None
@@ -479,6 +504,63 @@ def _checked(before: LabDraft, after: LabDraft) -> LabDraft:
     return after
 
 
+def _port_labels(graph: LabGraph, kind: str) -> list[str]:
+    """A template's port names, in the order the Lab gives them."""
+    return [
+        str(n.properties.get("label") or ("in" if kind == "template_in" else "out"))
+        for n in graph.nodes
+        if n.kind == kind
+    ]
+
+
+def _add_template(
+    draft: LabDraft,
+    name: str,
+    inputs: Sequence[str],
+    settings: Sequence[str],
+    columns: Collection[str],
+    templates: Mapping[str, Mapping[str, Any]],
+) -> LabDraft:
+    """The draft with a node that runs a saved template, holding a copy of its graph as one picked in the Lab does."""
+    values = _parse_settings(settings)
+    wanted = str(values.pop("name", None) or "")
+    saved = f"The saved templates are: {', '.join(sorted(templates))}."
+    if not templates:
+        raise PatchError("There are no saved templates.")
+    if wanted not in templates:
+        raise PatchError(
+            f'Give the template as name=value. "{wanted}" is none. {saved}'
+        )
+    if values:
+        raise PatchError(f"A template node has only name, not {', '.join(values)}.")
+
+    held = dict(templates[wanted])
+    template = LabGraph.model_validate(held)
+    ins = _port_labels(template, "template_in")
+    outs = _port_labels(template, "template_out")
+    if len(inputs) != len(ins):
+        listed = ", ".join(ins) or "none"
+        raise PatchError(
+            f'The template "{wanted}" takes {len(ins)} inputs ({listed}), not {len(inputs)}.'
+        )
+
+    after = draft.model_copy(deep=True)
+    sources = [_source(after, token, columns) for token in inputs]
+    node = _create(after.graph, NODE_TYPES[_TEMPLATE], 0, [s for s, _ in sources])
+    node.inputs = [LabInput(name=label) for label in ins]
+    node.outputs = [LabOutput(name=label, links=[]) for label in outs]
+    node.properties = {"name": wanted, "graph": held}
+    # the size the Lab gives a template node with these ports
+    node.size = [
+        max(200.0, *(len(text) * 7.0 + 80 for text in (wanted, *ins, *outs))),
+        max(102.0, 80.0 + max(len(ins), len(outs), 1) * 20.0),
+    ]
+    for index, (origin, slot) in enumerate(sources):
+        _wire(after.graph, origin, slot, node, index)
+    after.names[name] = node.id
+    return _checked(draft, after)
+
+
 def add_node(
     draft: LabDraft,
     name: str,
@@ -486,6 +568,7 @@ def add_node(
     inputs: Sequence[str],
     settings: Sequence[str],
     columns: Collection[str],
+    templates: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> LabDraft:
     """
     The draft with one more node, wired and set.
@@ -497,12 +580,16 @@ def add_node(
         inputs: What feeds it, in order: nodes, signals of the trial or numbers.
         settings: Settings as `name=value`.
         columns: The signals of the trial.
+        templates: The saved templates' graphs by name, for a node that runs one.
 
     Raises:
         PatchError: If the node cannot be added as asked. The message says what to fix.
 
     """
-    node_type = NODE_TYPES.get(operation.strip())
+    operation = operation.strip()
+    if operation == _TEMPLATE_ALIAS:
+        operation = _TEMPLATE
+    node_type = NODE_TYPES.get(operation)
     if node_type is None:
         raise PatchError(
             f'There is no operation "{operation}". The operations are: {", ".join(NODE_TYPES)}.'
@@ -514,6 +601,8 @@ def add_node(
         )
     if name in draft.names:
         raise PatchError(f'A node is already called "{name}".')
+    if node_type.name == _TEMPLATE:
+        return _add_template(draft, name, inputs, settings, columns, templates or {})
 
     after = draft.model_copy(deep=True)
     tokens = _with_time(after, node_type, inputs)
@@ -524,7 +613,7 @@ def add_node(
     _connect(after, node, node_type, sources)
 
     values: dict[str, Any] = dict(_parse_settings(settings))
-    if node_type.name == "signal_out":
+    if node_type.name in ("signal_out", "template_in", "template_out"):
         values.setdefault("label", name)
     if values:
         _apply_settings(node, node_type, values, f"{name} ({node_type.name})")
@@ -556,6 +645,16 @@ def edit_node(
     values = _parse_settings(settings)
     if not inputs and not values:
         raise PatchError("Give inputs, settings or both.")
+    if node_type.name == _TEMPLATE:
+        if values:
+            raise PatchError(
+                f"{_ref(node.id, after)} runs a saved template. To run another, remove it and add one."
+            )
+        if inputs and len(inputs) != len(node.inputs):
+            names = ", ".join(slot.name for slot in node.inputs) or "none"
+            raise PatchError(
+                f"{_ref(node.id, after)} takes {len(node.inputs)} inputs ({names}), not {len(inputs)}."
+            )
     if inputs:
         tokens = _with_time(after, node_type, inputs)
         _check_inputs(node_type, len(tokens))
@@ -583,7 +682,7 @@ class NewNode(BaseModel):
     """What feeds the node, in order: ids or names of nodes, exact signal names or numbers, such as ["Bodies/box1/xpos:x"] or ["vel", "100"]."""
 
     settings: list[str] | None = None
-    """The node's settings as name=value, such as ["alpha=0.05"]. Leave it out for the defaults. A signal_out should always have its metadata: ["label=box_speed", "unit=m/s", "quantity=speed", "description=Speed of box1, smoothed"]."""
+    """The node's settings as name=value, such as ["alpha=0.05"]. Leave it out for the defaults. A signal_out should always say what it is: ["label=box_speed", "quantity=speed", "description=Speed of box1, smoothed"]."""
 
 
 class NodeEdit(BaseModel):
@@ -611,7 +710,10 @@ def _in_batch(error: PatchError, name: str, total: int, done: str) -> PatchError
 
 
 def add_nodes(
-    draft: LabDraft, nodes: Sequence[NewNode], columns: Collection[str]
+    draft: LabDraft,
+    nodes: Sequence[NewNode],
+    columns: Collection[str],
+    templates: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> LabDraft:
     """
     The draft with every node added, in order, so that one may be fed by an earlier one.
@@ -632,6 +734,7 @@ def add_nodes(
                 new.inputs,
                 new.settings or [],
                 columns,
+                templates,
             )
         except PatchError as exc:
             raise _in_batch(exc, new.name, len(nodes), "added") from exc
@@ -684,6 +787,60 @@ def remove_nodes(draft: LabDraft, refs: Sequence[str]) -> tuple[LabDraft, list[s
     return _checked(draft, after), [_ref(i, after) for i in sorted(cut)]
 
 
+def make_template(draft: LabDraft) -> LabDraft:
+    """
+    A new draft that is a template made from the lab: every signal it reads, time aside, becomes an input, and every output becomes an output of the template.
+
+    Raises:
+        PatchError: If the lab has no output, already is a template, or has a node that cannot read a template's input.
+
+    """
+    graph = draft.graph
+    if any(n.kind in ("template_in", "template_out") for n in graph.nodes):
+        raise PatchError("This lab already is a template.")
+    if not any(n.kind == "signal_out" for n in graph.nodes):
+        raise PatchError("A template needs an output: add a signal_out node first.")
+    read = [
+        n
+        for n in graph.nodes
+        if n.kind == "signal_in" and n.properties.get("column") != TIME_COLUMN_NAME
+    ]
+    for node in graph.nodes:
+        if node.kind not in ("rotation", "translation"):
+            continue
+        link = graph.link(node.inputs[0].link or 0) if node.inputs else None
+        if link is not None and any(n.id == link.origin for n in read):
+            raise PatchError(
+                f"{_ref(node.id, draft)} has to read a signal itself, so this lab cannot be a template."
+            )
+
+    after = draft.model_copy(deep=True)
+    after.new = True
+    columns = [str(n.properties.get("column", "")) for n in read]
+    short = [column.rsplit("/", 1)[-1] for column in columns]
+    for node in after.graph.nodes:
+        if node.id in {n.id for n in read}:
+            column = str(node.properties.get("column", ""))
+            last = column.rsplit("/", 1)[-1]
+            # the whole name only where the last part of it would be shared
+            label = last if short.count(last) == 1 else column
+            node.type = NODE_TYPES["template_in"].key
+            node.size = [180.0, 55.0]
+        elif node.kind == "signal_out":
+            label = str(node.properties.get("label") or f"out_{node.id}")
+            node.type = NODE_TYPES["template_out"].key
+            node.size = [180.0, 55.0]
+            node.inputs = node.inputs[:1]
+        else:
+            continue
+        node.properties = {"label": label}
+        # the browser titles and fills its widgets from the type and properties
+        if node.model_extra is not None:
+            node.model_extra.pop("widgets_values", None)
+            node.model_extra.pop("title", None)
+    return _checked(draft, after)
+
+
 def _units_note(column: object, metadata: Mapping[str, ColumnMetadata]) -> str:
     """` [unit=m/s, quantity=speed]` for a signal, so what a lab makes from it can be given a unit, or an empty string when nothing is known."""
     meta = metadata.get(str(column))
@@ -728,6 +885,11 @@ def describe_lab(
             line += "".join(f" {key}={value}" for key, value in values.items())
             if node.kind == "signal_in" and metadata:
                 line += _units_note(values.get("column"), metadata)
+            if len(node.outputs) > 1:
+                ports = ", ".join(
+                    f"n{node.id}.{i}={o.name}" for i, o in enumerate(node.outputs)
+                )
+                line += f" [outputs {ports}]"
         # where the node sits, so "the filter above the subtraction" can be told
         x, y = (round(v) for v in node.pos[:2]) if len(node.pos) >= 2 else (0, 0)
         lines.append(f"{line} @({x},{y})")

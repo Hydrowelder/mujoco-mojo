@@ -283,6 +283,12 @@ kbd {
   --sensai-room: min(var(--sensai-width), 50vw);
   /* the widest a centered page is (Tailwind's max-w-6xl, which those pages also ask for) */
   --page-width: 72rem;
+  /* the Signal Lab's saved labs, which lib/lab-list.ts replaces the same way */
+  --lab-list-width: 18rem;
+}
+
+.lab-list {
+  width: min(var(--lab-list-width), 50vw);
 }
 
 .toc-nav {

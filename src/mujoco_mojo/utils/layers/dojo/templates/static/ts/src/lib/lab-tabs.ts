@@ -11,6 +11,8 @@ export interface LabTab {
   dirty: boolean;
   viewport: { scale: number; offset: [number, number] } | null; // remembered pan/zoom
   arrange?: boolean; // lay the nodes out the next time it shows
+  preview?: boolean; // opened only to look at, so the next lab opened takes its place. editing or saving keeps it
+  savedAs?: string; // the saved lab it holds, which it saves over without asking
 }
 
 // the tab a page load starts with when there is no saved tab list: the old
@@ -45,4 +47,12 @@ export function legacyLabTabs(): { tabs: LabTab[]; activeId: string } {
 // opened instead of adding a new tab
 export function isReusableLabTab(tab: LabTab): boolean {
   return !tab.name && !tab.dirty;
+}
+
+// the tabs with `tab`, a lab just opened, in them: in place of a blank tab that is showing, else of the previewed one,
+// else at the end. it has an id of its own, so it starts with no undo history of what was there
+export function placeLabTab(tabs: LabTab[], activeId: string, tab: LabTab): LabTab[] {
+  const active = tabs.find((t) => t.id === activeId);
+  const replaced = active && isReusableLabTab(active) ? active : tabs.find((t) => t.preview);
+  return replaced ? tabs.map((t) => (t === replaced ? tab : t)) : [...tabs, tab];
 }

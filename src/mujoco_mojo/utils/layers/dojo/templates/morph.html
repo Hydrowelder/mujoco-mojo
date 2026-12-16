@@ -11,7 +11,8 @@
         if (!iframe || !iframe.contentWindow) return;
         try {
             iframe.contentWindow.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') Alpine.store('dojo').isFullscreen = false;
+                // a text box of the dashboard keeps its own escape
+                if (e.key === 'Escape' && !window.mojoIsTextBox(e.target)) Alpine.store('dojo').isFullscreen = false;
             });
         } catch (e) {
             console.warn("Could not attach Escape listener to iframe (cross-origin).");

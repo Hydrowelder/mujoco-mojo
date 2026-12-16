@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  duplicateLabTab,
+  copyName,
+  tabLabel,
   evictLabData,
   evictedPlottedColumns,
   isReusableLabTab,
@@ -10,6 +11,7 @@ import {
   labUrl,
   legacyLabTabs,
   makeBlankLabTab,
+  placeLabTab,
   resolveLabSchemas,
   staleLabs,
   type LabSchema,
@@ -217,54 +219,27 @@ describe("legacyLabTabs", () => {
   });
 });
 
-describe("duplicateLabTab", () => {
-  const source = (): LabTab =>
-    tab({
-      id: "src",
-      name: "alpha",
-      graph: { nodes: [{ id: 1 }] },
-      savedState: "saved",
-      dirty: false,
-      viewport: { scale: 2, offset: [3, 4] },
-    });
-
-  it("appends copy to the name and gets its own id", () => {
-    const dup = duplicateLabTab(source());
-    expect(dup.name).toBe("alpha copy");
-    expect(dup.id).not.toBe("src");
+describe("tabLabel", () => {
+  it("is the lab's own name", () => {
+    expect(tabLabel("arm/speed", ["arm/speed", "leg/pos", ""])).toBe("speed");
+    expect(tabLabel("arm/speed", ["arm/speed", "arm/speed"])).toBe("speed");
   });
 
-  it("copies the graph deeply", () => {
-    const src = source();
-    const dup = duplicateLabTab(src);
-    expect(dup.graph).toEqual(src.graph);
-    expect(dup.graph).not.toBe(src.graph);
-    (dup.graph as { nodes: unknown[] }).nodes.push({ id: 2 });
-    expect((src.graph as { nodes: unknown[] }).nodes).toHaveLength(1);
+  it("has the folders when two open labs share a name", () => {
+    const open = ["arm/speed", "leg/speed", "speed"];
+    expect(open.map((name) => tabLabel(name, open))).toEqual(open);
+  });
+});
+
+describe("copyName", () => {
+  it("is the first free name beside the lab", () => {
+    expect(copyName("arm/speed", ["arm/speed"])).toBe("arm/speed_copy");
+    expect(copyName("speed", ["speed", "speed_copy", "speed_copy_2"])).toBe("speed_copy_3");
   });
 
-  it("copies the pan and zoom", () => {
-    const src = source();
-    const dup = duplicateLabTab(src);
-    expect(dup.viewport).toEqual({ scale: 2, offset: [3, 4] });
-    expect(dup.viewport).not.toBe(src.viewport);
-  });
-
-  it("starts out unsaved, since it has no file of its own yet", () => {
-    const dup = duplicateLabTab(source());
-    expect(dup.savedState).toBeNull();
-    expect(dup.dirty).toBe(true);
-  });
-
-  it("copies an untitled, empty tab as another clean one", () => {
-    const dup = duplicateLabTab(tab({ name: "", graph: null, viewport: null }));
-    expect(dup).toMatchObject({ name: "", graph: null, viewport: null, savedState: null, dirty: false });
-  });
-
-  it("keeps an untitled tab untitled even when it has a graph", () => {
-    const dup = duplicateLabTab(tab({ name: "", graph: { n: 1 } }));
-    expect(dup.name).toBe("");
-    expect(dup.dirty).toBe(true);
+  it("cuts a long name so the suffix survives", () => {
+    const long = `arm/${"a".repeat(64)}`;
+    expect(copyName(long, [long])).toBe(`arm/${"a".repeat(59)}_copy`);
   });
 });
 
@@ -272,7 +247,7 @@ describe("labTabFor", () => {
   it("is a clean tab holding the lab as loaded", () => {
     const graph = { nodes: [] };
     const t = labTabFor("alpha", graph);
-    expect(t).toMatchObject({ name: "alpha", savedState: null, viewport: null, dirty: false });
+    expect(t).toMatchObject({ name: "alpha", savedAs: "alpha", savedState: null, viewport: null, dirty: false });
     expect(t.graph).toBe(graph);
     expect(t.id).toMatch(/^t[0-9a-z]+$/);
   });
@@ -287,6 +262,26 @@ describe("isReusableLabTab", () => {
     expect(isReusableLabTab(tab({ name: "alpha", dirty: false }))).toBe(false);
     expect(isReusableLabTab(tab({ name: "", dirty: true }))).toBe(false);
     expect(isReusableLabTab(tab({ name: "alpha", dirty: true }))).toBe(false);
+  });
+});
+
+describe("placeLabTab", () => {
+  const kept = tab({ id: "a", name: "kept" });
+  const peeked = tab({ id: "b", name: "peeked", preview: true });
+  const blank = tab({ id: "c" });
+  const opened = tab({ id: "d", name: "opened", preview: true });
+  const ids = (tabs: LabTab[]) => tabs.map((t) => t.id);
+
+  it("takes the place of the previewed tab, whichever tab is showing", () => {
+    expect(ids(placeLabTab([peeked, kept], "a", opened))).toEqual(["d", "a"]);
+  });
+
+  it("fills a blank tab that is showing before that", () => {
+    expect(ids(placeLabTab([peeked, blank], "c", opened))).toEqual(["b", "d"]);
+  });
+
+  it("is added at the end when there is neither", () => {
+    expect(ids(placeLabTab([kept, blank], "a", opened))).toEqual(["a", "c", "d"]);
   });
 });
 

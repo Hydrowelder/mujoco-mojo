@@ -8,7 +8,7 @@
 
 ## Opening the Lab
 
-Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) trial page. The Lab covers the page as an overlay, with a toolbar across the top, a tab for each lab you have open, a canvas, and a status bar of shortcuts at the bottom. ++esc++ closes it, keeping your tabs as they are, unsaved changes included.
+Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) trial page. The Lab covers the page as an overlay, with a toolbar across the top, a tab for each lab you have open, and a canvas. The **?** at the right of the toolbar lists the shortcuts. ++esc++ closes it, keeping your tabs as they are, unsaved changes included.
 
 <figure markdown="span">
     ![Signal Lab](../../../assets/user-guides/light-signal-lab.jpg#only-light){ width="85%" height="auto" }
@@ -57,7 +57,11 @@ The lab changes in front of you as SensAI works, one step for each edit it makes
 
 The reply has an **Open in Signal Lab** button, which opens the Lab if it is closed and switches to that tab. Nothing is saved until you press **Save**, and ++ctrl+z++ in the Lab takes a change back. Asking SensAI to undo only takes back plot changes. If you edit the tab while SensAI is working, its result goes to a new tab so your edit is kept.
 
-SensAI does not save labs, plot their outputs or build templates. To turn this off, set `sensai.features.lab` to `false`.
+After each change SensAI runs the lab on the open trial and reads what came out, so it can fix a result that is all zeros or flat, or tell you about it. It also fills in the unit of each Signal Out from the signals the lab reads, so the derivative of a position in `m` comes out in `m/s`. No value is converted: if you add a signal in `m` to one in `mm`, the numbers are added as they are and the output gets no unit.
+
+SensAI can make [templates](#templates) too. Ask it to _turn this lab into a template_ and it copies the open lab into a new tab, with its signals as **Template In** nodes and its outputs as **Template Out** nodes. Time is still read from the trial, and a lab that feeds a signal straight into a Rotation or Translation cannot be made into a template. Press **Save** on the new tab, and from then on you can ask for it by name, such as _run my smoothed-speed template on box2_.
+
+SensAI does not save labs or plot their outputs. To turn this off, set `sensai.features.lab` to `false`.
 
 ---
 
@@ -65,28 +69,32 @@ SensAI does not save labs, plot their outputs or build templates. To turn this o
 
 | Button      | What it does                                                       |
 | :---------- | :----------------------------------------------------------------- |
+| **Save**    | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).        |
 | **Add**     | Opens the list of nodes, and adds one in the middle of the canvas. |
 | **Refresh** | Checks again that every signal the lab reads exists in this trial. |
 | **Fit**     | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
-| **Arrange** | Lays the nodes out in tidy columns (++ctrl+shift+a++).             |
+| **Format**  | Lays the nodes out in tidy columns (++shift+alt+f++).              |
 | **Lineage** | Shows what the lab is built from and what uses it.                 |
-| **Clear**   | Empties the canvas.                                                |
-| **Save**    | Saves the lab under the name in the box beside it (++ctrl+s++).    |
-| **Load**    | Opens a saved lab in a new tab.                                    |
+
+Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time you save it.
+
+The round button at the bottom left shows or hides the **Saved labs** list, which is where labs are made, opened and organized.
 
 ++ctrl+z++ and ++ctrl+y++ undo and redo, as everywhere in the Dojo (++cmd+z++ and ++cmd+shift+z++ on a Mac).
 
 ### Tabs
 
-Like the plots, the Lab keeps several graphs open at once as tabs: **New** starts a blank one, **Duplicate** copies the one you are on, and you can drag the tabs to reorder them. A tab is named by the name you save its lab under, and it is marked while it has changes you have not saved. The Lab remembers your open tabs, so a reload picks up where you left off.
+The Lab keeps several labs open at once as tabs, which you can drag to reorder. Labs work like files: you make one in the **Saved labs** list, and the copy button on a tab saves a copy beside it (`speed` becomes `speed_copy`) and opens that. A tab is named after its lab, with its folders only when two open labs share a name, and is marked while it has changes you have not saved. The Lab remembers your open tabs, so a reload picks up where you left off.
 
 ---
 
 ## Saving and using a lab
 
-Type a name in the box beside **Save** and press **Save**. Use `folder/name` to keep labs in folders (for example `arm/tip-speed`), and ++tab++ completes the folder names. Saved labs live in your user data folder (`~/.local/share/mujoco-mojo/lab/` on Linux), so they are available for every job.
+To start a lab, press the new lab button at the top of the **Saved labs** list, or the one on a folder to make it in that folder. Type a name where it appears and press ++enter++, and the empty lab is saved and opened. From then on **Save**, or ++ctrl+s++, saves your changes.
 
-**Plot on chart** on a Signal Out saves the lab if it needs it, adds that output to the Y axes of the plot and closes the Lab. A lab needs a name first.
+A tab with no name yet, such as the blank one left after closing every tab, asks for one on its first save at the top of the list, where `folder/name` puts it in a folder (for example `arm/tip-speed`). Saved labs live in your user data folder (`~/.local/share/mujoco-mojo/lab/` on Linux), so they are available for every job.
+
+**Plot on chart** on a Signal Out saves the lab if it needs it, adds that output to the Y axes of the plot and closes the Lab. A lab with no name asks for one first, after which you press it again.
 
 A saved lab's outputs become **signals of the trial**. Close the Lab and open the Y-axes dropdown: the new signals are listed under `Lab/<lab name>/<label>`, next to the ones the run recorded, and you can plot them, filter them, and put them in a [profile](mosaic.md#saved-profiles) like any other. They are computed when the plot is drawn, so a lab applies to **every** trial that has the signals it reads, and you can flip between trials and [compare them in versus mode](mosaic.md#versus-mode) with no extra step.
 
@@ -94,7 +102,16 @@ A saved lab's outputs become **signals of the trial**. Close the Lab and open th
 
     A lab's outputs live in the Dojo only. They are not written into `telemetry.parquet`, so a script that reads the file with [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md) will not see them. To keep one, express the same steps in code.
 
-The **Load** list shows each saved lab with when it changed, and flags the ones that cannot run on the trial in front of you:
+The **Saved labs** list on the left marks each one as a `lab` or a `tmpl` (template). Rest the pointer on one to see when it was last edited and what it reads and makes. Drag the list's right edge to make it wider.
+
+Click a lab to look at it. Its tab is in _italics_, and the next lab you click takes its place, so looking around does not pile up tabs. It stays once you edit or save it, when you double-click it, or when you drag it onto the canvas or the tabs instead of clicking.
+
+To make a folder before there is a lab to put in it, press the folder button at the top of the list, or the same button on a folder to make one inside it. Type the name where it appears and press ++enter++, or ++escape++ to leave it. A folder stays until you delete it, which its **×** does once no labs are left inside.
+
+The pencil on a lab or a folder renames it in the same way, as does ++f2++ on a row you have clicked, and ++delete++ deletes it. A deleted lab is listed under **Recently deleted** at the foot of the list for 7 days, where **Restore** puts it back.
+Drag a lab or a folder onto another folder to move it there, or onto the empty part of the list to move it to the top. Renaming or moving a lab changes the names of its signals, so the saved labs and [profiles](mosaic.md#saved-profiles) that use them are updated too, as are the tabs and plots you have open. A script or a shared link that names the old signals is not.
+
+The list also flags the labs that cannot run on the trial in front of you:
 
 - A lab is **valid** only when every signal it reads exists in this trial. A lab that needs a signal you did not record is marked, with the signals it is missing. **Hide invalid** hides them.
 - A lab can read the outputs of another lab, and the Dojo works out the order. Two labs that read each other are flagged as a **circular dependency**.
@@ -128,7 +145,7 @@ To plot the speed of `box1` in centimeters per second:
 2. Add an **Arithmetic > Scale** node and set its factor to `100`.
 3. Add a **Signal Out** and label it `speed_cm_s`.
 4. Wire **In** to the scale, and the scale to **Out**.
-5. Name the lab `box1-speed` and press **Save**, then close the Lab.
+5. Press **Save**, type `box1-speed` in the list and press ++enter++, then close the Lab.
 6. Open the Y-axes dropdown and choose `Lab/box1-speed/speed_cm_s`.
 
 ---

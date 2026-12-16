@@ -141,6 +141,7 @@ export function applyLabUpdate(
     target.savedState ??= nodeCount(previous) ? JSON.stringify(previous) : "";
     target.graph = follow && !follow.arrange ? keepPositions(update.graph, previous) : update.graph;
     target.dirty = true;
+    target.preview = false;
     if (!nodeCount(previous) || follow?.arrange) target.arrange = true;
     if (follow && target.name === follow.name) target.name = update.name;
     return { tab: target, previous, activate: false };

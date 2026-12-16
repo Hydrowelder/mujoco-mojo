@@ -34,6 +34,15 @@ export const SENSAI_WIDTH: SidebarWidth = {
   max: 720,
 };
 
+// the Signal Lab's saved labs (lib/lab-list.ts), inside the lab's own window and not docked beside the page
+export const LAB_LIST_WIDTH: SidebarWidth = {
+  key: "mojo-lab-list-width",
+  variable: "--lab-list-width",
+  side: "left",
+  min: 200,
+  max: 480,
+};
+
 // the most of a window a sidebar may take
 export const MAX_SHARE = 0.5;
 

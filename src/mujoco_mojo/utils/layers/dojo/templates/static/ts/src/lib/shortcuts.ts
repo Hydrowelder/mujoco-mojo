@@ -7,6 +7,9 @@ export interface KeyInfo {
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
+  altKey: boolean;
+  // the key's place on the keyboard, since alt changes what a letter types on a mac
+  code: string;
   repeat: boolean;
 }
 
@@ -17,8 +20,6 @@ export interface ShortcutContext {
   isTextInput: boolean;
   // the signal lab is open
   labOpen: boolean;
-  // some of the page's text is selected, such as a tooltip's
-  textSelected: boolean;
 }
 
 export type ShortcutAction =
@@ -26,7 +27,6 @@ export type ShortcutAction =
   | "dialog-confirm"
   | "focus-warp"
   | "escape"
-  | "lab-clear"
   | "lab-save"
   | "open-profiles"
   // ctrl+s inside a field you type in: only the browser's save is blocked
@@ -82,7 +82,6 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
 
   if (e.key === "/" && !isTextInput) out.push(act("focus-warp"));
   if (e.key === "Escape") out.push({ action: "escape", preventDefault: false, stopPropagation: false });
-  if (cmdOrCtrl && lower === "c" && !isTextInput && labOpen && !ctx.textSelected) out.push(act("lab-clear"));
   if (cmdOrCtrl && lower === "s") {
     out.push(act(labOpen ? "lab-save" : !isTextInput ? "open-profiles" : "none"));
   }
@@ -101,10 +100,8 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
     out.push(act(labOpen ? (e.shiftKey ? "lab-redo" : "lab-undo") : e.shiftKey ? "redo" : "undo"));
   }
   if (cmdOrCtrl && lower === "y") out.push(act(labOpen ? "lab-redo" : "redo"));
-  if (labOpen && cmdOrCtrl && e.shiftKey) {
-    if (lower === "a") out.push(act("lab-arrange"));
-    else if (lower === "f") out.push(act("lab-fit"));
-  }
+  if (labOpen && cmdOrCtrl && e.shiftKey && lower === "f") out.push(act("lab-fit"));
+  if (labOpen && !cmdOrCtrl && e.altKey && e.shiftKey && e.code === "KeyF") out.push(act("lab-arrange"));
   return out;
 }
 

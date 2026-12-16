@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -28,6 +29,7 @@ from mujoco_mojo.settings import SensAISettings
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.layers.dojo.routers import sensai as sensai_router
 from mujoco_mojo.utils.sensai.agents import lab as lab_agent_module
+from mujoco_mojo.utils.sensai.tools import lab_check
 
 COLUMNS = ["time", "box/xpos:x", "box/xpos:y", "Lab/mine/out"]
 
@@ -248,7 +250,8 @@ def test_the_agent_is_told_to_give_an_output_its_metadata(
     _, script = chat(client, monkeypatch, [say("Nothing to build.")])
 
     # in the prompt, with an example of it, and in the tool's own description of a node's settings
-    assert "Give every signal_out its metadata" in lab_agent_module._SYSTEM_PROMPT
+    assert "Give every signal_out a quantity word" in lab_agent_module._SYSTEM_PROMPT
+    assert "Its unit is worked out for you" in lab_agent_module._SYSTEM_PROMPT
     assert '"description=Speed of box1' in lab_agent_module._SYSTEM_PROMPT
     assert "description=" in json.dumps(script.schemas["add_nodes"])
 
@@ -441,6 +444,87 @@ def test_the_model_is_told_what_each_field_of_a_node_is(
     for tool, model in (("add_nodes", "NewNode"), ("edit_nodes", "NodeEdit")):
         for field, schema in script.schemas[tool]["$defs"][model]["properties"].items():
             assert "such as" in schema.get("description", ""), (tool, field)
+
+
+def test_units_are_worked_out_and_outputs_checked_on_the_open_trial(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    telemetry = tmp_path / "telemetry.parquet"
+    pl.DataFrame(
+        {"time": [0.0, 1.0, 2.0, 3.0], "box/xpos:x": [0.0, 1.0, 4.0, 9.0]}
+    ).write_parquet(telemetry)
+    monkeypatch.setattr(lab_check, "trial_telemetry", lambda *_: telemetry)
+
+    data, script = chat(client, monkeypatch, BUILD, extra={"column_metadata": METADATA})
+
+    out = data["lab_update"]["graph"]["nodes"][-1]
+    assert out["properties"]["unit"] == "m/s"
+    assert 'On the open trial:\n"box_speed": min' in script.returns[0]
+
+
+def test_an_output_that_is_all_zeros_is_flagged_to_the_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    telemetry = tmp_path / "telemetry.parquet"
+    pl.DataFrame({"time": [0.0, 1.0], "box/xpos:x": [2.0, 2.0]}).write_parquet(
+        telemetry
+    )
+    monkeypatch.setattr(lab_check, "trial_telemetry", lambda *_: telemetry)
+
+    _, script = chat(client, monkeypatch, BUILD)
+
+    assert "WARNING: all zeros." in script.returns[0]
+
+
+def test_the_lab_is_made_into_a_template_in_a_new_tab(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, script = chat(
+        client, monkeypatch, [call("make_template"), say("Press Save.")], lab
+    )
+
+    update = data["lab_update"]
+    assert (update["tab_id"], update["name"]) == (None, "box_speed")
+    types = [n["type"] for n in update["graph"]["nodes"]]
+    assert "Template/template_in" in types
+    assert "Template/template_out" in types
+    assert "press Save" in script.returns[0]
+
+
+def test_a_saved_template_is_listed_to_the_model_and_used(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lab = open_lab(client, monkeypatch)
+    made, _ = chat(
+        client, monkeypatch, [call("make_template"), say("Press Save.")], lab
+    )
+    (tmp_path / "speed.json").write_text(json.dumps(made["lab_update"]["graph"]))
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [
+            call(
+                "add_nodes",
+                nodes=[
+                    {
+                        "name": "s",
+                        "operation": "template_ref",
+                        "inputs": ["box/xpos:y"],
+                        "settings": ["name=speed"],
+                    },
+                    node("y_speed", "signal_out", "s"),
+                ],
+            ),
+            say("Used it."),
+        ],
+    )
+
+    assert "- speed: inputs (xpos:x), outputs (box_speed)" in script.shown[0]
+    types = [n["type"] for n in data["lab_update"]["graph"]["nodes"]]
+    assert "Template/template_ref" in types
 
 
 def test_a_graph_that_cannot_be_read_does_not_fail_the_message(

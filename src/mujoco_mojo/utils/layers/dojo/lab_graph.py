@@ -322,6 +322,24 @@ def _plain(key: str, description: str, inputs: tuple[str, ...]) -> NodeType:
     return NodeType(key=key, description=description, inputs=inputs)
 
 
+class TemplatePortSettings(BaseModel):
+    """An input or output of a template."""
+
+    model_config = _CLOSED
+
+    label: str = Field(default="")
+    """The port's name, which no other input, or no other output, of the template may have."""
+
+
+class TemplateSettings(BaseModel):
+    """Which saved template a Template node runs. The node also holds a copy of its graph."""
+
+    model_config = _CLOSED
+
+    name: str = Field(default="")
+    """The saved template's name, as it is listed."""
+
+
 _PAIR = ("a", "b")
 
 NODE_TYPES: dict[str, NodeType] = {
@@ -423,9 +441,31 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=("signal", "wrt"),
             optional_inputs=1,
         ),
+        NodeType(
+            key="Template/template_in",
+            description="An input of a template, fed by what is wired to it where the template is used. Only for building a template.",
+            inputs=(),
+            settings=TemplatePortSettings,
+            fields=("label",),
+        ),
+        NodeType(
+            key="Template/template_out",
+            description="An output of a template. Only for building a template.",
+            has_output=False,
+            settings=TemplatePortSettings,
+            fields=("label",),
+        ),
+        NodeType(
+            key="Template/template_ref",
+            description="Runs a saved template as one node. Its inputs are the template's, in the order listed, and its second output is wired as name.1.",
+            inputs=(),
+            repeats=True,
+            settings=TemplateSettings,
+            fields=("name",),
+        ),
     )
 }
-"""Every node that can be built, by its name. Template nodes are not here: a lab may hold them, but they are built in the Lab. Nodes that older labs hold, such as `stat_mean`, are not here either: they still run."""
+"""Every node that can be built, by its name. Nodes that older labs hold, such as `stat_mean`, are not here: they still run."""
 
 
 def _setting(node_type: NodeType, field: str) -> dict[str, Any]:
@@ -453,4 +493,6 @@ def node_catalog() -> list[dict[str, Any]]:
             "settings": [_setting(node, field) for field in node.fields],
         }
         for node in NODE_TYPES.values()
+        # the picker offers the template nodes itself, with their ports
+        if not node.key.startswith("Template/")
     ]

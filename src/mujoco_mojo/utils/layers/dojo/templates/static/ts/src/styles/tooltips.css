@@ -78,12 +78,4 @@
   .tooltip-panel {
     @apply panel tooltip-hidden group-hover:tooltip-shown absolute top-full mt-2 z-300;
   }
-
-  /* the signal lab's keyboard shortcut, below a toolbar button. it has nothing to copy, so it takes
-     no pointer and leaves at once */
-  .lab-kbd-tip {
-    --tooltip-linger: 0s;
-    @apply tooltip-hidden group-hover:tooltip-shown pointer-events-none absolute top-full left-1/2 -translate-x-1/2
-           mt-1 px-2 py-1 rounded-md bg-neutral text-white text-sm font-mono whitespace-nowrap z-800;
-  }
 }

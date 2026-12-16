@@ -213,7 +213,10 @@ def test_a_sample_missing_from_one_signal_is_missing_across_them() -> None:
 def test_the_picker_is_told_of_every_node_and_its_choices() -> None:
     catalog = {node["type"]: node for node in node_catalog()}
 
-    assert set(catalog) == {node.key for node in NODE_TYPES.values()}
+    # the picker offers the template nodes itself
+    assert set(catalog) == {
+        node.key for node in NODE_TYPES.values() if not node.key.startswith("Template/")
+    }
     across = catalog["Statistics/across_signals"]
     assert (across["required"], across["repeats"]) == (2, True)
     (statistic,) = across["settings"]
@@ -270,7 +273,20 @@ class TestTheNodesMatchTheTemplate:
     def test_every_offered_node_is_described_and_no_other(self) -> None:
         offered = _registered() - set(_legacy())
 
-        assert offered == {node.key for node in NODE_TYPES.values()}
+        assert offered == {
+            node.key
+            for node in NODE_TYPES.values()
+            if not node.key.startswith("Template/")
+        }
+
+    def test_the_template_nodes_hold_what_their_models_say(self) -> None:
+        template_types = {
+            node.key for node in NODE_TYPES.values() if node.key.startswith("Template/")
+        }
+        assert template_types == set(re.findall(r'"(Template/\w+)"', TEMPLATE))
+        # the ports, and the properties SensAI writes
+        assert 'this.properties = { name: "", graph: null };' in TEMPLATE
+        assert 'this.properties = { label: "" };' in TEMPLATE
 
     def test_every_node_of_an_older_lab_is_still_registered(self) -> None:
         assert set(_legacy()) <= _registered()

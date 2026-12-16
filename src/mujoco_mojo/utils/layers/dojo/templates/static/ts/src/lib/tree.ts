@@ -103,6 +103,19 @@ function insert<T extends { name: string }>(
   node.files.push({ name: leaf, item });
 }
 
+// adds the folders of `path` that no item made. `index` ranks one after every folder that holds something
+function insertFolder<T>(root: FolderNode<T>, path: string, index: number): void {
+  let node = root;
+  for (const seg of path.split("/").filter((s) => s.length > 0)) {
+    let child = node.folders.get(seg);
+    if (!child) {
+      child = { path: node.path ? `${node.path}/${seg}` : seg, folders: new Map(), files: [], firstIndex: index };
+      node.folders.set(seg, child);
+    }
+    node = child;
+  }
+}
+
 function pushFile<T>(node: FolderNode<T>, f: { name: string; item: T }, depth: number, out: TreeRow<T>[]): void {
   const path = node.path ? `${node.path}/${f.name}` : f.name;
   out.push({ type: "file", path, name: f.name, depth, item: f.item, fileCount: 1, key: `file:${path}`, hidden: false });
@@ -217,13 +230,17 @@ export function sortTreeItems<T extends { name: string; modified: number }>(
  * whatever `items` is sorted by) bubbles the same way that item would as a
  * bare file, rather than folders staying pinned to alphabetical regardless
  * of the chosen sort.
+ *
+ * `folders` are paths to show even with no item in them.
  */
 export function buildTreeRows<T extends { name: string }>(
   items: T[],
   folderOrder: "alpha" | "input" = "alpha",
+  folders: readonly string[] = [],
 ): TreeRow<T>[] {
   const root: FolderNode<T> = { path: "", folders: new Map(), files: [], firstIndex: 0 };
   items.forEach((item, index) => insert(root, item, index));
+  folders.forEach((path) => insertFolder(root, path, items.length));
   const rows: TreeRow<T>[] = [];
   flatten(root, 0, rows, folderOrder);
   return rows;
@@ -305,14 +322,16 @@ export function visibleTreeRows<T>(
   // Which folders/files have at least one valid descendant (or are
   // themselves a valid file) - only meaningful when hideInvalid is on;
   // reused by both branches below so an invalid entry is hidden the same
-  // way whether or not a search query is also active.
+  // way whether or not a search query is also active. a folder with nothing in it
+  // at all has nothing invalid to hide, so it and what holds it stay.
   const computeValidSets = () => {
     const folder = new Set<string>();
     const file = new Set<string>();
     for (const row of rows) {
-      if (row.type !== "file" || !row.item) continue;
-      if (isValid && !isValid(row.item)) continue;
-      file.add(row.path);
+      const empty = row.type === "folder" && row.fileCount === 0;
+      if (!empty && (row.type !== "file" || !row.item || (isValid && !isValid(row.item)))) continue;
+      if (empty) folder.add(row.path);
+      else file.add(row.path);
       const segments = row.path.split("/");
       for (let i = 1; i < segments.length; i++) folder.add(segments.slice(0, i).join("/"));
     }

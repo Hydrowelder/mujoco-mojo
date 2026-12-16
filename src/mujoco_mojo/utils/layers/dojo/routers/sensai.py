@@ -415,7 +415,7 @@ def _new_lab_name(graph: LabGraph) -> str:
         (
             str(n.properties["label"])
             for n in graph.nodes
-            if n.kind == "signal_out" and n.properties.get("label")
+            if n.kind in ("signal_out", "template_out") and n.properties.get("label")
         ),
         "",
     )

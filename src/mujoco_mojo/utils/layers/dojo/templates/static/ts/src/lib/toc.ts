@@ -9,6 +9,7 @@
 import type { DojoStore } from "../models";
 import type { AlpineMagics } from "../types/global";
 import { setDock } from "./dock";
+import { isTextBox } from "./escape-guard";
 import { pageScrollHeight, pageScrollY, scrollPageTo } from "./page-scroll";
 import { loadFlag, saveFlag } from "./stored-flag";
 import { TOC_WIDTH, dragEdge } from "./sidebar-width";
@@ -288,7 +289,7 @@ export function tableOfContents() {
     },
 
     _onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape" || !this.overlaid || !this.available) return;
+      if (e.key !== "Escape" || !this.overlaid || !this.available || isTextBox(e.target)) return;
       const { dialog, changelogOpen, settingsOpen } = dojo();
       // a window over the page takes the key first
       if (dialog.show || changelogOpen || settingsOpen) return;

@@ -8,7 +8,7 @@ import { encodeNamePath } from "./name-path";
 import { newTabId } from "./tab-session";
 
 // the basics every page needs live in lab-tabs.ts, to keep their download small
-export { isReusableLabTab, legacyLabTabs, type LabTab } from "./lab-tabs";
+export { isReusableLabTab, legacyLabTabs, placeLabTab, type LabTab } from "./lab-tabs";
 
 // one saved lab as the trial viewer holds it: what the server reports about
 // it, plus whether this trial can run it
@@ -40,6 +40,13 @@ export function sourceLab(column: string): { lab: string; output: string } | nul
 export function labUrl(name: string): string {
   return `/mosaic/api/lab/${encodeNamePath(name)}`;
 }
+
+export function labFolderUrl(path: string): string {
+  return `/mosaic/api/lab-folder/${encodeNamePath(path)}`;
+}
+
+// what a new lab is saved with
+export const EMPTY_LAB = { last_node_id: 0, last_link_id: 0, nodes: [], links: [] };
 
 // what the server sends for a lab, before this trial has decided if it can run
 export type RawLabSchema = Omit<LabSchema, "valid" | "missing">;
@@ -101,21 +108,21 @@ export function makeBlankLabTab(): LabTab {
   };
 }
 
-// the copy a "duplicate tab" makes: a deep copy of the graph with " copy"
-// appended to a non-empty name
-export function duplicateLabTab(source: LabTab): LabTab {
-  return {
-    id: newTabId(),
-    name: source.name ? `${source.name} copy` : "",
-    graph: source.graph
-      ? (JSON.parse(JSON.stringify(source.graph)) as object)
-      : null,
-    // never saved under its own name yet, so it starts dirty (unless
-    // it's an empty graph, matching a blank tab's own clean baseline)
-    savedState: null,
-    dirty: !!source.graph,
-    viewport: source.viewport ? { ...source.viewport } : null,
-  };
+// a tab shows its lab's own name, with the folders only when another open lab has the same one
+export function tabLabel(name: string, open: readonly string[]): string {
+  const leaf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  return open.some((other) => other !== name && leaf(other) === leaf(name)) ? name : leaf(name);
+}
+
+// the first free name for a copy of a lab, in its folder. the server keeps 64 characters of a name, so a long one is
+// cut for the suffix to fit
+export function copyName(name: string, taken: readonly string[]): string {
+  const leaf = name.lastIndexOf("/") + 1;
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? "_copy" : `_copy_${i}`;
+    const copy = name.slice(0, leaf) + name.slice(leaf, leaf + 64 - suffix.length) + suffix;
+    if (!taken.includes(copy)) return copy;
+  }
 }
 
 // a tab for a lab just fetched from the server
@@ -123,6 +130,7 @@ export function labTabFor(name: string, graph: object): LabTab {
   return {
     id: newTabId(),
     name,
+    savedAs: name,
     graph,
     savedState: null,
     viewport: null,

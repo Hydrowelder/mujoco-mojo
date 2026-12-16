@@ -80,6 +80,7 @@
     window.__mojoDefaultHideInvalidLabs = {{ 'true' if default_hide_invalid_labs() else 'false' }};
     window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
     window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
+    window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
   </script>
   {% block extra_head %}{% endblock %}
 </head>

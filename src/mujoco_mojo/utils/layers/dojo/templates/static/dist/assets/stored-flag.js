@@ -1,0 +1,2 @@
+import{p as e}from"./sidebar-width.js";var t=e=>`--dock-${e}`;function n(){requestAnimationFrame(()=>window.dispatchEvent(new Event(`resize`)))}function r(n,r){let i=document.documentElement.style;r===null?i.removeProperty(t(n)):i.setProperty(t(n),r),n===`right`&&e(r!==null)}function i(e,t=!1){try{let n=localStorage.getItem(e);return n===null?t:n===`1`}catch{return t}}function a(e,t){try{localStorage.setItem(e,t?`1`:`0`)}catch{}}export{r as i,a as n,n as r,i as t};
+//# sourceMappingURL=stored-flag.js.map

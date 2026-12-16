@@ -1,0 +1,352 @@
+"""
+The units of what a Signal Lab makes, worked out from the units of the signals it reads.
+
+Each node output is given a pint unit, only a dimension, or nothing when it cannot be told. SensAI fills its Signal Outs from this, so the model does not do the arithmetic. It never converts a value: a lab that adds `m` to `mm` adds the numbers, so its result has no unit, and that is reported.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+import pint
+from pydantic import BaseModel, ConfigDict
+
+from mujoco_mojo.stochas import ureg
+from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
+from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES, LabGraph, LabNode
+from mujoco_mojo.utils.signal_metadata import ColumnMetadata
+
+__all__ = ["RULES", "Measure", "apply_units", "derive"]
+
+
+class Measure(BaseModel):
+    """What is known of the units of one node output: a unit, or only its dimension."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    unit: Any = None
+    """The pint unit, or None when only the dimension is known."""
+
+    dimensionality: Any
+    """The pint dimensionality."""
+
+    @classmethod
+    def of(cls, unit: Any) -> Measure:
+        return cls(unit=unit, dimensionality=unit.dimensionality)
+
+    @property
+    def unit_text(self) -> str | None:
+        """The unit as it is written into metadata, or None when only the dimension is known."""
+        if self.unit is None:
+            return None
+        if self.unit == ureg.dimensionless:
+            return "dimensionless"
+        compact = f"{self.unit:~C}"
+        return compact if compact.isascii() else str(self.unit)
+
+    @property
+    def text(self) -> str:
+        return self.unit_text or str(self.dimensionality)
+
+
+def _read(meta: ColumnMetadata | None) -> Measure | None:
+    """The measure a signal's metadata gives it."""
+    if meta is None:
+        return None
+    try:
+        if meta.unit:
+            return Measure.of(ureg.parse_units(meta.unit))
+        if meta.dimension:
+            return Measure(dimensionality=ureg.get_dimensionality(meta.dimension))
+    except (pint.PintError, ValueError):
+        return None
+    return None
+
+
+_Inputs = Sequence[Measure | None]
+_Rule = Callable[[LabNode, _Inputs], Measure | None]
+
+_DIMENSIONLESS = Measure.of(ureg.dimensionless)
+
+
+def _keep(node: LabNode, inputs: _Inputs) -> Measure | None:
+    return inputs[0] if inputs else None
+
+
+def _pure(node: LabNode, inputs: _Inputs) -> Measure | None:
+    return _DIMENSIONLESS
+
+
+def _unknown(node: LabNode, inputs: _Inputs) -> Measure | None:
+    return None
+
+
+def _combine(inputs: _Inputs, operation: Callable[[Any, Any], Any]) -> Measure | None:
+    if len(inputs) < 2 or inputs[0] is None or inputs[1] is None:
+        return None
+    a, b = inputs[0], inputs[1]
+    dimensionality = operation(a.dimensionality, b.dimensionality)
+    if a.unit is None or b.unit is None:
+        return Measure(dimensionality=dimensionality)
+    return Measure(unit=operation(a.unit, b.unit), dimensionality=dimensionality)
+
+
+def _product(node: LabNode, inputs: _Inputs) -> Measure | None:
+    return _combine(inputs, lambda a, b: a * b)
+
+
+def _quotient(node: LabNode, inputs: _Inputs) -> Measure | None:
+    return _combine(inputs, lambda a, b: a / b)
+
+
+def _power(node: LabNode, inputs: _Inputs) -> Measure | None:
+    base = inputs[0] if inputs else None
+    if base is None:
+        return None
+    try:
+        exponent = float(node.properties.get("exponent", 2.0))
+    except (TypeError, ValueError):
+        return None
+    return Measure(
+        unit=None if base.unit is None else base.unit**exponent,
+        dimensionality=base.dimensionality**exponent,
+    )
+
+
+def _scaled(node: LabNode, inputs: _Inputs) -> Measure | None:
+    # a factor may be a unit conversion, such as 57.3 from rad to deg, so only a shift keeps the unit
+    try:
+        factor = float(node.properties.get("factor", 1.0))
+    except (TypeError, ValueError):
+        return None
+    return _keep(node, inputs) if factor == 1.0 else None
+
+
+def _trig(node: LabNode, inputs: _Inputs) -> Measure | None:
+    func = str(node.properties.get("func") or "sin")
+    if func in ("asin", "acos", "atan", "radians"):
+        return Measure.of(ureg.radian)
+    if func == "degrees":
+        return Measure.of(ureg.degree)
+    return _DIMENSIONLESS
+
+
+RULES: dict[str, _Rule] = {
+    "signal_in": _unknown,
+    "signal_out": _keep,
+    "constant": _unknown,
+    "low_pass": _keep,
+    "high_pass": _keep,
+    "rolling_mean": _keep,
+    "median": _keep,
+    "savitzky_golay": _keep,
+    "scale": _scaled,
+    "absolute_value": _keep,
+    "log": _pure,
+    "exp": _pure,
+    "power": _power,
+    "trig": _trig,
+    "sign": _pure,
+    "compare": _pure,
+    "clip": _keep,
+    "deadband": _keep,
+    "wrap": _keep,
+    "taring": _keep,
+    "normalize": _pure,
+    "round": _keep,
+    "over_time": _keep,
+    "across_signals": _keep,
+    "sort": _keep,
+    "reverse": _keep,
+    "rotation": _keep,
+    "translation": _keep,
+    "add": _keep,
+    "subtract": _keep,
+    "multiply": _product,
+    "divide": _quotient,
+    "derivative": _quotient,
+    "integral": _product,
+    "template_in": _unknown,
+    "template_out": _keep,
+    "template_ref": _unknown,
+}
+"""How each node's output follows from its inputs. `signal_in` is read from metadata instead, and `add`, `subtract` and `across_signals` also need their inputs to agree (`_AGREEING`)."""
+
+_AGREEING = ("add", "subtract", "across_signals")
+
+
+def _agreed(
+    node: LabNode, inputs: _Inputs, constants: Sequence[bool], warnings: list[str]
+) -> Measure | None:
+    """The measure shared by the inputs of a sum or the like. A constant takes the others' measure."""
+    known = [m for m, constant in zip(inputs, constants) if not constant]
+    if not known or any(m is None for m in known):
+        return None
+    first = known[0]
+    assert first is not None
+    for other in known[1:]:
+        assert other is not None
+        same = (
+            first.dimensionality == other.dimensionality
+            if first.unit is None or other.unit is None
+            else first.unit == other.unit
+        )
+        if not same:
+            warnings.append(
+                f"n{node.id} ({node.kind}) combines {first.text} with {other.text}, and no value is converted."
+            )
+            return None
+    return first
+
+
+def derive(
+    graph: LabGraph,
+    metadata: Mapping[str, ColumnMetadata],
+    template_inputs: Mapping[str, Measure | None] | None = None,
+) -> tuple[dict[tuple[int, int], Measure | None], list[str]]:
+    """
+    The measure of every node output of `graph`, by node id and output slot, and what did not agree.
+
+    `template_inputs` gives the measures wired into the Template In nodes, by label, when `graph` is a template that another lab holds.
+    """
+    measures: dict[tuple[int, int], Measure | None] = {}
+    warnings: list[str] = []
+    by_id = {node.id: node for node in graph.nodes}
+    waiting = {node.id: 0 for node in graph.nodes}
+    for link in graph.links:
+        waiting[link.target] += 1
+    ready = [node_id for node_id, count in waiting.items() if count == 0]
+
+    while ready:
+        node = by_id[ready.pop()]
+        inputs: list[Measure | None] = []
+        constants: list[bool] = []
+        for slot in node.inputs:
+            link = None if slot.link is None else graph.link(slot.link)
+            if link is None:
+                continue
+            inputs.append(measures.get((link.origin, link.origin_slot)))
+            constants.append(by_id[link.origin].kind == "constant")
+
+        if node.kind == "signal_in":
+            column = str(node.properties.get("column", ""))
+            measure = _read(metadata.get(column))
+            if measure is None and column == TIME_COLUMN_NAME:
+                measure = Measure.of(ureg.second)
+            measures[node.id, 0] = measure
+        elif node.kind == "template_in":
+            label = str(node.properties.get("label", ""))
+            measures[node.id, 0] = (template_inputs or {}).get(label)
+        elif node.kind == "template_ref":
+            for slot, measure in enumerate(_through(node, inputs, metadata, warnings)):
+                measures[node.id, slot] = measure
+        elif node.kind == "template_out":
+            measures[node.id, 0] = _keep(node, inputs)
+        elif node.kind in _AGREEING:
+            measures[node.id, 0] = _agreed(node, inputs, constants, warnings)
+        else:
+            rule = RULES.get(node.kind, _unknown) if node.kind in NODE_TYPES else None
+            try:
+                measures[node.id, 0] = rule(node, inputs) if rule else None
+            except (pint.PintError, ValueError, OverflowError):
+                measures[node.id, 0] = None
+
+        for link in graph.links:
+            if link.origin == node.id:
+                waiting[link.target] -= 1
+                if waiting[link.target] == 0:
+                    ready.append(link.target)
+
+    return measures, warnings
+
+
+def _through(
+    node: LabNode,
+    inputs: _Inputs,
+    metadata: Mapping[str, ColumnMetadata],
+    warnings: list[str],
+) -> list[Measure | None]:
+    """The measures of a template node's outputs, worked out through the graph it holds."""
+    held = node.properties.get("graph")
+    if not held:
+        return []
+    template = LabGraph.model_validate(held)
+    labels = [
+        str(n.properties.get("label", ""))
+        for n in template.nodes
+        if n.kind == "template_in"
+    ]
+    measures, found = derive(template, metadata, dict(zip(labels, inputs)))
+    warnings.extend(f"Inside n{node.id}: {warning}" for warning in found)
+    return [measures.get((n.id, 0)) for n in template.nodes if n.kind == "template_out"]
+
+
+def _current(node: LabNode) -> tuple[str, str]:
+    """The unit and dimension a Signal Out holds now."""
+    return (
+        str(node.properties.get("unit") or ""),
+        str(node.properties.get("dimension") or ""),
+    )
+
+
+def _agrees(current: tuple[str, str], derived: Measure) -> bool:
+    """Whether a Signal Out's unit and dimension say the same as what was worked out."""
+    unit, dimension = current
+    try:
+        if unit:
+            parsed = ureg.parse_units(unit)
+            if derived.unit is not None:
+                return parsed == derived.unit
+            return parsed.dimensionality == derived.dimensionality
+        return bool(ureg.get_dimensionality(dimension) == derived.dimensionality)
+    except (pint.PintError, ValueError):
+        return False
+
+
+def _fed(
+    graph: LabGraph, node: LabNode, measures: Mapping[tuple[int, int], Measure | None]
+) -> Measure | None:
+    link = graph.link(node.inputs[0].link or 0) if node.inputs else None
+    return None if link is None else measures.get((link.origin, link.origin_slot))
+
+
+def apply_units(
+    before: LabGraph, after: LabGraph, metadata: Mapping[str, ColumnMetadata]
+) -> list[str]:
+    """
+    Writes the worked-out units into the Signal Outs of `after`, and returns what the model should be told.
+
+    A Signal Out with no unit or dimension is filled. One that held what was worked out from `before`, and was not set again since, follows the graph. Anything else was stated, by the model or the user, and is kept, with a note when it does not match.
+    """
+    measures, notes = derive(after, metadata)
+    earlier, _ = derive(before, metadata)
+    for node in after.nodes:
+        if node.kind != "signal_out":
+            continue
+        derived = _fed(after, node, measures)
+        label = node.properties.get("label") or f"n{node.id}"
+        current = _current(node)
+        old = before.node(node.id)
+        untouched = old is not None and _current(old) == current
+        if old is not None and untouched and any(current):
+            was = _fed(before, old, earlier)
+            followed = was is not None and _agrees(current, was)
+        else:
+            followed = False
+
+        if not any(current) or followed:
+            node.properties["unit"] = "" if derived is None else derived.unit_text or ""
+            node.properties["dimension"] = (
+                str(derived.dimensionality)
+                if derived is not None and derived.unit is None
+                else ""
+            )
+            # the browser restores its widgets from the properties when these are gone
+            if node.model_extra is not None and _current(node) != current:
+                node.model_extra.pop("widgets_values", None)
+        elif derived is not None and not _agrees(current, derived):
+            notes.append(
+                f'The output "{label}" says {current[0] or current[1]}, but its inputs give {derived.text}. Keep it only if the user asked for that.'
+            )
+    return notes
