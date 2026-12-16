@@ -271,7 +271,7 @@ class LabExecutor:
         return result
 
     @property
-    def _template_in_labels(self) -> list[str]:
+    def template_in_labels(self) -> list[str]:
         """Template In port labels in graph-definition order."""
         return [
             n.get("properties", {}).get("label") or f"in_{n['id']}"
@@ -280,7 +280,7 @@ class LabExecutor:
         ]
 
     @property
-    def _template_out_labels(self) -> list[str]:
+    def template_out_labels(self) -> list[str]:
         """Template Out port labels in graph-definition order."""
         return [
             n.get("properties", {}).get("label") or f"out_{n['id']}"
@@ -342,7 +342,7 @@ class LabExecutor:
                 sub = LabExecutor(template_graph)
                 # map parent input slots to Template In labels by position
                 sub_inputs: dict[str, pl.Series] = {}
-                for i, label in enumerate(sub._template_in_labels):
+                for i, label in enumerate(sub.template_in_labels):
                     s = self._get_input(node, i, slot_data)
                     if s is not None:
                         sub_inputs[label] = s
@@ -350,7 +350,7 @@ class LabExecutor:
                 if reasons := list(sub.passed_through.values()):
                     self.passed_through[nid] = f"Inside the template: {reasons[0]}"
                 # map Template Out labels to parent output slots by position
-                for i, label in enumerate(sub._template_out_labels):
+                for i, label in enumerate(sub.template_out_labels):
                     if label in sub_outputs:
                         slot_data[nid][i] = sub_outputs[label]
 

@@ -10,7 +10,7 @@ import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, TypedDict, get_args
+from typing import Any, get_args
 
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -48,7 +48,7 @@ from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
-from .. import lab_move, lab_problems, lab_run, lab_trash, shared
+from .. import lab_index, lab_move, lab_problems, lab_run, lab_trash, shared
 from ..correlations import (
     AnyEffectReport,
     BoundsReport,
@@ -1052,58 +1052,11 @@ def _resolve_lab_path(name: str) -> Path:
     return path
 
 
-def _lab_revision(content: bytes) -> str:
-    """What tells one saved state of a lab from another."""
-    return hashlib.sha1(content, usedforsecurity=False).hexdigest()[:16]
-
-
-def _lab_meta(path: Path, d: Path) -> dict[str, Any]:
-    """Parse a saved lab file and return metadata for the API."""
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-    content = path.read_bytes()
-    try:
-        graph = json.loads(content)
-        exc = LabExecutor(graph)
-        ti = exc._template_in_labels
-        to = exc._template_out_labels
-        return {
-            "name": path.relative_to(d).with_suffix("").as_posix(),
-            "modified": int(path.stat().st_mtime * 1000),
-            "revision": _lab_revision(content),
-            "signal_in_columns": exc.signal_in_columns,
-            "frame_columns": exc.frame_columns,
-            "templates": exc.template_names,
-            "outputs": exc.output_labels,
-            "is_template": bool(ti or to),
-            "template_inputs": ti,
-            "template_outputs": to,
-        }
-    except Exception:
-        return {
-            "name": path.relative_to(d).with_suffix("").as_posix(),
-            "modified": int(path.stat().st_mtime * 1000),
-            "revision": _lab_revision(content),
-            "signal_in_columns": [],
-            "frame_columns": [],
-            "templates": [],
-            "outputs": [],
-            "is_template": False,
-            "template_inputs": [],
-            "template_outputs": [],
-        }
-
-
 @router.get("/api/lab")
 async def list_labs() -> list[dict[str, Any]]:
     """List all saved lab graphs with their input column requirements and output labels."""
-    d = _get_lab_dir()
-    return [
-        _lab_meta(f, d)
-        for f in sorted(
-            d.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
-        )
-    ]
+    labs = await asyncio.to_thread(lab_index.read_labs, _get_lab_dir())
+    return [lab.model_dump() for lab in labs]
 
 
 @router.get("/api/lab/{name:path}")
@@ -1113,7 +1066,7 @@ async def get_lab(name: str, response: Response) -> Any:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
     content = path.read_bytes()
-    response.headers["X-Lab-Revision"] = _lab_revision(content)
+    response.headers["X-Lab-Revision"] = lab_index.revision_of(content)
     return json.loads(content)
 
 
@@ -1143,15 +1096,16 @@ async def save_lab(
     if expect is not None:
         if not path.exists():
             raise HTTPException(status_code=409, detail="The lab is no longer there.")
-        if _lab_revision(path.read_bytes()) != expect:
+        if lab_index.revision_of(path.read_bytes()) != expect:
             raise HTTPException(status_code=409, detail="The lab has changed.")
     path.parent.mkdir(parents=True, exist_ok=True)
     content = json.dumps(body).encode()
     path.write_bytes(content)
+    lab_index.forget(path)
     d = _get_lab_dir()
     return {
         "name": path.relative_to(d).with_suffix("").as_posix(),
-        "revision": _lab_revision(content),
+        "revision": lab_index.revision_of(content),
     }
 
 
@@ -1195,7 +1149,7 @@ def _find_lab_problems(
     if shared.CURRENT_JOB and trial_id:
         path = _resolve_trial_dir(trial_id) / SignalManager.default_output_name()
         telemetry = path if path.exists() else None
-    metadata = dict(_lab_column_metadata_cached(_lab_dir_mtime()))
+    metadata = lab_index.column_metadata(lab_index.read_labs(_get_lab_dir()))
     if telemetry is not None:
         metadata.update(_get_column_metadata(telemetry, telemetry.stat().st_mtime))
     return lab_problems.find_problems(graph, telemetry, _resolve_lab_path, metadata)
@@ -1297,105 +1251,25 @@ async def move_lab(move: _LabMove) -> _LabMoved:
         return _LabMoved(path=path, moved={}, labs=[], profiles=[])
 
     before = {
-        p.relative_to(d).with_suffix("").as_posix(): _lab_revision(p.read_bytes())
+        p.relative_to(d).with_suffix("").as_posix(): lab_index.revision_of(
+            p.read_bytes()
+        )
         for p in d.rglob("*.json")
     }
     labs = lab_move.rename_in_files(d, renames)
+    for name in labs:
+        lab_index.forget(d / f"{name}.json")
     profiles = lab_move.rename_in_files(_get_profiles_dir(), renames)
-    # both are keyed on the newest file's time, which a rename does not change
-    _valid_lab_columns_cached.cache_clear()
-    _lab_column_metadata_cached.cache_clear()
     return _LabMoved(
         path=path,
         moved=renames,
         labs=[n for n in labs if n not in renames.values()],
         profiles=profiles,
         revisions={
-            n: (before[n], _lab_revision((d / f"{n}.json").read_bytes())) for n in labs
+            n: (before[n], lab_index.revision_of((d / f"{n}.json").read_bytes()))
+            for n in labs
         },
     )
-
-
-def _lab_dir_mtime() -> float:
-    """Max mtime of any file in the lab directory; used as a cache key."""
-    d = _get_lab_dir()
-    try:
-        mtimes = [f.stat().st_mtime for f in d.rglob("*.json")]
-        return max(mtimes) if mtimes else 0.0
-    except Exception:
-        return 0.0
-
-
-class _LabEntry(TypedDict):
-    name: str
-    si_cols: set[str]
-    outputs: list[str]
-
-
-@lru_cache(maxsize=32)
-def _valid_lab_columns_cached(
-    parquet_cols: frozenset[str], lab_mtime: float
-) -> list[str]:
-    """
-    BFS to find all valid lab virtual column names for a given parquet column set.
-
-    Mirrors the frontend loadLabSchemas logic. Cached by column frozenset + lab dir mtime.
-    Returns a list of 'Lab/{name}/{output}' strings.
-    """
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-    d = _get_lab_dir()
-    labs: list[_LabEntry] = []
-    for f in sorted(d.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            graph = json.loads(f.read_text(encoding="utf-8"))
-            exc = LabExecutor(graph)
-            labs.append(
-                {
-                    "name": f.relative_to(d).with_suffix("").as_posix(),
-                    "si_cols": set(exc.signal_in_columns),
-                    "outputs": exc.output_labels,
-                }
-            )
-        except Exception:
-            pass
-
-    available: set[str] = set(parquet_cols)
-    valid_cols: list[str] = []
-    processed: set[str] = set()
-    changed = True
-    while changed:
-        changed = False
-        for lab in labs:
-            name = lab["name"]
-            if name in processed:
-                continue
-            if lab["si_cols"].issubset(available):
-                processed.add(name)
-                changed = True
-                for out in lab["outputs"]:
-                    col = f"{_LAB_PREFIX}/{name}/{out}"
-                    valid_cols.append(col)
-                    available.add(col)
-    return valid_cols
-
-
-@lru_cache(maxsize=32)
-def _lab_column_metadata_cached(lab_mtime: float) -> dict[str, ColumnMetadata]:
-    """Metadata declared on each lab's Signal Out nodes, keyed by 'Lab/{name}/{output}'. Cached by lab dir mtime."""
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-    d = _get_lab_dir()
-    result: dict[str, ColumnMetadata] = {}
-    for f in d.rglob("*.json"):
-        try:
-            exc = LabExecutor(json.loads(f.read_text(encoding="utf-8")))
-            name = f.relative_to(d).with_suffix("").as_posix()
-            for out, meta in exc.output_metadata.items():
-                result[f"{_LAB_PREFIX}/{name}/{out}"] = meta
-        except Exception:
-            pass
-    return result
 
 
 def _column_metadata_fields() -> list[dict[str, Any]]:
@@ -1512,14 +1386,14 @@ async def get_trial_data(
 
     # Parquet-only manifest (cached), then augment with valid lab virtual columns.
     parquet_manifest = _get_column_manifest(db_path, mtime)
-    lab_mtime = _lab_dir_mtime()
-    lab_extra = _valid_lab_columns_cached(frozenset(parquet_manifest["all"]), lab_mtime)
+    labs = lab_index.read_labs(_get_lab_dir())
+    lab_extra = lab_index.lab_columns(labs, parquet_manifest["all"])
     if lab_extra:
         raw_manifest = _get_mojo_df(db_path, mtime).mojo.get_manifest(
             extra_columns=list(lab_extra),
             column_metadata={
                 **_get_column_metadata(db_path, mtime),
-                **_lab_column_metadata_cached(lab_mtime),
+                **lab_index.column_metadata(labs),
             },
         )
         column_manifest: ColumnManifest = {

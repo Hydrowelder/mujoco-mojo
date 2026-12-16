@@ -127,7 +127,7 @@ Drag a lab or a folder onto another folder to move it there, or onto the empty p
 
 The list also flags the labs that cannot run on the trial in front of you:
 
-- A lab is **valid** only when every signal it reads exists in this trial. A lab that needs a signal you did not record is marked, with the signals it is missing. **Hide invalid** hides them.
+- A lab is **valid** only when every signal it reads exists in this trial. A lab that needs a signal you did not record is marked in amber, with the signals it is missing, and so is its tab when it is open. **Hide invalid** hides them, except the ones you have open.
 - A lab can read the outputs of another lab, and the Dojo works out the order. Two labs that read each other are flagged as a **circular dependency**.
 - **A-Z** and **Recent** sort the list by name or by when it was changed, and clicking the active one again reverses the order.
 

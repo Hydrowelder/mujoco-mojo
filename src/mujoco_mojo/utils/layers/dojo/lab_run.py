@@ -7,7 +7,7 @@ The trial data route and SensAI's check of a lab both go through here, so they c
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 
 import polars as pl
@@ -20,6 +20,7 @@ from mujoco_mojo.utils.log import get_logger
 from .lab_executor import LabExecutor
 
 __all__ = [
+    "dependency_order",
     "flaws",
     "lab_column",
     "lab_inputs",
@@ -85,31 +86,55 @@ def lab_inputs(
     return needed & set(available)
 
 
+def dependency_order(reads: Mapping[str, Iterable[str]]) -> list[str]:
+    """
+    The labs of `reads`, which maps each to the signals it reads, with each after the labs whose outputs it reads.
+
+    Labs in a loop cannot run in any order, and come out in no particular one.
+    """
+    order: list[str] = []
+    seen: set[str] = set()
+    for root in reads:
+        # a lab comes off the stack twice: to push what it reads, and again once those are placed
+        stack = [(root, False)]
+        while stack:
+            name, placeable = stack.pop()
+            if placeable:
+                order.append(name)
+            elif name not in seen:
+                seen.add(name)
+                stack.append((name, True))
+                stack.extend(
+                    (read[0], False)
+                    for column in reads[name]
+                    if (read := split_lab_column(column)) and read[0] in reads
+                )
+    return order
+
+
 def run_labs(df: MojoDataFrame, executors: dict[str, LabExecutor]) -> MojoDataFrame:
     """`df` with every output of every lab added, each lab run once what it reads is there. One that fails, or reads one that did, adds nothing."""
-    remaining = dict(executors)
-    progress = True
-    while remaining and progress:
-        progress = False
-        for name, executor in list(remaining.items()):
-            if any(
-                column not in df.columns
-                for column in executor.signal_in_columns
-                if split_lab_column(column)
-            ):
-                continue
-            del remaining[name]
-            progress = True
-            try:
-                outputs = executor.execute(df)
-                added: list[pl.Series] = [
-                    series.rename(lab_column(name, output))
-                    for output, series in outputs.items()
-                ]
-                if added:
-                    df = MojoDataFrame.from_pl(df.hstack(added))
-            except Exception as exc:
-                logger.warning(f"Lab '{name}' execution failed: {exc}")
+    order = dependency_order(
+        {name: executor.signal_in_columns for name, executor in executors.items()}
+    )
+    for name in order:
+        executor = executors[name]
+        if any(
+            column not in df.columns
+            for column in executor.signal_in_columns
+            if split_lab_column(column)
+        ):
+            continue
+        try:
+            outputs = executor.execute(df)
+            added: list[pl.Series] = [
+                series.rename(lab_column(name, output))
+                for output, series in outputs.items()
+            ]
+            if added:
+                df = MojoDataFrame.from_pl(df.hstack(added))
+        except Exception as exc:
+            logger.warning(f"Lab '{name}' execution failed: {exc}")
     return df
 
 

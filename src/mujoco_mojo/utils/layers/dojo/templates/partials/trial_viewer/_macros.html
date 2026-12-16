@@ -929,7 +929,41 @@ tracking-widest styling every caller's <label> already has - CSS
         `{{ tab_strip(...) }}` expression) when a caller needs extra, genuinely
         feature-specific chips next to "New", which render after it. Plain `{{ }}` calls (no
         extra chips) work fine too - caller() is simply never invoked then. #}
-        {% macro tab_strip(tabs_expr, active_id_expr, name_expr, dirty_expr, switch_fn, close_fn, reorder_fn, close_event, new_fn, new_title='New tab', renamable=false, duplicate_fn='', select_fn='', selected_expr='', math_names=false, preview_expr='', keep_fn='', duplicate_if='', duplicate_about='Opens a copy of this tab', label_expr='') %}
+        {# why this trial cannot run a lab, given the signals it lacks #}
+        {% macro lab_invalid_icons(missing_expr, circular_expr) %}
+        <!-- circular dependency -->
+        <span x-show="{{ circular_expr }}.length"
+              aria-label="Contains a circular lab dependency"
+              class="shrink-0 flex items-center">
+            <svg class="w-3 h-3 text-warning-500"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+        </span>
+        <!-- signal not in trial -->
+        <span x-show="{{ missing_expr }}.some(c => !{{ circular_expr }}.includes(c))"
+              aria-label="Contains signals not in this trial"
+              class="shrink-0 flex items-center">
+            <svg class="w-3 h-3 text-warning-500"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 viewBox="0 0 24 24">
+                <circle cx="12"
+                        cy="12"
+                        r="9" />
+                <path stroke-linecap="round"
+                      d="M4.929 4.929l14.142 14.142" />
+            </svg>
+        </span>
+        {% endmacro %}
+
+        {% macro tab_strip(tabs_expr, active_id_expr, name_expr, dirty_expr, switch_fn, close_fn, reorder_fn, close_event, new_fn, new_title='New tab', renamable=false, duplicate_fn='', select_fn='', selected_expr='', math_names=false, preview_expr='', keep_fn='', duplicate_if='', duplicate_about='Opens a copy of this tab', label_expr='', missing_expr='', circular_expr='[]') %}
         <div class="shrink-0 flex items-stretch border-b border-subtle min-h-9">
             <!-- scrollable tab strip -->
             <div x-hscroll x-reveal-active="{{ active_id_expr }}" class="flex items-stretch overflow-x-auto overflow-y-hidden custom-scrollbar flex-1 min-w-0 px-1 gap-0.5"
@@ -991,17 +1025,19 @@ tracking-widest styling every caller's <label> already has - CSS
                          @dragend="_dragId = null; _overIdx = null;"
                          {# native title tooltip - [UNSAVED] prefix only when
                             dirty, no [SAVED] equivalent for the clean case. #}
-                         :title="(({{ dirty_expr }}) ? '[UNSAVED] ' : '') + (({{ name_expr }}) || 'untitled')"
+                         :title="(({{ dirty_expr }}) ? '[UNSAVED] ' : '') + (({{ name_expr }}) || 'untitled'){% if missing_expr %} + (({{ missing_expr }}).length ? '\nNot in this trial: ' + ({{ missing_expr }}).join(', ') : ''){% endif %}"
                          class="relative shrink-0 flex items-center gap-1.5 px-3 h-9 border-b-2 text-sm font-mono cursor-grab active:cursor-grabbing select-none group transition-colors rounded-t-lg"
                          :class="[
                              tab.id === {{ active_id_expr }} ? 'border-accent-500 text-ink-strong bg-accent-100/50 dark:bg-chip/50 font-bold cursor-default' : 'border-transparent text-ink-muted hover:text-accent-500 hover:bg-control',
                              _overIdx === idx && _dragId !== tab.id ? 'ring-1 ring-inset ring-accent-500' : '',
                              {% if selected_expr %}({{ selected_expr }}) ? 'ring-2 ring-inset ring-accent-400 bg-accent-400/15' : '',{% endif %}
                              {% if preview_expr %}({{ preview_expr }}) ? 'italic' : '',{% endif %}
+                             {% if missing_expr %}({{ missing_expr }}).length ? 'border-warning-500!' : '',{% endif %}
                          ]">
                         <!-- dirty dot -->
                         <span x-show="{{ dirty_expr }}"
                               class="w-1.5 h-1.5 rounded-full bg-warning-400 shrink-0 flex-none"></span>
+                        {% if missing_expr %}{{ lab_invalid_icons(missing_expr, circular_expr) }}{% endif %}
                         <!-- tab name -->
                         {% if renamable %}
                         <template x-if="_renamingTabId !== tab.id">

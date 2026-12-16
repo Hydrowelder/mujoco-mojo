@@ -25,6 +25,8 @@
 
 - SensAI's resize handle no longer thins beside your messages
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
+- The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
+- Long chains of labs run much faster
 
 ## [2.9.0] - 2026-12-14
 

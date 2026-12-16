@@ -13,6 +13,7 @@ function lab(name: string, reads: string[] = [], extra: Partial<LabSchema> = {})
     modified: 0,
     valid: true,
     missing: [],
+    circular: [],
     is_template: false,
     template_inputs: [],
     template_outputs: [],

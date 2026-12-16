@@ -15,6 +15,8 @@ import {
   tabsChangedElsewhere,
   legacyLabTabs,
   makeBlankLabTab,
+  circularSignals,
+  missingSignals,
   placeLabTab,
   resolveLabSchemas,
   staleLabs,
@@ -38,6 +40,7 @@ const schema = (name: string, ins: string[]): LabSchema => ({
   ...raw(name, ins, ["o"]),
   valid: true,
   missing: [],
+  circular: [],
 });
 
 const tab = (over: Partial<LabTab> = {}): LabTab => ({
@@ -176,6 +179,68 @@ describe("resolveLabSchemas", () => {
 
   it("returns just the trial's columns, sorted, when there are no labs", () => {
     expect(resolveLabSchemas([], ["time", "a"])).toEqual({ schemas: [], columns: ["a", "time"] });
+  });
+});
+
+describe("circular labs", () => {
+  const resolve = (...labs: RawLabSchema[]) => {
+    const { schemas } = resolveLabSchemas(labs, ["x"]);
+    return Object.fromEntries(schemas.map((s) => [s.name, s]));
+  };
+
+  it("marks a loop and what reads it, and not a lab broken for another reason", () => {
+    const found = resolve(
+      raw("a", ["Lab/b/o"], ["o"]),
+      raw("b", ["Lab/a/o"], ["o"]),
+      raw("reader", ["Lab/a/o", "gone"], ["o"]),
+      raw("base", ["gone"], ["o"]),
+      raw("top", ["Lab/base/o"], ["o"]),
+      raw("self", ["Lab/self/o"], ["o"]),
+      raw("orphan", ["Lab/deleted/o"], ["o"]),
+    );
+    expect(found.a?.circular).toEqual(["Lab/b/o"]);
+    expect(found.b?.circular).toEqual(["Lab/a/o"]);
+    expect(found.reader?.circular).toEqual(["Lab/a/o"]);
+    expect(found.self?.circular).toEqual(["Lab/self/o"]);
+    expect(found.top).toMatchObject({ valid: false, circular: [] });
+    expect(found.orphan).toMatchObject({ valid: false, circular: [] });
+  });
+
+  it("runs a chain listed from its far end, however long", () => {
+    const chain = Array.from({ length: 20000 }, (_, i) => raw(`l${i}`, [i ? `Lab/l${i - 1}/o` : "x"], ["o"]));
+    const { schemas } = resolveLabSchemas(chain.reverse(), ["x"]);
+    expect(schemas.every((s) => s.valid)).toBe(true);
+  });
+
+  it("finds what an unsaved graph reads from a loop or from itself", () => {
+    const schemas = [
+      { name: "a", circular: ["Lab/b/o"] },
+      { name: "base", circular: [] },
+    ];
+    const missing = ["Lab/a/o", "Lab/base/o", "Lab/mine/o", "gone"];
+    expect(circularSignals(missing, schemas, "mine")).toEqual(["Lab/a/o", "Lab/mine/o"]);
+  });
+});
+
+describe("missingSignals", () => {
+  const node = (type: string, column?: string) => ({ type, properties: { column } });
+  const graph = {
+    nodes: [
+      node("Signal/signal_in", "gone"),
+      node("Signal/signal_in", "a"),
+      node("Signal/signal_in", "gone"),
+      node("Signal/signal_in", ""),
+      node("Smoothing/low_pass", "other"),
+    ],
+  };
+
+  it("lists each column a Signal In reads that the trial lacks, once", () => {
+    expect(missingSignals(graph, ["a"])).toEqual(["gone"]);
+  });
+
+  it("finds nothing before the columns are known, or with no graph", () => {
+    expect(missingSignals(graph, [])).toEqual([]);
+    expect(missingSignals(null, ["a"])).toEqual([]);
   });
 });
 

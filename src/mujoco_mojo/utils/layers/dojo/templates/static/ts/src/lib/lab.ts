@@ -19,6 +19,7 @@ export interface LabSchema {
   modified: number;
   valid: boolean;
   missing: string[];
+  circular: string[]; // the missing signals that only a loop of labs could give
   is_template: boolean;
   template_inputs: string[];
   template_outputs: string[];
@@ -51,13 +52,63 @@ export function labFolderUrl(path: string): string {
 export const EMPTY_LAB = { last_node_id: 0, last_link_id: 0, nodes: [], links: [] };
 
 // what the server sends for a lab, before this trial has decided if it can run
-export type RawLabSchema = Omit<LabSchema, "valid" | "missing">;
+export type RawLabSchema = Omit<LabSchema, "valid" | "missing" | "circular">;
+
+// `reads` maps each lab to the labs it reads. `order` has every lab after those it reads, and `looped` holds the ones
+// in a loop or reading one that is, which can never run
+export function dependencyOrder(reads: ReadonlyMap<string, readonly string[]>): {
+  order: string[];
+  looped: Set<string>;
+} {
+  const order: string[] = [];
+  const looped = new Set<string>();
+  const state = new Map<string, "open" | "done">();
+  for (const root of reads.keys()) {
+    if (state.has(root)) continue;
+    state.set(root, "open");
+    // a stack of our own, since a long chain would overflow the call stack
+    const stack = [{ name: root, next: 0 }];
+    while (stack.length) {
+      const top = stack[stack.length - 1]!;
+      const source = reads.get(top.name)![top.next++];
+      if (source === undefined) {
+        stack.pop();
+        state.set(top.name, "done");
+        order.push(top.name);
+        const parent = stack[stack.length - 1];
+        if (parent && looped.has(top.name)) looped.add(parent.name);
+      } else if (reads.has(source)) {
+        const seen = state.get(source);
+        if (seen === undefined) {
+          state.set(source, "open");
+          stack.push({ name: source, next: 0 });
+        } else if (seen === "open" || looped.has(source)) {
+          looped.add(top.name);
+        }
+      }
+    }
+  }
+  return { order, looped };
+}
+
+// the missing signals that come from a lab in a loop, or from `own`, the lab doing the reading
+export function circularSignals(
+  missing: readonly string[],
+  schemas: readonly Pick<LabSchema, "name" | "circular">[],
+  own: string,
+): string[] {
+  const looped = new Set(schemas.filter((s) => s.circular.length).map((s) => s.name));
+  return missing.filter((c) => {
+    const source = sourceLab(c)?.lab;
+    return source !== undefined && (source === own || looped.has(source));
+  });
+}
 
 // decides which labs this trial can run, and which columns exist once they
-// have. A lab is valid when all its inputs are available; labs that read other
-// labs' outputs need several passes to resolve. Returns the labs with their
-// `valid` and `missing` filled in, and the trial's column list rebuilt from
-// scratch (which drops stale entries from deleted labs).
+// have. A lab is valid when all its inputs are available, so each is tried after
+// the labs it reads. Returns the labs with their `valid`, `missing` and
+// `circular` filled in, and the trial's column list rebuilt from scratch (which
+// drops stale entries from deleted labs).
 export function resolveLabSchemas(
   all: RawLabSchema[],
   columns: string[],
@@ -71,32 +122,46 @@ export function resolveLabSchemas(
     template_inputs: lab.template_inputs ?? [],
     template_outputs: lab.template_outputs ?? [],
   }));
-  // iterative BFS: a lab is valid when all its inputs are already available.
-  // Labs that read from other valid labs' outputs need multiple passes to resolve.
   const baseColumns = columns.filter((c) => !c.startsWith("Lab/"));
   const available = new Set(baseColumns);
   const validLabs = new Set<string>();
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const lab of schemas) {
-      if (validLabs.has(lab.name)) continue;
-      if (lab.signal_in_columns.every((c) => available.has(c))) {
-        validLabs.add(lab.name);
-        lab.outputs.forEach((o) => available.add(`Lab/${lab.name}/${o}`));
-        changed = true;
-      }
+  const byName = new Map(schemas.map((lab) => [lab.name, lab]));
+  const { order, looped } = dependencyOrder(
+    new Map(schemas.map((lab) => [lab.name, lab.signal_in_columns.flatMap((c) => sourceLab(c)?.lab ?? [])])),
+  );
+  for (const name of order) {
+    const lab = byName.get(name)!;
+    if (lab.signal_in_columns.every((c) => available.has(c))) {
+      validLabs.add(name);
+      lab.outputs.forEach((o) => available.add(`Lab/${name}/${o}`));
     }
   }
   return {
-    schemas: schemas.map((lab) => ({
-      ...lab,
-      missing: lab.signal_in_columns.filter((c) => !available.has(c)),
-      valid: validLabs.has(lab.name),
-    })),
+    schemas: schemas.map((lab) => {
+      const missing = lab.signal_in_columns.filter((c) => !available.has(c));
+      return {
+        ...lab,
+        missing,
+        circular: missing.filter((c) => looped.has(sourceLab(c)?.lab ?? "")),
+        valid: validLabs.has(lab.name),
+      };
+    }),
     // rebuild virtual Lab columns from scratch - removes stale entries from deleted labs.
     columns: [...available].sort(),
   };
+}
+
+// the signals a graph's Signal In nodes read that are not among `columns`, by the rule that makes a saved lab invalid.
+// none while the trial's columns are not known yet
+export function missingSignals(graph: object | null, columns: readonly string[]): string[] {
+  if (!columns.length) return [];
+  const nodes = (graph as { nodes?: { type?: string; properties?: { column?: unknown } }[] } | null)?.nodes ?? [];
+  const read = nodes.flatMap((n) => {
+    const column = n.type?.split("/").pop() === "signal_in" ? n.properties?.column : undefined;
+    return typeof column === "string" && column ? [column] : [];
+  });
+  const known = new Set(columns);
+  return [...new Set(read)].filter((c) => !known.has(c)).sort();
 }
 
 export function makeBlankLabTab(): LabTab {

@@ -14,14 +14,12 @@ from typing import Any
 import polars as pl
 
 from mujoco_mojo.utils.dataframe import MojoDataFrame
-from mujoco_mojo.utils.layers.dojo import lab_move, lab_problems, lab_run
+from mujoco_mojo.utils.layers.dojo import lab_index, lab_move, lab_problems, lab_run
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.lab_move import LabMove
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
     _get_lab_dir,
-    _lab_column_metadata_cached,
-    _lab_dir_mtime,
     _resolve_lab_path,
     _sanitize_lab_name,
     _sanitize_lab_path,
@@ -258,7 +256,7 @@ def input_metadata(
     try:
         if telemetry is not None:
             found.update(MojoDataFrame.read_column_metadata(telemetry))
-        found.update(_lab_column_metadata_cached(_lab_dir_mtime()))
+        found.update(lab_index.column_metadata(lab_index.read_labs(_get_lab_dir())))
     except Exception as exc:
         logger.warning(f"Could not read signal metadata: {exc}")
     return found

@@ -258,6 +258,8 @@ import {
   followRewrites,
   EMPTY_LAB,
   makeBlankLabTab,
+  circularSignals,
+  missingSignals,
   resolveLabSchemas,
   staleLabs,
   type LabSchema,
@@ -809,6 +811,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _labProblemKey: "",
     _labProblemRequests: 0,
     _labProblemTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    // the canvas's graph as of the last check, ahead of its tab's until the next snapshot
+    labShownGraph: null as { tab: string | null; graph: object } | null,
 
     // --- PLOT TABS ---
     plotTabs: [] as PlotTab[],
@@ -864,13 +868,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
     get labVisibleRows(): TreeRow<LabSchema>[] {
       const q = this.labSearch.toLowerCase();
+      // hide invalid keeps the labs that are open in a tab
+      const open = new Set(this.labTabs.map((t) => t.savedAs ?? t.name));
       return visibleTreeRows(
         this.labTreeRows,
         this.labTreeCollapsed,
         this.labSearch,
         (l) => l.name.toLowerCase().includes(q),
         undefined,
-        (l) => l.valid,
+        (l) => l.valid || open.has(l.name),
         this.hideInvalidLabs,
       );
     },
@@ -5064,6 +5070,14 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     labTabLabel(tab: LabTab): string {
       return tabLabel(tab.name, this.labTabs.map((t) => t.name));
     },
+    labTabMissing(tab: LabTab): string[] {
+      const shown = this.labShownGraph;
+      const live = tab.id === this.labActiveTabId && shown?.tab === tab.id;
+      return missingSignals(live ? shown.graph : tab.graph, this.columns);
+    },
+    labTabCircular(tab: LabTab): string[] {
+      return circularSignals(this.labTabMissing(tab), this.labSchemas, tab.savedAs ?? tab.name);
+    },
     async confirmDeleteLab(name: string) {
       const ok = await window.mojoConfirm?.({
         title: "Delete lab",
@@ -5186,6 +5200,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (!this.labOpen || window.mojoLabShownTab?.() !== this.labActiveTabId) return;
       const graph = window.mojoLabSerialize?.();
       if (!graph) return;
+      this.labShownGraph = { tab: this.labActiveTabId, graph };
       const key = problemKey(graph, this.trialId, this.labSchemas);
       if (key === this._labProblemKey) return;
       this._labProblemKey = key;
@@ -5316,6 +5331,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._labProblemKey = "";
       this._labProblemRequests++;
       this._showLabProblems([]);
+      this.labShownGraph = null;
       this.labActiveTabId = tabId;
       const tab = this.labTabs.find((t) => t.id === tabId);
       if (!tab) return;
