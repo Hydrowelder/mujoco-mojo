@@ -26,6 +26,8 @@ export interface LabSchema {
   frame_columns?: string[];
   // saved templates the lab holds as nodes
   templates?: string[];
+  // changes whenever the saved lab does
+  revision?: string;
 }
 
 // the lab and output a column such as `Lab/folder/name/output` comes from
@@ -126,16 +128,54 @@ export function copyName(name: string, taken: readonly string[]): string {
 }
 
 // a tab for a lab just fetched from the server
-export function labTabFor(name: string, graph: object): LabTab {
+export function labTabFor(name: string, graph: object, revision?: string): LabTab {
   return {
     id: newTabId(),
     name,
     savedAs: name,
+    revision,
     graph,
     savedState: null,
     viewport: null,
     dirty: false,
   };
+}
+
+// where a tab's graph is saved. over the lab it holds only while that is as the tab last saw it, and over any other
+// only once that is agreed to, which the server asks for with a 409
+export function labSaveUrl(name: string, holds?: string, revision?: string): string {
+  if (holds !== name) return `${labUrl(name)}?create=true`;
+  return revision ? `${labUrl(name)}?expect=${revision}` : labUrl(name);
+}
+
+export type SavedLabTab = LabTab & { savedAs: string };
+
+// the tabs whose saved lab may no longer be what they read. one with edits and no revision to go by is left to its
+// save, and one that is gone from the list was moved or deleted
+export function tabsChangedElsewhere(tabs: LabTab[], schemas: LabSchema[]): SavedLabTab[] {
+  const revisions = new Map(schemas.map((s) => [s.name, s.revision]));
+  return tabs.filter((tab): tab is SavedLabTab => {
+    if (tab.savedAs === undefined) return false;
+    const now = revisions.get(tab.savedAs);
+    return now !== undefined && now !== tab.revision && (tab.revision !== undefined || !tab.dirty);
+  });
+}
+
+// gives a tab with no edits the lab as it is saved now
+export function reloadLabTab(tab: LabTab, graph: object, revision?: string): void {
+  tab.graph = graph;
+  tab.revision = revision;
+  tab.savedState = null;
+  tab.dirty = false;
+}
+
+// a move rewrites the references in saved labs, which their tabs follow on their own, so a tab that was in step with
+// one stays in step
+export function followRewrites(tabs: LabTab[], revisions: Record<string, [string, string]>): void {
+  for (const tab of tabs) {
+    const rewrite = tab.savedAs === undefined ? undefined : revisions[tab.savedAs];
+    if (rewrite && tab.revision === rewrite[0]) tab.revision = rewrite[1];
+  }
 }
 
 // compute the transitive closure of labs whose outputs may now be stale: the

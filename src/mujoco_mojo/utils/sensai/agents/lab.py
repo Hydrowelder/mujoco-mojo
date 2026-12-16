@@ -21,6 +21,9 @@ from .plot_config import find_signals
 
 logger = get_logger(__name__)
 
+_MOST_NAMES = 100
+"""How many saved labs, and folders, the model is told of."""
+
 _INSTRUCTIONS = """\
 You are the Signal Lab agent inside the MuJoCo Mojo Dojo dashboard. The Signal Lab makes new \
 signals out of a trial's signals with a graph of nodes. You change the graph with small, exact \
@@ -64,13 +67,26 @@ edit_nodes(edits=[{"node": "n3", "settings": ["alpha=0.2"]}, {"node": "n4", "inp
 find_signals(queries=["box1 xpos", "box2 xpos"])
 - describe_operations: what an operation's settings mean. describe_operations(operation="clip")
 - make_template: copy the lab into a new tab as a template, with its signals as inputs and its \
-outputs as the template's outputs. make_template()
+outputs as the template's outputs. make_template(lab_name="templates/smoothed_speed")
+- name_lab: name the lab being built, folders included. name_lab(name="arm/tip_speed"). \
+add_nodes and make_template take the same as lab_name.
+- inspect_lab: check for problems and change nothing. inspect_lab() for the open lab, \
+inspect_lab(saved_labs=["arm/speed"]) for saved ones by name, which also shows their nodes, and \
+inspect_lab(every_saved_lab=true) for all of them.
 
 Rules:
+- When asked whether a lab works, what is wrong with it or why it gives what it does, call \
+inspect_lab, reply with what it found, one line for each problem, and change nothing unless \
+asked to fix it. You can only change the open lab, so tell the user to open a saved one before \
+it can be fixed.
 - Each call takes time, so send all you can in one: every signal you need in one find_signals, \
 every node a request needs in one add_nodes, every change in one edit_nodes.
 - A request about the open lab changes it. A request for a new signal that has nothing to do \
 with what the open lab holds starts with start_new_lab.
+- Give every new lab and template a lab_name in the call that builds it: the one the user asks \
+for, or else a short one for what it makes, in the saved folder it belongs with and named the \
+way the labs there are. Make a new folder only when the user asks for one. Say in your reply \
+where it will be saved. A saved lab is renamed or moved only by the user.
 - To put a node between two others, add it fed by the first, then edit_nodes the second with \
 the new node as its input.
 - A derivative or integral is with respect to time unless you give a second input.
@@ -98,7 +114,7 @@ template can be used only once it is saved.
 - Execute immediately; never ask for confirmation. If a call is refused, read the reason, fix \
 that and call again. Never repeat a call that was refused.
 - Nothing is saved or plotted by you. Finish with one or two sentences saying what you built or \
-changed.
+changed, or with what inspect_lab found.
 """
 
 _SYSTEM_PROMPT = _INSTRUCTIONS + "\nOperations:\n" + engine.operation_list()
@@ -116,7 +132,9 @@ lab_agent.tool(find_signals)
 async def current_lab(ctx: RunContext[SensAIDeps]) -> str:
     """The lab as it is now. It is built for every request to the model, so it already shows an edit made a moment ago."""
     draft = ctx.deps.lab
-    if draft.new:
+    if draft.name:
+        title = f'The lab, not saved yet, to be saved as "{draft.name}":'
+    elif draft.new:
         title = "A new lab, not saved yet:"
     else:
         named = f' "{ctx.deps.lab_name}"' if ctx.deps.lab_name else ""
@@ -131,6 +149,20 @@ async def current_lab(ctx: RunContext[SensAIDeps]) -> str:
 async def open_plots(ctx: RunContext[SensAIDeps]) -> str:
     """The plot showing now and the other open ones, with each signal's filters, which a request can point at."""
     return describe_plots(ctx.deps.current_plot_config, ctx.deps.other_plots)
+
+
+@lab_agent.instructions
+async def saved_names() -> str:
+    """The folders and names of the saved labs, which a new one is named after."""
+    labs, folders = lab_check.saved_names()
+    lines = []
+    for title, names in (("Folders of saved labs", folders), ("Saved labs", labs)):
+        if not names:
+            continue
+        more = len(names) - _MOST_NAMES
+        rest = f", and {more} more" if more > 0 else ""
+        lines.append(f"{title}: {', '.join(names[:_MOST_NAMES])}{rest}")
+    return "\n".join(lines)
 
 
 @lab_agent.instructions
@@ -157,6 +189,30 @@ def _columns(ctx: RunContext[SensAIDeps]) -> list[str]:
     if not name or ctx.deps.lab.new:
         return columns
     return [c for c in columns if not c.startswith(f"Lab/{name}/")]
+
+
+def _named(
+    deps: SensAIDeps, draft: engine.LabDraft, name: str
+) -> tuple[engine.LabDraft, str]:
+    """
+    `draft` to be saved as `name`, and what to tell the model of it. An open lab that is saved keeps its name.
+
+    Raises:
+        PatchError: If nothing is left of the name once it is safe to save under.
+
+    """
+    open_name = deps.lab_name
+    if not draft.new and open_name and lab_check.is_saved(open_name):
+        return draft, (
+            f'It keeps its name, since it is saved as "{open_name}". Only the user can rename or move it, in the Saved labs list.'
+        )
+    if not lab_check.usable_name(name):
+        raise PatchError("Give the lab a name, with letters or digits in it.")
+    free = lab_check.free_lab_name(name)
+    taken = " The name asked for is taken." if lab_check.is_saved(name) else ""
+    return draft.model_copy(update={"name": free}), (
+        f'It will be saved as "{free}" when the user presses Save.{taken}'
+    )
 
 
 def _telemetry(deps: SensAIDeps) -> Path | None:
@@ -214,13 +270,16 @@ async def _apply(
 
 
 @lab_agent.tool(retries=3)
-async def add_nodes(ctx: RunContext[SensAIDeps], nodes: list[engine.NewNode]) -> str:
+async def add_nodes(
+    ctx: RunContext[SensAIDeps], nodes: list[engine.NewNode], lab_name: str = ""
+) -> str:
     """
     Adds nodes to the lab and wires them, all in one call. If one is refused, none are added.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
         nodes: Every node to add, each after the ones that feed it, such as [{"name": "vel", "operation": "derivative", "inputs": ["Bodies/box1/xpos:x"]}, {"name": "speed", "operation": "signal_out", "inputs": ["vel"]}].
+        lab_name: The name to save the lab under, folders included, such as "arm/tip_speed". Give it when you build a new lab.
 
     Returns:
         The id each new node got.
@@ -232,7 +291,11 @@ async def add_nodes(ctx: RunContext[SensAIDeps], nodes: list[engine.NewNode]) ->
             ctx.deps.lab, nodes, _columns(ctx), lab_check.saved_templates()
         )
         added = ", ".join(f"{n.name} as n{draft.names[n.name.strip()]}" for n in nodes)
-        return draft, f"Added {added}."
+        message = f"Added {added}."
+        if lab_name:
+            draft, said = _named(ctx.deps, draft, lab_name)
+            message += f" {said}"
+        return draft, message
 
     sent = [n.model_dump(exclude_none=True) for n in nodes]
     return await _apply(ctx, "add_nodes", sent, change)
@@ -289,12 +352,13 @@ async def remove_nodes(ctx: RunContext[SensAIDeps], nodes: list[str]) -> str:
 
 
 @lab_agent.tool(retries=3)
-async def make_template(ctx: RunContext[SensAIDeps]) -> str:
+async def make_template(ctx: RunContext[SensAIDeps], lab_name: str = "") -> str:
     """
     Copies the lab into a new tab as a template: every signal it reads becomes an input and every output becomes an output of the template.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
+        lab_name: The name to save the template under, folders included, such as "templates/smoothed_speed".
 
     Returns:
         The template that was made, which the user has to save before a lab can use it.
@@ -302,11 +366,32 @@ async def make_template(ctx: RunContext[SensAIDeps]) -> str:
     """
 
     def change() -> tuple[engine.LabDraft, str]:
-        return engine.make_template(ctx.deps.lab), (
-            "Made a template of it in a new tab. Tell the user to press Save there before it can be used."
-        )
+        draft = engine.make_template(ctx.deps.lab)
+        message = "Made a template of it in a new tab. Tell the user to press Save there before it can be used."
+        if lab_name:
+            draft, said = _named(ctx.deps, draft, lab_name)
+            message += f" {said}"
+        return draft, message
 
-    return await _apply(ctx, "make_template", "", change)
+    return await _apply(ctx, "make_template", lab_name, change)
+
+
+@lab_agent.tool(retries=3)
+async def name_lab(ctx: RunContext[SensAIDeps], name: str) -> str:
+    """
+    Names the lab being built, folders included. It is the name the user's Save writes to. A lab that is already saved keeps its name.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        name: The name, such as "arm/tip_speed" for tip_speed in the folder arm.
+
+    Returns:
+        The name the lab will be saved under.
+
+    """
+    return await _apply(
+        ctx, "name_lab", name, lambda: _named(ctx.deps, ctx.deps.lab, name)
+    )
 
 
 @lab_agent.tool
@@ -324,6 +409,44 @@ async def start_new_lab(ctx: RunContext[SensAIDeps]) -> str:
     logger.info("SensAI start_new_lab")
     ctx.deps.lab = engine.LabDraft(new=True)
     return "Done. You are now building a new, empty lab."
+
+
+@lab_agent.tool
+async def inspect_lab(
+    ctx: RunContext[SensAIDeps],
+    saved_labs: list[str] | None = None,
+    every_saved_lab: bool = False,
+) -> str:
+    """
+    Checks labs for problems and changes nothing: inputs not wired, signals the open trial does not have, nodes passing their input through, units that disagree, and outputs that are all zeros, flat or have missing values.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        saved_labs: Names of saved labs to check, such as ["arm/speed"]. Leave it out to check the lab that is open.
+        every_saved_lab: True to check all the saved labs in one call, such as for "are any of my labs broken?".
+
+    Returns:
+        The problems of each lab checked, by node.
+
+    """
+    logger.info("SensAI inspect_lab: %s every=%s", saved_labs, every_saved_lab)
+
+    def inspect() -> str:
+        telemetry = _telemetry(ctx.deps)
+        metadata = lab_check.input_metadata(
+            telemetry, ctx.deps.column_manifest["column_metadata"]
+        )
+        return lab_check.inspect_labs(
+            ctx.deps.lab,
+            "" if ctx.deps.lab.new else ctx.deps.lab_name or "",
+            saved_labs or [],
+            every_saved_lab,
+            telemetry,
+            metadata,
+        )
+
+    # running labs on a trial is file work, which would hold up the server's event loop
+    return await asyncio.to_thread(inspect)
 
 
 @lab_agent.tool_plain

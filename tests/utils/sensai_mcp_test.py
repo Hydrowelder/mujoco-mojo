@@ -40,6 +40,8 @@ LEFT_OUT = {
     "ask_lab_agent": _HAND_OFF,
     "ask_plot_config_agent": _HAND_OFF,
     "add_nodes": _BROWSER_LAB,
+    "inspect_lab": _BROWSER_LAB,
+    "name_lab": _BROWSER_LAB,
     "describe_operations": "only helps with changing a lab",
     "edit_nodes": _BROWSER_LAB,
     "remove_nodes": _BROWSER_LAB,

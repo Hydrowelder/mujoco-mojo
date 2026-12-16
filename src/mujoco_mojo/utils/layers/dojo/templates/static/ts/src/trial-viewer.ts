@@ -252,6 +252,10 @@ import {
   labTabFor,
   labUrl,
   labFolderUrl,
+  labSaveUrl,
+  tabsChangedElsewhere,
+  reloadLabTab,
+  followRewrites,
   EMPTY_LAB,
   makeBlankLabTab,
   resolveLabSchemas,
@@ -260,6 +264,7 @@ import {
   type LabTab,
   type RawLabSchema,
 } from "./lib/lab";
+import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
 import {
   LAB_OPEN_EVENT,
   LAB_READ_EVENT,
@@ -787,6 +792,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     labDropFolder: null as string | null,
     // counts the labs asked to open, so that a slow answer does not replace a later one
     _labOpenRequests: 0,
+    // a save or a look for outside changes under way, and the change each edited tab has been told of
+    _labSaving: false,
+    _labFollowing: false,
+    _labToldOfChange: {} as Record<string, string>,
+    // what is wrong with the open lab, and what was last asked about, so only a change asks again
+    labProblems: [] as LabProblemRow[],
+    labProblemsOpen: false,
+    _labProblemKey: "",
+    _labProblemRequests: 0,
+    _labProblemTimer: undefined as ReturnType<typeof setTimeout> | undefined,
 
     // --- PLOT TABS ---
     plotTabs: [] as PlotTab[],
@@ -950,8 +965,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         return false;
       }
       try {
-        const name = await this._saveNewLab(path, EMPTY_LAB);
-        if (!name) return false;
+        const made = await this._saveNewLab(path, EMPTY_LAB);
+        if (!made) return false;
+        const { name } = made;
         this._showLabFolder(folderOf(name));
         await this.loadLabSchemas();
         await this.loadLabInNewTab(name, true);
@@ -4974,14 +4990,99 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.labSchemas = resolved.schemas;
         this.columns = resolved.columns;
         this._publishColumnManifest();
+        await this._followSavedElsewhere();
+        // a saved lab this one reads may be different now
+        this.checkLabProblems();
       } catch {
         // Lab endpoint unavailable - silently ignore
+      }
+    },
+
+    // a lab saved from somewhere else since its tab read it: a tab with no edits takes the new one, and one with edits
+    // is told now and asked before its save replaces it
+    async _followSavedElsewhere() {
+      if (this._labFollowing) return;
+      this._labFollowing = true;
+      try {
+        for (const tab of tabsChangedElsewhere(this.labTabs, this.labSchemas)) {
+          const before = tab.revision;
+          const resp = await fetch(labUrl(tab.savedAs));
+          if (!resp.ok) continue;
+          const revision = resp.headers.get("X-Lab-Revision") ?? undefined;
+          const graph = (await resp.json()) as object;
+          // the list may be older than the tab's own last save
+          if (this._labSaving || tab.revision !== before || revision === before) continue;
+          // an edit still waiting has to count before the tab is taken to have none
+          if (tab.id === this.labActiveTabId) this._snapshotActiveTab();
+          if (tab.dirty) {
+            if (revision && this._labToldOfChange[tab.id] !== revision) {
+              this._labToldOfChange[tab.id] = revision;
+              this.notify(`"${tab.savedAs}" was changed somewhere else. Saving will ask before replacing it.`, "info");
+            }
+            continue;
+          }
+          reloadLabTab(tab, graph, revision);
+          window.mojoLabDiscardHistory?.(tab.id);
+          if (tab.id === this.labActiveTabId) await this._activateTab(tab.id);
+          this._persistTabs();
+          if (before !== undefined) this.notify(`"${tab.savedAs}" was changed somewhere else, so it was reloaded`, "info");
+        }
+      } finally {
+        this._labFollowing = false;
       }
     },
 
     async refreshLabValidation() {
       await this.loadLabSchemas();
       void this.loadProfiles();
+      this._labProblemKey = "";
+      this.checkLabProblems();
+    },
+
+    // looks for problems once the canvas has been left alone for a moment
+    checkLabProblems() {
+      clearTimeout(this._labProblemTimer);
+      this._labProblemTimer = setTimeout(() => void this._findLabProblems(), PROBLEM_WAIT_MS);
+    },
+
+    async _findLabProblems() {
+      // the canvas may still be on its way to showing the tab
+      if (!this.labOpen || window.mojoLabShownTab?.() !== this.labActiveTabId) return;
+      const graph = window.mojoLabSerialize?.();
+      if (!graph) return;
+      const key = problemKey(graph, this.trialId, this.labSchemas);
+      if (key === this._labProblemKey) return;
+      this._labProblemKey = key;
+      const request = ++this._labProblemRequests;
+      let found: LabProblem[] | null = null;
+      try {
+        const resp = await fetch(`/mosaic/api/lab-problems?trial_id=${encodeURIComponent(this.trialId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graph),
+        });
+        if (resp.ok) found = (await resp.json()) as LabProblem[];
+      } catch {
+        // the list is left empty and the next change asks again
+      }
+      // the graph changed while this was on its way
+      if (request !== this._labProblemRequests) return;
+      if (!found) this._labProblemKey = "";
+      this._showLabProblems(found ?? []);
+    },
+
+    _showLabProblems(problems: LabProblem[]) {
+      this.labProblems = problems.map((p) => ({
+        ...p,
+        title: p.node === null ? "" : (window.mojoLabNodeTitle?.(p.node) ?? ""),
+      }));
+      if (!problems.length) this.labProblemsOpen = false;
+      window.mojoLabMarkProblems?.(problems);
+    },
+
+    revealLabProblem(problem: LabProblem) {
+      this.labProblemsOpen = false;
+      if (problem.node !== null) window.mojoLabRevealNode?.(problem.node);
     },
 
     // ── tab helpers ──────────────────────────────────────────────────────────
@@ -5075,6 +5176,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async _activateTab(tabId: string) {
       // the name being typed was for the lab that was showing
       if (this.labEdit?.kind === "save" && tabId !== this.labActiveTabId) this.labEdit = null;
+      // node numbers repeat between labs, so the last one's marks must not show on this one
+      this._labProblemKey = "";
+      this._labProblemRequests++;
+      this._showLabProblems([]);
       this.labActiveTabId = tabId;
       const tab = this.labTabs.find((t) => t.id === tabId);
       if (!tab) return;
@@ -5105,9 +5210,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const graph = JSON.parse(JSON.stringify(source.graph)) as object;
       const taken = [...this.labSchemas, ...this.labTabs].map((l) => l.name);
       try {
-        const name = await this._saveNewLab(copyName(source.name, taken), graph);
-        if (!name) return;
-        const copy = labTabFor(name, graph);
+        const made = await this._saveNewLab(copyName(source.name, taken), graph);
+        if (!made) return;
+        const copy = labTabFor(made.name, graph, made.revision);
         copy.viewport = source.viewport ? { ...source.viewport } : null;
         this.labTabs.splice(this.labTabs.findIndex((t) => t.id === tabId) + 1, 0, copy);
         await this._activateTab(copy.id);
@@ -5118,7 +5223,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
     // saves a lab that must not be there yet. the name as the server cleaned it, or null when it refused
-    async _saveNewLab(path: string, graph: object): Promise<string | null> {
+    async _saveNewLab(path: string, graph: object): Promise<{ name: string; revision: string } | null> {
       const resp = await fetch(`${labUrl(path)}?create=true`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -5129,7 +5234,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.notify(`Could not make the lab: ${detail ?? resp.statusText}`, "error");
         return null;
       }
-      return ((await resp.json()) as { name: string }).name;
+      return (await resp.json()) as { name: string; revision: string };
     },
 
     // See selectPlotTab's own comment for the shared shift/ctrl-click
@@ -5254,7 +5359,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
         // flushes an edit still waiting, which keeps the previewed tab it was made in
         this._snapshotActiveTab();
-        const tab = labTabFor(labName, graph);
+        const tab = labTabFor(labName, graph, resp.headers.get("X-Lab-Revision") ?? undefined);
         tab.preview = !keep;
         this.labTabs = placeLabTab(this.labTabs, this.labActiveTabId ?? "", tab);
         this.selectedLabTabIds = this.selectedLabTabIds.filter((id) =>
@@ -5352,17 +5457,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           this.notify(`${failed}: ${detail ?? resp.statusText}`, "error");
           return false;
         }
-        const { path, moved, labs, profiles } = (await resp.json()) as {
+        const { path, moved, labs, profiles, revisions } = (await resp.json()) as {
           path: string;
           moved: MovedLabs;
           labs: string[];
           profiles: string[];
+          revisions: Record<string, [string, string]>;
         };
         // the server may have cleaned a new name back into the old one
         if (path === drag.path) return true;
         if (drag.folder) this.labTreeCollapsed = movedFolderState(this.labTreeCollapsed, drag.path, path);
         // an empty folder renames no lab, so only the list changes
-        if (Object.keys(moved).length) await this._followMovedLabs(moved);
+        if (Object.keys(moved).length) await this._followMovedLabs(moved, revisions);
         else await this.loadLabSchemas();
         this.notify(
           name === undefined
@@ -5377,10 +5483,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    async _followMovedLabs(moved: MovedLabs) {
+    async _followMovedLabs(moved: MovedLabs, revisions: Record<string, [string, string]> = {}) {
       // the canvas may hold edits its tab does not have yet
       this._saveTabs();
       this.labTabs.forEach((tab) => renameLabTab(tab, moved));
+      followRewrites(this.labTabs, revisions);
       const active = this.labTabs.find((t) => t.id === this.labActiveTabId);
       if (active) await this._activateTab(active.id);
       this._persistTabs();
@@ -5403,26 +5510,31 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async saveLabGraph(name: string, graph: object): Promise<boolean> {
       const trimmed = name.trim();
       if (!trimmed) return false;
-      // a tab saves over the lab it holds without asking, and over any other only once that is agreed to
-      const holds = this.labTabs.find((t) => t.id === this.labActiveTabId)?.savedAs;
-      const post = (create: boolean) =>
-        fetch(create ? `${labUrl(trimmed)}?create=true` : labUrl(trimmed), {
+      // a tab saves over the lab it holds without asking, unless that changed somewhere else, and over any other only
+      // once that is agreed to
+      const holder = this.labTabs.find((t) => t.id === this.labActiveTabId);
+      const own = holder?.savedAs === trimmed;
+      const post = (url: string) =>
+        fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(graph),
         });
       try {
-        let resp = await post(holds !== trimmed);
+        this._labSaving = true;
+        let resp = await post(labSaveUrl(trimmed, holder?.savedAs, holder?.revision));
         if (resp.status === 409) {
           const ok = await window.mojoConfirm?.({
-            title: "Overwrite lab",
-            message: `"${trimmed}" already exists. Replace it with the current graph?`,
+            title: own ? "Changed somewhere else" : "Overwrite lab",
+            message: own
+              ? `"${trimmed}" was changed, moved or deleted somewhere else since you opened it. Replace it with what is here? To take the other version instead, cancel, close this tab and open the lab again.`
+              : `"${trimmed}" already exists. Replace it with the current graph?`,
             confirmLabel: "Overwrite",
             cancelLabel: "Cancel",
             variant: "warning",
           });
           if (!ok) return false;
-          resp = await post(false);
+          resp = await post(labUrl(trimmed));
         }
         if (!resp.ok) {
           const detail = await resp.text().catch(() => resp.statusText);
@@ -5430,7 +5542,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           return false;
         }
         // the name as the server cleaned it, which is what the list shows
-        const { name: saved } = (await resp.json()) as { name: string };
+        const { name: saved, revision } = (await resp.json()) as { name: string; revision: string };
         // the just-saved content is the new clean baseline for the active tab
         window.mojoLabRebaseline?.();
         this.labName = saved;
@@ -5440,10 +5552,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (activeTab) {
           activeTab.name = saved;
           activeTab.savedAs = saved;
+          activeTab.revision = revision;
           activeTab.dirty = false;
           activeTab.preview = false;
         }
         this._saveTabs();
+        this._labSaving = false;
         await this.refreshLabValidation();
         // compute the transitive closure of labs whose outputs may now be stale:
         // the saved lab itself, plus any lab that (directly or transitively) reads from it
@@ -5482,6 +5596,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       } catch (err) {
         this.notify(`Save failed: ${String(err)}`, "error");
         return false;
+      } finally {
+        this._labSaving = false;
       }
     },
 

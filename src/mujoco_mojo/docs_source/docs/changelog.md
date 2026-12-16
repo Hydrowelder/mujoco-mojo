@@ -6,10 +6,11 @@
 
 ### Added
 
-- SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, and makes and uses templates
+- SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, and checks labs for problems
 - The Signal Lab's Add Node list is searchable and shows each node's description, inputs, and settings
 - The Signal Lab shows a lab's lineage, and opens the lab behind a signal or template
 - A Signal Out node can put its signal on the plot
+- The Signal Lab marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
 - SensAI's lab and plot edits appear as it makes them, and stay when you stop it
 - A Continue button on SensAI's reply goes on after a message runs out of model requests
 - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
@@ -18,7 +19,7 @@
 
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them, and a clicked lab previews in an italic tab
-- The Signal Lab's Arrange button is now Format (Shift+Alt+F), its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
+- The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
 
 ### Fixed
 

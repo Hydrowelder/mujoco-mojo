@@ -20,10 +20,12 @@ from mujoco_mojo.utils.log import get_logger
 from .lab_executor import LabExecutor
 
 __all__ = [
+    "flaws",
     "lab_column",
     "lab_inputs",
     "load_executors",
     "run_labs",
+    "run_on_trial",
     "split_lab_column",
 ]
 
@@ -109,3 +111,39 @@ def run_labs(df: MojoDataFrame, executors: dict[str, LabExecutor]) -> MojoDataFr
             except Exception as exc:
                 logger.warning(f"Lab '{name}' execution failed: {exc}")
     return df
+
+
+def run_on_trial(
+    executor: LabExecutor, telemetry: Path, resolve: Callable[[str], Path]
+) -> tuple[list[str], dict[str, pl.Series]]:
+    """What a lab makes of a trial's recorded signals, reading only the ones it needs, and the signals it reads that the trial does not have."""
+    available = pl.read_parquet_schema(telemetry)
+    read = [split_lab_column(c) for c in executor.signal_in_columns]
+    others = load_executors((lab[0] for lab in read if lab), resolve)
+    needed = lab_inputs([executor, *others.values()], available)
+    frame = run_labs(
+        MojoDataFrame.read_parquet(telemetry, columns=sorted(needed)), others
+    )
+    absent = [
+        column
+        for column in executor.signal_in_columns
+        if column not in frame.columns and column != TIME_COLUMN_NAME
+    ]
+    return absent, executor.execute(frame)
+
+
+def flaws(series: pl.Series) -> list[str]:
+    """What looks wrong with a lab's output: no values at all, all zeros, flat, or missing ones."""
+    values = series.cast(pl.Float64)
+    finite = values.filter(values.is_finite().fill_null(False))
+    if finite.is_empty():
+        return ["it has no values at all, only missing or infinite ones"]
+    found = []
+    if finite.min() == finite.max():
+        found.append(
+            "all zeros" if finite.min() == 0 else "flat, the same at every sample"
+        )
+    missing = len(values) - len(finite)
+    if missing:
+        found.append(f"{missing} of {len(values)} samples are missing or infinite")
+    return found

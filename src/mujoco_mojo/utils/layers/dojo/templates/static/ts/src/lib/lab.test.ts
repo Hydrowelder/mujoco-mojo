@@ -7,8 +7,12 @@ import {
   evictLabData,
   evictedPlottedColumns,
   isReusableLabTab,
+  followRewrites,
+  labSaveUrl,
   labTabFor,
   labUrl,
+  reloadLabTab,
+  tabsChangedElsewhere,
   legacyLabTabs,
   makeBlankLabTab,
   placeLabTab,
@@ -250,6 +254,53 @@ describe("labTabFor", () => {
     expect(t).toMatchObject({ name: "alpha", savedAs: "alpha", savedState: null, viewport: null, dirty: false });
     expect(t.graph).toBe(graph);
     expect(t.id).toMatch(/^t[0-9a-z]+$/);
+  });
+});
+
+describe("labSaveUrl", () => {
+  it("asks for a new lab anywhere the tab does not already hold", () => {
+    expect(labSaveUrl("b", "a", "r1")).toBe("/mosaic/api/lab/b?create=true");
+    expect(labSaveUrl("b")).toBe("/mosaic/api/lab/b?create=true");
+  });
+
+  it("saves over its own lab only as last seen", () => {
+    expect(labSaveUrl("a", "a", "r1")).toBe("/mosaic/api/lab/a?expect=r1");
+    expect(labSaveUrl("a", "a")).toBe("/mosaic/api/lab/a");
+  });
+});
+
+describe("labs changed somewhere else", () => {
+  const saved = (name: string, revision: string): LabSchema => ({ ...schema(name, []), revision });
+
+  it("are the tabs whose lab is at another revision", () => {
+    const tabs = [
+      tab({ id: "same", savedAs: "a", revision: "1" }),
+      tab({ id: "changed", savedAs: "b", revision: "1" }),
+      tab({ id: "changedAndEdited", savedAs: "b", revision: "1", dirty: true }),
+      tab({ id: "gone", savedAs: "c", revision: "1" }),
+      tab({ id: "neverSaved" }),
+      tab({ id: "unknown", savedAs: "b" }),
+      tab({ id: "unknownAndEdited", savedAs: "b", dirty: true }),
+    ];
+    const found = tabsChangedElsewhere(tabs, [saved("a", "1"), saved("b", "2")]);
+    expect(found.map((t) => t.id)).toEqual(["changed", "changedAndEdited", "unknown"]);
+  });
+
+  it("are read into a clean tab", () => {
+    const t = tab({ savedState: "{}", dirty: true, revision: "1" });
+    const graph = { nodes: [] };
+    reloadLabTab(t, graph, "2");
+    expect(t).toMatchObject({ graph, revision: "2", savedState: null, dirty: false });
+  });
+
+  it("leave a tab in step with a lab a move rewrote", () => {
+    const tabs = [
+      tab({ savedAs: "a", revision: "1" }),
+      tab({ savedAs: "a", revision: "0" }),
+      tab({ savedAs: "b", revision: "1" }),
+    ];
+    followRewrites(tabs, { a: ["1", "2"] });
+    expect(tabs.map((t) => t.revision)).toEqual(["2", "0", "1"]);
   });
 });
 

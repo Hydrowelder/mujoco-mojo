@@ -111,6 +111,10 @@ declare global {
     // Drops a closed tab's undo/redo history stack
     mojoLabDiscardHistory?(tabId: string): void;
     mojoLabShownTab?(): string | null;
+    // marks on the nodes of what is wrong with them, and going to one
+    mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
+    mojoLabNodeTitle?(nodeId: number): string;
+    mojoLabRevealNode?(nodeId: number): void;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it

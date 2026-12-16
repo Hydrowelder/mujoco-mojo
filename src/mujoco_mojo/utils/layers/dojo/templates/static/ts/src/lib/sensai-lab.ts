@@ -143,12 +143,16 @@ export function applyLabUpdate(
     target.dirty = true;
     target.preview = false;
     if (!nodeCount(previous) || follow?.arrange) target.arrange = true;
-    if (follow && target.name === follow.name) target.name = update.name;
+    // SensAI may have named it, unless the tab was renamed since
+    const from = follow ? follow.name : sent.name;
+    if (target.name === from) target.name = update.name;
     return { tab: target, previous, activate: false };
   }
 
+  // a name SensAI gave is the copy's own
+  const named = update.name !== (follow ? follow.name : sent?.name);
   const fields = {
-    name: target?.name ? `${target.name} copy` : update.name,
+    name: target?.name && !named ? `${target.name} copy` : update.name,
     graph: update.graph,
     // no saved lab matches it, so it is unsaved until the user saves it
     savedState: "",

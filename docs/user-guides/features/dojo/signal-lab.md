@@ -59,7 +59,11 @@ The reply has an **Open in Signal Lab** button, which opens the Lab if it is clo
 
 After each change SensAI runs the lab on the open trial and reads what came out, so it can fix a result that is all zeros or flat, or tell you about it. It also fills in the unit of each Signal Out from the signals the lab reads, so the derivative of a position in `m` comes out in `m/s`. No value is converted: if you add a signal in `m` to one in `mm`, the numbers are added as they are and the output gets no unit.
 
+You can also ask what is wrong with a lab, such as _why is this output flat?_ or _are any of my saved labs broken?_ SensAI checks the open lab, or saved ones, for the same [problems](#problems) the Lab marks, and changes nothing unless you ask. It can only fix the lab you have open.
+
 SensAI can make [templates](#templates) too. Ask it to _turn this lab into a template_ and it copies the open lab into a new tab, with its signals as **Template In** nodes and its outputs as **Template Out** nodes. Time is still read from the trial, and a lab that feeds a signal straight into a Rotation or Translation cannot be made into a template. Press **Save** on the new tab, and from then on you can ask for it by name, such as _run my smoothed-speed template on box2_.
+
+SensAI names each new lab and template, following the [folders](#saving-and-using-a-lab) and names you already use, or you can say what you want, such as _call it tip_speed in the arm folder_. It never takes the name of a saved lab, so it adds a number if the one you asked for is in use. The tab shows the last part of the name, and the folder is made when you save. A lab that is already saved keeps its name, which only you can change in the **Saved labs** list.
 
 SensAI does not save labs or plot their outputs. To turn this off, set `sensai.features.lab` to `false`.
 
@@ -67,20 +71,26 @@ SensAI does not save labs or plot their outputs. To turn this off, set `sensai.f
 
 ## The toolbar
 
-| Button      | What it does                                                       |
-| :---------- | :----------------------------------------------------------------- |
-| **Save**    | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).        |
-| **Add**     | Opens the list of nodes, and adds one in the middle of the canvas. |
-| **Refresh** | Checks again that every signal the lab reads exists in this trial. |
-| **Fit**     | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
-| **Format**  | Lays the nodes out in tidy columns (++shift+alt+f++).              |
-| **Lineage** | Shows what the lab is built from and what uses it.                 |
+| Button         | What it does                                                       |
+| :------------- | :----------------------------------------------------------------- |
+| **Save**       | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).        |
+| **Add**        | Opens the list of nodes, and adds one in the middle of the canvas. |
+| **Revalidate** | Checks again that every signal the lab reads exists in this trial. |
+| **Fit**        | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
+| **Format**     | Lays the nodes out in tidy columns (++shift+alt+f++).              |
+| **Lineage**    | Shows what the lab is built from and what uses it.                 |
 
 Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time you save it.
 
 The round button at the bottom left shows or hides the **Saved labs** list, which is where labs are made, opened and organized.
 
 ++ctrl+z++ and ++ctrl+y++ undo and redo, as everywhere in the Dojo (++cmd+z++ and ++cmd+shift+z++ on a Mac).
+
+### Problems
+
+The Lab keeps working when something is off: a signal the trial does not have reads as zeros, and a node that cannot work passes its input through unchanged. So it checks the lab on the trial in front of you as you build it, and marks each node that has a problem with a **!**. A warning button with their number appears on the toolbar, and pressing a problem in its list takes you to the node.
+
+It reports inputs that are not wired, signals the trial does not have, nodes that could not work, units that do not agree, and outputs that are all zeros, flat or have missing values. An output can be all zeros or flat for a good reason, such as the speed of a body at rest.
 
 ### Tabs
 
@@ -94,6 +104,8 @@ To start a lab, press the new lab button at the top of the **Saved labs** list, 
 
 A tab with no name yet, such as the blank one left after closing every tab, asks for one on its first save at the top of the list, where `folder/name` puts it in a folder (for example `arm/tip-speed`). Saved labs live in your user data folder (`~/.local/share/mujoco-mojo/lab/` on Linux), so they are available for every job.
 
+A lab can be saved from somewhere else while you have it open, such as from a second browser tab. A tab with no changes of its own reloads it. A tab you have edited keeps your version and asks before saving over the other one, and to take the other one instead you close the tab and open the lab again.
+
 **Plot on chart** on a Signal Out saves the lab if it needs it, adds that output to the Y axes of the plot and closes the Lab. A lab with no name asks for one first, after which you press it again.
 
 A saved lab's outputs become **signals of the trial**. Close the Lab and open the Y-axes dropdown: the new signals are listed under `Lab/<lab name>/<label>`, next to the ones the run recorded, and you can plot them, filter them, and put them in a [profile](mosaic.md#saved-profiles) like any other. They are computed when the plot is drawn, so a lab applies to **every** trial that has the signals it reads, and you can flip between trials and [compare them in versus mode](mosaic.md#versus-mode) with no extra step.
@@ -102,7 +114,7 @@ A saved lab's outputs become **signals of the trial**. Close the Lab and open th
 
     A lab's outputs live in the Dojo only. They are not written into `telemetry.parquet`, so a script that reads the file with [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md) will not see them. To keep one, express the same steps in code.
 
-The **Saved labs** list on the left marks each one as a `lab` or a `tmpl` (template). Rest the pointer on one to see when it was last edited and what it reads and makes. Drag the list's right edge to make it wider.
+The **Saved labs** list on the left marks each one as a `lab` or a `tmpl` (template). Rest the pointer on one to see when it was last edited and what it reads and makes. Drag the list's right edge to make it wider. The refresh button at its top reads the labs and folders again, for ones made or changed somewhere else.
 
 Click a lab to look at it. Its tab is in _italics_, and the next lab you click takes its place, so looking around does not pile up tabs. It stays once you edit or save it, when you double-click it, or when you drag it onto the canvas or the tabs instead of clicking.
 

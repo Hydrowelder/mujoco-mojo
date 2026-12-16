@@ -1124,6 +1124,8 @@
     // Drop a closed tab's history so it doesn't linger in memory.
     window.mojoLabDiscardHistory = function (tabId) {
         _labHistories.delete(tabId);
+        // its graph is being replaced, so what the canvas holds must not be read back over it
+        if (_labShownTab === tabId) _labShownTab = null;
     };
 
     function mojoLabSnapshot() {
@@ -1165,6 +1167,60 @@
     // original position - the dot would keep showing dirty forever.
     function _labNotifyDirtyChange() {
         if (window.mojoLabOnDirtyChange) window.mojoLabOnDirtyChange(window.mojoLabHasUnsavedChanges());
+        _labNotifyChanged();
+    }
+
+    // the graph on the canvas may have changed, so the page looks for problems again
+    function _labNotifyChanged() {
+        document.dispatchEvent(new CustomEvent("mojo:lab-changed"));
+    }
+
+    // ── problems ──────────────────────────────────────────────────────────────
+    let _labProblemNodes = new Set();
+
+    // puts a warning mark on each node the server found something wrong with
+    window.mojoLabMarkProblems = function (problems) {
+        _labProblemNodes = new Set(problems.map((p) => p.node));
+        if (_lab.canvas) _lab.canvas.setDirty(true, true);
+    };
+
+    // a node's title, with the signal or output it is for
+    window.mojoLabNodeTitle = function (nodeId) {
+        const node = _lab.graph?.getNodeById(nodeId);
+        if (!node) return "";
+        const what = node.properties?.column || node.properties?.label;
+        return what ? `${node.title} (${what})` : node.title;
+    };
+
+    // selects a node and brings it to the middle of the canvas
+    window.mojoLabRevealNode = function (nodeId) {
+        const node = _lab.graph?.getNodeById(nodeId);
+        if (!node || !_lab.canvas) return;
+        _lab.canvas.selectNode(node);
+        _lab.canvas.centerOnNode(node);
+        _lab.canvas.setDirty(true, true);
+    };
+
+    // drawn in the graph's own coordinates, over the title bar's right end
+    function _labDrawProblemMarks(ctx) {
+        const radius = 8;
+        for (const node of _lab.graph?._nodes || []) {
+            if (!_labProblemNodes.has(node.id)) continue;
+            const width = node.flags?.collapsed ? node._collapsed_width : node.size[0];
+            const x = node.pos[0] + width;
+            const y = node.pos[1] - LiteGraph.NODE_TITLE_HEIGHT;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = themeColor("warning-500");
+            ctx.fill();
+            ctx.fillStyle = themeColor("slate-900");
+            ctx.font = "bold 12px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("!", x, y + 1);
+            ctx.restore();
+        }
     }
 
     window.mojoLabUndo = function () {
@@ -1252,6 +1308,8 @@
                 ctx.restore();
             };
 
+            _lab.canvas.onDrawForeground = _labDrawProblemMarks;
+
             if (_lab.ro) _lab.ro.disconnect();
             _lab.ro = new ResizeObserver(() => mojoLabResize(canvasEl));
             _lab.ro.observe(canvasEl.parentElement);
@@ -1322,6 +1380,7 @@
             _labHistory.pending = false;
             mojoLabSnapshot();
         }
+        _labNotifyChanged();
     }
 
     // lays out a new tab's lab once its nodes have their final sizes
@@ -2231,12 +2290,12 @@
                 </svg>
                 <span class="hidden sm:inline">Add</span>
             </button>
-            <!-- refresh validation -->
+            <!-- revalidate -->
             <button @click="refreshLabValidation()"
-                    data-tour="Refresh validation"
+                    data-tour="Revalidate"
                     data-about="Checks the graph against the trial's signals again"
                     class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
-                    title="Refresh validation">
+                    title="Check the graph against the trial's signals again">
                 <svg class="w-3.5 h-3.5"
                      fill="none"
                      stroke="currentColor"
@@ -2244,9 +2303,9 @@
                      viewBox="0 0 24 24">
                     <path stroke-linecap="round"
                           stroke-linejoin="round"
-                          d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <span class="hidden sm:inline">Refresh</span>
+                <span class="hidden sm:inline">Revalidate</span>
             </button>
             <!-- fit view -->
             <button @click="mojoLabFitView()"
@@ -2302,6 +2361,47 @@
                 </svg>
                 <span class="hidden sm:inline">Lineage</span>
             </button>
+        </div>
+
+        <!-- what is wrong with the open lab; only there when something is -->
+        <div class="relative shrink-0"
+             x-show="labProblems.length"
+             x-cloak
+             data-tour-when="the open lab has a problem"
+             @click.outside="labProblemsOpen = false">
+            <button @click="labProblemsOpen = !labProblemsOpen"
+                    data-tour="Lab problems"
+                    data-about="Lists what is wrong with the open lab; press one to go to its node"
+                    class="btn btn-secondary text-sm font-bold flex items-center gap-1.5"
+                    title="Problems"
+                    :aria-expanded="labProblemsOpen">
+                <svg class="w-4 h-4 text-warning-500"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span x-text="labProblems.length"></span>
+            </button>
+            <div x-show="labProblemsOpen"
+                 x-cloak
+                 data-tour-area="Lab problems"
+                 data-tour-opener="Lab problems"
+                 class="card absolute right-0 top-full mt-2 w-80 max-h-96 overflow-y-auto p-1 z-50">
+                <template x-for="(problem, index) in labProblems" :key="index">
+                    <button @click="revealLabProblem(problem)"
+                            data-tour-skip
+                            class="block w-full text-left rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-surface-sunken">
+                        <span class="block font-bold text-ink-strong"
+                              x-show="problem.title"
+                              x-text="problem.title"></span>
+                        <span class="block text-ink-secondary" x-text="problem.message"></span>
+                    </button>
+                </template>
+            </div>
         </div>
 
         <!-- what the keys and the mouse do, as in the trial page's header -->
@@ -2394,6 +2494,22 @@
             <p class="min-w-0 truncate text-sm font-black uppercase tracking-widest text-ink-strong">Saved labs</p>
             <!-- .stop, here and on the rows, or the press would reach the box it opens and close it -->
             <div class="shrink-0 flex items-center">
+                <button @click="loadLabSchemas()"
+                        aria-label="Refresh saved labs"
+                        title="Refresh saved labs"
+                        data-tour="Refresh saved labs"
+                        data-about="Reads the saved labs and folders again, for ones made or changed somewhere else"
+                        class="shrink-0 p-1 rounded text-ink-muted hover:text-ink-strong hover:bg-chip transition-colors">
+                    <svg class="w-4 h-4"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
                 <button @click.stop="startNewLab()"
                         aria-label="New lab"
                         title="New lab"
@@ -2786,6 +2902,8 @@
          @mojo:lab-pick-origin.document="nodePickingOrigin = $event.detail.nodeId"
          @mojo:lab-pick-template.document="nodePickingTemplate = $event.detail.nodeId"
          @mojo:lab-refresh.document="refreshLabValidation()"
+         @mojo:lab-changed.document="checkLabProblems()"
+         @focus.window="if (labOpen) loadLabSchemas()"
          @mojo:lab-open.document="loadLabInNewTab($event.detail.name)"
          @mojo:lab-plot.document="plotLabOutput($event.detail.label)"
          @mojo:lab-activate-tab.document="loadLiteGraph().then(() => $nextTick(() => {

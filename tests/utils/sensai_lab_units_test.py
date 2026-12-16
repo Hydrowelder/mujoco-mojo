@@ -4,6 +4,7 @@ import pytest
 
 from mujoco_mojo.stochas import ureg
 from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES
+from mujoco_mojo.utils.layers.dojo.lab_units import RULES
 from mujoco_mojo.utils.sensai.tools import lab_graph_delta as engine
 from mujoco_mojo.utils.sensai.tools import lab_units
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
@@ -47,7 +48,7 @@ def filled(*nodes: engine.NewNode) -> tuple[str, str]:
 
 
 def test_every_node_type_has_a_rule() -> None:
-    assert set(lab_units.RULES) == set(NODE_TYPES)
+    assert set(RULES) == set(NODE_TYPES)
 
 
 @pytest.mark.parametrize(

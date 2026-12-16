@@ -128,15 +128,20 @@ def test_the_route_moves_a_lab_and_rewrites_what_reads_it(
     save(profiles, "mine", {"yAxes": {"Lab/arm/speed/out": {}}})
     save(profiles, "other", {"yAxes": {"time": {}}})
 
+    before = client.get("/mosaic/api/lab/doubled").headers["X-Lab-Revision"]
+
     response = client.post(
         "/mosaic/api/lab-move", json={"source": "arm/speed", "into": "leg"}
     )
 
+    after = client.get("/mosaic/api/lab/doubled").headers["X-Lab-Revision"]
+    assert after != before
     assert response.json() == {
         "path": "leg/speed",
         "moved": {"arm/speed": "leg/speed"},
         "labs": ["doubled"],
         "profiles": ["mine"],
+        "revisions": {"doubled": [before, after]},
     }
     assert (labs / "leg" / "speed.json").is_file()
     # the folder it left stays until it is deleted
@@ -198,6 +203,7 @@ def test_a_folder_moves_with_the_empty_folders_in_it(
         "moved": {},
         "labs": [],
         "profiles": [],
+        "revisions": {},
     }
     assert client.get("/mosaic/api/lab-folders").json() == [
         "robot",
@@ -278,6 +284,32 @@ def test_a_new_lab_takes_no_others_place(
     assert response.status_code == status
     assert load(labs, "arm/speed") == reading("time")
     assert not (labs / "arm.json").exists()
+
+
+def test_a_save_over_a_lab_that_changed_since_it_was_read_is_refused(
+    client: TestClient, labs: Path
+) -> None:
+    url = "/mosaic/api/lab/speed"
+    first = client.post(url, json={"nodes": []}).json()["revision"]
+    assert client.get(url).headers["X-Lab-Revision"] == first
+    assert client.get("/mosaic/api/lab").json()[0]["revision"] == first
+    second = client.post(url, json=reading("time")).json()["revision"]
+
+    stale = client.post(f"{url}?expect={first}", json={"nodes": []})
+
+    assert stale.status_code == 409
+    assert load(labs, "speed") == reading("time")
+    assert client.post(f"{url}?expect={second}", json=reading("pos")).is_success
+    assert load(labs, "speed") == reading("pos")
+
+
+def test_a_save_over_a_lab_that_is_gone_is_refused(
+    client: TestClient, labs: Path
+) -> None:
+    response = client.post("/mosaic/api/lab/speed?expect=abc", json={"nodes": []})
+
+    assert response.status_code == 409
+    assert not (labs / "speed.json").exists()
 
 
 def test_the_route_overwrites_nothing(client: TestClient, labs: Path) -> None:

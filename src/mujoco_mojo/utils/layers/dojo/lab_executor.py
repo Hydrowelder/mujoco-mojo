@@ -143,6 +143,20 @@ class LabExecutor:
         self.links: dict[int, list[Any]] = {
             lnk[0]: lnk for lnk in graph.get("links", [])
         }
+        self.running: int | None = None
+        """The node the last run got to, which is the one at fault when it raised."""
+        self.passed_through: dict[int, str] = {}
+        """The nodes that passed their input through in the last run instead of working, and why."""
+
+    def _skip(self, reason: str | Exception) -> None:
+        """Notes why the node being run is passing its input through."""
+        if isinstance(reason, ValidationError):
+            reason = "; ".join(
+                f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                for error in reason.errors()
+            )
+        if self.running is not None:
+            self.passed_through[self.running] = str(reason)
 
     # ── public helpers ────────────────────────────────────────────────────────
 
@@ -282,8 +296,10 @@ class LabExecutor:
         """Run the graph and return {output_label: series}."""
         # slot_data[node_id][slot_index] = computed series
         slot_data: dict[int, dict[int, pl.Series]] = defaultdict(dict)
+        self.passed_through = {}
 
         for nid in self._topo_sort():
+            self.running = nid
             node = self.nodes[nid]
             ntype = self._bare_type(node)
             props = node.get("properties", {})
@@ -331,6 +347,8 @@ class LabExecutor:
                     if s is not None:
                         sub_inputs[label] = s
                 sub_outputs = sub.execute(df, template_inputs=sub_inputs)
+                if reasons := list(sub.passed_through.values()):
+                    self.passed_through[nid] = f"Inside the template: {reasons[0]}"
                 # map Template Out labels to parent output slots by position
                 for i, label in enumerate(sub._template_out_labels):
                     if label in sub_outputs:
@@ -492,29 +510,43 @@ class LabExecutor:
             clean = {k: v for k, v in props.items() if v is not None}
             try:
                 filt = RotationFilter(**clean)
-            except Exception:
+            except Exception as exc:
+                self._skip(exc)
                 return signal
             ctx = filt.apply_with_context(signal.cast(pl.Float64), df)
-            return ctx if ctx is not None else signal
+            if ctx is not None:
+                return ctx
+            self._skip(
+                "It needs a quaternion or origin, and an x, y or z signal wired straight from a Signal In."
+            )
+            return signal
 
         if ntype == "translation":
             clean = {k: v for k, v in props.items() if v is not None}
             try:
                 filt = TranslationFilter(**clean)
-            except Exception:
+            except Exception as exc:
+                self._skip(exc)
                 return signal
             ctx = filt.apply_with_context(signal.cast(pl.Float64), df)
-            return ctx if ctx is not None else signal
+            if ctx is not None:
+                return ctx
+            self._skip(
+                "It needs an origin, and an x, y or z signal wired straight from a Signal In."
+            )
+            return signal
 
         cls = _FILTER_MAP.get(ntype)
         if cls is None:
+            self._skip("It has no operation to run.")
             return signal
 
         # Strip None values so Pydantic uses field defaults
         clean = {k: v for k, v in props.items() if v is not None}
         try:
             filt = cls(**clean)
-        except Exception:
+        except Exception as exc:
+            self._skip(exc)
             return signal
 
         tmp = pl.DataFrame({"_s": signal.cast(pl.Float64)})

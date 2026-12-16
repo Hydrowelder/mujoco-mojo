@@ -318,8 +318,10 @@ async def ask_lab_agent(
     Forward a Signal Lab request to the lab agent and return what it did or found.
 
     Use this to make a new signal out of the trial's signals (a speed from a position, the \
-    length of a vector, a difference, an integral, a smoothed copy under a new name, ...) and \
-    for any request about the lab open in the Signal Lab or its nodes. Changing how a line \
+    length of a vector, a difference, an integral, a smoothed copy under a new name, ...), \
+    for any request about the lab open in the Signal Lab or its nodes, to name a lab it \
+    builds or put it in a folder, and to check the open lab or saved ones for problems \
+    ("are any of my labs broken?"). Changing how a line \
     that is already plotted looks or is filtered is the plot agent's, unless the user means \
     the lab. The change is not saved or plotted: a button under your reply opens it.
 

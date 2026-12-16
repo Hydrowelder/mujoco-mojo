@@ -173,6 +173,85 @@ def test_a_new_lab_does_not_take_the_name_of_a_saved_one(
     assert data["lab_update"]["name"] == "box_speed_2"
 
 
+def named_build(name: str) -> list[Step]:
+    """`BUILD`, naming the lab in the call that builds it."""
+    nodes = [
+        node("vel", "derivative", "box/xpos:x"),
+        node("box_speed", "signal_out", "vel"),
+    ]
+    return [call("add_nodes", nodes=nodes, lab_name=name), say("Built it.")]
+
+
+@pytest.mark.parametrize(
+    ("saved", "asked", "given", "taken"),
+    [
+        ([], "arm/tip speed", "arm/tip_speed", False),
+        ([], "../box_2", "box_2", False),
+        (["arm/tip"], "arm/tip", "arm/tip_2", True),
+        (["arm/tip", "arm/tip_2"], "arm/tip", "arm/tip_3", True),
+    ],
+)
+def test_a_new_lab_takes_the_name_the_model_gives_it(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    saved: list[str],
+    asked: str,
+    given: str,
+    taken: bool,
+) -> None:
+    for name in saved:
+        path = tmp_path / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+
+    data, script = chat(client, monkeypatch, named_build(asked))
+
+    assert data["lab_update"]["name"] == given
+    assert f'It will be saved as "{given}"' in script.returns[0]
+    assert ("The name asked for is taken." in script.returns[0]) is taken
+
+
+def test_an_open_lab_that_was_never_saved_can_be_renamed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, _ = chat(
+        client, monkeypatch, [call("name_lab", name="arm/mine"), say("Named.")], lab
+    )
+
+    update = data["lab_update"]
+    assert (update["tab_id"], update["name"]) == ("t1", "arm/mine")
+
+
+def test_a_saved_lab_keeps_its_name(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lab = open_lab(client, monkeypatch)
+    (tmp_path / "mine.json").write_text(json.dumps(lab["graph"]))
+
+    data, script = chat(
+        client, monkeypatch, [call("name_lab", name="other"), say("No.")], lab
+    )
+
+    assert data["lab_update"] is None
+    assert "It keeps its name" in script.returns[0]
+
+
+def test_the_model_is_shown_the_folders_and_names_of_the_saved_labs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "arm").mkdir()
+    (tmp_path / "arm" / "tip.json").write_text("{}")
+    (tmp_path / "empty").mkdir()
+
+    _, script = chat(client, monkeypatch, [say("Nothing to build.")])
+
+    assert "Folders of saved labs: arm, empty" in script.shown[0]
+    assert "Saved labs: arm/tip" in script.shown[0]
+
+
 def test_the_open_lab_is_edited_in_its_own_tab(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -413,6 +492,76 @@ def test_the_lab_agent_can_look_things_up(
     assert "alpha" in script.returns[1]
 
 
+def loose_output() -> dict[str, Any]:
+    """A saved lab whose only output has nothing wired into it."""
+    node = {
+        "id": 1,
+        "type": "Signal/signal_out",
+        "properties": {"label": "speed"},
+        "inputs": [{"name": "signal", "link": None}],
+    }
+    return {"nodes": [node], "links": []}
+
+
+def test_the_open_lab_is_inspected_on_the_open_trial_and_left_alone(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lab = open_lab(client, monkeypatch)
+    telemetry = tmp_path / "telemetry.parquet"
+    pl.DataFrame({"time": [0.0, 1.0], "box/xpos:x": [2.0, 2.0]}).write_parquet(
+        telemetry
+    )
+    monkeypatch.setattr(lab_check, "trial_telemetry", lambda *_: telemetry)
+
+    data, script = chat(
+        client, monkeypatch, [call("inspect_lab"), say("It is flat.")], lab
+    )
+
+    assert data["lab_update"] is None
+    assert "Checked on the open trial." in script.returns[0]
+    assert '(signal_out "box_speed"): All zeros.' in script.returns[0]
+
+
+def test_a_saved_lab_is_inspected_with_its_nodes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "arm").mkdir()
+    (tmp_path / "arm" / "speed.json").write_text(json.dumps(loose_output()))
+
+    _, script = chat(
+        client,
+        monkeypatch,
+        [call("inspect_lab", saved_labs=["arm/speed", "nope"]), say("Found.")],
+    )
+
+    result = script.returns[0]
+    assert "No trial is open" in result
+    assert 'Saved lab "arm/speed":\nn1 signal_out(-)' in result
+    assert 'n1 (signal_out "speed"): Nothing is wired into it.' in result
+    assert 'No saved lab is named "nope". The saved labs are: arm/speed.' in result
+
+
+def test_every_saved_lab_is_inspected_at_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    open_lab(client, monkeypatch)
+    lab = {"nodes": [], "links": []}
+    (tmp_path / "broken.json").write_text("not json")
+    (tmp_path / "empty.json").write_text(json.dumps(lab))
+    (tmp_path / "speed.json").write_text(json.dumps(loose_output()))
+
+    _, script = chat(
+        client,
+        monkeypatch,
+        [call("inspect_lab", every_saved_lab=True), say("Found.")],
+    )
+
+    result = script.returns[0]
+    assert 'Saved lab "broken":\n- It cannot be read: ' in result
+    assert 'Saved lab "speed":\n- n1 (signal_out "speed")' in result
+    assert 'Saved lab "empty":\n- It has no output yet.' in result
+
+
 def test_a_refused_batch_adds_none_of_its_nodes(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -491,6 +640,21 @@ def test_the_lab_is_made_into_a_template_in_a_new_tab(
     assert "Template/template_in" in types
     assert "Template/template_out" in types
     assert "press Save" in script.returns[0]
+
+
+def test_a_template_takes_the_name_the_model_gives_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, _ = chat(
+        client,
+        monkeypatch,
+        [call("make_template", lab_name="templates/speed"), say("Press Save.")],
+        lab,
+    )
+
+    assert data["lab_update"]["name"] == "templates/speed"
 
 
 def test_a_saved_template_is_listed_to_the_model_and_used(

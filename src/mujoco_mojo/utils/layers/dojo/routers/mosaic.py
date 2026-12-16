@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Any, TypedDict, get_args
 
 import polars as pl
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from mujoco_mojo.meta import LAB_DIR, LAB_TRASH_DIR, PROFILES_DIR
 from mujoco_mojo.settings import GenerateJsonSchemaWithDefaults, MujocoMojoSettings
@@ -48,7 +48,7 @@ from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
-from .. import lab_move, lab_run, lab_trash, shared
+from .. import lab_move, lab_problems, lab_run, lab_trash, shared
 from ..correlations import (
     AnyEffectReport,
     BoundsReport,
@@ -1052,18 +1052,25 @@ def _resolve_lab_path(name: str) -> Path:
     return path
 
 
+def _lab_revision(content: bytes) -> str:
+    """What tells one saved state of a lab from another."""
+    return hashlib.sha1(content, usedforsecurity=False).hexdigest()[:16]
+
+
 def _lab_meta(path: Path, d: Path) -> dict[str, Any]:
     """Parse a saved lab file and return metadata for the API."""
     from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 
+    content = path.read_bytes()
     try:
-        graph = json.loads(path.read_text(encoding="utf-8"))
+        graph = json.loads(content)
         exc = LabExecutor(graph)
         ti = exc._template_in_labels
         to = exc._template_out_labels
         return {
             "name": path.relative_to(d).with_suffix("").as_posix(),
             "modified": int(path.stat().st_mtime * 1000),
+            "revision": _lab_revision(content),
             "signal_in_columns": exc.signal_in_columns,
             "frame_columns": exc.frame_columns,
             "templates": exc.template_names,
@@ -1076,6 +1083,7 @@ def _lab_meta(path: Path, d: Path) -> dict[str, Any]:
         return {
             "name": path.relative_to(d).with_suffix("").as_posix(),
             "modified": int(path.stat().st_mtime * 1000),
+            "revision": _lab_revision(content),
             "signal_in_columns": [],
             "frame_columns": [],
             "templates": [],
@@ -1099,17 +1107,21 @@ async def list_labs() -> list[dict[str, Any]]:
 
 
 @router.get("/api/lab/{name:path}")
-async def get_lab(name: str) -> Any:
-    """Return the raw LiteGraph JSON for a saved lab."""
+async def get_lab(name: str, response: Response) -> Any:
+    """Return the raw LiteGraph JSON for a saved lab, with its revision in the `X-Lab-Revision` header."""
     path = _resolve_lab_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
-    return json.loads(path.read_text(encoding="utf-8"))
+    content = path.read_bytes()
+    response.headers["X-Lab-Revision"] = _lab_revision(content)
+    return json.loads(content)
 
 
 @router.post("/api/lab/{name:path}")
-async def save_lab(name: str, request: Request, create: bool = False) -> dict[str, str]:
-    """Save a LiteGraph graph JSON as a named lab. With `create` it has to be a new one."""
+async def save_lab(
+    name: str, request: Request, create: bool = False, expect: str | None = None
+) -> dict[str, str]:
+    """Save a LiteGraph graph JSON as a named lab. With `create` it has to be a new one, and with `expect` it has to still be at that revision."""
     cl = request.headers.get("content-length")
     if cl and int(cl) > _LAB_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Lab payload too large")
@@ -1128,10 +1140,19 @@ async def save_lab(name: str, request: Request, create: bool = False) -> dict[st
                 status_code=409,
                 detail=f'A lab named "{_sanitize_lab_name(name)}" is already there.',
             )
+    if expect is not None:
+        if not path.exists():
+            raise HTTPException(status_code=409, detail="The lab is no longer there.")
+        if _lab_revision(path.read_bytes()) != expect:
+            raise HTTPException(status_code=409, detail="The lab has changed.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(body), encoding="utf-8")
+    content = json.dumps(body).encode()
+    path.write_bytes(content)
     d = _get_lab_dir()
-    return {"name": path.relative_to(d).with_suffix("").as_posix()}
+    return {
+        "name": path.relative_to(d).with_suffix("").as_posix(),
+        "revision": _lab_revision(content),
+    }
 
 
 @router.delete("/api/lab/{name:path}")
@@ -1163,6 +1184,29 @@ async def restore_deleted_lab(entry_id: str) -> dict[str, str]:
     except FileExistsError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"name": name}
+
+
+def _find_lab_problems(
+    graph: LabGraph, trial_id: str | None
+) -> list[lab_problems.LabProblem]:
+    from mujoco_mojo.runtime.signal_manager import SignalManager
+
+    telemetry = None
+    if shared.CURRENT_JOB and trial_id:
+        path = _resolve_trial_dir(trial_id) / SignalManager.default_output_name()
+        telemetry = path if path.exists() else None
+    metadata = dict(_lab_column_metadata_cached(_lab_dir_mtime()))
+    if telemetry is not None:
+        metadata.update(_get_column_metadata(telemetry, telemetry.stat().st_mtime))
+    return lab_problems.find_problems(graph, telemetry, _resolve_lab_path, metadata)
+
+
+@router.post("/api/lab-problems")
+async def find_lab_problems(
+    graph: LabGraph, trial_id: str | None = None
+) -> list[lab_problems.LabProblem]:
+    """What is wrong with a lab as it is on the canvas, saved or not, when run on a trial."""
+    return await asyncio.to_thread(_find_lab_problems, graph, trial_id)
 
 
 @router.get("/api/lab-folders")
@@ -1227,6 +1271,8 @@ class _LabMoved(BaseModel):
     moved: dict[str, str]
     labs: list[str]
     profiles: list[str]
+    revisions: dict[str, tuple[str, str]] = Field(default_factory=dict)
+    """The revision of each rewritten lab before and after, so a tab that was in step with one stays so."""
 
 
 @router.post("/api/lab-move")
@@ -1250,6 +1296,10 @@ async def move_lab(move: _LabMove) -> _LabMoved:
     if not renames:
         return _LabMoved(path=path, moved={}, labs=[], profiles=[])
 
+    before = {
+        p.relative_to(d).with_suffix("").as_posix(): _lab_revision(p.read_bytes())
+        for p in d.rglob("*.json")
+    }
     labs = lab_move.rename_in_files(d, renames)
     profiles = lab_move.rename_in_files(_get_profiles_dir(), renames)
     # both are keyed on the newest file's time, which a rename does not change
@@ -1260,6 +1310,9 @@ async def move_lab(move: _LabMove) -> _LabMoved:
         moved=renames,
         labs=[n for n in labs if n not in renames.values()],
         profiles=profiles,
+        revisions={
+            n: (before[n], _lab_revision((d / f"{n}.json").read_bytes())) for n in labs
+        },
     )
 
 

@@ -13,6 +13,7 @@ export interface LabTab {
   arrange?: boolean; // lay the nodes out the next time it shows
   preview?: boolean; // opened only to look at, so the next lab opened takes its place. editing or saving keeps it
   savedAs?: string; // the saved lab it holds, which it saves over without asking
+  revision?: string; // of that lab when the tab last read or saved it
 }
 
 // the tab a page load starts with when there is no saved tab list: the old

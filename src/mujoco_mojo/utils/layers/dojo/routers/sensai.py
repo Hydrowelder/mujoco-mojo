@@ -33,10 +33,6 @@ from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.dataframe import ColumnManifest
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
-from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
-    _resolve_lab_path,
-    _sanitize_lab_name,
-)
 from mujoco_mojo.utils.sensai import (
     CHAT_AGENT,
     ToolTrace,
@@ -65,6 +61,7 @@ from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
+from mujoco_mojo.utils.sensai.tools.lab_check import free_lab_name
 from mujoco_mojo.utils.sensai.tools.lab_graph_delta import LabDraft
 from mujoco_mojo.utils.sensai.tools.plot_summary import parse_plots
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
@@ -419,13 +416,7 @@ def _new_lab_name(graph: LabGraph) -> str:
         ),
         "",
     )
-    base = _sanitize_lab_name(label)
-    name = base
-    number = 2
-    while _resolve_lab_path(name).exists():
-        name = f"{base}_{number}"
-        number += 1
-    return name
+    return free_lab_name(label)
 
 
 def _lab_update(lab: OpenLab | None, deps: SensAIDeps) -> dict[str, Any] | None:
@@ -435,13 +426,13 @@ def _lab_update(lab: OpenLab | None, deps: SensAIDeps) -> dict[str, Any] | None:
         return None
     if draft.new:
         tab_id = None
-        name = _new_lab_name(draft.graph)
+        name = draft.name or _new_lab_name(draft.graph)
     else:
         start, _ = _open_lab(lab)
-        if lab is None or draft.graph == start.graph:
+        if lab is None or (draft.graph == start.graph and not draft.name):
             return None
         tab_id = lab.tab_id
-        name = lab.name
+        name = draft.name or lab.name
     return {
         "tab_id": tab_id,
         "name": name,

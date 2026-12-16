@@ -84,6 +84,9 @@ class LabDraft(BaseModel):
     new: bool = False
     """Whether this is a lab of its own, and not an edit of the open one."""
 
+    name: str = ""
+    """The name the agent gave the lab, folders included, or empty to leave its name as it is."""
+
 
 def _ref(node_id: int, draft: LabDraft) -> str:
     name = next((n for n, i in draft.names.items() if i == node_id), None)
@@ -816,6 +819,8 @@ def make_template(draft: LabDraft) -> LabDraft:
 
     after = draft.model_copy(deep=True)
     after.new = True
+    # a name given to the lab is not the template's
+    after.name = ""
     columns = [str(n.properties.get("column", "")) for n in read]
     short = [column.rsplit("/", 1)[-1] for column in columns]
     for node in after.graph.nodes:

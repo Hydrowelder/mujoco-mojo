@@ -88,6 +88,31 @@ describe("applyLabUpdate", () => {
     expect(tabs[1]!.arrange).toBeUndefined();
   });
 
+  it("gives the tab the name SensAI chose", () => {
+    const tab = savedTab();
+    applyLabUpdate([tab], tab.id, { tab_id: tab.id, name: "arm/speed", graph: after }, openLabOf(tab));
+    expect(tab.name).toBe("arm/speed");
+  });
+
+  it("keeps a name the tab was given while SensAI worked", () => {
+    const tab = savedTab();
+    const sent = openLabOf(tab);
+    tab.name = "mine";
+    applyLabUpdate([tab], tab.id, { tab_id: tab.id, name: "speed", graph: after }, sent);
+    expect(tab.name).toBe("mine");
+  });
+
+  it("names a copy as SensAI chose", () => {
+    const tab = savedTab();
+    const sent = openLabOf(tab);
+    tab.graph = graph(node(1, [300, 20]));
+    const tabs = [tab];
+
+    applyLabUpdate(tabs, tab.id, { tab_id: tab.id, name: "arm/speed", graph: after }, sent);
+
+    expect(tabs[1]!.name).toBe("arm/speed");
+  });
+
   it("puts a new lab in a new tab, unsaved and to be laid out", () => {
     const tab = savedTab();
     const tabs = [tab];

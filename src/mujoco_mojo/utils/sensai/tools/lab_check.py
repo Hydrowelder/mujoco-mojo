@@ -7,15 +7,14 @@ What SensAI reads from disk for a lab: the open trial and the saved templates.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from mujoco_mojo.utils.dataframe import MojoDataFrame
-from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
-from mujoco_mojo.utils.layers.dojo import lab_run
+from mujoco_mojo.utils.layers.dojo import lab_problems, lab_run
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
@@ -23,30 +22,182 @@ from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
     _lab_column_metadata_cached,
     _lab_dir_mtime,
     _resolve_lab_path,
+    _sanitize_lab_name,
+    _sanitize_lab_path,
 )
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 from mujoco_mojo.utils.statusing import JobStatus
 
-__all__ = ["check_outputs", "input_metadata", "saved_templates", "trial_telemetry"]
+from . import lab_graph_delta as engine
+
+__all__ = [
+    "check_outputs",
+    "free_lab_name",
+    "input_metadata",
+    "inspect_labs",
+    "is_saved",
+    "saved_names",
+    "saved_templates",
+    "trial_telemetry",
+    "usable_name",
+]
 
 logger = get_logger(__name__)
+
+_MOST_LISTED = 20
+"""How many labs with problems are shown in full when all are checked."""
+
+_MOST_NAMED = 50
+"""How many saved labs are named when one asked for is not there."""
+
+
+def _read_labs() -> tuple[dict[str, tuple[dict[str, Any], LabGraph]], dict[str, str]]:
+    """Every saved lab by name, as written and as read, and why each that cannot be read cannot."""
+    folder = _get_lab_dir()
+    found: dict[str, tuple[dict[str, Any], LabGraph]] = {}
+    unread: dict[str, str] = {}
+    for path in sorted(folder.rglob("*.json")):
+        name = path.relative_to(folder).with_suffix("").as_posix()
+        try:
+            graph = json.loads(path.read_text(encoding="utf-8"))
+            found[name] = graph, LabGraph.model_validate(graph)
+        except Exception as exc:
+            logger.warning(f"Could not read the lab {path}: {exc}")
+            unread[name] = str(exc).split("\n")[0]
+    return found, unread
+
+
+def saved_names() -> tuple[list[str], list[str]]:
+    """The names of the saved labs, and their folders, the empty ones included."""
+    folder = _get_lab_dir()
+    labs = sorted(
+        p.relative_to(folder).with_suffix("").as_posix() for p in folder.rglob("*.json")
+    )
+    folders = sorted(
+        p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_dir()
+    )
+    return labs, folders
+
+
+def is_saved(name: str) -> bool:
+    """Whether a saved lab has this name."""
+    return _resolve_lab_path(name).exists()
+
+
+def free_lab_name(name: str) -> str:
+    """`name` made safe to save under, folders included, with a number added while a saved lab has it, so saving cannot overwrite one."""
+    base = _sanitize_lab_name(name)
+    free = base
+    number = 2
+    while is_saved(free):
+        free = f"{base}_{number}"
+        number += 1
+    return free
+
+
+def usable_name(name: str) -> bool:
+    """Whether anything is left of a name once it is made safe, for the lab itself and not only its folders."""
+    return bool(_sanitize_lab_path(name.rpartition("/")[2]))
 
 
 def saved_templates() -> dict[str, dict[str, Any]]:
     """The graph of every saved lab that is a template, by name. One that cannot be read is left out."""
-    folder = _get_lab_dir()
-    found: dict[str, dict[str, Any]] = {}
-    for path in sorted(folder.rglob("*.json")):
-        try:
-            graph = json.loads(path.read_text(encoding="utf-8"))
-            nodes = LabGraph.model_validate(graph).nodes
-        except Exception as exc:
-            logger.warning(f"Could not read the lab {path}: {exc}")
+    return {
+        name: graph
+        for name, (graph, read) in _read_labs()[0].items()
+        if any(n.kind in ("template_in", "template_out") for n in read.nodes)
+    }
+
+
+def _problem_lines(
+    graph: LabGraph,
+    telemetry: Path | None,
+    metadata: Mapping[str, ColumnMetadata],
+) -> list[str]:
+    """One line for each thing wrong with a lab, naming the node, as the Lab's problems list finds them."""
+    lines = []
+    for problem in lab_problems.find_problems(
+        graph, telemetry, _resolve_lab_path, metadata
+    ):
+        node = None if problem.node is None else graph.node(problem.node)
+        if node is None:
+            lines.append(f"- {problem.message}")
             continue
-        if any(n.kind in ("template_in", "template_out") for n in nodes):
-            found[path.relative_to(folder).with_suffix("").as_posix()] = graph
-    return found
+        what = node.properties.get("column") or node.properties.get("label")
+        named = f' "{what}"' if what else ""
+        lines.append(f"- n{node.id} ({node.kind}{named}): {problem.message}")
+    kinds = {n.kind for n in graph.nodes}
+    if "signal_out" not in kinds:
+        lines.append(
+            "- It is a template, so it was not run. Check a lab that uses it."
+            if "template_out" in kinds
+            else "- It has no output yet."
+        )
+    return lines
+
+
+def inspect_labs(
+    open_lab: engine.LabDraft,
+    open_name: str,
+    saved: Sequence[str],
+    every_saved: bool,
+    telemetry: Path | None,
+    metadata: Mapping[str, ColumnMetadata],
+) -> str:
+    """
+    What is wrong with the open lab, or with `saved` labs or `every_saved` one.
+
+    A saved lab asked for by name is shown with its nodes, since the model cannot see it otherwise. When all are checked, only the ones with problems are listed, up to `_MOST_LISTED`.
+    """
+    text = [
+        "Checked on the open trial."
+        if telemetry is not None
+        else "No trial is open, so nothing was run and only the wiring and units were checked."
+    ]
+
+    if not saved and not every_saved:
+        if not open_lab.graph.nodes:
+            return "The open lab is empty. To check saved labs, name them in saved_labs or set every_saved_lab."
+        title = f'The open lab "{open_name}"' if open_name else "The open lab"
+        lines = _problem_lines(open_lab.graph, telemetry, metadata)
+        text += [f"{title}:", *(lines or ["No problems found."])]
+        return "\n".join(text)
+
+    labs, unread = _read_labs()
+    names = sorted({*labs, *unread}) if every_saved else list(saved)
+    if not names:
+        return "There are no saved labs."
+    fine: list[str] = []
+    more: list[str] = []
+    listed = 0
+    for name in names:
+        if name in unread:
+            lines = [f"- It cannot be read: {unread[name]}"]
+        elif name in labs:
+            lines = _problem_lines(labs[name][1], telemetry, metadata)
+        else:
+            known = ", ".join(sorted({*labs, *unread})[:_MOST_NAMED]) or "none"
+            text.append(f'No saved lab is named "{name}". The saved labs are: {known}.')
+            continue
+        if every_saved and not lines:
+            fine.append(name)
+        elif every_saved and listed == _MOST_LISTED:
+            more.append(name)
+        else:
+            listed += 1
+            text.append(f'Saved lab "{name}":')
+            if not every_saved and name in labs:
+                text.append(
+                    engine.describe_lab(engine.LabDraft(graph=labs[name][1]), metadata)
+                )
+                text.append("Problems:")
+            text += lines or ["No problems found."]
+    if more:
+        text.append(f"These have problems too: {', '.join(more)}.")
+    if fine:
+        text.append(f"No problems found in: {', '.join(fine)}.")
+    return "\n".join(text)
 
 
 def trial_telemetry(job: JobStatus | None, trial_num: int | None) -> Path | None:
@@ -84,20 +235,12 @@ def input_metadata(
 def _summary(label: str, series: pl.Series) -> str:
     values = series.cast(pl.Float64)
     finite = values.filter(values.is_finite().fill_null(False))
+    found = lab_run.flaws(series)
     if finite.is_empty():
-        return f'"{label}": WARNING, it has no values at all, only missing or infinite ones.'
+        return f'"{label}": WARNING, {found[0]}.'
     low, high, mean = finite.min(), finite.max(), finite.mean()
     line = f'"{label}": min {low:.4g}, max {high:.4g}, mean {mean:.4g}.'
-    if low == high:
-        line += (
-            " WARNING: all zeros."
-            if low == 0
-            else " WARNING: flat, the same at every sample."
-        )
-    missing = len(values) - len(finite)
-    if missing:
-        line += f" WARNING: {missing} of {len(values)} samples are missing or infinite."
-    return line
+    return line + "".join(f" WARNING: {flaw}." for flaw in found)
 
 
 def check_outputs(graph: LabGraph, telemetry: Path | None) -> list[str]:
@@ -108,20 +251,7 @@ def check_outputs(graph: LabGraph, telemetry: Path | None) -> list[str]:
     if telemetry is None:
         return ["The lab was not run on data, since no trial is open."]
     try:
-        available = pl.read_parquet_schema(telemetry)
-        read = [lab_run.split_lab_column(c) for c in executor.signal_in_columns]
-        others = lab_run.load_executors(
-            (lab[0] for lab in read if lab), _resolve_lab_path
-        )
-        needed = lab_run.lab_inputs([executor, *others.values()], available)
-        frame = MojoDataFrame.read_parquet(telemetry, columns=sorted(needed))
-        frame = lab_run.run_labs(frame, others)
-        absent = [
-            column
-            for column in executor.signal_in_columns
-            if column not in frame.columns and column != TIME_COLUMN_NAME
-        ]
-        outputs = executor.execute(frame)
+        absent, outputs = lab_run.run_on_trial(executor, telemetry, _resolve_lab_path)
     except Exception as exc:
         logger.warning(f"Could not check the lab on {telemetry}: {exc}")
         return [f"The lab failed on the open trial: {str(exc).split(chr(10))[0]}"]
