@@ -54,7 +54,7 @@ def split_lab_column(column: str) -> tuple[str, str] | None:
 def load_executors(
     names: Iterable[str], resolve: Callable[[str], Path]
 ) -> dict[str, LabExecutor]:
-    """The named labs and every lab whose outputs they read. A lab that is missing or cannot be read is left out."""
+    """The named labs and every lab whose outputs they read, without their Inspectors. A lab that is missing or cannot be read is left out."""
     executors: dict[str, LabExecutor] = {}
     waiting = list(names)
     while waiting:
@@ -65,7 +65,9 @@ def load_executors(
         if not path.exists():
             continue
         try:
-            executor = LabExecutor(json.loads(path.read_text(encoding="utf-8")))
+            executor = LabExecutor(
+                json.loads(path.read_text(encoding="utf-8")), inspectors=False
+            )
         except Exception as exc:
             logger.warning(f"Lab '{name}' could not be read: {exc}")
             continue
@@ -168,8 +170,10 @@ def run_on_trial(
     return absent, executor.execute(frame)
 
 
-def flaws(series: pl.Series, by_frequency: bool = False) -> list[str]:
-    """What looks wrong with a lab's output: no values at all, all zeros, flat, or missing ones. An output that is `by_frequency` may end early."""
+def flaws(
+    series: pl.Series, by_frequency: bool = False, trimmed: bool = False
+) -> list[str]:
+    """What looks wrong with a lab's output: no values at all, all zeros, flat, or missing ones. An output that is `by_frequency` may end early, and one that is `trimmed` may have gaps."""
     values = series.cast(pl.Float64)
     if by_frequency:
         # the rows past the end of a spectrum are empty by design
@@ -184,6 +188,6 @@ def flaws(series: pl.Series, by_frequency: bool = False) -> list[str]:
             "all zeros" if finite.min() == 0 else "flat, the same at every sample"
         )
     missing = len(values) - len(finite)
-    if missing:
+    if missing and not trimmed:
         found.append(f"{missing} of {len(values)} samples are missing or infinite")
     return found

@@ -1143,3 +1143,28 @@ tracking-widest styling every caller's <label> already has - CSS
             {% endif %}
         </div>
         {% endmacro %}
+
+{# a value of the signal a filter's whereCol names: its labels when it is an enum, else a number.
+   sits in a filter's parameter row, where `f`, `param`, `fi` and `temp` are in scope #}
+{% macro filter_col_value() -%}
+<template x-if="param.type === 'col_value' && filterValueLabels(f.whereCol).length">
+    <select @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value === '' ? null : Number($event.target.value)); isDirty = true"
+            class="input-field flex-1 min-w-0 px-2 py-1 text-xs">
+        <option value=""
+                :selected="f[param.name] == null">- not zero -</option>
+        <template x-for="[label, code] in filterValueLabels(f.whereCol)"
+                  :key="code">
+            <option :value="code"
+                    :selected="f[param.name] === code"
+                    x-text="label"></option>
+        </template>
+    </select>
+</template>
+<template x-if="param.type === 'col_value' && !filterValueLabels(f.whereCol).length">
+    <input type="text"
+           :value="f[param.name]"
+           @change="const v = readFilterNumber($event.target.value, true); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
+           placeholder="not zero"
+           class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right" />
+</template>
+{%- endmacro %}

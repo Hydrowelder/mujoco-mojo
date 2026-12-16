@@ -15,7 +15,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from mujoco_mojo.runtime.signal_manager import SignalManager
-from mujoco_mojo.utils.layers.dojo import lab_inspect, lab_problems
+from mujoco_mojo.utils.layers.dojo import (
+    lab_index,
+    lab_inspect,
+    lab_problems,
+    lab_run,
+)
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
@@ -110,6 +115,18 @@ class TestSpectrum:
 
         assert frequency == pytest.approx(5.0, abs=0.5)
         assert amplitude == pytest.approx(2.0, rel=0.05)
+
+    def test_missing_ends_are_left_out_of_the_transform(self) -> None:
+        df = sine()
+        time = df["time"]
+        kept = df["x"].to_list()[100:300]
+        x = pl.Series([None] * 100 + kept + [None] * (len(df) - 300))
+
+        frequencies, amplitudes = spectrum(x, time)
+
+        alone = spectrum(pl.Series(kept), time[100:300])
+        assert frequencies.to_list() == pytest.approx(alone[0].to_list())
+        assert amplitudes.to_list() == pytest.approx(alone[1].to_list())
 
     def test_one_sample_is_refused(self) -> None:
         with pytest.raises(ValueError, match="two samples"):
@@ -287,6 +304,32 @@ class TestInspect:
         assert len(rows) <= 100
         assert 1234 in rows
         assert np.all(np.diff(rows) > 0)
+
+    def test_only_the_open_lab_runs_what_an_inspector_shows(
+        self, tmp_path: Path
+    ) -> None:
+        # `shown` is only looked at, `x` is looked at and saved
+        lab = graph(
+            signal_in(1, "shown"),
+            (2, "Smoothing/low_pass", [1], {}),
+            signal_in(3, "x"),
+            (4, "Display/inspector", [None, 2, 3], {}),
+            (5, "Signal/signal_out", [3], {"label": "y"}),
+        )
+
+        kept = LabExecutor(lab, inspectors=False)
+
+        assert LabExecutor(lab).signal_in_columns == ["shown", "x"]
+        assert kept.signal_in_columns == ["x"]
+        assert sorted(kept.nodes) == [3, 5]
+        assert list(kept.execute(sine())) == ["y"]
+        assert kept.inspected == {}
+        path = tmp_path / "watched.json"
+        path.write_text(json.dumps(lab), encoding="utf-8")
+        loaded = lab_run.load_executors(["watched"], lambda name: path)
+        assert loaded["watched"].signal_in_columns == ["x"]
+        (listed,) = lab_index.read_labs(tmp_path)
+        assert listed.signal_in_columns == ["x"]
 
     def test_an_unwired_node_ahead_of_an_inspector_is_a_problem(self) -> None:
         lab = graph(

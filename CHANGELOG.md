@@ -13,6 +13,9 @@
 - A Signal Lab Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
 - A Signal Lab FFT node gives the amplitude and frequency of a signal, to inspect or plot
 - A Signal Lab Variable node gives the trial number, a named value or a metric as a signal
+- A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
+- Signal Lab Select, Logic, Not, and Timing nodes
+- Resting on the middle of a Signal Lab wire plots the signal on it
 - The Signal Lab marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
 - SensAI's lab and plot edits appear as it makes them, and stay when you stop it
 - A Continue button on SensAI's reply goes on after a message runs out of model requests
@@ -24,7 +27,7 @@
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
 - The Signal Lab's canvas, nodes, and menus follow the light theme
-- Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, and a derivative against a signal that is standing still is missing there, so results differ slightly
+- Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 
 ### Fixed
 
@@ -33,6 +36,8 @@
 - The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
 - Long chains of labs run much faster
 - Signal Lab Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
+- Derivative and Integral filters use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step
+- Filters no longer read a missing sample as zero, or as the first or last value of a signal
 
 ## [2.9.0] - 2026-12-14
 

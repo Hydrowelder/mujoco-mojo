@@ -23,7 +23,7 @@ def spectrum(
     """
     The frequencies of a signal and the amplitude at each, so that a sine of amplitude A peaks at about A.
 
-    An uneven time step is resampled to an even one, and missing samples are filled in from their neighbors.
+    An uneven time step is resampled to an even one. The transform runs from the first sample there is to the last, with any missing between them filled in from their neighbors.
 
     Raises:
         ValueError: If there are fewer than two samples to work with, or time does not move forward.
@@ -34,8 +34,9 @@ def spectrum(
     known = np.isfinite(t) & np.isfinite(y)
     if known.sum() < 2:
         raise ValueError("A spectrum needs at least two samples.")
+    rows = np.flatnonzero(known)
+    count = int(rows[-1] - rows[0]) + 1
     t, y = t[known], y[known]
-    count = len(signal)
     step = float(t[-1] - t[0]) / (count - 1)
     if step <= 0:
         raise ValueError("A spectrum needs time to move forward.")

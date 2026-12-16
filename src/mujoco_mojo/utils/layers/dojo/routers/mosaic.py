@@ -42,8 +42,6 @@ from mujoco_mojo.utils.filters.filters import ureg as _ureg
 from mujoco_mojo.utils.filters.filters import AnyFilter as _AnyFilter
 from mujoco_mojo.utils.filters.filters import BaseFilter as _BaseFilter
 from mujoco_mojo.utils.filters.filters import FilterType as _FilterType
-from mujoco_mojo.utils.filters.filters import RotationFilter as _RotationFilter
-from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationFilter
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
@@ -155,7 +153,7 @@ def _downsample(
 
     Uses uniform time-domain buckets when a time column is present: the full time range is divided into `max_points` equal-width intervals and one row is kept per interval. This gives equal temporal coverage regardless of variable timestep. Falls back to a uniform index stride when no time column exists.
 
-    The columns of `keep_peaks` also keep their lows and highs, so up to that many more rows each come back. They are spectra, whose narrow peaks a stride would skip.
+    The columns of `keep_peaks` also keep their lows and highs, so up to that many more rows each come back. They are the ones with short features a stride would skip, such as a spectrum's narrow peaks.
     """
     lengths = {len(v) for v in data.values()}
     if not lengths:
@@ -741,6 +739,8 @@ async def get_filter_schema() -> list[dict[str, Any]]:
             return "vec_col"
         if prop.get("ui_type") == "select":
             return "select"
+        if prop.get("ui_type") == "col_value":
+            return "col_value"
         if "anyOf" in prop:
             non_null = [s for s in prop["anyOf"] if s.get("type") != "null"]
             prop = non_null[0] if non_null else {}
@@ -791,6 +791,8 @@ async def get_filter_schema() -> list[dict[str, Any]]:
             }
             if p["type"] == "select" and "enum" in prop:
                 p["options"] = prop["enum"]
+            if any(s.get("type") == "null" for s in prop.get("anyOf", [])):
+                p["nullable"] = True
             if "minimum" in prop_clean:
                 p["min"] = prop_clean["minimum"]
             if "maximum" in prop_clean:
@@ -1469,10 +1471,28 @@ async def get_trial_data(
         # determine columns to request
         fetch_targets = [c for c in requested if c in available_cols]
 
+        # ── The other signals the filters read ────────────────────────────────
+        filter_reads: set[str] = set()
+        if filters:
+            try:
+                for col, stack in _filter_adapter.validate_python(
+                    json.loads(filters)
+                ).items():
+                    for f in stack:
+                        filter_reads.update(f.columns_read(col))
+            except Exception:
+                pass  # the full parse below reports it
+        filter_reads -= set(requested)
+        fetch_targets.extend(sorted(filter_reads & set(available_cols)))
+
         # ── Collect lab SI columns before building the df ─────────────────────
         # Lab virtual columns are computed from the graph, not read from parquet.
         # We load executors now so we can add their parquet SI deps to fetch_targets.
-        lab_cols = [c for c in requested if c.startswith(f"{_LAB_PREFIX}/")]
+        lab_cols = [
+            c
+            for c in [*requested, *sorted(filter_reads)]
+            if c.startswith(f"{_LAB_PREFIX}/")
+        ]
         lab_executors: dict[str, Any] = {}
 
         if lab_cols:
@@ -1486,48 +1506,6 @@ async def get_trial_data(
                 for c in lab_run.lab_inputs(lab_executors.values(), available_cols)
                 if c not in existing_targets
             )
-
-        # ── Pre-flight: ensure Rotation/Translation filter dependencies are fetched ──
-        # Parse filters early (errors are tolerated; full parse happens again below).
-        if filters:
-            try:
-                _preflight = _filter_adapter.validate_python(json.loads(filters))
-                _existing = set(fetch_targets)
-                for _col, _flist in _preflight.items():
-                    for _f in _flist:
-                        if not isinstance(_f, (_RotationFilter, _TranslationFilter)):
-                            continue
-                        # Sibling vector components for the column being transformed -
-                        # fetched unconditionally (cheap if unused) since either
-                        # quat_col or origin_col alone is enough to need them, and a
-                        # RotationFilter with neither set is just a no-op.
-                        if (
-                            _col.endswith(":x")
-                            or _col.endswith(":y")
-                            or _col.endswith(":z")
-                        ):
-                            _base = _col.rsplit(":", 1)[0]
-                            for _comp in ("x", "y", "z"):
-                                _sib = f"{_base}:{_comp}"
-                                if _sib in available_cols and _sib not in _existing:
-                                    fetch_targets.append(_sib)
-                                    _existing.add(_sib)
-                        # Quaternion components (RotationFilter only, when set)
-                        if isinstance(_f, _RotationFilter) and _f.quat_col:
-                            for _comp in ("w", "x", "y", "z"):
-                                _qc = f"{_f.quat_col}:{_comp}"
-                                if _qc in available_cols and _qc not in _existing:
-                                    fetch_targets.append(_qc)
-                                    _existing.add(_qc)
-                        # Origin (frame position) components, when set
-                        if _f.origin_col:
-                            for _comp in ("x", "y", "z"):
-                                _oc = f"{_f.origin_col}:{_comp}"
-                                if _oc in available_cols and _oc not in _existing:
-                                    fetch_targets.append(_oc)
-                                    _existing.add(_oc)
-            except Exception:
-                pass
 
         # early exit for no found columns
         if not fetch_targets:
@@ -1589,7 +1567,7 @@ async def get_trial_data(
         if lab_executors:
             exec_df = lab_run.run_labs(df, lab_executors)
             for col in lab_cols:
-                if col in exec_df.columns:
+                if col in requested and col in exec_df.columns:
                     data[col] = _json_safe_list(exec_df[col])
 
         column_meta = column_manifest["column_metadata"]
@@ -1633,7 +1611,7 @@ async def get_trial_data(
                 for f in filter_list:
                     f = origin_for_positions_only(f, _transform_type_of(col))
                     # context-aware filters (e.g. derivative/integral wrt another col)
-                    ctx = f.apply_with_context(series, df)
+                    ctx = f.apply_with_context(series, exec_df)
                     if ctx is not None:
                         series = ctx
                     else:
@@ -1643,12 +1621,22 @@ async def get_trial_data(
             data[col] = _json_safe_list(series)
 
         if max_points is not None:
-            spectra = {
+            # what a stride could skip over: a spectrum's peaks, a short kept stretch and a pulse
+            sharp = {
                 lab_run.lab_column(name, output)
                 for name, executor in lab_executors.items()
-                for output in executor.spectral_outputs
+                for output in (
+                    executor.spectral_outputs
+                    | executor.trimmed_outputs
+                    | executor.pulse_outputs
+                )
             }
-            data = _downsample(data, max_points, spectra)
+            sharp.update(
+                col
+                for col, stack in col_filters.items()
+                if any(f.type == _FilterType.TRIM for f in stack)
+            )
+            data = _downsample(data, max_points, sharp)
 
         return {
             "columns": column_manifest,

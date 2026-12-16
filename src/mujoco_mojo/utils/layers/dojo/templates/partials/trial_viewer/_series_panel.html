@@ -396,7 +396,7 @@
                                      data-tour-when="after pressing Filter settings"
                                      x-transition
                                      class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
-                                    {% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
+                                    {% from 'partials/trial_viewer/_macros.html' import field_help_icon, filter_col_value %}
                                     <template x-for="param in (getFilterSchema(f.type)?.params ?? [])"
                                               :key="param.name">
                                         <div class="flex items-center gap-2">
@@ -414,11 +414,12 @@
                                             <template x-if="param.type === 'float'">
                                                 <input type="text"
                                                        :value="f[param.name]"
-                                                       @keydown.enter.prevent="const v = evalMathExpr($event.target.value); if (v !== null) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v; } else $event.target.select()"
-                                                       @blur="const v = evalMathExpr($event.target.value); if (v !== null) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
+                                                       @keydown.enter.prevent="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v ?? ''; } else $event.target.select()"
+                                                       @blur="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
                                                        class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right"
                                                        title="Supports arithmetic: e.g. 180/pi, sqrt(2), sin(0.5)" />
                                             </template>
+                                            {{ filter_col_value() }}
                                             <template x-if="param.type === 'bool'">
                                                 <input type="checkbox"
                                                        :checked="f[param.name]"
@@ -1719,7 +1720,7 @@
                                                          data-tour-when="after pressing Filter settings"
                                                          x-transition
                                                          class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
-                                                        {% from 'partials/trial_viewer/_macros.html' import field_help_icon %}
+                                                        {% from 'partials/trial_viewer/_macros.html' import field_help_icon, filter_col_value %}
                                                         <template x-for="param in (getFilterSchema(f.type)?.params ?? [])"
                                                                   :key="param.name">
                                                             <div class="flex items-center gap-2">
@@ -1738,11 +1739,12 @@
                                                                 <template x-if="param.type === 'float'">
                                                                     <input type="text"
                                                                            :value="f[param.name]"
-                                                                           @keydown.enter.prevent="const v = evalMathExpr($event.target.value); if (v !== null) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v; } else $event.target.select()"
-                                                                           @blur="const v = evalMathExpr($event.target.value); if (v !== null) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
+                                                                           @keydown.enter.prevent="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v ?? ''; } else $event.target.select()"
+                                                                           @blur="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
                                                                            class="input-field flex-1 px-2 py-1 text-xs text-right"
                                                                            title="Supports arithmetic: e.g. 180/pi, sqrt(2), sin(0.5)" />
                                                                 </template>
+                                                                {{ filter_col_value() }}
                                                                 <!-- bool -->
                                                                 <template x-if="param.type === 'bool'">
                                                                     <input type="checkbox"

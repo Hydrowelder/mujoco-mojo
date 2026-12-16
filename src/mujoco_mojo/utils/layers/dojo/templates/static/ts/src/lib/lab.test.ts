@@ -238,6 +238,25 @@ describe("missingSignals", () => {
     expect(missingSignals(graph, ["a"])).toEqual(["gone"]);
   });
 
+  it("leaves out a signal that only an Inspector reads, however far off", () => {
+    const wired = {
+      nodes: [
+        { id: 1, type: "Signal/signal_in", properties: { column: "shown" } },
+        { id: 2, type: "Smoothing/low_pass" },
+        { id: 3, type: "Display/inspector" },
+        { id: 4, type: "Signal/signal_in", properties: { column: "used" } },
+        { id: 5, type: "Signal/signal_out" },
+      ],
+      links: [
+        [1, 1, 0, 2, 0, "signal"],
+        [2, 2, 0, 3, 1, "signal"],
+        [3, 4, 0, 3, 2, "signal"],
+        [4, 4, 0, 5, 0, "signal"],
+      ],
+    };
+    expect(missingSignals(wired, ["a"])).toEqual(["used"]);
+  });
+
   it("finds nothing before the columns are known, or with no graph", () => {
     expect(missingSignals(graph, [])).toEqual([]);
     expect(missingSignals(null, ["a"])).toEqual([]);

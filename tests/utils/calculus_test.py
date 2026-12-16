@@ -72,7 +72,12 @@ class TestIntegral:
         assert area[4] == pytest.approx(6.0)
         assert area[-1] == pytest.approx(0.0)
 
-    def test_a_missing_sample_is_bridged_and_stays_missing(self) -> None:
-        y = pl.Series("y", [1.0, 1.0, None, 1.0])
+    def test_nothing_is_added_across_a_gap(self) -> None:
+        y = pl.Series("y", [1.0, 1.0, None, None, 1.0, 1.0])
 
-        assert integral(y, dt=1.0).to_list() == [0.0, 1.0, None, 3.0]
+        assert integral(y, dt=1.0).to_list() == [0.0, 1.0, None, None, 1.0, 2.0]
+
+    def test_it_starts_from_zero_at_the_first_sample_there_is(self) -> None:
+        y = pl.Series("y", [None, None, 1.0, 1.0])
+
+        assert integral(y, dt=1.0).to_list() == [None, None, 0.0, 1.0]

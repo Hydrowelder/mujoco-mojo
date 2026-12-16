@@ -151,12 +151,39 @@ export function resolveLabSchemas(
   };
 }
 
+interface SavedNode {
+  id?: number;
+  type?: string;
+  properties?: { column?: unknown };
+}
+
+interface SavedGraph {
+  nodes?: SavedNode[];
+  links?: [number, number, number, number, ...unknown[]][];
+}
+
+// the nodes that are not Inspectors and do not feed only them, as `LabExecutor` runs a saved lab
+function withoutInspectors({ nodes = [], links = [] }: SavedGraph): SavedNode[] {
+  const feeds = new Map<number | undefined, number[]>();
+  for (const [, from, , to] of links) feeds.set(from, [...(feeds.get(from) ?? []), to]);
+  const dropped = new Set(nodes.filter((n) => n.type?.split("/").pop() === "inspector").map((n) => n.id));
+  for (let more = dropped.size > 0; more; ) {
+    more = false;
+    for (const node of nodes) {
+      if (!dropped.has(node.id) && feeds.get(node.id)?.every((to) => dropped.has(to))) {
+        dropped.add(node.id);
+        more = true;
+      }
+    }
+  }
+  return nodes.filter((n) => !dropped.has(n.id));
+}
+
 // the signals a graph's Signal In nodes read that are not among `columns`, by the rule that makes a saved lab invalid.
 // none while the trial's columns are not known yet
 export function missingSignals(graph: object | null, columns: readonly string[]): string[] {
   if (!columns.length) return [];
-  const nodes = (graph as { nodes?: { type?: string; properties?: { column?: unknown } }[] } | null)?.nodes ?? [];
-  const read = nodes.flatMap((n) => {
+  const read = withoutInspectors((graph as SavedGraph | null) ?? {}).flatMap((n) => {
     const column = n.type?.split("/").pop() === "signal_in" ? n.properties?.column : undefined;
     return typeof column === "string" && column ? [column] : [];
   });

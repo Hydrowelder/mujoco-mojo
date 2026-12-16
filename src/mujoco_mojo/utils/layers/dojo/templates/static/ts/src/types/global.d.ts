@@ -135,6 +135,14 @@ declare global {
     ): void;
     mojoLabSetInspecting?(loading: boolean): void;
     mojoLabWireNode?: typeof import("../lib/lab-wiring").wireNewNode;
+    mojoLabTrim: Pick<
+      typeof import("../lib/lab-trim"),
+      "parseBox" | "equalsWidget"
+    >;
+    mojoLabDrawPeek?(
+      ctx: CanvasRenderingContext2D,
+      canvas: import("../lib/lab-peek").LabCanvas,
+    ): void;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it

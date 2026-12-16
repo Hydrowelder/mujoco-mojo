@@ -298,6 +298,27 @@ class CompareSettings(BaseModel):
     """How a is compared with b: gt (>), gte (>=), lt (<), lte (<=), eq (==) or neq (!=)."""
 
 
+class LogicSettings(BaseModel):
+    """How a Logic node joins its inputs."""
+
+    model_config = _CLOSED
+
+    operator: Literal["and", "or", "xor"] = Field(default="and")
+    """`and` is true where every input is, `or` where any is, and `xor` where an odd number are."""
+
+
+class TimingSettings(BaseModel):
+    """What a Timing node makes of when its signal is true."""
+
+    model_config = _CLOSED
+
+    mode: Literal["latch", "held", "edge"] = Field(default="latch")
+    """`latch`: true from the first time the signal is. `held`: true once it has been true for `seconds`. `edge`: true only on the sample where it turns true."""
+
+    seconds: float = Field(default=0.0, ge=0)
+    """How long the signal has to stay true, for `held`."""
+
+
 def _choices(annotation: Any) -> tuple[str, ...]:
     """The values a `Literal` or enum annotation allows, looking through `Optional` and `Annotated`."""
     if get_origin(annotation) is Literal:
@@ -461,6 +482,34 @@ NODE_TYPES: dict[str, NodeType] = {
         _filter("Bounding/taring", filters.TaringFilter),
         _filter("Bounding/normalize", filters.NormalizeFilter),
         _filter("Bounding/round", filters.RoundFilter, ("method", "decimals")),
+        NodeType(
+            key="Bounding/trim",
+            description="Keeps the signal from start to end, in seconds, and where the condition equals a value or is not zero. The rest is missing.",
+            inputs=("signal", "condition"),
+            optional_inputs=1,
+            settings=filters.TrimFilter,
+            fields=("start", "end", "equals"),
+        ),
+        NodeType(
+            key="Logic/select",
+            description="`then` where the condition is not zero, and `else` where it is.",
+            inputs=("condition", "then", "else"),
+        ),
+        NodeType(
+            key="Logic/logic",
+            description="1 where every input, any input or an odd number of inputs is not zero, as the operator says, else 0.",
+            inputs=_PAIR,
+            repeats=True,
+            settings=LogicSettings,
+            fields=("operator",),
+        ),
+        NodeType(key="Logic/not", description="1 where the signal is zero, else 0."),
+        NodeType(
+            key="Logic/timing",
+            description="1 from the first time the signal is not zero, once it has been so for some seconds, or only when it turns so, as the mode says.",
+            settings=TimingSettings,
+            fields=("mode", "seconds"),
+        ),
         NodeType(
             key="Statistics/over_time",
             description="Reduces one signal over the whole trial to one value, the same at every sample. It does not combine several signals, which across_signals does.",

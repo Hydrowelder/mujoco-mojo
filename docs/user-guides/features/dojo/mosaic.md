@@ -241,7 +241,7 @@ Your tabs are remembered by your browser, so a reload brings them back. [Profile
 Click a signal's name in the ribbon to open its settings. They apply to that one line, once you press **Apply Changes**:
 
 - **Legend Label, Width, Opacity, Style and Marker** change how the line is drawn and named in the legend.
-- **Filters** are a stack that runs in order on the signal before it is plotted: low pass, derivative, rolling mean, unit conversion, rotation and more. Add one from the menu, then set its parameters (a number box accepts arithmetic such as `180/pi` or `sqrt(2)`). You can reorder filters, switch one off without deleting it, duplicate it, or delete it.
+- **Filters** are a stack that runs in order on the signal before it is plotted: low pass, derivative, rolling mean, unit conversion, rotation and more. Add one from the menu, then set its parameters (a number box accepts arithmetic such as `180/pi` or `sqrt(2)`). You can reorder filters, switch one off without deleting it, duplicate it, or delete it. A **Trim** filter keeps the line only over a time range, or while another signal has a given value, such as while a requirement is failing.
 
 <figure markdown="span">
     ![Signal settings](../../../assets/user-guides/light-signal-config.jpg#only-light){ width="40%" height="auto" }

@@ -1,4 +1,4 @@
-import { enumMapOf } from "./lib/enum-axes";
+import { enumMapOf, type EnumMap } from "./lib/enum-axes";
 import {
   breakableLabel,
   formatNum,
@@ -75,6 +75,7 @@ import {
   moveFilter,
   removeFilter,
   setFilterParam,
+  readFilterNumber,
 } from "./lib/filter-stack";
 import { nextAvailableStyle as pickNextStyle } from "./lib/plot-style";
 import {
@@ -270,6 +271,8 @@ import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from
 import { drawInspector, type Box } from "./lib/inspector-plot";
 import { drawSpinner } from "./lib/canvas-spinner";
 import { wireNewNode } from "./lib/lab-wiring";
+import { equalsWidget, parseBox, signalEnums } from "./lib/lab-trim";
+import { drawPeek, hoveredWire, wirePeek, type LabCanvas } from "./lib/lab-peek";
 import {
   EXPANDED_POINTS,
   NODE_POINTS,
@@ -439,6 +442,33 @@ function drawNodeInspector(
   if (loading) {
     drawSpinner(ctx, box, themeColorAlpha("accent-500", 0.2), themeColor("accent-500"), performance.now());
   }
+}
+
+// what is on the wire whose middle dot is hovered
+const _peek = wirePeek(() => window.mojoLabSerialize?.());
+
+// draws it over the canvas, in screen pixels
+function drawWirePeek(ctx: CanvasRenderingContext2D, canvas: LabCanvas, trialId: string) {
+  const now = performance.now();
+  const peek = _peek.at(hoveredWire(canvas), now, trialId);
+  if (!peek) return;
+  drawPeek(
+    ctx,
+    canvas.convertOffsetToCanvas(canvas.over_link_center!._pos),
+    canvas.canvas,
+    peek,
+    {
+      lines: PLOT_COLORS,
+      text: themeColor("ink-strong"),
+      muted: themeColor("ink-secondary"),
+      grid: themeColor("subtle"),
+      well: themeColor("node-well"),
+      border: themeColor("line"),
+      ring: themeColorAlpha("accent-500", 0.2),
+      arc: themeColor("accent-500"),
+    },
+    now,
+  );
 }
 
 // the plot's element, which plotly gives a `_fullLayout` once it has drawn
@@ -1656,6 +1686,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return signalDescriptions(this.columnMetadata);
     },
 
+    // the labels of each signal that is an enum, for the Trim node's dropdown
+    get signalEnums(): Record<string, EnumMap> {
+      return signalEnums(this.columnMetadata);
+    },
+
     hasDistTooltip(entry: DistEntry): boolean {
       return hasTooltipContent(entry);
     },
@@ -2627,6 +2662,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       };
       window.mojoLabDrawInspector = drawNodeInspector;
       window.mojoLabWireNode = wireNewNode;
+      window.mojoLabTrim = { parseBox, equalsWidget };
+      window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -5087,6 +5124,13 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     evalMathExpr,
+    readFilterNumber,
+
+    // the labels of a signal that is an enum, with their codes in order, for a filter's value of it
+    filterValueLabels(column: string | null | undefined): [string, number][] {
+      const map = column ? enumMapOf(this.columnMetadata[column]) : null;
+      return Object.entries(map ?? {}).sort((a, b) => a[1] - b[1]);
+    },
 
     getUnitOptions,
 
@@ -5269,6 +5313,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     // looks for problems, and asks for what the Inspectors plot, once the canvas has been left alone for a moment
     checkLabProblems() {
+      _peek.clear();
       this._syncLabInspector();
       clearTimeout(this._labProblemTimer);
       this._labProblemTimer = setTimeout(() => {
@@ -5507,6 +5552,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this.closeLabInspector();
       this._labInspectKey = null;
       this._labInspectRequests++;
+      _peek.clear();
       window.mojoLabShowInspections?.([]);
       this.labActiveTabId = tabId;
       const tab = this.labTabs.find((t) => t.id === tabId);

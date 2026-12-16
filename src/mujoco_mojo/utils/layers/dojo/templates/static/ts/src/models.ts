@@ -555,7 +555,11 @@ export interface FilterParamSchema {
     | "col"
     | "quat_col"
     | "vec_col"
-    | "select";
+    | "select"
+    // a value of the signal the filter's whereCol names
+    | "col_value";
+  // whether the box may be left blank
+  nullable?: boolean;
   default: number | boolean | string | null;
   options?: string[];
   min?: number;

@@ -20,7 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic.alias_generators import to_camel
 
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
-from mujoco_mojo.utils.filters.calculus import derivative, integral
+from mujoco_mojo.utils.filters.calculus import derivative, integral, values_of
+from mujoco_mojo.utils.filters.logic import stretches, trim
 from mujoco_mojo.utils.log import get_logger
 
 logger = get_logger(__name__)
@@ -61,6 +62,7 @@ __all__ = [
     "TaringFilter",
     "TranslationFilter",
     "TrigFilter",
+    "TrimFilter",
     "UnitFilter",
     "WrapFilter",
     "filter_adapter",
@@ -103,6 +105,21 @@ class FilterType(StrEnum):
     STAT_LAST = "stat_last"
     SORT = "sort"
     REVERSE = "reverse"
+    TRIM = "trim"
+
+
+# which suffixes make up each kind of column a filter's field can name
+_COLUMN_KINDS: dict[str, tuple[str, ...]] = {
+    "col": ("",),
+    "vec_col": (":x", ":y", ":z"),
+    "quat_col": (":x", ":y", ":z", ":w"),
+}
+
+
+def _siblings(column: str) -> list[str]:
+    """The three components of the vector `column` is one of, or nothing."""
+    base, _, suffix = column.rpartition(":")
+    return [f"{base}:{axis}" for axis in "xyz"] if suffix in ("x", "y", "z") else []
 
 
 class BaseFilter(ABC, BaseModel):
@@ -123,6 +140,17 @@ class BaseFilter(ABC, BaseModel):
     @abstractmethod
     def apply(self, expr: pl.Expr) -> pl.Expr:
         """Applies the transformation to a Polars expression."""
+
+    def columns_read(self, column: str) -> list[str]:
+        """The other signals this filter needs to work on `column`, going by the kind of column each of its fields names."""
+        needed: list[str] = []
+        for name, field in type(self).model_fields.items():
+            extra = field.json_schema_extra
+            kind = extra.get("ui_type") if isinstance(extra, dict) else None
+            value = getattr(self, name)
+            if value and isinstance(kind, str) and kind in _COLUMN_KINDS:
+                needed.extend(f"{value}{suffix}" for suffix in _COLUMN_KINDS[kind])
+        return needed
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
@@ -181,6 +209,11 @@ class DerivativeFilter(BaseFilter):
 
     wrt_col: str | None = Field(default=None, json_schema_extra={"ui_type": "col"})
     """Optional column to differentiate with respect to instead of a fixed dt. The result is missing where it is not moving."""
+
+    def columns_read(self, column: str) -> list[str]:
+        read = super().columns_read(column)
+        # the two rates are taken over time
+        return [*read, TIME_COLUMN_NAME] if read else read
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
         return expr.map_batches(
@@ -317,7 +350,7 @@ class TaringFilter(BaseFilter):
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
-        return expr - expr.first()
+        return expr - expr.drop_nulls().first()
 
 
 class DeadbandFilter(BaseFilter):
@@ -418,21 +451,21 @@ class SavitzkyGolayFilter(BaseFilter):
             raise ValueError("Window size must be greater than polynomial order.")
         return self
 
-    def apply(self, expr: pl.Expr) -> pl.Expr:
+    def _smooth(self, signal: pl.Series) -> pl.Series:
         from scipy.signal import savgol_filter
 
-        return expr.map_batches(
-            lambda s: pl.Series(
-                values=np.asarray(
-                    savgol_filter(
-                        s.fill_null(0).to_numpy(),
-                        self.window,
-                        self.order,
-                    )
+        values = values_of(signal)
+        result = values.copy()
+        # each stretch between gaps is fitted on its own, and one too short to fit stays as it is
+        for first, past in stretches(np.isfinite(values)):
+            if past - first >= self.window:
+                result[first:past] = savgol_filter(
+                    values[first:past], self.window, self.order
                 )
-            ),
-            return_dtype=pl.Float64,
-        )
+        return pl.Series(signal.name, result, dtype=pl.Float64).fill_nan(None)
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        return expr.map_batches(self._smooth, return_dtype=pl.Float64)
 
 
 from mujoco_mojo.stochas import ureg
@@ -585,6 +618,9 @@ class TranslationFilter(BaseFilter):
     subtract: bool = True
     """If True, subtracts origin_col (v - origin); if False, adds it (v + origin)."""
 
+    def columns_read(self, column: str) -> list[str]:
+        return [*_siblings(column), *super().columns_read(column)]
+
     def apply(self, expr: pl.Expr) -> pl.Expr:
         return expr
 
@@ -632,6 +668,9 @@ class RotationFilter(BaseFilter):
         default=None, json_schema_extra={"ui_type": "vec_col"}
     )
     """Base name of a position column group giving this frame's origin in world coordinates (e.g. 'Bodies/hand/xpos'). Only needed for position-type vectors, which need translating as well as rotating; leave unset for free vectors (velocity, angular velocity, force, etc.) that have no origin to translate against."""
+
+    def columns_read(self, column: str) -> list[str]:
+        return [*_siblings(column), *super().columns_read(column)]
 
     def _rotate(
         self, vs: np.ndarray, qs: np.ndarray | None, origin: np.ndarray | None = None
@@ -809,10 +848,7 @@ class ExpFilter(BaseFilter):
     def apply(self, expr: pl.Expr) -> pl.Expr:
         if abs(self.base - math.e) < 1e-12:
             return expr.exp()
-        return expr.map_batches(
-            lambda s: pl.Series(np.power(self.base, s.fill_null(0).to_numpy())),
-            return_dtype=pl.Float64,
-        )
+        return pl.lit(self.base).pow(expr)
 
 
 class PowerFilter(BaseFilter):
@@ -828,6 +864,51 @@ class PowerFilter(BaseFilter):
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
         return expr.pow(self.exponent)
+
+
+class TrimFilter(BaseFilter):
+    """Keeps a signal only over a time range or where another signal meets a condition, and makes the rest missing."""
+
+    category: ClassVar[str] = "Bounding"
+
+    type: Literal[FilterType.TRIM] = FilterType.TRIM
+    """The discriminator type for Pydantic."""
+
+    start: float | None = None
+    """The first time kept, in seconds. Leave blank to keep from the beginning."""
+
+    end: float | None = None
+    """The last time kept, in seconds. Leave blank to keep to the end."""
+
+    where_col: str | None = Field(default=None, json_schema_extra={"ui_type": "col"})
+    """A signal that says which samples to keep, such as a requirement's result."""
+
+    equals: float | None = Field(
+        default=None, json_schema_extra={"ui_type": "col_value"}
+    )
+    """The value of where_col that keeps a sample. Leave blank to keep those where it is not zero."""
+
+    def columns_read(self, column: str) -> list[str]:
+        read = super().columns_read(column)
+        if self.start is not None or self.end is not None:
+            read.append(TIME_COLUMN_NAME)
+        return read
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        return expr
+
+    def apply_with_context(
+        self, series: pl.Series, df: pl.DataFrame
+    ) -> pl.Series | None:
+        where = None
+        if self.where_col:
+            # a condition that is not there removes everything, as a missing sample of it would
+            where = df.get_column(
+                self.where_col,
+                default=pl.Series([None] * len(series), dtype=pl.Float64),
+            )
+        time = df.get_column(TIME_COLUMN_NAME, default=None)
+        return trim(series, time, self.start, self.end, where, self.equals)
 
 
 class RoundFilter(BaseFilter):
@@ -1033,7 +1114,7 @@ class ModeFilter(BaseFilter):
     def apply(self, expr: pl.Expr) -> pl.Expr:
         # mode() can return multiple values when several samples are tied for
         # the highest frequency; first() collapses it to a single broadcastable value.
-        return expr.mode().first()
+        return expr.drop_nulls().mode().first()
 
 
 class StandardDeviationFilter(BaseFilter):
@@ -1059,7 +1140,7 @@ class FirstFilter(BaseFilter):
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
-        return expr.first()
+        return expr.drop_nulls().first()
 
 
 class LastFilter(BaseFilter):
@@ -1071,7 +1152,7 @@ class LastFilter(BaseFilter):
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
-        return expr.last()
+        return expr.drop_nulls().last()
 
 
 class SortFilter(BaseFilter):
@@ -1135,7 +1216,8 @@ AnyFilter = Annotated[
     | FirstFilter
     | LastFilter
     | SortFilter
-    | ReverseFilter,
+    | ReverseFilter
+    | TrimFilter,
     Field(discriminator="type"),
 ]
 

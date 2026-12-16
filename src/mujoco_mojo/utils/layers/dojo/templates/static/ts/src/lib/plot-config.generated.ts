@@ -252,6 +252,15 @@ export interface TrigFilter {
   func?: "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "degrees" | "radians";
 }
 
+export interface TrimFilter {
+  enabled?: boolean;
+  type?: "trim";
+  start?: number | null;
+  end?: number | null;
+  whereCol?: string | null;
+  equals?: number | null;
+}
+
 export interface UnitFilter {
   enabled?: boolean;
   type?: "unit";

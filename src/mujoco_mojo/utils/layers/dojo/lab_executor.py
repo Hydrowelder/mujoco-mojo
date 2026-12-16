@@ -49,11 +49,25 @@ from mujoco_mojo.utils.filters.filters import (
     TaringFilter,
     TranslationFilter,
     TrigFilter,
+    TrimFilter,
     WrapFilter,
     is_trig_func,
 )
+from mujoco_mojo.utils.filters.logic import (
+    combine,
+    edge,
+    held,
+    invert,
+    latch,
+    select,
+    trim,
+)
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
-from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
+from mujoco_mojo.utils.layers.dojo.lab_graph import (
+    LabGraph,
+    LogicSettings,
+    TimingSettings,
+)
 from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
 from mujoco_mojo.utils.layers.dojo.lab_variables import (
     TRIAL_NUMBER,
@@ -158,9 +172,11 @@ class LabExecutor:
 
         executor = LabExecutor(graph_dict)
         outputs  = executor.execute(df)   # {label: pl.Series}
+
+    Without `inspectors`, the Inspectors and whatever feeds only them are left out, so what only shows a plot on the canvas is neither run nor needed. That is how a lab runs for anything but the canvas.
     """
 
-    def __init__(self, graph: dict[str, Any]) -> None:
+    def __init__(self, graph: dict[str, Any], inspectors: bool = True) -> None:
         # refuses a malformed graph; settings stay as written, so older labs still run
         LabGraph.model_validate(graph)
         self._raw_nodes: list[dict[str, Any]] = graph.get("nodes", [])
@@ -177,8 +193,39 @@ class LabExecutor:
         """What reached each Inspector node in the last run."""
         self.spectral_outputs: set[str] = set()
         """The outputs of the last run that came from an FFT, so their rows are frequencies and not times."""
+        self.trimmed_outputs: set[str] = set()
+        """The outputs of the last run that came from a Trim, so they have gaps on purpose."""
+        self.pulse_outputs: set[str] = set()
+        """The outputs of the last run that came from an edge, so they are true for single samples."""
         self.time: pl.Series | None = None
         """The times of the samples of the last run."""
+        if not inspectors:
+            self._drop_inspectors()
+
+    def _drop_inspectors(self) -> None:
+        feeds: dict[int, list[int]] = defaultdict(list)
+        for _, from_node, _, to_node, *_ in self.links.values():
+            feeds[from_node].append(to_node)
+        dropped = {
+            nid
+            for nid, node in self.nodes.items()
+            if self._bare_type(node) == "inspector"
+        }
+        # from the ends back, so what a node feeds is settled before the node is
+        for nid in reversed(self._topo_sort()):
+            if (
+                feeds[nid]
+                and dropped.issuperset(feeds[nid])
+                and self._bare_type(self.nodes[nid])
+                not in ("signal_out", "template_out")
+            ):
+                dropped.add(nid)
+        self.nodes = {k: v for k, v in self.nodes.items() if k not in dropped}
+        self.links = {
+            k: v
+            for k, v in self.links.items()
+            if v[1] not in dropped and v[3] not in dropped
+        }
 
     def _skip(self, reason: str | Exception) -> None:
         """Notes why the node being run is passing its input through."""
@@ -226,7 +273,7 @@ class LabExecutor:
             if self._bare_type(n) == "variable":
                 names.add(str(props.get("name") or TRIAL_NUMBER))
             elif self._bare_type(n) == "template_ref" and props.get("graph"):
-                names |= LabExecutor(props["graph"]).variable_names
+                names |= LabExecutor(props["graph"], inspectors=False).variable_names
         return names
 
     @property
@@ -343,19 +390,28 @@ class LabExecutor:
         self.passed_through = {}
         self.inspected = {}
         self.time = df[TIME_COLUMN_NAME] if TIME_COLUMN_NAME in df.columns else None
+        # the nodes that are, or come after, one that changes what a sample means
         spectral: set[int] = set()
+        trimmed: set[int] = set()
+        pulsed: set[int] = set()
 
         for nid in self._topo_sort():
             self.running = nid
             node = self.nodes[nid]
             ntype = self._bare_type(node)
             props = node.get("properties", {})
-            if ntype == "fft" or any(
-                self.links[port["link"]][1] in spectral
+            sources = {
+                self.links[port["link"]][1]
                 for port in node.get("inputs", [])
                 if port.get("link") in self.links
+            }
+            for marked, starts_here in (
+                (spectral, ntype == "fft"),
+                (trimmed, ntype == "trim"),
+                (pulsed, ntype == "timing" and props.get("mode") == "edge"),
             ):
-                spectral.add(nid)
+                if starts_here or sources & marked:
+                    marked.add(nid)
 
             if ntype == "signal_in":
                 col = props.get("column", "")
@@ -403,7 +459,7 @@ class LabExecutor:
                 template_graph = props.get("graph")
                 if not template_graph:
                     continue
-                sub = LabExecutor(template_graph)
+                sub = LabExecutor(template_graph, inspectors=False)
                 # map parent input slots to Template In labels by position
                 sub_inputs: dict[str, pl.Series] = {}
                 for i, label in enumerate(sub.template_in_labels):
@@ -415,17 +471,55 @@ class LabExecutor:
                     self.passed_through[nid] = f"Inside the template: {reasons[0]}"
                 if sub.spectral_outputs:
                     spectral.add(nid)
+                if sub.trimmed_outputs:
+                    trimmed.add(nid)
+                if sub.pulse_outputs:
+                    pulsed.add(nid)
                 # map Template Out labels to parent output slots by position
                 for i, label in enumerate(sub.template_out_labels):
                     if label in sub_outputs:
                         slot_data[nid][i] = sub_outputs[label]
 
+            elif ntype == "trim":
+                signal = self._get_input(node, 0, slot_data)
+                condition = self._get_input(node, 1, slot_data)
+                # a condition that is wired but has no value gives no value either
+                ports = node.get("inputs", [])
+                wired = len(ports) > 1 and ports[1].get("link") in self.links
+                if signal is None or (wired and condition is None):
+                    continue
+                slot_data[nid][0] = self._trim(props, signal, condition)
+
+            elif ntype == "select":
+                found = self._wired_signals(node, slot_data)
+                if len(found) < 3:
+                    continue
+                slot_data[nid][0] = select(found[0], found[1], found[2])
+
+            elif ntype == "logic":
+                inputs = self._wired_signals(node, slot_data)
+                if not inputs:
+                    continue
+                try:
+                    joined = LogicSettings(**props)
+                except ValidationError as exc:
+                    self._skip(exc)
+                    slot_data[nid][0] = inputs[0]
+                    continue
+                slot_data[nid][0] = combine(joined.operator, inputs)
+
+            elif ntype == "not":
+                signal = self._get_input(node, 0, slot_data)
+                if signal is not None:
+                    slot_data[nid][0] = invert(signal)
+
+            elif ntype == "timing":
+                signal = self._get_input(node, 0, slot_data)
+                if signal is not None:
+                    slot_data[nid][0] = self._timing(props, signal)
+
             elif ntype in ("across_signals", "norm"):
-                inputs = [
-                    s
-                    for i in range(len(node.get("inputs", [])))
-                    if (s := self._get_input(node, i, slot_data)) is not None
-                ]
+                inputs = self._wired_signals(node, slot_data)
                 if not inputs:
                     continue
                 statistic = (
@@ -470,15 +564,24 @@ class LabExecutor:
         # template_out nodes; otherwise collect signal_out nodes for regular lab execution
         terminal = "template_out" if template_inputs is not None else "signal_out"
         outputs: dict[str, pl.Series] = {}
-        self.spectral_outputs = set()
+        self.spectral_outputs, self.trimmed_outputs, self.pulse_outputs = (
+            set(),
+            set(),
+            set(),
+        )
         for nid, node in self.nodes.items():
             if self._bare_type(node) == terminal:
                 series = slot_data.get(nid, {}).get(0)
                 if series is not None:
                     label = node.get("properties", {}).get("label") or f"out_{nid}"
                     outputs[label] = series
-                    if nid in spectral:
-                        self.spectral_outputs.add(label)
+                    for marked, labels in (
+                        (spectral, self.spectral_outputs),
+                        (trimmed, self.trimmed_outputs),
+                        (pulsed, self.pulse_outputs),
+                    ):
+                        if nid in marked:
+                            labels.add(label)
         return outputs
 
     # ── internals ─────────────────────────────────────────────────────────────
@@ -499,6 +602,54 @@ class LabExecutor:
                 if in_degree[nxt] == 0:
                     queue.append(nxt)
         return order
+
+    def _wired_signals(
+        self, node: dict[str, Any], slot_data: dict[int, dict[int, pl.Series]]
+    ) -> list[pl.Series]:
+        """The signals that reach a node, in the order of its inputs."""
+        return [
+            s
+            for i in range(len(node.get("inputs", [])))
+            if (s := self._get_input(node, i, slot_data)) is not None
+        ]
+
+    def _trim(
+        self, props: dict[str, Any], signal: pl.Series, condition: pl.Series | None
+    ) -> pl.Series:
+        # an empty box is a setting that is not set
+        clean = {k: v for k, v in props.items() if v not in (None, "")}
+        try:
+            settings = TrimFilter(**clean)
+        except ValidationError as exc:
+            self._skip(exc)
+            return signal
+        bounded = settings.start is not None or settings.end is not None
+        if bounded and self.time is None:
+            self._skip("It needs the time signal.")
+            return signal
+        return trim(
+            signal,
+            self.time,
+            settings.start,
+            settings.end,
+            condition,
+            settings.equals,
+        )
+
+    def _timing(self, props: dict[str, Any], signal: pl.Series) -> pl.Series:
+        try:
+            settings = TimingSettings(**props)
+        except ValidationError as exc:
+            self._skip(exc)
+            return signal
+        if settings.mode == "edge":
+            return edge(signal)
+        if settings.mode == "latch":
+            return latch(signal)
+        if self.time is None:
+            self._skip("It needs the time signal.")
+            return signal
+        return held(signal, self.time, settings.seconds)
 
     def _inspect(self, nid: int, slot_data: dict[int, dict[int, pl.Series]]) -> None:
         """Keeps what reaches an Inspector, each signal with what it is plotted against."""

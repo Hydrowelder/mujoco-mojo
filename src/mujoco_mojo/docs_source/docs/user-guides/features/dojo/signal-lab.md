@@ -39,7 +39,8 @@ Between them, the nodes are grouped like this:
 | **Arithmetic**   | **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                                                                       |
 | **Trigonometry** | **Trig**: sine, cosine, tangent, their inverses and hyperbolic forms, or a conversion between degrees and radians, as its function says.                                                        |
 | **Comparison**   | **Compare**, which gives 1 where its operator holds between two signals and 0 elsewhere, and Sign.                                                                                              |
-| **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize and Round.                                                                                                                                              |
+| **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize, Round and **Trim** (see [Trimming](#trimming)).                                                                                                        |
+| **Logic**        | **Select**, **Logic**, **Not** and **Timing** (see [Conditions](#conditions)).                                                                                                                  |
 | **Statistics**   | **Over Time** reduces one signal to a single value, such as its mean. **Across Signals** combines several at each time step: mean, sum, median and so on, or the norm (the length of a vector). |
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
@@ -55,13 +56,29 @@ A **Variable** gives a value the trial has only one of, as a signal that holds i
 
 ### Derivatives and integrals
 
-A **Derivative** takes the rate from the samples on both sides of each one, and an **Integral** uses the trapezoidal rule. Both go by the trial's time unless a signal is wired to `wrt`. Against another signal, the derivative is missing wherever that signal is standing still, since there is no rate to give there.
+A **Derivative** takes the rate from the samples on both sides of each one, and an **Integral** uses the trapezoidal rule. Both go by the trial's time unless a signal is wired to `wrt`. Against another signal, the derivative is missing wherever that signal is standing still, since there is no rate to give there. An integral adds nothing across a gap in its signal, so it holds its total until the signal comes back.
+
+### Trimming
+
+A **Trim** node keeps a signal only where you care about it: from `start` to `end` seconds, while whatever is wired to `condition` equals `equals`, or both. A box left empty is not applied, and with `equals` empty any value but zero counts. When the condition is a signal with named values, such as the result of a requirement checked during the run, you pick `equals` by name, so you can keep a signal only while the requirement is failing.
+
+The samples outside become gaps and are not removed, so the result still lines up with time and every other signal, and the nodes after a Trim work on what is left. A plotted signal can be trimmed the same way with the **Trim** [filter](mosaic.md#per-signal-settings-and-filters), where `where_col` names the condition.
+
+### Conditions
+
+In these nodes a value is true when it is not zero, and a missing input gives a missing result. **Select** gives `then` where `condition` is true and `else` where it is not. **Logic** joins two or more signals with `and`, `or` or `xor`, the last true when an odd number of them are, and **Not** turns true into false and back.
+
+**Timing** looks at a condition over time. `latch` stays true from the first time the condition is, `held` is true once the condition has been true for `seconds` without a break, and `edge` is true only on the sample where it turns true. A `latch` wired into a Trim's `condition` keeps everything after first contact.
 
 ### Looking at signals
 
 Wire a signal into an **Inspector** to see it on the canvas without saving the lab or plotting it. It takes as many signals as you like, one line each, and redraws as you change the nodes ahead of it, so you can tune a filter while watching what it does. Drag a corner of the node to make it larger. The signals are drawn against time, or against whatever you wire into `x`.
 
 **Expand** on an Inspector opens a large plot you can zoom and hover, beside its title, legend, line or point style, axis ranges and log scales. A range left empty fits the data. These are saved with the lab.
+
+An Inspector only runs while its lab is open. When the lab's outputs are plotted or read by another lab, the Inspectors and whatever feeds only them are left out, so a signal that is only inspected is not needed there.
+
+For a quick look without adding a node, rest the pointer on the dot in the middle of a wire. A small plot of the signal on it appears with its smallest and largest values and its unit. Pressing the dot still opens the wire's menu.
 
 ### Frequencies
 

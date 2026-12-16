@@ -15,7 +15,6 @@ from mujoco_mojo.utils.filters.filters import (
     AnyFilter,
     BaseFilter,
     RotationFilter,
-    TranslationFilter,
 )
 
 from .plot_config import (
@@ -60,13 +59,6 @@ NOTE_BACKGROUND = "white"
 
 # the most columns a bottom legend is laid out in
 LEGEND_COLUMNS = 4
-
-# the columns a filter names, by the kind of column its field holds, and which suffixes make up that kind of column
-COLUMN_KINDS: dict[str, tuple[str, ...]] = {
-    "col": ("",),
-    "vec_col": (":x", ":y", ":z"),
-    "quat_col": (":x", ":y", ":z", ":w"),
-}
 
 
 @cache
@@ -174,20 +166,8 @@ def _wrapped(call: Call, indent: int, prefix: str = "") -> str:
 
 
 def columns_needed(col: str, filters: Sequence[BaseFilter]) -> list[str]:
-    """`col` and every other column its filters read: the sibling components of a vector, a frame's quaternion and origin, and the column a derivative is taken against."""
-    needed: list[str] = [col]
-    if ":" in col and col.rsplit(":", 1)[1] in ("x", "y", "z"):
-        base = col.rsplit(":", 1)[0]
-        if any(isinstance(f, (RotationFilter, TranslationFilter)) for f in filters):
-            needed.extend(f"{base}:{axis}" for axis in "xyz")
-    for f in filters:
-        for name, field in type(f).model_fields.items():
-            extra = field.json_schema_extra
-            kind = extra.get("ui_type") if isinstance(extra, dict) else None
-            value = getattr(f, name)
-            if value and isinstance(kind, str) and kind in COLUMN_KINDS:
-                needed.extend(f"{value}{suffix}" for suffix in COLUMN_KINDS[kind])
-    return needed
+    """`col` and every other column its filters read."""
+    return [col, *(read for f in filters for read in f.columns_read(col))]
 
 
 def _unique(items: list[str]) -> list[str]:

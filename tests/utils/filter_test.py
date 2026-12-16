@@ -11,6 +11,7 @@ from mujoco_mojo.utils.filters import (
     ClipFilter,
     DeadbandFilter,
     DerivativeFilter,
+    ExpFilter,
     FirstFilter,
     HighPassFilter,
     IntegralFilter,
@@ -681,6 +682,63 @@ def test_sort_filter() -> None:
         "x"
     ].to_list()
     assert descending == [5.0, 3.0, 1.0, -2.0]
+
+
+# --- Gaps ---
+
+
+def filtered(f: AnyFilter, values: list[float | None]) -> list[float | None]:
+    df = pl.DataFrame({"x": values}, schema={"x": pl.Float64})
+    out: list[float | None] = df.with_columns(f.apply(pl.col("x")).alias("x"))[
+        "x"
+    ].to_list()
+    return out
+
+
+GAPPED = [None, 2.0, 4.0, None, 4.0, 8.0, None]
+
+
+@pytest.mark.parametrize(
+    ("f", "expected"),
+    [
+        (TaringFilter(), [None, 0.0, 2.0, None, 2.0, 6.0, None]),
+        (FirstFilter(), [2.0] * 7),
+        (LastFilter(), [8.0] * 7),
+        (ModeFilter(), [4.0] * 7),
+        (ExpFilter(base=2.0), [None, 4.0, 16.0, None, 16.0, 256.0, None]),
+    ],
+)
+def test_a_filter_leaves_gaps_out(f: AnyFilter, expected: list[float | None]) -> None:
+    assert filtered(f, GAPPED) == expected
+
+
+@pytest.mark.parametrize(
+    "f",
+    [
+        LowPassFilter(alpha=0.5),
+        HighPassFilter(alpha=0.5),
+        RollingMeanFilter(window=2),
+        RollingMedianFilter(window=2),
+    ],
+)
+def test_smoothing_keeps_a_gap_a_gap(f: AnyFilter) -> None:
+    result = filtered(f, GAPPED)
+
+    assert [result[i] for i in (0, 3, 6)] == [None, None, None]
+
+
+def test_savitzky_golay_smooths_each_stretch_on_its_own() -> None:
+    line = [1.0, 2.0, 3.0, 4.0, 5.0]
+    # the short stretch is left as it is
+    values = [*line, None, 50.0, 60.0, None, *line]
+
+    result = filtered(SavitzkyGolayFilter(window=5, order=2), values)
+
+    assert result[5] is None
+    assert result[8] is None
+    assert result[6:8] == [50.0, 60.0]
+    assert result[:5] == pytest.approx(line)
+    assert result[9:] == pytest.approx(line)
 
 
 @pytest.mark.parametrize("name", ["sin", "acos", "tanh", "degrees", "radians"])

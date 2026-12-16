@@ -186,6 +186,11 @@ RULES: dict[str, _Rule] = {
     "taring": _keep,
     "normalize": _pure,
     "round": _keep,
+    "trim": _keep,
+    "select": _keep,
+    "logic": _pure,
+    "not": _pure,
+    "timing": _pure,
     "over_time": _keep,
     "across_signals": _keep,
     "sort": _keep,
@@ -204,7 +209,7 @@ RULES: dict[str, _Rule] = {
     "template_out": _keep,
     "template_ref": _unknown,
 }
-"""How each node's output follows from its inputs. `signal_in` is read from metadata instead, and `add`, `subtract` and `across_signals` also need their inputs to agree (`_AGREEING`)."""
+"""How each node's output follows from its inputs. `signal_in` is read from metadata instead, and `add`, `subtract` and `across_signals` also need their inputs to agree (`_AGREEING`), as `select` needs of its `then` and `else`."""
 
 _AGREEING = ("add", "subtract", "across_signals")
 
@@ -299,6 +304,13 @@ def derive(
             measures[node.id, 1] = _frequency(metadata)
         elif node.kind in _AGREEING:
             measures[node.id, 0] = _agreed(node, inputs, constants, warnings)
+        elif node.kind == "select":
+            # the condition only chooses, so its own measure does not matter
+            measures[node.id, 0] = (
+                _agreed(node, inputs[1:], constants[1:], warnings)
+                if len(inputs) == 3
+                else None
+            )
         else:
             rule = RULES.get(node.kind, _unknown) if node.kind in NODE_TYPES else None
             try:

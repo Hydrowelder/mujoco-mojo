@@ -133,7 +133,9 @@ def _run(
             found.extend(
                 LabProblem(node=node.id, message=f"{flaw[0].upper()}{flaw[1:]}.")
                 for flaw in lab_run.flaws(
-                    outputs[label], label in executor.spectral_outputs
+                    outputs[label],
+                    label in executor.spectral_outputs,
+                    label in executor.trimmed_outputs,
                 )
             )
         # a loose end is already reported where it is

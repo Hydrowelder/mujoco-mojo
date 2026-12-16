@@ -65,7 +65,7 @@ def revision_of(content: bytes) -> str:
 def _summarize(name: str, modified: int, content: bytes) -> LabSummary:
     summary = LabSummary(name=name, modified=modified, revision=revision_of(content))
     try:
-        executor = LabExecutor(json.loads(content))
+        executor = LabExecutor(json.loads(content), inspectors=False)
         inputs = executor.template_in_labels
         outputs = executor.template_out_labels
         return summary.model_copy(

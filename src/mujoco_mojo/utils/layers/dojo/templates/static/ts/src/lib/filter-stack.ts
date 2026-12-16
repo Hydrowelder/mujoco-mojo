@@ -5,6 +5,7 @@
 
 import type { FilterEntry, FilterSchema, UnitGroup, YAxisConfig } from "../models";
 import { formatNum } from "./format";
+import { evalMathExpr } from "./math-expr";
 
 // the order the "add filter" menu lists its categories in; a category not
 // named here is not offered
@@ -130,6 +131,13 @@ export function moveFilter(temp: YAxisConfig, index: number, direction: number):
   if (newIdx < 0 || newIdx >= temp.filters.length) return;
   const [item] = temp.filters.splice(index, 1);
   if (item) temp.filters.splice(newIdx, 0, item);
+}
+
+// the number typed in a filter's box, null for a blank one that may be blank,
+// and undefined for what is not a number
+export function readFilterNumber(text: string, nullable: boolean): number | null | undefined {
+  if (nullable && !text.trim()) return null;
+  return evalMathExpr(text) ?? undefined;
 }
 
 export function setFilterParam(temp: YAxisConfig, filterIndex: number, paramName: string, value: unknown): void {
