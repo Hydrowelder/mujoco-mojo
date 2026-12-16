@@ -36,7 +36,7 @@ Between them, the nodes are grouped like this:
 | **Signal**       | Signal In, Signal Out, **Constant** (a number as a signal) and **Variable** (see [Variables](#variables)).                                                                                      |
 | **Smoothing**    | Low Pass, High Pass, Rolling Mean, Median and Savitzky-Golay, with their parameters as widgets on the node.                                                                                     |
 | **Calculus**     | **Derivative** and **Integral**. Each has an optional second input, `wrt`, to differentiate or integrate with respect to another signal instead of time.                                        |
-| **Arithmetic**   | **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                                                                       |
+| **Arithmetic**   | **Expression** (see [Expressions](#expressions)), **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                     |
 | **Trigonometry** | **Trig**: sine, cosine, tangent, their inverses and hyperbolic forms, or a conversion between degrees and radians, as its function says.                                                        |
 | **Comparison**   | **Compare**, which gives 1 where its operator holds between two signals and 0 elsewhere, and Sign.                                                                                              |
 | **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize, Round and **Trim** (see [Trimming](#trimming)).                                                                                                        |
@@ -49,6 +49,16 @@ Between them, the nodes are grouped like this:
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
 The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script. A lab saved with the earlier one-per-function nodes still opens and runs.
+
+### Inserting, pulling out and bypassing nodes
+
+To put a node into a wire, drag it over the wire and let go once the wire lights up. This works for a node with nothing wired to its first input or from its first output. An Inspector or Signal Out dropped there takes a copy of the signal and leaves the wire as it was. To take a node out, hold ++shift++ as you start to drag it, and what fed it is joined to everything it fed. Removing a node that changes a signal joins the wires the same way.
+
+To try a lab without one of its nodes, select it and press ++ctrl+slash++ (++cmd+slash++ on a Mac), or choose **Bypass** from its menu. A bypassed node is drawn faded and hands its first input straight on, with its wires and settings left as they are. Press the keys again to bring it back. Nodes that make something new, such as Compare, Select, FFT and templates, cannot be bypassed.
+
+### Expressions
+
+An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
 
 ### Variables
 

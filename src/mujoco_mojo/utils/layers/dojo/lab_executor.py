@@ -18,6 +18,14 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from mujoco_mojo.utils.filters.calculus import derivative, integral
+from mujoco_mojo.utils.filters.expression import (
+    INPUT_NAMES,
+    TIME_NAME,
+    ExpressionError,
+    evaluate,
+    names,
+    parse,
+)
 from mujoco_mojo.utils.filters.filters import (
     AbsoluteValueFilter,
     ClipFilter,
@@ -64,9 +72,11 @@ from mujoco_mojo.utils.filters.logic import (
 )
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.layers.dojo.lab_graph import (
+    ExpressionSettings,
     LabGraph,
     LogicSettings,
     TimingSettings,
+    is_bypassed,
 )
 from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
 from mujoco_mojo.utils.layers.dojo.lab_variables import (
@@ -244,6 +254,10 @@ class LabExecutor:
         """Strip the LiteGraph category prefix, e.g. 'Signal/signal_in' → 'signal_in'."""
         return str(node.get("type", "")).split("/")[-1]
 
+    @classmethod
+    def _bypassed(cls, node: dict[str, Any]) -> bool:
+        return is_bypassed(cls._bare_type(node), node.get("flags"))
+
     @property
     def signal_in_columns(self) -> list[str]:
         """Column names used by all Signal In nodes - used for validation."""
@@ -260,6 +274,7 @@ class LabExecutor:
             column
             for n in self.nodes.values()
             if self._bare_type(n) in ("rotation", "translation")
+            and not self._bypassed(n)
             for key in ("quat_col", "origin_col")
             if (column := n.get("properties", {}).get(key))
         ]
@@ -298,7 +313,10 @@ class LabExecutor:
         """
         deps: set[str] = set()
         for node in self.nodes.values():
-            if self._bare_type(node) not in ("rotation", "translation"):
+            if self._bare_type(node) not in (
+                "rotation",
+                "translation",
+            ) or self._bypassed(node):
                 continue
 
             quat_col = node.get("properties", {}).get("quat_col")
@@ -400,9 +418,11 @@ class LabExecutor:
             node = self.nodes[nid]
             ntype = self._bare_type(node)
             props = node.get("properties", {})
+            bypassed = self._bypassed(node)
+            # a bypassed node does nothing of its own, and reads only its first input
             sources = {
                 self.links[port["link"]][1]
-                for port in node.get("inputs", [])
+                for port in node.get("inputs", [])[: 1 if bypassed else None]
                 if port.get("link") in self.links
             }
             for marked, starts_here in (
@@ -410,10 +430,15 @@ class LabExecutor:
                 (trimmed, ntype == "trim"),
                 (pulsed, ntype == "timing" and props.get("mode") == "edge"),
             ):
-                if starts_here or sources & marked:
+                if (starts_here and not bypassed) or sources & marked:
                     marked.add(nid)
 
-            if ntype == "signal_in":
+            if bypassed:
+                signal = self._get_input(node, 0, slot_data)
+                if signal is not None:
+                    slot_data[nid][0] = signal
+
+            elif ntype == "signal_in":
                 col = props.get("column", "")
                 series = (
                     df[col].cast(pl.Float64)
@@ -479,6 +504,11 @@ class LabExecutor:
                 for i, label in enumerate(sub.template_out_labels):
                     if label in sub_outputs:
                         slot_data[nid][i] = sub_outputs[label]
+
+            elif ntype == "expression":
+                result = self._expression(node, slot_data, len(df))
+                if result is not None:
+                    slot_data[nid][0] = result
 
             elif ntype == "trim":
                 signal = self._get_input(node, 0, slot_data)
@@ -612,6 +642,36 @@ class LabExecutor:
             for i in range(len(node.get("inputs", [])))
             if (s := self._get_input(node, i, slot_data)) is not None
         ]
+
+    def _expression(
+        self,
+        node: dict[str, Any],
+        slot_data: dict[int, dict[int, pl.Series]],
+        rows: int,
+    ) -> pl.Series | None:
+        """What an Expression node gives, or its first input when it cannot be worked out."""
+        variables = {
+            name: series
+            for slot, name in enumerate(INPUT_NAMES[: len(node.get("inputs", []))])
+            if (series := self._get_input(node, slot, slot_data)) is not None
+        }
+        if self.time is not None:
+            variables[TIME_NAME] = self.time
+        try:
+            settings = ExpressionSettings(**node.get("properties", {}))
+            tree = parse(settings.expression)
+            for name in sorted(names(tree) - set(variables)):
+                if name == TIME_NAME:
+                    raise ExpressionError("It needs the time signal.")
+                if name in INPUT_NAMES:
+                    raise ExpressionError(f"It uses {name}, which is not wired.")
+                raise ExpressionError(
+                    f'There is no "{name}". Inputs are named a, b, c, d, f and so on, and t is time.'
+                )
+            return evaluate(tree, variables, rows)
+        except (ValidationError, ExpressionError) as exc:
+            self._skip(exc)
+            return next(iter(self._wired_signals(node, slot_data)), None)
 
     def _trim(
         self, props: dict[str, Any], signal: pl.Series, condition: pl.Series | None

@@ -6,6 +6,7 @@ The Signal Lab's graph, in the JSON that LiteGraph writes (`graph.serialize()` i
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import Enum
 from typing import Any, Literal, Self, get_args, get_origin
 
@@ -20,6 +21,7 @@ from pydantic import (
 from pydantic_core import PydanticUndefined, to_jsonable_python
 
 from mujoco_mojo.utils.filters import filters
+from mujoco_mojo.utils.filters.expression import INPUT_NAMES
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 __all__ = [
@@ -30,6 +32,7 @@ __all__ = [
     "LabNode",
     "LabOutput",
     "NodeType",
+    "is_bypassed",
     "node_catalog",
 ]
 
@@ -93,6 +96,14 @@ class LabNode(BaseModel):
 
     properties: dict[str, Any] = Field(default_factory=dict)
     """The node's settings, as the model of its `NodeType` describes them."""
+
+    flags: dict[str, Any] = Field(default_factory=dict)
+    """LiteGraph's own marks on the node, to which the Lab adds `bypass`."""
+
+    @property
+    def bypassed(self) -> bool:
+        """Whether the node is out of the way, handing its first input straight on."""
+        return is_bypassed(self.kind, self.flags)
 
     @field_validator("pos", "size", mode="before")
     @classmethod
@@ -319,6 +330,15 @@ class TimingSettings(BaseModel):
     """How long the signal has to stay true, for `held`."""
 
 
+class ExpressionSettings(BaseModel):
+    """What an Expression node works out."""
+
+    model_config = _CLOSED
+
+    expression: str = Field(default="a")
+    """Math over the inputs, named a, b, c, d, f and so on in order (not e), and t for time, such as `sqrt(a^2 + b^2) / c`. It takes + - * / % ^, one comparison at a time, pi, e and functions such as sin, sqrt, abs, min and max."""
+
+
 def _choices(annotation: Any) -> tuple[str, ...]:
     """The values a `Literal` or enum annotation allows, looking through `Optional` and `Annotated`."""
     if get_origin(annotation) is Literal:
@@ -329,6 +349,10 @@ def _choices(annotation: Any) -> tuple[str, ...]:
         if found := _choices(arg):
             return found
     return ()
+
+
+# what they give is not their first input changed, so it cannot stand in for it
+_MAKES_NEW = ("fft", "compare", "select", "template_in", "template_out", "template_ref")
 
 
 class NodeType(BaseModel):
@@ -351,6 +375,9 @@ class NodeType(BaseModel):
     repeats: bool = Field(default=False)
     """Whether more inputs may be added after the last one."""
 
+    slot_names: tuple[str, ...] = Field(default=())
+    """What the inputs past `inputs` are called, by position, in place of `x2`, `x3` and so on."""
+
     has_output: bool = Field(default=True)
     """Whether other nodes can be wired to it."""
 
@@ -368,6 +395,11 @@ class NodeType(BaseModel):
         return self.key.split("/")[-1]
 
     @property
+    def bypassable(self) -> bool:
+        """Whether the node only changes a signal, so that it can be taken out of the way."""
+        return bool(self.inputs) and self.has_output and self.name not in _MAKES_NEW
+
+    @property
     def min_inputs(self) -> int:
         return len(self.inputs) - self.optional_inputs
 
@@ -378,9 +410,10 @@ class NodeType(BaseModel):
     def input_names(self, count: int) -> list[str]:
         """The names of `count` wired inputs, never fewer slots than the node is made with."""
         total = max(count, len(self.inputs))
-        return [
-            self.inputs[i] if i < len(self.inputs) else f"x{i}" for i in range(total)
-        ]
+        names = list(self.inputs)
+        for i in range(len(names), total):
+            names.append(self.slot_names[i] if i < len(self.slot_names) else f"x{i}")
+        return names
 
 
 def _summary(model: type[BaseModel]) -> str:
@@ -538,6 +571,16 @@ NODE_TYPES: dict[str, NodeType] = {
             settings=filters.TranslationFilter,
             fields=("origin_col", "subtract"),
         ),
+        NodeType(
+            key="Arithmetic/expression",
+            description="One line of math over its inputs a, b, c and so on and the time t, in place of several arithmetic nodes.",
+            inputs=_PAIR,
+            optional_inputs=2,
+            repeats=True,
+            slot_names=INPUT_NAMES,
+            settings=ExpressionSettings,
+            fields=("expression",),
+        ),
         _plain("Arithmetic/add", "a + b.", _PAIR),
         _plain("Arithmetic/subtract", "a - b.", _PAIR),
         _plain("Arithmetic/multiply", "a * b.", _PAIR),
@@ -599,6 +642,14 @@ NODE_TYPES: dict[str, NodeType] = {
 """Every node that can be built, by its name. Nodes that older labs hold, such as `stat_mean`, are not here: they still run."""
 
 
+def is_bypassed(kind: str, flags: Mapping[str, Any] | None) -> bool:
+    """Whether a node of `kind` with these flags hands its first input straight on."""
+    node_type = NODE_TYPES.get(kind)
+    return bool(flags and flags.get("bypass")) and bool(
+        node_type and node_type.bypassable
+    )
+
+
 def _setting(node_type: NodeType, field: str) -> dict[str, Any]:
     info = node_type.settings.model_fields[field]
     default = info.get_default(call_default_factory=True)
@@ -619,8 +670,10 @@ def node_catalog() -> list[dict[str, Any]]:
             "type": node.key,
             "description": node.description,
             "inputs": list(node.inputs),
+            "names": list(node.slot_names),
             "required": node.min_inputs,
             "repeats": node.repeats,
+            "bypass": node.bypassable,
             "settings": [_setting(node, field) for field in node.fields],
         }
         for node in NODE_TYPES.values()

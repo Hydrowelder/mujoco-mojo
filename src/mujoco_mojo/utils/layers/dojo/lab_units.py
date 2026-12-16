@@ -6,6 +6,7 @@ Each node output is given a pint unit, only a dimension, or nothing when it cann
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mujoco_mojo.stochas import ureg
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
+from mujoco_mojo.utils.filters import expression
 from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES, LabGraph, LabNode
 from mujoco_mojo.utils.layers.dojo.lab_variables import TRIAL_NUMBER, variable_column
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
@@ -188,6 +190,8 @@ RULES: dict[str, _Rule] = {
     "round": _keep,
     "trim": _keep,
     "select": _keep,
+    # worked out from its text in `derive`
+    "expression": _unknown,
     "logic": _pure,
     "not": _pure,
     "timing": _pure,
@@ -248,6 +252,92 @@ def _agreed(
     return first
 
 
+_Term = tuple[Measure | None, bool]
+"""What part of an expression measures, and whether it is made of numbers alone."""
+
+# functions whose result measures what their argument does
+_KEEPS_UNIT = ("abs", "floor", "ceil", "round")
+
+
+def _raised(base: _Term, exponent: ast.expr) -> _Term:
+    """The measure of `base` to the power of `exponent`, known only for a number."""
+    measure, constant = base
+    if measure is None or measure.dimensionality == _DIMENSIONLESS.dimensionality:
+        return measure, constant and not expression.names(exponent)
+    if expression.names(exponent):
+        return None, False
+    power = expression.evaluate(exponent, {}, 1)[0]
+    if power is None:
+        return None, False
+    dimensionality = measure.dimensionality**power
+    unit = None if measure.unit is None else measure.unit**power
+    return Measure(unit=unit, dimensionality=dimensionality), constant
+
+
+def _term(
+    node: LabNode,
+    tree: ast.expr,
+    variables: Mapping[str, _Term],
+    warnings: list[UnitWarning],
+) -> _Term:
+    """The measure of a parsed expression, from those of the names it reads."""
+
+    def of(part: ast.expr) -> _Term:
+        return _term(node, part, variables, warnings)
+
+    def agreed(terms: list[_Term]) -> _Term:
+        if all(constant for _, constant in terms):
+            return _DIMENSIONLESS, True
+        measures, constants = zip(*terms)
+        return _agreed(node, measures, constants, warnings), False
+
+    def product(a: _Term, b: _Term, operation: Callable[[Any, Any], Any]) -> _Term:
+        return _combine((a[0], b[0]), operation), a[1] and b[1]
+
+    match tree:
+        case ast.Constant():
+            return _DIMENSIONLESS, True
+        case ast.Name(id=name):
+            if name in expression.CONSTANTS:
+                return _DIMENSIONLESS, True
+            return variables.get(name, (None, False))
+        case ast.UnaryOp(operand=operand):
+            return of(operand)
+        case ast.BinOp(left=left, op=ast.Mult(), right=right):
+            return product(of(left), of(right), lambda a, b: a * b)
+        case ast.BinOp(left=left, op=ast.Div(), right=right):
+            return product(of(left), of(right), lambda a, b: a / b)
+        case ast.BinOp(left=left, op=ast.Pow(), right=right):
+            return _raised(of(left), right)
+        case ast.BinOp(left=left, right=right):
+            return agreed([of(left), of(right)])
+        case ast.Call(func=ast.Name(id="sqrt"), args=[value]):
+            return _raised(of(value), ast.Constant(0.5))
+        case ast.Call(func=ast.Name(id="cbrt"), args=[value]):
+            return _raised(of(value), ast.Constant(1 / 3))
+        case ast.Call(func=ast.Name(id="pow"), args=[base, exponent]):
+            return _raised(of(base), exponent)
+        case ast.Call(func=ast.Name(id="max" | "min"), args=args):
+            return agreed([of(arg) for arg in args])
+        case ast.Call(func=ast.Name(id=name), args=[value]) if name in _KEEPS_UNIT:
+            return of(value)
+    # comparisons, and functions of a pure number
+    return _DIMENSIONLESS, False
+
+
+def _expression(
+    node: LabNode,
+    variables: Mapping[str, _Term],
+    warnings: list[UnitWarning],
+) -> Measure | None:
+    """The measure of what an Expression node gives, or None when its text cannot be read."""
+    try:
+        tree = expression.parse(str(node.properties.get("expression", "a")))
+        return _term(node, tree, variables, warnings)[0]
+    except (expression.ExpressionError, pint.PintError, ValueError, OverflowError):
+        return None
+
+
 def derive(
     graph: LabGraph,
     metadata: Mapping[str, ColumnMetadata],
@@ -282,7 +372,16 @@ def derive(
                 kind == "constant" or (kind == "variable" and measure is None)
             )
 
-        if node.kind == "signal_in":
+        if node.bypassed:
+            link = (
+                None
+                if not node.inputs or node.inputs[0].link is None
+                else graph.link(node.inputs[0].link)
+            )
+            measures[node.id, 0] = (
+                None if link is None else measures.get((link.origin, link.origin_slot))
+            )
+        elif node.kind == "signal_in":
             column = str(node.properties.get("column", ""))
             measure = _read(metadata.get(column))
             if measure is None and column == TIME_COLUMN_NAME:
@@ -302,6 +401,20 @@ def derive(
         elif node.kind == "fft":
             measures[node.id, 0] = _keep(node, inputs)
             measures[node.id, 1] = _frequency(metadata)
+        elif node.kind == "expression":
+            time = _read(metadata.get(TIME_COLUMN_NAME)) or Measure.of(ureg.second)
+            read: dict[str, _Term] = {expression.TIME_NAME: (time, False)}
+            # by slot, since an input left unwired keeps its name from the next
+            for name, slot in zip(expression.INPUT_NAMES, node.inputs):
+                link = None if slot.link is None else graph.link(slot.link)
+                if link is not None:
+                    measure = measures.get((link.origin, link.origin_slot))
+                    kind = by_id[link.origin].kind
+                    read[name] = (
+                        measure or (_DIMENSIONLESS if kind == "constant" else None),
+                        kind == "constant",
+                    )
+            measures[node.id, 0] = _expression(node, read, warnings)
         elif node.kind in _AGREEING:
             measures[node.id, 0] = _agreed(node, inputs, constants, warnings)
         elif node.kind == "select":

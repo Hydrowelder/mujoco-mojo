@@ -15,7 +15,13 @@ export interface LabProblemRow extends LabProblem {
 }
 
 interface SerializedGraph {
-  nodes?: { id: number; type: string; properties?: object; inputs?: { link: number | null }[] }[];
+  nodes?: {
+    id: number;
+    type: string;
+    properties?: object;
+    flags?: { bypass?: boolean };
+    inputs?: { link: number | null }[];
+  }[];
   links?: unknown[];
 }
 
@@ -26,7 +32,7 @@ export function problemKey(graph: object, trialId: string, schemas: LabSchema[])
   return JSON.stringify([
     trialId,
     schemas.map((s) => `${s.name}:${s.revision}`).sort(),
-    nodes.map((n) => [n.id, n.type, n.properties, n.inputs?.map((i) => i.link)]),
+    nodes.map((n) => [n.id, n.type, n.properties, n.inputs?.map((i) => i.link), !!n.flags?.bypass]),
     links,
   ]);
 }

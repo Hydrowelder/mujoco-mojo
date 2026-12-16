@@ -17,6 +17,12 @@ describe("problemKey", () => {
     expect(problemKey(graph("a", [50, 60]), "trial_000", [schema("x", "1")])).toBe(key);
   });
 
+  it("changes when a node is bypassed", () => {
+    const bypassed = graph("a");
+    Object.assign(bypassed.nodes[0]!, { flags: { bypass: true } });
+    expect(problemKey(bypassed, "trial_000", [schema("x", "1")])).not.toBe(key);
+  });
+
   it("changes with a setting, the wiring, the trial or a saved lab", () => {
     for (const other of [
       problemKey(graph("b"), "trial_000", [schema("x", "1")]),

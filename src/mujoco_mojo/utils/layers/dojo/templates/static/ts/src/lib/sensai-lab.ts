@@ -81,6 +81,7 @@ interface GraphNode {
   title?: string;
   pos?: object;
   properties?: Record<string, unknown>;
+  flags?: { bypass?: boolean };
 }
 
 interface GraphShape {
@@ -108,6 +109,7 @@ export function labSignature(graph: object | null, positions = true): string {
         // LiteGraph writes a position as a list or as a typed array's keys
         positions ? Object.values(n.pos ?? {}).map((v) => Math.round(Number(v))) : null,
         Object.entries(n.properties ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+        !!n.flags?.bypass,
       ]),
     links,
     groups,

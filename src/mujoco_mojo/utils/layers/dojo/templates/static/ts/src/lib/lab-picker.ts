@@ -90,19 +90,21 @@ function matches(node: LabPickerNode, query: string): [number, LabPickerEntry][]
   return all(words(about.join(" "))) ? [[4, entry(node)]] : [];
 }
 
-// the nodes by category when nothing is typed, else the matches with the best first
+// each category's entries together, the categories in the order they first appear
+function grouped(entries: LabPickerEntry[]): LabPickerEntry[] {
+  const order = [...new Set(entries.map((e) => e.category))];
+  return order.flatMap((category) => entries.filter((e) => e.category === category));
+}
+
+// every node when nothing is typed, else the matches. both by category, and the best match leads a search
 export function searchNodes(nodes: LabPickerNode[], search: string): LabPickerEntry[] {
   const query = words(search).trim();
-  if (!query) {
-    const order = [...new Set(nodes.map((node) => categoryOf(node.type)))];
-    return order.flatMap((category) =>
-      nodes.filter((node) => categoryOf(node.type) === category).map((node) => entry(node)),
-    );
-  }
-  return nodes
+  if (!query) return grouped(nodes.map((node) => entry(node)));
+  const best = nodes
     .flatMap((node) => matches(node, query))
     .sort(([a, x], [b, y]) => a - b || x.label.localeCompare(y.label))
     .map(([, found]) => found);
+  return grouped(best);
 }
 
 // how many signals a node takes: "1", "1-2" or "2+"
@@ -186,7 +188,8 @@ export function labPicker() {
 
     // selects a section's first node and scrolls its name to the top of the list
     jump(category: string) {
-      if (this.query) {
+      // a search is kept when it has something in the section
+      if (this.query && !this.entries.some((e) => e.category === category)) {
         this.query = "";
         this.search();
       }
@@ -200,9 +203,9 @@ export function labPicker() {
       });
     },
 
-    // a category is named above its first node, while nothing is typed
+    // a category is named above its first node
     startsCategory(i: number): boolean {
-      return !this.query.trim() && this.entries[i]?.category !== this.entries[i - 1]?.category;
+      return this.entries[i]?.category !== this.entries[i - 1]?.category;
     },
 
     inputBadge(shown: LabPickerEntry): string {

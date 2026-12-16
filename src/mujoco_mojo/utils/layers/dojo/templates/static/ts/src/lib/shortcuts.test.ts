@@ -66,6 +66,12 @@ describe("the / key", () => {
   it("types a slash when you are in a field", () => {
     expect(actions(key("/"), ctx({ isTextInput: true }))).toEqual([]);
   });
+
+  it("with ctrl or cmd bypasses the open lab's nodes instead", () => {
+    expect(actions(key("/", CTRL), ctx({ labOpen: true }))).toEqual(["lab-bypass"]);
+    expect(actions(key("/", META), ctx({ labOpen: true }))).toEqual(["lab-bypass"]);
+    expect(actions(key("/", CTRL), ctx())).toEqual([]);
+  });
 });
 
 describe("escape", () => {

@@ -90,6 +90,9 @@ def _name(graph: LabGraph, node: LabNode, slot: int = 0, depth: int = 0) -> str:
     # past a few nodes the name is longer than it is useful
     if link is None or source is None or depth > 2:
         return f"{kind} n{node.id}"
+    # a bypassed node changes nothing, so it is not part of the name
+    if node.bypassed:
+        return _name(graph, source, link.origin_slot, depth)
     return f"{kind}({_name(graph, source, link.origin_slot, depth + 1)})"
 
 

@@ -270,7 +270,7 @@ import {
 import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
 import { drawInspector, type Box } from "./lib/inspector-plot";
 import { drawSpinner } from "./lib/canvas-spinner";
-import { wireNewNode } from "./lib/lab-wiring";
+import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder } from "./lib/lab-wiring";
 import { equalsWidget, parseBox, signalEnums } from "./lib/lab-trim";
 import { drawPeek, hoveredWire, wirePeek, type LabCanvas } from "./lib/lab-peek";
 import {
@@ -2662,6 +2662,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       };
       window.mojoLabDrawInspector = drawNodeInspector;
       window.mojoLabWireNode = wireNewNode;
+      window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
       window.mojoLabTrim = { parseBox, equalsWidget };
       window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
@@ -3111,6 +3112,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 break;
               case "lab-fit":
                 window.mojoLabFitView?.();
+                break;
+              case "lab-bypass":
+                window.mojoLabToggleBypass?.();
                 break;
               case "none":
                 break;

@@ -30,6 +30,7 @@ _HAND_WRITTEN = {
     "rotation": "RotationNode",
     "translation": "TranslationNode",
     "compare": "CompareNode",
+    "expression": "ExpressionNode",
     "across_signals": "AcrossSignalsNode",
     "derivative": "DerivativeNode",
     "integral": "IntegralNode",

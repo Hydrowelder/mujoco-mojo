@@ -52,6 +52,12 @@ describe("searchNodes", () => {
     expect(labels("norm")).toEqual(["Across Signals · norm"]);
   });
 
+  it("keeps a search's matches by category, the best match first", () => {
+    const nodes = [node("Math/last", "Zab"), node("Other/long", "Abc"), node("Math/first", "Ab")];
+
+    expect(searchNodes(nodes, "ab").map((e) => e.label)).toEqual(["Ab", "Zab", "Abc"]);
+  });
+
   it("searches what a node does when its name does not match", () => {
     expect(labels("sample by")).toEqual(["Across Signals"]);
     expect(labels("template")).toEqual(["Template In"]);
@@ -73,6 +79,18 @@ describe("sections", () => {
 
     expect(picker.query).toBe("");
     expect(picker.current?.label).toBe("Trig");
+  });
+
+  it("keeps the search when the section has a match", () => {
+    const picker = Object.assign(labPicker(), { $refs: {}, $nextTick: () => Promise.resolve() });
+    vi.stubGlobal("window", { mojoLabNodeList: () => NODES });
+    picker.show({ pos: [0, 0] });
+    picker.query = "mean";
+    picker.search();
+    picker.jump("Smoothing");
+
+    expect(picker.query).toBe("mean");
+    expect(picker.current?.label).toBe("Rolling Mean");
   });
 });
 

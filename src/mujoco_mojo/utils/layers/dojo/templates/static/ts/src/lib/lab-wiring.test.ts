@@ -6,9 +6,9 @@ import { wireNewNode, type WireNode } from "./lab-wiring";
 function fakeNode(inputs: number, outputs: number, type?: string) {
   const node = {
     type,
-    inputs,
+    slots: inputs,
     connect: vi.fn((slot: number, target: WireNode, targetSlot: number) =>
-      slot < outputs && targetSlot < (target as unknown as { inputs: number }).inputs ? {} : null,
+      slot < outputs && targetSlot < (target as unknown as { slots: number }).slots ? {} : null,
     ),
   };
   return node;

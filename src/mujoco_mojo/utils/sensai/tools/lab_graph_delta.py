@@ -18,6 +18,7 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
+from mujoco_mojo.utils.filters import expression
 from mujoco_mojo.utils.filters.filters import ClipFilter
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_variables import variable_column
@@ -449,8 +450,27 @@ def _check_node(
             for other in draft.graph.nodes
         ):
             raise PatchError(f'Another {node.kind} is already labeled "{label}".')
+    elif node_type.name == "expression":
+        _check_expression(where, node)
     elif node_type.name in ("rotation", "translation"):
         _check_vector(draft, node, node_type, columns)
+
+
+def _check_expression(where: str, node: LabNode) -> None:
+    wired = [
+        name
+        for name, slot in zip(expression.INPUT_NAMES, node.inputs)
+        if slot.link is not None
+    ]
+    try:
+        tree = expression.parse(str(node.properties.get("expression", "")))
+    except expression.ExpressionError as exc:
+        raise PatchError(f"{where}: {exc}") from None
+    if unknown := expression.names(tree) - {*wired, expression.TIME_NAME}:
+        has = ", ".join(wired) or "none"
+        raise PatchError(
+            f"{where} uses {', '.join(sorted(unknown))}, but its wired inputs are {has}. Its inputs are named in the order given, and t is time."
+        )
 
 
 def _check_vector(
@@ -939,6 +959,8 @@ def describe_lab(
             line += " [changed only in the Lab]"
         else:
             values = _set_values(node, node_type)
+            if node.bypassed:
+                line += " [bypassed, so it hands its first input straight on]"
             line += "".join(f" {key}={value}" for key, value in values.items())
             if node.kind == "signal_in" and metadata:
                 line += _units_note(values.get("column"), metadata)

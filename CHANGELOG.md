@@ -15,6 +15,8 @@
 - A Signal Lab Variable node gives the trial number, a named value or a metric as a signal
 - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Signal Lab Select, Logic, Not, and Timing nodes
+- A Signal Lab Expression node works out one line of math over its inputs
+- Signal Lab nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
 - Resting on the middle of a Signal Lab wire plots the signal on it
 - The Signal Lab marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
 - SensAI's lab and plot edits appear as it makes them, and stay when you stop it

@@ -800,7 +800,7 @@
         })();
 
         // an input for each signal wired and one spare. `below` is the room widgets need
-        function growsInputs(Node, below, { prefix = "x", resize } = {}) {
+        function growsInputs(Node, below, { prefix = "x", resize, name = (n) => prefix + n } = {}) {
             const fit = resize || ((node) => {
                 node.size[1] = Math.max(72, 32 + node.inputs.length * 20 + below + 14);
             });
@@ -809,7 +809,7 @@
                 const n = (this.inputs || []).length;
                 // auto-add a new slot when the last one gets wired up
                 if (connected && slot === n - 1) {
-                    this.addInput(prefix + n, SER);
+                    this.addInput(name(n), SER);
                 }
                 // prune trailing empty slots; always keep at least 2
                 while (
@@ -835,6 +835,38 @@
             };
             return fit;
         }
+
+        // ── Expression (N inputs → one line of math) ─────────────────────────
+        (function () {
+            const names = LAB_NODES.find((n) => n.type === "Arithmetic/expression").names;
+            function ExpressionNode() {
+                this.addInput("a", SER);
+                this.addInput("b", SER);
+                this.addOutput("signal", SER);
+                this.properties = { expression: "a" };
+                this._expression = this.addWidget("text", "=", "a", (v) => {
+                    this.properties.expression = v;
+                    fit(this);
+                    mojoLabDeferredSnapshot();
+                });
+                this.size = [220, 110];
+            }
+            ExpressionNode.title = "Expression";
+            ExpressionNode.color = C_MATH;
+            ExpressionNode.bgcolor = BG;
+            const fit = growsInputs(ExpressionNode, 24, {
+                name: (n) => names[n] ?? "x" + n,
+                resize: (node) => {
+                    node.size[0] = Math.max(220, String(node.properties.expression).length * 8 + 60);
+                    node.size[1] = Math.max(96, 32 + node.inputs.length * 20 + 24 + 14);
+                },
+            });
+            ExpressionNode.prototype.onConfigure = function () {
+                if (this.properties.expression !== undefined) this._expression.value = this.properties.expression;
+                fit(this);
+            };
+            LiteGraph.registerNodeType("Arithmetic/expression", ExpressionNode);
+        })();
 
         // ── Across Signals (N inputs → one statistic at each sample) ─────────
         (function () {
@@ -1451,7 +1483,11 @@
 
     function mojoLabDeferredSnapshot() {
         clearTimeout(_labSnapshotTimer);
-        _labSnapshotTimer = setTimeout(mojoLabSnapshot, 400);
+        _labSnapshotTimer = setTimeout(() => {
+            // a node pulled out mid-drag is one step with where it is let go
+            if (_lab.canvas?.node_dragged) mojoLabDeferredSnapshot();
+            else mojoLabSnapshot();
+        }, 400);
     }
 
     // Run any pending deferred snapshot immediately - used before reading the
@@ -1551,6 +1587,143 @@
         mojoLabSnapshot();
     };
 
+    // ── rewiring: bypass, dropping on a wire and pulling out of one (lib/lab-wiring.ts) ──
+    const LAB_BYPASSABLE = new Set(LAB_NODES.filter((n) => n.bypass).map((n) => n.type));
+    const _labCanBypass = (node) => LAB_BYPASSABLE.has(node.type);
+    // the node the mouse went down on, and where it then was
+    let _labDrag = null;
+    const _labMoved = ({ node, x, y }) => Math.abs(node.pos[0] - x) + Math.abs(node.pos[1] - y) > 3;
+
+    window.mojoLabToggleBypass = function () {
+        if (!_lab.canvas) return;
+        const nodes = Object.values(_lab.canvas.selected_nodes || {});
+        if (!window.mojoLabWiring?.toggleBypass(nodes, _labCanBypass)) return;
+        _lab.canvas.setDirty(true, true);
+        mojoLabSnapshot();
+    };
+
+    // a node with its title bar, in the graph's coordinates
+    function _labBox(node) {
+        const title = LiteGraph.NODE_TITLE_HEIGHT;
+        const collapsed = node.flags?.collapsed;
+        return {
+            x: node.pos[0],
+            y: node.pos[1] - title,
+            width: collapsed ? node._collapsed_width : node.size[0],
+            height: title + (collapsed ? 0 : node.size[1]),
+        };
+    }
+
+    // points along a wire, on the curve LiteGraph draws
+    function _labTrace(wire) {
+        const from = _lab.graph.getNodeById(wire.origin_id);
+        const to = _lab.graph.getNodeById(wire.target_id);
+        if (!from || !to) return [];
+        const a = from.getConnectionPos(false, wire.origin_slot);
+        const b = to.getConnectionPos(true, wire.target_slot);
+        return Array.from({ length: 41 }, (_, i) => _lab.canvas.computeConnectionPoint(a, b, i / 40));
+    }
+
+    // the wire the dragged node would go into if let go
+    function _labWireUnder(node) {
+        const wiring = window.mojoLabWiring;
+        if (!wiring || Object.keys(_lab.canvas.selected_nodes || {}).length > 1 || !wiring.isLoose(node)) return null;
+        return wiring.wireUnder(node, _labBox(node), _lab.graph, _labTrace);
+    }
+
+    function _labPullOut(nodes) {
+        for (const node of nodes) window.mojoLabWiring?.pullOut(node, _lab.graph, _labCanBypass(node));
+    }
+
+    // Shift+drag takes the node out of its wires as it starts to move
+    function _labDragMove() {
+        const drag = _labDrag;
+        if (!drag?.pull || _lab.canvas.node_dragged !== drag.node || !_labMoved(drag)) return;
+        drag.pull = false;
+        // Shift also adds to the selection, and only this node should move
+        _lab.canvas.selectNode(drag.node);
+        if (!_labCanBypass(drag.node)) return;
+        _lab.graph.beforeChange();
+        _labPullOut([drag.node]);
+        _lab.graph.afterChange();
+        _lab.canvas.setDirty(true, true);
+    }
+
+    function _labNodeDropped(node) {
+        const drag = _labDrag;
+        _labDrag = null;
+        const wire = drag?.node === node && _labMoved(drag) ? _labWireUnder(node) : null;
+        if (wire) {
+            const end = (id, slot) => ({ node: _lab.graph.getNodeById(id), slot });
+            _lab.graph.beforeChange();
+            window.mojoLabWireNode?.(node, end(wire.origin_id, wire.origin_slot), end(wire.target_id, wire.target_slot));
+            _lab.graph.afterChange();
+        }
+        mojoLabSnapshot();
+    }
+
+    // deleting joins the wires as pulling out does, in place of LiteGraph's own, which keeps one
+    function _labRewireOnDelete(canvas) {
+        const removeSelected = canvas.deleteSelectedNodes;
+        canvas.deleteSelectedNodes = function () {
+            _labPullOut(Object.values(this.selected_nodes || {}));
+            removeSelected.call(this);
+        };
+        if (_lab.menuRemoveWrapped) return;
+        _lab.menuRemoveWrapped = true;
+        const remove = LGraphCanvas.onMenuNodeRemove;
+        LGraphCanvas.onMenuNodeRemove = function (value, options, e, menu, node) {
+            const selected = Object.values(LGraphCanvas.active_canvas.selected_nodes || {});
+            _labPullOut(selected.length <= 1 ? [node] : selected);
+            return remove.call(this, value, options, e, menu, node);
+        };
+    }
+
+    // a bypassed node is faded, with a line for the signal going straight past
+    function _labDrawBypassed(ctx) {
+        for (const node of _lab.graph?._nodes || []) {
+            if (!node.flags?.bypass || !_labCanBypass(node)) continue;
+            const box = _labBox(node);
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            ctx.fillStyle = themeColor("node-well");
+            ctx.fillRect(box.x, box.y, box.width, box.height);
+            ctx.globalAlpha = 1;
+            if (!node.flags.collapsed && node.inputs?.length && node.outputs?.length) {
+                const a = node.getConnectionPos(true, 0);
+                const b = node.getConnectionPos(false, 0);
+                ctx.beginPath();
+                ctx.setLineDash([6, 4]);
+                ctx.moveTo(a[0], a[1]);
+                ctx.lineTo(b[0], b[1]);
+                ctx.strokeStyle = themeColor("accent-500");
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
+    function _labDrawDropTarget(ctx) {
+        const node = _lab.canvas?.node_dragged;
+        if (!node || _labDrag?.node !== node || !_labMoved(_labDrag)) return;
+        const wire = _labWireUnder(node);
+        if (!wire) return;
+        ctx.save();
+        ctx.beginPath();
+        _labTrace(wire).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.strokeStyle = themeColor("accent-500");
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function _labDrawMarks(ctx) {
+        _labDrawBypassed(ctx);
+        _labDrawDropTarget(ctx);
+        _labDrawProblemMarks(ctx);
+    }
+
     // drawn in the graph's own coordinates, over the title bar's right end
     function _labDrawProblemMarks(ctx) {
         const radius = 8;
@@ -1619,6 +1792,15 @@
             LGraphCanvas.prototype.getNodeMenuOptions = function (node) {
                 const opts = _origMenu.call(this, node).filter((o) => !o || o.content !== "Mode");
                 const sel = Object.values(this.selected_nodes || {});
+                if (_labCanBypass(node)) {
+                    opts.unshift({
+                        content: node.flags?.bypass ? "Stop bypassing" : "Bypass",
+                        callback: () => {
+                            if (!this.selected_nodes?.[node.id]) this.selectNode(node);
+                            window.mojoLabToggleBypass();
+                        },
+                    }, null);
+                }
                 if (sel.length >= 2) {
                     opts.push(null);
                     opts.push({
@@ -1662,11 +1844,18 @@
                 ctx.restore();
             };
 
-            _lab.canvas.onDrawForeground = _labDrawProblemMarks;
+            _lab.canvas.onDrawForeground = _labDrawMarks;
             // what is on a wire, while its middle dot is hovered (lib/lab-peek.ts). drawn over everything
             const canvas = _lab.canvas;
             canvas.onDrawOverlay = (ctx) => window.mojoLabDrawPeek?.(ctx, canvas);
             canvasEl.addEventListener('mouseleave', () => { canvas.over_link_center = null; });
+            _labRewireOnDelete(canvas);
+            // added after LiteGraph's own, so the node pressed is known by now
+            canvasEl.addEventListener('mousedown', (e) => {
+                const node = canvas.node_dragged;
+                _labDrag = node ? { node, x: node.pos[0], y: node.pos[1], pull: e.shiftKey } : null;
+            });
+            canvasEl.addEventListener('mousemove', _labDragMove);
 
             if (_lab.ro) _lab.ro.disconnect();
             _lab.ro = new ResizeObserver(() => mojoLabResize(canvasEl));
@@ -1700,7 +1889,7 @@
 
         // canvas-level hook: fires after each node drag completes (LiteGraph sets this on the
         // canvas, not the graph, so it must be re-assigned here on every init/tab-switch)
-        _lab.canvas.onNodeMoved = mojoLabSnapshot;
+        _lab.canvas.onNodeMoved = _labNodeDropped;
 
         mojoLabResize(canvasEl);
         // a saved lab's row keeps the focus it was opened with, for F2 and Delete
@@ -2805,6 +2994,8 @@
                         ('Copy / paste nodes', 'Ctrl+C / V', '⌘C / V'),
                         ('Select all nodes', 'Ctrl+A', '⌃A'),
                         ('Remove nodes', 'Del', 'Del'),
+                        ('Bypass nodes', 'Ctrl+/', '⌘/'),
+                        ('Pull a node out of its wires', 'Shift+drag', '⇧ drag'),
                         ('Format', 'Shift+Alt+F', '⇧⌥F'),
                         ('Fit view', 'Ctrl+Shift+F', '⌘⇧F'),
                         ('Rename in the list', 'F2', 'F2'),
@@ -3392,13 +3583,13 @@
                 <div class="flex flex-1 min-h-0 gap-3">
                     <nav data-tour-skip
                          aria-label="Node sections"
-                         class="w-32 shrink-0 overflow-y-auto border-r border-subtle pr-2">
+                         class="shrink-0 overflow-y-auto border-r border-subtle pr-2">
                         <template x-for="category in categories" :key="category">
                             <button type="button"
                                     @mousedown.prevent
                                     @click="jump(category)"
-                                    :class="!query.trim() && current?.category === category ? 'bg-accent-500/15 text-ink-strong' : 'text-ink-muted hover:text-ink-strong'"
-                                    class="w-full truncate px-2 py-1 rounded text-left text-xs font-black uppercase tracking-widest transition-colors"
+                                    :class="current?.category === category ? 'bg-accent-500/15 text-ink-strong' : 'text-ink-muted hover:text-ink-strong'"
+                                    class="block w-full whitespace-nowrap px-2 py-1 rounded text-left text-xs font-black uppercase tracking-widest transition-colors"
                                     x-text="category"></button>
                         </template>
                     </nav>

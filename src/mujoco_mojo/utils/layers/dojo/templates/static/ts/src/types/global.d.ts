@@ -135,6 +135,11 @@ declare global {
     ): void;
     mojoLabSetInspecting?(loading: boolean): void;
     mojoLabWireNode?: typeof import("../lib/lab-wiring").wireNewNode;
+    mojoLabWiring?: Pick<
+      typeof import("../lib/lab-wiring"),
+      "pullOut" | "isLoose" | "wireUnder" | "toggleBypass"
+    >;
+    mojoLabToggleBypass?(): void;
     mojoLabTrim: Pick<
       typeof import("../lib/lab-trim"),
       "parseBox" | "equalsWidget"

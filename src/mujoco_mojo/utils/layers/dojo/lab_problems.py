@@ -72,7 +72,8 @@ def _unwired(nodes: list[LabNode]) -> list[LabProblem]:
                 if slot.link is None
             )
         elif kind is not None:
-            for index, name in enumerate(kind.inputs[: kind.min_inputs]):
+            needed = 1 if node.bypassed else kind.min_inputs
+            for index, name in enumerate(kind.inputs[:needed]):
                 if index >= len(node.inputs) or node.inputs[index].link is None:
                     found.append(
                         LabProblem(

@@ -40,7 +40,8 @@ export type ShortcutAction =
   | "lab-undo"
   | "lab-redo"
   | "lab-arrange"
-  | "lab-fit";
+  | "lab-fit"
+  | "lab-bypass";
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -80,7 +81,7 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
   const cmdOrCtrl = e.metaKey || e.ctrlKey;
   const lower = e.key.toLowerCase();
 
-  if (e.key === "/" && !isTextInput) out.push(act("focus-warp"));
+  if (e.key === "/" && !isTextInput && !cmdOrCtrl) out.push(act("focus-warp"));
   if (e.key === "Escape") out.push({ action: "escape", preventDefault: false, stopPropagation: false });
   if (cmdOrCtrl && lower === "s") {
     out.push(act(labOpen ? "lab-save" : !isTextInput ? "open-profiles" : "none"));
@@ -101,6 +102,7 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
   }
   if (cmdOrCtrl && lower === "y") out.push(act(labOpen ? "lab-redo" : "redo"));
   if (labOpen && cmdOrCtrl && e.shiftKey && lower === "f") out.push(act("lab-fit"));
+  if (labOpen && cmdOrCtrl && e.key === "/") out.push(act("lab-bypass"));
   if (labOpen && !cmdOrCtrl && e.altKey && e.shiftKey && e.code === "KeyF") out.push(act("lab-arrange"));
   return out;
 }
