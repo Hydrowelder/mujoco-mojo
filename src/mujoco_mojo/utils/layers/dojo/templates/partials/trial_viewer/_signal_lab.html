@@ -1001,7 +1001,7 @@
                 const box = { x: 8, y: top, width: this.size[0] - 16, height: this.size[1] - top - 8 };
                 const wired = this.inputs.some((input) => input.name !== "x" && input.link != null);
                 window.mojoLabDrawInspector?.(ctx, box, _labInspections.get(this.id), this.properties,
-                    wired ? "" : "Wire a signal in to see it here");
+                    wired ? "" : "Wire a signal in to see it here", wired && _labInspecting);
             };
             LiteGraph.registerNodeType("Display/inspector", InspectorNode);
         })();
@@ -1133,10 +1133,13 @@
             Object.assign(node.properties, settings);
             node.onConfigure?.({});
         }
-        const from = place.from && _lab.graph.getNodeById(place.from.node);
-        if (from) from.connect(place.from.slot, node, 0);
-        const to = place.to && _lab.graph.getNodeById(place.to.node);
-        if (to) node.connect(0, to, place.to.slot);
+        const end = (wire) => {
+            const other = wire && _lab.graph.getNodeById(wire.node);
+            return other ? { node: other, slot: wire.slot } : null;
+        };
+        // both ends are a node added on a wire, which sits centered where the wire was pressed
+        if (place.from && place.to) node.pos = [place.pos[0] - node.size[0] / 2, place.pos[1]];
+        window.mojoLabWireNode?.(node, end(place.from), end(place.to));
         _lab.graph.afterChange();
         _lab.canvas.selectNode(node);
         _lab.canvas.setDirty(true, true);
@@ -1151,8 +1154,23 @@
     }
 
     // the picker takes the place of LiteGraph's Add Node submenu, of the search box a double
-    // click opens. a wire dropped on empty canvas is let go, and opens the picker only with Shift
+    // click opens and of a wire's Add Node, which splices the node into it. a wire dropped on
+    // empty canvas is let go, and opens the picker only with Shift
     function _labUsePicker(canvas) {
+        canvas.showLinkMenu = (link, event) => {
+            new LiteGraph.ContextMenu(["Add Node", null, "Delete"], {
+                event,
+                callback: (choice) => {
+                    if (choice === "Delete") _lab.graph.removeLink(link.id);
+                    if (choice !== "Add Node") return;
+                    mojoLabOpenPicker(event, {
+                        from: { node: link.origin_id, slot: link.origin_slot },
+                        to: { node: link.target_id, slot: link.target_slot },
+                    });
+                },
+            });
+            return false;
+        };
         LGraphCanvas.onMenuAdd = function (node, options, e, prevMenu) {
             mojoLabOpenPicker(prevMenu?.getFirstEvent?.() || e);
             return false;
@@ -1408,6 +1426,12 @@
     // ── inspectors ────────────────────────────────────────────────────────────
     // what the server found reaching each Inspector node, by node id
     let _labInspections = new Map();
+    // whether that is being asked for. the canvas redraws every frame, so the spinner needs nothing to turn it
+    let _labInspecting = false;
+
+    window.mojoLabSetInspecting = function (loading) {
+        _labInspecting = loading;
+    };
 
     window.mojoLabShowVariables = function (values) {
         window.mojoLabVariables = values;

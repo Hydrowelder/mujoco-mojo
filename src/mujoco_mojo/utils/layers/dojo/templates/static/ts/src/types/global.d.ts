@@ -131,7 +131,10 @@ declare global {
       data: import("../lib/lab-inspect").InspectorData | undefined,
       look: import("../lib/lab-inspect").InspectorLook,
       waiting: string,
+      loading: boolean,
     ): void;
+    mojoLabSetInspecting?(loading: boolean): void;
+    mojoLabWireNode?: typeof import("../lib/lab-wiring").wireNewNode;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it

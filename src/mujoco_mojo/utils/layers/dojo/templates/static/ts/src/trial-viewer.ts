@@ -268,6 +268,8 @@ import {
 } from "./lib/lab";
 import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
 import { drawInspector, type Box } from "./lib/inspector-plot";
+import { drawSpinner } from "./lib/canvas-spinner";
+import { wireNewNode } from "./lib/lab-wiring";
 import {
   EXPANDED_POINTS,
   NODE_POINTS,
@@ -409,18 +411,21 @@ const _script: {
 // the expanded Inspector's lines, kept outside Alpine since wrapping that many points is slow
 const _inspector: { data: InspectorData | null } = { data: null };
 
-// an Inspector node's plot, in the colors of the theme showing
+// an Inspector node's plot, in the colors of the theme showing. `loading` is while the server works it out
 function drawNodeInspector(
   ctx: CanvasRenderingContext2D,
   box: Box,
   data: InspectorData | undefined,
   look: InspectorLook,
   waiting: string,
+  loading: boolean,
 ) {
+  // the last plot stays under the spinner, but not a note saying why there was none
+  const plotted = !!data?.traces.length;
   drawInspector(
     ctx,
     box,
-    data,
+    loading && !plotted ? undefined : data,
     look,
     {
       lines: PLOT_COLORS,
@@ -429,8 +434,11 @@ function drawNodeInspector(
       grid: themeColor("subtle"),
       well: themeColor("node-well"),
     },
-    waiting,
+    loading ? "" : waiting,
   );
+  if (loading) {
+    drawSpinner(ctx, box, themeColorAlpha("accent-500", 0.2), themeColor("accent-500"), performance.now());
+  }
 }
 
 // the plot's element, which plotly gives a `_fullLayout` once it has drawn
@@ -2618,6 +2626,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this._labFiles.undone = [];
       };
       window.mojoLabDrawInspector = drawNodeInspector;
+      window.mojoLabWireNode = wireNewNode;
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -5276,9 +5285,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (key === this._labInspectKey) return;
       this._labInspectKey = key;
       const request = ++this._labInspectRequests;
+      window.mojoLabSetInspecting?.(key !== null);
       const found = key === null ? [] : await fetchInspections(graph, this.trialId, NODE_POINTS);
       // the graph changed while this was on its way
       if (request !== this._labInspectRequests) return;
+      window.mojoLabSetInspecting?.(false);
       if (!found) this._labInspectKey = null;
       window.mojoLabShowInspections?.(found ?? []);
       if (this.labExpandedNode !== null) await this._loadLabExpanded();
