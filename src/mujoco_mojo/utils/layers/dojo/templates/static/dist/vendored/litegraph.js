@@ -8069,7 +8069,7 @@ LGraphNode.prototype.executeAction = function(action)
 
 			//the selection rectangle
             if (this.dragging_rectangle) {
-                ctx.strokeStyle = "#FFF";
+                ctx.strokeStyle = LiteGraph.NODE_BOX_OUTLINE_COLOR;
                 ctx.strokeRect(
                     this.dragging_rectangle[0],
                     this.dragging_rectangle[1],
@@ -9892,7 +9892,7 @@ LGraphNode.prototype.executeAction = function(action)
             }
             w.last_y = y;
             ctx.strokeStyle = outline_color;
-            ctx.fillStyle = "#222";
+            ctx.fillStyle = background_color;
             ctx.textAlign = "left";
 			//ctx.lineWidth = 2;
 			if(w.disabled)

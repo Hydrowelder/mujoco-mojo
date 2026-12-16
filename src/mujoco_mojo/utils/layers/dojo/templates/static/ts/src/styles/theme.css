@@ -253,19 +253,28 @@
   /* the line the cursor is on, see-through so a selection under it still shows */
   --color-code-line: color-mix(in srgb, var(--color-slate-400) 22%, transparent);
 
-  /* the Signal Lab node editor is fixed dark chrome regardless of the
-     site's light/dark toggle, so none of these are overridden under .dark
-     below. */
-  --color-node-bg: var(--color-slate-900);
-  --color-node-src: var(--color-green-900); /* entry point */
-  --color-node-sink: var(--color-accent-900); /* exit point, same hue as the brand accent */
-  --color-node-filt: var(--color-indigo-950); /* filter nodes */
-  --color-node-calc: var(--color-violet-950); /* calculus nodes */
-  --color-node-util: var(--color-orange-950); /* utility nodes */
-  --color-node-math: var(--color-sky-950); /* arithmetic nodes */
-  --color-node-trig: var(--color-green-950); /* trigonometry nodes */
-  --color-node-comp: var(--color-red-950); /* comparison nodes */
-  --color-node-tmpl: var(--color-template-950); /* template in/out/reference nodes, same hue as the page-chrome "Template" badges */
+  /* the Signal Lab's canvas. the colors of a node are its title bar's */
+  --color-node-bg: var(--color-white);
+  --color-node-src: var(--color-emerald-200); /* entry point */
+  --color-node-sink: var(--color-accent-200); /* exit point, same hue as the brand accent */
+  --color-node-filt: var(--color-indigo-200); /* filter nodes */
+  --color-node-calc: var(--color-violet-200); /* calculus nodes */
+  --color-node-util: var(--color-warning-100); /* utility nodes */
+  --color-node-math: var(--color-accent-100); /* arithmetic nodes */
+  --color-node-trig: var(--color-emerald-100); /* trigonometry nodes */
+  --color-node-comp: var(--color-rose-200); /* comparison nodes */
+  --color-node-tmpl: var(--color-template-200); /* template in/out/reference nodes, same hue as the page-chrome "Template" badges */
+  --color-node-warn: var(--color-warning-300); /* a node with something wrong */
+  --color-node-warn-text: var(--color-warning-700);
+  --color-node-warn-detail: var(--color-warning-800);
+  --color-node-title: var(--color-slate-700);
+  --color-node-title-selected: var(--color-slate-950);
+  --color-node-widget: var(--color-slate-100);
+  --color-node-well: var(--color-slate-50); /* behind an Inspector's plot */
+  /* light only: the dark theme keeps LiteGraph's own canvas and grid */
+  --color-node-canvas: var(--color-slate-100);
+  --color-node-grid: var(--color-slate-200);
+  --color-node-grid-major: var(--color-slate-300);
   --color-event-link: var(--color-violet-400); /* LiteGraph event-type links */
 }
 
@@ -320,4 +329,22 @@
   --color-code-punct: var(--color-slate-400);
   --color-code-comment: var(--color-slate-500);
   --color-code-line: color-mix(in srgb, var(--color-slate-500) 10%, transparent);
+
+  --color-node-bg: var(--color-slate-900);
+  --color-node-src: var(--color-green-900);
+  --color-node-sink: var(--color-accent-900);
+  --color-node-filt: var(--color-indigo-950);
+  --color-node-calc: var(--color-violet-950);
+  --color-node-util: var(--color-orange-950);
+  --color-node-math: var(--color-sky-950);
+  --color-node-trig: var(--color-green-950);
+  --color-node-comp: var(--color-red-950);
+  --color-node-tmpl: var(--color-template-950);
+  --color-node-warn: var(--color-warning-900);
+  --color-node-warn-text: var(--color-warning-500);
+  --color-node-warn-detail: var(--color-warning-400);
+  --color-node-title: var(--color-slate-400);
+  --color-node-title-selected: var(--color-accent-400);
+  --color-node-widget: var(--color-slate-800);
+  --color-node-well: var(--color-slate-950);
 }

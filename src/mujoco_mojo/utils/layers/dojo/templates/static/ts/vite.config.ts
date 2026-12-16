@@ -55,6 +55,19 @@ function watchTemplates(): Plugin {
 // has no `core.autocrlf` (CI's), and the check that `static/dist` is current fails on it
 const withLf = (content: string): string => content.replace(/\r\n/g, "\n");
 
+// two colors LiteGraph writes into its drawing code instead of reading from its settings, which
+// a light theme needs: a button widget's fill and the outline of a drag selection
+function themeableLiteGraph(content: string): string {
+  const patches: [RegExp, string][] = [
+    [/(ctx\.strokeStyle = outline_color;\s*ctx\.fillStyle = )"#222";/, "$1background_color;"],
+    [/(ctx\.strokeStyle = )"#FFF";(\s*ctx\.strokeRect\(\s*this\.dragging_rectangle)/, "$1LiteGraph.NODE_BOX_OUTLINE_COLOR;$2"],
+  ];
+  return patches.reduce((text, [find, replacement]) => {
+    if (!find.test(text)) throw new Error(`litegraph.js no longer has ${String(find)}`);
+    return text.replace(find, replacement);
+  }, withLf(content));
+}
+
 // the list Vite writes of the packages it bundled (build.license), which thirdPartyLicenses() reads
 const BUNDLED_LICENSES = "bundled-licenses.json";
 
@@ -199,7 +212,7 @@ export default defineConfig({
           src: "node_modules/litegraph.js/build/litegraph.js",
           dest: "vendored",
           rename: { stripBase: true },
-          transform: withLf,
+          transform: themeableLiteGraph,
         },
         {
           src: "node_modules/litegraph.js/css/litegraph.css",

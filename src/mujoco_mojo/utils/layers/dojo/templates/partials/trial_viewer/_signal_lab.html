@@ -58,24 +58,19 @@
         LiteGraph.node_types_by_file_extension = {};
         LiteGraph.node_types_by_category = {};
 
-        LiteGraph.LINK_COLOR = themeColor("accent-500");
-        LiteGraph.CONNECTING_LINK_COLOR = themeColor("accent-400");
-        LiteGraph.EVENT_LINK_COLOR = themeColor("event-link");
-        LiteGraph.NODE_SELECTED_TITLE_COLOR = themeColor("accent-400");
-        LiteGraph.DEFAULT_LINK_TYPE_COLORS = { series: themeColor("accent-500"), wrt: themeColor("event-link") };
-
         const SER = "series";
-        const BG = themeColor("node-bg");
-        const C_SRC = themeColor("node-src");
-        const C_SINK = themeColor("node-sink");
-        const C_FILT = themeColor("node-filt");
-        const C_CALC = themeColor("node-calc");
-        const C_UTIL = themeColor("node-util");
-        const C_MATH = themeColor("node-math");   // arithmetic: log, exp, power, +/-/×/÷
-        const C_TRIG = themeColor("node-trig");   // trigonometry
-        const C_COMP = themeColor("node-comp");   // comparison, sign
-        const C_TMPL_IO = themeColor("node-tmpl");   // template in/out ports
-        const C_TMPL_REF = themeColor("node-tmpl");   // template reference compound node
+        // theme token names, which _labApplyTheme turns into the showing theme's colors
+        const BG = "node-bg";
+        const C_SRC = "node-src";
+        const C_SINK = "node-sink";
+        const C_FILT = "node-filt";
+        const C_CALC = "node-calc";
+        const C_UTIL = "node-util";
+        const C_MATH = "node-math";   // arithmetic: log, exp, power, +/-/×/÷
+        const C_TRIG = "node-trig";   // trigonometry
+        const C_COMP = "node-comp";   // comparison, sign
+        const C_TMPL_IO = "node-tmpl";   // template in/out ports
+        const C_TMPL_REF = "node-tmpl";   // template reference compound node
 
         // LiteGraph cuts a text widget's value at 30 characters, so the whole of it is drawn over the widget
         function _labDrawFullText(node, ctx, widget, label, text) {
@@ -87,14 +82,14 @@
             ctx.beginPath();
             ctx.rect(16, y + 1, width - 32, H - 2);
             ctx.clip();
-            ctx.fillStyle = themeColor("slate-800");
+            ctx.fillStyle = themeColor("node-widget");
             ctx.fillRect(16, y + 1, width - 32, H - 2);
             ctx.font = "12px Arial";
             ctx.textBaseline = "alphabetic";
-            ctx.fillStyle = themeColor("slate-400");
+            ctx.fillStyle = themeColor("ink-secondary");
             ctx.textAlign = "left";
             ctx.fillText(label, 18, y + H * 0.7);
-            ctx.fillStyle = themeColor("slate-200");
+            ctx.fillStyle = themeColor("ink-strong");
             ctx.textAlign = "right";
             ctx.fillText(text, width - 30, y + H * 0.7);
             ctx.restore();
@@ -153,7 +148,7 @@
                 ctx.font = "italic 10px monospace";
                 ctx.textAlign = "left";
                 ctx.textBaseline = "top";
-                ctx.fillStyle = themeColor("slate-400");
+                ctx.fillStyle = themeColor("ink-secondary");
                 descLines.forEach((line, i) => {
                     ctx.fillText(line, 16, _siBaseHeight(this) + 2 + i * SI_DESC_LINE_H);
                 });
@@ -174,13 +169,13 @@
             if (isCyclic) {
                 const src = SiCtor._cyclicCols.get(col) || '';
                 const srcDisplay = src.length > 26 ? src.slice(0, 24) + '…' : src;
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 ctx.fillText("circular dependency", nw / 2, this.size[1] - 19);
                 ctx.font = "10px monospace";
-                ctx.fillStyle = themeColor("warning-400");
+                ctx.fillStyle = themeColor("node-warn-detail");
                 ctx.fillText(srcDisplay, nw / 2, this.size[1] - 5);
             } else {
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 ctx.fillText("not in this trial", nw / 2, this.size[1] - 4);
             }
             ctx.restore();
@@ -282,19 +277,19 @@
             if (collision) {
                 const src = nameMap.get(lbl) || '';
                 const srcDisplay = src.length > 26 ? src.slice(0, 24) + '…' : src;
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 ctx.fillText("name already exists", cx, this.size[1] - 19);
                 ctx.font = "10px monospace";
-                ctx.fillStyle = themeColor("warning-400");
+                ctx.fillStyle = themeColor("node-warn-detail");
                 ctx.fillText(srcDisplay, cx, this.size[1] - 5);
             } else if (duplicate) {
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 ctx.fillText("duplicate in this lab", cx, this.size[1] - 4);
             } else if (isCyclic) {
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 ctx.fillText("part of cycle", cx, this.size[1] - 4);
             } else {
-                ctx.fillStyle = themeColor("slate-400");
+                ctx.fillStyle = themeColor("ink-secondary");
                 ctx.fillText("no input connected", cx, this.size[1] - 4);
             }
             ctx.restore();
@@ -354,7 +349,7 @@
             ctx.font = "11px monospace";
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
-            ctx.fillStyle = themeColor(found ? "slate-400" : "warning");
+            ctx.fillStyle = themeColor(found ? "ink-secondary" : "node-warn-text");
             ctx.fillText(found ? `= ${found.text}` : "not in this trial", this.size[0] / 2, this.size[1] - 5);
             ctx.restore();
         };
@@ -470,7 +465,7 @@
                 if (this.flags.collapsed) return;
                 ctx.save();
                 ctx.font = "italic 12px monospace";
-                ctx.fillStyle = themeColor("slate-500");
+                ctx.fillStyle = themeColor("ink-muted");
                 ctx.textAlign = "center";
                 ctx.textBaseline = "bottom";
                 ctx.fillText(`a ${SYMBOLS[this.properties.operator] ?? "?"} b`, this.size[0] / 2, this.size[1] - 3);
@@ -596,7 +591,7 @@
                 ctx.font = "italic 10px monospace";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "bottom";
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 let y = this.size[1] - 4;
                 if (vecBad) {
                     ctx.fillText("input is not a rotatable vector", this.size[0] / 2, y);
@@ -682,7 +677,7 @@
                 ctx.font = "italic 10px monospace";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "bottom";
-                ctx.fillStyle = themeColor("warning");
+                ctx.fillStyle = themeColor("node-warn-text");
                 let y = this.size[1] - 4;
                 if (vecBad) {
                     ctx.fillText("input is not a rotatable vector", this.size[0] / 2, y);
@@ -770,7 +765,7 @@
                 if (this.inputs[this.inputs.length - 1].link != null) return;
                 ctx.save();
                 ctx.font = "italic 12px monospace";
-                ctx.fillStyle = themeColor("slate-600");
+                ctx.fillStyle = themeColor("ink-muted");
                 ctx.textAlign = "center";
                 ctx.textBaseline = "bottom";
                 ctx.fillText("wire to add inputs", this.size[0] / 2, this.size[1] - 3);
@@ -901,7 +896,7 @@
                 if (this._tmplStale) {
                     ctx.save();
                     ctx.font = "italic 9px monospace";
-                    ctx.fillStyle = themeColor("warning");
+                    ctx.fillStyle = themeColor("node-warn-text");
                     ctx.textAlign = "center";
                     ctx.textBaseline = "bottom";
                     ctx.fillText("ports changed — repick to update", cx, this.size[1] - 4);
@@ -911,7 +906,7 @@
                 if (!this.properties.name || this.properties.graph) return;
                 ctx.save();
                 ctx.font = "italic 9px monospace";
-                ctx.fillStyle = themeColor("slate-500");
+                ctx.fillStyle = themeColor("ink-muted");
                 ctx.textAlign = "center";
                 ctx.textBaseline = "bottom";
                 ctx.fillText("click Pick to configure ports", cx, this.size[1] - 3);
@@ -1026,6 +1021,79 @@
             "Arithmetic/norm",
         ];
         LEGACY_NODES.forEach((type) => { LiteGraph.registered_node_types[type].skip_list = true; });
+
+        // the registrations above set `color` to a token name, which is kept here since the color replaces it
+        Object.values(LiteGraph.registered_node_types).forEach((ctor) => { ctor.colorToken = ctor.color; });
+        _labApplyTheme();
+        new MutationObserver(_labApplyTheme)
+            .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    }
+
+    // ── Theme ─────────────────────────────────────────────────────────────────
+    const _labIsDark = () => document.documentElement.classList.contains("dark");
+
+    // Sets the colors LiteGraph draws with to the ones of the theme that is showing.
+    function _labApplyTheme() {
+        LiteGraph.LINK_COLOR = themeColor("accent-500");
+        LiteGraph.CONNECTING_LINK_COLOR = themeColor("accent-400");
+        LiteGraph.EVENT_LINK_COLOR = themeColor("event-link");
+        LiteGraph.DEFAULT_LINK_TYPE_COLORS = { series: themeColor("accent-500"), wrt: themeColor("event-link") };
+        LiteGraph.NODE_TITLE_COLOR = themeColor("node-title");
+        LiteGraph.NODE_SELECTED_TITLE_COLOR = themeColor("node-title-selected");
+        LiteGraph.NODE_TEXT_COLOR = themeColor("ink-secondary");
+        LiteGraph.NODE_BOX_OUTLINE_COLOR = themeColor("ink-strong");
+        LiteGraph.WIDGET_BGCOLOR = themeColor("node-widget");
+        LiteGraph.WIDGET_OUTLINE_COLOR = themeColor("line");
+        LiteGraph.WIDGET_TEXT_COLOR = themeColor("ink-strong");
+        LiteGraph.WIDGET_SECONDARY_TEXT_COLOR = themeColor("ink-secondary");
+        Object.values(LiteGraph.registered_node_types).forEach((ctor) => {
+            ctor.color = themeColor(ctor.colorToken);
+            ctor.bgcolor = themeColor("node-bg");
+        });
+        if (!_lab.canvas) return;
+        // a canvas copies these two when it is made
+        _lab.canvas.default_link_color = LiteGraph.LINK_COLOR;
+        _lab.canvas.node_title_color = LiteGraph.NODE_TITLE_COLOR;
+        if (_lab.graph) {
+            _labDropColors(_lab.graph._nodes || []);
+            mojoLabRefreshSiColors();
+        }
+        _lab.canvas.setDirty(true, true);
+    }
+
+    // a saved or pasted node carries the colors of the theme it was made under. without
+    // them it takes its type's, and whatever is wrong with a node is colored again after
+    function _labDropColors(nodes) {
+        nodes.forEach((node) => {
+            delete node.color;
+            delete node.bgcolor;
+        });
+    }
+
+    // LiteGraph's own grid is dark, so a light theme paints the background itself
+    function _labDrawBackground(el, ctx) {
+        if (_labIsDark()) return false;
+        const { scale, offset } = _lab.canvas.ds;
+        ctx.fillStyle = themeColor("node-canvas");
+        ctx.fillRect(0, 0, el.width, el.height);
+        // zoomed far out the lines run together, which is where LiteGraph drops its own
+        if (scale <= 0.5) return true;
+        [[10, "node-grid"], [100, "node-grid-major"]].forEach(([spacing, token]) => {
+            const step = spacing * scale;
+            ctx.beginPath();
+            for (let x = (offset[0] * scale) % step; x < el.width; x += step) {
+                ctx.moveTo(Math.round(x) + 0.5, 0);
+                ctx.lineTo(Math.round(x) + 0.5, el.height);
+            }
+            for (let y = (offset[1] * scale) % step; y < el.height; y += step) {
+                ctx.moveTo(0, Math.round(y) + 0.5);
+                ctx.lineTo(el.width, Math.round(y) + 0.5);
+            }
+            ctx.strokeStyle = themeColor(token);
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        });
+        return true;
     }
 
     // ── Add Node picker ───────────────────────────────────────────────────────
@@ -1400,6 +1468,7 @@
         if (!_lab.graph || _labHistory.index <= 0) return;
         _labHistory.index--;
         _lab.graph.configure(JSON.parse(_labHistory.stack[_labHistory.index]));
+        _labDropColors(_lab.graph._nodes || []);
         mojoLabRefreshSiColors();
         if (_lab.canvas) _lab.canvas.setDirty(true, true);
         _labNotifyDirtyChange();
@@ -1409,6 +1478,7 @@
         if (!_lab.graph || _labHistory.index >= _labHistory.stack.length - 1) return;
         _labHistory.index++;
         _lab.graph.configure(JSON.parse(_labHistory.stack[_labHistory.index]));
+        _labDropColors(_lab.graph._nodes || []);
         mojoLabRefreshSiColors();
         if (_lab.canvas) _lab.canvas.setDirty(true, true);
         _labNotifyDirtyChange();
@@ -1466,6 +1536,8 @@
             _lab.canvas.render_canvas_border = false;
             _lab.canvas.render_curved_connections = true;
             _lab.canvas.always_render_background = true;
+            _lab.canvas.onRenderBackground = _labDrawBackground;
+            _labApplyTheme();
 
             // Draw empty-state hint directly on the canvas so it is always
             // behind nodes (not a DOM overlay) and reflects actual graph state.
@@ -1473,7 +1545,7 @@
                 if (_lab.graph && _lab.graph._nodes && _lab.graph._nodes.length > 0) return;
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
-                ctx.fillStyle = themeColor("slate-600");
+                ctx.fillStyle = themeColor("ink-muted");
                 ctx.font = "italic 13px 'Courier New', monospace";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
@@ -1505,7 +1577,11 @@
             });
             mojoLabRefreshSiColors();
         };
-        _lab.graph.onNodeAdded = _onNodeChange;
+        // a pasted node brings its colors with it
+        _lab.graph.onNodeAdded = (node) => {
+            _labDropColors([node]);
+            _onNodeChange();
+        };
         _lab.graph.onNodeRemoved = _onNodeChange;
         _lab.graph.onConnectionChange = () => { mojoLabDeferredSnapshot(); mojoLabRefreshSiColors(); };
 
@@ -1522,6 +1598,8 @@
                 typeof savedGraph === "string" ? savedGraph : JSON.stringify(savedGraph)
             );
             _lab.graph.configure(parsed);
+            // the setting of the lab's context that follows this colors what is wrong again
+            _labDropColors(_lab.graph._nodes || []);
             // Restore the remembered pan/zoom: prefer the tab's own cached viewport
             // (kept off graph.extra - see mojoLabGetViewport), falling back to the
             // viewport embedded in the loaded graph itself (e.g. on first load from
@@ -1614,7 +1692,7 @@
         const col = node.properties && node.properties.column;
         const isCyclic = col && cyclicCols.has(col);
         const notInTrial = col && !cols.includes(col);
-        node.color = (isCyclic || notInTrial) ? themeColor("warning-900") : themeColor("node-src");
+        node.color = (isCyclic || notInTrial) ? themeColor("node-warn") : themeColor("node-src");
         // a third widget, only when the column is a saved lab's output
         const source = _labSourceOf(col);
         const opener = (node.widgets || []).findIndex((w) => w.name === "Open lab");
@@ -1668,7 +1746,7 @@
             n => n !== node && (n.type || '').endsWith('signal_out') && (n.properties.label || '') === lbl
         ));
         const isCyclic = !!(lbl && cyclicOutputs.has(lbl));
-        node.color = (collision || duplicate || isCyclic) ? themeColor("warning-900") : themeColor("node-sink");
+        node.color = (collision || duplicate || isCyclic) ? themeColor("node-warn") : themeColor("node-sink");
         node.size[1] = soMetaHeight() + (collision ? 85 : ((duplicate || isCyclic || (lbl && !connected)) ? 72 : 55));
     }
 
@@ -1706,7 +1784,7 @@
         // translation) - distinct from either being set to something unresolvable.
         const neitherSet = !quat && !origin;
 
-        node.color = (quatBad || vecBad || originBad || neitherSet) ? themeColor("warning-900") : themeColor("node-calc");
+        node.color = (quatBad || vecBad || originBad || neitherSet) ? themeColor("node-warn") : themeColor("node-calc");
         // 152 = the 5-widget-row baseline (32 + 5*24, matching the generic
         // filter-node builder's formula) the node needs regardless of warnings;
         // each active warning line adds its own 14px of text height on top.
@@ -1741,7 +1819,7 @@
             vecBad = !(['x', 'y', 'z'].includes(suffix) && rotatableBases.includes(base));
         }
 
-        node.color = (originBad || vecBad) ? themeColor("warning-900") : themeColor("node-calc");
+        node.color = (originBad || vecBad) ? themeColor("node-warn") : themeColor("node-calc");
         // 104 = the 3-widget-row baseline (32 + 3*24) the node needs regardless of
         // warnings; each active warning line adds its own 14px of text height.
         let h = 104;
@@ -1774,7 +1852,7 @@
             }
         }
         node._tmplStale = stale;
-        node.color = stale ? themeColor("warning-900") : themeColor("node-tmpl");
+        node.color = stale ? themeColor("node-warn") : themeColor("node-tmpl");
         node.size[1] = stale ? baseH + 14 : baseH;
     }
 
@@ -1958,7 +2036,7 @@
             (_lab.graph._nodes || []).forEach(n => {
                 const t = (n.type || '').split('/').pop();
                 if (t !== 'signal_in' && t !== 'signal_out') {
-                    if (cyclicNodeIds.has(n.id)) n.color = themeColor("warning-900");
+                    if (cyclicNodeIds.has(n.id)) n.color = themeColor("node-warn");
                     else delete n.color;
                 }
             });

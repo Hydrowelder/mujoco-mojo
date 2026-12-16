@@ -23,6 +23,7 @@
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
+- The Signal Lab's canvas, nodes, and menus follow the light theme
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, and a derivative against a signal that is standing still is missing there, so results differ slightly
 
 ### Fixed

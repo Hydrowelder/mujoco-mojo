@@ -409,7 +409,7 @@ const _script: {
 // the expanded Inspector's lines, kept outside Alpine since wrapping that many points is slow
 const _inspector: { data: InspectorData | null } = { data: null };
 
-// an Inspector node's plot. the Lab's nodes are dark in both themes, so it is too
+// an Inspector node's plot, in the colors of the theme showing
 function drawNodeInspector(
   ctx: CanvasRenderingContext2D,
   box: Box,
@@ -424,10 +424,10 @@ function drawNodeInspector(
     look,
     {
       lines: PLOT_COLORS,
-      text: themeColor("slate-200"),
-      muted: themeColor("slate-400"),
-      grid: themeColor("slate-700"),
-      well: themeColor("slate-950"),
+      text: themeColor("ink-strong"),
+      muted: themeColor("ink-secondary"),
+      grid: themeColor("subtle"),
+      well: themeColor("node-well"),
     },
     waiting,
   );
@@ -6021,14 +6021,19 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
     // where the trash holds it, or null when it could not be deleted
     async _deleteLab(name: string): Promise<string | null> {
-      const resp = await fetch(labUrl(name), {
-        method: "DELETE",
-      });
       let id: string | null = null;
-      if (resp.ok) {
-        ({ id } = (await resp.json()) as { id: string });
-        this.notify(`Lab "${name}" deleted. It can be restored for 7 days`, "info");
-      } else this.notify(`Could not delete "${name}": ${resp.statusText}`, "error");
+      try {
+        const resp = await fetch(labUrl(name), { method: "DELETE" });
+        if (resp.ok) {
+          ({ id } = (await resp.json()) as { id: string });
+          this.notify(`Lab "${name}" deleted. It can be restored for 7 days`, "info");
+        } else {
+          const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+          this.notify(`Could not delete "${name}": ${detail ?? resp.statusText}`, "error");
+        }
+      } catch (err) {
+        this.notify(`Could not delete "${name}": ${String(err)}`, "error");
+      }
       await this.refreshLabValidation();
       return id;
     },

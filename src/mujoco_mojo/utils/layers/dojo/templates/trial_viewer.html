@@ -12,6 +12,45 @@
     .litegraph.litecontextmenu {
         z-index: 600 !important;
     }
+
+    /* LiteGraph's menus and value prompt are dark, which only the dark theme keeps */
+    html:not(.dark) .litegraph.litecontextmenu,
+    html:not(.dark) .litegraph.litecontextmenu .litemenu-entry.submenu,
+    html:not(.dark) .graphdialog {
+        background-color: var(--color-surface) !important;
+        box-shadow: 0 4px 16px rgb(0 0 0 / 0.2) !important;
+    }
+
+    html:not(.dark) .litegraph .litemenu-entry,
+    html:not(.dark) .litegraph .litemenu-title,
+    html:not(.dark) .graphdialog .name {
+        color: var(--color-ink-body);
+    }
+
+    html:not(.dark) .litegraph .litemenu-title {
+        background-color: var(--color-well);
+    }
+
+    html:not(.dark) .litegraph .litemenu-entry:hover:not(.disabled):not(.separator) {
+        background-color: var(--color-well) !important;
+        color: var(--color-ink-strong);
+    }
+
+    html:not(.dark) .litegraph .litemenu-entry.separator {
+        border-color: var(--color-subtle);
+    }
+
+    html:not(.dark) .graphdialog input,
+    html:not(.dark) .graphdialog textarea,
+    html:not(.dark) .graphdialog select {
+        background-color: var(--color-well);
+        color: var(--color-ink-strong);
+    }
+
+    html:not(.dark) .graphdialog button {
+        background-color: var(--color-control);
+        color: var(--color-ink-strong);
+    }
 </style>
 {% endblock %}
 
