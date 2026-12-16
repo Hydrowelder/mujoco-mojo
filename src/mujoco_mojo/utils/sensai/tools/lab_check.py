@@ -262,10 +262,10 @@ def input_metadata(
     return found
 
 
-def _summary(label: str, series: pl.Series) -> str:
+def _summary(label: str, series: pl.Series, by_frequency: bool = False) -> str:
     values = series.cast(pl.Float64)
     finite = values.filter(values.is_finite().fill_null(False))
-    found = lab_run.flaws(series)
+    found = lab_run.flaws(series, by_frequency)
     if finite.is_empty():
         return f'"{label}": WARNING, {found[0]}.'
     low, high, mean = finite.min(), finite.max(), finite.mean()
@@ -293,7 +293,8 @@ def check_outputs(graph: LabGraph, telemetry: Path | None) -> list[str]:
         )
     for label in executor.output_labels:
         if label in outputs:
-            lines.append(_summary(label, outputs[label]))
+            by_frequency = label in executor.spectral_outputs
+            lines.append(_summary(label, outputs[label], by_frequency))
         else:
             lines.append(
                 f'"{label}": has no value, since something before it is not wired.'

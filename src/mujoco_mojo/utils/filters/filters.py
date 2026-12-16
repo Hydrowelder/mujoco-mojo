@@ -19,6 +19,8 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic.alias_generators import to_camel
 
+from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
+from mujoco_mojo.utils.filters.calculus import derivative, integral
 from mujoco_mojo.utils.log import get_logger
 
 logger = get_logger(__name__)
@@ -165,7 +167,7 @@ class AbsoluteValueFilter(BaseFilter):
 
 class DerivativeFilter(BaseFilter):
     """
-    Computes the numerical rate of change using backward difference.
+    Computes the numerical rate of change using central differences.
     Useful for deriving velocity from position or acceleration from velocity.
     """
 
@@ -178,26 +180,25 @@ class DerivativeFilter(BaseFilter):
     """The time step between samples in seconds. Ignored when wrt_col is set."""
 
     wrt_col: str | None = Field(default=None, json_schema_extra={"ui_type": "col"})
-    """Optional column to differentiate with respect to instead of a fixed dt."""
+    """Optional column to differentiate with respect to instead of a fixed dt. The result is missing where it is not moving."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
-        # Backward difference: (x[n] - x[n-1]) / dt
-        return expr.diff().fill_null(0) / self.dt
+        return expr.map_batches(
+            lambda signal: derivative(signal, dt=self.dt), return_dtype=pl.Float64
+        )
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
         if not self.wrt_col or self.wrt_col not in df.columns:
             return None
-        wrt = df[self.wrt_col].cast(pl.Float64)
-        # Avoid divide-by-zero at the first sample
-        dx = wrt.diff().fill_null(strategy="forward").fill_null(1)
-        return series.cast(pl.Float64).diff().fill_null(0) / dx
+        time = df.get_column(TIME_COLUMN_NAME, default=None)
+        return derivative(series, wrt=df[self.wrt_col], time=time, dt=self.dt)
 
 
 class IntegralFilter(BaseFilter):
     """
-    Computes the cumulative sum of the signal multiplied by the time step.
+    Computes the area under the signal using the trapezoidal rule.
     Useful for deriving position from velocity or calculating energy.
     """
 
@@ -213,17 +214,16 @@ class IntegralFilter(BaseFilter):
     """Optional column to integrate with respect to instead of a fixed dt."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
-        # Simple rectangular integration with fixed step
-        return expr.cum_sum() * self.dt
+        return expr.map_batches(
+            lambda signal: integral(signal, dt=self.dt), return_dtype=pl.Float64
+        )
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
         if not self.wrt_col or self.wrt_col not in df.columns:
             return None
-        wrt = df[self.wrt_col].cast(pl.Float64)
-        dx = wrt.diff().fill_null(0)
-        return (series.cast(pl.Float64) * dx).cum_sum()
+        return integral(series, wrt=df[self.wrt_col])
 
 
 class LowPassFilter(BaseFilter):

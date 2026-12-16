@@ -33,10 +33,12 @@ class LabProblem(BaseModel):
 
 
 def _feeding_outputs(graph: LabGraph) -> list[LabNode]:
-    """The outputs, Signal Outs and a template's, and every node wired into one, however far back. A node left loose on the canvas matters to no output."""
+    """The outputs, Signal Outs and a template's, the Inspectors, and every node wired into one, however far back. A node left loose on the canvas matters to none of them."""
     by_id = {node.id: node for node in graph.nodes}
     waiting = [
-        node.id for node in graph.nodes if node.kind in ("signal_out", "template_out")
+        node.id
+        for node in graph.nodes
+        if node.kind in ("signal_out", "template_out", "inspector")
     ]
     seen: set[int] = set()
     while waiting:
@@ -121,7 +123,9 @@ def _run(
         if label in outputs:
             found.extend(
                 LabProblem(node=node.id, message=f"{flaw[0].upper()}{flaw[1:]}.")
-                for flaw in lab_run.flaws(outputs[label])
+                for flaw in lab_run.flaws(
+                    outputs[label], label in executor.spectral_outputs
+                )
             )
         # a loose end is already reported where it is
         elif not unwired:

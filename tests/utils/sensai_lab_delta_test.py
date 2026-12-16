@@ -76,7 +76,7 @@ class TestBuilding:
         draft = add(draft, "speed", "signal_out", ["vel"])
 
         # the derivative is with respect to time, which was wired for it
-        assert run(draft) == {"speed": [0.0, 2.0, 4.0]}
+        assert run(draft) == {"speed": [2.0, 3.0, 4.0]}
         assert describe_lab(draft).splitlines() == [
             "n1 signal_in column=a/xpos:x @(40,40)",
             "n2 signal_in column=time @(40,158)",

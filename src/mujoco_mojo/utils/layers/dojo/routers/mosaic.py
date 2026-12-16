@@ -8,10 +8,12 @@ import re
 import socket
 import tempfile
 import time
+from collections.abc import Collection
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, get_args
 
+import numpy as np
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
@@ -48,7 +50,15 @@ from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
-from .. import lab_index, lab_move, lab_problems, lab_run, lab_trash, shared
+from .. import (
+    lab_index,
+    lab_inspect,
+    lab_move,
+    lab_problems,
+    lab_run,
+    lab_trash,
+    shared,
+)
 from ..correlations import (
     AnyEffectReport,
     BoundsReport,
@@ -127,11 +137,24 @@ def _json_safe_list(series: pl.Series) -> list[Any]:
     return [None if v is not None and math.isinf(v) else v for v in values]
 
 
-def _downsample(data: dict[str, list[Any]], max_points: int) -> dict[str, list[Any]]:
+def _peak_rows(values: list[Any], max_points: int) -> list[int]:
+    """The rows of a column's lows and highs, among those that have a value."""
+    column = np.array(values, dtype=float)
+    filled = np.flatnonzero(np.isfinite(column))
+    return [
+        int(filled[i]) for i in lab_inspect.extreme_rows(column[filled], max_points)
+    ]
+
+
+def _downsample(
+    data: dict[str, list[Any]], max_points: int, keep_peaks: Collection[str] = ()
+) -> dict[str, list[Any]]:
     """
     Downsample all columns in `data` to at most `max_points` rows.
 
     Uses uniform time-domain buckets when a time column is present: the full time range is divided into `max_points` equal-width intervals and one row is kept per interval. This gives equal temporal coverage regardless of variable timestep. Falls back to a uniform index stride when no time column exists.
+
+    The columns of `keep_peaks` also keep their lows and highs, so up to that many more rows each come back. They are spectra, whose narrow peaks a stride would skip.
     """
     lengths = {len(v) for v in data.values()}
     if not lengths:
@@ -140,31 +163,30 @@ def _downsample(data: dict[str, list[Any]], max_points: int) -> dict[str, list[A
     if n <= max_points:
         return data
 
-    time_col = _TIME_COLUMN_NAME
-    if time_col in data and len(data[time_col]) == n:
-        t = data[time_col]
+    t = data.get(_TIME_COLUMN_NAME, [])
+    if len(t) == n and float(t[-1]) > float(t[0]):
         t_min = float(t[0])
-        t_max = float(t[-1])
-        if t_max > t_min:
-            span = t_max - t_min
-            # compute bucket index for each row, then keep first row per bucket
-            seen: set[int] = set()
-            indices: list[int] = []
-            for i, tv in enumerate(t):
-                bucket = int((float(tv) - t_min) / span * max_points)
-                bucket = min(bucket, max_points - 1)
-                if bucket not in seen:
-                    seen.add(bucket)
-                    indices.append(i)
-            return {
-                col: [vals[i] for i in indices]
-                for col, vals in data.items()
-                if len(vals) == n
-            }
+        span = float(t[-1]) - t_min
+        # compute bucket index for each row, then keep first row per bucket
+        seen: set[int] = set()
+        indices: list[int] = []
+        for i, tv in enumerate(t):
+            bucket = int((float(tv) - t_min) / span * max_points)
+            bucket = min(bucket, max_points - 1)
+            if bucket not in seen:
+                seen.add(bucket)
+                indices.append(i)
+    else:
+        # fallback: uniform index stride
+        indices = list(range(0, n, max(1, n // max_points)))
 
-    # fallback: uniform index stride
-    stride = max(1, n // max_points)
-    indices = list(range(0, n, stride))
+    peaks = [
+        _peak_rows(data[col], max_points)
+        for col in keep_peaks
+        if len(data.get(col, [])) == n
+    ]
+    if peaks:
+        indices = sorted(set(indices).union(*peaks))
     return {
         col: [vals[i] for i in indices] for col, vals in data.items() if len(vals) == n
     }
@@ -1140,9 +1162,8 @@ async def restore_deleted_lab(entry_id: str) -> dict[str, str]:
     return {"name": name}
 
 
-def _find_lab_problems(
-    graph: LabGraph, trial_id: str | None
-) -> list[lab_problems.LabProblem]:
+def _lab_trial(trial_id: str | None) -> tuple[Path | None, dict[str, ColumnMetadata]]:
+    """The telemetry a lab on the canvas runs on, when there is one, and the metadata of every signal it may read."""
     from mujoco_mojo.runtime.signal_manager import SignalManager
 
     telemetry = None
@@ -1152,7 +1173,39 @@ def _find_lab_problems(
     metadata = lab_index.column_metadata(lab_index.read_labs(_get_lab_dir()))
     if telemetry is not None:
         metadata.update(_get_column_metadata(telemetry, telemetry.stat().st_mtime))
+    return telemetry, metadata
+
+
+def _find_lab_problems(
+    graph: LabGraph, trial_id: str | None
+) -> list[lab_problems.LabProblem]:
+    telemetry, metadata = _lab_trial(trial_id)
     return lab_problems.find_problems(graph, telemetry, _resolve_lab_path, metadata)
+
+
+def _inspect_lab(
+    graph: LabGraph, trial_id: str | None, max_points: int
+) -> list[lab_inspect.InspectorData]:
+    telemetry, metadata = _lab_trial(trial_id)
+    if telemetry is None:
+        return [
+            lab_inspect.InspectorData(node=node.id, message="No trial is open.")
+            for node in graph.nodes
+            if node.kind == "inspector"
+        ]
+    return lab_inspect.inspect(
+        graph, telemetry, _resolve_lab_path, metadata, max_points
+    )
+
+
+@router.post("/api/lab-inspect")
+async def inspect_lab(
+    graph: LabGraph,
+    trial_id: str | None = None,
+    max_points: int = Query(default=2000, ge=10, le=100_000),
+) -> list[lab_inspect.InspectorData]:
+    """What reaches each Inspector node of a lab as it is on the canvas, on a trial."""
+    return await asyncio.to_thread(_inspect_lab, graph, trial_id, max_points)
 
 
 @router.post("/api/lab-problems")
@@ -1576,7 +1629,12 @@ async def get_trial_data(
             data[col] = _json_safe_list(series)
 
         if max_points is not None:
-            data = _downsample(data, max_points)
+            spectra = {
+                lab_run.lab_column(name, output)
+                for name, executor in lab_executors.items()
+                for output in executor.spectral_outputs
+            }
+            data = _downsample(data, max_points, spectra)
 
         return {
             "columns": column_manifest,

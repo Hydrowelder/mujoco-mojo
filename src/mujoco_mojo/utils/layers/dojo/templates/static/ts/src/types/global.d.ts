@@ -121,6 +121,17 @@ declare global {
     mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
     mojoLabNodeTitle?(nodeId: number): string;
     mojoLabRevealNode?(nodeId: number): void;
+    // the Inspector nodes: their data from the server, how each plot is set to look, and the drawing of one
+    mojoLabShowInspections?(inspections: import("../lib/lab-inspect").InspectorData[]): void;
+    mojoLabInspectorLook?(nodeId: number): import("../lib/lab-inspect").InspectorLook | null;
+    mojoLabSetInspectorLook?(nodeId: number, look: Partial<import("../lib/lab-inspect").InspectorLook>): void;
+    mojoLabDrawInspector?(
+      ctx: CanvasRenderingContext2D,
+      box: import("../lib/inspector-plot").Box,
+      data: import("../lib/lab-inspect").InspectorData | undefined,
+      look: import("../lib/lab-inspect").InspectorLook,
+      waiting: string,
+    ): void;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it

@@ -15,8 +15,9 @@ from collections import defaultdict, deque
 from typing import Any
 
 import polars as pl
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from mujoco_mojo.utils.filters.calculus import derivative, integral
 from mujoco_mojo.utils.filters.filters import (
     AbsoluteValueFilter,
     ClipFilter,
@@ -51,11 +52,32 @@ from mujoco_mojo.utils.filters.filters import (
     WrapFilter,
     is_trig_func,
 )
+from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
+from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 logger = get_logger(__name__)
+
+
+class Wired(BaseModel):
+    """A signal that reached an Inspector: the node output it left and its values."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    node: int
+    slot: int
+    values: pl.Series
+
+
+class InspectorLine(BaseModel):
+    """One line of an Inspector's plot."""
+
+    y: Wired
+    x: Wired | None = None
+    """What it is plotted against, or None for time."""
+
 
 # Map node type string → filter class (single-input filters only)
 _FILTER_MAP = {
@@ -147,6 +169,12 @@ class LabExecutor:
         """The node the last run got to, which is the one at fault when it raised."""
         self.passed_through: dict[int, str] = {}
         """The nodes that passed their input through in the last run instead of working, and why."""
+        self.inspected: dict[int, list[InspectorLine]] = {}
+        """What reached each Inspector node in the last run."""
+        self.spectral_outputs: set[str] = set()
+        """The outputs of the last run that came from an FFT, so their rows are frequencies and not times."""
+        self.time: pl.Series | None = None
+        """The times of the samples of the last run."""
 
     def _skip(self, reason: str | Exception) -> None:
         """Notes why the node being run is passing its input through."""
@@ -297,12 +325,21 @@ class LabExecutor:
         # slot_data[node_id][slot_index] = computed series
         slot_data: dict[int, dict[int, pl.Series]] = defaultdict(dict)
         self.passed_through = {}
+        self.inspected = {}
+        self.time = df[TIME_COLUMN_NAME] if TIME_COLUMN_NAME in df.columns else None
+        spectral: set[int] = set()
 
         for nid in self._topo_sort():
             self.running = nid
             node = self.nodes[nid]
             ntype = self._bare_type(node)
             props = node.get("properties", {})
+            if ntype == "fft" or any(
+                self.links[port["link"]][1] in spectral
+                for port in node.get("inputs", [])
+                if port.get("link") in self.links
+            ):
+                spectral.add(nid)
 
             if ntype == "signal_in":
                 col = props.get("column", "")
@@ -349,6 +386,8 @@ class LabExecutor:
                 sub_outputs = sub.execute(df, template_inputs=sub_inputs)
                 if reasons := list(sub.passed_through.values()):
                     self.passed_through[nid] = f"Inside the template: {reasons[0]}"
+                if sub.spectral_outputs:
+                    spectral.add(nid)
                 # map Template Out labels to parent output slots by position
                 for i, label in enumerate(sub.template_out_labels):
                     if label in sub_outputs:
@@ -367,6 +406,32 @@ class LabExecutor:
                 )
                 slot_data[nid][0] = _across(str(statistic), inputs)
 
+            elif ntype == "fft":
+                signal = self._get_input(node, 0, slot_data)
+                if signal is None:
+                    continue
+                if self.time is None:
+                    self._skip("It needs the time signal.")
+                    continue
+                try:
+                    frequencies, amplitudes = spectrum(
+                        signal,
+                        self.time,
+                        str(props.get("window") or "hann"),
+                        bool(props.get("remove_mean", True)),
+                    )
+                except ValueError as exc:
+                    self._skip(exc)
+                    continue
+                # a spectrum has fewer rows than the trial, and a signal needs one for each
+                for slot, values in enumerate((amplitudes, frequencies)):
+                    slot_data[nid][slot] = values.extend_constant(
+                        None, len(df) - len(values)
+                    )
+
+            elif ntype == "inspector":
+                self._inspect(nid, slot_data)
+
             else:
                 signal = self._get_input(node, 0, slot_data)
                 if signal is None:
@@ -378,12 +443,15 @@ class LabExecutor:
         # template_out nodes; otherwise collect signal_out nodes for regular lab execution
         terminal = "template_out" if template_inputs is not None else "signal_out"
         outputs: dict[str, pl.Series] = {}
+        self.spectral_outputs = set()
         for nid, node in self.nodes.items():
             if self._bare_type(node) == terminal:
                 series = slot_data.get(nid, {}).get(0)
                 if series is not None:
                     label = node.get("properties", {}).get("label") or f"out_{nid}"
                     outputs[label] = series
+                    if nid in spectral:
+                        self.spectral_outputs.add(label)
         return outputs
 
     # ── internals ─────────────────────────────────────────────────────────────
@@ -404,6 +472,32 @@ class LabExecutor:
                 if in_degree[nxt] == 0:
                     queue.append(nxt)
         return order
+
+    def _inspect(self, nid: int, slot_data: dict[int, dict[int, pl.Series]]) -> None:
+        """Keeps what reaches an Inspector, each signal with what it is plotted against."""
+        node = self.nodes[nid]
+        against = None
+        wired: list[Wired] = []
+        for slot, port in enumerate(node.get("inputs", [])):
+            series = self._get_input(node, slot, slot_data)
+            link = self.links.get(port.get("link"))
+            if series is None or link is None:
+                continue
+            found = Wired(node=link[1], slot=link[2], values=series)
+            if port.get("name") == "x":
+                against = found
+            else:
+                wired.append(found)
+
+        lines: list[InspectorLine] = []
+        for line in wired:
+            x = against
+            # an FFT's amplitudes are drawn against its frequencies unless x says otherwise
+            source = self.nodes[line.node]
+            if x is None and line.slot == 0 and self._bare_type(source) == "fft":
+                x = Wired(node=line.node, slot=1, values=slot_data[line.node][1])
+            lines.append(InspectorLine(y=line, x=x))
+        self.inspected[nid] = lines
 
     def _get_input(
         self,
@@ -482,25 +576,11 @@ class LabExecutor:
                 .cast(pl.Float64)
             ).to_series()
 
-        # Derivative and Integral handle wrt directly
-        if ntype == "derivative":
-            if wrt is not None:
-                dx = (
-                    wrt.cast(pl.Float64)
-                    .diff()
-                    .fill_null(strategy="forward")
-                    .fill_null(1)
-                )
-                return signal.cast(pl.Float64).diff().fill_null(0) / dx
+        # with nothing wired to wrt these go by time, and by `dt` only when a trial has none
+        if ntype in ("derivative", "integral"):
+            operation = derivative if ntype == "derivative" else integral
             dt = float(props.get("dt", 0.001)) or 0.001
-            return signal.cast(pl.Float64).diff().fill_null(0) / dt
-
-        if ntype == "integral":
-            if wrt is not None:
-                dx = wrt.cast(pl.Float64).diff().fill_null(0)
-                return (signal.cast(pl.Float64) * dx).cum_sum()
-            dt = float(props.get("dt", 0.001)) or 0.001
-            return signal.cast(pl.Float64).cum_sum() * dt
+            return operation(signal, wrt=wrt, time=self.time, dt=dt)
 
         # Rotation and Translation both need the full dataframe and the signal's
         # original column name (to find its x/y/z siblings and the quaternion/

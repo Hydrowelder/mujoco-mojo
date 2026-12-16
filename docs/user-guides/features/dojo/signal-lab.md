@@ -43,9 +43,27 @@ Between them, the nodes are grouped like this:
 | **Statistics**   | **Over Time** reduces one signal to a single value, such as its mean. **Across Signals** combines several at each time step: mean, sum, median and so on, or the norm (the length of a vector). |
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
+| **Frequency**    | **FFT**, the amplitude and frequency of the waves in a signal (see [Frequencies](#frequencies)).                                                                                                |
+| **Display**      | **Inspector**, which plots what is wired to it on the canvas.                                                                                                                                   |
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
 The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script. A lab saved with the earlier one-per-function nodes still opens and runs.
+
+### Derivatives and integrals
+
+A **Derivative** takes the rate from the samples on both sides of each one, and an **Integral** uses the trapezoidal rule. Both go by the trial's time unless a signal is wired to `wrt`. Against another signal, the derivative is missing wherever that signal is standing still, since there is no rate to give there.
+
+### Looking at signals
+
+Wire a signal into an **Inspector** to see it on the canvas without saving the lab or plotting it. It takes as many signals as you like, one line each, and redraws as you change the nodes ahead of it, so you can tune a filter while watching what it does. Drag a corner of the node to make it larger. The signals are drawn against time, or against whatever you wire into `x`.
+
+**Expand** on an Inspector opens a large plot you can zoom and hover, beside its title, legend, line or point style, axis ranges and log scales. A range left empty fits the data. These are saved with the lab.
+
+### Frequencies
+
+An **FFT** node shows which frequencies a signal holds, which is a quick way to choose a filter's cutoff. It has two outputs, `amplitude` and `frequency`, where each amplitude is that of a sine at the frequency beside it, in the signal's own unit. Its `window` reduces the leakage of a peak into its neighbors, and `remove_mean` drops the offset that would otherwise dominate the first frequencies. Wiring `amplitude` into an Inspector draws it against frequency.
+
+To put a spectrum on the main plot, wire each output into its own **Signal Out**, such as `amp` and `freq`, and save the lab. Then pick `Lab/<lab name>/freq` for the X axis and `Lab/<lab name>/amp` for the Y axis. A spectrum has about half as many rows as the trial, and the rest are left empty, so its rows do not line up with time.
 
 ---
 
@@ -67,7 +85,7 @@ SensAI names each new lab and template, following the [folders](#saving-and-usin
 
 SensAI can move saved labs and folders too. Ask it to _move box_accelerations into a boxes_model folder_ and press **Move** under its reply, on a trial's page. Nothing moves until you do, and it then moves as if you had [dragged it](#saving-and-using-a-lab) there yourself.
 
-SensAI does not save labs or plot their outputs. To turn this off, set `sensai.features.lab` to `false`.
+SensAI does not save labs or plot their outputs, and it does not add FFT or Inspector nodes, though it leaves the ones in your lab as they are. To turn this off, set `sensai.features.lab` to `false`.
 
 ---
 

@@ -49,6 +49,8 @@ __all__ = [
     "remove_nodes",
 ]
 
+# the nodes SensAI may add, by name
+_OFFERED = {name: node for name, node in NODE_TYPES.items() if node.offered_to_sensai}
 _NODE_REF = re.compile(r"^n(\d+)(?:\.(\d+))?$")
 _DECORATED_REF = re.compile(r"^(n\d+(?:\.\d+)?)?\s*\(([^()]+)\)$")
 _NODE_NAME = re.compile(r"^[A-Za-z_][\w \-]*$")
@@ -592,10 +594,10 @@ def add_node(
     operation = operation.strip()
     if operation == _TEMPLATE_ALIAS:
         operation = _TEMPLATE
-    node_type = NODE_TYPES.get(operation)
+    node_type = _OFFERED.get(operation)
     if node_type is None:
         raise PatchError(
-            f'There is no operation "{operation}". The operations are: {", ".join(NODE_TYPES)}.'
+            f'There is no operation "{operation}". The operations are: {", ".join(_OFFERED)}.'
         )
     name = name.strip()
     if not _NODE_NAME.match(name) or _NODE_REF.match(name) or name in columns:
@@ -912,7 +914,7 @@ def _listed(node_type: NodeType, field: str) -> str:
 def operation_list() -> str:
     """One line per operation: its inputs, what it does and the names of its settings."""
     lines: list[str] = []
-    for node_type in NODE_TYPES.values():
+    for node_type in _OFFERED.values():
         names = list(node_type.inputs)
         if node_type.repeats:
             names.append("...")
@@ -926,9 +928,9 @@ def operation_list() -> str:
 
 def describe_operations(operation: str) -> str:
     """What one operation does and what each of its settings means, built from its model."""
-    node_type = NODE_TYPES.get(operation.strip())
+    node_type = _OFFERED.get(operation.strip())
     if node_type is None:
-        return f'There is no operation "{operation}". The operations are: {", ".join(NODE_TYPES)}.'
+        return f'There is no operation "{operation}". The operations are: {", ".join(_OFFERED)}.'
     lines = [f"{node_type.name}: {node_type.description}"]
     if node_type.fields:
         lines.append("Settings, each written as name=value:")

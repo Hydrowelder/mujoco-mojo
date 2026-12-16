@@ -235,6 +235,51 @@ class AcrossSignalsSettings(BaseModel):
     """What to take of the inputs at each time step. `norm` is the length of the vector they make."""
 
 
+class FftSettings(BaseModel):
+    """How an FFT node finds the frequencies of its signal."""
+
+    model_config = _CLOSED
+
+    window: Literal["hann", "hamming", "blackman", "none"] = Field(default="hann")
+    """The taper put on the signal first, so that its cut ends do not smear the peaks."""
+
+    remove_mean: bool = Field(default=True)
+    """Takes the mean off first, so that a constant offset does not hide the low frequencies."""
+
+
+class InspectorSettings(BaseModel):
+    """How an Inspector node draws what is wired to it."""
+
+    model_config = _CLOSED
+
+    title: str = Field(default="")
+    """A title over the plot."""
+
+    show_legend: bool = Field(default=True)
+    """Whether each line is named."""
+
+    style: Literal["lines", "points", "both"] = Field(default="lines")
+    """How each signal is drawn."""
+
+    x_min: float | None = Field(default=None)
+    """The left edge of the plot, or None to fit the data."""
+
+    x_max: float | None = Field(default=None)
+    """The right edge of the plot, or None to fit the data."""
+
+    y_min: float | None = Field(default=None)
+    """The bottom of the plot, or None to fit the data."""
+
+    y_max: float | None = Field(default=None)
+    """The top of the plot, or None to fit the data."""
+
+    log_x: bool = Field(default=False)
+    """Whether x is on a log scale."""
+
+    log_y: bool = Field(default=False)
+    """Whether y is on a log scale."""
+
+
 class CompareSettings(BaseModel):
     """How a Compare node compares its two inputs."""
 
@@ -284,6 +329,9 @@ class NodeType(BaseModel):
 
     fields: tuple[str, ...] = Field(default=())
     """The fields of `settings` the node exposes."""
+
+    offered_to_sensai: bool = Field(default=True)
+    """Whether SensAI may add one."""
 
     @property
     def name(self) -> str:
@@ -440,6 +488,24 @@ NODE_TYPES: dict[str, NodeType] = {
             description=f"{_summary(filters.IntegralFilter)} Of signal over wrt, which is time unless given.",
             inputs=("signal", "wrt"),
             optional_inputs=1,
+        ),
+        NodeType(
+            key="Frequency/fft",
+            description="The amplitude and frequency of each wave in a signal, as two outputs.",
+            settings=FftSettings,
+            fields=("window", "remove_mean"),
+            offered_to_sensai=False,
+        ),
+        NodeType(
+            key="Display/inspector",
+            description="Plots what is wired to it on the canvas, for the open trial, against time or whatever is wired to x. It makes nothing.",
+            inputs=("x", "signal"),
+            optional_inputs=2,
+            repeats=True,
+            has_output=False,
+            settings=InspectorSettings,
+            fields=tuple(InspectorSettings.model_fields),
+            offered_to_sensai=False,
         ),
         NodeType(
             key="Template/template_in",

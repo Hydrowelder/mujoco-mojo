@@ -157,9 +157,13 @@ def run_on_trial(
     return absent, executor.execute(frame)
 
 
-def flaws(series: pl.Series) -> list[str]:
-    """What looks wrong with a lab's output: no values at all, all zeros, flat, or missing ones."""
+def flaws(series: pl.Series, by_frequency: bool = False) -> list[str]:
+    """What looks wrong with a lab's output: no values at all, all zeros, flat, or missing ones. An output that is `by_frequency` may end early."""
     values = series.cast(pl.Float64)
+    if by_frequency:
+        # the rows past the end of a spectrum are empty by design
+        filled = values.is_not_null().arg_true()
+        values = values.head(int(filled[-1]) + 1 if len(filled) else 0)
     finite = values.filter(values.is_finite().fill_null(False))
     if finite.is_empty():
         return ["it has no values at all, only missing or infinite ones"]

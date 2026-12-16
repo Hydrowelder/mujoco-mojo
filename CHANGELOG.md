@@ -10,6 +10,8 @@
 - The Signal Lab's Add Node list is searchable and shows each node's description, inputs, and settings
 - The Signal Lab shows a lab's lineage, and opens the lab behind a signal or template
 - A Signal Out node can put its signal on the plot
+- A Signal Lab Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
+- A Signal Lab FFT node gives the amplitude and frequency of a signal, to inspect or plot
 - The Signal Lab marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
 - SensAI's lab and plot edits appear as it makes them, and stay when you stop it
 - A Continue button on SensAI's reply goes on after a message runs out of model requests
@@ -20,6 +22,7 @@
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
+- Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, and a derivative against a signal that is standing still is missing there, so results differ slightly
 
 ### Fixed
 
@@ -27,6 +30,7 @@
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
 - The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
 - Long chains of labs run much faster
+- Signal Lab Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
 
 ## [2.9.0] - 2026-12-14
 

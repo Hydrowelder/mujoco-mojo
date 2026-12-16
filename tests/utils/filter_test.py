@@ -76,15 +76,14 @@ def test_derivative_filter(signal_df: MojoDataFrame) -> None:
     # Ramp 0, 1, 2, 3, 4 with dt=1.0 should have derivative of 1.0
     f = DerivativeFilter(dt=1.0)
     result = signal_df.select(f.apply(pl.col("val")))["val"].to_list()
-    # First value is 0 due to .fill_null(0)
-    assert result == [0.0, 1.0, 1.0, 1.0, 1.0]
+    assert result == [1.0, 1.0, 1.0, 1.0, 1.0]
 
 
 def test_integral_filter(signal_df: MojoDataFrame) -> None:
-    # Integral of [0, 1, 2] with dt=1.0 is cumsum [0, 1, 3]
+    # trapezoids of [0, 1, 2, ...] with dt=1.0
     f = IntegralFilter(dt=1.0)
     result = signal_df.select(f.apply(pl.col("val")))["val"].to_list()
-    assert result == [0.0, 1.0, 3.0, 6.0, 10.0]
+    assert result == [0.0, 0.5, 2.0, 4.5, 8.0]
 
 
 def test_low_pass_filter(signal_df: MojoDataFrame) -> None:

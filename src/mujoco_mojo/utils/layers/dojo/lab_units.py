@@ -86,6 +86,13 @@ def _read(meta: ColumnMetadata | None) -> Measure | None:
     return None
 
 
+def _frequency(metadata: Mapping[str, ColumnMetadata]) -> Measure:
+    """The measure of a spectrum's frequencies: one over the unit of the trial's time."""
+    time = _read(metadata.get(TIME_COLUMN_NAME))
+    unit = ureg.second if time is None or time.unit is None else time.unit
+    return Measure.of(ureg.hertz if unit == ureg.second else unit**-1)
+
+
 _Inputs = Sequence[Measure | None]
 _Rule = Callable[[LabNode, _Inputs], Measure | None]
 
@@ -189,6 +196,8 @@ RULES: dict[str, _Rule] = {
     "divide": _quotient,
     "derivative": _quotient,
     "integral": _product,
+    "fft": _keep,
+    "inspector": _unknown,
     "template_in": _unknown,
     "template_out": _keep,
     "template_ref": _unknown,
@@ -275,6 +284,9 @@ def derive(
                 measures[node.id, slot] = measure
         elif node.kind == "template_out":
             measures[node.id, 0] = _keep(node, inputs)
+        elif node.kind == "fft":
+            measures[node.id, 0] = _keep(node, inputs)
+            measures[node.id, 1] = _frequency(metadata)
         elif node.kind in _AGREEING:
             measures[node.id, 0] = _agreed(node, inputs, constants, warnings)
         else:

@@ -32,6 +32,8 @@ _HAND_WRITTEN = {
     "across_signals": "AcrossSignalsNode",
     "derivative": "DerivativeNode",
     "integral": "IntegralNode",
+    "fft": "FftNode",
+    "inspector": "InspectorNode",
 }
 
 

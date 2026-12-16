@@ -267,6 +267,18 @@ import {
   type RawLabSchema,
 } from "./lib/lab";
 import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
+import { drawInspector, type Box } from "./lib/inspector-plot";
+import {
+  EXPANDED_POINTS,
+  NODE_POINTS,
+  fetchInspections,
+  inspectKey,
+  inspectorFigure,
+  typedBound,
+  type InspectorBound,
+  type InspectorData,
+  type InspectorLook,
+} from "./lib/lab-inspect";
 import {
   LAB_MOVE_EVENT,
   LAB_OPEN_EVENT,
@@ -392,6 +404,33 @@ const _script: {
   view: null,
   timer: null,
 };
+
+// the expanded Inspector's lines, kept outside Alpine since wrapping that many points is slow
+const _inspector: { data: InspectorData | null } = { data: null };
+
+// an Inspector node's plot. the Lab's nodes are dark in both themes, so it is too
+function drawNodeInspector(
+  ctx: CanvasRenderingContext2D,
+  box: Box,
+  data: InspectorData | undefined,
+  look: InspectorLook,
+  waiting: string,
+) {
+  drawInspector(
+    ctx,
+    box,
+    data,
+    look,
+    {
+      lines: PLOT_COLORS,
+      text: themeColor("slate-200"),
+      muted: themeColor("slate-400"),
+      grid: themeColor("slate-700"),
+      well: themeColor("slate-950"),
+    },
+    waiting,
+  );
+}
 
 // the plot's element, which plotly gives a `_fullLayout` once it has drawn
 interface PlotAreaEl extends HTMLElement {
@@ -813,6 +852,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _labProblemTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     // the canvas's graph as of the last check, ahead of its tab's until the next snapshot
     labShownGraph: null as { tab: string | null; graph: object } | null,
+    // what the Inspector nodes were last asked about, and the one whose plot is opened large
+    _labInspectKey: null as string | null,
+    _labInspectRequests: 0,
+    labExpandedNode: null as number | null,
+    labExpandedLook: null as InspectorLook | null,
+    labExpandedNote: "",
 
     // --- PLOT TABS ---
     plotTabs: [] as PlotTab[],
@@ -2571,6 +2616,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.mojoLabOnStep = () => {
         this._labFiles.undone = [];
       };
+      window.mojoLabDrawInspector = drawNodeInspector;
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -2910,6 +2956,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 }
                 // a text box takes it from here (lib/escape-guard.ts), so nothing on the page closes
                 if (isTextBox(targetEl)) break;
+                // the expanded Inspector closes alone, leaving the Lab open
+                if (this.labOpen && this.labExpandedNode !== null) {
+                  this.closeLabInspector();
+                  e.stopImmediatePropagation();
+                  break;
+                }
                 const anyOpen = anyPanelOpen({
                   placementMode: this.placementMode,
                   annotationsOpen: this.annotationsOpen,
@@ -5186,13 +5238,106 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       await this.loadLabSchemas();
       void this.loadProfiles();
       this._labProblemKey = "";
+      this._labInspectKey = null;
       this.checkLabProblems();
     },
 
-    // looks for problems once the canvas has been left alone for a moment
+    // looks for problems, and asks for what the Inspectors plot, once the canvas has been left alone for a moment
     checkLabProblems() {
+      this._syncLabInspector();
       clearTimeout(this._labProblemTimer);
-      this._labProblemTimer = setTimeout(() => void this._findLabProblems(), PROBLEM_WAIT_MS);
+      this._labProblemTimer = setTimeout(() => {
+        void this._findLabProblems();
+        void this._inspectLab();
+      }, PROBLEM_WAIT_MS);
+    },
+
+    async _inspectLab() {
+      if (!this.labOpen || window.mojoLabShownTab?.() !== this.labActiveTabId) return;
+      const graph = window.mojoLabSerialize?.();
+      if (!graph) return;
+      const key = inspectKey(graph, this.trialId, this.labSchemas);
+      if (key === this._labInspectKey) return;
+      this._labInspectKey = key;
+      const request = ++this._labInspectRequests;
+      const found = key === null ? [] : await fetchInspections(graph, this.trialId, NODE_POINTS);
+      // the graph changed while this was on its way
+      if (request !== this._labInspectRequests) return;
+      if (!found) this._labInspectKey = null;
+      window.mojoLabShowInspections?.(found ?? []);
+      if (this.labExpandedNode !== null) await this._loadLabExpanded();
+    },
+
+    async openLabInspector(nodeId: number) {
+      const look = window.mojoLabInspectorLook?.(nodeId);
+      if (!look) return;
+      this.labExpandedNode = nodeId;
+      this.labExpandedLook = look;
+      this.labExpandedNote = "Loading...";
+      _inspector.data = null;
+      await this._loadLabExpanded();
+    },
+
+    async _loadLabExpanded() {
+      const nodeId = this.labExpandedNode;
+      const graph = window.mojoLabSerialize?.();
+      if (nodeId === null || !graph) return;
+      const found = await fetchInspections(graph, this.trialId, EXPANDED_POINTS);
+      if (this.labExpandedNode !== nodeId) return;
+      const data = found?.find((d) => d.node === nodeId);
+      _inspector.data = data ?? null;
+      if (!found) this.labExpandedNote = "Could not load the plot.";
+      else if (!data?.traces.length) this.labExpandedNote = data?.message || "Wire a signal in to see it here";
+      else this.labExpandedNote = data.message;
+      await this._drawLabExpanded();
+    },
+
+    async _drawLabExpanded() {
+      await this.$nextTick();
+      const el = document.getElementById("lab-inspector-plot");
+      const look = this.labExpandedLook;
+      if (!el || !look) return;
+      const data = _inspector.data ?? { node: 0, x_label: "", x_unit: "", traces: [], message: "" };
+      const figure = inspectorFigure(data, look, {
+        lines: PLOT_COLORS,
+        text: themeColor("chart-text"),
+        grid: themeColor("chart-grid-major"),
+        well: "rgba(0,0,0,0)",
+      });
+      await Plotly.react(el, figure.traces, figure.layout, { displaylogo: false, responsive: true });
+    },
+
+    // the dialog follows its node, which undo may change or take away
+    _syncLabInspector() {
+      if (this.labExpandedNode === null) return;
+      const look = window.mojoLabInspectorLook?.(this.labExpandedNode) ?? null;
+      if (!look) return this.closeLabInspector();
+      if (JSON.stringify(look) === JSON.stringify(this.labExpandedLook)) return;
+      this.labExpandedLook = look;
+      void this._drawLabExpanded();
+    },
+
+    setLabInspectorLook(change: Partial<InspectorLook>) {
+      if (this.labExpandedNode === null) return;
+      window.mojoLabSetInspectorLook?.(this.labExpandedNode, change);
+      this._syncLabInspector();
+    },
+
+    setLabInspectorBound(bound: InspectorBound, text: string) {
+      const value = typedBound(text);
+      if (value !== undefined) this.setLabInspectorLook({ [bound]: value });
+    },
+
+    labInspectorBound(bound: InspectorBound): string {
+      return String(this.labExpandedLook?.[bound] ?? "");
+    },
+
+    closeLabInspector() {
+      const el = document.getElementById("lab-inspector-plot");
+      if (el) Plotly.purge(el);
+      this.labExpandedNode = null;
+      this.labExpandedLook = null;
+      _inspector.data = null;
     },
 
     async _findLabProblems() {
@@ -5332,6 +5477,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._labProblemRequests++;
       this._showLabProblems([]);
       this.labShownGraph = null;
+      this.closeLabInspector();
+      this._labInspectKey = null;
+      this._labInspectRequests++;
+      window.mojoLabShowInspections?.([]);
       this.labActiveTabId = tabId;
       const tab = this.labTabs.find((t) => t.id === tabId);
       if (!tab) return;

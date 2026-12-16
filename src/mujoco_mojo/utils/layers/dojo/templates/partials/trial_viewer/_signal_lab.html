@@ -321,23 +321,19 @@
                 this.properties = {};
                 params.forEach((p) => {
                     this.properties[p.name] = p.default ?? null;
+                    // a value picked from a menu or typed in a prompt ends with no click on the canvas
+                    const set = (v) => { this.properties[p.name] = v; mojoLabDeferredSnapshot(); };
                     if (p.widget === "toggle") {
-                        this.addWidget("toggle", p.name, p.default,
-                            (v) => { this.properties[p.name] = v; });
+                        this.addWidget("toggle", p.name, p.default, set);
                     } else if (p.widget === "combo") {
-                        this.addWidget("combo", p.name, p.default,
-                            (v) => { this.properties[p.name] = v; },
-                            { values: p.values || [] });
+                        this.addWidget("combo", p.name, p.default, set, { values: p.values || [] });
                     } else if (p.widget === "text") {
-                        this.addWidget("text", p.name, p.default ?? "",
-                            (v) => { this.properties[p.name] = v; });
+                        this.addWidget("text", p.name, p.default ?? "", set);
                     } else {
                         // Use slider when both min and max are defined; otherwise plain number.
                         const opts = p.opts || {};
                         const wtype = (opts.min !== undefined && opts.max !== undefined) ? "slider" : "number";
-                        this.addWidget(wtype, p.name, p.default ?? 0,
-                            (v) => { this.properties[p.name] = v; },
-                            opts);
+                        this.addWidget(wtype, p.name, p.default ?? 0, set, opts);
                     }
                 });
                 this.size = [200, Math.max(55, 32 + params.length * 24)];
@@ -700,16 +696,16 @@
         })();
 
         // an input for each signal wired and one spare. `below` is the room widgets need
-        function growsInputs(Node, below) {
-            const fit = (node) => {
+        function growsInputs(Node, below, { prefix = "x", resize } = {}) {
+            const fit = resize || ((node) => {
                 node.size[1] = Math.max(72, 32 + node.inputs.length * 20 + below + 14);
-            };
+            });
             Node.prototype.onConnectionsChange = function (type, slot, connected) {
                 if (type !== LiteGraph.INPUT) return;
                 const n = (this.inputs || []).length;
                 // auto-add a new slot when the last one gets wired up
                 if (connected && slot === n - 1) {
-                    this.addInput("x" + n, SER);
+                    this.addInput(prefix + n, SER);
                 }
                 // prune trailing empty slots; always keep at least 2
                 while (
@@ -900,6 +896,73 @@
         IntegralNode.color = C_CALC;
         IntegralNode.bgcolor = BG;
         LiteGraph.registerNodeType("Calculus/integral", IntegralNode);
+
+        // ── FFT (a signal in, the amplitude and frequency of its waves out) ──
+        (function () {
+            function FftNode() {
+                this.addInput("signal", SER);
+                this.addOutput("amplitude", SER);
+                this.addOutput("frequency", SER);
+                this.properties = { window: "hann", remove_mean: true };
+                this._window = this.addWidget("combo", "window", "hann",
+                    (v) => { this.properties.window = v; mojoLabDeferredSnapshot(); },
+                    { values: labChoices("fft", "window") });
+                this._mean = this.addWidget("toggle", "remove_mean", true,
+                    (v) => { this.properties.remove_mean = v; mojoLabDeferredSnapshot(); });
+                this.size = [220, 100];
+            }
+            FftNode.title = "FFT";
+            FftNode.color = C_CALC;
+            FftNode.bgcolor = BG;
+            FftNode.prototype.onConfigure = function () {
+                this._window.value = this.properties.window ?? "hann";
+                this._mean.value = this.properties.remove_mean ?? true;
+            };
+            LiteGraph.registerNodeType("Frequency/fft", FftNode);
+        })();
+
+        // ── Inspector (plots what is wired to it, on the node) ────────────────
+        (function () {
+            // the room the plot keeps under the slots and the button
+            const PLOT_ROOM = 200;
+            function InspectorNode() {
+                // what the signals are plotted against, time when left unwired
+                this.addInput("x", SER);
+                this.addInput("signal", SER);
+                this.properties = {
+                    title: "", show_legend: true, style: "lines",
+                    x_min: null, x_max: null, y_min: null, y_max: null,
+                    log_x: false, log_y: false,
+                };
+                this.addWidget("button", "Expand", null, () => {
+                    document.dispatchEvent(new CustomEvent("mojo:lab-inspect-expand", {
+                        detail: { nodeId: this.id }
+                    }));
+                });
+                this.size = [360, 260];
+            }
+            InspectorNode.title = "Inspector";
+            InspectorNode.color = C_UTIL;
+            InspectorNode.bgcolor = BG;
+            growsInputs(InspectorNode, 0, {
+                prefix: "signal",
+                // only ever taller, so a size the user dragged out is kept
+                resize: (node) => {
+                    node.size[1] = Math.max(node.size[1], 40 + node.inputs.length * 20 + PLOT_ROOM);
+                },
+            });
+            InspectorNode.prototype.onDrawForeground = function (ctx) {
+                if (this.flags.collapsed) return;
+                // the widgets are drawn after this, so on the first frame the button has no place yet
+                const button = this.widgets[0].last_y ?? this.inputs.length * LiteGraph.NODE_SLOT_HEIGHT;
+                const top = button + LiteGraph.NODE_WIDGET_HEIGHT + 6;
+                const box = { x: 8, y: top, width: this.size[0] - 16, height: this.size[1] - top - 8 };
+                const wired = this.inputs.some((input) => input.name !== "x" && input.link != null);
+                window.mojoLabDrawInspector?.(ctx, box, _labInspections.get(this.id), this.properties,
+                    wired ? "" : "Wire a signal in to see it here");
+            };
+            LiteGraph.registerNodeType("Display/inspector", InspectorNode);
+        })();
 
         // nodes that older labs hold: they still open and run, but are not offered
         const LEGACY_NODES = [
@@ -1225,6 +1288,29 @@
         _lab.canvas.selectNode(node);
         _lab.canvas.centerOnNode(node);
         _lab.canvas.setDirty(true, true);
+    };
+
+    // ── inspectors ────────────────────────────────────────────────────────────
+    // what the server found reaching each Inspector node, by node id
+    let _labInspections = new Map();
+
+    window.mojoLabShowInspections = function (inspections) {
+        _labInspections = new Map(inspections.map((data) => [data.node, data]));
+        if (_lab.canvas) _lab.canvas.setDirty(true, true);
+    };
+
+    // how an Inspector's plot is set to look, or null when the node is not one
+    window.mojoLabInspectorLook = function (nodeId) {
+        const node = _lab.graph?.getNodeById(nodeId);
+        return node?.type === "Display/inspector" ? { ...node.properties } : null;
+    };
+
+    window.mojoLabSetInspectorLook = function (nodeId, look) {
+        const node = _lab.graph?.getNodeById(nodeId);
+        if (!node) return;
+        Object.assign(node.properties, look);
+        _lab.canvas?.setDirty(true, true);
+        mojoLabSnapshot();
     };
 
     // drawn in the graph's own coordinates, over the title bar's right end
@@ -3097,6 +3183,97 @@
                                 </div>
                             </div>
                         </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── an Inspector's plot, large, beside how it is set to look ── -->
+        <div x-show="labExpandedNode !== null"
+             @mojo:lab-inspect-expand.document="openLabInspector($event.detail.nodeId)"
+             @click.self="closeLabInspector()"
+             data-tour="Inspector plot"
+             data-about="Shows what is wired to an Inspector node as a large plot, with its settings"
+             data-tour-when="after pressing Expand on an Inspector node"
+             class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
+             style="display:none;">
+            <div class="panel w-full max-w-6xl h-160 max-h-full flex flex-col gap-3">
+                <div class="flex items-center justify-between pb-2 border-b border-subtle shrink-0">
+                    <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Inspector</p>
+                    <button @click="closeLabInspector()"
+                            data-tour="Close inspector plot"
+                            data-about="Closes the large plot"
+                            aria-label="Close"
+                            class="text-ink-muted hover:text-ink-strong transition-colors">
+                        <svg class="w-4 h-4"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2.5"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="flex flex-1 min-h-0 gap-3">
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        <p x-show="labExpandedNote"
+                           data-tour-when=""
+                           class="text-sm text-ink-muted"
+                           x-text="labExpandedNote"></p>
+                        <div id="lab-inspector-plot" class="flex-1 min-h-0"></div>
+                    </div>
+                    <div class="w-56 shrink-0 overflow-y-auto border-l border-subtle pl-3 space-y-3 text-sm text-ink-body">
+                        <label class="block space-y-1">
+                            <span class="text-xs font-black uppercase tracking-widest text-ink-muted">Title</span>
+                            <input type="text"
+                                   :value="labExpandedLook?.title ?? ''"
+                                   @change="setLabInspectorLook({ title: $event.target.value })"
+                                   data-tour="Inspector title"
+                                   data-about="Names the plot"
+                                   class="w-full h-8 px-2 bg-well border border-control rounded font-mono text-ink-strong focus:outline-none focus:border-accent-500" />
+                        </label>
+                        <label class="block space-y-1">
+                            <span class="text-xs font-black uppercase tracking-widest text-ink-muted">Draw as</span>
+                            <select :value="labExpandedLook?.style ?? 'lines'"
+                                    @change="setLabInspectorLook({ style: $event.target.value })"
+                                    data-tour="Inspector style"
+                                    data-about="Draws lines, points or both"
+                                    class="w-full h-8 px-2 bg-well border border-control rounded text-ink-strong focus:outline-none focus:border-accent-500">
+                                <option value="lines">Lines</option>
+                                <option value="points">Points</option>
+                                <option value="both">Lines and points</option>
+                            </select>
+                        </label>
+                        {% for key, label, about in [('show_legend', 'Legend', 'Shows the name of each line'), ('log_x', 'Log x axis', 'Puts the x axis on a log scale'), ('log_y', 'Log y axis', 'Puts the y axis on a log scale')] %}
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox"
+                                   :checked="labExpandedLook?.{{ key }}"
+                                   @change="setLabInspectorLook({ {{ key }}: $event.target.checked })"
+                                   data-tour="Inspector {{ label | lower }}"
+                                   data-about="{{ about }}"
+                                   class="accent-accent-500" />
+                            <span>{{ label }}</span>
+                        </label>
+                        {% endfor %}
+                        {% for axis in ['x', 'y'] %}
+                        <div class="space-y-1">
+                            <p class="text-xs font-black uppercase tracking-widest text-ink-muted">{{ axis }} range</p>
+                            <div class="flex gap-2">
+                                {% for end in ['min', 'max'] %}
+                                <input type="text"
+                                       :value="labInspectorBound('{{ axis }}_{{ end }}')"
+                                       @change="setLabInspectorBound('{{ axis }}_{{ end }}', $event.target.value); $event.target.value = labInspectorBound('{{ axis }}_{{ end }}')"
+                                       placeholder="{{ end }}"
+                                       aria-label="{{ axis }} {{ end }}"
+                                       data-tour="Inspector {{ axis }} {{ end }}"
+                                       data-about="Sets the {{ end }} of the {{ axis }} axis; empty fits the data"
+                                       class="w-1/2 h-8 px-2 bg-well border border-control rounded font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500" />
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
                     </div>
                 </div>
             </div>
