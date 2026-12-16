@@ -239,6 +239,77 @@ def test_a_saved_lab_keeps_its_name(
     assert "It keeps its name" in script.returns[0]
 
 
+def save_files(folder: Path, *names: str) -> None:
+    for name in names:
+        path = folder / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+
+
+@pytest.mark.parametrize(
+    ("asked", "into", "move"),
+    [
+        (
+            "old/tip",
+            "boxes model",
+            {"source": "old/tip", "into": "boxes_model", "is_folder": False},
+        ),
+        # the last part of a name is enough when only one ends in it
+        ("tip", "", {"source": "old/tip", "into": "", "is_folder": False}),
+        ("old", "arm", {"source": "old", "into": "arm", "is_folder": True}),
+    ],
+)
+def test_a_move_is_offered_to_the_user_and_nothing_moves(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    asked: str,
+    into: str,
+    move: dict[str, Any],
+) -> None:
+    save_files(tmp_path, "old/tip")
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [call("propose_move", labs=[asked], into=into), say("Press Move.")],
+    )
+
+    assert data["lab_moves"] == [move]
+    assert data["lab_update"] is None
+    assert "Nothing has moved yet" in script.returns[0]
+    assert [p.name for p in tmp_path.rglob("*")] == ["old", "tip.json"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "into", "reason"),
+    [
+        ("gone", "arm", 'There is no saved lab at "gone".'),
+        ("tip", "arm", "Several are named"),
+        ("old/tip", "old", "is already there"),
+        ("old/tip", "new", "is already there"),
+    ],
+)
+def test_a_move_that_cannot_be_made_is_refused(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    asked: str,
+    into: str,
+    reason: str,
+) -> None:
+    save_files(tmp_path, "old/tip", "new/tip")
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [call("propose_move", labs=[asked], into=into), say("I could not.")],
+    )
+
+    assert data["lab_moves"] == []
+    assert reason in script.returns[0]
+
+
 def test_the_model_is_shown_the_folders_and_names_of_the_saved_labs(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

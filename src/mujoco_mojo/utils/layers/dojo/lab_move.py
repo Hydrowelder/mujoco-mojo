@@ -11,10 +11,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel
+
 from mujoco_mojo.utils.layers.dojo.lab_run import lab_column, split_lab_column
 from mujoco_mojo.utils.log import get_logger
 
 __all__ = [
+    "LabMove",
     "move_labs",
     "moved_path",
     "plan_move",
@@ -23,6 +26,14 @@ __all__ = [
 ]
 
 logger = get_logger(__name__)
+
+
+class LabMove(BaseModel):
+    """A saved lab, or with `is_folder` a folder of them, and the folder it is to move into (empty for the top)."""
+
+    source: str
+    into: str
+    is_folder: bool = False
 
 
 def _inside(folder: Path, relative: str) -> Path:

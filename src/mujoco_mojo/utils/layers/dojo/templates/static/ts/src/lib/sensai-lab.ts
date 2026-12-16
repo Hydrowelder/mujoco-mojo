@@ -11,6 +11,23 @@ export const LAB_ACTIVE_KEY = "mojo:lab:activeTab";
 export const LAB_READ_EVENT = "mojo-sensai-lab-read";
 export const LAB_UPDATE_EVENT = "mojo-sensai-lab-update";
 export const LAB_OPEN_EVENT = "mojo-sensai-lab-open";
+export const LAB_MOVE_EVENT = "mojo-sensai-lab-move";
+
+// a move of a saved lab, or folder of them, that a reply offers on a button
+export interface LabMove {
+  source: string;
+  // the folder it goes into, empty for the top
+  into: string;
+  is_folder: boolean;
+  // set once it has been made, so it is not offered again
+  done?: boolean;
+}
+
+export interface LabMoveDetail {
+  move: LabMove;
+  // whether it was made, filled in by the page that took it
+  moved?: Promise<boolean>;
+}
 
 // the tab a chat message is sent with
 export interface OpenLab {
@@ -195,6 +212,21 @@ export function sendLabUpdate(update: LabUpdate, sent: OpenLab | null, follow?: 
   const applied = applyLabUpdate(tabs, activeId, update, sent, follow);
   persistLabTabs(tabs, applied.activate ? applied.tab.id : activeId);
   return appliedUpdate(applied, update);
+}
+
+// where a move leaves what it moves. here and not with the sidebar's code, which
+// every page would then download for it
+export function movedTo(move: LabMove): string {
+  const leaf = move.source.slice(move.source.lastIndexOf("/") + 1);
+  return move.into ? `${move.into}/${leaf}` : leaf;
+}
+
+// a move goes through the page with the Signal Lab, whose open tabs and plots
+// have to follow the new names. null when no page here has one
+export function moveLabInViewer(move: LabMove): Promise<boolean> | null {
+  const detail: LabMoveDetail = { move };
+  window.dispatchEvent(new CustomEvent(LAB_MOVE_EVENT, { detail }));
+  return detail.moved ?? null;
 }
 
 // false when no page here has a Signal Lab to open

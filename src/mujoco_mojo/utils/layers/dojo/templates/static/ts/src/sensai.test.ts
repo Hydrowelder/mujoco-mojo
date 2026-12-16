@@ -1268,6 +1268,63 @@ describe("a lab from a reply", () => {
     expect(store.toast).toHaveBeenCalledWith(expect.stringContaining("Open a trial"), "info");
   });
 
+  describe("with a move of a saved lab", () => {
+    const move = { source: "old/speed", into: "boxes", is_folder: false };
+    type MoveChat = SensAI & { moveLabs(moves: object[]): Promise<void>; movingLabs: boolean };
+
+    async function offered(): Promise<MoveChat> {
+      const s = await boot();
+      const sent = ask(s, "move speed into boxes");
+      await settle();
+      calls[0]!.reply.answer("Press Move.", { lab_moves: [move] });
+      await sent;
+      return s as MoveChat;
+    }
+
+    const asked = (s: SensAI) => first(s).messages.at(-1)!.lab_moves!;
+
+    it("moves nothing until its button is pressed, and then only once", async () => {
+      const mover = vi.fn((e: Event) => {
+        (e as CustomEvent<{ moved: Promise<boolean> }>).detail.moved = Promise.resolve(true);
+      });
+      window.addEventListener("mojo-sensai-lab-move", mover);
+      const s = await offered();
+      expect(mover).not.toHaveBeenCalled();
+
+      await s.moveLabs(asked(s));
+      await s.moveLabs(asked(s));
+
+      expect(mover).toHaveBeenCalledTimes(1);
+      expect(asked(s)).toEqual([{ ...move, done: true }]);
+      expect(localStorage.getItem("sensai-tabs")).toContain('"done":true');
+      window.removeEventListener("mojo-sensai-lab-move", mover);
+    });
+
+    it("can be pressed again when the move was refused", async () => {
+      const mover = vi.fn((e: Event) => {
+        (e as CustomEvent<{ moved: Promise<boolean> }>).detail.moved = Promise.resolve(false);
+      });
+      window.addEventListener("mojo-sensai-lab-move", mover);
+      const s = await offered();
+
+      await s.moveLabs(asked(s));
+
+      expect(asked(s)).toEqual([move]);
+      expect(s.movingLabs).toBe(false);
+      window.removeEventListener("mojo-sensai-lab-move", mover);
+    });
+
+    it("says where to press it on a page without the Signal Lab", async () => {
+      store.toast.mockClear();
+      const s = await offered();
+
+      await s.moveLabs(asked(s));
+
+      expect(store.toast).toHaveBeenCalledWith(expect.stringContaining("Open a trial"), "info");
+      expect(asked(s)).toEqual([move]);
+    });
+  });
+
   it("closes a sidebar that lies over the page once the lab opens", async () => {
     const opened = vi.fn((e: Event) => e.preventDefault());
     window.addEventListener("mojo-sensai-lab-open", opened);

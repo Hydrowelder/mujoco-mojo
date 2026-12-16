@@ -754,6 +754,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     ),
                     "routed_to": capture.routed_to,
                     "lab_update": changes.get("lab_update"),
+                    "lab_moves": [move.model_dump() for move in deps.lab_moves],
                     "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),

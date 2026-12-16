@@ -323,7 +323,9 @@ async def ask_lab_agent(
     builds or put it in a folder, and to check the open lab or saved ones for problems \
     ("are any of my labs broken?"). Changing how a line \
     that is already plotted looks or is filtered is the plot agent's, unless the user means \
-    the lab. The change is not saved or plotted: a button under your reply opens it.
+    the lab. The change is not saved or plotted: a button under your reply opens it. \
+    Also use this to move saved labs into a folder: a Move button under your reply moves \
+    them when pressed. Renaming a saved lab is the user's, with F2 in the Saved labs list.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `lab_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.

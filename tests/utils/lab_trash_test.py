@@ -31,7 +31,10 @@ def trash(tmp_path: Path) -> Path:
 
 
 def test_a_deleted_lab_comes_back_where_it_was(labs: Path, trash: Path) -> None:
-    trash_lab(labs, trash, labs / "arm" / "speed.json", now=5 * 10**6)
+    # undo restores by the id it is given back
+    assert trash_lab(labs, trash, labs / "arm" / "speed.json", now=5 * 10**6) == (
+        "5000000"
+    )
 
     assert not (labs / "arm" / "speed.json").exists()
     assert list_trash(trash, now=DAY) == [

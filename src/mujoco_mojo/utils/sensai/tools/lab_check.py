@@ -14,9 +14,10 @@ from typing import Any
 import polars as pl
 
 from mujoco_mojo.utils.dataframe import MojoDataFrame
-from mujoco_mojo.utils.layers.dojo import lab_problems, lab_run
+from mujoco_mojo.utils.layers.dojo import lab_move, lab_problems, lab_run
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
+from mujoco_mojo.utils.layers.dojo.lab_move import LabMove
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
     _get_lab_dir,
     _lab_column_metadata_cached,
@@ -37,6 +38,7 @@ __all__ = [
     "input_metadata",
     "inspect_labs",
     "is_saved",
+    "proposed_move",
     "saved_names",
     "saved_templates",
     "trial_telemetry",
@@ -99,6 +101,36 @@ def free_lab_name(name: str) -> str:
 def usable_name(name: str) -> bool:
     """Whether anything is left of a name once it is made safe, for the lab itself and not only its folders."""
     return bool(_sanitize_lab_path(name.rpartition("/")[2]))
+
+
+def proposed_move(source: str, into: str) -> LabMove:
+    """
+    The move of a saved lab or folder into the folder `into`, checked against the labs as they are. Nothing is changed.
+
+    `source` may be the last part of a name when only one lab or folder ends in it.
+
+    Raises:
+        ValueError: If the move cannot be made.
+        OSError: If there is nothing to move, or something is in the way.
+
+    """
+    source = source.strip().strip("/")
+    labs, folders = saved_names()
+    if source not in labs and source not in folders:
+        found = [n for n in (*labs, *folders) if n.rpartition("/")[2] == source]
+        if len(found) > 1:
+            raise ValueError(
+                f'Several are named "{source}": {", ".join(found)}. Say which.'
+            )
+        source = found[0] if found else source
+    safe = _sanitize_lab_path(into)
+    if into.strip("/ ") and not safe:
+        raise ValueError(f'"{into}" cannot be the name of a folder.')
+    is_folder = source not in labs and source in folders
+    lab_move.plan_move(_get_lab_dir(), source, safe, is_folder)
+    if lab_move.moved_path(source, safe) == source:
+        raise ValueError(f'"{source}" is already there.')
+    return LabMove(source=source, into=safe, is_folder=is_folder)
 
 
 def saved_templates() -> dict[str, dict[str, Any]]:

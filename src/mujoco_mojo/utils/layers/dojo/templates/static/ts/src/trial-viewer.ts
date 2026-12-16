@@ -266,6 +266,7 @@ import {
 } from "./lib/lab";
 import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
 import {
+  LAB_MOVE_EVENT,
   LAB_OPEN_EVENT,
   LAB_READ_EVENT,
   LAB_UPDATE_EVENT,
@@ -274,6 +275,7 @@ import {
   loadLabTabs,
   openLabOf,
   persistLabTabs,
+  type LabMoveDetail,
   type LabReadDetail,
   type LabUpdate,
   type LabUpdateDetail,
@@ -317,6 +319,7 @@ import {
   movedMessage,
   renamedMessage,
   renameLabRefs,
+  renameLabRefsInJson,
   renameLabTab,
   renamePlotTab,
   saveLabListOpen,
@@ -327,6 +330,7 @@ import {
   type TrashedLab,
 } from "./lib/lab-list";
 import { labPicker } from "./lib/lab-picker";
+import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
@@ -796,6 +800,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _labSaving: false,
     _labFollowing: false,
     _labToldOfChange: {} as Record<string, string>,
+    // what ctrl+z and ctrl+y can take back and bring back of the saved labs
+    _labFiles: { done: [], undone: [] } as FileHistory,
+    _labStepping: false,
     // what is wrong with the open lab, and what was last asked about, so only a change asks again
     labProblems: [] as LabProblemRow[],
     labProblemsOpen: false,
@@ -965,9 +972,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         return false;
       }
       try {
+        window.mojoLabFlushSnapshot?.();
         const made = await this._saveNewLab(path, EMPTY_LAB);
         if (!made) return false;
         const { name } = made;
+        this._recordMadeLab(name, made.revision);
         this._showLabFolder(folderOf(name));
         await this.loadLabSchemas();
         await this.loadLabInNewTab(name, true);
@@ -977,6 +986,81 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         return false;
       }
     },
+
+    // ctrl+z in the Lab: whichever was made last of the canvas's changes and the saved labs'
+    async labUndo() {
+      if (this._labStepping) return;
+      window.mojoLabFlushSnapshot?.();
+      if (undoesFile(this._labFiles, window.mojoLabUndoAt?.() ?? null)) await this._takeFileStep("undo");
+      else window.mojoLabUndo?.();
+    },
+    async labRedo() {
+      if (this._labStepping) return;
+      window.mojoLabFlushSnapshot?.();
+      const next = nextRedo(this._labFiles, window.mojoLabRedoAt?.() ?? null);
+      if (next === "file") await this._takeFileStep("redo");
+      else if (next === "canvas") window.mojoLabRedo?.();
+    },
+    async _takeFileStep(way: "undo" | "redo") {
+      this._labStepping = true;
+      try {
+        await takeStep(this._labFiles, way);
+      } catch (err) {
+        this.notify(`Could not ${way}: ${String(err)}`, "error");
+      } finally {
+        this._labStepping = false;
+      }
+    },
+    _recordFileStep(undo: FileStep["undo"], redo: FileStep["redo"]) {
+      recordStep(this._labFiles, { at: Date.now(), undo, redo });
+    },
+
+    // undone, a lab that was made goes to the trash, and comes back from there
+    _recordMadeLab(name: string, revision: string) {
+      let trashed = "";
+      this._recordFileStep(
+        async () => {
+          await this.loadLabSchemas();
+          if (this.labSchemas.find((s) => s.name === name)?.revision !== revision) {
+            const ok = await window.mojoConfirm?.({
+              title: "Undo new lab",
+              message: `Delete "${name}", with what was saved in it since it was made? It can be restored for 7 days.`,
+              confirmLabel: "Delete",
+              cancelLabel: "Cancel",
+              variant: "danger",
+            });
+            if (!ok) return null;
+          }
+          const id = await this._deleteLab(name);
+          if (!id) return false;
+          trashed = id;
+          // its tab goes too, unless it holds changes that were never saved
+          const tab = this.labTabs.find((t) => t.savedAs === name);
+          if (tab && tab.id === this.labActiveTabId) this._saveTabs();
+          if (tab && !tab.dirty) {
+            this.selectedLabTabIds = this.selectedLabTabIds.filter((t) => t !== tab.id);
+            await this.closeTab(tab.id);
+          }
+          return true;
+        },
+        async () => {
+          if (!(await this._restoreLab(trashed))) return false;
+          await this.loadLabInNewTab(name, true);
+          return true;
+        },
+      );
+    },
+    _recordDeletedLab(name: string, id: string) {
+      let trashed = id;
+      this._recordFileStep(
+        async () => !!(await this._restoreLab(trashed)),
+        async () => {
+          const again = await this._deleteLab(name);
+          if (again) trashed = again;
+          return !!again;
+        },
+      );
+    },
     // opens a folder and those above it, for something new in it to show. a search would hide an empty folder
     _showLabFolder(path: string) {
       this.labSearch = "";
@@ -985,6 +1069,17 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
     // whether it was made
     async createLabFolder(path: string): Promise<boolean> {
+      window.mojoLabFlushSnapshot?.();
+      const made = await this._createLabFolder(path);
+      if (!made) return false;
+      this._recordFileStep(
+        () => this._deleteLabFolder(made),
+        async () => !!(await this._createLabFolder(made)),
+      );
+      return true;
+    },
+    // the folder's path as the server cleaned it, or null when it was refused
+    async _createLabFolder(path: string): Promise<string | null> {
       try {
         const resp = await fetch("/mosaic/api/lab-folder", {
           method: "POST",
@@ -994,19 +1089,32 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (!resp.ok) {
           const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
           this.notify(`Could not make the folder: ${detail ?? resp.statusText}`, "error");
-          return false;
+          return null;
         }
         const made = (await resp.json()) as { path: string };
         this._showLabFolder(made.path);
         await this.loadLabSchemas();
-        return true;
+        return made.path;
       } catch (err) {
         this.notify(`Could not make the folder: ${String(err)}`, "error");
-        return false;
+        return null;
       }
     },
     // only a folder with no labs in it
     async deleteLabFolder(path: string) {
+      window.mojoLabFlushSnapshot?.();
+      // it takes the empty folders in it along, which undo has to make again, outermost first
+      const held = this.labFolders.filter((f) => f === path || f.startsWith(`${path}/`)).sort();
+      if (!(await this._deleteLabFolder(path))) return;
+      this._recordFileStep(
+        async () => {
+          for (const folder of held) if (!(await this._createLabFolder(folder))) return false;
+          return true;
+        },
+        () => this._deleteLabFolder(path),
+      );
+    },
+    async _deleteLabFolder(path: string): Promise<boolean> {
       try {
         const resp = await fetch(labFolderUrl(path), { method: "DELETE" });
         if (!resp.ok) {
@@ -1014,8 +1122,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           this.notify(`Could not delete the folder: ${detail ?? resp.statusText}`, "error");
         }
         await this.loadLabSchemas();
+        return resp.ok;
       } catch (err) {
         this.notify(`Could not delete the folder: ${String(err)}`, "error");
+        return false;
       }
     },
     toggleHideInvalidLabs() {
@@ -2452,6 +2562,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const tab = this.labTabs.find((t) => t.id === this.labActiveTabId);
         if (tab) tab.savedState = state;
       };
+      window.mojoLabOnStep = () => {
+        this._labFiles.undone = [];
+      };
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -2879,10 +2992,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 this.redo();
                 break;
               case "lab-undo":
-                window.mojoLabUndo?.();
+                void this.labUndo();
                 break;
               case "lab-redo":
-                window.mojoLabRedo?.();
+                void this.labRedo();
                 break;
               case "lab-arrange":
                 window.mojoLabArrange?.();
@@ -3279,6 +3392,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.addEventListener(LAB_OPEN_EVENT, (e) => {
         e.preventDefault();
         void this._openSensAILab((e as CustomEvent<LabUpdate>).detail);
+      });
+
+      window.addEventListener(LAB_MOVE_EVENT, (e) => {
+        const detail = (e as CustomEvent<LabMoveDetail>).detail;
+        const { source, into, is_folder } = detail.move;
+        detail.moved = this.moveLab({ path: source, folder: is_folder }, into);
       });
     },
 
@@ -4960,18 +5079,35 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       else void this.deleteLabFolder(path);
     },
     async restoreLab(id: string) {
+      window.mojoLabFlushSnapshot?.();
+      const name = await this._restoreLab(id);
+      if (!name) return;
+      let trashed = "";
+      this._recordFileStep(
+        async () => {
+          trashed = (await this._deleteLab(name)) ?? "";
+          return !!trashed;
+        },
+        async () => !!(await this._restoreLab(trashed)),
+      );
+    },
+    // the restored lab's name, or null when it could not be
+    async _restoreLab(id: string): Promise<string | null> {
       try {
         const resp = await fetch(`/mosaic/api/lab-trash/${encodeURIComponent(id)}`, { method: "POST" });
         const reply = (await resp.json().catch(() => ({}))) as { name?: string; detail?: string };
-        if (!resp.ok || !reply.name) {
-          this.notify(`Could not restore the lab: ${reply.detail ?? resp.statusText}`, "error");
+        const name = resp.ok ? (reply.name ?? null) : null;
+        if (name) {
+          this._showLabFolder(folderOf(name));
+          this.notify(`Lab "${name}" restored`, "success");
         } else {
-          this._showLabFolder(folderOf(reply.name));
-          this.notify(`Lab "${reply.name}" restored`, "success");
+          this.notify(`Could not restore the lab: ${reply.detail ?? resp.statusText}`, "error");
         }
         await this.refreshLabValidation();
+        return name;
       } catch (err) {
         this.notify(`Could not restore the lab: ${String(err)}`, "error");
+        return null;
       }
     },
 
@@ -5212,6 +5348,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       try {
         const made = await this._saveNewLab(copyName(source.name, taken), graph);
         if (!made) return;
+        this._recordMadeLab(made.name, made.revision);
         const copy = labTabFor(made.name, graph, made.revision);
         copy.viewport = source.viewport ? { ...source.viewport } : null;
         this.labTabs.splice(this.labTabs.findIndex((t) => t.id === tabId) + 1, 0, copy);
@@ -5445,6 +5582,35 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // the saved labs and profiles
     // with `name` it is renamed as well. whether it could be done
     async moveLab(drag: LabDrag, into: string, name?: string): Promise<boolean> {
+      window.mojoLabFlushSnapshot?.();
+      const folders = [...this.labFolders];
+      const path = await this._moveLab(drag, into, name);
+      if (path === null) return false;
+      if (path !== drag.path) this._recordMove(drag, path, folders);
+      return true;
+    },
+    // moved back, a lab or folder leaves no empty folder behind that the move made
+    _recordMove(drag: LabDrag, path: string, folders: string[]) {
+      const made = madeFolder(path, folders);
+      const move = async (from: string, to: string) => {
+        const name = leafOf(to) === leafOf(from) ? undefined : leafOf(to);
+        return (await this._moveLab({ path: from, folder: drag.folder }, folderOf(to), name)) !== null;
+      };
+      this._recordFileStep(
+        async () => {
+          if (!(await move(path, drag.path))) return false;
+          // refused, and left, when something is in it by now
+          if (made) {
+            await fetch(labFolderUrl(made), { method: "DELETE" });
+            await this.loadLabSchemas();
+          }
+          return true;
+        },
+        () => move(drag.path, path),
+      );
+    },
+    // where it is now, or null when it could not be moved
+    async _moveLab(drag: LabDrag, into: string, name?: string): Promise<string | null> {
       const failed = name === undefined ? "Move failed" : "Rename failed";
       try {
         const resp = await fetch("/mosaic/api/lab-move", {
@@ -5455,7 +5621,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (!resp.ok) {
           const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
           this.notify(`${failed}: ${detail ?? resp.statusText}`, "error");
-          return false;
+          return null;
         }
         const { path, moved, labs, profiles, revisions } = (await resp.json()) as {
           path: string;
@@ -5465,7 +5631,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           revisions: Record<string, [string, string]>;
         };
         // the server may have cleaned a new name back into the old one
-        if (path === drag.path) return true;
+        if (path === drag.path) return path;
         if (drag.folder) this.labTreeCollapsed = movedFolderState(this.labTreeCollapsed, drag.path, path);
         // an empty folder renames no lab, so only the list changes
         if (Object.keys(moved).length) await this._followMovedLabs(moved, revisions);
@@ -5476,10 +5642,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             : renamedMessage(drag.path, path, moved, labs, profiles),
           "success",
         );
-        return true;
+        return path;
       } catch (err) {
         this.notify(`${failed}: ${String(err)}`, "error");
-        return false;
+        return null;
       }
     },
 
@@ -5487,6 +5653,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       // the canvas may hold edits its tab does not have yet
       this._saveTabs();
       this.labTabs.forEach((tab) => renameLabTab(tab, moved));
+      window.mojoLabMapHistories?.((state) => renameLabRefsInJson(state, moved));
       followRewrites(this.labTabs, revisions);
       const active = this.labTabs.find((t) => t.id === this.labActiveTabId);
       if (active) await this._activateTab(active.id);
@@ -5667,12 +5834,22 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     async deleteLabGraph(name: string) {
+      window.mojoLabFlushSnapshot?.();
+      const id = await this._deleteLab(name);
+      if (id) this._recordDeletedLab(name, id);
+    },
+    // where the trash holds it, or null when it could not be deleted
+    async _deleteLab(name: string): Promise<string | null> {
       const resp = await fetch(labUrl(name), {
         method: "DELETE",
       });
-      if (resp.ok) this.notify(`Lab "${name}" deleted. It can be restored for 7 days`, "info");
-      else this.notify(`Could not delete "${name}": ${resp.statusText}`, "error");
+      let id: string | null = null;
+      if (resp.ok) {
+        ({ id } = (await resp.json()) as { id: string });
+        this.notify(`Lab "${name}" deleted. It can be restored for 7 days`, "info");
+      } else this.notify(`Could not delete "${name}": ${resp.statusText}`, "error");
       await this.refreshLabValidation();
+      return id;
     },
 
     // ── plot tab helpers ─────────────────────────────────────────────────────

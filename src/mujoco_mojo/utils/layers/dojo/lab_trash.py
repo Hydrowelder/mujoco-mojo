@@ -37,12 +37,13 @@ def _purge(trash_dir: Path, now: int) -> None:
             shutil.rmtree(entry)
 
 
-def trash_lab(lab_dir: Path, trash_dir: Path, path: Path, now: int) -> None:
-    """Move the lab file `path` of `lab_dir` into the trash. `now` is in nanoseconds."""
+def trash_lab(lab_dir: Path, trash_dir: Path, path: Path, now: int) -> str:
+    """Move the lab file `path` of `lab_dir` into the trash, and return the id it restores by. `now` is in nanoseconds."""
     _purge(trash_dir, now)
     target = trash_dir / str(now) / path.relative_to(lab_dir)
     target.parent.mkdir(parents=True, exist_ok=True)
     path.rename(target)
+    return str(now)
 
 
 def list_trash(trash_dir: Path, now: int) -> list[TrashedLab]:

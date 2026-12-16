@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic_ai import Agent, RunContext
 
+from mujoco_mojo.utils.layers.dojo import lab_move
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.log import get_logger
 
@@ -73,6 +74,8 @@ add_nodes and make_template take the same as lab_name.
 - inspect_lab: check for problems and change nothing. inspect_lab() for the open lab, \
 inspect_lab(saved_labs=["arm/speed"]) for saved ones by name, which also shows their nodes, and \
 inspect_lab(every_saved_lab=true) for all of them.
+- propose_move: offer to move saved labs or folders into a folder, which the user confirms with \
+a button. propose_move(labs=["old/box_accelerations"], into="boxes_model")
 
 Rules:
 - When asked whether a lab works, what is wrong with it or why it gives what it does, call \
@@ -86,7 +89,9 @@ with what the open lab holds starts with start_new_lab.
 - Give every new lab and template a lab_name in the call that builds it: the one the user asks \
 for, or else a short one for what it makes, in the saved folder it belongs with and named the \
 way the labs there are. Make a new folder only when the user asks for one. Say in your reply \
-where it will be saved. A saved lab is renamed or moved only by the user.
+where it will be saved.
+- To move a saved lab or folder, call propose_move: it moves once the user presses Move, so never \
+say it has moved. Renaming a saved lab is the user's alone, with F2 in the Saved labs list.
 - To put a node between two others, add it fed by the first, then edit_nodes the second with \
 the new node as its input.
 - A derivative or integral is with respect to time unless you give a second input.
@@ -204,7 +209,7 @@ def _named(
     open_name = deps.lab_name
     if not draft.new and open_name and lab_check.is_saved(open_name):
         return draft, (
-            f'It keeps its name, since it is saved as "{open_name}". Only the user can rename or move it, in the Saved labs list.'
+            f'It keeps its name, since it is saved as "{open_name}". Move it to a folder with propose_move. Only the user can rename it, in the Saved labs list.'
         )
     if not lab_check.usable_name(name):
         raise PatchError("Give the lab a name, with letters or digits in it.")
@@ -392,6 +397,40 @@ async def name_lab(ctx: RunContext[SensAIDeps], name: str) -> str:
     return await _apply(
         ctx, "name_lab", name, lambda: _named(ctx.deps, ctx.deps.lab, name)
     )
+
+
+@lab_agent.tool(retries=3)
+async def propose_move(ctx: RunContext[SensAIDeps], labs: list[str], into: str) -> str:
+    """
+    Offers to move saved labs, or folders of them, into a folder. It puts a Move button under your reply, and nothing moves until the user presses it.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        labs: The saved labs or folders to move, such as ["old/box_accelerations"].
+        into: The folder to move them into, such as "boxes_model", which is made if it is not there. "" for the top.
+
+    Returns:
+        What the Move button will do.
+
+    """
+    logger.info("SensAI propose_move: %s into %s", labs, into)
+    try:
+        if not labs:
+            raise ValueError("Name the saved labs to move.")
+        moves = [lab_check.proposed_move(source, into) for source in labs]
+    except (ValueError, OSError) as exc:
+        logger.info("SensAI propose_move refused: %s", exc)
+        raise refusal(ctx, str(exc)) from exc
+    ctx.deps.edit_refusal = None
+    # a second offer for the same lab replaces the first
+    sources = {m.source for m in moves}
+    ctx.deps.lab_moves = [
+        m for m in ctx.deps.lab_moves if m.source not in sources
+    ] + moves
+    listed = ", ".join(
+        f"{m.source} to {lab_move.moved_path(m.source, m.into)}" for m in moves
+    )
+    return f"The Move button will move {listed}. Nothing has moved yet: tell the user to press Move under your reply."
 
 
 @lab_agent.tool

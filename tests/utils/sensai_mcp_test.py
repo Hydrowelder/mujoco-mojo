@@ -42,6 +42,7 @@ LEFT_OUT = {
     "add_nodes": _BROWSER_LAB,
     "inspect_lab": _BROWSER_LAB,
     "name_lab": _BROWSER_LAB,
+    "propose_move": _BROWSER_LAB,
     "describe_operations": "only helps with changing a lab",
     "edit_nodes": _BROWSER_LAB,
     "remove_nodes": _BROWSER_LAB,

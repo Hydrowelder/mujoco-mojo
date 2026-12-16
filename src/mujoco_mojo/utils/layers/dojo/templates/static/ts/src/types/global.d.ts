@@ -106,6 +106,12 @@ declare global {
     mojoLabHasUnsavedChanges?(): boolean;
     mojoLabUndo?(): void;
     mojoLabRedo?(): void;
+    // when the change that undo would take back, or redo bring back, was made
+    mojoLabUndoAt?(): number | null;
+    mojoLabRedoAt?(): number | null;
+    mojoLabOnStep?: (() => void) | null;
+    // rewrites every state of the undo histories, for labs that were renamed
+    mojoLabMapHistories?(rename: (state: string) => string): void;
     // Immediately runs any pending debounced undo-history snapshot
     mojoLabFlushSnapshot?(): void;
     // Drops a closed tab's undo/redo history stack

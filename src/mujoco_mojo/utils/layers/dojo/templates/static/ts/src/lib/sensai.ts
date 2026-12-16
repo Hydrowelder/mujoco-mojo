@@ -5,7 +5,7 @@
 
 import type { ColumnManifest } from "../models";
 import type { VersusState } from "./plot-profile";
-import type { LabUpdate, OpenLab } from "./sensai-lab";
+import type { LabMove, LabUpdate, OpenLab } from "./sensai-lab";
 import type { PageControl, TourStep } from "./tour-controls";
 import { loadFlag, saveFlag } from "./stored-flag";
 import {
@@ -47,6 +47,8 @@ export interface SensAIMessage {
   tour?: SensAITour;
   // the Signal Lab lab this reply built or changed
   lab_update?: LabUpdate;
+  // the moves of saved labs it offers
+  lab_moves?: LabMove[];
   ts: number;
 }
 
@@ -92,6 +94,8 @@ export interface SensAIResultPayload {
   versus_update?: VersusState | null;
   // the lab SensAI built or changed, when it did
   lab_update?: LabUpdate | null;
+  // moves of saved labs it offers, for the user to make
+  lab_moves?: LabMove[];
   // the conversation to go on from, with any summary made on the way (read through
   // parseContext), and how full the context window is with it (parseContextUsage)
   conversation?: unknown;
@@ -772,6 +776,7 @@ export function historyExport(messages: SensAIMessage[], now: Date): object {
       if (m.plot_config_update !== undefined)
         entry["plot_config_update"] = m.plot_config_update;
       if (m.lab_update) entry["lab_update"] = m.lab_update;
+      if (m.lab_moves?.length) entry["lab_moves"] = m.lab_moves;
       if (m.tool_calls?.length) entry["tool_calls"] = m.tool_calls;
       return entry;
     }),

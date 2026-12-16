@@ -1084,14 +1084,16 @@
 
     // ── Undo / redo history (one stack per tab) ───────────────────────────────
     const _LAB_HIST_MAX = 50;
-    const _labHistories = new Map(); // tabId -> { stack: string[], index: number }
-    let _labHistory = { stack: [], index: -1 }; // active tab's history (swapped on tab switch)
+    const _labHistories = new Map(); // tabId -> { stack: string[], times: number[], index: number }
+    let _labHistory = { stack: [], times: [], index: -1 }; // active tab's history (swapped on tab switch)
     let _labSnapshotTimer = null;
+    // told of each new change, after which the saved labs' history has nothing to redo
+    window.mojoLabOnStep = null;
 
     function _labHistoryFor(tabId) {
         let h = _labHistories.get(tabId);
         if (!h) {
-            h = { stack: [], index: -1 };
+            h = { stack: [], times: [], index: -1 };
             _labHistories.set(tabId, h);
         }
         return h;
@@ -1101,7 +1103,7 @@
     // on first visit. Must be called BEFORE mojoLabInit loads the tab's graph so
     // that the seed snapshot (and any subsequent edits) land in the right stack.
     function mojoLabSetActiveHistoryTab(tabId) {
-        _labHistory = tabId ? _labHistoryFor(tabId) : { stack: [], index: -1 };
+        _labHistory = tabId ? _labHistoryFor(tabId) : { stack: [], times: [], index: -1 };
         _labShownTab = tabId || null;
     }
 
@@ -1114,10 +1116,13 @@
         const history = _labHistoryFor(tabId);
         if (before && history.stack.length === 0) {
             history.stack.push(JSON.stringify(before));
+            history.times.push(0);
             history.index = 0;
         }
         history.pending = true;
         history.fold = fold;
+        // the change was made now, though it may be recorded only once the tab shows
+        history.at = Date.now();
         if (_labShownTab === tabId) _labShownTab = null;
     };
 
@@ -1134,13 +1139,34 @@
         // a change made in steps (SensAI's) takes the place of the one before it, so it undoes as one
         const fold = _labHistory.fold && _labHistory.index > 0;
         _labHistory.fold = false;
+        const at = _labHistory.at || Date.now();
+        _labHistory.at = 0;
         if (_labHistory.stack[_labHistory.index] === state) return;
-        _labHistory.stack = _labHistory.stack.slice(0, _labHistory.index + (fold ? 0 : 1));
+        const kept = _labHistory.index + (fold ? 0 : 1);
+        _labHistory.stack = _labHistory.stack.slice(0, kept);
+        _labHistory.times = _labHistory.times.slice(0, kept);
         _labHistory.stack.push(state);
-        if (_labHistory.stack.length > _LAB_HIST_MAX) _labHistory.stack.shift();
-        else _labHistory.index = _labHistory.stack.length - 1;
+        _labHistory.times.push(at);
+        if (_labHistory.stack.length > _LAB_HIST_MAX) {
+            _labHistory.stack.shift();
+            _labHistory.times.shift();
+        } else _labHistory.index = _labHistory.stack.length - 1;
+        // the first state of a tab is not a change
+        if (kept > 0 && window.mojoLabOnStep) window.mojoLabOnStep();
         _labNotifyDirtyChange();
     }
+
+    // when the change that undo would take back, or redo bring back, was made; null when there is none
+    window.mojoLabUndoAt = () => (_labHistory.index > 0 ? _labHistory.times[_labHistory.index] : null);
+    window.mojoLabRedoAt = () => _labHistory.times[_labHistory.index + 1] ?? null;
+
+    // the saved labs the histories read were renamed, so every state has to read them by their new names
+    window.mojoLabMapHistories = function (rename) {
+        for (const history of _labHistories.values()) {
+            history.stack = history.stack.map(rename);
+            history.renamed = true;
+        }
+    };
 
     function mojoLabDeferredSnapshot() {
         clearTimeout(_labSnapshotTimer);
@@ -1341,7 +1367,8 @@
         _lab.canvas.onNodeMoved = mojoLabSnapshot;
 
         mojoLabResize(canvasEl);
-        canvasEl.focus();
+        // a saved lab's row keeps the focus it was opened with, for F2 and Delete
+        if (!document.activeElement?.closest('[data-lab-row]')) canvasEl.focus();
 
         if (savedGraph) {
             const parsed = JSON.parse(
@@ -1379,7 +1406,11 @@
         if (_labHistory.stack.length === 0 || _labHistory.pending) {
             _labHistory.pending = false;
             mojoLabSnapshot();
+        } else if (_labHistory.renamed) {
+            // loading under the new names is not a change of its own
+            _labHistory.stack[_labHistory.index] = _labNormalizedSnapshot();
         }
+        _labHistory.renamed = false;
         _labNotifyChanged();
     }
 
@@ -2703,6 +2734,7 @@
                                                     @keydown.meta.backspace.prevent.stop="confirmDeleteLab(row.item.name)"
                                                     role="button"
                                                     tabindex="0"
+                                                    data-lab-row
                                                     class="flex-1 text-left text-sm font-mono min-w-0 pl-1 select-none">
                                                 <div class="flex items-center gap-1.5 min-w-0">
                                                     <!-- what kind of lab it is -->

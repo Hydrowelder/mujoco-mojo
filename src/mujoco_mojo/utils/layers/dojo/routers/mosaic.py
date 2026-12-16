@@ -1162,8 +1162,8 @@ async def delete_lab(name: str) -> dict[str, str]:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
     d = _get_lab_dir()
-    lab_trash.trash_lab(d, LAB_TRASH_DIR.resolve(), path, time.time_ns())
-    return {"deleted": path.relative_to(d).with_suffix("").as_posix()}
+    entry = lab_trash.trash_lab(d, LAB_TRASH_DIR.resolve(), path, time.time_ns())
+    return {"deleted": path.relative_to(d).with_suffix("").as_posix(), "id": entry}
 
 
 @router.get("/api/lab-trash")

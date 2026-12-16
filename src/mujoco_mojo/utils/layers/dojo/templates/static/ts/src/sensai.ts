@@ -9,7 +9,16 @@ import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } fro
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
 import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
 import { readOtherPlots } from "./lib/sensai-plots";
-import { openLabInViewer, readOpenLab, sendLabUpdate, type LabUpdate, type OpenLab } from "./lib/sensai-lab";
+import {
+  moveLabInViewer,
+  movedTo,
+  openLabInViewer,
+  readOpenLab,
+  sendLabUpdate,
+  type LabMove,
+  type LabUpdate,
+  type OpenLab,
+} from "./lib/sensai-lab";
 import {
   DOCK_QUERY,
   MAX_TABS,
@@ -164,6 +173,8 @@ function sensai() {
     // and the plot
     _streamedLab: null as { applied: LabUpdate; graph: object; arrange: boolean } | null,
     _streamedPlot: null as object | null,
+    // a Move button is at work, so it takes no second press
+    movingLabs: false,
     // the steps of the running request that are held back to be shown one at a time
     _stepQueue: [] as EditStep[],
     _stepTimer: null as number | null,
@@ -512,6 +523,36 @@ function sensai() {
         "The Signal Lab is on a trial's page. Open a trial and the lab is in its tabs.",
         "info",
       );
+    },
+
+    moveLine(move: LabMove): string {
+      return `${move.source} → ${movedTo(move)}`;
+    },
+
+    movesMade(moves: LabMove[]): boolean {
+      return moves.every((m) => m.done);
+    },
+
+    // the reply's Move button: nothing SensAI offers moves before this press
+    async moveLabs(moves: LabMove[]) {
+      if (this.movingLabs) return;
+      this.movingLabs = true;
+      try {
+        for (const move of moves.filter((m) => !m.done)) {
+          const moved = moveLabInViewer(move);
+          if (!moved) {
+            (Alpine.store("dojo") as DojoStore).toast("Labs are moved from a trial's page. Open a trial and press Move.", "info");
+            return;
+          }
+          // the page says why one could not be moved
+          if (await moved) {
+            move.done = true;
+            this._saveTabs();
+          }
+        }
+      } finally {
+        this.movingLabs = false;
+      }
     },
 
     // ---- Tutorial Mode ----
@@ -1082,6 +1123,7 @@ function sensai() {
             ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
             ...(payload.tour?.length ? { tour: { steps: payload.tour } } : {}),
             ...(lab ? { lab_update: lab } : {}),
+            ...(payload.lab_moves?.length ? { lab_moves: payload.lab_moves } : {}),
             ts: Date.now(),
           });
           if (payload.versus_update) {

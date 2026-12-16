@@ -65,6 +65,8 @@ SensAI can make [templates](#templates) too. Ask it to _turn this lab into a tem
 
 SensAI names each new lab and template, following the [folders](#saving-and-using-a-lab) and names you already use, or you can say what you want, such as _call it tip_speed in the arm folder_. It never takes the name of a saved lab, so it adds a number if the one you asked for is in use. The tab shows the last part of the name, and the folder is made when you save. A lab that is already saved keeps its name, which only you can change in the **Saved labs** list.
 
+SensAI can move saved labs and folders too. Ask it to _move box_accelerations into a boxes_model folder_ and press **Move** under its reply, on a trial's page. Nothing moves until you do, and it then moves as if you had [dragged it](#saving-and-using-a-lab) there yourself.
+
 SensAI does not save labs or plot their outputs. To turn this off, set `sensai.features.lab` to `false`.
 
 ---
@@ -84,7 +86,7 @@ Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time 
 
 The round button at the bottom left shows or hides the **Saved labs** list, which is where labs are made, opened and organized.
 
-++ctrl+z++ and ++ctrl+y++ undo and redo, as everywhere in the Dojo (++cmd+z++ and ++cmd+shift+z++ on a Mac).
+++ctrl+z++ and ++ctrl+y++ undo and redo, as everywhere in the Dojo (++cmd+z++ and ++cmd+shift+z++ on a Mac). In the Lab they also take back what you did in the **Saved labs** list: making, copying, renaming, moving, deleting and restoring labs and folders. Whatever you changed last, in the list or on the canvas, is undone first. This history lasts until you reload the page.
 
 ### Problems
 

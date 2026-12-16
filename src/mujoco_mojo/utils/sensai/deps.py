@@ -10,6 +10,7 @@ from mujoco_mojo.settings import (
     SensAIFeatures,
 )
 from mujoco_mojo.utils.dataframe import ColumnManifest
+from mujoco_mojo.utils.layers.dojo.lab_move import LabMove
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.statusing import JobStatus
 
@@ -45,6 +46,9 @@ class SensAIDeps:
 
     lab_name: str | None = None
     """The name of the open lab, or None when it has none."""
+
+    lab_moves: list[LabMove] = field(default_factory=list)
+    """The moves of saved labs the lab agent offers. The reply carries them to a button, and nothing moves until the user presses it."""
 
     trace: ToolTrace | None = None
     """Where the tool calls of this message are recorded for the chat to show, or None when nothing is watching. The chat agent hands it to each specialist's run, which is how a specialist's own tool calls are seen."""
