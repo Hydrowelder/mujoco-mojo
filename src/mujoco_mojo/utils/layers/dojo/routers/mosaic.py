@@ -57,6 +57,7 @@ from .. import (
     lab_problems,
     lab_run,
     lab_trash,
+    lab_variables,
     shared,
 )
 from ..correlations import (
@@ -1173,6 +1174,7 @@ def _lab_trial(trial_id: str | None) -> tuple[Path | None, dict[str, ColumnMetad
     metadata = lab_index.column_metadata(lab_index.read_labs(_get_lab_dir()))
     if telemetry is not None:
         metadata.update(_get_column_metadata(telemetry, telemetry.stat().st_mtime))
+        metadata.update(lab_variables.variable_metadata(telemetry.parent))
     return telemetry, metadata
 
 
@@ -1536,12 +1538,24 @@ async def get_trial_data(
             col: _get_atomic_column(db_path, col, mtime) for col in fetch_targets
         }
         df = MojoDataFrame.from_dict(raw_data)
+        # the trial's own values that the labs read, converted with the signals below
+        df = lab_variables.add_variables(
+            df, db_path.parent, lab_run.variable_names(lab_executors.values())
+        )
 
         # apply display unit system conversion before filters so filter params operate in display units
         if display_unit_system and display_unit_system in _UNIT_SYSTEMS:
             target_us = _UNIT_SYSTEMS[display_unit_system]
             df = df.mojo.with_unit_system(
-                target_us, column_metadata=_get_column_metadata(db_path, mtime)
+                target_us,
+                column_metadata={
+                    **_get_column_metadata(db_path, mtime),
+                    **(
+                        lab_variables.variable_metadata(db_path.parent)
+                        if lab_executors
+                        else {}
+                    ),
+                },
             )
             # update manifest column_metadata with resolved units and group_unit for the UI
             display_col_meta = {
@@ -1813,6 +1827,15 @@ async def get_trial_dists(trial_id: str) -> dict[str, Any]:
         None, lambda: [dist_entry(dist, named_raw) for dist in dist_dict.values()]
     )
     return {"entries": entries}
+
+
+@router.get("/{trial_id}/variables")
+async def get_trial_variables(trial_id: str) -> list[lab_variables.TrialVariable]:
+    """The values the trial has one of, which a Signal Lab's Variable node picks from."""
+    trial_dir = _resolve_trial_dir(trial_id)
+    found = await asyncio.to_thread(lab_variables.read_variables, trial_dir)
+    # a number JSON cannot hold, such as infinity, is left out of the list
+    return [v for v in found.values() if math.isfinite(v.value)]
 
 
 @router.get("/{trial_id}/logs")

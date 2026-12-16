@@ -588,7 +588,7 @@ class SensAISettings(BaseModel):
     search_signals: bool = Field(
         default=True,
         title="Search Signals By Meaning",
-        description="Also find a trial's signals by meaning with the search model. This sends your signals' names and descriptions to it, and to your provider if that is the model. Off, the model sees only the docs.",
+        description="Also find a trial's signals and values by meaning with the search model. This sends their names and descriptions to it, and to your provider if that is the model. Off, the model sees only the docs.",
     )
 
     prompt_to_index: bool = Field(

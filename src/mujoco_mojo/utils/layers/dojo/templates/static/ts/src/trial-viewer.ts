@@ -344,6 +344,7 @@ import {
   type TrashedLab,
 } from "./lib/lab-list";
 import { labPicker } from "./lib/lab-picker";
+import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
 import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
@@ -2949,8 +2950,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   ?.focus();
                 break;
               case "escape": {
-                // the Lab's node picker and lineage dialog close first and alone
-                if (window.mojoLabClosePicker?.() || window.mojoLabCloseLineage?.()) {
+                // the Lab's pickers and lineage dialog close first and alone
+                if (
+                  window.mojoLabClosePicker?.() ||
+                  window.mojoLabCloseVariables?.() ||
+                  window.mojoLabCloseLineage?.()
+                ) {
                   e.stopImmediatePropagation();
                   break;
                 }
@@ -5177,7 +5182,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
+    async _loadLabVariables() {
+      try {
+        const values = await fetchVariables(this.trialId);
+        window.mojoLabShowVariables?.(values);
+        if (values) await registerVariables(values);
+      } catch {
+        // offline - a Variable node shows no value
+      }
+    },
+
     async loadLabSchemas() {
+      void this._loadLabVariables();
       try {
         const [resp, folders, trash] = await Promise.all([
           fetch("/mosaic/api/lab"),
@@ -6693,5 +6709,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
 window.trialViewer = trialViewer;
 window.labPicker = labPicker;
+window.labVariablePicker = labVariablePicker;
 window.labLineage = labLineage;
 window.labList = labList;

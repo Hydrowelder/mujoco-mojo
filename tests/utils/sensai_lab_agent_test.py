@@ -563,6 +563,83 @@ def test_the_lab_agent_can_look_things_up(
     assert "alpha" in script.returns[1]
 
 
+def trial_with_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An open trial that drew a mass."""
+    telemetry = tmp_path / "telemetry.parquet"
+    pl.DataFrame({"time": [0.0, 1.0], "box/xpos:x": [2.0, 3.0]}).write_parquet(
+        telemetry
+    )
+    drawn = {"stored_value": [0.5], "unit": {"name": "kg"}, "comment": "Box mass."}
+    (tmp_path / "named_values.json").write_text(json.dumps({"mass": drawn}))
+    monkeypatch.setattr(lab_check, "trial_telemetry", lambda *_: telemetry)
+
+
+def test_the_lab_agent_finds_a_value_and_builds_with_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    trial_with_values(tmp_path, monkeypatch)
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [
+            call("find_variables", queries=["box mass"]),
+            call(
+                "add_nodes",
+                nodes=[
+                    node("weighted", "multiply", "box/xpos:x", "Named/mass"),
+                    node("momentum", "signal_out", "weighted"),
+                ],
+            ),
+            say("Built it."),
+        ],
+    )
+
+    assert "1 named values and 0 metrics" in script.shown[0]
+    assert "'name': 'Named/mass', 'value': '0.5', 'unit': 'kg'" in script.returns[0]
+    assert "min 1, max 1.5" in script.returns[1]
+    built = data["lab_update"]["graph"]["nodes"]
+    assert [n["type"] for n in built].count("Signal/variable") == 1
+
+
+def test_a_value_the_trial_lacks_is_refused_with_the_closest(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    trial_with_values(tmp_path, monkeypatch)
+    retries: list[str] = []
+
+    def read_refusal(messages: list[ModelMessage]) -> ModelResponse:
+        retries.extend(
+            str(part.content)
+            for part in messages[-1].parts
+            if isinstance(part, ToolReturnPart)
+        )
+        return ModelResponse(parts=[TextPart("No such value.")])
+
+    data, _ = chat(
+        client,
+        monkeypatch,
+        [
+            call(
+                "add_nodes",
+                nodes=[
+                    {
+                        "name": "m",
+                        "operation": "variable",
+                        "inputs": [],
+                        "settings": ["name=Named/mas"],
+                    }
+                ],
+            ),
+            read_refusal,
+        ],
+    )
+
+    assert data["lab_update"] is None
+    assert '"Named/mas" is not a value of this trial.' in retries[0]
+    assert "Named/mass" in retries[0]
+
+
 def loose_output() -> dict[str, Any]:
     """A saved lab whose only output has nothing wired into it."""
     node = {

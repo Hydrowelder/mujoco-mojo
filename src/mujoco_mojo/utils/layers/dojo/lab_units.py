@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict
 from mujoco_mojo.stochas import ureg
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES, LabGraph, LabNode
+from mujoco_mojo.utils.layers.dojo.lab_variables import TRIAL_NUMBER, variable_column
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 __all__ = [
@@ -165,6 +166,7 @@ RULES: dict[str, _Rule] = {
     "signal_in": _unknown,
     "signal_out": _keep,
     "constant": _unknown,
+    "variable": _unknown,
     "low_pass": _keep,
     "high_pass": _keep,
     "rolling_mean": _keep,
@@ -267,8 +269,13 @@ def derive(
             link = None if slot.link is None else graph.link(slot.link)
             if link is None:
                 continue
-            inputs.append(measures.get((link.origin, link.origin_slot)))
-            constants.append(by_id[link.origin].kind == "constant")
+            measure = measures.get((link.origin, link.origin_slot))
+            inputs.append(measure)
+            kind = by_id[link.origin].kind
+            # a value with no unit, such as the trial number, is as good as a constant
+            constants.append(
+                kind == "constant" or (kind == "variable" and measure is None)
+            )
 
         if node.kind == "signal_in":
             column = str(node.properties.get("column", ""))
@@ -276,6 +283,9 @@ def derive(
             if measure is None and column == TIME_COLUMN_NAME:
                 measure = Measure.of(ureg.second)
             measures[node.id, 0] = measure
+        elif node.kind == "variable":
+            name = str(node.properties.get("name") or TRIAL_NUMBER)
+            measures[node.id, 0] = _read(metadata.get(variable_column(name)))
         elif node.kind == "template_in":
             label = str(node.properties.get("label", ""))
             measures[node.id, 0] = (template_inputs or {}).get(label)

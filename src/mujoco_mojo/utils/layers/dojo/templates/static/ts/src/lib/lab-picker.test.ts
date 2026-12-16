@@ -59,6 +59,23 @@ describe("searchNodes", () => {
   });
 });
 
+describe("sections", () => {
+  it("lists them once, and jumping to one selects its first node", () => {
+    const scrolled = { scrollTop: 0, querySelector: () => null };
+    const picker = Object.assign(labPicker(), { $refs: { list: scrolled }, $nextTick: () => Promise.resolve() });
+    vi.stubGlobal("window", { mojoLabNodeList: () => NODES });
+    picker.show({ pos: [0, 0] });
+    picker.query = "mean";
+    picker.search();
+
+    expect(picker.categories).toEqual(["Smoothing", "Statistics", "Trigonometry", "Template"]);
+    picker.jump("Trigonometry");
+
+    expect(picker.query).toBe("");
+    expect(picker.current?.label).toBe("Trig");
+  });
+});
+
 describe("inputs", () => {
   it("counts fixed, optional and growing inputs", () => {
     expect(inputCount(info("a/b"))).toBe("1");

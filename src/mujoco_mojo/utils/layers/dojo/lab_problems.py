@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from mujoco_mojo.utils.layers.dojo import lab_run, lab_units
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES, LabGraph, LabNode
+from mujoco_mojo.utils.layers.dojo.lab_variables import TRIAL_NUMBER, read_variables
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -102,7 +103,15 @@ def _run(
         ]
 
     found = []
+    known = read_variables(telemetry.parent)
     for node in graph.nodes:
+        if (
+            node.kind == "variable"
+            and str(node.properties.get("name") or TRIAL_NUMBER) not in known
+        ):
+            found.append(
+                LabProblem(node=node.id, message="This trial has no such value.")
+            )
         if node.kind == "signal_in" and node.properties.get("column") in absent:
             found.append(
                 LabProblem(

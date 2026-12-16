@@ -52,6 +52,7 @@ LEFT_OUT = {
     "get_quat_signals": _BROWSER_SIGNALS,
     "get_rotatable_signals": _BROWSER_SIGNALS,
     "find_signals": _BROWSER_SIGNALS,
+    "find_variables": "reads the trial open in the browser, to build a lab with",
     "add_signals": _BROWSER_PLOT,
     "describe_filters": "only helps with changing the plot",
     "edit_plot_config": _BROWSER_PLOT,

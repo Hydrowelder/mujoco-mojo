@@ -206,6 +206,15 @@ class ConstantSettings(BaseModel):
     """The value of every sample."""
 
 
+class VariableSettings(BaseModel):
+    """The value of the trial a Variable node gives."""
+
+    model_config = _CLOSED
+
+    name: str = Field(default="Trial/number")
+    """`Trial/number`, `Named/<name>` or `Metric/<name>`."""
+
+
 class OverTimeSettings(BaseModel):
     """What an Over Time node takes of its signal."""
 
@@ -413,6 +422,13 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=(),
             settings=ConstantSettings,
             fields=("value",),
+        ),
+        NodeType(
+            key="Signal/variable",
+            description="A value of the trial, the same at every sample: its number, a named value or a metric.",
+            inputs=(),
+            settings=VariableSettings,
+            fields=("name",),
         ),
         _filter("Smoothing/low_pass", filters.LowPassFilter, ("alpha",)),
         _filter("Smoothing/high_pass", filters.HighPassFilter, ("alpha",)),

@@ -22,7 +22,7 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 
 A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
 
-The list that opens shows the nodes by group, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list, and so does dragging a wire onto empty canvas, which also wires the new node to it.
+The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
 
 Every graph has the same two ends:
 
@@ -33,7 +33,7 @@ Between them, the nodes are grouped like this:
 
 | Group            | Nodes                                                                                                                                                                                           |
 | :--------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Signal**       | Signal In, Signal Out, and **Constant** (a number as a signal).                                                                                                                                 |
+| **Signal**       | Signal In, Signal Out, **Constant** (a number as a signal) and **Variable** (see [Variables](#variables)).                                                                                      |
 | **Smoothing**    | Low Pass, High Pass, Rolling Mean, Median and Savitzky-Golay, with their parameters as widgets on the node.                                                                                     |
 | **Calculus**     | **Derivative** and **Integral**. Each has an optional second input, `wrt`, to differentiate or integrate with respect to another signal instead of time.                                        |
 | **Arithmetic**   | **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                                                                       |
@@ -48,6 +48,10 @@ Between them, the nodes are grouped like this:
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
 The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script. A lab saved with the earlier one-per-function nodes still opens and runs.
+
+### Variables
+
+A **Variable** gives a value the trial has only one of, as a signal that holds it at every sample: the trial number, a named value such as a drawn input, or a metric. Press **Browse...** on the node to pick one, and the node shows its value for the trial in front of you. So a lab can take each trial's own drawn mass or release time into account. A value with a unit carries it into the result, and one a trial does not have is left missing rather than read as zero.
 
 ### Derivatives and integrals
 
@@ -84,6 +88,8 @@ SensAI can make [templates](#templates) too. Ask it to _turn this lab into a tem
 SensAI names each new lab and template, following the [folders](#saving-and-using-a-lab) and names you already use, or you can say what you want, such as _call it tip_speed in the arm folder_. It never takes the name of a saved lab, so it adds a number if the one you asked for is in use. The tab shows the last part of the name, and the folder is made when you save. A lab that is already saved keeps its name, which only you can change in the **Saved labs** list.
 
 SensAI can move saved labs and folders too. Ask it to _move box_accelerations into a boxes_model folder_ and press **Move** under its reply, on a trial's page. Nothing moves until you do, and it then moves as if you had [dragged it](#saving-and-using-a-lab) there yourself.
+
+SensAI can build with the open trial's [variables](#variables) too, such as _multiply box1's velocity by its drawn mass_. It finds them by name or description, and by meaning where your [signals are searched that way](../sensai/sensai.md#searching-your-signals).
 
 SensAI does not save labs or plot their outputs, and it does not add FFT or Inspector nodes, though it leaves the ones in your lab as they are. To turn this off, set `sensai.features.lab` to `false`.
 

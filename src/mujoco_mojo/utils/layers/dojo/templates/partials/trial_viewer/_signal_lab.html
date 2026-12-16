@@ -77,6 +77,29 @@
         const C_TMPL_IO = themeColor("node-tmpl");   // template in/out ports
         const C_TMPL_REF = themeColor("node-tmpl");   // template reference compound node
 
+        // LiteGraph cuts a text widget's value at 30 characters, so the whole of it is drawn over the widget
+        function _labDrawFullText(node, ctx, widget, label, text) {
+            if (!widget || widget.last_y == null) return;
+            const H = LiteGraph.NODE_WIDGET_HEIGHT || 20;
+            const y = widget.last_y;
+            const width = node.size[0];
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(16, y + 1, width - 32, H - 2);
+            ctx.clip();
+            ctx.fillStyle = themeColor("slate-800");
+            ctx.fillRect(16, y + 1, width - 32, H - 2);
+            ctx.font = "12px Arial";
+            ctx.textBaseline = "alphabetic";
+            ctx.fillStyle = themeColor("slate-400");
+            ctx.textAlign = "left";
+            ctx.fillText(label, 18, y + H * 0.7);
+            ctx.fillStyle = themeColor("slate-200");
+            ctx.textAlign = "right";
+            ctx.fillText(text, width - 30, y + H * 0.7);
+            ctx.restore();
+        }
+
         // ── Signal In ─────────────────────────────────────────────────────────
         function SignalInNode() {
             this.addOutput("signal", SER);
@@ -119,28 +142,9 @@
         SignalInNode.prototype.onDrawForeground = function (ctx) {
             const dw = this._displayWidget;
             const nw = this.size[0];
-            const H = LiteGraph.NODE_WIDGET_HEIGHT || 20;
             const col = this.properties.column || '';
 
-            // Override widget value: LiteGraph truncates at 30 chars; draw the full name.
-            if (dw && dw.last_y != null) {
-                const A = dw.last_y;
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(16, A + 1, nw - 32, H - 2);
-                ctx.clip();
-                ctx.fillStyle = themeColor("slate-800");
-                ctx.fillRect(16, A + 1, nw - 32, H - 2);
-                ctx.font = "12px Arial";
-                ctx.textBaseline = "alphabetic";
-                ctx.fillStyle = themeColor("slate-400");
-                ctx.textAlign = "left";
-                ctx.fillText("col", 18, A + H * 0.7);
-                ctx.fillStyle = themeColor("slate-200");
-                ctx.textAlign = "right";
-                ctx.fillText(col, nw - 30, A + H * 0.7);
-                ctx.restore();
-            }
+            _labDrawFullText(this, ctx, dw, "col", col);
 
             // The signal's description, under the widgets (_siColor made room for it)
             const descLines = _siDescriptionLines(this);
@@ -312,6 +316,49 @@
             if (this._valW) this._valW.value = this.properties.value ?? 0;
         };
         LiteGraph.registerNodeType("Signal/constant", ConstantNode);
+
+        // ── Variable ──────────────────────────────────────────────────────────
+        const variableWidth = (name) => Math.max(220, name.length * 7 + 60);
+
+        function VariableNode() {
+            this.addOutput("signal", SER);
+            this.properties = { name: "Trial/number" };
+            this._nameW = this.addWidget("text", "", "Trial/number", (v) => {
+                this.properties.name = v;
+                this.size[0] = variableWidth(v);
+                mojoLabDeferredSnapshot();
+            });
+            this.addWidget("button", "pick", "Browse…", () => {
+                document.dispatchEvent(new CustomEvent("mojo:lab-pick-variable", {
+                    detail: { nodeId: this.id }
+                }));
+            });
+            this.size = [220, 96];
+        }
+        VariableNode.title = "Variable";
+        VariableNode.color = C_MATH;
+        VariableNode.bgcolor = BG;
+        VariableNode.prototype.onConfigure = function () {
+            const name = this.properties.name ?? "Trial/number";
+            if (this._nameW) this._nameW.value = name;
+            this.size[0] = variableWidth(name);
+        };
+        VariableNode.prototype.onDrawForeground = function (ctx) {
+            const name = this.properties.name || "Trial/number";
+            _labDrawFullText(this, ctx, this._nameW, "", name);
+            // nothing to say until the trial's values are in
+            const values = window.mojoLabVariables;
+            if (!values) return;
+            const found = values.get(name);
+            ctx.save();
+            ctx.font = "11px monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillStyle = themeColor(found ? "slate-400" : "warning");
+            ctx.fillText(found ? `= ${found.text}` : "not in this trial", this.size[0] / 2, this.size[1] - 5);
+            ctx.restore();
+        };
+        LiteGraph.registerNodeType("Signal/variable", VariableNode);
 
         // ── Generic 1-in 1-out filter factory ────────────────────────────────
         function reg(typeName, title, params, color, category) {
@@ -1036,7 +1083,7 @@
     }
 
     // the picker takes the place of LiteGraph's Add Node submenu, of the search box a double
-    // click opens and of the menu for a wire dropped on empty canvas
+    // click opens. a wire dropped on empty canvas is let go, and opens the picker only with Shift
     function _labUsePicker(canvas) {
         LGraphCanvas.onMenuAdd = function (node, options, e, prevMenu) {
             mojoLabOpenPicker(prevMenu?.getFirstEvent?.() || e);
@@ -1051,10 +1098,10 @@
         };
         canvas.showSearchBox = (event, options) =>
             open(event, options?.node_from, options?.node_to, options?.slot_from);
-        // LiteGraph does nothing with a dropped wire unless told to
+        // LiteGraph calls the search box for a Shift drop only with this on, and this menu for a
+        // plain one, which does nothing so that pulling a wire off just disconnects it
         LiteGraph.release_link_on_empty_shows_menu = true;
-        canvas.showConnectionMenu = ({ e, nodeFrom, slotFrom, nodeTo, slotTo }) =>
-            open(e, nodeFrom, nodeTo, nodeFrom ? slotFrom : slotTo);
+        canvas.showConnectionMenu = () => {};
     }
 
     // ── Lab canvas management ─────────────────────────────────────────────────
@@ -1293,6 +1340,20 @@
     // ── inspectors ────────────────────────────────────────────────────────────
     // what the server found reaching each Inspector node, by node id
     let _labInspections = new Map();
+
+    window.mojoLabShowVariables = function (values) {
+        window.mojoLabVariables = values;
+        if (_lab.canvas) _lab.canvas.setDirty(true, true);
+    };
+
+    window.mojoLabSelectNodeVariable = function (nodeId, name) {
+        const node = _lab.graph?.getNodeById(nodeId);
+        if (node?.type !== "Signal/variable") return;
+        node.properties.name = name;
+        node.onConfigure?.({});
+        _lab.canvas?.setDirty(true, true);
+        mojoLabSnapshot();
+    };
 
     window.mojoLabShowInspections = function (inspections) {
         _labInspections = new Map(inspections.map((data) => [data.node, data]));
@@ -2544,6 +2605,7 @@
                     <!-- what it does, the keys, and the keys on a mac -->
                     {% for does, keys, mac in [
                         ('Add a node', 'Right-click', 'Right-click'),
+                        ('Add a wired node', 'Shift+drop wire', '⇧ drop wire'),
                         ('Zoom / pan', 'Scroll / drag', 'Scroll / drag'),
                         ('Save lab', 'Ctrl+S', '⌘S'),
                         ('Undo', 'Ctrl+Z', '⌘Z'),
@@ -3106,7 +3168,7 @@
              data-tour-opener="Add node"
              class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
              style="display:none;">
-            <div class="panel w-176 max-w-full h-112 max-h-full flex flex-col gap-3">
+            <div class="panel w-208 max-w-full h-112 max-h-full flex flex-col gap-3">
                 <div class="flex items-center justify-between pb-2 border-b border-subtle shrink-0">
                     <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Add Node</p>
                     <button @click="close()"
@@ -3136,12 +3198,25 @@
                        placeholder="Search by name or by what it does…"
                        class="shrink-0 h-8 px-2 bg-well border border-control rounded text-sm font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500" />
                 <div class="flex flex-1 min-h-0 gap-3">
+                    <nav data-tour-skip
+                         aria-label="Node sections"
+                         class="w-32 shrink-0 overflow-y-auto border-r border-subtle pr-2">
+                        <template x-for="category in categories" :key="category">
+                            <button type="button"
+                                    @mousedown.prevent
+                                    @click="jump(category)"
+                                    :class="!query.trim() && current?.category === category ? 'bg-accent-500/15 text-ink-strong' : 'text-ink-muted hover:text-ink-strong'"
+                                    class="w-full truncate px-2 py-1 rounded text-left text-xs font-black uppercase tracking-widest transition-colors"
+                                    x-text="category"></button>
+                        </template>
+                    </nav>
                     <ul x-ref="list"
                         data-tour-skip
-                        class="w-1/2 overflow-y-auto custom-scrollbar">
+                        class="flex-1 min-w-0 overflow-y-auto custom-scrollbar">
                         <template x-for="(entry, i) in entries" :key="entry.key">
                             <li>
                                 <div x-show="startsCategory(i)"
+                                     :data-section="entry.category"
                                      x-text="entry.category"
                                      class="px-2 pt-2 pb-1 text-xs font-black uppercase tracking-widest text-ink-muted"></div>
                                 <button type="button"
@@ -3158,7 +3233,7 @@
                         </template>
                         <li x-show="!entries.length" class="px-2 py-1 text-sm text-ink-muted">No node matches.</li>
                     </ul>
-                    <div data-tour-skip class="w-1/2 overflow-y-auto custom-scrollbar border-l border-subtle pl-3 space-y-3 text-sm">
+                    <div data-tour-skip class="flex-1 min-w-0 overflow-y-auto custom-scrollbar border-l border-subtle pl-3 space-y-3 text-sm">
                         <template x-if="current">
                             <div class="space-y-3">
                                 <div>
@@ -3185,6 +3260,82 @@
                         </template>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- ── the trial's values that a Variable node can give ── -->
+        <div x-data="labVariablePicker()"
+             x-init="$watch('labActiveTabId', () => close())"
+             x-show="open"
+             x-effect="if (!labOpen) close()"
+             @mojo:lab-pick-variable.document="show($event.detail.nodeId)"
+             @click.self="close()"
+             data-tour="Variable picker"
+             data-about="Picks the trial value that a Variable node gives"
+             data-tour-when="after pressing Browse on a Variable node"
+             class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
+             style="display:none;">
+            <div class="panel w-lg max-w-full h-112 max-h-full flex flex-col gap-3">
+                <div class="flex items-center justify-between pb-2 border-b border-subtle shrink-0">
+                    <p class="text-sm font-black uppercase text-ink-strong tracking-widest">Select Variable</p>
+                    <button @click="close()"
+                            data-tour="Close variable picker"
+                            data-about="Closes the list without changing the node"
+                            aria-label="Close"
+                            class="text-ink-muted hover:text-ink-strong transition-colors">
+                        <svg class="w-4 h-4"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2.5"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <input x-ref="search"
+                       x-model="query"
+                       data-tour="Variable search"
+                       data-about="Narrows the list to values that match by name or description"
+                       @input="search()"
+                       @keydown.enter.prevent.stop="choose(entries[0] ?? similar[0])"
+                       placeholder="Search by name or description…"
+                       class="shrink-0 h-8 px-2 bg-well border border-control rounded text-sm font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500" />
+                {% macro variable_row(label) %}
+                <button type="button"
+                        @click="choose(entry)"
+                        :title="entry.description"
+                        class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left text-sm text-ink-body hover:bg-accent-500/15 hover:text-ink-strong">
+                    <span class="truncate" x-text="{{ label }}"></span>
+                    <span class="shrink-0 font-mono text-xs text-ink-muted" x-text="entry.text"></span>
+                </button>
+                {% endmacro %}
+                <ul data-tour-skip class="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                    <template x-for="(entry, i) in entries" :key="entry.name">
+                        <li>
+                            <div x-show="entry.group !== entries[i - 1]?.group"
+                                 x-text="entry.group"
+                                 class="px-2 pt-2 pb-1 text-xs font-black uppercase tracking-widest text-ink-muted"></div>
+                            {{ variable_row('entry.label') }}
+                        </li>
+                    </template>
+                    <li x-show="!entries.length && !similar.length"
+                        class="px-2 py-1 text-sm text-ink-muted"
+                        x-text="query.trim() ? 'No value matches.' : 'This trial saved no values.'"></li>
+                    <template x-if="similar.length">
+                        {# the divider only separates it from matches above it #}
+                        <li :class="entries.length ? 'mt-2 pt-2 border-t border-subtle' : ''">
+                            <div class="px-2 pb-1 text-xs font-black uppercase text-ink-muted tracking-tighter"
+                                 title="The values RAG search finds for what you typed, by what they mean and not only by their words">
+                                RAG search
+                            </div>
+                            <template x-for="entry in similar" :key="entry.name">
+                                {{ variable_row('entry.name') }}
+                            </template>
+                        </li>
+                    </template>
+                </ul>
             </div>
         </div>
 

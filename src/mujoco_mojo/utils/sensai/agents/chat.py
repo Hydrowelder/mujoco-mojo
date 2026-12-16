@@ -319,6 +319,7 @@ async def ask_lab_agent(
 
     Use this to make a new signal out of the trial's signals (a speed from a position, the \
     length of a vector, a difference, an integral, a smoothed copy under a new name, ...), \
+    including with a value the trial has one of, such as a drawn input or a metric, \
     for any request about the lab open in the Signal Lab or its nodes, to name a lab it \
     builds or put it in a folder, and to check the open lab or saved ones for problems \
     ("are any of my labs broken?"). Changing how a line \

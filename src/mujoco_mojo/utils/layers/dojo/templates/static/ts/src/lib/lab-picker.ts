@@ -179,6 +179,27 @@ export function labPicker() {
       this._place = null;
     },
 
+    // the sections of the whole list, for the sidebar
+    get categories(): string[] {
+      return [...new Set(this._nodes.map((node) => categoryOf(node.type)))];
+    },
+
+    // selects a section's first node and scrolls its name to the top of the list
+    jump(category: string) {
+      if (this.query) {
+        this.query = "";
+        this.search();
+      }
+      const first = this.entries.findIndex((e) => e.category === category);
+      if (first < 0) return;
+      this.selected = first;
+      void magics(this).$nextTick(() => {
+        const list = magics(this).$refs.list;
+        const heading = list?.querySelector(`[data-section="${category}"]`);
+        if (list && heading) list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      });
+    },
+
     // a category is named above its first node, while nothing is typed
     startsCategory(i: number): boolean {
       return !this.query.trim() && this.entries[i]?.category !== this.entries[i - 1]?.category;

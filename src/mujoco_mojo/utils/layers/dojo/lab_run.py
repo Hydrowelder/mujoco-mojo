@@ -18,6 +18,7 @@ from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.log import get_logger
 
 from .lab_executor import LabExecutor
+from .lab_variables import add_variables
 
 __all__ = [
     "dependency_order",
@@ -28,6 +29,7 @@ __all__ = [
     "run_labs",
     "run_on_trial",
     "split_lab_column",
+    "variable_names",
 ]
 
 logger = get_logger(__name__)
@@ -84,6 +86,11 @@ def lab_inputs(
         # a rotation or translation reads the other components of its vector and its frame
         needed.update(executor.frame_dependencies)
     return needed & set(available)
+
+
+def variable_names(executors: Iterable[LabExecutor]) -> set[str]:
+    """The trial values these labs read."""
+    return {name for executor in executors for name in executor.variable_names}
 
 
 def dependency_order(reads: Mapping[str, Iterable[str]]) -> list[str]:
@@ -146,8 +153,12 @@ def run_on_trial(
     read = [split_lab_column(c) for c in executor.signal_in_columns]
     others = load_executors((lab[0] for lab in read if lab), resolve)
     needed = lab_inputs([executor, *others.values()], available)
+    recorded = MojoDataFrame.read_parquet(telemetry, columns=sorted(needed))
     frame = run_labs(
-        MojoDataFrame.read_parquet(telemetry, columns=sorted(needed)), others
+        add_variables(
+            recorded, telemetry.parent, variable_names([executor, *others.values()])
+        ),
+        others,
     )
     absent = [
         column

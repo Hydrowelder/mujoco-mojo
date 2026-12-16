@@ -8,17 +8,18 @@ from pathlib import Path
 
 from pydantic_ai import Agent, RunContext
 
-from mujoco_mojo.utils.layers.dojo import lab_move
+from mujoco_mojo.utils.layers.dojo import lab_move, lab_variables
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 from ..deps import SensAIDeps
-from ..tools import lab_check, lab_units
+from ..tools import lab_check, lab_units, signal_search
 from ..tools import lab_graph_delta as engine
 from ..tools.model_patch import PatchError
 from ..tools.plot_summary import describe_plots
 from .editing import refusal, users_words
-from .plot_config import find_signals
+from .plot_config import find_signals, ranked_names
 
 logger = get_logger(__name__)
 
@@ -46,9 +47,9 @@ add_nodes(nodes=[{"name": "vel", "operation": "derivative", "inputs": ["Bodies/b
 {"name": "smooth", "operation": "low_pass", "inputs": ["vel"], "settings": ["alpha=0.05"]}, \
 {"name": "box_speed", "operation": "signal_out", "inputs": ["smooth"], \
 "settings": ["quantity=speed", "description=Speed of box1 along x, smoothed"]}])
-- An input is the id or name of a node, the exact name of a signal of the trial, or a number. \
-A signal or a number named as an input is read by a node made for you, so never add \
-signal_in or constant nodes yourself.
+- An input is the id or name of a node, the exact name of a signal of the trial or of one of \
+its values, or a number. A signal, value or number named as an input is read by a node made \
+for you, so never add signal_in, variable or constant nodes for them yourself.
 - Settings are written as name=value.
 - A new signal is only kept once it is named by an output, a signal_out node.
 - Give every signal_out a quantity word such as "speed" or "torque" and a description, one \
@@ -66,6 +67,8 @@ edit_nodes(edits=[{"node": "n3", "settings": ["alpha=0.2"]}, {"node": "n4", "inp
 - start_new_lab: leave the open lab alone and build in an empty one. start_new_lab()
 - find_signals: look signals up by name or description. \
 find_signals(queries=["box1 xpos", "box2 xpos"])
+- find_variables: look up the values the trial has one of: its number, its named values such \
+as drawn inputs, and its metrics. find_variables(queries=["box mass", "release time"])
 - describe_operations: what an operation's settings mean. describe_operations(operation="clip")
 - make_template: copy the lab into a new tab as a template, with its signals as inputs and its \
 outputs as the template's outputs. make_template(lab_name="templates/smoothed_speed")
@@ -101,6 +104,9 @@ A vector's length is across_signals of its components with statistic=norm.
 - over_time reduces one signal over the whole trial to one flat value, such as its maximum. It \
 is not a way to average two signals.
 - A signal name must be exact. When you do not know one, call find_signals.
+- A drawn input, a parameter, a metric or the trial number is not a signal. Look it up with \
+find_variables and name it as an input, such as "Named/mass". Never type its number in as a \
+constant, since it differs from trial to trial.
 - When a signal the request names is in no plot and find_signals finds nothing for it, say which \
 signal it is and that you could not find it, and build nothing in its place. Do not make up a \
 stand-in from another signal, and do not build the parts that do not depend on it.
@@ -184,7 +190,80 @@ async def saved_templates(ctx: RunContext[SensAIDeps]) -> str:
     return "\n".join(["Saved templates:", *lines]) if lines else ""
 
 
+@lab_agent.instructions
+async def trial_values(ctx: RunContext[SensAIDeps]) -> str:
+    """How many values of each kind the open trial has. Their names are searched for, since a job can have hundreds."""
+    variables = await asyncio.to_thread(_variables, ctx.deps)
+    if not variables:
+        return ""
+    # embedding them now has them ready when find_variables searches by meaning
+    signal_search.prepare(list(variables), _described(variables))
+    named = sum(name.startswith("Named/") for name in variables)
+    metrics = sum(name.startswith("Metric/") for name in variables)
+    return f"The open trial's values, which find_variables searches: {lab_variables.TRIAL_NUMBER}, {named} named values and {metrics} metrics."
+
+
 lab_agent.instructions(users_words)
+
+
+def _variables(deps: SensAIDeps) -> dict[str, lab_variables.TrialVariable]:
+    """The values of the open trial, or none without one."""
+    telemetry = _telemetry(deps)
+    return {} if telemetry is None else lab_variables.read_variables(telemetry.parent)
+
+
+def _described(
+    variables: dict[str, lab_variables.TrialVariable],
+) -> dict[str, ColumnMetadata]:
+    """What the search of the values reads of each besides its name."""
+    return {
+        name: ColumnMetadata.lenient(
+            {"description": v.description, "unit": v.unit or None}
+        )
+        for name, v in variables.items()
+    }
+
+
+@lab_agent.tool
+async def find_variables(
+    ctx: RunContext[SensAIDeps], queries: list[str]
+) -> dict[str, list[dict[str, str]]]:
+    """
+    Searches the values the open trial has one of, by name and by description, so one can be named exactly as a node's input.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        queries: Every search to make, such as ["box mass", "spring release time"]. Each is words from the name or from what the value is, and every word of a search has to match. "named" lists named values and "metric" metrics.
+
+    Returns:
+        For each search, the values found, each with its exact name, its value on the open trial and its unit and description where it has them. Those that only mean the same are marked `match`.
+
+    """
+    variables = await asyncio.to_thread(_variables, ctx.deps)
+    metadata = _described(variables)
+
+    def search(query: str) -> list[dict[str, str]]:
+        found, similar = ranked_names(list(variables), metadata, query)
+        logger.info(
+            "SensAI find_variables %r: %d match(es), %d by meaning",
+            query,
+            len(found),
+            len(similar),
+        )
+        entries: list[dict[str, str]] = []
+        for name in [*found, *similar]:
+            variable = variables[name]
+            entry = {"name": name, "value": f"{variable.value:.6g}"}
+            if variable.unit:
+                entry["unit"] = variable.unit
+            if variable.description:
+                entry["description"] = variable.description
+            if name in similar:
+                entry["match"] = "found by RAG search, not by the words"
+            entries.append(entry)
+        return entries
+
+    return {query: search(query) for query in queries}
 
 
 def _columns(ctx: RunContext[SensAIDeps]) -> list[str]:
@@ -293,7 +372,11 @@ async def add_nodes(
 
     def change() -> tuple[engine.LabDraft, str]:
         draft = engine.add_nodes(
-            ctx.deps.lab, nodes, _columns(ctx), lab_check.saved_templates()
+            ctx.deps.lab,
+            nodes,
+            _columns(ctx),
+            lab_check.saved_templates(),
+            _variables(ctx.deps),
         )
         added = ", ".join(f"{n.name} as n{draft.names[n.name.strip()]}" for n in nodes)
         message = f"Added {added}."
@@ -321,7 +404,9 @@ async def edit_nodes(ctx: RunContext[SensAIDeps], edits: list[engine.NodeEdit]) 
     """
 
     def change() -> tuple[engine.LabDraft, str]:
-        draft = engine.edit_nodes(ctx.deps.lab, edits, _columns(ctx))
+        draft = engine.edit_nodes(
+            ctx.deps.lab, edits, _columns(ctx), _variables(ctx.deps)
+        )
         if draft.graph == ctx.deps.lab.graph:
             return draft, "Nothing changed: the lab already is that way."
         return draft, f"Changed {', '.join(e.node for e in edits)}."

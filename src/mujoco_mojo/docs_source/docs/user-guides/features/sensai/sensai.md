@@ -199,7 +199,7 @@ The **Search Model** menu gives each one's size and license. The other models Mo
 
 ### Searching your signals
 
-The same model can find a trial's signals by meaning, so the plot and lab agents find `Bodies/box1/xvelp:x` when asked for a speed, and report a signal that is not there instead of settling for another. This is on once you have chosen a model, but it has a switch of its own, since the docs hold nothing of yours and your signals' names and descriptions do. They are sent to the model, which is a provider's server if you chose one. To keep the model to the docs:
+The same model can find a trial's signals by meaning, so the plot and lab agents find `Bodies/box1/xvelp:x` when asked for a speed, and report a signal that is not there instead of settling for another. The lab agent searches the trial's named values and metrics the same way. This is on once you have chosen a model, but it has a switch of its own, since the docs hold nothing of yours and your signals' names and descriptions do. They are sent to the model, which is a provider's server if you chose one. To keep the model to the docs:
 
 ``` toml
 [sensai]
@@ -208,7 +208,7 @@ search_signals = false
 
 The signals that have every word of a search come first, and a few more that RAG search finds follow, marked as such. Each signal is embedded once and kept in memory, so opening another trial embeds only its signals the last did not have, and a lab saved since is picked up too. Nothing is written to disk. The signals are embedded when you open the trial, so searches by meaning work once that is done. It takes a few seconds with Granite, and until then searches match words. The top of the Dojo's chat window says `indexing signals...` while that goes on and `+ signals` once it is done (it only asks every few seconds, so the first can be missed), and `mojo.log` records when it is done. SensAI has to be on, since a model is only used for what you turned on.
 
-The signal pickers of the trial viewer (the x-axis, the y-axes, the reference frame and the Signal Lab's pickers) use it too. Once you stop typing, a **RAG search** section appears under the matches for what you typed, listing the signals it finds for what you mean, such as `how fast` finding a speed. A signal the regular search shows can be in both. The cutoff for what counts as close was set with Granite, so another model may find too much or too little.
+The signal pickers of the trial viewer (the x-axis, the y-axes, the reference frame and the Signal Lab's pickers) use it too, as does the list a [Variable node](../dojo/signal-lab.md#variables) picks from. Once you stop typing, a **RAG search** section appears under the matches for what you typed, listing the signals it finds for what you mean, such as `how fast` finding a speed. A signal the regular search shows can be in both. The cutoff for what counts as close was set with Granite, so another model may find too much or too little.
 
 ### Using your own model
 

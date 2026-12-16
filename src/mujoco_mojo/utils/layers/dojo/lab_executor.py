@@ -55,6 +55,10 @@ from mujoco_mojo.utils.filters.filters import (
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
+from mujoco_mojo.utils.layers.dojo.lab_variables import (
+    TRIAL_NUMBER,
+    variable_column,
+)
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
@@ -214,6 +218,18 @@ class LabExecutor:
         ]
 
     @property
+    def variable_names(self) -> set[str]:
+        """The trial values that Variable nodes give, those of held templates included."""
+        names: set[str] = set()
+        for n in self.nodes.values():
+            props = n.get("properties", {})
+            if self._bare_type(n) == "variable":
+                names.add(str(props.get("name") or TRIAL_NUMBER))
+            elif self._bare_type(n) == "template_ref" and props.get("graph"):
+                names |= LabExecutor(props["graph"]).variable_names
+        return names
+
+    @property
     def template_names(self) -> list[str]:
         """The saved templates that Template nodes were picked from."""
         return [
@@ -365,6 +381,17 @@ class LabExecutor:
                 value = float(props.get("value", 0.0))
                 slot_data[nid][0] = pl.Series(
                     name="const", values=[value] * len(df), dtype=pl.Float64
+                )
+
+            elif ntype == "variable":
+                column = variable_column(str(props.get("name") or TRIAL_NUMBER))
+                # a value the trial lacks is missing, not zero
+                slot_data[nid][0] = (
+                    df[column]
+                    if column in df.columns
+                    else pl.Series(
+                        name=column, values=[None] * len(df), dtype=pl.Float64
+                    )
                 )
 
             elif ntype in ("signal_out", "template_out"):

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.filters.filters import ClipFilter
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
+from mujoco_mojo.utils.layers.dojo.lab_variables import variable_column
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 from mujoco_mojo.utils.layers.dojo.lab_graph import (
     NODE_TYPES,
@@ -293,9 +294,12 @@ def _wire(
 
 
 def _source(
-    draft: LabDraft, token: str, columns: Collection[str]
+    draft: LabDraft,
+    token: str,
+    columns: Collection[str],
+    variables: Collection[str] = (),
 ) -> tuple[LabNode, int]:
-    """The node and output slot that `token` stands for: a node, a signal of the trial (read by a Signal In node, made if none reads it yet) or a number (a Constant node)."""
+    """The node and output slot that `token` stands for: a node, a signal of the trial (read by a Signal In node, made if none reads it yet), a value of the trial (a Variable node) or a number (a Constant node)."""
     graph = draft.graph
     token = token.strip()
     found = _find(draft, token)
@@ -317,15 +321,26 @@ def _source(
         node.properties["value"] = number
         return node, 0
 
+    if token in variables:
+        for node in graph.nodes:
+            if node.kind == "variable" and node.properties.get("name") == token:
+                return node, 0
+        node = _create(graph, NODE_TYPES["variable"], 0, [])
+        node.properties["name"] = token
+        return node, 0
+
     if token != TIME_COLUMN_NAME and token not in columns:
         if not columns:
             raise PatchError(
                 "No trial is open, so there are no signals to read. Ask the user to open a trial."
             )
-        close = find_signals(columns, token, limit=8)
-        hint = f" Closest signals: {', '.join(close)}." if close else ""
+        # a name written as a value's is looked for among the values
+        among_values = variables and token.startswith(("Trial/", "Named/", "Metric/"))
+        close = find_signals(variables if among_values else columns, token, limit=8)
+        kind = "values" if among_values else "signals"
+        hint = f" Closest {kind}: {', '.join(close)}." if close else ""
         raise PatchError(
-            f'"{token}" is not a node, a signal of this trial or a number.{hint} {_known(draft)}'
+            f'"{token}" is not a node, a signal or value of this trial, or a number.{hint} {_known(draft)}'
         )
     for node in graph.nodes:
         if node.kind == "signal_in" and node.properties.get("column") == token:
@@ -385,12 +400,26 @@ def _columns_of(base: str, parts: Sequence[str]) -> list[str]:
 
 
 def _check_node(
-    draft: LabDraft, node: LabNode, node_type: NodeType, columns: Collection[str]
+    draft: LabDraft,
+    node: LabNode,
+    node_type: NodeType,
+    columns: Collection[str],
+    variables: Collection[str] = (),
 ) -> None:
-    """What the node's own model cannot know: the signals that exist, the other outputs and what feeds it."""
+    """What the node's own model cannot know: the signals and values that exist, the other outputs and what feeds it."""
     where = _ref(node.id, draft)
     props = node.properties
-    if node_type.name == "signal_in":
+    if node_type.name == "variable":
+        name = str(props.get("name", ""))
+        if not variables:
+            raise PatchError(
+                "No trial is open, so it has no values to read. Ask the user to open a trial."
+            )
+        if name not in variables:
+            close = find_signals(variables, name, limit=8)
+            hint = f" Closest values: {', '.join(close)}." if close else ""
+            raise PatchError(f'"{name}" is not a value of this trial.{hint}')
+    elif node_type.name == "signal_in":
         column = str(props.get("column", ""))
         if column != TIME_COLUMN_NAME and column not in columns:
             close = find_signals(columns, column, limit=8)
@@ -480,7 +509,11 @@ def _check_loops(graph: LabGraph) -> None:
 def _run(graph: LabGraph) -> str | None:
     """Why the graph cannot be run on a made-up frame, or None when it can."""
     executor = LabExecutor(graph.model_dump(mode="json"))
-    needed = {*executor.signal_in_columns, *executor.frame_dependencies}
+    needed = {
+        *executor.signal_in_columns,
+        *executor.frame_dependencies,
+        *(variable_column(name) for name in executor.variable_names),
+    }
     ramp = [(i + 1) / _TRIAL_RUN_ROWS for i in range(_TRIAL_RUN_ROWS)]
     frame = pl.DataFrame(
         {column: ramp for column in [*needed, TIME_COLUMN_NAME] if column}
@@ -525,6 +558,7 @@ def _add_template(
     settings: Sequence[str],
     columns: Collection[str],
     templates: Mapping[str, Mapping[str, Any]],
+    variables: Collection[str] = (),
 ) -> LabDraft:
     """The draft with a node that runs a saved template, holding a copy of its graph as one picked in the Lab does."""
     values = _parse_settings(settings)
@@ -550,7 +584,7 @@ def _add_template(
         )
 
     after = draft.model_copy(deep=True)
-    sources = [_source(after, token, columns) for token in inputs]
+    sources = [_source(after, token, columns, variables) for token in inputs]
     node = _create(after.graph, NODE_TYPES[_TEMPLATE], 0, [s for s, _ in sources])
     node.inputs = [LabInput(name=label) for label in ins]
     node.outputs = [LabOutput(name=label, links=[]) for label in outs]
@@ -574,6 +608,7 @@ def add_node(
     settings: Sequence[str],
     columns: Collection[str],
     templates: Mapping[str, Mapping[str, Any]] | None = None,
+    variables: Collection[str] = (),
 ) -> LabDraft:
     """
     The draft with one more node, wired and set.
@@ -582,10 +617,11 @@ def add_node(
         draft: The lab as it is.
         name: What to call the node, so later calls can name it. The label of an output that is given none.
         operation: A node type's name, such as `low_pass`.
-        inputs: What feeds it, in order: nodes, signals of the trial or numbers.
+        inputs: What feeds it, in order: nodes, signals or values of the trial, or numbers.
         settings: Settings as `name=value`.
         columns: The signals of the trial.
         templates: The saved templates' graphs by name, for a node that runs one.
+        variables: The names of the trial's values.
 
     Raises:
         PatchError: If the node cannot be added as asked. The message says what to fix.
@@ -607,12 +643,14 @@ def add_node(
     if name in draft.names:
         raise PatchError(f'A node is already called "{name}".')
     if node_type.name == _TEMPLATE:
-        return _add_template(draft, name, inputs, settings, columns, templates or {})
+        return _add_template(
+            draft, name, inputs, settings, columns, templates or {}, variables
+        )
 
     after = draft.model_copy(deep=True)
     tokens = _with_time(after, node_type, inputs)
     _check_inputs(node_type, len(tokens))
-    sources = [_source(after, token, columns) for token in tokens]
+    sources = [_source(after, token, columns, variables) for token in tokens]
     node = _create(after.graph, node_type, len(tokens), [s for s, _ in sources])
     after.names[name] = node.id
     _connect(after, node, node_type, sources)
@@ -622,7 +660,7 @@ def add_node(
         values.setdefault("label", name)
     if values:
         _apply_settings(node, node_type, values, f"{name} ({node_type.name})")
-    _check_node(after, node, node_type, columns)
+    _check_node(after, node, node_type, columns, variables)
     return _checked(draft, after)
 
 
@@ -632,6 +670,7 @@ def edit_node(
     inputs: Sequence[str] | None,
     settings: Sequence[str],
     columns: Collection[str],
+    variables: Collection[str] = (),
 ) -> LabDraft:
     """
     The draft with one node rewired, set or both. Whatever is not sent stays as it is.
@@ -663,12 +702,13 @@ def edit_node(
     if inputs:
         tokens = _with_time(after, node_type, inputs)
         _check_inputs(node_type, len(tokens))
-        _connect(after, node, node_type, [_source(after, t, columns) for t in tokens])
+        sources = [_source(after, t, columns, variables) for t in tokens]
+        _connect(after, node, node_type, sources)
     if values:
         _apply_settings(
             node, node_type, values, f"{_ref(node.id, after)} ({node_type.name})"
         )
-    _check_node(after, node, node_type, columns)
+    _check_node(after, node, node_type, columns, variables)
     return _checked(draft, after)
 
 
@@ -719,6 +759,7 @@ def add_nodes(
     nodes: Sequence[NewNode],
     columns: Collection[str],
     templates: Mapping[str, Mapping[str, Any]] | None = None,
+    variables: Collection[str] = (),
 ) -> LabDraft:
     """
     The draft with every node added, in order, so that one may be fed by an earlier one.
@@ -740,6 +781,7 @@ def add_nodes(
                 new.settings or [],
                 columns,
                 templates,
+                variables,
             )
         except PatchError as exc:
             raise _in_batch(exc, new.name, len(nodes), "added") from exc
@@ -747,7 +789,10 @@ def add_nodes(
 
 
 def edit_nodes(
-    draft: LabDraft, edits: Sequence[NodeEdit], columns: Collection[str]
+    draft: LabDraft,
+    edits: Sequence[NodeEdit],
+    columns: Collection[str],
+    variables: Collection[str] = (),
 ) -> LabDraft:
     """
     The draft with every edit made, in order.
@@ -762,7 +807,12 @@ def edit_nodes(
     for edit in edits:
         try:
             after = edit_node(
-                after, edit.node, edit.inputs, edit.settings or [], columns
+                after,
+                edit.node,
+                edit.inputs,
+                edit.settings or [],
+                columns,
+                variables,
             )
         except PatchError as exc:
             raise _in_batch(exc, edit.node, len(edits), "changed") from exc
@@ -892,6 +942,8 @@ def describe_lab(
             line += "".join(f" {key}={value}" for key, value in values.items())
             if node.kind == "signal_in" and metadata:
                 line += _units_note(values.get("column"), metadata)
+            if node.kind == "variable" and metadata:
+                line += _units_note(variable_column(str(values.get("name"))), metadata)
             if len(node.outputs) > 1:
                 ports = ", ".join(
                     f"n{node.id}.{i}={o.name}" for i, o in enumerate(node.outputs)

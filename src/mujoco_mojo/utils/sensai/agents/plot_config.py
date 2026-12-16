@@ -19,6 +19,7 @@ from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
 )
 
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 from ..deps import SensAIDeps
 from ..tools.dist_report import trials_beyond
@@ -148,16 +149,23 @@ async def current_plot(ctx: RunContext[SensAIDeps]) -> str:
     return "The plot right now:\n" + json.dumps(compact_plot_config(config))
 
 
+def ranked_names(
+    names: list[str], metadata: Mapping[str, ColumnMetadata], query: str
+) -> tuple[list[str], list[str]]:
+    """The names one query finds by their words, or by their spelling when nothing else does, and the further ones near it in meaning."""
+    found = match_words(names, query, metadata=metadata)
+    similar = by_meaning(names, metadata, query, exclude=found)
+    if not found and not similar:
+        found = close_spellings(names, query)
+    return found, similar
+
+
 def _search(
     ctx: RunContext[SensAIDeps], query: str
 ) -> list[str] | list[dict[str, str]]:
     """The signals one query finds, with their description, unit and quantity where they have them. Those that only match in meaning come after the ones that match the words and say so."""
-    columns = ctx.deps.column_manifest["all"]
     metadata = ctx.deps.column_manifest["column_metadata"]
-    found = match_words(columns, query, metadata=metadata)
-    similar = by_meaning(columns, metadata, query, exclude=found)
-    if not found and not similar:
-        found = close_spellings(columns, query)
+    found, similar = ranked_names(ctx.deps.column_manifest["all"], metadata, query)
     logger.info(
         "SensAI find_signals %r: %d match(es), %d by meaning",
         query,

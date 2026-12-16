@@ -143,6 +143,12 @@ declare global {
       place: import("../lib/lab-picker").LabPickerPlace,
     ): void;
     mojoLabClosePicker?(): boolean;
+    // the open trial's values for Variable nodes, and the dialog that picks one (lib/lab-variables.ts)
+    mojoLabVariables?: Map<string, import("../lib/lab-variables").LabVariable> | null;
+    mojoLabShowVariables?(values: Map<string, import("../lib/lab-variables").LabVariable> | null): void;
+    mojoLabSelectNodeVariable?(nodeId: number, name: string): void;
+    labVariablePicker(): object;
+    mojoLabCloseVariables?(): boolean;
     // the saved labs sidebar (lib/lab-list.ts)
     labList(): object;
     // the lineage dialog (lib/lab-lineage.ts)

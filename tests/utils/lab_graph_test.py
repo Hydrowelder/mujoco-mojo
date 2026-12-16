@@ -26,6 +26,7 @@ _HAND_WRITTEN = {
     "signal_in": "SignalInNode",
     "signal_out": "SignalOutNode",
     "constant": "ConstantNode",
+    "variable": "VariableNode",
     "rotation": "RotationNode",
     "translation": "TranslationNode",
     "compare": "CompareNode",
