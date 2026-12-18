@@ -1,6 +1,11 @@
 // the Signal Lab's Add Node picker: what a search of the nodes lists, and the component that shows it
 
 import type { AlpineMagics } from "../types/global";
+import { nodeMeaning, type NodeMeaning } from "./node-meaning";
+import { MEANING_DEBOUNCE_MS } from "./signal-meaning";
+
+// at most this many nodes are shown in the RAG search section
+export const MAX_SIMILAR = 5;
 
 export interface LabSetting {
   name: string;
@@ -38,6 +43,8 @@ export interface LabPickerEntry {
   node: LabPickerNode;
   // what the new node is set to, when the search named one of its choices
   settings: Record<string, string>;
+  // found by RAG search and not by the words, so listed under a heading of its own
+  similar?: boolean;
 }
 
 export interface LabSlot {
@@ -132,6 +139,26 @@ export function searchNodes(nodes: LabPickerNode[], search: string): LabPickerEn
   return grouped(best);
 }
 
+// the entries for the keys RAG search found (`Logic/select`, or `Logic/match:eq` for a choice of the first setting), without those already listed
+export function similarEntries(
+  nodes: LabPickerNode[],
+  keys: readonly string[],
+  listed: ReadonlySet<string>,
+  limit = MAX_SIMILAR,
+): LabPickerEntry[] {
+  const found: LabPickerEntry[] = [];
+  for (const key of keys) {
+    if (listed.has(key) || found.some((e) => e.key === key)) continue;
+    const [type = "", choice] = key.split(":");
+    const node = nodes.find((n) => n.type === type);
+    const first = node?.info?.settings[0];
+    if (!node || (choice !== undefined && !first?.choices.includes(choice))) continue;
+    found.push({ ...entry(node, choice !== undefined && first ? [first.name, choice] : undefined), similar: true });
+    if (found.length === limit) break;
+  }
+  return found;
+}
+
 // how many signals a node takes: "1", "1-2" or "2+"
 export function inputCount(info: LabNodeInfo): string {
   if (info.repeats) return `${info.inputs.length}+`;
@@ -148,7 +175,7 @@ export function inputNames(info: LabNodeInfo): string {
 
 const magics = (component: object): AlpineMagics => component as unknown as AlpineMagics;
 
-export function labPicker() {
+export function labPicker(meaning: NodeMeaning = nodeMeaning()) {
   return {
     open: false,
     query: "",
@@ -156,6 +183,9 @@ export function labPicker() {
     entries: [] as LabPickerEntry[],
     _nodes: [] as LabPickerNode[],
     _place: null as LabPickerPlace | null,
+    // what the words found, which RAG search adds to
+    _found: [] as LabPickerEntry[],
+    _timer: undefined as ReturnType<typeof setTimeout> | undefined,
 
     init() {
       // the page's Escape handler runs first, so it asks the picker to close itself
@@ -176,12 +206,27 @@ export function labPicker() {
       this.query = "";
       this.search();
       this.open = true;
+      // so the nodes are embedded by the time something is typed, when a search model is chosen
+      void meaning.warm();
       void magics(this).$nextTick(() => magics(this).$refs.search?.focus());
     },
 
     search() {
-      this.entries = searchNodes(this._nodes, this.query);
+      this._found = searchNodes(this._nodes, this.query);
+      this.entries = this._found;
       this.selected = 0;
+      clearTimeout(this._timer);
+      const asked = this.query;
+      this._timer = setTimeout(() => void this._askMeaning(asked), MEANING_DEBOUNCE_MS);
+    },
+
+    // adds the nodes RAG search finds for `asked` after the ones the words found, unless the box has changed since
+    async _askMeaning(asked: string) {
+      const keys = await meaning.search(words(asked).trim(), () => asked !== this.query || !this.open);
+      if (!keys || asked !== this.query) return;
+      const listed = new Set(this._found.map((e) => e.key));
+      const similar = similarEntries(this._nodes, keys, listed);
+      if (similar.length) this.entries = [...this._found, ...similar];
     },
 
     move(step: number) {
@@ -202,6 +247,7 @@ export function labPicker() {
     },
 
     close() {
+      clearTimeout(this._timer);
       this.open = false;
       this._place = null;
     },
@@ -214,11 +260,11 @@ export function labPicker() {
     // selects a section's first node and scrolls its name to the top of the list
     jump(category: string) {
       // a search is kept when it has something in the section
-      if (this.query && !this.entries.some((e) => e.category === category)) {
+      if (this.query && !this._found.some((e) => e.category === category)) {
         this.query = "";
         this.search();
       }
-      const first = this.entries.findIndex((e) => e.category === category);
+      const first = this.entries.findIndex((e) => !e.similar && e.category === category);
       if (first < 0) return;
       this.selected = first;
       void magics(this).$nextTick(() => {
@@ -230,7 +276,12 @@ export function labPicker() {
 
     // a category is named above its first node
     startsCategory(i: number): boolean {
-      return this.entries[i]?.category !== this.entries[i - 1]?.category;
+      return !this.entries[i]?.similar && this.entries[i]?.category !== this.entries[i - 1]?.category;
+    },
+
+    // the nodes RAG search found are named as a section of their own
+    startsSimilar(i: number): boolean {
+      return !!this.entries[i]?.similar && !this.entries[i - 1]?.similar;
     },
 
     inputBadge(shown: LabPickerEntry): string {

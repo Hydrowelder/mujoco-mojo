@@ -152,6 +152,39 @@ def _search(
     )
 
 
+class NodesSearch(BaseModel):
+    """What the Add Node picker searches for. An empty query only starts embedding the nodes."""
+
+    q: str
+
+
+class NodeMatches(BaseModel):
+    """The nodes RAG search finds for a query."""
+
+    enabled: bool
+    ready: bool = False
+    keys: list[str] = Field(default_factory=list)
+    """The picker's keys: a node's type such as `Logic/select`, or a choice of it such as `Logic/match:eq`."""
+
+
+@router.post("/nodes/search", dependencies=[Depends(require_localhost)])
+async def search_nodes(body: NodesSearch) -> NodeMatches:
+    """The Signal Lab nodes that RAG search finds for `q`, or none while they are being embedded. Off unless SensAI is on and a search model is chosen, and it sends the model only Mojo's own node descriptions."""
+    return await asyncio.to_thread(_search_nodes, body.q)
+
+
+def _search_nodes(query: str) -> NodeMatches:
+    try:
+        from mujoco_mojo.utils.sensai.tools import node_search
+    except ModuleNotFoundError:
+        return NodeMatches(enabled=False)
+    if not node_search.enabled():
+        return NodeMatches(enabled=False)
+    if not node_search.prepare():
+        return NodeMatches(enabled=True)
+    return NodeMatches(enabled=True, ready=True, keys=node_search.by_meaning(query))
+
+
 @router.post("")
 async def post_answer(request: Request, body: OfferAnswer) -> None:
     """Starts indexing, or turns the offer off for good."""

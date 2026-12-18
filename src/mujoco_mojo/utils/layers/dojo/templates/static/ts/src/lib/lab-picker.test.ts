@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { inputCount, inputNames, labPicker, searchNodes, type LabNodeInfo, type LabPickerNode } from "./lab-picker";
+import { inputCount, inputNames, labPicker, searchNodes, similarEntries, type LabNodeInfo, type LabPickerNode } from "./lab-picker";
+import { MEANING_DEBOUNCE_MS } from "./signal-meaning";
 
 function info(type: string, extra: Partial<LabNodeInfo> = {}): LabNodeInfo {
   return { type, description: "", keywords: [], inputs: ["signal"], required: 1, repeats: false, settings: [], ...extra };
@@ -32,6 +33,9 @@ const NODES: LabPickerNode[] = [
   node("Trigonometry/trig", "Trig", { settings: [choice("func", ["sin", "asin", "sinh"])] }),
   { type: "Template/template_in", title: "Template In", desc: "An input of a template." },
 ];
+
+// a picker that asks no server
+const NO_MEANING = { warm: () => Promise.resolve(), search: () => Promise.resolve(null) };
 
 const labels = (query: string): string[] => searchNodes(NODES, query).map((e) => e.label);
 
@@ -103,7 +107,7 @@ describe("searchNodes", () => {
 describe("sections", () => {
   it("lists them once, and jumping to one selects its first node", () => {
     const scrolled = { scrollTop: 0, querySelector: () => null };
-    const picker = Object.assign(labPicker(), { $refs: { list: scrolled }, $nextTick: () => Promise.resolve() });
+    const picker = Object.assign(labPicker(NO_MEANING), { $refs: { list: scrolled }, $nextTick: () => Promise.resolve() });
     vi.stubGlobal("window", { mojoLabNodeList: () => NODES });
     picker.show({ pos: [0, 0] });
     picker.query = "mean";
@@ -117,7 +121,7 @@ describe("sections", () => {
   });
 
   it("keeps the search when the section has a match", () => {
-    const picker = Object.assign(labPicker(), { $refs: {}, $nextTick: () => Promise.resolve() });
+    const picker = Object.assign(labPicker(NO_MEANING), { $refs: {}, $nextTick: () => Promise.resolve() });
     vi.stubGlobal("window", { mojoLabNodeList: () => NODES });
     picker.show({ pos: [0, 0] });
     picker.query = "mean";
@@ -148,7 +152,7 @@ describe("labPicker", () => {
     const added = vi.fn();
     window.mojoLabNodeList = () => NODES;
     window.mojoLabAddNode = added;
-    const picker = Object.assign(labPicker(), { $nextTick: (done: () => void) => Promise.resolve(done()), $refs: {} });
+    const picker = Object.assign(labPicker(NO_MEANING), { $nextTick: (done: () => void) => Promise.resolve(done()), $refs: {} });
     picker.init();
     picker.show({ pos: [3, 4] });
     return { picker, added };
@@ -179,5 +183,92 @@ describe("labPicker", () => {
     expect(window.mojoLabClosePicker?.()).toBe(false);
     picker.add();
     expect(added).not.toHaveBeenCalled();
+  });
+});
+
+describe("RAG search in the picker", () => {
+  function withMeaning(keys: string[] | null) {
+    const meaning = { warm: vi.fn(() => Promise.resolve()), search: vi.fn(() => Promise.resolve(keys)) };
+    window.mojoLabNodeList = () => NODES;
+    const picker = Object.assign(labPicker(meaning), { $nextTick: (done: () => void) => Promise.resolve(done()), $refs: {} });
+    picker.init();
+    picker.show({ pos: [0, 0] });
+    return { picker, meaning };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("lists the nodes near the query in meaning after the ones the words found", async () => {
+    vi.useFakeTimers();
+    const { picker, meaning } = withMeaning(["Trigonometry/trig", "Statistics/over_time:max", "Smoothing/rolling_mean"]);
+
+    picker.query = "mean";
+    picker.search();
+    await vi.advanceTimersByTimeAsync(MEANING_DEBOUNCE_MS);
+
+    expect(meaning.warm).toHaveBeenCalled();
+    expect(picker.entries.map((e) => [e.label, !!e.similar])).toEqual([
+      ["Across Signals · mean", false],
+      ["Over Time · mean", false],
+      ["Rolling Mean", false],
+      ["Trig", true],
+      ["Over Time · max", true],
+    ]);
+    expect(picker.startsSimilar(3)).toBe(true);
+    expect(picker.startsSimilar(4)).toBe(false);
+    expect(picker.startsSimilar(2)).toBe(false);
+  });
+
+  it("drops an answer for a query that has since changed", async () => {
+    vi.useFakeTimers();
+    const { picker } = withMeaning(["Trigonometry/trig"]);
+
+    picker.query = "mean";
+    picker.search();
+    await vi.advanceTimersByTimeAsync(MEANING_DEBOUNCE_MS - 1);
+    picker.query = "norm";
+    picker.search();
+    await vi.advanceTimersByTimeAsync(MEANING_DEBOUNCE_MS);
+
+    expect(picker.entries.map((e) => e.label)).toEqual(["Across Signals · norm", "Trig"]);
+  });
+
+  it("adds nothing when there is no search", async () => {
+    vi.useFakeTimers();
+    const { picker } = withMeaning(null);
+
+    picker.query = "mean";
+    picker.search();
+    await vi.advanceTimersByTimeAsync(MEANING_DEBOUNCE_MS);
+
+    expect(picker.entries.some((e) => e.similar)).toBe(false);
+  });
+
+  it("does not jump to a section by a similar entry", async () => {
+    vi.useFakeTimers();
+    const { picker } = withMeaning(["Trigonometry/trig"]);
+
+    picker.query = "mean";
+    picker.search();
+    await vi.advanceTimersByTimeAsync(MEANING_DEBOUNCE_MS);
+    picker.jump("Trigonometry");
+
+    expect(picker.entries[picker.selected]?.similar).not.toBe(true);
+  });
+});
+
+describe("similarEntries", () => {
+  it("marks them, skips the listed, unknown and repeated keys, and stops at the limit", () => {
+    const keys = ["Statistics/over_time:max", "Made/up", "Trigonometry/trig", "Trigonometry/trig", "Smoothing/rolling_mean"];
+
+    const found = similarEntries(NODES, keys, new Set(["Smoothing/rolling_mean"]), 2);
+
+    expect(found.map((e) => e.label)).toEqual(["Over Time · max", "Trig"]);
+    expect(found.every((e) => e.similar)).toBe(true);
+    expect(found[0]?.settings).toEqual({ statistic: "max" });
+  });
+
+  it("skips a choice the first setting does not have", () => {
+    expect(similarEntries(NODES, ["Statistics/over_time:median"], new Set())).toEqual([]);
   });
 });

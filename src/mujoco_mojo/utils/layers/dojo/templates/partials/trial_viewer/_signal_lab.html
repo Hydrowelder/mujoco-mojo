@@ -3967,6 +3967,9 @@
                                      :data-section="entry.category"
                                      x-text="entry.category"
                                      class="px-2 pt-2 pb-1 text-xs font-black uppercase tracking-widest text-ink-muted"></div>
+                                <div x-show="startsSimilar(i)"
+                                     title="The nodes RAG search finds for what you typed, by what they mean and not only by their words"
+                                     class="mt-2 px-2 pt-2 pb-1 border-t border-subtle text-xs font-black uppercase tracking-widest text-ink-muted">RAG search</div>
                                 <button type="button"
                                         :data-index="i"
                                         @mousedown.prevent
