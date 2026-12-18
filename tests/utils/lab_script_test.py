@@ -118,6 +118,7 @@ SPECIAL = {
     "constant",
     "variable",
     "inspector",
+    "note",
     "template_in",
     "template_out",
     "template_ref",
@@ -237,6 +238,17 @@ def test_an_inspector_is_left_out() -> None:
     )
     source = render_lab_functions(["box"], {"box": lab})
     assert 'df["y"]' not in source
+    same({"box": lab})
+
+
+def test_a_note_is_left_out() -> None:
+    lab = graph(
+        column(1, "x"),
+        (10, "Display/note", [], {"text": "Why this lab exists"}),
+        out(20, 1),
+    )
+    source = render_lab_functions(["box"], {"box": lab})
+    assert "Why this lab exists" not in source
     same({"box": lab})
 
 

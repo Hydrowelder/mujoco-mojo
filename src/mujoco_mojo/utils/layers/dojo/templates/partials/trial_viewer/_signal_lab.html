@@ -95,6 +95,25 @@
             ctx.restore();
         }
 
+        // the lines `text` breaks into at `width`, a paragraph at each newline
+        function _labWrapText(ctx, text, width) {
+            const lines = [];
+            for (const paragraph of text.split("\n")) {
+                let current = "";
+                for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+                    const next = current ? `${current} ${word}` : word;
+                    if (current && ctx.measureText(next).width > width) {
+                        lines.push(current);
+                        current = word;
+                    } else {
+                        current = next;
+                    }
+                }
+                lines.push(current);
+            }
+            return lines;
+        }
+
         // ── Signal In ─────────────────────────────────────────────────────────
         function SignalInNode() {
             this.addOutput("signal", SER);
@@ -356,6 +375,44 @@
             ctx.restore();
         };
         LiteGraph.registerNodeType("Signal/variable", VariableNode);
+
+        // ── Note (words for whoever reads the lab, nothing is wired to it) ───
+        function NoteNode() {
+            this.properties = { text: "" };
+            this._editW = this.addWidget("button", "edit", "Edit text…", () => this.editText());
+            this.size = [260, 120];
+        }
+        NoteNode.title = "Note";
+        NoteNode.color = C_UTIL;
+        // the well a plot sits in, so a note is told from the nodes around it
+        NoteNode.bgcolor = "node-well";
+        NoteNode.prototype.editText = function () {
+            const canvas = LGraphCanvas.active_canvas;
+            if (!canvas) return;
+            canvas.prompt("Note", this.properties.text ?? "", (v) => {
+                this.properties.text = v;
+                mojoLabDeferredSnapshot();
+            }, null, true);
+        };
+        NoteNode.prototype.onDblClick = function () { this.editText(); };
+        NoteNode.prototype.onDrawForeground = function (ctx) {
+            const text = this.properties.text || "";
+            const H = LiteGraph.NODE_WIDGET_HEIGHT || 20;
+            const top = (this._editW?.last_y ?? 4) + H + 8;
+            const width = this.size[0] - 32;
+            const line = 14;
+            ctx.save();
+            ctx.font = "12px Arial";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            ctx.fillStyle = text ? themeColor("ink-strong") : themeColor("ink-secondary");
+            const lines = _labWrapText(ctx, text || "Double-click to write a note.", width);
+            lines.forEach((words, i) => ctx.fillText(words, 16, top + i * line));
+            ctx.restore();
+            // only ever taller, so a size the user dragged out is kept
+            this.size[1] = Math.max(this.size[1], top + lines.length * line + 8);
+        };
+        LiteGraph.registerNodeType("Display/note", NoteNode);
 
         // ── Generic 1-in 1-out filter factory ────────────────────────────────
         function reg(typeName, title, params, color, category) {
@@ -1210,7 +1267,10 @@
         LEGACY_NODES.forEach((type) => { LiteGraph.registered_node_types[type].skip_list = true; });
 
         // the registrations above set `color` to a token name, which is kept here since the color replaces it
-        Object.values(LiteGraph.registered_node_types).forEach((ctor) => { ctor.colorToken = ctor.color; });
+        Object.values(LiteGraph.registered_node_types).forEach((ctor) => {
+            ctor.colorToken = ctor.color;
+            ctor.bgToken = ctor.bgcolor;
+        });
         _labApplyTheme();
         new MutationObserver(_labApplyTheme)
             .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
@@ -1237,7 +1297,7 @@
         LiteGraph.WIDGET_SECONDARY_TEXT_COLOR = themeColor("ink-secondary");
         Object.values(LiteGraph.registered_node_types).forEach((ctor) => {
             ctor.color = themeColor(ctor.colorToken);
-            ctor.bgcolor = themeColor("node-bg");
+            ctor.bgcolor = themeColor(ctor.bgToken);
         });
         if (!_lab.canvas) return;
         // a canvas copies these two when it is made
@@ -1704,6 +1764,18 @@
         }
     }
 
+    // notes are drawn first, and so come last in a click, whatever order the nodes are in. the graph's own order is left
+    // alone, since it is part of what a lab is saved as
+    function _labNotesBehind(canvas) {
+        const visibleNodes = canvas.computeVisibleNodes;
+        canvas.computeVisibleNodes = function (nodes, out) {
+            const visible = visibleNodes.call(this, nodes, out);
+            const isNote = (n) => n.type === "Display/note";
+            if (visible.some(isNote)) visible.splice(0, visible.length, ...visible.filter(isNote), ...visible.filter((n) => !isNote(n)));
+            return visible;
+        };
+    }
+
     // tells the page when the pointer rests on a node's "?", for the note (lib/lab-hover.ts)
     function _labWatchHover(el) {
         const HOVER_WAIT_MS = 250;
@@ -1990,6 +2062,7 @@
             _lab.canvas = new LGraphCanvas(canvasEl, _lab.graph);
             _labUsePicker(_lab.canvas);
             _labWatchHover(canvasEl);
+            _labNotesBehind(_lab.canvas);
 
             // Remove "Mode" from node menu (irrelevant LiteGraph execution mode).
             // Also inject "Save selection as Template" when 2+ nodes are selected.
@@ -2157,11 +2230,28 @@
         _labNotifyChanged();
     }
 
+    // arranging leaves a note where it is, so in a lab made for the user the notes are set in a row above the nodes
+    function _labNotesAbove() {
+        const all = _lab.graph._nodes || [];
+        const notes = all.filter((n) => n.type === "Display/note");
+        const others = all.filter((n) => n.type !== "Display/note");
+        if (!notes.length || !others.length) return;
+        // a note grows to fit its text when it is drawn, so its room is worked out from the text
+        const heights = notes.map((n) => Math.max(n.size[1], 60 + 14 * Math.ceil(((n.properties.text || "").length * 6.5) / (n.size[0] - 32))));
+        let x = Math.min(...others.map((n) => n.pos[0]));
+        const y = Math.min(...others.map((n) => n.pos[1])) - Math.max(...heights) - 60;
+        notes.forEach((n) => {
+            n.pos = [x, y];
+            x += n.size[0] + 40;
+        });
+    }
+
     // lays out a new tab's lab once its nodes have their final sizes
     function mojoLabArrangeNew(tab) {
         if (!tab || !tab.arrange || !_lab.graph) return;
         delete tab.arrange;
         window.mojoLabArrange();
+        _labNotesAbove();
         window.mojoLabFitView();
         clearTimeout(_labSnapshotTimer);
         _labSnapshotTimer = null;
@@ -2573,7 +2663,8 @@
     // Step 3 - coordinate assignment: columns left-to-right, nodes top-to-bottom.
     window.mojoLabArrange = function () {
         if (!_lab.graph) return;
-        const nodes = _lab.graph._nodes || [];
+        // a note stays where it was put, beside what it is about
+        const nodes = (_lab.graph._nodes || []).filter(n => n.type !== "Display/note");
         if (nodes.length === 0) return;
 
         // ── Step 1: build adjacency + assign layers ───────────────────────────

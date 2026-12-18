@@ -200,6 +200,8 @@ def _size(node_type: NodeType, inputs: int) -> list[float]:
     # an Inspector draws its plot under the inputs, as the Lab makes it
     if node_type.name == "inspector":
         return [360.0, max(260.0, 40.0 + 20.0 * inputs + 200.0)]
+    if node_type.name == "note":
+        return [260.0, 120.0]
     height = 32.0 + 24.0 * len(node_type.fields)
     # a Signal Out has a plot button under its settings
     if node_type.name == "signal_out":
@@ -984,7 +986,11 @@ def describe_lab(
             values = _set_values(node, node_type)
             if node.bypassed:
                 line += " [bypassed, so it hands its first input straight on]"
-            line += "".join(f" {key}={value}" for key, value in values.items())
+            # a line a node, so the lines of a Note's text are joined
+            line += "".join(
+                f" {key}={' '.join(value.split()) if isinstance(value, str) else value}"
+                for key, value in values.items()
+            )
             if node.kind == "signal_in" and metadata:
                 line += _units_note(values.get("column"), metadata)
             if node.kind == "variable" and metadata:

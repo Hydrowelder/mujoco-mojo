@@ -406,6 +406,15 @@ def test_the_agent_is_told_to_give_an_output_its_metadata(
     assert "description=" in json.dumps(script.schemas["add_nodes"])
 
 
+def test_the_lab_agent_is_told_to_document_what_it_builds() -> None:
+    prompt = lab_agent_module._SYSTEM_PROMPT
+
+    assert "Document every new lab and template you build" in prompt
+    assert '"operation": "note"' in prompt
+    assert "do not add one to a lab you are only editing" in prompt
+    assert "- note(): Words for whoever reads the lab" in prompt
+
+
 def test_the_units_of_the_signals_are_found_by_a_search_and_shown_on_the_lab(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -534,12 +543,12 @@ def test_an_open_lab_cannot_be_fed_its_own_output(
 def test_a_model_that_keeps_being_refused_is_the_reply(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bad = call("add_nodes", nodes=[node("q", "fft", "time")])
+    bad = call("add_nodes", nodes=[node("q", "spectrum", "time")])
 
     data, _ = chat(client, monkeypatch, [bad] * 4)
 
     assert data["message"].startswith(
-        'The last change could not be applied: There is no operation "fft".'
+        'The last change could not be applied: There is no operation "spectrum".'
     )
     assert data["routed_to"] == "lab"
     assert data["lab_update"] is None
@@ -721,7 +730,7 @@ def test_a_refused_batch_adds_none_of_its_nodes(
                 "add_nodes",
                 nodes=[
                     node("vel", "derivative", "box/xpos:x"),
-                    node("q", "fft", "vel"),
+                    node("q", "spectrum", "vel"),
                 ],
             ),
             # `vel` is free again, or this would be refused too

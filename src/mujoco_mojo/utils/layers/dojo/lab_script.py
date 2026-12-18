@@ -298,7 +298,7 @@ class _Writer:
             out[node.id, 0] = say(name, f"{_FILTERS}.signals.across", args)
         elif kind == "fft":
             self._fft(node, name)
-        elif kind != "inspector":
+        elif kind not in ("inspector", "note"):
             out[node.id, 0] = self._operation(node, name)
 
     def _template(self, node: LabNode, name: str) -> None:

@@ -48,6 +48,8 @@ class LabSummary(BaseModel):
     frame_columns: list[str] = Field(default_factory=list)
     templates: list[str] = Field(default_factory=list)
     outputs: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    """What the lab's Notes say, which the lab list's search reads."""
     is_template: bool = False
     template_inputs: list[str] = Field(default_factory=list)
     template_outputs: list[str] = Field(default_factory=list)
@@ -95,6 +97,7 @@ def _summarize(name: str, modified: int, content: bytes) -> LabSummary:
                 "frame_columns": executor.frame_columns,
                 "templates": executor.template_names,
                 "outputs": executor.output_labels,
+                "notes": executor.notes,
                 "is_template": bool(inputs or outputs),
                 "template_inputs": inputs,
                 "template_outputs": outputs,

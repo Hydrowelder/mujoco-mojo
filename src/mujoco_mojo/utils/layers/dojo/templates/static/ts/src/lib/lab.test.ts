@@ -7,6 +7,7 @@ import {
   evictLabData,
   evictedPlottedColumns,
   isReusableLabTab,
+  labMatches,
   followRewrites,
   labSaveUrl,
   labTabFor,
@@ -65,6 +66,17 @@ describe("labUrl", () => {
   it("is the lab route plus the encoded name", () => {
     expect(labUrl("raw")).toBe("/mosaic/api/lab/raw");
     expect(labUrl("my lab/sub#1")).toBe("/mosaic/api/lab/my%20lab/sub%231");
+  });
+});
+
+describe("labMatches", () => {
+  it("finds a lab by its name or by anything its notes say, in any case", () => {
+    const lab = { name: "box/speed", notes: ["Smoothed to hide the solver's jitter"] };
+
+    expect(labMatches(lab, "SPEED")).toBe(true);
+    expect(labMatches(lab, "jitter")).toBe(true);
+    expect(labMatches(lab, "torque")).toBe(false);
+    expect(labMatches({ name: "plain" }, "jitter")).toBe(false);
   });
 });
 

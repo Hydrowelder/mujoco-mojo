@@ -6,25 +6,30 @@
 
 ### Added
 
-- SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
-- The Signal Lab's Add Node list is searchable and shows each node's description, inputs, and settings
-- The Signal Lab shows a lab's lineage, and opens the lab behind a signal or template
-- A Signal Out node can put its signal on the plot
-- A Signal Lab Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
-- A Signal Lab FFT node gives the amplitude and frequency of a signal, to inspect or plot
-- Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
-- A Signal Lab can be copied as Python, and a plot's Trendify script includes the labs it uses
-- `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
-- A Signal Lab Variable node gives the trial number, a named value or a metric as a signal
-- A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
-- Signal Lab Select, Logic, Not, and Timing nodes
-- A Signal Lab Expression node works out one line of math over its inputs
-- Signal Lab nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
-- Resting on the middle of a Signal Lab wire plots the signal on it
-- The Signal Lab marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
-- SensAI's lab and plot edits appear as it makes them, and stay when you stop it
-- A Continue button on SensAI's reply goes on after a message runs out of model requests
-- A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
+- SensAI
+    - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
+    - Its lab and plot edits appear as it makes them, and stay when you stop it
+    - A Continue button on its reply goes on after a message runs out of model requests
+    - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
+- Signal Lab nodes
+    - An Expression node works out one line of math over its inputs
+    - Select, Logic, Not, and Timing nodes
+    - A Variable node gives the trial number, a named value or a metric as a signal
+    - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
+    - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
+    - A Signal Out node can put its signal on the plot
+    - Nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
+- Signal Lab editor
+    - The Add Node list is searchable and shows each node's description, inputs, and settings
+    - It shows a lab's lineage, and opens the lab behind a signal or template
+    - Resting on the middle of a wire plots the signal on it
+    - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
+    - A lab can be copied as Python, and a plot's Trendify script includes the labs it uses
+- Filters
+    - Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
+    - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
+- Post-processing
+    - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 
 ### Changed
 

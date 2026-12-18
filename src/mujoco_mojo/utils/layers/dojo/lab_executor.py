@@ -291,6 +291,16 @@ class LabExecutor:
         return names
 
     @property
+    def notes(self) -> list[str]:
+        """What the lab's Notes say, those inside held graphs included, so the lab list can search them."""
+        return [
+            text
+            for n in self.nodes.values()
+            if self._bare_type(n) == "note"
+            if (text := str(n.get("properties", {}).get("text") or "").strip())
+        ] + [text for inner in self._inside for text in inner.notes]
+
+    @property
     def template_names(self) -> list[str]:
         """The saved templates that Template nodes were picked from."""
         return [
@@ -582,6 +592,9 @@ class LabExecutor:
 
             elif ntype == "inspector":
                 self._inspect(nid, slot_data)
+
+            elif ntype == "note":
+                continue
 
             else:
                 signal = self._get_input(node, 0, slot_data)

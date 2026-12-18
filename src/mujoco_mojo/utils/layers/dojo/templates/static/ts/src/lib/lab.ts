@@ -29,6 +29,14 @@ export interface LabSchema {
   templates?: string[];
   // changes whenever the saved lab does
   revision?: string;
+  // what the lab's Note nodes say
+  notes?: string[];
+}
+
+// whether the lab list's search box finds a lab: by its name or by anything its notes say
+export function labMatches(lab: Pick<LabSchema, "name" | "notes">, query: string): boolean {
+  const q = query.toLowerCase();
+  return lab.name.toLowerCase().includes(q) || (lab.notes ?? []).some((note) => note.toLowerCase().includes(q));
 }
 
 // the lab and output a column such as `Lab/folder/name/output` comes from

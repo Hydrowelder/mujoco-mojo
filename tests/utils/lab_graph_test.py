@@ -36,6 +36,7 @@ _HAND_WRITTEN = {
     "integral": "IntegralNode",
     "fft": "FftNode",
     "inspector": "InspectorNode",
+    "note": "NoteNode",
 }
 
 

@@ -482,6 +482,53 @@ class TestTemplates:
             make_template(_built(*nodes))
 
 
+class TestNotes:
+    def test_a_note_is_added_with_its_text_and_changes_nothing(self) -> None:
+        draft = speed()
+        before = run(draft)
+
+        draft = add(
+            draft, "why", "note", [], ["text=Speed of a, smoothed.\nAsked for by Dana."]
+        )
+
+        note = draft.graph.nodes[-1]
+        assert note.kind == "note"
+        assert note.inputs == [] and note.outputs == []
+        assert note.properties["text"] == "Speed of a, smoothed.\nAsked for by Dana."
+        assert run(draft) == before
+        assert (
+            f"n{note.id} (why) note text=Speed of a, smoothed. Asked for by Dana."
+            in describe_lab(draft)
+        )
+
+    def test_the_note_the_agent_is_shown_can_be_added(self) -> None:
+        text = "Speed of box1 along x. The derivative of its position, then smoothed with alpha 0.05 to hide the solver jitter."
+
+        draft = add_nodes(
+            LabDraft(new=True),
+            [
+                NewNode(name="vel", operation="derivative", inputs=["a/xpos:x"]),
+                NewNode(
+                    name="about", operation="note", inputs=[], settings=[f"text={text}"]
+                ),
+            ],
+            COLUMNS,
+        )
+
+        assert draft.graph.nodes[-1].properties["text"] == text
+
+    def test_a_note_takes_no_inputs_and_has_nothing_to_wire_from(self) -> None:
+        with pytest.raises(PatchError, match="note takes 0 inputs"):
+            add(LabDraft(new=True), "why", "note", ["a/xpos:x"])
+        draft = add(LabDraft(new=True), "why", "note", [])
+        with pytest.raises(PatchError, match="no output to wire from"):
+            add(draft, "after", "low_pass", ["why"])
+
+    def test_a_note_is_offered_with_the_words_people_look_for_it_by(self) -> None:
+        assert "- note(): Words for whoever reads the lab" in operation_list()
+        assert "Also looked for as: comment" in describe_operations("note")
+
+
 class TestSpectrumAndInspector:
     def test_an_fft_has_both_outputs_named_and_either_can_be_wired(self) -> None:
         draft = add(LabDraft(new=True), "spec", "fft", ["a/xpos:x"], ["window=hann"])

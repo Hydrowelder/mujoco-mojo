@@ -215,6 +215,7 @@ RULES: dict[str, _Rule] = {
     "integral": _product,
     "fft": _keep,
     "inspector": _unknown,
+    "note": _unknown,
     "template_in": _unknown,
     "template_out": _keep,
     "template_ref": _unknown,

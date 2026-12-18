@@ -47,7 +47,7 @@ Between them, the nodes are grouped like this:
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
 | **Frequency**    | **Frequency Filter** (low, high, band pass and band stop, set in Hz) and **FFT**, the amplitude and frequency of a signal's waves (see [Frequencies](#frequencies)).                            |
-| **Display**      | **Inspector**, which plots what is wired to it on the canvas.                                                                                                                                   |
+| **Display**      | **Inspector**, which plots what is wired to it on the canvas, and **Note**, which holds words for whoever reads the lab.                                                                        |
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
 The single-signal nodes are the same filters that work in code on a [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md#filters), so a graph you prove out here can be written down as a short script. A lab saved with the earlier one-per-function nodes still opens and runs.
@@ -258,6 +258,12 @@ A template node holds a copy of the template as it was when you picked it, so pi
 To tidy a busy lab, select some nodes and press ++ctrl+g++ (++cmd+g++ on a Mac), or choose **Group** from a node's menu. The nodes become one **Group** node with an input for each signal that came in and an output for each wire that left, and it keeps the wires it had. The group is saved in the lab's own file, so it needs no name and nothing else to save. Signal Outs and Inspectors stay outside a group, since they make a lab's outputs and show its signals.
 
 To change what is inside, press **Ungroup** on the node, or ++ctrl+shift+g++, edit the nodes where they are and group them again. A group counts for everything a lab does with its nodes: it runs, gets its units and is written out by **Copy script** like the nodes it holds.
+
+### Notes
+
+A **Note** node holds a few sentences for whoever reads the lab next, such as what a part of it is for or why a cutoff was chosen. Put one beside the nodes it is about. Double-click it, or press **Edit text**, to write in it, and it grows to show what you wrote. Nothing is wired to a note and it changes nothing the lab makes. Arranging the nodes, including when the setting that does it on save is on, leaves notes where you put them.
+
+**Find** reads a note's text, and so does the **Search labs** box of the saved labs list, so typing a word from a note finds the lab that holds it, including a note inside a group. SensAI can add a note when you ask it to document a lab.
 
 ## Templates
 

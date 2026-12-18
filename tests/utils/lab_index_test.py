@@ -57,6 +57,33 @@ class TestReadLabs:
         assert lab.output_metadata["y"].unit == "m"
         assert "output_metadata" not in lab.model_dump()
 
+    def test_a_summary_holds_what_the_notes_say_even_inside_a_group(
+        self, tmp_path: Path
+    ) -> None:
+        def note(node_id: int, text: str) -> dict[str, Any]:
+            return {"id": node_id, "type": "Display/note", "properties": {"text": text}}
+
+        lab = graph("time")
+        lab["nodes"] = [
+            *lab["nodes"],
+            note(3, "  Smooths the box speed.  "),
+            note(4, ""),
+            {
+                "id": 5,
+                "type": "Template/template_ref",
+                "properties": {
+                    "name": "",
+                    "graph": {"nodes": [note(1, "Inside a group")], "links": []},
+                },
+            },
+        ]
+        (tmp_path / "noted.json").write_text(json.dumps(lab))
+
+        (summary,) = lab_index.read_labs(tmp_path)
+
+        assert summary.notes == ["Smooths the box speed.", "Inside a group"]
+        assert summary.model_dump()["notes"] == summary.notes
+
     def test_only_a_changed_file_is_read_again(self, tmp_path: Path) -> None:
         save(tmp_path, "a", "time")
         save(tmp_path, "b", "time")

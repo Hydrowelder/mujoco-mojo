@@ -52,6 +52,13 @@ its values, or a number. A signal, value or number named as an input is read by 
 for you, so never add signal_in, variable or constant nodes for them yourself.
 - Settings are written as name=value.
 - A new signal is only kept once it is named by an output, a signal_out node.
+- Document every new lab and template you build: in the same add_nodes call, add a note node, \
+{"name": "about", "operation": "note", "inputs": [], "settings": ["text=Speed of box1 along x. \
+The derivative of its position, then smoothed with alpha 0.05 to hide the solver jitter."]}. It \
+says in plain sentences what the lab is for and why the less obvious choices were made, such as \
+a cutoff or a limit. Add a second note for any stage a reader could not follow from its name. \
+A note is for people and changes nothing, so do not add one to a lab you are only editing, \
+unless asked.
 - Give every signal_out a quantity word such as "speed" or "torque" and a description, one \
 sentence on what the signal is and how it is made, in the same add_nodes call that creates it. \
 Its unit is worked out for you from the signals it reads, so leave unit and dimension out \

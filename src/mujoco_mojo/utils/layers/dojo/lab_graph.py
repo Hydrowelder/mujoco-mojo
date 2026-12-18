@@ -208,6 +208,15 @@ class SignalOutSettings(ColumnMetadata):
     """The name of the new signal, which must not contain `/`."""
 
 
+class NoteSettings(BaseModel):
+    """What a Note says."""
+
+    model_config = _CLOSED
+
+    text: str = Field(default="")
+    """What this part of the lab is for or how it works, in plain sentences. It changes nothing."""
+
+
 class ConstantSettings(BaseModel):
     """The number a Constant node gives."""
 
@@ -708,6 +717,23 @@ NODE_TYPES: dict[str, NodeType] = {
                 "show a signal",
                 "scope",
                 "probe",
+            ),
+        ),
+        NodeType(
+            key="Display/note",
+            description="Words for whoever reads the lab, such as what a part of it is for. It changes nothing, and the Search labs box finds it.",
+            inputs=(),
+            has_output=False,
+            settings=NoteSettings,
+            fields=("text",),
+            keywords=(
+                "comment",
+                "documentation",
+                "annotation",
+                "describe",
+                "label",
+                "readme",
+                "explain",
             ),
         ),
         NodeType(
