@@ -358,6 +358,7 @@ import { labHover } from "./lib/lab-hover";
 import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
 import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
+import { drawNoteText } from "./lib/note-draw";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
@@ -2703,6 +2704,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
       window.mojoLabTrim = { parseBox, equalsWidget };
       window.mojoLabGroups = { groupNodes, ungroupNode, isGroup };
+      window.mojoDrawNote = drawNoteText;
       window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
       // bind video element handlers programmatically so `this` resolves to the
@@ -3028,7 +3030,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 dojoStore.dialog.cancel();
                 break;
               case "dialog-confirm":
-                dojoStore.dialog.confirm();
+                dojoStore.dialog.pressConfirm();
                 break;
               case "focus-warp":
                 document

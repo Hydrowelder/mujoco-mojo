@@ -1083,7 +1083,7 @@
                               x-text="`${getSignalCount('y', (col) => isFrameSelectable(col))} Signals`"
                               x-show="getSignalCount('y', (col) => isFrameSelectable(col)) > 0"></span>
 
-                        <button @click="clearYAxes()"
+                        <button x-hold="clearYAxes()"
                                 data-tour="Clear all signals"
                                 data-about="Takes every signal off the plot"
                                 data-tour-when="once a signal is plotted"

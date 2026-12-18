@@ -95,25 +95,6 @@
             ctx.restore();
         }
 
-        // the lines `text` breaks into at `width`, a paragraph at each newline
-        function _labWrapText(ctx, text, width) {
-            const lines = [];
-            for (const paragraph of text.split("\n")) {
-                let current = "";
-                for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-                    const next = current ? `${current} ${word}` : word;
-                    if (current && ctx.measureText(next).width > width) {
-                        lines.push(current);
-                        current = word;
-                    } else {
-                        current = next;
-                    }
-                }
-                lines.push(current);
-            }
-            return lines;
-        }
-
         // ── Signal In ─────────────────────────────────────────────────────────
         function SignalInNode() {
             this.addOutput("signal", SER);
@@ -399,18 +380,19 @@
             const text = this.properties.text || "";
             const H = LiteGraph.NODE_WIDGET_HEIGHT || 20;
             const top = (this._editW?.last_y ?? 4) + H + 8;
-            const width = this.size[0] - 32;
-            const line = 14;
+            if (!window.mojoDrawNote) return;
+            // the words and any `$...$` math, drawn by lib/note-draw.ts, which says how tall they came out
             ctx.save();
-            ctx.font = "12px Arial";
-            ctx.textAlign = "left";
-            ctx.textBaseline = "top";
-            ctx.fillStyle = text ? themeColor("ink-strong") : themeColor("ink-secondary");
-            const lines = _labWrapText(ctx, text || "Double-click to write a note.", width);
-            lines.forEach((words, i) => ctx.fillText(words, 16, top + i * line));
+            const height = window.mojoDrawNote(ctx, text || "Double-click to write a note.", {
+                left: 16,
+                top,
+                width: this.size[0] - 32,
+                ink: themeColor(text ? "ink-strong" : "ink-secondary"),
+                onReady: () => { if (_lab.canvas) _lab.canvas.setDirty(true, true); },
+            });
             ctx.restore();
             // only ever taller, so a size the user dragged out is kept
-            this.size[1] = Math.max(this.size[1], top + lines.length * line + 8);
+            this.size[1] = Math.max(this.size[1], top + height + 8);
         };
         LiteGraph.registerNodeType("Display/note", NoteNode);
 

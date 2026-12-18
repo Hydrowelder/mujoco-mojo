@@ -11,6 +11,7 @@ import {
 } from "./lib/settings-panel";
 import { themeColor } from "./lib/theme-colors";
 import { wrapText } from "./lib/signal-description";
+import { HOLD_MS, installHoldButton } from "./lib/hold-button";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
 import { announceResize } from "./lib/dock";
@@ -125,6 +126,12 @@ window.mojoIsTextBox = isTextBox;
 document.addEventListener("alpine:init", () => {
   Alpine.directive("hscroll", (el, { modifiers }, { cleanup }) =>
     installSideScroll(el, cleanup, modifiers),
+  );
+
+  // `x-hold="<expression>"` on a danger button runs the expression only once the button has been held, filling
+  // as it is (lib/hold-button.ts)
+  Alpine.directive("hold", (el, { expression }, { evaluate, cleanup }) =>
+    installHoldButton(el, () => void evaluate(expression), cleanup),
   );
 
   // `x-reveal-active="<the open tab's id>"` on a strip of tabs scrolls it to the open tab,
@@ -697,6 +704,37 @@ document.addEventListener("alpine:init", () => {
       inputValue: "",
       inputPlaceholder: "",
       _resolve: null as ((v: unknown) => void) | null,
+      // a danger dialog confirms once its button or Enter has been held this long, and the button fills meanwhile
+      holdMs: HOLD_MS,
+      holding: false,
+      _holdTimer: null as ReturnType<typeof setTimeout> | null,
+      _resetTimer: null as ReturnType<typeof setTimeout> | null,
+
+      // a press of the confirm button or Enter: a danger dialog starts the hold, any other confirms at once
+      pressConfirm() {
+        if (this.variant !== "danger") {
+          this.confirm();
+          return;
+        }
+        if (this.holding) return;
+        this._clearTimers();
+        this.holding = true;
+        this._holdTimer = setTimeout(() => this.confirm(), this.holdMs);
+      },
+
+      // letting go before the hold is over drains the fill again
+      releaseConfirm() {
+        if (this._holdTimer === null) return;
+        this._clearTimers();
+        this.holding = false;
+      },
+
+      _clearTimers() {
+        if (this._holdTimer !== null) clearTimeout(this._holdTimer);
+        if (this._resetTimer !== null) clearTimeout(this._resetTimer);
+        this._holdTimer = null;
+        this._resetTimer = null;
+      },
 
       open(opts: {
         title: string;
@@ -705,6 +743,8 @@ document.addEventListener("alpine:init", () => {
         cancelLabel?: string;
         variant?: "danger" | "warning" | "info";
       }): Promise<boolean> {
+        this._clearTimers();
+        this.holding = false;
         this.title = opts.title;
         this.message = opts.message;
         this.confirmLabel = opts.confirmLabel ?? "Confirm";
@@ -726,6 +766,8 @@ document.addEventListener("alpine:init", () => {
         placeholder?: string;
         value?: string;
       }): Promise<string | null> {
+        this._clearTimers();
+        this.holding = false;
         this.title = opts.title;
         this.message = opts.message ?? "";
         this.confirmLabel = opts.confirmLabel ?? "Save";
@@ -741,6 +783,10 @@ document.addEventListener("alpine:init", () => {
       },
 
       confirm() {
+        // the fill stays full while the dialog fades out, and empties once it is out of sight
+        const wasHolding = this.holding;
+        this._clearTimers();
+        if (wasHolding) this._resetTimer = setTimeout(() => (this.holding = false), 300);
         this.show = false;
         const result: unknown = confirmResult(this.showInput, this.inputValue);
         this.showInput = false;
@@ -749,6 +795,8 @@ document.addEventListener("alpine:init", () => {
       },
 
       cancel() {
+        this._clearTimers();
+        this.holding = false;
         this.show = false;
         const result: unknown = cancelResult(this.showInput);
         this.showInput = false;

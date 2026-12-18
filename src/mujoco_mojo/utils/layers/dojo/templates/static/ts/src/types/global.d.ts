@@ -20,6 +20,8 @@ declare global {
       version?: string;
       startup?: { typeset?: boolean; promise?: Promise<unknown> };
       tex?: { packages: Record<string, string[]> };
+      // the TeX as a container holding an SVG, once MathJax has started
+      tex2svg?: (tex: string, options?: { display?: boolean }) => Element;
     };
     // dojo.default_to_fullscreen (settings.py) - set by a plain inline
     // script in base.html's <head>, read once by store.ts when it builds
@@ -143,6 +145,7 @@ declare global {
     >;
     mojoLabToggleBypass?(): void;
     mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
+    mojoDrawNote?: typeof import("../lib/note-draw").drawNoteText;
     mojoLabGroup?(): void;
     mojoLabUngroup?(): void;
     mojoLabTrim: Pick<

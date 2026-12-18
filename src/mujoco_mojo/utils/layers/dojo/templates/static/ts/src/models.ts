@@ -744,6 +744,13 @@ export interface DojoStore extends SettingsPanelState {
     inputValue: string;
     inputPlaceholder: string;
     _resolve: ((v: unknown) => void) | null;
+    holdMs: number;
+    holding: boolean;
+    _holdTimer: ReturnType<typeof setTimeout> | null;
+    _resetTimer: ReturnType<typeof setTimeout> | null;
+    _clearTimers(): void;
+    pressConfirm(): void;
+    releaseConfirm(): void;
     open(opts: {
       title: string;
       message: string;

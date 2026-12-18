@@ -261,7 +261,7 @@ To change what is inside, press **Ungroup** on the node, or ++ctrl+shift+g++, ed
 
 ### Notes
 
-A **Note** node holds a few sentences for whoever reads the lab next, such as what a part of it is for or why a cutoff was chosen. Put one beside the nodes it is about. Double-click it, or press **Edit text**, to write in it, and it grows to show what you wrote. Nothing is wired to a note and it changes nothing the lab makes. Arranging the nodes, including when the setting that does it on save is on, leaves notes where you put them.
+A **Note** node holds a few sentences for whoever reads the lab next, such as what a part of it is for or why a cutoff was chosen. Put one beside the nodes it is about. Double-click it, or press **Edit text**, to write in it, and it grows to show what you wrote. A note can hold math between dollar signs, such as `$\omega = 2\pi f$` in a sentence, or between double ones for a formula on a line of its own. It shows as typed for a moment the first time, while the math is drawn. Nothing is wired to a note and it changes nothing the lab makes. Arranging the nodes, including when the setting that does it on save is on, leaves notes where you put them.
 
 **Find** reads a note's text, and so does the **Search labs** box of the saved labs list, so typing a word from a note finds the lab that holds it, including a note inside a group. SensAI can add a note when you ask it to document a lab.
 
