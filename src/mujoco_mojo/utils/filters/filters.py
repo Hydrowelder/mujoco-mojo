@@ -21,6 +21,8 @@ from pydantic.alias_generators import to_camel
 
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.filters.calculus import derivative, integral, values_of
+from mujoco_mojo.utils.filters.cleanup import detrend, hampel
+from mujoco_mojo.utils.filters.frequency import frequency_filter, gaussian
 from mujoco_mojo.utils.filters.logic import stretches, trim
 from mujoco_mojo.utils.log import get_logger
 
@@ -34,9 +36,13 @@ __all__ = [
     "ComparisonFilter",
     "DeadbandFilter",
     "DerivativeFilter",
+    "DetrendFilter",
     "ExpFilter",
     "FilterType",
     "FirstFilter",
+    "FrequencyFilter",
+    "GaussianFilter",
+    "HampelFilter",
     "HighPassFilter",
     "IntegralFilter",
     "LastFilter",
@@ -52,6 +58,7 @@ __all__ = [
     "ReverseFilter",
     "RollingMeanFilter",
     "RollingMedianFilter",
+    "RollingStatFilter",
     "RotationFilter",
     "RoundFilter",
     "SavitzkyGolayFilter",
@@ -85,6 +92,11 @@ class FilterType(StrEnum):
     MEDIAN = "median"
     NORMALIZE = "normalize"
     SAVITZKY_GOLAY = "savitzky_golay"
+    FREQUENCY_FILTER = "frequency_filter"
+    GAUSSIAN = "gaussian"
+    HAMPEL = "hampel"
+    DETREND = "detrend"
+    ROLLING_STAT = "rolling_stat"
     UNIT = "unit"
     ROTATION = "rotation"
     TRANSLATION = "translation"
@@ -161,6 +173,17 @@ class BaseFilter(ABC, BaseModel):
         Return None to fall back to apply(expr).
         """
         return None
+
+    def filtered(self, series: pl.Series, df: pl.DataFrame) -> pl.Series:
+        """`series` with this filter applied, reading whatever other columns it needs from `df`."""
+        contextual = self.apply_with_context(series, df)
+        if contextual is not None:
+            return contextual
+        # a statistic of the whole signal comes back as one value, which fills the column
+        stepped = series.to_frame("_s").with_columns(
+            self.apply(pl.col("_s")).alias("_s")
+        )
+        return stepped.to_series().alias(series.name)
 
 
 class ScaleFilter(BaseFilter):
@@ -466,6 +489,163 @@ class SavitzkyGolayFilter(BaseFilter):
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
         return expr.map_batches(self._smooth, return_dtype=pl.Float64)
+
+
+def _time_of(df: pl.DataFrame) -> pl.Series:
+    """The trial's time, which a filter set in seconds or Hz is worked out from."""
+    if TIME_COLUMN_NAME not in df.columns:
+        raise ValueError("It needs the time signal.")
+    return df[TIME_COLUMN_NAME]
+
+
+_FREQUENCY_MODES = Literal["low_pass", "high_pass", "band_pass", "band_stop"]
+
+
+class FrequencyFilter(BaseFilter):
+    """
+    Keeps or removes the frequencies of a signal above, below or between cutoffs given in Hz.
+    A zero phase filter adds no lag, and one that is not runs once, as a controller's filter does.
+    """
+
+    category: ClassVar[str] = "Frequency"
+
+    type: Literal[FilterType.FREQUENCY_FILTER] = FilterType.FREQUENCY_FILTER
+    """The discriminator type for Pydantic."""
+
+    mode: _FREQUENCY_MODES = Field(
+        default="low_pass",
+        json_schema_extra={"ui_type": "select"},
+    )
+    """What it does: low_pass keeps the frequencies below the cutoff, high_pass those above it, band_pass those between the cutoff and the upper edge, and band_stop removes them."""
+
+    cutoff: float = Field(default=5.0, gt=0)
+    """The cutoff in Hz, or the lower edge of a band."""
+
+    upper: float = Field(default=20.0, gt=0)
+    """The upper edge of a band in Hz. A low or high pass does not use it."""
+
+    order: int = Field(default=4, ge=1, le=10)
+    """How steeply it cuts off, where a higher order is steeper and rings more."""
+
+    zero_phase: bool = True
+    """If True, filters forwards and backwards so the result is not delayed, which doubles the steepness. If False, filters once, which delays the signal as a filter running in the simulation does."""
+
+    def columns_read(self, column: str) -> list[str]:
+        return [TIME_COLUMN_NAME]
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        raise ValueError("It needs the time signal, so it works on a frame.")
+
+    def apply_with_context(
+        self, series: pl.Series, df: pl.DataFrame
+    ) -> pl.Series | None:
+        return frequency_filter(
+            series,
+            _time_of(df),
+            self.mode,
+            self.cutoff,
+            self.upper,
+            self.order,
+            self.zero_phase,
+        )
+
+
+class GaussianFilter(BaseFilter):
+    """Smooths the signal with a Gaussian of a width in seconds, which adds no lag or ringing."""
+
+    category: ClassVar[str] = "Smoothing"
+
+    type: Literal[FilterType.GAUSSIAN] = FilterType.GAUSSIAN
+    """The discriminator type for Pydantic."""
+
+    width: float = Field(default=0.05, gt=0)
+    """The standard deviation of the Gaussian in seconds. A sample is mostly the average of those within about twice this far."""
+
+    def columns_read(self, column: str) -> list[str]:
+        return [TIME_COLUMN_NAME]
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        raise ValueError("It needs the time signal, so it works on a frame.")
+
+    def apply_with_context(
+        self, series: pl.Series, df: pl.DataFrame
+    ) -> pl.Series | None:
+        return gaussian(series, _time_of(df), self.width)
+
+
+class HampelFilter(BaseFilter):
+    """Replaces each outlier, such as a one-sample spike, with the median of the samples around it."""
+
+    category: ClassVar[str] = "Smoothing"
+
+    type: Literal[FilterType.HAMPEL] = FilterType.HAMPEL
+    """The discriminator type for Pydantic."""
+
+    window: int = Field(default=7, ge=3)
+    """Number of samples around each one that its median and spread are taken over."""
+
+    sigmas: float = Field(default=3.0, gt=0)
+    """How many scaled median absolute deviations from the median a sample has to be to count as an outlier."""
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        return expr.map_batches(
+            lambda signal: hampel(signal, self.window, self.sigmas),
+            return_dtype=pl.Float64,
+        )
+
+
+class DetrendFilter(BaseFilter):
+    """Removes a straight line, or a polynomial, fitted to the signal over time, such as a slow drift."""
+
+    category: ClassVar[str] = "Smoothing"
+
+    type: Literal[FilterType.DETREND] = FilterType.DETREND
+    """The discriminator type for Pydantic."""
+
+    order: int = Field(default=1, ge=0, le=10)
+    """The degree of the polynomial: 0 removes the mean, 1 a line, 2 a parabola."""
+
+    def columns_read(self, column: str) -> list[str]:
+        return [TIME_COLUMN_NAME]
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        return expr.map_batches(
+            lambda signal: detrend(signal, None, self.order), return_dtype=pl.Float64
+        )
+
+    def apply_with_context(
+        self, series: pl.Series, df: pl.DataFrame
+    ) -> pl.Series | None:
+        return detrend(
+            series, df.get_column(TIME_COLUMN_NAME, default=None), self.order
+        )
+
+
+class RollingStatFilter(BaseFilter):
+    """Measures how much a signal is moving over a sliding window: its root mean square or its standard deviation."""
+
+    category: ClassVar[str] = "Statistics"
+
+    type: Literal[FilterType.ROLLING_STAT] = FilterType.ROLLING_STAT
+    """The discriminator type for Pydantic."""
+
+    statistic: Literal["rms", "std"] = Field(
+        default="rms",
+        json_schema_extra={"ui_type": "select"},
+    )
+    """rms is the root mean square of the window, std its standard deviation."""
+
+    window: int = Field(default=10, gt=1)
+    """Size of the sliding window in samples."""
+
+    center: bool = True
+    """If True, centers the window on the current sample."""
+
+    def apply(self, expr: pl.Expr) -> pl.Expr:
+        if self.statistic == "std":
+            return expr.rolling_std(window_size=self.window, center=self.center)
+        squares = expr.pow(2).rolling_mean(window_size=self.window, center=self.center)
+        return squares.sqrt()
 
 
 from mujoco_mojo.stochas import ureg
@@ -1191,6 +1371,11 @@ AnyFilter = Annotated[
     | HighPassFilter
     | RollingMeanFilter
     | SavitzkyGolayFilter
+    | FrequencyFilter
+    | GaussianFilter
+    | HampelFilter
+    | DetrendFilter
+    | RollingStatFilter
     | ClipFilter
     | DeadbandFilter
     | TaringFilter

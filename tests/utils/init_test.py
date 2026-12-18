@@ -321,10 +321,10 @@ class TestThePostProcessFiles:
             json.dumps([{"name": "settles", "passed": True, "message": "ok"}])
         )
         post_process = load_post_process(project)
-        seen: list[tuple[Any, ...]] = []
+        seen: list[Any] = []
 
-        def keep(*loaded: Any, once: bool) -> list[Any]:
-            seen.append((*loaded, once))
+        def keep(loaded: Any) -> list[Any]:
+            seen.append(loaded)
             return []
 
         monkeypatch.setattr(post_process, "trial_records", keep)
@@ -340,13 +340,14 @@ class TestThePostProcessFiles:
         post_process.generate_records(later)
 
         # the second trial saved no telemetry, so it has nothing more to plot, and only the first adds what a plot needs once
-        assert [loaded[-1] for loaded in seen] == [True, False]
-        df, column_metadata, named_values, requirements, distributions, _ = seen[0]
-        assert df["time"].to_list() == [0.0, 1.0]
-        assert column_metadata == {}
-        assert list(named_values) == ["drift"]
-        assert [r.name for r in requirements] == ["settles"]
-        assert list(distributions) == ["drift"]
+        assert [loaded.is_first for loaded in seen] == [True, False]
+        first = seen[0]
+        assert first.trial_num == 0
+        assert first.df["time"].to_list() == [0.0, 1.0]
+        assert first.column_metadata == {}
+        assert list(first.named_values) == ["drift"]
+        assert [r.name for r in first.requirements] == ["settles"]
+        assert list(first.distributions) == ["drift"]
 
     @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
     def test_the_script_renders_a_plot_of_each_input_into_the_workdir(

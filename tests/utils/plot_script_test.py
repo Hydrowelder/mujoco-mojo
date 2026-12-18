@@ -21,6 +21,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.stochas import DistributionDict, NamedValueDict
+from mujoco_mojo.utils.post_processing import TrialData
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.utils import filters as filters_module
 from mujoco_mojo.utils.column import Column
@@ -90,7 +92,19 @@ def records_of(
 ) -> list[trendify.Record]:
     """What the snippet returns for `df`, with what a plot needs once unless told otherwise."""
     function = snippet_function(config)
-    return function(MojoDataFrame.from_pl(df), column_metadata or {}, once=once)
+    trial = TrialData(
+        trial_num=0,
+        trial_dir=Path("trial_0"),
+        is_first=once,
+        df=MojoDataFrame.from_pl(df),
+        column_metadata=column_metadata or {},
+        named_values=NamedValueDict[Any](),
+        requirements=[],
+        metrics=[],
+        status=None,
+        distributions=DistributionDict(),
+    )
+    return function(trial)
 
 
 def marker_of(trace: trendify.Trace2D) -> trendify.Marker:
@@ -174,14 +188,28 @@ class TestItsParameters:
         "overrides",
         [{}, {"displayUnitSystem": "si"}, {"refFrame": ["B/quat", "B/xpos"]}],
     )
-    def test_every_plot_takes_the_frame_and_its_column_metadata(
-        self, overrides: dict[str, Any]
-    ) -> None:
-        """Whether or not the plot reads the metadata, so every function pasted into a file is called alike."""
+    def test_every_plot_takes_the_trial_alone(self, overrides: dict[str, Any]) -> None:
+        """Whatever the plot reads, so every function pasted into a file is called alike."""
         parameters = inspect.signature(snippet_function(plot(**overrides))).parameters
 
-        assert list(parameters) == ["df", "column_metadata", "once"]
-        assert parameters["once"].kind == inspect.Parameter.KEYWORD_ONLY
+        assert list(parameters) == ["trial"]
+
+    @pytest.mark.parametrize(
+        ("overrides", "df_read", "metadata_read"),
+        [
+            ({}, True, False),
+            ({"displayUnitSystem": "si"}, True, True),
+            ({"yAxes": {}}, False, False),
+        ],
+    )
+    def test_the_trial_is_unpacked_only_as_far_as_the_plot_reads_it(
+        self, overrides: dict[str, Any], df_read: bool, metadata_read: bool
+    ) -> None:
+        source = plot(**overrides).to_trendify_script()
+
+        assert ("df = trial.df" in source) is df_read
+        assert ("column_metadata = trial.column_metadata" in source) is metadata_read
+        assert "once" not in source
 
 
 class TestTheRecords:
@@ -648,7 +676,7 @@ class TestTheRoute:
     def test_a_failure_is_the_detail_of_the_error(
         self, script_client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def fail(self: PlotConfig) -> str:
+        def fail(self: PlotConfig, labs: object = None) -> str:
             raise RuntimeError("no template")
 
         monkeypatch.setattr(PlotConfig, "to_trendify_script", fail)

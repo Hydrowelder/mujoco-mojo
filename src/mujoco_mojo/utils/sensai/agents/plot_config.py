@@ -11,9 +11,11 @@ from pydantic import ValidationError
 from pydantic_ai import Agent, RunContext
 
 from mujoco_mojo.utils.layers.dojo.plot_config import PLOT_COLORS, PlotConfig
+from mujoco_mojo.utils.layers.dojo.plot_script import render_with_saved_labs
 from mujoco_mojo.utils.layers.dojo.routers.mosaic import (
     _get_profiles_dir,
     _parse_profile,
+    _resolve_lab_path,
     _resolve_profile_path,
     get_filter_schema,
 )
@@ -481,7 +483,7 @@ async def get_trendify_script(ctx: RunContext[SensAIDeps]) -> str:
     if config is None:
         return "No plot config is currently loaded."
     logger.info("SensAI get_trendify_script: %d signal(s)", len(config.y_axes))
-    ctx.deps.trendify_script = config.to_trendify_script()
+    ctx.deps.trendify_script = render_with_saved_labs(config, _resolve_lab_path)
     return "The script is ready and is shown to the user under your reply, as it is. Do not write it out; say in a sentence what the plot draws."
 
 

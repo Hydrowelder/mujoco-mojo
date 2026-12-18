@@ -495,6 +495,9 @@ NODE_TYPES: dict[str, NodeType] = {
             filters.SavitzkyGolayFilter,
             ("window", "order"),
         ),
+        _filter("Smoothing/gaussian", filters.GaussianFilter, ("width",)),
+        _filter("Smoothing/hampel", filters.HampelFilter, ("window", "sigmas")),
+        _filter("Smoothing/detrend", filters.DetrendFilter, ("order",)),
         _filter("Arithmetic/scale", filters.ScaleFilter, ("factor", "offset")),
         _filter("Arithmetic/absolute_value", filters.AbsoluteValueFilter),
         _filter("Arithmetic/log", filters.LogFilter, ("base",)),
@@ -557,6 +560,11 @@ NODE_TYPES: dict[str, NodeType] = {
             settings=AcrossSignalsSettings,
             fields=("statistic",),
         ),
+        _filter(
+            "Statistics/rolling_stat",
+            filters.RollingStatFilter,
+            ("statistic", "window", "center"),
+        ),
         _filter("Ordering/sort", filters.SortFilter, ("descending",)),
         _filter("Ordering/reverse", filters.ReverseFilter),
         NodeType(
@@ -596,6 +604,11 @@ NODE_TYPES: dict[str, NodeType] = {
             description=f"{_summary(filters.IntegralFilter)} Of signal over wrt, which is time unless given.",
             inputs=("signal", "wrt"),
             optional_inputs=1,
+        ),
+        _filter(
+            "Frequency/frequency_filter",
+            filters.FrequencyFilter,
+            ("mode", "cutoff", "upper", "order", "zero_phase"),
         ),
         NodeType(
             key="Frequency/fft",

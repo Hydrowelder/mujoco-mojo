@@ -405,6 +405,22 @@
         reg("median", "Median", [{ name: "window", default: 10, opts: { min: 1, step: 1, precision: 0 } }], C_FILT, "Smoothing");
         reg("savitzky_golay", "Savitzky-Golay", [{ name: "window", default: 11, opts: { min: 3, step: 2, precision: 0 } },
         { name: "order", default: 2, opts: { min: 1, step: 1, precision: 0 } }], C_FILT, "Smoothing");
+        reg("gaussian", "Gaussian", [{ name: "width", default: 0.05, opts: { min: 0.0001, step: 0.01 } }], C_FILT, "Smoothing");
+        reg("hampel", "Hampel", [{ name: "window", default: 7, opts: { min: 3, step: 1, precision: 0 } },
+        { name: "sigmas", default: 3, opts: { min: 0.1, step: 0.5 } }], C_FILT, "Smoothing");
+        reg("detrend", "Detrend", [{ name: "order", default: 1, opts: { min: 0, max: 10, step: 1, precision: 0 } }], C_FILT, "Smoothing");
+
+        // ── Frequency and Statistics ──────────────────────────────────────────
+        reg("frequency_filter", "Frequency Filter", [
+            { name: "mode", default: "low_pass", widget: "combo", values: labChoices("frequency_filter", "mode") },
+            { name: "cutoff", default: 5, opts: { min: 0.001, step: 0.5 } },
+            { name: "upper", default: 20, opts: { min: 0.001, step: 0.5 } },
+            { name: "order", default: 4, opts: { min: 1, max: 10, step: 1, precision: 0 } },
+            { name: "zero_phase", default: true, widget: "toggle" }], C_FILT, "Frequency");
+        reg("rolling_stat", "Rolling Statistic", [
+            { name: "statistic", default: "rms", widget: "combo", values: labChoices("rolling_stat", "statistic") },
+            { name: "window", default: 10, opts: { min: 2, step: 1, precision: 0 } },
+            { name: "center", default: true, widget: "toggle" }], C_FILT, "Statistics");
 
         // ── Arithmetic ────────────────────────────────────────────────────────
         reg("scale", "Scale", [{ name: "factor", default: 1, opts: { step: 0.1 } },
@@ -2866,6 +2882,27 @@
                 </svg>
                 <span class="hidden sm:inline">Revalidate</span>
             </button>
+            <!-- the lab as Python; its signals are named after the lab, so it needs a name -->
+            <span class="shrink-0"
+                  :title="labScriptTip()">
+                <button @click="copyLabScript()"
+                        data-tour="Copy script"
+                        data-about="Copies the open lab as Python that adds its signals to a trial's data, for a post-processing script"
+                        class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5"
+                        :disabled="!labName.trim()"
+                        :class="!labName.trim() && 'opacity-50 cursor-not-allowed'">
+                    <svg class="w-3.5 h-3.5"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                    </svg>
+                    <span class="hidden sm:inline">Copy script</span>
+                </button>
+            </span>
             <!-- fit view -->
             <button @click="mojoLabFitView()"
                     data-tour="Fit view"
@@ -3250,9 +3287,7 @@
                                      @dragstart="hideTip(); startLabDrag($event, row.item.name, false)"
                                      @dragend="endLabDrag()"
                                      @dragover="overLabFolder($event, row.item.name.split('/').slice(0, -1).join('/'))"
-                                     @drop="dropLabInFolder($event, row.item.name.split('/').slice(0, -1).join('/'))"
-                                     @mouseenter="showTip(row.item, $el)"
-                                     @mouseleave="hideTip()">
+                                     @drop="dropLabInFolder($event, row.item.name.split('/').slice(0, -1).join('/'))">
                                     <div class="flex items-center pr-3">
                                         {{ tree_indent_guides('row') }}
                                         <div class="flex items-center justify-between gap-2 min-w-0 flex-1 py-2">
@@ -3279,6 +3314,25 @@
                                             </div>
                                             <!-- action icons -->
                                             <div class="flex items-center gap-0.5 ml-2 shrink-0">
+                                                <!-- the only thing that shows what the lab reads and makes: by the pointer, the keyboard or a touch -->
+                                                <button @mouseenter="showTip(row.item, $el.closest('.group'))"
+                                                        @mouseleave="hideTip()"
+                                                        @focus="showTip(row.item, $el.closest('.group'))"
+                                                        @blur="hideTip()"
+                                                        @click.stop="showTip(row.item, $el.closest('.group'))"
+                                                        aria-label="Show what the lab reads and makes"
+                                                        class="opacity-50 group-hover:opacity-100 text-ink-muted hover:text-accent-500 transition-all p-0.5">
+                                                    <svg class="w-3.5 h-3.5"
+                                                         fill="none"
+                                                         stroke="currentColor"
+                                                         stroke-width="2"
+                                                         viewBox="0 0 24 24">
+                                                        <circle cx="12" cy="12" r="9" />
+                                                        <path stroke-linecap="round"
+                                                              stroke-linejoin="round"
+                                                              d="M12 11v5m0-8h.01" />
+                                                    </svg>
+                                                </button>
                                                 <button @click.stop="hideTip(); startRenameLab(row.item.name, false)"
                                                         aria-label="Rename lab"
                                                         title="Rename lab"

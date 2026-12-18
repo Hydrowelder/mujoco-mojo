@@ -186,6 +186,8 @@ The filters you stack in the Dojo (low pass, derivative, rolling mean, unit conv
 --8<-- "docs/user-guides/features/mojo-dataframe/mojo_dataframe_example.py:filters"
 ```
 
+Filters set in hertz, such as `FrequencyFilter` (low, high, band pass and band stop) and `GaussianFilter`, read the sample rate from the frame's `time` column, so it has to be in the frame. A cutoff that is too high for the sample rate raises a `ValueError` that says so.
+
 !!! tip "See available [filters here][mujoco_mojo.utils.filters.filters]"
 
 ---

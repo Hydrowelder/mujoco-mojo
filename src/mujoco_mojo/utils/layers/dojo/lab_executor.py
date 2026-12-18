@@ -31,8 +31,12 @@ from mujoco_mojo.utils.filters.filters import (
     ClipFilter,
     ComparisonFilter,
     DeadbandFilter,
+    DetrendFilter,
     ExpFilter,
     FirstFilter,
+    FrequencyFilter,
+    GaussianFilter,
+    HampelFilter,
     HighPassFilter,
     LastFilter,
     LogFilter,
@@ -47,6 +51,7 @@ from mujoco_mojo.utils.filters.filters import (
     ReverseFilter,
     RollingMeanFilter,
     RollingMedianFilter,
+    RollingStatFilter,
     RotationFilter,
     RoundFilter,
     SavitzkyGolayFilter,
@@ -61,6 +66,7 @@ from mujoco_mojo.utils.filters.filters import (
     WrapFilter,
     is_trig_func,
 )
+from mujoco_mojo.utils.filters.frequency import padded_spectrum
 from mujoco_mojo.utils.filters.logic import (
     combine,
     edge,
@@ -70,6 +76,14 @@ from mujoco_mojo.utils.filters.logic import (
     select,
     trim,
 )
+from mujoco_mojo.utils.filters.signals import (
+    ARITHMETIC,
+    COMPARISONS,
+    across,
+    arithmetic,
+    compare,
+    constant,
+)
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.layers.dojo.lab_graph import (
     ExpressionSettings,
@@ -78,7 +92,6 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import (
     TimingSettings,
     is_bypassed,
 )
-from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
 from mujoco_mojo.utils.layers.dojo.lab_variables import (
     TRIAL_NUMBER,
     variable_column,
@@ -108,13 +121,18 @@ class InspectorLine(BaseModel):
 
 
 # Map node type string → filter class (single-input filters only)
-_FILTER_MAP = {
+FILTER_NODES = {
     "low_pass": LowPassFilter,
     "high_pass": HighPassFilter,
     "scale": ScaleFilter,
     "rolling_mean": RollingMeanFilter,
     "median": RollingMedianFilter,
     "savitzky_golay": SavitzkyGolayFilter,
+    "frequency_filter": FrequencyFilter,
+    "gaussian": GaussianFilter,
+    "hampel": HampelFilter,
+    "detrend": DetrendFilter,
+    "rolling_stat": RollingStatFilter,
     "clip": ClipFilter,
     "deadband": DeadbandFilter,
     "wrap": WrapFilter,
@@ -141,39 +159,6 @@ _FILTER_MAP = {
 }
 
 
-_COMPARISONS = ("gt", "gte", "lt", "lte", "eq", "neq")
-
-
-def _across(statistic: str, signals: list[pl.Series]) -> pl.Series:
-    """One statistic of several signals at each sample. A sample missing from any of them is missing from the result."""
-    names = [f"_{i}" for i in range(len(signals))]
-    frame = pl.DataFrame(
-        [s.cast(pl.Float64).alias(n) for n, s in zip(names, signals, strict=True)]
-    )
-    values = pl.concat_list(names)
-    match statistic:
-        case "mean":
-            result = values.list.mean()
-        case "sum":
-            result = values.list.sum()
-        case "median":
-            result = values.list.median()
-        case "min":
-            result = values.list.min()
-        case "max":
-            result = values.list.max()
-        case "standard_deviation":
-            result = values.list.std()
-        case "norm":
-            result = pl.sum_horizontal(pl.col(n).pow(2) for n in names).sqrt()
-        case _:
-            result = pl.col(names[0])
-    missing = pl.any_horizontal(pl.col(n).is_null() for n in names)
-    return frame.select(
-        pl.when(missing).then(None).otherwise(result).alias("_s")
-    ).to_series()
-
-
 class LabExecutor:
     """
     Execute a LiteGraph filter graph against a Polars DataFrame.
@@ -189,6 +174,8 @@ class LabExecutor:
     def __init__(self, graph: dict[str, Any], inspectors: bool = True) -> None:
         # refuses a malformed graph; settings stay as written, so older labs still run
         LabGraph.model_validate(graph)
+        self.graph = graph
+        """The graph as it was given, Inspectors included."""
         self._raw_nodes: list[dict[str, Any]] = graph.get("nodes", [])
         self.nodes: dict[int, dict[str, Any]] = {n["id"]: n for n in self._raw_nodes}
         # links keyed by link_id → [link_id, from_node, from_slot, to_node, to_slot, type]
@@ -459,10 +446,7 @@ class LabExecutor:
                     )
 
             elif ntype == "constant":
-                value = float(props.get("value", 0.0))
-                slot_data[nid][0] = pl.Series(
-                    name="const", values=[value] * len(df), dtype=pl.Float64
-                )
+                slot_data[nid][0] = constant(float(props.get("value", 0.0)), len(df))
 
             elif ntype == "variable":
                 column = variable_column(str(props.get("name") or TRIAL_NUMBER))
@@ -555,7 +539,7 @@ class LabExecutor:
                 statistic = (
                     "norm" if ntype == "norm" else props.get("statistic") or "mean"
                 )
-                slot_data[nid][0] = _across(str(statistic), inputs)
+                slot_data[nid][0] = across(str(statistic), inputs)
 
             elif ntype == "fft":
                 signal = self._get_input(node, 0, slot_data)
@@ -565,7 +549,7 @@ class LabExecutor:
                     self._skip("It needs the time signal.")
                     continue
                 try:
-                    frequencies, amplitudes = spectrum(
+                    padded = padded_spectrum(
                         signal,
                         self.time,
                         str(props.get("window") or "hann"),
@@ -574,11 +558,8 @@ class LabExecutor:
                 except ValueError as exc:
                     self._skip(exc)
                     continue
-                # a spectrum has fewer rows than the trial, and a signal needs one for each
-                for slot, values in enumerate((amplitudes, frequencies)):
-                    slot_data[nid][slot] = values.extend_constant(
-                        None, len(df) - len(values)
-                    )
+                for slot, values in enumerate(padded):
+                    slot_data[nid][slot] = values
 
             elif ntype == "inspector":
                 self._inspect(nid, slot_data)
@@ -764,55 +745,22 @@ class LabExecutor:
         # a node with a choice runs as the one operation chosen
         if ntype == "compare":
             operator = str(props.get("operator") or "gt")
-            ntype = operator if operator in _COMPARISONS else ""
+            ntype = operator if operator in COMPARISONS else ""
         elif ntype == "over_time":
             ntype = f"stat_{props.get('statistic') or 'mean'}"
             props = {}
 
         # older labs hold one trig node per function
         if is_trig_func(ntype):
-            filt = TrigFilter(func=ntype)
-            tmp = pl.DataFrame({"_s": signal.cast(pl.Float64)})
-            return tmp.with_columns(filt.apply(pl.col("_s")).alias("_s"))["_s"]
+            return TrigFilter(func=ntype).filtered(signal.cast(pl.Float64), df)
 
-        # Individual comparison nodes - signal vs signal, returns 1.0/0.0
-        if ntype in _COMPARISONS:
-            if wrt is None:
-                return signal
-            a = signal.cast(pl.Float64)
-            b = wrt.cast(pl.Float64)
-            if ntype == "gt":
-                return (a > b).cast(pl.Float64)
-            if ntype == "gte":
-                return (a >= b).cast(pl.Float64)
-            if ntype == "lt":
-                return (a < b).cast(pl.Float64)
-            if ntype == "lte":
-                return (a <= b).cast(pl.Float64)
-            if ntype == "eq":
-                return (a == b).cast(pl.Float64)
-            return (a != b).cast(pl.Float64)
+        # signal against signal, 1 or 0
+        if ntype in COMPARISONS:
+            return signal if wrt is None else compare(ntype, signal, wrt)
 
-        # Two-input arithmetic (signal a op signal b)
-        if ntype in ("add", "subtract", "multiply", "divide"):
-            if wrt is None:
-                return signal
-            a = signal.cast(pl.Float64)
-            b = wrt.cast(pl.Float64)
-            if ntype == "add":
-                return a + b
-            if ntype == "subtract":
-                return a - b
-            if ntype == "multiply":
-                return a * b
-            # divide: propagate zero denominator as null (will become NaN in JSON)
-            tmp = pl.DataFrame({"_a": a, "_b": b})
-            return tmp.select(
-                pl.when(pl.col("_b") != 0)
-                .then(pl.col("_a") / pl.col("_b"))
-                .otherwise(None)
-                .cast(pl.Float64)
-            ).to_series()
+        # two signals, and a zero denominator is a missing sample
+        if ntype in ARITHMETIC:
+            return signal if wrt is None else arithmetic(ntype, signal, wrt)
 
         # with nothing wired to wrt these go by time, and by `dt` only when a trial has none
         if ntype in ("derivative", "integral"):
@@ -854,22 +802,21 @@ class LabExecutor:
             )
             return signal
 
-        cls = _FILTER_MAP.get(ntype)
+        cls = FILTER_NODES.get(ntype)
         if cls is None:
             self._skip("It has no operation to run.")
             return signal
 
-        # Strip None values so Pydantic uses field defaults
-        clean = {k: v for k, v in props.items() if v is not None}
+        # an unset box is null, or empty, and leaves the filter's own default
+        clean = {k: v for k, v in props.items() if v not in (None, "")}
         try:
             filt = cls(**clean)
         except Exception as exc:
             self._skip(exc)
             return signal
 
-        tmp = pl.DataFrame({"_s": signal.cast(pl.Float64)})
-        ctx = filt.apply_with_context(tmp["_s"], df)
-        if ctx is not None:
-            return ctx
-        tmp = tmp.with_columns(filt.apply(pl.col("_s")).alias("_s"))
-        return tmp["_s"]
+        try:
+            return filt.filtered(signal.cast(pl.Float64), df)
+        except ValueError as exc:
+            self._skip(exc)
+            return signal

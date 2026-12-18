@@ -34,17 +34,17 @@ Between them, the nodes are grouped like this:
 | Group            | Nodes                                                                                                                                                                                           |
 | :--------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Signal**       | Signal In, Signal Out, **Constant** (a number as a signal) and **Variable** (see [Variables](#variables)).                                                                                      |
-| **Smoothing**    | Low Pass, High Pass, Rolling Mean, Median and Savitzky-Golay, with their parameters as widgets on the node.                                                                                     |
+| **Smoothing**    | Low Pass, High Pass, Rolling Mean, Median, Savitzky-Golay, **Gaussian**, **Hampel** and **Detrend**, with their parameters as widgets on the node.                                              |
 | **Calculus**     | **Derivative** and **Integral**. Each has an optional second input, `wrt`, to differentiate or integrate with respect to another signal instead of time.                                        |
 | **Arithmetic**   | **Expression** (see [Expressions](#expressions)), **Add**, **Subtract**, **Multiply** and **Divide** of two signals, and Scale, Absolute Value, Log, Exp and Power of one.                     |
 | **Trigonometry** | **Trig**: sine, cosine, tangent, their inverses and hyperbolic forms, or a conversion between degrees and radians, as its function says.                                                        |
 | **Comparison**   | **Compare**, which gives 1 where its operator holds between two signals and 0 elsewhere, and Sign.                                                                                              |
 | **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize, Round and **Trim** (see [Trimming](#trimming)).                                                                                                        |
 | **Logic**        | **Select**, **Logic**, **Not** and **Timing** (see [Conditions](#conditions)).                                                                                                                  |
-| **Statistics**   | **Over Time** reduces one signal to a single value, such as its mean. **Across Signals** combines several at each time step: mean, sum, median and so on, or the norm (the length of a vector). |
+| **Statistics**   | **Over Time** reduces a signal to one value, such as its mean. **Across Signals** combines several at each step, or takes their norm. **Rolling Statistic** is a windowed RMS or deviation.     |
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
-| **Frequency**    | **FFT**, the amplitude and frequency of the waves in a signal (see [Frequencies](#frequencies)).                                                                                                |
+| **Frequency**    | **Frequency Filter** (low, high, band pass and band stop, set in Hz) and **FFT**, the amplitude and frequency of a signal's waves (see [Frequencies](#frequencies)).                            |
 | **Display**      | **Inspector**, which plots what is wired to it on the canvas.                                                                                                                                   |
 | **Template**     | Template In and Template Out, and each saved template as one node (see [Templates](#templates)).                                                                                                |
 
@@ -96,6 +96,10 @@ An **FFT** node shows which frequencies a signal holds, which is a quick way to 
 
 To put a spectrum on the main plot, wire each output into its own **Signal Out**, such as `amp` and `freq`, and save the lab. Then pick `Lab/<lab name>/freq` for the X axis and `Lab/<lab name>/amp` for the Y axis. A spectrum has about half as many rows as the trial, and the rest are left empty, so its rows do not line up with time.
 
+A **Frequency Filter** acts on what the FFT shows. Its `mode` is low pass, high pass, band pass or band stop, and its `cutoff` is in hertz (the lower edge of a band, with `upper` as the top). It is a Butterworth filter of the chosen `order`, and the sample rate comes from the trial's time. With `zero_phase` on, the signal is filtered forward and backward, so a peak stays where it was; turn it off to get the lag a filter running on a robot would have. A cutoff at or above half the sample rate is refused, with the rate in the message, and a gap in the signal is left as it is.
+
+The other smoothing nodes need no cutoff. **Gaussian** blurs over a `width` in seconds, with no lag or ringing. **Hampel** replaces a sample that is several scaled median deviations from its neighbors, which removes single spikes. **Detrend** subtracts a polynomial fitted to the signal, to remove a drift.
+
 ---
 
 ## Building a graph with SensAI
@@ -124,14 +128,15 @@ SensAI does not save labs or plot their outputs, and it does not add FFT or Insp
 
 ## The toolbar
 
-| Button         | What it does                                                       |
-| :------------- | :----------------------------------------------------------------- |
-| **Save**       | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).        |
-| **Add**        | Opens the list of nodes, and adds one in the middle of the canvas. |
-| **Revalidate** | Checks again that every signal the lab reads exists in this trial. |
-| **Fit**        | Zooms the canvas to show the whole graph (++ctrl+shift+f++).       |
-| **Format**     | Lays the nodes out in tidy columns (++shift+alt+f++).              |
-| **Lineage**    | Shows what the lab is built from and what uses it.                 |
+| Button          | What it does                                                                            |
+| :-------------- | :-------------------------------------------------------------------------------------- |
+| **Save**        | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).                              |
+| **Add**         | Opens the list of nodes, and adds one in the middle of the canvas.                      |
+| **Revalidate**  | Checks again that every signal the lab reads exists in this trial.                      |
+| **Copy script** | Copies the lab as Python (see [Copying a lab as a script](#copying-a-lab-as-a-script)). |
+| **Fit**         | Zooms the canvas to show the whole graph (++ctrl+shift+f++).                            |
+| **Format**      | Lays the nodes out in tidy columns (++shift+alt+f++).                                   |
+| **Lineage**     | Shows what the lab is built from and what uses it.                                      |
 
 Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time you save it.
 
@@ -165,9 +170,52 @@ A saved lab's outputs become **signals of the trial**. Close the Lab and open th
 
 !!! note "Lab signals are not stored in your data"
 
-    A lab's outputs live in the Dojo only. They are not written into `telemetry.parquet`, so a script that reads the file with [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md) will not see them. To keep one, express the same steps in code.
+    A lab's outputs live in the Dojo only. They are not written into `telemetry.parquet`, so a script that reads the file with [`MojoDataFrame`](../mojo-dataframe/mojo-dataframe.md) will not see them. To use one in a script, [copy the lab as Python](#copying-a-lab-as-a-script).
 
-The **Saved labs** list on the left marks each one as a `lab` or a `tmpl` (template). Rest the pointer on one to see when it was last edited and what it reads and makes. Drag the list's right edge to make it wider. The refresh button at its top reads the labs and folders again, for ones made or changed somewhere else.
+### Copying a lab as a script
+
+**Copy script** in the toolbar copies the open lab as a Python function, `<lab>_signals`, that adds the lab's outputs to a trial's data as `Lab/<lab name>/<label>` and their metadata to the column metadata. Each node becomes one statement that calls what the Lab calls, so the script gives the same values. A lab with no name yet cannot be copied, since its signals are named after it.
+
+def box1_speed_signals(
+    df: mojo.utils.MojoDataFrame,
+    column_metadata: dict[str, mojo.utils.ColumnMetadata],
+) -> tuple[mojo.utils.MojoDataFrame, dict[str, mojo.utils.ColumnMetadata]]:
+    """The signals of the Signal Lab `box1-speed`, added to `df` as `Lab/box1-speed/<label>`."""
+    signal_in_1 = df["Bodies/box1/xpos:x"].cast(float)
+    frequency_filter_2 = mojo.utils.filters.FrequencyFilter(cutoff=8.0).filtered(
+        signal_in_1, df
+    )
+    derivative_3 = mojo.utils.filters.calculus.derivative(
+        frequency_filter_2,
+        time=df["time"],
+    )
+    df = df.with_columns(
+        derivative_3.alias("Lab/box1-speed/speed"),
+    )
+    column_metadata = {
+        **column_metadata,
+        "Lab/box1-speed/speed": mojo.utils.ColumnMetadata.validated(
+            {"unit": "meter / second", "quantity": "speed"},
+        ),
+    }
+    return df, column_metadata
+
+
+
+Paste it into a `post_process.py` that has `import mujoco_mojo as mojo`, and call it on a trial's data, with the metadata you have:
+
+column_metadata: dict[str, mojo.utils.ColumnMetadata] = {}
+df, column_metadata = box1_speed_signals(df, column_metadata)
+
+# the lab's output is a column like any other
+print(df["Lab/box1-speed/speed"].max())
+print(column_metadata["Lab/box1-speed/speed"].unit)
+
+A lab that reads another lab's output comes with that lab's function, called first. Nodes that only show something, such as an Inspector, are left out. A Variable node is refused for now, since a script is not given the trial's values, and so is a lab with an input that is not wired or a node with a setting that is not valid. The message names the node. A signal the lab reads that the data does not have is an error in the script, where the Lab would read zeros.
+
+A plot of a lab's output in the Dojo needs no copying: its [Trendify script](../../workflow/post-processing.md#configuring-a-plot-in-dojo) includes the functions of the labs it plots, so the script runs on its own.
+
+The **Saved labs** list on the left marks each one as a `lab` or a `tmpl` (template). Rest the pointer on the info icon of one to see when it was last edited and what it reads and makes. Drag the list's right edge to make it wider. The refresh button at its top reads the labs and folders again, for ones made or changed somewhere else.
 
 Click a lab to look at it. Its tab is in _italics_, and the next lab you click takes its place, so looking around does not pile up tabs. It stays once you edit or save it, when you double-click it, or when you drag it onto the canvas or the tabs instead of clicking.
 

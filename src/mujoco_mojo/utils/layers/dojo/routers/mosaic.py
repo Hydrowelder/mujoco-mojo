@@ -54,6 +54,7 @@ from .. import (
     lab_move,
     lab_problems,
     lab_run,
+    lab_script,
     lab_trash,
     lab_variables,
     shared,
@@ -858,10 +859,13 @@ async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
     """
     Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
 
-    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
+    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, with the functions of the saved labs the plot reads ahead of it, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
     """
     try:
-        return {"script": config.to_trendify_script()}
+        # imported here, as `to_trendify_script` does, so Jinja loads on first use
+        from ..plot_script import render_with_saved_labs
+
+        return {"script": render_with_saved_labs(config, _resolve_lab_path)}
     except Exception as exc:
         logger.exception("Could not write the Trendify script")
         raise HTTPException(
@@ -1218,6 +1222,28 @@ async def find_lab_problems(
 ) -> list[lab_problems.LabProblem]:
     """What is wrong with a lab as it is on the canvas, saved or not, when run on a trial."""
     return await asyncio.to_thread(_find_lab_problems, graph, trial_id)
+
+
+def _lab_script(graph: LabGraph, name: str) -> str:
+    lab = _sanitize_lab_name(name)
+    graphs = lab_script.read_graphs(
+        [lab], _resolve_lab_path, {lab: graph.model_dump(mode="json")}
+    )
+    return lab_script.render_lab_functions([lab], graphs)
+
+
+@router.post("/api/lab-script")
+async def write_lab_script(graph: LabGraph, name: str) -> dict[str, str]:
+    """
+    The Python that does what a lab does, as it is on the canvas, for the lab named `name`.
+
+    The labs it reads are saved ones, written as functions of their own. A lab that cannot be written is refused with the reason as the detail.
+    """
+    try:
+        script = await asyncio.to_thread(_lab_script, graph, name)
+    except lab_script.LabScriptError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"script": script}
 
 
 @router.get("/api/lab-folders")
@@ -1583,6 +1609,16 @@ async def get_trial_data(
             meta = column_meta.get(col)
             return meta.transform_type if meta else None
 
+        def _run_stack(col: str, series: pl.Series, stack: list[Any]) -> pl.Series:
+            for f in stack:
+                f = origin_for_positions_only(f, _transform_type_of(col))
+                try:
+                    series = f.filtered(series, exec_df)
+                except ValueError as exc:
+                    # a setting the signal cannot take, such as a cutoff above what its sampling allows
+                    filter_errors.append(_format_filter_error(exc))
+            return series
+
         # ── build response data, applying per-column filters where present ────
         for col in requested:
             if col.startswith(f"{_LAB_PREFIX}/"):
@@ -1590,16 +1626,7 @@ async def get_trial_data(
                 filter_list = col_filters.get(col)
                 if filter_list and col in data:
                     series = pl.Series(name=col, values=data[col], dtype=pl.Float64)
-                    for f in filter_list:
-                        f = origin_for_positions_only(f, _transform_type_of(col))
-                        ctx = f.apply_with_context(series, exec_df)
-                        if ctx is not None:
-                            series = ctx
-                        else:
-                            tmp = pl.DataFrame({col: series})
-                            tmp = tmp.with_columns(f.apply(pl.col(col)).alias(col))
-                            series = tmp[col]
-                    data[col] = _json_safe_list(series)
+                    data[col] = _json_safe_list(_run_stack(col, series, filter_list))
                 continue
             if col not in df.columns:
                 continue
@@ -1608,16 +1635,7 @@ async def get_trial_data(
             if filter_list:
                 if series.dtype != pl.Float64:
                     series = series.cast(pl.Float64)
-                for f in filter_list:
-                    f = origin_for_positions_only(f, _transform_type_of(col))
-                    # context-aware filters (e.g. derivative/integral wrt another col)
-                    ctx = f.apply_with_context(series, exec_df)
-                    if ctx is not None:
-                        series = ctx
-                    else:
-                        tmp = pl.DataFrame({col: series})
-                        tmp = tmp.with_columns(f.apply(pl.col(col)).alias(col))
-                        series = tmp[col]
+                series = _run_stack(col, series, filter_list)
             data[col] = _json_safe_list(series)
 
         if max_points is not None:

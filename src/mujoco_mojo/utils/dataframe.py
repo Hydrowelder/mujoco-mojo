@@ -795,14 +795,7 @@ class MojoNamespace:
                 if not f.enabled:
                     continue
                 f = origin_for_positions_only(f, transform_type)
-                contextual = f.apply_with_context(series, self._df)
-                if contextual is not None:
-                    series = contextual
-                    continue
-                stepped = self._df.with_columns(series.alias(col_name))
-                series = stepped.select(f.apply(pl.col(col_name)).alias(col_name))[
-                    col_name
-                ]
+                series = f.filtered(series, self._df)
             filtered.append(series.alias(col_name))
 
         return _MojoFrame.from_pl(self._df.with_columns(filtered))

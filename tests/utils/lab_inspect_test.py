@@ -23,7 +23,7 @@ from mujoco_mojo.utils.layers.dojo import (
 )
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
-from mujoco_mojo.utils.layers.dojo.lab_spectrum import spectrum
+from mujoco_mojo.utils.filters.frequency import spectrum
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 

@@ -268,6 +268,7 @@ import {
   type RawLabSchema,
 } from "./lib/lab";
 import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
+import { copyScriptTip, labScriptUrl, refusalMessage } from "./lib/lab-script";
 import { drawInspector, type Box } from "./lib/inspector-plot";
 import { drawSpinner } from "./lib/canvas-spinner";
 import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder } from "./lib/lab-wiring";
@@ -988,6 +989,31 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const name = this.labName.trim();
       if (name) void this.saveLabAs(name);
       else this.askLabName();
+    },
+    // the open lab as Python, from the graph on the canvas; its signals are named after the lab, so it needs a name
+    async copyLabScript() {
+      const name = this.labName.trim();
+      const graph = window.mojoLabSerialize?.();
+      if (!name || !graph) return;
+      try {
+        const resp = await fetch(labScriptUrl(name), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graph),
+        });
+        if (!resp.ok) {
+          const body: unknown = await resp.json().catch(() => null);
+          this.notify(`Could not copy the lab as a script: ${refusalMessage(body, resp.statusText)}`, "error");
+          return;
+        }
+        const { script } = (await resp.json()) as { script: string };
+        await (Alpine.store("dojo") as DojoStore).copyText(script, "Copied the lab as a script");
+      } catch (err) {
+        this.notify(`Could not copy the lab as a script: ${String(err)}`, "error");
+      }
+    },
+    labScriptTip(): string {
+      return copyScriptTip(this.labName);
     },
     // a lab with no name yet is named in the saved labs, which may be hidden
     askLabName() {

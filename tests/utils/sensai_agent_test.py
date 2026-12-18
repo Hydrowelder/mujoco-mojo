@@ -2818,7 +2818,7 @@ class TestChatRoute:
         )
         assert said == "Here it is.\n\n"
         assert block
-        assert "`*velocity_records(df, column_metadata, once=once)`" in use
+        assert "`*velocity_records(trial)`" in use
         assert "**Export > Trendify Script** copies the same code." in use
         assert data["plot_config_update"] is None
 

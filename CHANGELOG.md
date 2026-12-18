@@ -12,6 +12,9 @@
 - A Signal Out node can put its signal on the plot
 - A Signal Lab Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
 - A Signal Lab FFT node gives the amplitude and frequency of a signal, to inspect or plot
+- Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
+- A Signal Lab can be copied as Python, and a plot's Trendify script includes the labs it uses
+- `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 - A Signal Lab Variable node gives the trial number, a named value or a metric as a signal
 - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Signal Lab Select, Logic, Not, and Timing nodes
