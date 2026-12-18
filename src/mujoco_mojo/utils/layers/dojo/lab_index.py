@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Collection, Iterable
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -18,12 +20,16 @@ from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 from . import lab_run
 from .lab_executor import LabExecutor
+from .lab_graph import LabGraph
 
 __all__ = [
     "LabSummary",
+    "SavedLab",
     "column_metadata",
     "forget",
     "lab_columns",
+    "read_graph",
+    "read_graphs",
     "read_labs",
     "revision_of",
 ]
@@ -55,6 +61,21 @@ _Stamp = tuple[int, int, int, int]
 
 # for each folder, what each of its files gave
 _kept: dict[Path, dict[Path, tuple[_Stamp, LabSummary]]] = {}
+
+
+class SavedLab(BaseModel):
+    """A saved lab as written and as read. Both are shared by everyone who asks, so neither may be changed."""
+
+    raw: dict[str, Any]
+    graph: LabGraph
+
+
+# what each file held when it was last read: the lab, or why it could not be read
+_graphs: dict[Path, tuple[_Stamp, SavedLab | str]] = {}
+
+
+def _stamp_of(stat: os.stat_result) -> _Stamp:
+    return (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
 
 
 def revision_of(content: bytes) -> str:
@@ -92,7 +113,7 @@ def read_labs(folder: Path) -> list[LabSummary]:
     for path in folder.rglob("*.json"):
         try:
             stat = path.stat()
-            stamp = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
+            stamp = _stamp_of(stat)
             entry = before.get(path)
             if entry is None or entry[0] != stamp:
                 name = path.relative_to(folder).with_suffix("").as_posix()
@@ -111,10 +132,52 @@ def read_labs(folder: Path) -> list[LabSummary]:
     )
 
 
+def read_graph(path: Path) -> SavedLab:
+    """
+    The lab in a file, read again only when the file changed.
+
+    Raises:
+        ValueError: If the file cannot be read as a lab, with why.
+        OSError: If it cannot be opened.
+
+    """
+    stamp = _stamp_of(path.stat())
+    kept = _graphs.get(path)
+    if kept is None or kept[0] != stamp:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            result: SavedLab | str = SavedLab(
+                raw=raw, graph=LabGraph.model_validate(raw)
+            )
+        except ValueError as exc:
+            logger.warning(f"Could not read the lab {path}: {exc}")
+            result = str(exc).split("\n")[0]
+        kept = _graphs[path] = (stamp, result)
+    if isinstance(kept[1], str):
+        raise ValueError(kept[1])
+    return kept[1]
+
+
+def read_graphs(
+    folder: Path,
+) -> tuple[dict[str, SavedLab], dict[str, str]]:
+    """Every saved lab under `folder` by name, and why each that cannot be read cannot."""
+    found: dict[str, SavedLab] = {}
+    unread: dict[str, str] = {}
+    for path in sorted(folder.rglob("*.json")):
+        name = path.relative_to(folder).with_suffix("").as_posix()
+        try:
+            found[name] = read_graph(path)
+        except (ValueError, OSError) as exc:
+            unread[name] = str(exc).split("\n")[0]
+    return found, unread
+
+
 def forget(path: Path) -> None:
     """Has a lab we just wrote read again, since two writes close together can leave a file's stamp as it was."""
     for entries in list(_kept.values()):
         entries.pop(path, None)
+    _graphs.pop(path, None)
 
 
 def lab_columns(labs: Iterable[LabSummary], recorded: Collection[str]) -> list[str]:

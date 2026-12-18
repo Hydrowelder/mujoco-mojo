@@ -73,6 +73,8 @@ from mujoco_mojo.utils.filters.logic import (
     held,
     invert,
     latch,
+    match,
+    parse_cases,
     select,
     trim,
 )
@@ -89,6 +91,7 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import (
     ExpressionSettings,
     LabGraph,
     LogicSettings,
+    MatchSettings,
     TimingSettings,
     is_bypassed,
 )
@@ -246,17 +249,27 @@ class LabExecutor:
         return is_bypassed(cls._bare_type(node), node.get("flags"))
 
     @property
+    def _inside(self) -> list[LabExecutor]:
+        """The graphs that Template and Group nodes hold, each as an executor, since what they read the lab reads."""
+        return [
+            LabExecutor(graph, inspectors=False)
+            for n in self.nodes.values()
+            if self._bare_type(n) == "template_ref"
+            if (graph := n.get("properties", {}).get("graph"))
+        ]
+
+    @property
     def signal_in_columns(self) -> list[str]:
-        """Column names used by all Signal In nodes - used for validation."""
+        """Column names used by all Signal In nodes, those inside held graphs included - used for validation."""
         return [
             n.get("properties", {}).get("column", "")
             for n in self.nodes.values()
             if self._bare_type(n) == "signal_in"
-        ]
+        ] + [column for inner in self._inside for column in inner.signal_in_columns]
 
     @property
     def frame_columns(self) -> list[str]:
-        """The quaternion and origin signals that Rotation and Translation nodes name."""
+        """The quaternion and origin signals that Rotation and Translation nodes name, those inside held graphs included."""
         return [
             column
             for n in self.nodes.values()
@@ -264,18 +277,17 @@ class LabExecutor:
             and not self._bypassed(n)
             for key in ("quat_col", "origin_col")
             if (column := n.get("properties", {}).get(key))
-        ]
+        ] + [column for inner in self._inside for column in inner.frame_columns]
 
     @property
     def variable_names(self) -> set[str]:
         """The trial values that Variable nodes give, those of held templates included."""
         names: set[str] = set()
         for n in self.nodes.values():
-            props = n.get("properties", {})
             if self._bare_type(n) == "variable":
-                names.add(str(props.get("name") or TRIAL_NUMBER))
-            elif self._bare_type(n) == "template_ref" and props.get("graph"):
-                names |= LabExecutor(props["graph"], inspectors=False).variable_names
+                names.add(str(n.get("properties", {}).get("name") or TRIAL_NUMBER))
+        for inner in self._inside:
+            names |= inner.variable_names
         return names
 
     @property
@@ -286,7 +298,7 @@ class LabExecutor:
             for n in self.nodes.values()
             if self._bare_type(n) == "template_ref"
             if (name := n.get("properties", {}).get("name"))
-        ]
+        ] + [name for inner in self._inside for name in inner.template_names]
 
     @property
     def frame_dependencies(self) -> set[str]:
@@ -327,6 +339,8 @@ class LabExecutor:
             base = column.rsplit(":", 1)[0]
             deps.update(f"{base}:{k}" for k in ("x", "y", "z"))
 
+        for inner in self._inside:
+            deps |= inner.frame_dependencies
         return deps
 
     @property
@@ -510,6 +524,11 @@ class LabExecutor:
                     continue
                 slot_data[nid][0] = select(found[0], found[1], found[2])
 
+            elif ntype == "match":
+                result = self._match(node, slot_data)
+                if result is not None:
+                    slot_data[nid][0] = result
+
             elif ntype == "logic":
                 inputs = self._wired_signals(node, slot_data)
                 if not inputs:
@@ -623,6 +642,28 @@ class LabExecutor:
             for i in range(len(node.get("inputs", [])))
             if (s := self._get_input(node, i, slot_data)) is not None
         ]
+
+    def _match(
+        self, node: dict[str, Any], slot_data: dict[int, dict[int, pl.Series]]
+    ) -> pl.Series | None:
+        """What a Match node gives, or its first signal after the selector when it cannot be worked out."""
+        selector = self._get_input(node, 0, slot_data)
+        results = [
+            self._get_input(node, slot, slot_data)
+            for slot in range(1, len(node.get("inputs", [])))
+        ]
+        while results and results[-1] is None:
+            results.pop()
+        if selector is None or not results:
+            return None
+        try:
+            settings = MatchSettings(**node.get("properties", {}))
+            return match(
+                selector, parse_cases(settings.cases), results, settings.otherwise
+            )
+        except (ValidationError, ValueError) as exc:
+            self._skip(exc)
+            return next((r for r in results if r is not None), None)
 
     def _expression(
         self,

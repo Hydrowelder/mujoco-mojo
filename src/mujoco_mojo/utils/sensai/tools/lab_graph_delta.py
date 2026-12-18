@@ -993,6 +993,8 @@ def operation_list() -> str:
         if node_type.repeats:
             names.append("...")
         line = f"- {node_type.name}({', '.join(names)}): {node_type.description}"
+        if node_type.keywords:
+            line += f" Also: {', '.join(node_type.keywords[:4])}."
         if node_type.fields:
             settings = [_listed(node_type, field) for field in node_type.fields]
             line += f" Settings: {', '.join(settings)}."
@@ -1006,12 +1008,16 @@ def describe_operations(operation: str) -> str:
     if node_type is None:
         return f'There is no operation "{operation}". The operations are: {", ".join(_OFFERED)}.'
     lines = [f"{node_type.name}: {node_type.description}"]
+    if node_type.keywords:
+        lines.append(f"Also looked for as: {', '.join(node_type.keywords)}.")
     if node_type.fields:
         lines.append("Settings, each written as name=value:")
         for field in node_type.fields:
             line = field_line(node_type.settings, field, by_alias=False)
             if (choices := node_type.choices(field)) and len(choices) <= _MAX_CHOICES:
-                line += f". One of: {', '.join(choices)}"
+                docs = node_type.choice_docs(field)
+                spelled = [f"{c} ({docs[c]})" if c in docs else c for c in choices]
+                line += f". One of: {', '.join(spelled)}"
             lines.append(line)
     else:
         lines.append("It has no settings.")

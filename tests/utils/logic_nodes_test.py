@@ -14,6 +14,8 @@ from mujoco_mojo.utils.filters.logic import (
     held,
     invert,
     latch,
+    match,
+    parse_cases,
     select,
     trim,
 )
@@ -72,6 +74,54 @@ class TestFunctions:
         result = select(FLAG, then, otherwise)
 
         assert result.to_list() == [10.0, 2.0, 3.0, None, 10.0, None]
+
+    def test_match_takes_the_signal_of_the_case_the_selector_equals(self) -> None:
+        other = pl.Series([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
+
+        result = match(FLAG, [0.0, 1.0], [SIGNAL, other])
+
+        assert result.to_list() == [1.0, 20.0, 30.0, None, 5.0, 60.0]
+
+    def test_match_gives_otherwise_where_no_case_matches(self) -> None:
+        assert match(FLAG, [1.0, 2.0], [SIGNAL], 9.0).to_list() == [
+            9.0,
+            2.0,
+            3.0,
+            None,
+            9.0,
+            6.0,
+        ]
+        assert match(FLAG, [1.0], [SIGNAL]).to_list() == [
+            None,
+            2.0,
+            3.0,
+            None,
+            None,
+            6.0,
+        ]
+
+    def test_match_takes_the_first_of_two_equal_cases(self) -> None:
+        other = pl.Series([10.0] * 6)
+
+        assert match(FLAG, [1.0, 1.0], [SIGNAL, other]).to_list()[1] == 2.0
+
+    def test_match_never_matches_a_signal_that_is_not_wired(self) -> None:
+        other = pl.Series([10.0] * 6)
+
+        result = match(FLAG, [0.0, 1.0], [None, other], -1.0)
+
+        assert result.to_list() == [-1.0, 10.0, 10.0, None, -1.0, 10.0]
+
+    def test_match_refuses_a_signal_with_no_case(self) -> None:
+        with pytest.raises(ValueError, match="2 signals are wired for 1 cases"):
+            match(FLAG, [1.0], [SIGNAL, SIGNAL])
+
+    def test_the_cases_are_numbers_between_commas(self) -> None:
+        assert parse_cases("0, 1.5,2 ,") == [0.0, 1.5, 2.0]
+        with pytest.raises(ValueError, match="not a list of numbers"):
+            parse_cases("0, one")
+        with pytest.raises(ValueError, match="no cases"):
+            parse_cases(" ,")
 
     def test_latch_stays_true_and_keeps_gaps(self) -> None:
         assert latch(FLAG).to_list() == [0.0, 1.0, 1.0, None, 1.0, 1.0]
@@ -164,6 +214,29 @@ class TestNodes:
 
         assert values == [10.0, 2.0, 3.0, None, 50.0, 6.0]
 
+    def test_match(self) -> None:
+        values, _ = run(
+            graph("Logic/match", ["f", "x", "y"], {"cases": "0, 1", "otherwise": 7})
+        )
+
+        assert values == [1.0, 20.0, 30.0, None, 5.0, 60.0]
+
+    def test_match_with_cases_that_do_not_fit_is_passed_through_and_says_why(
+        self,
+    ) -> None:
+        executor = LabExecutor(graph("Logic/match", ["f", "x", "y"], {"cases": "1"}))
+        values = executor.execute(FRAME)["out"].to_list()
+
+        assert values == SIGNAL.to_list()
+        assert "2 signals are wired for 1 cases" in next(
+            iter(executor.passed_through.values())
+        )
+
+    def test_match_skips_a_signal_left_unwired_between_two(self) -> None:
+        values, _ = run(graph("Logic/match", ["f", None, "y"], {"cases": "0, 1"}))
+
+        assert values == [None, 20.0, 30.0, None, None, 60.0]
+
     def test_logic_and_not(self) -> None:
         both, _ = run(graph("Logic/logic", ["f", "x"], {"operator": "and"}))
         opposite, _ = run(graph("Logic/not", ["f"]))
@@ -213,6 +286,9 @@ METADATA = {
         # the condition's unit has no say
         ("Logic/select", ["f", "x", "y"], "m"),
         ("Logic/select", ["x", "x", "f"], None),
+        # the selector's unit has no say either
+        ("Logic/match", ["f", "x", "y"], "m"),
+        ("Logic/match", ["x", "x", "f"], None),
         ("Logic/logic", ["x", "y"], "dimensionless"),
         ("Logic/not", ["x"], "dimensionless"),
         ("Logic/timing", ["x"], "dimensionless"),
@@ -244,4 +320,33 @@ def test_sensai_can_add_and_wire_the_new_nodes() -> None:
 
     executor = LabExecutor(draft.graph.model_dump(mode="json"))
     assert "out" in executor.execute(FRAME)
+    assert executor.passed_through == {}
+
+
+def test_sensai_adds_a_match_with_its_cases() -> None:
+    draft = engine.add_nodes(
+        engine.LabDraft(),
+        [
+            engine.NewNode(
+                name="chosen",
+                operation="match",
+                inputs=["f", "x", "y"],
+                settings=["cases=0, 1", "otherwise=7"],
+            ),
+            engine.NewNode(
+                name="out", operation="signal_out", inputs=["chosen"], settings=None
+            ),
+        ],
+        ["time", "x", "y", "f"],
+    )
+
+    executor = LabExecutor(draft.graph.model_dump(mode="json"))
+    assert executor.execute(FRAME)["out"].to_list() == [
+        1.0,
+        20.0,
+        30.0,
+        None,
+        5.0,
+        60.0,
+    ]
     assert executor.passed_through == {}

@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inputCount, inputNames, labPicker, searchNodes, type LabNodeInfo, type LabPickerNode } from "./lab-picker";
 
 function info(type: string, extra: Partial<LabNodeInfo> = {}): LabNodeInfo {
-  return { type, description: "", inputs: ["signal"], required: 1, repeats: false, settings: [], ...extra };
+  return { type, description: "", keywords: [], inputs: ["signal"], required: 1, repeats: false, settings: [], ...extra };
 }
 
-function choice(name: string, choices: string[]): LabNodeInfo["settings"][number] {
-  return { name, description: "", default: choices[0], choices };
+function choice(
+  name: string,
+  choices: string[],
+  choice_docs: Record<string, string> = {},
+): LabNodeInfo["settings"][number] {
+  return { name, description: "", default: choices[0], choices, choice_docs };
 }
 
 function node(type: string, title: string, extra: Partial<LabNodeInfo> = {}): LabPickerNode {
@@ -50,6 +54,37 @@ describe("searchNodes", () => {
     expect(labels("sin")).toEqual(["Trig · sin", "Trig · sinh"]);
     expect(labels("arcsin")).toEqual(["Trig · asin"]);
     expect(labels("norm")).toEqual(["Across Signals · norm"]);
+  });
+
+  it("finds a node by its keywords, as if finds Select", () => {
+    const nodes = [
+      node("Logic/select", "Select", { keywords: ["if", "else", "ternary"] }),
+      node("Logic/not", "Not", { keywords: ["invert"] }),
+    ];
+
+    expect(searchNodes(nodes, "if").map((e) => e.label)).toEqual(["Select"]);
+    expect(searchNodes(nodes, "tern").map((e) => e.label)).toEqual(["Select"]);
+    expect(searchNodes(nodes, "invert").map((e) => e.label)).toEqual(["Not"]);
+  });
+
+  it("does not list a node twice when its title and keywords both match", () => {
+    const nodes = [node("Logic/select", "Select", { keywords: ["select"] })];
+
+    expect(searchNodes(nodes, "select")).toHaveLength(1);
+  });
+
+  it("finds a choice by what it does", () => {
+    const nodes = [
+      node("Comparison/compare", "Compare", {
+        settings: [choice("operator", ["gt", "lt"], { gt: "a is greater than b", lt: "a is less than b" })],
+      }),
+    ];
+    const found = searchNodes(nodes, "greater");
+
+    expect(found.map((e) => e.label)).toEqual(["Compare · gt"]);
+    expect(found[0]?.settings).toEqual({ operator: "gt" });
+    // a term too short to mean anything does not list every choice
+    expect(searchNodes(nodes, "th").map((e) => e.label)).toEqual([]);
   });
 
   it("keeps a search's matches by category, the best match first", () => {

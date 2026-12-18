@@ -344,7 +344,8 @@ def test_the_agent_is_told_each_operation_and_its_settings() -> None:
     )
     assert describe_operations("sign").endswith("It has no settings.")
     assert "Settings: func=sin|cos|" in operation_list()
-    assert "One of: gt, gte, lt" in describe_operations("compare")
+    assert "One of: gt (a is greater than b), gte (" in describe_operations("compare")
+    assert "Also looked for as: if, else" in describe_operations("select")
     assert describe_operations("fft").startswith('There is no operation "fft"')
 
 

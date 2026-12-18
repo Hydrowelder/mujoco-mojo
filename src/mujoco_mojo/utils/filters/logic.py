@@ -18,6 +18,8 @@ __all__ = [
     "held",
     "invert",
     "latch",
+    "match",
+    "parse_cases",
     "select",
     "stretches",
     "trim",
@@ -111,6 +113,38 @@ def select(condition: pl.Series, then: pl.Series, otherwise: pl.Series) -> pl.Se
     truth, missing = _truth(condition)
     chosen = np.where(truth, values_of(then), values_of(otherwise))
     return _series(then.name, np.where(missing, np.nan, chosen))
+
+
+def parse_cases(text: str) -> list[float]:
+    """The numbers in a comma separated list, such as `0, 1, 2`."""
+    try:
+        cases = [float(part) for part in text.split(",") if part.strip()]
+    except ValueError:
+        raise ValueError(f'The cases "{text}" are not a list of numbers.') from None
+    if not cases:
+        raise ValueError("There are no cases to match.")
+    return cases
+
+
+def match(
+    selector: pl.Series,
+    cases: list[float],
+    results: list[pl.Series | None],
+    otherwise: float | None = None,
+) -> pl.Series:
+    """The first of `results` whose case equals `selector`, sample by sample, and `otherwise` (missing when None) where none does. A result of None never matches. Missing where the selector is."""
+    if len(results) > len(cases):
+        raise ValueError(
+            f"{len(results)} signals are wired for {len(cases)} cases, so the last has none."
+        )
+    chosen = np.full(len(selector), np.nan if otherwise is None else otherwise)
+    values = values_of(selector)
+    # from the last so that the first case that matches wins
+    for case, result in reversed(list(zip(cases, results, strict=False))):
+        if result is not None:
+            chosen = np.where(values == case, values_of(result), chosen)
+    name = next((r.name for r in results if r is not None), selector.name)
+    return _series(name, np.where(np.isnan(values), np.nan, chosen))
 
 
 def latch(signal: pl.Series) -> pl.Series:

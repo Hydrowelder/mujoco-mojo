@@ -195,6 +195,7 @@ RULES: dict[str, _Rule] = {
     "round": _keep,
     "trim": _keep,
     "select": _keep,
+    "match": _keep,
     # worked out from its text in `derive`
     "expression": _unknown,
     "logic": _pure,
@@ -427,6 +428,14 @@ def derive(
             measures[node.id, 0] = (
                 _agreed(node, inputs[1:], constants[1:], warnings)
                 if len(inputs) == 3
+                else None
+            )
+        elif node.kind == "match":
+            # the selector only chooses, so the signals after it are what must agree
+            wired = bool(node.inputs) and node.inputs[0].link is not None
+            measures[node.id, 0] = (
+                _agreed(node, inputs[1:], constants[1:], warnings)
+                if wired and len(inputs) > 1
                 else None
             )
         else:

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+import pytest
 
 from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.layers.dojo import lab_index, lab_run
@@ -91,6 +92,50 @@ class TestReadLabs:
 
         assert lab.name == "broken"
         assert lab.signal_in_columns == lab.outputs == []
+
+
+class TestReadGraphs:
+    def test_a_lab_is_parsed_once_until_its_file_changes(self, tmp_path: Path) -> None:
+        path = save(tmp_path, "a", "time")
+        first = lab_index.read_graph(path)
+
+        assert lab_index.read_graph(path) is first
+
+        save(tmp_path, "a", "other")
+        again = lab_index.read_graph(path)
+
+        assert again is not first
+        assert again.raw["nodes"][0]["properties"]["column"] == "other"
+
+    def test_every_lab_is_read_with_the_ones_that_cannot_be_apart(
+        self, tmp_path: Path
+    ) -> None:
+        save(tmp_path, "folder/a", "time")
+        (tmp_path / "broken.json").write_text("not json")
+
+        found, unread = lab_index.read_graphs(tmp_path)
+
+        assert list(found) == ["folder/a"]
+        assert [n.id for n in found["folder/a"].graph.nodes] == [1, 2]
+        assert list(unread) == ["broken"]
+
+    def test_a_file_that_cannot_be_read_says_why_without_being_parsed_again(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "broken.json"
+        path.write_text("not json")
+
+        for _ in range(2):
+            with pytest.raises(ValueError, match="Expecting value"):
+                lab_index.read_graph(path)
+
+    def test_a_lab_we_wrote_is_read_again(self, tmp_path: Path) -> None:
+        path = save(tmp_path, "a", "time")
+        first = lab_index.read_graph(path)
+
+        lab_index.forget(path)
+
+        assert lab_index.read_graph(path) is not first
 
 
 class TestColumns:

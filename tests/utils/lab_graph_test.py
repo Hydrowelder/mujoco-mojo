@@ -229,6 +229,29 @@ def test_the_picker_is_told_of_every_node_and_its_choices() -> None:
     assert statistic["description"]
 
 
+def test_every_choice_of_a_setting_says_what_it_does() -> None:
+    chosen = {
+        (node.name, field): node.choices(field)
+        for node in NODE_TYPES.values()
+        for field in node.fields
+        if len(node.choices(field)) > 1
+    }
+
+    assert set(lab_graph.CHOICE_DOCS) == set(chosen)
+    for (name, field), choices in chosen.items():
+        assert set(lab_graph.CHOICE_DOCS[name, field]) == set(choices), (name, field)
+
+
+def test_the_picker_is_given_the_docs_and_keywords() -> None:
+    catalog = {node["type"]: node for node in node_catalog()}
+    compare = catalog["Comparison/compare"]
+    (operator,) = compare["settings"]
+
+    assert operator["choice_docs"]["gt"] == "a is greater than b"
+    assert "if" in catalog["Logic/select"]["keywords"]
+    assert catalog["Signal/constant"]["keywords"] == []
+
+
 def _body(name: str) -> str:
     """The function that defines a hand-written node, up to where its title is set."""
     start = TEMPLATE.index(f"function {name}()")

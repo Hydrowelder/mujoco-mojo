@@ -273,6 +273,7 @@ import { drawInspector, type Box } from "./lib/inspector-plot";
 import { drawSpinner } from "./lib/canvas-spinner";
 import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder } from "./lib/lab-wiring";
 import { equalsWidget, parseBox, signalEnums } from "./lib/lab-trim";
+import { groupNodes, isGroup, ungroupNode } from "./lib/lab-group";
 import { drawPeek, hoveredWire, wirePeek, type LabCanvas } from "./lib/lab-peek";
 import {
   EXPANDED_POINTS,
@@ -328,6 +329,8 @@ import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
 import type { PlotUpdateDetail } from "./lib/sensai";
 import { labLineage } from "./lib/lab-lineage";
+import { rememberClosed, reopenClosed, type ClosedLabTab } from "./lib/lab-closed";
+import { findNodes, FIND_LIMIT, kindOf } from "./lib/lab-find";
 import {
   LAB_DRAG_TYPE,
   canMoveLab,
@@ -350,6 +353,7 @@ import {
   type TrashedLab,
 } from "./lib/lab-list";
 import { labPicker } from "./lib/lab-picker";
+import { labHover } from "./lib/lab-hover";
 import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
 import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
@@ -871,6 +875,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // multi-select for bulk-closing/duplicating lab tabs - see the matching
     // selectedPlotTabIds fields below for the shared semantics.
     selectedLabTabIds: [] as string[],
+    // the tabs closed lately, which can be reopened until the page is left
+    labClosed: [] as ClosedLabTab[],
+    // finding a node on the canvas
+    labFindOpen: false,
+    labFindQuery: "",
+    labFindIndex: 0,
     _labTabSelectionAnchorId: null as string | null,
     // the saved lab or folder being dragged, and the folder it would drop into
     labDrag: null as LabDrag | null,
@@ -1155,7 +1165,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           if (tab && tab.id === this.labActiveTabId) this._saveTabs();
           if (tab && !tab.dirty) {
             this.selectedLabTabIds = this.selectedLabTabIds.filter((t) => t !== tab.id);
-            await this.closeTab(tab.id);
+            // a deleted lab is not brought back by reopening its tab: undoing the delete does that
+            await this.closeTab(tab.id, false);
           }
           return true;
         },
@@ -2690,6 +2701,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.mojoLabWireNode = wireNewNode;
       window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
       window.mojoLabTrim = { parseBox, equalsWidget };
+      window.mojoLabGroups = { groupNodes, ungroupNode, isGroup };
       window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
       // bind video element handlers programmatically so `this` resolves to the
@@ -3141,6 +3153,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 break;
               case "lab-bypass":
                 window.mojoLabToggleBypass?.();
+                break;
+              case "lab-find":
+                this.openLabFind();
+                break;
+              case "lab-group":
+                window.mojoLabGroup?.();
+                break;
+              case "lab-ungroup":
+                window.mojoLabUngroup?.();
+                break;
+              case "lab-reopen-tab":
+                void this.reopenLabTab();
                 break;
               case "none":
                 break;
@@ -5666,7 +5690,49 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       void this.switchTab(tabId);
     },
 
-    async closeTab(tabId: string) {
+    // puts the latest closed tab back where it was, or in place of the blank one that is showing
+    async reopenLabTab() {
+      this._snapshotActiveTab();
+      const back = reopenClosed(this.labTabs, this.labActiveTabId ?? "", this.labClosed);
+      if (!back) return;
+      this.labTabs = back.tabs;
+      this.labClosed = back.closed;
+      await this._activateTab(back.tab.id);
+      // persist only - see switchTab for why we must not re-snapshot here
+      this._persistTabs();
+    },
+
+    // the nodes of the canvas that the search matches, with what each is set to for a second line
+    labFindResults(): { id: number; title: string; kind: string; detail: string }[] {
+      return findNodes(window.mojoLabCanvasNodes?.() ?? [], this.labFindQuery)
+        .slice(0, FIND_LIMIT)
+        .map((node) => ({ id: node.id, title: node.title, kind: kindOf(node.type), detail: node.text }));
+    },
+
+    openLabFind() {
+      this.labFindOpen = true;
+      this.labFindIndex = 0;
+      void this.$nextTick(() => {
+        const box = this.$refs["labFindBox"] as HTMLInputElement | undefined;
+        box?.focus();
+        box?.select();
+      });
+    },
+
+    moveLabFind(step: number) {
+      const count = this.labFindResults().length;
+      if (count) this.labFindIndex = (this.labFindIndex + step + count) % count;
+    },
+
+    // goes to a node of the list, the chosen one by default, and puts the panel away
+    revealFoundNode(id?: number) {
+      const target = id ?? this.labFindResults()[this.labFindIndex]?.id;
+      if (target === undefined) return;
+      this.labFindOpen = false;
+      window.mojoLabRevealNode?.(target);
+    },
+
+    async closeTab(tabId: string, remember = true) {
       if (
         this.selectedLabTabIds.length > 1 &&
         this.selectedLabTabIds.includes(tabId)
@@ -5694,6 +5760,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         });
         if (!ok) return;
       }
+      if (remember) this.labClosed = rememberClosed(this.labClosed, this.labTabs, new Set([tabId]));
       const { tabs, nextActiveId, activeChanged } = pickNextActiveOnClose(
         this.labTabs,
         tabIdx,
@@ -5734,6 +5801,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (!ok) return;
       }
       const remaining = this.labTabs.filter((t) => !idSet.has(t.id));
+      this.labClosed = rememberClosed(this.labClosed, this.labTabs, idSet);
       toClose.forEach((t) => window.mojoLabDiscardHistory?.(t.id));
       this.selectedLabTabIds = [];
       if (remaining.length === 0) {
@@ -6801,6 +6869,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
 window.trialViewer = trialViewer;
 window.labPicker = labPicker;
+window.labHover = labHover;
 window.labVariablePicker = labVariablePicker;
 window.labLineage = labLineage;
 window.labList = labList;

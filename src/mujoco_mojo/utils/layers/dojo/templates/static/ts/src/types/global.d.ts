@@ -121,6 +121,8 @@ declare global {
     mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
     mojoLabNodeTitle?(nodeId: number): string;
     mojoLabRevealNode?(nodeId: number): void;
+    // the nodes on the canvas, for finding one
+    mojoLabCanvasNodes?(): import("../lib/lab-find").FindableNode[];
     // the Inspector nodes: their data from the server, how each plot is set to look, and the drawing of one
     mojoLabShowInspections?(inspections: import("../lib/lab-inspect").InspectorData[]): void;
     mojoLabInspectorLook?(nodeId: number): import("../lib/lab-inspect").InspectorLook | null;
@@ -140,6 +142,9 @@ declare global {
       "pullOut" | "isLoose" | "wireUnder" | "toggleBypass"
     >;
     mojoLabToggleBypass?(): void;
+    mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
+    mojoLabGroup?(): void;
+    mojoLabUngroup?(): void;
     mojoLabTrim: Pick<
       typeof import("../lib/lab-trim"),
       "parseBox" | "equalsWidget"
@@ -152,6 +157,7 @@ declare global {
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it
     labPicker(): object;
+    labHover(): object;
     mojoLabNodeList?(): import("../lib/lab-picker").LabPickerNode[];
     mojoLabAddNode?(
       type: string,

@@ -6,7 +6,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from mujoco_mojo.utils.dataframe import MojoDataFrame
+from mujoco_mojo.utils.dataframe import ColumnManifest, MojoDataFrame
 from mujoco_mojo.utils.layers.dojo import lab_run
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.sensai.tools import lab_check
@@ -65,6 +65,42 @@ def test_only_the_saved_labs_with_ports_are_templates(labs: Path) -> None:
     (labs / "broken.json").write_text("not json", encoding="utf-8")
 
     assert list(lab_check.saved_templates()) == ["filters/sum"]
+
+
+def manifest_of(*columns: str) -> ColumnManifest:
+    return {
+        "all": list(columns),
+        "rotatable_vectors": [],
+        "available_quats": [],
+        "column_metadata": {},
+    }
+
+
+def test_the_signals_of_saved_labs_are_added_to_what_a_trial_has(labs: Path) -> None:
+    (labs / "arm").mkdir()
+    save(labs / "arm", "speed", output_of("pos"))
+    # it reads a lab that is not saved, so it cannot run
+    save(labs, "needs_more", output_of("Lab/double/out"))
+    manifest = manifest_of("time", "pos")
+
+    added = lab_check.with_lab_signals(manifest)
+
+    assert added["all"] == ["time", "pos", "Lab/arm/speed/out"]
+    assert manifest["all"] == ["time", "pos"]
+
+
+def test_no_lab_signals_are_added_where_no_trial_is_open(labs: Path) -> None:
+    save(labs, "speed", output_of("time"))
+    nothing = manifest_of()
+
+    assert lab_check.with_lab_signals(nothing) == nothing
+
+
+def test_a_lab_signal_the_browser_still_sends_is_not_listed_twice(labs: Path) -> None:
+    save(labs, "speed", output_of("pos"))
+    manifest = manifest_of("time", "pos", "Lab/speed/out")
+
+    assert lab_check.with_lab_signals(manifest)["all"] == manifest["all"]
 
 
 def test_a_lab_that_reads_another_runs_after_it(labs: Path) -> None:

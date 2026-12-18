@@ -318,6 +318,18 @@ class LogicSettings(BaseModel):
     """`and` is true where every input is, `or` where any is, and `xor` where an odd number are."""
 
 
+class MatchSettings(BaseModel):
+    """Which values a Match node looks for in its selector, and what it gives where there is none."""
+
+    model_config = _CLOSED
+
+    cases: str = Field(default="0, 1")
+    """The values to look for, separated by commas. The first goes with the first signal after the selector, the second with the next, and so on, such as `0, 1, 2`."""
+
+    otherwise: float | None = Field(default=None)
+    """What it gives where the selector matches no case. Missing when not set."""
+
+
 class TimingSettings(BaseModel):
     """What a Timing node makes of when its signal is true."""
 
@@ -352,7 +364,15 @@ def _choices(annotation: Any) -> tuple[str, ...]:
 
 
 # what they give is not their first input changed, so it cannot stand in for it
-_MAKES_NEW = ("fft", "compare", "select", "template_in", "template_out", "template_ref")
+_MAKES_NEW = (
+    "fft",
+    "compare",
+    "select",
+    "match",
+    "template_in",
+    "template_out",
+    "template_ref",
+)
 
 
 class NodeType(BaseModel):
@@ -390,6 +410,9 @@ class NodeType(BaseModel):
     offered_to_sensai: bool = Field(default=True)
     """Whether SensAI may add one."""
 
+    keywords: tuple[str, ...] = Field(default=())
+    """Other words someone looking for the node may type, such as `if` for a Select. The picker searches them."""
+
     @property
     def name(self) -> str:
         return self.key.split("/")[-1]
@@ -406,6 +429,10 @@ class NodeType(BaseModel):
     def choices(self, field: str) -> tuple[str, ...]:
         """The values a setting is limited to, or none when it takes any."""
         return _choices(self.settings.model_fields[field].annotation)
+
+    def choice_docs(self, field: str) -> dict[str, str]:
+        """What each of a setting's choices does, by choice, from `CHOICE_DOCS`. Empty for a setting with no choices."""
+        return dict(CHOICE_DOCS.get((self.name, field), {}))
 
     def input_names(self, count: int) -> list[str]:
         """The names of `count` wired inputs, never fewer slots than the node is made with."""
@@ -511,6 +538,15 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=_PAIR,
             settings=CompareSettings,
             fields=("operator",),
+            keywords=(
+                "if",
+                "greater",
+                "less",
+                "equal",
+                "threshold",
+                "condition",
+                "test",
+            ),
         ),
         _filter("Bounding/clip", filters.ClipFilter, ("min", "max")),
         _filter("Bounding/deadband", filters.DeadbandFilter, ("threshold",)),
@@ -528,8 +564,28 @@ NODE_TYPES: dict[str, NodeType] = {
         ),
         NodeType(
             key="Logic/select",
-            description="`then` where the condition is not zero, and `else` where it is.",
+            description="An if/else for each sample: `then` where the condition is not zero, and `else` where it is zero.",
             inputs=("condition", "then", "else"),
+            keywords=(
+                "if",
+                "else",
+                "then",
+                "conditional",
+                "ternary",
+                "choose",
+                "switch",
+                "branch",
+            ),
+        ),
+        NodeType(
+            key="Logic/match",
+            description="A match/case for each sample: the first signal after the selector where the selector equals the first case, the next where it equals the second, and so on, else `otherwise`.",
+            inputs=("selector", "a", "b"),
+            repeats=True,
+            slot_names=("selector", *INPUT_NAMES),
+            settings=MatchSettings,
+            fields=("cases", "otherwise"),
+            keywords=("case", "switch", "mode", "state", "lookup", "choose", "enum"),
         ),
         NodeType(
             key="Logic/logic",
@@ -538,13 +594,19 @@ NODE_TYPES: dict[str, NodeType] = {
             repeats=True,
             settings=LogicSettings,
             fields=("operator",),
+            keywords=("and", "or", "xor", "boolean", "combine conditions"),
         ),
-        NodeType(key="Logic/not", description="1 where the signal is zero, else 0."),
+        NodeType(
+            key="Logic/not",
+            description="1 where the signal is zero, else 0.",
+            keywords=("invert", "negate", "boolean", "flip"),
+        ),
         NodeType(
             key="Logic/timing",
             description="1 from the first time the signal is not zero, once it has been so for some seconds, or only when it turns so, as the mode says.",
             settings=TimingSettings,
             fields=("mode", "seconds"),
+            keywords=("latch", "debounce", "hold", "edge", "trigger", "delay"),
         ),
         NodeType(
             key="Statistics/over_time",
@@ -655,6 +717,93 @@ NODE_TYPES: dict[str, NodeType] = {
 """Every node that can be built, by its name. Nodes that older labs hold, such as `stat_mean`, are not here: they still run."""
 
 
+CHOICE_DOCS: dict[tuple[str, str], dict[str, str]] = {
+    ("compare", "operator"): {
+        "gt": "a is greater than b",
+        "gte": "a is greater than or equal to b",
+        "lt": "a is less than b",
+        "lte": "a is less than or equal to b",
+        "eq": "a equals b",
+        "neq": "a does not equal b",
+    },
+    ("logic", "operator"): {
+        "and": "true where every input is",
+        "or": "true where any input is",
+        "xor": "true where an odd number of the inputs are",
+    },
+    ("timing", "mode"): {
+        "latch": "true from the first time the signal is",
+        "held": "true once the signal has been true for the seconds set, without a break",
+        "edge": "true only on the sample where the signal turns true",
+    },
+    ("over_time", "statistic"): {
+        "mean": "the average of the whole trial",
+        "median": "the middle value of the trial",
+        "min": "the smallest value of the trial",
+        "max": "the largest value of the trial, such as a peak",
+        "standard_deviation": "how far the values spread from their mean",
+        "mode": "the most common value",
+        "first": "the value at the first sample",
+        "last": "the value at the last sample, such as a final value",
+    },
+    ("across_signals", "statistic"): {
+        "mean": "the average of the inputs at each time step",
+        "sum": "the inputs added together at each time step",
+        "median": "the middle of the inputs at each time step",
+        "min": "the smallest of the inputs at each time step",
+        "max": "the largest of the inputs at each time step",
+        "standard_deviation": "how far the inputs spread from their mean at each time step",
+        "norm": "the length of the vector the inputs make, such as a speed from its components",
+    },
+    ("rolling_stat", "statistic"): {
+        "rms": "the root mean square over the window, which follows the size of an oscillation",
+        "std": "the standard deviation over the window, which follows how much the signal varies",
+    },
+    ("trig", "func"): {
+        "sin": "sine",
+        "cos": "cosine",
+        "tan": "tangent",
+        "asin": "inverse sine (arcsin)",
+        "acos": "inverse cosine (arccos)",
+        "atan": "inverse tangent (arctan)",
+        "sinh": "hyperbolic sine",
+        "cosh": "hyperbolic cosine",
+        "tanh": "hyperbolic tangent",
+        "degrees": "radians converted to degrees",
+        "radians": "degrees converted to radians",
+    },
+    ("round", "method"): {
+        "round": "to the nearest value",
+        "floor": "down, to the value below",
+        "ceil": "up, to the value above",
+    },
+    ("frequency_filter", "mode"): {
+        "low_pass": "keeps the frequencies below the cutoff and removes the ones above",
+        "high_pass": "keeps the frequencies above the cutoff and removes the ones below",
+        "band_pass": "keeps the frequencies between the cutoff and the upper edge",
+        "band_stop": "removes the frequencies between the cutoff and the upper edge, such as a notch for a hum",
+    },
+    ("fft", "window"): {
+        "hann": "a smooth taper, a good default",
+        "hamming": "like hann, but it leaves a little of the signal at its ends",
+        "blackman": "a stronger taper, with less leakage and wider peaks",
+        "none": "no taper, so the cut ends of the signal can smear the peaks",
+    },
+    ("inspector", "style"): {
+        "lines": "each signal as a line",
+        "points": "each signal as separate points",
+        "both": "each signal as a line with its points marked",
+    },
+    ("signal_out", "transform_type"): {
+        "point": "a position, moved and rotated by a change of frame",
+        "vector": "a velocity, force or direction, rotated but not moved by a change of frame",
+        "quaternion": "an orientation, composed with the frame's",
+        "scalar": "a value a change of frame leaves as it is, such as an energy, distance or angle",
+    },
+}
+"""What each choice of a setting does, for the settings of `NODE_TYPES` that take one of several values, by node and setting. `tests/utils/lab_graph_test.py` fails for a choice with none."""
+
+
 def is_bypassed(kind: str, flags: Mapping[str, Any] | None) -> bool:
     """Whether a node of `kind` with these flags hands its first input straight on."""
     node_type = NODE_TYPES.get(kind)
@@ -673,6 +822,7 @@ def _setting(node_type: NodeType, field: str) -> dict[str, Any]:
         if default is PydanticUndefined
         else to_jsonable_python(default),
         "choices": list(node_type.choices(field)),
+        "choice_docs": node_type.choice_docs(field),
     }
 
 
@@ -682,6 +832,7 @@ def node_catalog() -> list[dict[str, Any]]:
         {
             "type": node.key,
             "description": node.description,
+            "keywords": list(node.keywords),
             "inputs": list(node.inputs),
             "names": list(node.slot_names),
             "required": node.min_inputs,

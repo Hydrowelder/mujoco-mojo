@@ -6,14 +6,15 @@ What SensAI reads from disk for a lab: the open trial and the saved templates.
 
 from __future__ import annotations
 
-import json
+import copy
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+from fastapi import HTTPException
 
-from mujoco_mojo.utils.dataframe import MojoDataFrame
+from mujoco_mojo.utils.dataframe import ColumnManifest, MojoDataFrame
 from mujoco_mojo.utils.layers.dojo import (
     lab_index,
     lab_move,
@@ -49,6 +50,7 @@ __all__ = [
     "saved_templates",
     "trial_telemetry",
     "usable_name",
+    "with_lab_signals",
 ]
 
 logger = get_logger(__name__)
@@ -60,20 +62,22 @@ _MOST_NAMED = 50
 """How many saved labs are named when one asked for is not there."""
 
 
-def _read_labs() -> tuple[dict[str, tuple[dict[str, Any], LabGraph]], dict[str, str]]:
-    """Every saved lab by name, as written and as read, and why each that cannot be read cannot."""
-    folder = _get_lab_dir()
-    found: dict[str, tuple[dict[str, Any], LabGraph]] = {}
-    unread: dict[str, str] = {}
-    for path in sorted(folder.rglob("*.json")):
-        name = path.relative_to(folder).with_suffix("").as_posix()
-        try:
-            graph = json.loads(path.read_text(encoding="utf-8"))
-            found[name] = graph, LabGraph.model_validate(graph)
-        except Exception as exc:
-            logger.warning(f"Could not read the lab {path}: {exc}")
-            unread[name] = str(exc).split("\n")[0]
-    return found, unread
+def _load(name: str) -> lab_index.SavedLab | str | None:
+    """The saved lab `name`, why it cannot be read, or None when no saved lab has that name. Files are read through `lab_index`, which reads one again only when it changed."""
+    try:
+        path = _resolve_lab_path(name)
+        if not path.is_file():
+            return None
+        return lab_index.read_graph(path)
+    except HTTPException:
+        return None
+    except (ValueError, OSError) as exc:
+        return str(exc).split("\n")[0]
+
+
+def _no_lab(name: str) -> str:
+    known = ", ".join(saved_names()[0][:_MOST_NAMED]) or "none"
+    return f'No saved lab is named "{name}". The saved labs are: {known}.'
 
 
 def saved_names() -> tuple[list[str], list[str]]:
@@ -88,6 +92,31 @@ def saved_names() -> tuple[list[str], list[str]]:
     return labs, folders
 
 
+def with_lab_signals(manifest: ColumnManifest) -> ColumnManifest:
+    """
+    The manifest with the `Lab/<name>/<output>` signals of every saved lab that can run on its recorded ones.
+
+    The browser leaves them out of a message, so it does not grow with every lab, and the labs are read here instead, where a file that did not change costs nothing. With no trial open there is nothing to run them on, so nothing is added.
+    """
+    recorded = manifest["all"]
+    if not recorded:
+        return manifest
+    labs = lab_index.read_labs(_get_lab_dir())
+    known = set(recorded)
+    made = [c for c in lab_index.lab_columns(labs, recorded) if c not in known]
+    if not made:
+        return manifest
+    declared = lab_index.column_metadata(labs)
+    return {
+        **manifest,
+        "all": [*recorded, *made],
+        "column_metadata": {
+            **manifest["column_metadata"],
+            **{c: declared[c] for c in made if c in declared},
+        },
+    }
+
+
 def saved_lab(name: str) -> LabGraph:
     """
     The graph of the saved lab `name`.
@@ -96,13 +125,12 @@ def saved_lab(name: str) -> LabGraph:
         PatchError: If no saved lab has that name or it cannot be read, saying which and what the saved labs are.
 
     """
-    labs, unread = _read_labs()
-    if name in labs:
-        return labs[name][1]
-    if name in unread:
-        raise PatchError(f'The saved lab "{name}" cannot be read: {unread[name]}')
-    known = ", ".join(sorted({*labs, *unread})[:_MOST_NAMED]) or "none"
-    raise PatchError(f'No saved lab is named "{name}". The saved labs are: {known}.')
+    found = _load(name)
+    if found is None:
+        raise PatchError(_no_lab(name))
+    if isinstance(found, str):
+        raise PatchError(f'The saved lab "{name}" cannot be read: {found}')
+    return found.graph
 
 
 def is_saved(name: str) -> bool:
@@ -157,12 +185,17 @@ def proposed_move(source: str, into: str) -> LabMove:
 
 
 def saved_templates() -> dict[str, dict[str, Any]]:
-    """The graph of every saved lab that is a template, by name. One that cannot be read is left out."""
-    return {
-        name: graph
-        for name, (graph, read) in _read_labs()[0].items()
-        if any(n.kind in ("template_in", "template_out") for n in read.nodes)
-    }
+    """The graph of every saved lab that is a template, by name, each a copy to change. One that cannot be read is left out."""
+    folder = _get_lab_dir()
+    found: dict[str, dict[str, Any]] = {}
+    # the index knows which files are templates, so only those are read
+    for summary in lab_index.read_labs(folder):
+        if not summary.is_template:
+            continue
+        template = _load(summary.name)
+        if isinstance(template, lab_index.SavedLab):
+            found[summary.name] = copy.deepcopy(template.raw)
+    return dict(sorted(found.items()))
 
 
 def _problem_lines(
@@ -219,22 +252,22 @@ def inspect_labs(
         text += [f"{title}:", *(lines or ["No problems found."])]
         return "\n".join(text)
 
-    labs, unread = _read_labs()
-    names = sorted({*labs, *unread}) if every_saved else list(saved)
+    # only the labs asked for are read, and a lab that did not change since the last time is not read again
+    names = saved_names()[0] if every_saved else list(saved)
     if not names:
         return "There are no saved labs."
     fine: list[str] = []
     more: list[str] = []
     listed = 0
     for name in names:
-        if name in unread:
-            lines = [f"- It cannot be read: {unread[name]}"]
-        elif name in labs:
-            lines = _problem_lines(labs[name][1], telemetry, metadata)
-        else:
-            known = ", ".join(sorted({*labs, *unread})[:_MOST_NAMED]) or "none"
-            text.append(f'No saved lab is named "{name}". The saved labs are: {known}.')
+        found = _load(name)
+        if found is None:
+            text.append(_no_lab(name))
             continue
+        if isinstance(found, str):
+            lines = [f"- It cannot be read: {found}"]
+        else:
+            lines = _problem_lines(found.graph, telemetry, metadata)
         if every_saved and not lines:
             fine.append(name)
         elif every_saved and listed == _MOST_LISTED:
@@ -242,9 +275,9 @@ def inspect_labs(
         else:
             listed += 1
             text.append(f'Saved lab "{name}":')
-            if not every_saved and name in labs:
+            if not every_saved and not isinstance(found, str):
                 text.append(
-                    engine.describe_lab(engine.LabDraft(graph=labs[name][1]), metadata)
+                    engine.describe_lab(engine.LabDraft(graph=found.graph), metadata)
                 )
                 text.append("Problems:")
             text += lines or ["No problems found."]

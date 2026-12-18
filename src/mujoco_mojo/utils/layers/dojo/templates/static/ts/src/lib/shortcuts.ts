@@ -41,7 +41,11 @@ export type ShortcutAction =
   | "lab-redo"
   | "lab-arrange"
   | "lab-fit"
-  | "lab-bypass";
+  | "lab-bypass"
+  | "lab-find"
+  | "lab-group"
+  | "lab-ungroup"
+  | "lab-reopen-tab";
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -104,6 +108,10 @@ export function shortcutsFor(e: KeyInfo, ctx: ShortcutContext): Shortcut[] {
   if (labOpen && cmdOrCtrl && e.shiftKey && lower === "f") out.push(act("lab-fit"));
   if (labOpen && cmdOrCtrl && e.key === "/") out.push(act("lab-bypass"));
   if (labOpen && !cmdOrCtrl && e.altKey && e.shiftKey && e.code === "KeyF") out.push(act("lab-arrange"));
+  // ctrl+shift+t is the browser's own reopen, which a page cannot take
+  if (labOpen && !cmdOrCtrl && e.altKey && e.shiftKey && e.code === "KeyT") out.push(act("lab-reopen-tab"));
+  if (labOpen && cmdOrCtrl && !e.shiftKey && !e.altKey && lower === "f") out.push(act("lab-find"));
+  if (labOpen && cmdOrCtrl && !e.altKey && lower === "g") out.push(act(e.shiftKey ? "lab-ungroup" : "lab-group"));
   return out;
 }
 

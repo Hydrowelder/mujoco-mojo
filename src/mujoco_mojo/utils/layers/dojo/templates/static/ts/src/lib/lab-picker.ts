@@ -7,12 +7,16 @@ export interface LabSetting {
   description: string;
   default: unknown;
   choices: string[];
+  // what each choice does, by choice
+  choice_docs: Record<string, string>;
 }
 
 // a node as `node_catalog` in dojo/lab_graph.py describes it
 export interface LabNodeInfo {
   type: string;
   description: string;
+  // other words someone looking for the node may type, such as "if" for Select
+  keywords: string[];
   inputs: string[];
   required: number;
   repeats: boolean;
@@ -52,6 +56,15 @@ const categoryOf = (type: string): string => type.split("/")[0] ?? "";
 
 const words = (text: string): string => text.toLowerCase().replaceAll("_", " ");
 
+// a shorter term would start a word of nearly every choice's doc
+const MIN_DOC_TERM = 3;
+
+// whether every term starts a word of the text
+function startsWords(text: string, terms: string[]): boolean {
+  const have = words(text).split(/[^a-z0-9]+/);
+  return terms.every((term) => have.some((word) => word.startsWith(term)));
+}
+
 function entry(node: LabPickerNode, choice?: [string, string]): LabPickerEntry {
   return {
     key: choice ? `${node.type}:${choice[1]}` : node.type,
@@ -75,9 +88,19 @@ function matches(node: LabPickerNode, query: string): [number, LabPickerEntry][]
   // "arcsin" is the choice `asin`
   const wanted = query.replace(/^arc/, "a");
   for (const choice of first?.choices ?? []) {
-    if (first && words(choice).startsWith(wanted)) {
+    if (!first) break;
+    if (words(choice).startsWith(wanted)) {
       found.push([words(choice) === wanted ? 0 : 3, entry(node, [first.name, choice])]);
+    } else if (terms.every((t) => t.length >= MIN_DOC_TERM) && startsWords(first.choice_docs[choice] ?? "", terms)) {
+      // what the choice does, so "greater" finds Compare's gt
+      found.push([5, entry(node, [first.name, choice])]);
     }
+  }
+
+  // a node's own other names, so "if" finds Select
+  const keywords = node.info?.keywords ?? [];
+  if (!found.some(([, e]) => e.key === node.type) && startsWords(keywords.join(" "), terms)) {
+    found.push([3, entry(node)]);
   }
 
   if (found.length) return found;

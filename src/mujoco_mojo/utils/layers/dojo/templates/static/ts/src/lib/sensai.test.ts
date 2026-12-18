@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ColumnManifest } from "../models";
 import {
   OPEN_KEY,
   PINNED_KEY,
@@ -422,6 +423,21 @@ describe("chatRequestBody", () => {
       controls: [],
       lab: null,
       other_plots: [],
+    });
+  });
+
+  it("leaves out the signals of saved labs, which the server adds itself", () => {
+    const manifest: ColumnManifest = {
+      all: ["time", "Bodies/box/xpos:x", "Lab/speed/y"],
+      rotatable_vectors: [],
+      available_quats: [],
+      column_metadata: { time: { unit: "s" }, "Lab/speed/y": { unit: "m/s" } },
+    };
+    const body = chatRequestBody("q", [msg()], null, manifest);
+
+    expect(body).toMatchObject({
+      all_columns: ["time", "Bodies/box/xpos:x"],
+      column_metadata: { time: { unit: "s" } },
     });
   });
 

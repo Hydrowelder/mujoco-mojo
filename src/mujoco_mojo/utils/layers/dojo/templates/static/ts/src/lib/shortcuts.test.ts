@@ -196,6 +196,40 @@ describe("lab layout shortcuts", () => {
   });
 });
 
+describe("lab find and reopen shortcuts", () => {
+  const ALT_SHIFT_T = { altKey: true, shiftKey: true, code: "KeyT" };
+  const open = ctx({ labOpen: true });
+
+  it("find a node on ctrl+f or cmd+f, with the lab open", () => {
+    expect(actions(key("f", CTRL), open)).toEqual(["lab-find"]);
+    expect(actions(key("f", META), open)).toEqual(["lab-find"]);
+    // ctrl+shift+f is fit
+    expect(actions(key("f", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-fit"]);
+  });
+
+  it("group on ctrl+g and ungroup on ctrl+shift+g, with the lab open", () => {
+    expect(actions(key("g", CTRL), open)).toEqual(["lab-group"]);
+    expect(actions(key("g", META), open)).toEqual(["lab-group"]);
+    expect(actions(key("G", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-ungroup"]);
+    expect(actions(key("g", CTRL), ctx({ labOpen: false }))).toEqual([]);
+    expect(actions(key("g", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+  });
+
+  it("reopen a closed tab on shift+alt+t, which is not the browser's own", () => {
+    expect(actions(key("T", ALT_SHIFT_T), open)).toEqual(["lab-reopen-tab"]);
+    // a mac types another letter with alt held
+    expect(actions(key("ˇ", ALT_SHIFT_T), open)).toEqual(["lab-reopen-tab"]);
+    expect(actions(key("T", { ...CTRL, shiftKey: true, code: "KeyT" }), open)).toEqual([]);
+  });
+
+  it("do nothing with the lab closed or in a field, which keeps the browser's find", () => {
+    expect(actions(key("f", CTRL), ctx())).toEqual([]);
+    expect(actions(key("T", ALT_SHIFT_T), ctx())).toEqual([]);
+    expect(actions(key("f", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+    expect(actions(key("T", ALT_SHIFT_T), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+  });
+});
+
 describe("other keys", () => {
   it("do nothing", () => {
     for (const k of ["x", "Tab", "Enter", "a", "ArrowLeft", " "]) {

@@ -208,6 +208,18 @@ def test_select_logic_and_timing() -> None:
     same({"box": lab})
 
 
+def test_a_match_with_cases_and_an_unwired_signal() -> None:
+    lab = graph(
+        column(1, "z"),
+        column(2, "x"),
+        column(3, "y"),
+        (10, "Logic/match", [1, 2, None, 3], {"cases": "1, 5, 0", "otherwise": -1}),
+        out(20, 10),
+    )
+    same({"box": lab})
+    assert "logic.match" in render_lab_functions(["box"], {"box": lab})
+
+
 def test_a_bypassed_node_is_its_input() -> None:
     lab = graph(
         column(1, "x"), (10, "Smoothing/scale", [1], {"factor": 5}), out(20, 10)
@@ -242,6 +254,23 @@ def test_a_template_is_written_in_place() -> None:
         (10, "Template/template_ref", [1, 2], {"name": "t", "graph": inner}),
         out(20, 10),
     )
+    same({"box": lab})
+
+
+def test_a_group_with_a_signal_in_inside_is_written_in_place() -> None:
+    inner = graph(
+        column(1, "x"),
+        (2, "Signal/template_in", [], {"label": "a"}),
+        (3, "Arithmetic/add", [1, 2], {}),
+        (4, "Signal/template_out", [3], {"label": "r"}),
+    )
+    lab = graph(
+        column(1, "y"),
+        (10, "Template/template_ref", [1], {"name": "", "graph": inner}),
+        out(20, 10),
+    )
+
+    assert LabExecutor(lab).signal_in_columns == ["y", "x"]
     same({"box": lab})
 
 
@@ -345,6 +374,17 @@ class TestRefusals:
             out(5, 4),
         )
         assert "n4 (rolling_mean)" in self.refused(lab)
+
+    def test_a_match_with_cases_that_are_not_numbers(self) -> None:
+        lab = graph(
+            column(1, "z"),
+            column(2, "x"),
+            (10, "Logic/match", [1, 2], {"cases": "a, b"}),
+            out(20, 10),
+        )
+
+        with pytest.raises(LabScriptError, match=r"n10 \(match\) The cases"):
+            render_lab_functions(["box"], {"box": lab})
 
     def test_a_node_with_no_script(self) -> None:
         lab = graph(column(1, "x"), (4, "Made/up", [1], {}), out(5, 4))

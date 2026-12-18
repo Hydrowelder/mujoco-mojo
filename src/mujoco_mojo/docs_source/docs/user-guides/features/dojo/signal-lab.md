@@ -22,7 +22,9 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 
 A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
 
-The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
+The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it, so does a word from what the choice does (`greater` finds **Compare** set to `gt`), and a node answers to other names too, so `if` finds **Select**. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
+
+Rest the pointer on the small **?** in a node's title bar and a note shows what the node does, what it takes, and each of its settings with its current value and, for a setting with choices, what the chosen one does.
 
 Every graph has the same two ends:
 
@@ -40,7 +42,7 @@ Between them, the nodes are grouped like this:
 | **Trigonometry** | **Trig**: sine, cosine, tangent, their inverses and hyperbolic forms, or a conversion between degrees and radians, as its function says.                                                        |
 | **Comparison**   | **Compare**, which gives 1 where its operator holds between two signals and 0 elsewhere, and Sign.                                                                                              |
 | **Bounding**     | Clip, Deadband, Wrap, Taring, Normalize, Round and **Trim** (see [Trimming](#trimming)).                                                                                                        |
-| **Logic**        | **Select**, **Logic**, **Not** and **Timing** (see [Conditions](#conditions)).                                                                                                                  |
+| **Logic**        | **Select**, **Match**, **Logic**, **Not** and **Timing** (see [Conditions](#conditions)).                                                                                                       |
 | **Statistics**   | **Over Time** reduces a signal to one value, such as its mean. **Across Signals** combines several at each step, or takes their norm. **Rolling Statistic** is a windowed RMS or deviation.     |
 | **Ordering**     | Sort and Reverse.                                                                                                                                                                               |
 | **Vector**       | **Rotation** (into the frame of an orientation, and optionally an origin) and **Translation** (add or subtract a position).                                                                     |
@@ -76,7 +78,7 @@ The samples outside become gaps and are not removed, so the result still lines u
 
 ### Conditions
 
-In these nodes a value is true when it is not zero, and a missing input gives a missing result. **Select** gives `then` where `condition` is true and `else` where it is not. **Logic** joins two or more signals with `and`, `or` or `xor`, the last true when an odd number of them are, and **Not** turns true into false and back.
+In these nodes a value is true when it is not zero, and a missing input gives a missing result. **Select** is an if/else for each sample: it gives `then` where `condition` is true and `else` where it is not. **Match** is a match/case: its first input is the selector, and the signals wired after it are `a`, `b`, `c` and so on. Its `cases` setting lists the values to look for, such as `0, 1, 2`, and it gives `a` where the selector equals the first, `b` where it equals the second, and so on. Where none matches it gives `otherwise`, or a missing sample if that is not set. A case needs a signal, so having more signals than cases is an error, while spare cases are ignored. **Logic** joins two or more signals with `and`, `or` or `xor`, the last true when an odd number of them are, and **Not** turns true into false and back.
 
 **Timing** looks at a condition over time. `latch` stays true from the first time the condition is, `held` is true once the condition has been true for `seconds` without a break, and `edge` is true only on the sample where it turns true. A `latch` wired into a Trim's `condition` keeps everything after first contact.
 
@@ -139,6 +141,7 @@ SensAI does not save labs or plot their outputs, and it does not add FFT or Insp
 | **Fit**         | Zooms the canvas to show the whole graph (++ctrl+shift+f++).                            |
 | **Format**      | Lays the nodes out in tidy columns (++shift+alt+f++).                                   |
 | **Lineage**     | Shows what the lab is built from and what uses it.                                      |
+| **Find**        | Searches the open lab's nodes (++ctrl+f++, ++cmd+f++ on a Mac).                         |
 
 Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time you save it.
 
@@ -155,6 +158,12 @@ It reports inputs that are not wired, signals the trial does not have, nodes tha
 ### Tabs
 
 The Lab keeps several labs open at once as tabs, which you can drag to reorder. Labs work like files: you make one in the **Saved labs** list, and the copy button on a tab saves a copy beside it (`speed` becomes `speed_copy`) and opens that. A tab is named after its lab, with its folders only when two open labs share a name, and is marked while it has changes you have not saved. The Lab remembers your open tabs, so a reload picks up where you left off.
+
+A tab you close can be brought back with **Reopen**, which shows beside the tabs once one has been closed, or with ++shift+alt+t++ (with Option for Alt on a Mac), since the browser keeps ++ctrl+shift+t++ for its own tabs. It returns to where it was, with the changes you had not saved, and the last ten closed tabs are kept until you leave the page. A tab with no name and nothing in it is not kept.
+
+### Finding a node
+
+In a large lab, **Find** (++ctrl+f++, or ++cmd+f++ on a Mac) opens a search box over the nodes. It matches a node's name, its kind, and what it is set to, such as the signal a **Signal In** reads, the label of a **Signal Out** or the text of an **Expression**, and every word you type has to be in one of them. The arrow keys move through the list and ++enter++ or a click selects the node and centers the canvas on it. The browser's own find is used instead while you are typing in a box.
 
 ---
 
@@ -243,6 +252,12 @@ Labs build on one another: a Signal In can read another lab's output, and a grap
 A template node holds a copy of the template as it was when you picked it, so pick it again to take in later changes.
 
 ---
+
+### Groups
+
+To tidy a busy lab, select some nodes and press ++ctrl+g++ (++cmd+g++ on a Mac), or choose **Group** from a node's menu. The nodes become one **Group** node with an input for each signal that came in and an output for each wire that left, and it keeps the wires it had. The group is saved in the lab's own file, so it needs no name and nothing else to save. Signal Outs and Inspectors stay outside a group, since they make a lab's outputs and show its signals.
+
+To change what is inside, press **Ungroup** on the node, or ++ctrl+shift+g++, edit the nodes where they are and group them again. A group counts for everything a lab does with its nodes: it runs, gets its units and is written out by **Copy script** like the nodes it holds.
 
 ## Templates
 

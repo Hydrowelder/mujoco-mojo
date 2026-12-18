@@ -816,7 +816,7 @@
         })();
 
         // an input for each signal wired and one spare. `below` is the room widgets need
-        function growsInputs(Node, below, { prefix = "x", resize, name = (n) => prefix + n } = {}) {
+        function growsInputs(Node, below, { prefix = "x", resize, name = (n) => prefix + n, keep = 2 } = {}) {
             const fit = resize || ((node) => {
                 node.size[1] = Math.max(72, 32 + node.inputs.length * 20 + below + 14);
             });
@@ -827,9 +827,9 @@
                 if (connected && slot === n - 1) {
                     this.addInput(name(n), SER);
                 }
-                // prune trailing empty slots; always keep at least 2
+                // prune trailing empty slots; always keep the first few
                 while (
-                    this.inputs.length > 2 &&
+                    this.inputs.length > keep &&
                     this.inputs[this.inputs.length - 1].link == null &&
                     this.inputs[this.inputs.length - 2].link == null
                 ) {
@@ -882,6 +882,49 @@
                 fit(this);
             };
             LiteGraph.registerNodeType("Arithmetic/expression", ExpressionNode);
+        })();
+
+        // ── Match (a selector and N signals, one for each case) ──────────────
+        (function () {
+            const names = LAB_NODES.find((n) => n.type === "Logic/match").names;
+            function MatchNode() {
+                this.addInput("selector", SER);
+                this.addInput("a", SER);
+                this.addInput("b", SER);
+                this.addOutput("signal", SER);
+                this.properties = { cases: "0, 1", otherwise: null };
+                this._cases = this.addWidget("text", "cases", "0, 1", (v) => {
+                    this.properties.cases = v;
+                    mojoLabDeferredSnapshot();
+                });
+                // blank means missing, as Clip's bounds do
+                this._otherwise = this.addWidget("text", "otherwise", "", (v) => {
+                    const text = String(v).trim();
+                    const number = Number(text);
+                    if (text === "") this.properties.otherwise = null;
+                    else if (Number.isFinite(number)) this.properties.otherwise = number;
+                    else this._otherwise.value = this.properties.otherwise ?? "";
+                    mojoLabDeferredSnapshot();
+                });
+                this.size = [220, 140];
+            }
+            MatchNode.title = "Match";
+            MatchNode.color = C_COMP;
+            MatchNode.bgcolor = BG;
+            const fit = growsInputs(MatchNode, 52, {
+                keep: 3,
+                name: (n) => names[n] ?? "x" + n,
+                resize: (node) => {
+                    node.size[0] = Math.max(220, String(node.properties.cases).length * 8 + 90);
+                    node.size[1] = Math.max(120, 32 + node.inputs.length * 20 + 52 + 14);
+                },
+            });
+            MatchNode.prototype.onConfigure = function () {
+                if (this.properties.cases !== undefined) this._cases.value = this.properties.cases;
+                this._otherwise.value = this.properties.otherwise ?? "";
+                fit(this);
+            };
+            LiteGraph.registerNodeType("Logic/match", MatchNode);
         })();
 
         // ── Across Signals (N inputs → one statistic at each sample) ─────────
@@ -1011,6 +1054,17 @@
             TemplateRefNode.color = C_TMPL_REF;
             TemplateRefNode.bgcolor = BG;
             TemplateRefNode.prototype.onConfigure = function () {
+                // a group holds its own graph and is no saved template, so it has no name to pick
+                if (window.mojoLabGroups?.isGroup({ type: "Template/template_ref", properties: this.properties })) {
+                    this.widgets = [];
+                    this._nw = null;
+                    this.addWidget("button", "Ungroup", null, () => window.mojoLabUngroup(this.id));
+                    this.title = "Group";
+                    const labels = [...(this.inputs || []), ...(this.outputs || [])].map((p) => p.name || "");
+                    this.size[0] = Math.max(200, ...labels.map((l) => l.length * 7 + 80));
+                    this.size[1] = Math.max(102, 80 + Math.max((this.inputs || []).length, (this.outputs || []).length, 1) * 20);
+                    return;
+                }
                 // LiteGraph already restored inputs/outputs with their link IDs from the
                 // serialized graph — calling _tmplApplyPorts here would wipe those link
                 // references before they can be reconnected. Only sync the widget and size.
@@ -1562,6 +1616,18 @@
         _lab.canvas.setDirty(true, true);
     };
 
+    // the nodes of the canvas, each with what it is set to as one line, for finding one
+    window.mojoLabCanvasNodes = function () {
+        return (_lab.graph?._nodes ?? []).map((node) => ({
+            id: node.id,
+            title: node.title || node.type,
+            type: node.type,
+            text: Object.values(node.properties ?? {})
+                .filter((value) => (typeof value === "string" || typeof value === "number") && value !== "")
+                .join(" "),
+        }));
+    };
+
     // ── inspectors ────────────────────────────────────────────────────────────
     // what the server found reaching each Inspector node, by node id
     let _labInspections = new Map();
@@ -1611,6 +1677,125 @@
     // the node the mouse went down on, and where it then was
     let _labDrag = null;
     const _labMoved = ({ node, x, y }) => Math.abs(node.pos[0] - x) + Math.abs(node.pos[1] - y) > 3;
+
+    // the "?" in a node's title bar, in the graph's coordinates, or null for a node with nothing to say
+    function _labHelpSpot(node) {
+        if (node.flags?.collapsed) return null;
+        if (!LAB_NODES.some((n) => n.type === node.type) && !node.constructor?.desc) return null;
+        return { x: node.pos[0] + node.size[0] - 14, y: node.pos[1] - LiteGraph.NODE_TITLE_HEIGHT / 2, r: 7 };
+    }
+
+    function _labDrawHelp(ctx) {
+        for (const node of _lab.graph?._nodes || []) {
+            const spot = _labHelpSpot(node);
+            if (!spot) continue;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(spot.x, spot.y, spot.r, 0, Math.PI * 2);
+            ctx.strokeStyle = themeColor("ink-muted");
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = themeColor("ink-muted");
+            ctx.font = "bold 10px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("?", spot.x, spot.y + 1);
+            ctx.restore();
+        }
+    }
+
+    // tells the page when the pointer rests on a node's "?", for the note (lib/lab-hover.ts)
+    function _labWatchHover(el) {
+        const HOVER_WAIT_MS = 250;
+        let timer = null;
+        let over = null;
+        let last = null;
+        const tell = (detail) => document.dispatchEvent(new CustomEvent("mojo:lab-hover", { detail }));
+        const hide = () => {
+            clearTimeout(timer);
+            timer = null;
+            if (over !== null) tell(null);
+            over = null;
+        };
+        // the node whose "?" the pointer is on
+        const helped = (e) => {
+            const canvas = _lab.canvas;
+            const node = canvas?.node_over;
+            if (!node || e.buttons || canvas.dragging_canvas || canvas.node_dragged || canvas.connecting_node) return null;
+            const spot = _labHelpSpot(node);
+            if (!spot) return null;
+            const [x, y] = canvas.convertEventToCanvasOffset(e);
+            return Math.hypot(x - spot.x, y - spot.y) <= spot.r + 2 ? node : null;
+        };
+        el.addEventListener("mousemove", (e) => {
+            last = e;
+            const node = helped(e);
+            if (!node) return hide();
+            if (node.id === over) return;
+            hide();
+            over = node.id;
+            timer = setTimeout(() => {
+                const held = node.properties?.graph;
+                const { graph, ...properties } = node.properties || {};
+                tell({
+                    type: node.type,
+                    title: node.title,
+                    desc: node.constructor?.desc,
+                    properties,
+                    held: held ? (held.nodes || []).filter((n) => !/template_(in|out)$/.test(n.type)).length : undefined,
+                    x: last.clientX,
+                    y: last.clientY,
+                });
+            }, HOVER_WAIT_MS);
+        });
+        for (const name of ["mouseleave", "mousedown", "wheel", "keydown"]) el.addEventListener(name, hide);
+    }
+
+    // loads a graph back onto the canvas as undo does, then keeps it as a step
+    function _labLoadGraph(json) {
+        _lab.graph.configure(json);
+        _labDropColors(_lab.graph._nodes || []);
+        mojoLabRefreshSiColors();
+        if (_lab.canvas) _lab.canvas.setDirty(true, true);
+        mojoLabSnapshot();
+    }
+
+    function _labSerialized() {
+        return JSON.parse(JSON.stringify(_lab.graph.serialize()));
+    }
+
+    // the selected nodes as one node, which holds them (lib/lab-group.ts)
+    window.mojoLabGroup = function () {
+        if (!_lab.canvas || !window.mojoLabGroups) return;
+        const ids = Object.values(_lab.canvas.selected_nodes || {}).map((n) => n.id);
+        const before = _labSerialized();
+        const grouped = ids.length ? window.mojoLabGroups.groupNodes(before, ids) : null;
+        if (!grouped) {
+            window.Alpine?.store("dojo").toast("Select nodes to group. Signal Outs and Inspectors stay out of a group.", "info");
+            return;
+        }
+        _labLoadGraph(grouped);
+        const group = (_lab.graph._nodes || []).find((n) => window.mojoLabGroups.isGroup({ type: n.type, properties: n.properties }));
+        if (group) _lab.canvas.selectNode(group);
+    };
+
+    // a group taken apart, its nodes back on the canvas. with no id it is the selected group
+    window.mojoLabUngroup = function (nodeId) {
+        if (!_lab.canvas || !window.mojoLabGroups) return;
+        const selected = Object.values(_lab.canvas.selected_nodes || {}).map((n) => n.id);
+        const id = typeof nodeId === "number" ? nodeId : selected.find((i) => {
+            const n = _lab.graph.getNodeById(i);
+            return n && window.mojoLabGroups.isGroup({ type: n.type, properties: n.properties });
+        });
+        const apart = id === undefined ? null : window.mojoLabGroups.ungroupNode(_labSerialized(), id);
+        if (!apart) {
+            window.Alpine?.store("dojo").toast("Select a group to ungroup.", "info");
+            return;
+        }
+        const before = new Set((_lab.graph._nodes || []).map((n) => n.id));
+        _labLoadGraph(apart);
+        (_lab.graph._nodes || []).filter((n) => !before.has(n.id)).forEach((n) => _lab.canvas.selectNode(n, true));
+    };
 
     window.mojoLabToggleBypass = function () {
         if (!_lab.canvas) return;
@@ -1740,6 +1925,7 @@
         _labDrawBypassed(ctx);
         _labDrawDropTarget(ctx);
         _labDrawProblemMarks(ctx);
+        _labDrawHelp(ctx);
     }
 
     // drawn in the graph's own coordinates, over the title bar's right end
@@ -1803,6 +1989,7 @@
             if (_lab.canvas) _lab.canvas.stopRendering();
             _lab.canvas = new LGraphCanvas(canvasEl, _lab.graph);
             _labUsePicker(_lab.canvas);
+            _labWatchHover(canvasEl);
 
             // Remove "Mode" from node menu (irrelevant LiteGraph execution mode).
             // Also inject "Save selection as Template" when 2+ nodes are selected.
@@ -1818,6 +2005,17 @@
                             window.mojoLabToggleBypass();
                         },
                     }, null);
+                }
+                if (window.mojoLabGroups?.isGroup({ type: node.type, properties: node.properties })) {
+                    opts.push({ content: "Ungroup", callback: () => window.mojoLabUngroup(node.id) });
+                } else if (!sel.length || sel.some((n) => n.id === node.id)) {
+                    opts.push({
+                        content: "Group",
+                        callback: () => {
+                            if (!this.selected_nodes?.[node.id]) this.selectNode(node);
+                            window.mojoLabGroup();
+                        },
+                    });
                 }
                 if (sel.length >= 2) {
                     opts.push(null);
@@ -2961,6 +3159,63 @@
             </button>
         </div>
 
+        <!-- find a node: outside the scrolling buttons, which would cut the list off -->
+        <div class="relative shrink-0"
+             @click.outside="labFindOpen = false">
+            <button @click="labFindOpen ? labFindOpen = false : openLabFind()"
+                    data-tour="Find node"
+                    data-about="Searches the nodes of the open lab by name or setting; press one to go to it"
+                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5"
+                    :title="isMac ? 'Find a node (⌘F)' : 'Find a node (Ctrl+F)'"
+                    :aria-expanded="labFindOpen">
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" />
+                </svg>
+                <span class="hidden sm:inline">Find</span>
+            </button>
+            <div x-show="labFindOpen"
+                 x-cloak
+                 data-tour-area="Find node"
+                 data-tour-opener="Find node"
+                 data-tour-when="the Find button is pressed"
+                 class="card absolute right-0 top-full mt-2 w-80 p-1 z-50">
+                <input type="text"
+                       x-ref="labFindBox"
+                       x-model="labFindQuery"
+                       @input="labFindIndex = 0"
+                       @keydown.enter.prevent="revealFoundNode()"
+                       @keydown.arrow-down.prevent="moveLabFind(1)"
+                       @keydown.arrow-up.prevent="moveLabFind(-1)"
+                       @keydown.escape="labFindOpen = false"
+                       data-tour="Find node search"
+                       data-about="Type part of a node's name, the signal it reads, its label or its expression"
+                       class="input-text"
+                       placeholder="Find a node..."
+                       aria-label="Find a node" />
+                <div class="max-h-80 overflow-y-auto mt-1">
+                    <template x-for="(found, index) in labFindResults()" :key="found.id">
+                        <button @click="revealFoundNode(found.id)"
+                                @mousemove="labFindIndex = index"
+                                data-tour-skip
+                                class="block w-full text-left rounded px-2 py-1.5 text-sm cursor-pointer"
+                                :class="index === labFindIndex ? 'bg-surface-sunken' : ''">
+                            <span class="block font-bold text-ink-strong truncate" x-text="found.title"></span>
+                            <span class="block text-ink-secondary truncate"
+                                  x-text="found.detail || found.kind"></span>
+                        </button>
+                    </template>
+                    <p class="px-2 py-1.5 text-sm text-ink-muted"
+                       x-show="!labFindResults().length">No node matches.</p>
+                </div>
+            </div>
+        </div>
+
         <!-- what is wrong with the open lab; only there when something is -->
         <div class="relative shrink-0"
              x-show="labProblems.length"
@@ -3037,6 +3292,10 @@
                         ('Pull a node out of its wires', 'Shift+drag', '⇧ drag'),
                         ('Format', 'Shift+Alt+F', '⇧⌥F'),
                         ('Fit view', 'Ctrl+Shift+F', '⌘⇧F'),
+                        ('Find a node', 'Ctrl+F', '⌘F'),
+                        ('Group the selected nodes', 'Ctrl+G', '⌘G'),
+                        ('Ungroup', 'Ctrl+Shift+G', '⌘⇧G'),
+                        ('Reopen a closed tab', 'Shift+Alt+T', '⇧⌥T'),
                         ('Rename in the list', 'F2', 'F2'),
                         ('Delete in the list', 'Del', '⌘⌫'),
                     ] %}
@@ -3481,7 +3740,25 @@
          @dragover="overLabOpen($event)"
          @drop="dropLabOpen($event)">
     <!-- tab bar -->
-    {{ tab_strip('labTabs', 'labActiveTabId', 'tab.name', 'tab.dirty', 'switchTab', 'closeTab', 'reorderLabTabs', 'mojo:lab-close-tab', '', '', duplicate_fn='duplicateLabTab', select_fn='selectLabTab', selected_expr='selectedLabTabIds.includes(tab.id)', preview_expr='tab.preview', keep_fn='keepLabTab', duplicate_if='tab.name', duplicate_about='Saves a copy of this lab beside it and opens the copy', label_expr='labTabLabel(tab)', missing_expr='labTabMissing(tab)', circular_expr='labTabCircular(tab)') }}
+    {% call tab_strip('labTabs', 'labActiveTabId', 'tab.name', 'tab.dirty', 'switchTab', 'closeTab', 'reorderLabTabs', 'mojo:lab-close-tab', '', '', duplicate_fn='duplicateLabTab', select_fn='selectLabTab', selected_expr='selectedLabTabIds.includes(tab.id)', preview_expr='tab.preview', keep_fn='keepLabTab', duplicate_if='tab.name', duplicate_about='Saves a copy of this lab beside it and opens the copy', label_expr='labTabLabel(tab)', missing_expr='labTabMissing(tab)', circular_expr='labTabCircular(tab)', extras_if='labClosed.length', extras_when='a tab was closed since the page was opened') %}
+    <!-- the tabs closed lately, latest first -->
+    <button @click="reopenLabTab()"
+            data-tour="Reopen closed tab"
+            data-about="Opens the lab tab you closed last, where it was"
+            class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0"
+            :title="isMac ? 'Reopen closed tab (⇧⌥T)' : 'Reopen closed tab (Shift+Alt+T)'">
+        <svg class="w-3 h-3"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2.5"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3 10h10a5 5 0 010 10H9M3 10l4-4M3 10l4 4" />
+        </svg>
+        <span class="hidden sm:inline">Reopen</span>
+    </button>
+    {% endcall %}
 
     <!-- canvas area -->
     <!-- mojo:lab-close-tab is handled by the tab_strip macro's own root, not here -->
@@ -3593,6 +3870,38 @@
             </div>
         </div>
 
+        <!-- ── what a node is, shown once the pointer rests on it ── -->
+        <div x-data="labHover()"
+             x-effect="if (!labOpen) hide()"
+             @mojo:lab-hover.document="show($event.detail)"
+             data-tour-skip
+             :class="open ? 'tooltip-shown' : 'tooltip-hidden'"
+             :style="style"
+             class="panel fixed z-20 w-96 max-h-80 overflow-y-auto p-3! space-y-2 text-sm text-ink-body">
+            <template x-if="info">
+                <div class="space-y-2">
+                    <div>
+                        <p class="font-bold text-ink-strong" x-text="info.title"></p>
+                        <p x-text="info.description"></p>
+                    </div>
+                    <div x-show="info.inputs">
+                        <p class="text-xs font-black uppercase tracking-widest text-ink-muted">Inputs</p>
+                        <p class="font-mono" x-text="info.inputs"></p>
+                    </div>
+                    <div x-show="info.settings.length">
+                        <p class="text-xs font-black uppercase tracking-widest text-ink-muted">Settings</p>
+                        <template x-for="setting in info.settings" :key="setting.name">
+                            <div class="pt-1">
+                                <p class="font-mono text-ink-strong" x-text="setting.name + ' = ' + setting.value"></p>
+                                <p x-show="setting.choice" x-text="setting.choice"></p>
+                                <p x-text="setting.description"></p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
+        </div>
+
         <!-- ── Add Node picker: inside the canvas area, so it centers on the graph beside any sidebar ── -->
         <div x-data="labPicker()"
              x-init="$watch('labActiveTabId', () => close())"
@@ -3689,9 +3998,12 @@
                                         <div class="pt-1">
                                             <p class="font-mono text-ink-strong" x-text="settingTitle(setting)"></p>
                                             <p class="text-ink-body" x-text="setting.description"></p>
-                                            <p x-show="setting.choices.length"
-                                               class="font-mono text-xs text-ink-muted"
-                                               x-text="setting.choices.join(', ')"></p>
+                                            <template x-for="choice in setting.choices" :key="choice">
+                                                <p class="text-xs text-ink-muted">
+                                                    <span class="font-mono" x-text="choice"></span>
+                                                    <span x-show="setting.choice_docs[choice]" x-text="' - ' + setting.choice_docs[choice]"></span>
+                                                </p>
+                                            </template>
                                         </div>
                                     </template>
                                 </div>

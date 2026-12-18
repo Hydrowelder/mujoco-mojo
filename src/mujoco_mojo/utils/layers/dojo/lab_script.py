@@ -24,6 +24,7 @@ from mujoco_mojo.utils.filters.filters import (
     TrimFilter,
     is_trig_func,
 )
+from mujoco_mojo.utils.filters.logic import parse_cases
 from mujoco_mojo.utils.filters.signals import ARITHMETIC, COMPARISONS
 from mujoco_mojo.utils.layers.dojo import lab_run
 from mujoco_mojo.utils.layers.dojo.lab_executor import FILTER_NODES, LabExecutor
@@ -32,6 +33,7 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import (
     LabGraph,
     LabNode,
     LogicSettings,
+    MatchSettings,
     TimingSettings,
 )
 from mujoco_mojo.utils.layers.dojo.script_source import literal, nest
@@ -257,6 +259,27 @@ class _Writer:
             if len(args) < 3:
                 raise LabScriptError(f"n{node.id} (select) needs three inputs wired.")
             out[node.id, 0] = say(name, f"{_FILTERS}.logic.select", args[:3])
+        elif kind == "match":
+            settings = _built(node, MatchSettings)
+            # a result left unwired in the middle never matches
+            results = [self._wired(node, slot) for slot in range(1, len(node.inputs))]
+            while results and results[-1] is None:
+                results.pop()
+            if not results:
+                raise LabScriptError(
+                    f"n{node.id} (match) has no signal wired to match."
+                )
+            try:
+                cases = parse_cases(settings.cases)
+            except ValueError as exc:
+                raise LabScriptError(f"n{node.id} (match) {exc}") from None
+            args = [
+                self._needs(node, 0),
+                literal(cases),
+                f"[{', '.join(r or 'None' for r in results)}]",
+                literal(settings.otherwise),
+            ]
+            out[node.id, 0] = say(name, f"{_FILTERS}.logic.match", args)
         elif kind == "logic":
             operator = _built(node, LogicSettings).operator
             args = [literal(operator), f"[{', '.join(self._every(node))}]"]

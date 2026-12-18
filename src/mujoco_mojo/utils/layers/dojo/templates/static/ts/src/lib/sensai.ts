@@ -464,6 +464,9 @@ export function dojoPage(pathname: string): string | null {
   return null;
 }
 
+// the saved labs' signals are not sent: the server adds them from the labs it reads, so a message does not grow with every lab
+const isRecorded = (column: string): boolean => !column.startsWith("Lab/");
+
 export function chatRequestBody(
   message: string,
   messages: SensAIMessage[],
@@ -486,11 +489,11 @@ export function chatRequestBody(
     message_history: context ?? chatHistory(messages),
     // the open trial's signals, so the agent can check the names it uses (empty
     // away from a trial, where there is nothing to check them against)
-    all_columns: manifest?.all ?? [],
+    all_columns: (manifest?.all ?? []).filter(isRecorded),
     rotatable_vectors: manifest?.rotatable_vectors ?? [],
     available_quats: manifest?.available_quats ?? [],
     // what the signals are (description, quantity, unit), so the agent can find one by it
-    column_metadata: manifest?.column_metadata ?? {},
+    column_metadata: Object.fromEntries(Object.entries(manifest?.column_metadata ?? {}).filter(([column]) => isRecorded(column))),
     current_plot_config_json: currentPlotConfigJson,
     // versus mode as the trial viewer has it, so the agent can change it (null
     // away from a trial, where there is nothing to change)

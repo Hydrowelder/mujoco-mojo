@@ -61,7 +61,7 @@ from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
-from mujoco_mojo.utils.sensai.tools.lab_check import free_lab_name
+from mujoco_mojo.utils.sensai.tools.lab_check import free_lab_name, with_lab_signals
 from mujoco_mojo.utils.sensai.tools.lab_graph_delta import LabDraft
 from mujoco_mojo.utils.sensai.tools.plot_summary import parse_plots
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
@@ -547,12 +547,14 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             logger.warning(
                 "Failed to parse current_plot_config_json; proceeding without it."
             )
-    column_manifest: ColumnManifest = {
-        "all": body.all_columns,
-        "rotatable_vectors": body.rotatable_vectors,
-        "available_quats": body.available_quats,
-        "column_metadata": body.column_metadata,
-    }
+    column_manifest: ColumnManifest = with_lab_signals(
+        {
+            "all": body.all_columns,
+            "rotatable_vectors": body.rotatable_vectors,
+            "available_quats": body.available_quats,
+            "column_metadata": body.column_metadata,
+        }
+    )
 
     lab, lab_name = _open_lab(body.lab)
     deps = SensAIDeps(
