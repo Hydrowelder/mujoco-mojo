@@ -271,6 +271,8 @@
   --color-node-title-selected: var(--color-slate-950);
   --color-node-widget: var(--color-slate-100);
   --color-node-well: var(--color-slate-50); /* behind an Inspector's plot */
+  --color-node-link-border: color-mix(in srgb, var(--color-white) 70%, transparent); /* outline of a link */
+  --color-node-link-highlight: var(--color-slate-900); /* links of the selected node */
   /* light only: the dark theme keeps LiteGraph's own canvas and grid */
   --color-node-canvas: var(--color-slate-100);
   --color-node-grid: var(--color-slate-200);
@@ -347,4 +349,6 @@
   --color-node-title-selected: var(--color-accent-400);
   --color-node-widget: var(--color-slate-800);
   --color-node-well: var(--color-slate-950);
+  --color-node-link-border: color-mix(in srgb, var(--color-black) 50%, transparent);
+  --color-node-link-highlight: var(--color-white);
 }

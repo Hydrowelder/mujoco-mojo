@@ -9517,7 +9517,7 @@ LGraphNode.prototype.executeAction = function(action)
             color = this.default_link_color;
         }
         if (link != null && this.highlighted_links[link.id]) {
-            color = "#FFF";
+            color = LiteGraph.LINK_HIGHLIGHT_COLOR;
         }
 
         start_dir = start_dir || LiteGraph.RIGHT;
@@ -9657,7 +9657,7 @@ LGraphNode.prototype.executeAction = function(action)
             this.ds.scale > 0.6 &&
             !skip_border
         ) {
-            ctx.strokeStyle = "rgba(0,0,0,0.5)";
+            ctx.strokeStyle = LiteGraph.LINK_BORDER_COLOR;
             ctx.stroke();
         }
 

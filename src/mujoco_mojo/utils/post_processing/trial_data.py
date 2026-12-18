@@ -73,7 +73,7 @@ def read_job_status(job_dir: Path, *, warn: bool = True) -> JobStatus | None:
 
 type Stamp = tuple[int, int]
 
-_PLANS: dict[Path, tuple[Stamp, tuple[int, int | None]]] = {}
+_JOB_STATUSES: dict[Path, tuple[Stamp, JobStatus]] = {}
 _DISTRIBUTIONS: dict[Path, tuple[Stamp, DistributionDict]] = {}
 
 
@@ -86,19 +86,24 @@ def _stamp(path: Path) -> Stamp | None:
     return stat.st_mtime_ns, stat.st_size
 
 
-def trial_plan(job_dir: Path, *, warn: bool) -> tuple[int, int | None]:
-    """How many trials the job has and the number of its first. From `job_status.json`, so a trial need not look at the others, else from the trial folders. The status is read again only when the file changes, since every trial of a job asks."""
+def _shared_job_status(job_dir: Path, *, warn: bool) -> JobStatus | None:
+    """`read_job_status`, parsed again only when the file changes, since every trial of a job asks. The one object goes to every caller, so none may change it."""
     path = job_dir / JOB_STATUS_FNAME
     # stamped before reading, so a write in between is read again next time
     stamp = _stamp(path)
-    if stamp is not None and (hit := _PLANS.get(path)) and hit[0] == stamp:
+    if stamp is not None and (hit := _JOB_STATUSES.get(path)) and hit[0] == stamp:
         return hit[1]
     status = read_job_status(job_dir, warn=warn)
+    if status is not None and stamp is not None:
+        _JOB_STATUSES[path] = (stamp, status)
+    return status
+
+
+def trial_plan(job_dir: Path, *, warn: bool) -> tuple[int, int | None]:
+    """How many trials the job has and the number of its first. From `job_status.json`, so a trial need not look at the others, else from the trial folders."""
+    status = _shared_job_status(job_dir, warn=warn)
     if status is not None:
-        plan = status.n_trial, min(status.trial_nums, default=None)
-        if stamp is not None:
-            _PLANS[path] = (stamp, plan)
-        return plan
+        return status.n_trial, min(status.trial_nums, default=None)
     numbers = sorted(
         n
         for folder in (job_dir / "trials").glob("trial_*")
@@ -151,6 +156,9 @@ class TrialData(BaseModel):
     distributions: DistributionDict
     """What the inputs were drawn from, which the job saves once for all of its trials. Empty when it saved none."""
 
+    job: JobStatus | None
+    """The job's status: its type, seed, number of trials and the rest of what `job_status.json` holds. `None` when the job saved none or it cannot be read. Every trial of the job in a process is given the same object, which holds locks and caches that cannot be copied, so read it and do not change it."""
+
     @classmethod
     def read(cls, trial_dir: Path | str) -> TrialData:
         """
@@ -179,6 +187,8 @@ class TrialData(BaseModel):
         distributions = _read_distributions(
             trial_dir.parent.parent / STOCHAS_DIR_NAME / STOCHAS_DISTS_FNAME
         )
+        job_dir = trial_dir.parent.parent
+        job = _shared_job_status(job_dir, warn=False)
         status = None
         if (path := trial_dir / TRIAL_STATUS_FNAME).exists():
             try:
@@ -202,6 +212,7 @@ class TrialData(BaseModel):
             ),
             status=status,
             distributions=distributions,
+            job=job,
         )
 
     def input_histogram_records(

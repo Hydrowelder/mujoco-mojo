@@ -103,6 +103,7 @@ def records_of(
         metrics=[],
         status=None,
         distributions=DistributionDict(),
+        job=None,
     )
     return function(trial)
 

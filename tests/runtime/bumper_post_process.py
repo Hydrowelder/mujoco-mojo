@@ -8,13 +8,12 @@ import mujoco_mojo as mojo
 
 
 def box_1_energy_records(
-    df: mojo.utils.MojoDataFrame,
-    column_metadata: dict[str, mojo.utils.ColumnMetadata],
-    *,
-    once: bool,
+    trial: mojo.utils.post_processing.TrialData,
 ) -> trendify.RecordList:
-    """Trendify records of the Dojo plot "Box 1 Energy". Its format, lines, shapes and notes come only with `once`, which one trial of a job passes."""
+    """Trendify records of the Dojo plot "Box 1 Energy". Its format, lines, shapes and notes come only with the first trial of the job, `trial.is_first`."""
     tags = ["box_1_energy"]
+    df = trial.df
+    column_metadata = trial.column_metadata
     x = df["time"]
     frame = mojo.utils.filters.RotationFilter(origin_col="Bodies/box1/ang_mom")
     df = df.mojo.with_filter_map(
@@ -38,7 +37,7 @@ def box_1_energy_records(
             pen=trendify.Pen(color="#00bc7d", size=3.0, label="Bodies/box1:ke_rot"),
         ),
     ]
-    if once:
+    if trial.is_first:
         records += [
             trendify.Format2D(
                 tags=tags,
@@ -118,24 +117,9 @@ def box_1_energy_records(
 
 def generate_records(trial_dir: Path) -> trendify.RecordList:
     """Returns one trial's records: its draw of each input, the job's output statistics from the first trial, and its Box 1 energy."""
-    records: trendify.RecordList = []
-    records.extend(
-        mojo.utils.post_processing.input_histograms.generate_records(trial_dir)
-    )
-    records.extend(
-        mojo.utils.post_processing.output_statistics.generate_records(
-            trial_dir, renderer=trendify.Vector()
-        )
-    )
-
-    # a trial that failed before its runtime saved no telemetry
-    telemetry = trial_dir / "telemetry.parquet"
-    if telemetry.exists():
-        records.extend(
-            box_1_energy_records(
-                mojo.utils.MojoDataFrame.read_parquet(telemetry),
-                mojo.utils.MojoDataFrame.read_column_metadata(telemetry),
-                once=mojo.utils.post_processing.common.is_first_trial(trial_dir),
-            )
-        )
-    return records
+    trial = mojo.utils.post_processing.TrialData.read(trial_dir)
+    return [
+        *trial.input_histogram_records(),
+        *trial.output_statistics_records(renderer=trendify.Vector()),
+        *box_1_energy_records(trial),
+    ]

@@ -91,6 +91,25 @@ class TestRead:
         assert trial.status.completion == Completion.SUCCESS
         assert list(trial.distributions) == ["drift"]
 
+    def test_it_holds_the_job_it_is_part_of(self, tmp_path: Path) -> None:
+        write_status(tmp_path, [0, 1, 2])
+        folder = write_trial(tmp_path, 1)
+
+        trial = TrialData.read(folder)
+
+        assert trial.job is not None
+        assert trial.job.n_trial == 3
+        assert trial.job.seed == 0
+
+    def test_the_trials_of_a_job_share_it(self, tmp_path: Path) -> None:
+        write_status(tmp_path, [0, 1])
+        folders = [write_trial(tmp_path, n) for n in range(2)]
+
+        jobs = [TrialData.read(folder).job for folder in folders]
+
+        assert jobs[0] is not None
+        assert jobs[0] is jobs[1]
+
     def test_what_a_job_has_none_of_is_empty(self, tmp_path: Path) -> None:
         folder = write_trial(tmp_path, 3)
 
@@ -101,6 +120,7 @@ class TestRead:
         assert trial.requirements == []
         assert trial.metrics == []
         assert trial.status is None
+        assert trial.job is None
         assert list(trial.distributions) == []
 
     def test_it_is_given_as_text_too(self, tmp_path: Path) -> None:

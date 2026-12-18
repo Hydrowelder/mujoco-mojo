@@ -418,6 +418,7 @@ class TestTheTrendifyScript:
             metrics=[],
             status=None,
             distributions=mojo.stochas.DistributionDict(),
+            job=None,
         )
         records = namespace["speed_records"](trial)
         (trace,) = records

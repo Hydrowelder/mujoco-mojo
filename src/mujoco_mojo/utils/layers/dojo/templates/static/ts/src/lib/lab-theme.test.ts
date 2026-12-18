@@ -35,6 +35,14 @@ describe("the committed LiteGraph", () => {
     expect(litegraph).toMatch(/ctx\.strokeStyle = outline_color;\s*ctx\.fillStyle = background_color;/);
   });
 
+  it("outlines a link with the theme's link border color", () => {
+    expect(litegraph).toMatch(/LiteGraph\.LINK_BORDER_COLOR;\s*ctx\.stroke\(\);/);
+  });
+
+  it("draws the links of the selected node in the theme's highlight color", () => {
+    expect(litegraph).toMatch(/highlighted_links\[link\.id\]\) \{\s*color = LiteGraph\.LINK_HIGHLIGHT_COLOR;/);
+  });
+
   it("outlines a drag selection with the node outline color", () => {
     expect(litegraph).toMatch(/LiteGraph\.NODE_BOX_OUTLINE_COLOR;\s*ctx\.strokeRect\(\s*this\.dragging_rectangle/);
   });

@@ -34,8 +34,8 @@ const labels = (query: string): string[] => searchNodes(NODES, query).map((e) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("searchNodes", () => {
-  it("lists every node once by category when nothing is typed", () => {
-    expect(labels("  ")).toEqual(["Rolling Mean", "Over Time", "Across Signals", "Trig", "Template In"]);
+  it("lists every node once by category, the categories alphabetical, when nothing is typed", () => {
+    expect(labels("  ")).toEqual(["Rolling Mean", "Over Time", "Across Signals", "Template In", "Trig"]);
   });
 
   it("offers a node already set to the choice a search names", () => {
@@ -74,7 +74,7 @@ describe("sections", () => {
     picker.query = "mean";
     picker.search();
 
-    expect(picker.categories).toEqual(["Smoothing", "Statistics", "Trigonometry", "Template"]);
+    expect(picker.categories).toEqual(["Smoothing", "Statistics", "Template", "Trigonometry"]);
     picker.jump("Trigonometry");
 
     expect(picker.query).toBe("");
@@ -134,7 +134,7 @@ describe("labPicker", () => {
     const { picker } = opened();
     picker.move(-1);
 
-    expect(picker.current?.label).toBe("Template In");
+    expect(picker.current?.label).toBe("Trig");
   });
 
   it("closes for Escape only while it is open", () => {

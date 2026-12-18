@@ -389,7 +389,7 @@ def _with_script(message: str, script: str | None) -> str:
     said = _CODE_BLOCK.sub("", message).strip()
     # the plot's function is the last one, after those of the labs it reads
     name = re.findall(r"^def (\w+)\(", script, re.MULTILINE)[-1]
-    use = f"Paste it into `post_process.py` and add `*{name}(trial)` to the list `trial_records` returns. **Export > Trendify Script** copies the same code."
+    use = f"Paste it into `post_process.py` and add `*{name}(trial)` to the list `generate_records` returns. **Export > Trendify Script** copies the same code."
     return "\n\n".join(
         part for part in (said, f"```python\n{script.rstrip()}\n```", use) if part
     )

@@ -90,16 +90,18 @@ function matches(node: LabPickerNode, query: string): [number, LabPickerEntry][]
   return all(words(about.join(" "))) ? [[4, entry(node)]] : [];
 }
 
+const byName = (a: string, b: string): number => a.localeCompare(b);
+
 // each category's entries together, the categories in the order they first appear
 function grouped(entries: LabPickerEntry[]): LabPickerEntry[] {
   const order = [...new Set(entries.map((e) => e.category))];
   return order.flatMap((category) => entries.filter((e) => e.category === category));
 }
 
-// every node when nothing is typed, else the matches. both by category, and the best match leads a search
+// every node when nothing is typed, else the matches. both by category, the categories alphabetical when browsing and the best match leading a search
 export function searchNodes(nodes: LabPickerNode[], search: string): LabPickerEntry[] {
   const query = words(search).trim();
-  if (!query) return grouped(nodes.map((node) => entry(node)));
+  if (!query) return grouped(nodes.map((node) => entry(node)).sort((a, b) => byName(a.category, b.category)));
   const best = nodes
     .flatMap((node) => matches(node, query))
     .sort(([a, x], [b, y]) => a - b || x.label.localeCompare(y.label))
@@ -183,7 +185,7 @@ export function labPicker() {
 
     // the sections of the whole list, for the sidebar
     get categories(): string[] {
-      return [...new Set(this._nodes.map((node) => categoryOf(node.type)))];
+      return [...new Set(this._nodes.map((node) => categoryOf(node.type)))].sort(byName);
     },
 
     // selects a section's first node and scrolls its name to the top of the list
