@@ -35,6 +35,7 @@ from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 from mujoco_mojo.utils.statusing import JobStatus
 
 from . import lab_graph_delta as engine
+from .model_patch import PatchError
 
 __all__ = [
     "check_outputs",
@@ -43,6 +44,7 @@ __all__ = [
     "inspect_labs",
     "is_saved",
     "proposed_move",
+    "saved_lab",
     "saved_names",
     "saved_templates",
     "trial_telemetry",
@@ -84,6 +86,23 @@ def saved_names() -> tuple[list[str], list[str]]:
         p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_dir()
     )
     return labs, folders
+
+
+def saved_lab(name: str) -> LabGraph:
+    """
+    The graph of the saved lab `name`.
+
+    Raises:
+        PatchError: If no saved lab has that name or it cannot be read, saying which and what the saved labs are.
+
+    """
+    labs, unread = _read_labs()
+    if name in labs:
+        return labs[name][1]
+    if name in unread:
+        raise PatchError(f'The saved lab "{name}" cannot be read: {unread[name]}')
+    known = ", ".join(sorted({*labs, *unread})[:_MOST_NAMED]) or "none"
+    raise PatchError(f'No saved lab is named "{name}". The saved labs are: {known}.')
 
 
 def is_saved(name: str) -> bool:

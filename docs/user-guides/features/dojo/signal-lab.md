@@ -112,7 +112,9 @@ The reply has an **Open in Signal Lab** button, which opens the Lab if it is clo
 
 After each change SensAI runs the lab on the open trial and reads what came out, so it can fix a result that is all zeros or flat, or tell you about it. It also fills in the unit of each Signal Out from the signals the lab reads, so the derivative of a position in `m` comes out in `m/s`. No value is converted: if you add a signal in `m` to one in `mm`, the numbers are added as they are and the output gets no unit.
 
-You can also ask what is wrong with a lab, such as _why is this output flat?_ or _are any of my saved labs broken?_ SensAI checks the open lab, or saved ones, for the same [problems](#problems) the Lab marks, and changes nothing unless you ask. It can only fix the lab you have open.
+You can also ask what is wrong with a lab, such as _why is this output flat?_ or _are any of my saved labs broken?_ SensAI checks the open lab, or saved ones, for the same [problems](#problems) the Lab marks, and changes nothing unless you ask. It can only change the lab you have open, so to fix a saved one it copies it first.
+
+SensAI can copy a lab, the open one or a saved one, into a new tab exactly as it is, with its nodes in the same places. Ask for _a version of arm/speed with a low-pass_ and it makes the copy and then changes that, leaving the original alone. A copy is a lab of its own, so its outputs are named after the copy. Press **Save** on the new tab to keep it.
 
 SensAI can make [templates](#templates) too. Ask it to _turn this lab into a template_ and it copies the open lab into a new tab, with its signals as **Template In** nodes and its outputs as **Template Out** nodes. Time is still read from the trial, and a lab that feeds a signal straight into a Rotation or Translation cannot be made into a template. Press **Save** on the new tab, and from then on you can ask for it by name, such as _run my smoothed-speed template on box2_.
 

@@ -805,6 +805,70 @@ def test_a_template_takes_the_name_the_model_gives_it(
     assert data["lab_update"]["name"] == "templates/speed"
 
 
+def test_the_open_lab_is_copied_into_a_new_tab_as_it_is(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab = open_lab(client, monkeypatch)
+
+    data, script = chat(client, monkeypatch, [call("copy_lab"), say("Copied it.")], lab)
+
+    update = data["lab_update"]
+    assert (update["tab_id"], update["name"]) == (None, "mine_copy")
+    assert update["graph"] == lab["graph"]
+    assert 'Copied "mine" into a new tab.' in script.returns[0]
+
+
+def test_a_saved_lab_is_copied_under_the_name_the_model_gives_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lab = open_lab(client, monkeypatch)
+    (tmp_path / "arm").mkdir()
+    (tmp_path / "arm" / "speed.json").write_text(json.dumps(lab["graph"]))
+
+    data, _ = chat(
+        client,
+        monkeypatch,
+        [
+            call("copy_lab", source="arm/speed", lab_name="arm/speed_smoothed"),
+            say("Copied it."),
+        ],
+    )
+
+    assert data["lab_update"]["name"] == "arm/speed_smoothed"
+    assert data["lab_update"]["graph"]["nodes"] == lab["graph"]["nodes"]
+
+
+def test_a_copy_is_named_after_the_original_and_never_over_a_saved_lab(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lab = open_lab(client, monkeypatch)
+    (tmp_path / "speed.json").write_text(json.dumps(lab["graph"]))
+    (tmp_path / "speed_copy.json").write_text(json.dumps(lab["graph"]))
+
+    data, _ = chat(
+        client, monkeypatch, [call("copy_lab", source="speed"), say("Copied it.")]
+    )
+
+    assert data["lab_update"]["name"] == "speed_copy_2"
+
+
+def test_a_lab_that_is_not_saved_cannot_be_copied(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "speed.json").write_text("{}")
+    lab = open_lab(client, monkeypatch)
+
+    data, script = chat(
+        client,
+        monkeypatch,
+        [call("copy_lab", source="nope"), call("copy_lab"), say("Copied it.")],
+        lab,
+    )
+
+    assert 'No saved lab is named "nope". The saved labs are:' in script.returns[0]
+    assert data["lab_update"]["name"] == "mine_copy"
+
+
 def test_a_saved_template_is_listed_to_the_model_and_used(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

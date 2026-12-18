@@ -72,8 +72,11 @@ as drawn inputs, and its metrics. find_variables(queries=["box mass", "release t
 - describe_operations: what an operation's settings mean. describe_operations(operation="clip")
 - make_template: copy the lab into a new tab as a template, with its signals as inputs and its \
 outputs as the template's outputs. make_template(lab_name="templates/smoothed_speed")
+- copy_lab: copy the open lab, or a saved one, into a new tab to change without touching the \
+original. copy_lab() for the open lab, copy_lab(source="arm/speed", lab_name="arm/speed_smoothed") \
+for a saved one. A copy is a new lab with its own outputs, so edit it afterwards.
 - name_lab: name the lab being built, folders included. name_lab(name="arm/tip_speed"). \
-add_nodes and make_template take the same as lab_name.
+add_nodes, make_template and copy_lab take the same as lab_name.
 - inspect_lab: check for problems and change nothing. inspect_lab() for the open lab, \
 inspect_lab(saved_labs=["arm/speed"]) for saved ones by name, which also shows their nodes, and \
 inspect_lab(every_saved_lab=true) for all of them.
@@ -83,8 +86,10 @@ a button. propose_move(labs=["old/box_accelerations"], into="boxes_model")
 Rules:
 - When asked whether a lab works, what is wrong with it or why it gives what it does, call \
 inspect_lab, reply with what it found, one line for each problem, and change nothing unless \
-asked to fix it. You can only change the open lab, so tell the user to open a saved one before \
-it can be fixed.
+asked to fix it. You can only change the open lab, so to change a saved one, call copy_lab on it \
+and say that the fix is in a copy, or tell the user to open it.
+- To make a variant of a lab, call copy_lab and then change the copy. Never rebuild a lab you \
+could copy.
 - Each call takes time, so send all you can in one: every signal you need in one find_signals, \
 every node a request needs in one add_nodes, every change in one edit_nodes.
 - A request about the open lab changes it. A request for a new signal that has nothing to do \
@@ -464,6 +469,37 @@ async def make_template(ctx: RunContext[SensAIDeps], lab_name: str = "") -> str:
         return draft, message
 
     return await _apply(ctx, "make_template", lab_name, change)
+
+
+@lab_agent.tool(retries=3)
+async def copy_lab(
+    ctx: RunContext[SensAIDeps], source: str = "", lab_name: str = ""
+) -> str:
+    """
+    Copies a lab, nodes, wiring, settings and places as they are, into a new tab to change without touching the original.
+
+    Args:
+        ctx: The run context holding the dashboard state; it is not something you send.
+        source: The saved lab to copy, such as "arm/speed". Leave it out to copy the open lab.
+        lab_name: The name to save the copy under, folders included, such as "arm/speed_smoothed". Leave it out to name it after the original.
+
+    Returns:
+        The copy, which is now the lab you build in, and the name it will be saved under.
+
+    """
+
+    def change() -> tuple[engine.LabDraft, str]:
+        if source:
+            graph, original = lab_check.saved_lab(source), source
+        else:
+            graph, original = ctx.deps.lab.graph, ctx.deps.lab_name or "lab"
+            if not graph.nodes:
+                raise PatchError("The open lab is empty, so there is nothing to copy.")
+        draft = engine.LabDraft(graph=graph.model_copy(deep=True), new=True)
+        draft, said = _named(ctx.deps, draft, lab_name or f"{original}_copy")
+        return draft, f'Copied "{original}" into a new tab. {said}'
+
+    return await _apply(ctx, "copy_lab", f"{source} {lab_name}", change)
 
 
 @lab_agent.tool(retries=3)
