@@ -52,7 +52,7 @@ __all__ = [
 ]
 
 # the nodes SensAI may add, by name
-_OFFERED = {name: node for name, node in NODE_TYPES.items() if node.offered_to_sensai}
+_OFFERED = dict(NODE_TYPES)
 _NODE_REF = re.compile(r"^n(\d+)(?:\.(\d+))?$")
 _DECORATED_REF = re.compile(r"^(n\d+(?:\.\d+)?)?\s*\(([^()]+)\)$")
 _NODE_NAME = re.compile(r"^[A-Za-z_][\w \-]*$")
@@ -197,6 +197,9 @@ def _default_properties(node_type: NodeType) -> dict[str, Any]:
 def _size(node_type: NodeType, inputs: int) -> list[float]:
     if node_type.name == "signal_in":
         return [240.0, 78.0]
+    # an Inspector draws its plot under the inputs, as the Lab makes it
+    if node_type.name == "inspector":
+        return [360.0, max(260.0, 40.0 + 20.0 * inputs + 200.0)]
     height = 32.0 + 24.0 * len(node_type.fields)
     # a Signal Out has a plot button under its settings
     if node_type.name == "signal_out":
@@ -254,7 +257,10 @@ def _create(
                 {"name": n, "type": "series", "link": None}
                 for n in (node_type.input_names(inputs) if node_type.inputs else [])
             ],
-            "outputs": [{"name": "signal", "type": "series", "links": []}]
+            "outputs": [
+                {"name": name, "type": "series", "links": []}
+                for name in node_type.output_names
+            ]
             if node_type.has_output
             else [],
             "properties": _default_properties(node_type),
@@ -306,7 +312,11 @@ def _source(
     found = _find(draft, token)
     if found is not None:
         node, slot = found
-        if node.kind in _ENDS or (node.outputs and slot >= len(node.outputs)):
+        node_type = NODE_TYPES.get(node.kind)
+        ends = node.kind in _ENDS or (
+            node_type is not None and not node_type.has_output
+        )
+        if ends or (node.outputs and slot >= len(node.outputs)):
             raise PatchError(f"{_ref(node.id, draft)} has no output to wire from.")
         return node, slot
 
@@ -352,11 +362,13 @@ def _source(
 
 
 def _check_inputs(node_type: NodeType, count: int) -> None:
-    low = node_type.min_inputs
-    high = None if node_type.repeats else len(node_type.inputs)
+    """Whether `count` inputs are right for the node, not counting the ones SensAI leaves unwired."""
+    skipped = node_type.unwired_inputs
+    low = max(node_type.min_inputs - skipped, 1 if skipped else 0)
+    high = None if node_type.repeats else len(node_type.inputs) - skipped
     if count >= low and (high is None or count <= high):
         return
-    names = ", ".join(node_type.inputs) or "nothing"
+    names = ", ".join(node_type.inputs[skipped:]) or "nothing"
     if high is None:
         wanted = f"at least {low}"
     elif low == high:
@@ -376,14 +388,20 @@ def _connect(
     sources: Sequence[tuple[LabNode, int]],
 ) -> None:
     graph = draft.graph
-    for slot in node.inputs:
+    # what the user wired to an input SensAI leaves alone stays wired
+    skipped = node_type.unwired_inputs
+    for slot in node.inputs[skipped:]:
         if slot.link is not None:
             _unwire(graph, slot.link)
     # a template's ports are its own, however many inputs it repeats to
     if node_type.repeats and node_type.name != _TEMPLATE:
-        node.inputs = [LabInput(name=n) for n in node_type.input_names(len(sources))]
+        names = node_type.input_names(len(sources) + skipped)
+        node.inputs = [
+            *node.inputs[:skipped],
+            *(LabInput(name=n) for n in names[skipped:]),
+        ]
     for index, (origin, slot) in enumerate(sources):
-        _wire(graph, origin, slot, node, index)
+        _wire(graph, origin, slot, node, index + skipped)
 
 
 def _with_time(
@@ -671,7 +689,8 @@ def add_node(
     tokens = _with_time(after, node_type, inputs)
     _check_inputs(node_type, len(tokens))
     sources = [_source(after, token, columns, variables) for token in tokens]
-    node = _create(after.graph, node_type, len(tokens), [s for s, _ in sources])
+    slots = len(tokens) + node_type.unwired_inputs
+    node = _create(after.graph, node_type, slots, [s for s, _ in sources])
     after.names[name] = node.id
     _connect(after, node, node_type, sources)
 
@@ -942,8 +961,13 @@ def describe_lab(
     lines: list[str] = []
     for node in graph.nodes:
         feeds: list[str] = []
-        for slot in node.inputs:
+        node_type = NODE_TYPES.get(node.kind)
+        skipped = node_type.unwired_inputs if node_type else 0
+        for index, slot in enumerate(node.inputs):
             link = None if slot.link is None else graph.link(slot.link)
+            # an input SensAI leaves alone is shown only when the user wired it
+            if link is None and index < skipped:
+                continue
             if link is None:
                 feeds.append("-")
                 continue
@@ -952,7 +976,6 @@ def describe_lab(
         line = f"{_ref(node.id, draft)} {node.kind}"
         if feeds:
             line += f"({', '.join(feeds)})"
-        node_type = NODE_TYPES.get(node.kind)
         if node_type is None:
             name = node.properties.get("name") or node.properties.get("label")
             line += f" {name}" if name else ""
@@ -989,7 +1012,7 @@ def operation_list() -> str:
     """One line per operation: its inputs, what it does and the names of its settings."""
     lines: list[str] = []
     for node_type in _OFFERED.values():
-        names = list(node_type.inputs)
+        names = list(node_type.inputs[node_type.unwired_inputs :])
         if node_type.repeats:
             names.append("...")
         line = f"- {node_type.name}({', '.join(names)}): {node_type.description}"

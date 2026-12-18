@@ -126,7 +126,7 @@ SensAI can move saved labs and folders too. Ask it to _move box_accelerations in
 
 SensAI can build with the open trial's [variables](#variables) too, such as _multiply box1's velocity by its drawn mass_. It finds them by name or description, and by meaning where your [signals are searched that way](../sensai/sensai.md#searching-your-signals).
 
-SensAI does not save labs or plot their outputs, and it does not add FFT or Inspector nodes, though it leaves the ones in your lab as they are. To turn this off, set `sensai.features.lab` to `false`.
+SensAI does not save labs or plot their outputs. It can add an FFT, or an Inspector to look at a signal, but it cannot read a spectrum. To turn this off, set `sensai.features.lab` to `false`.
 
 ---
 

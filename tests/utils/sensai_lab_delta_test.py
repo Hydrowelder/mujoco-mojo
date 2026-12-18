@@ -1,5 +1,6 @@
 """Tests for how SensAI builds and edits a lab (`sensai/tools/lab_graph_delta.py`)."""
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -7,6 +8,7 @@ import polars as pl
 import pytest
 
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
+from mujoco_mojo.utils.layers.dojo.lab_graph import LabLink
 from mujoco_mojo.utils.sensai.tools.lab_graph_delta import (
     LabDraft,
     NewNode,
@@ -253,7 +255,7 @@ class TestEditing:
 
 
 REFUSED: list[tuple[str, Callable[[LabDraft], object], str]] = [
-    ("operation", lambda d: add(d, "q", "fft", ["vel"]), "no operation"),
+    ("operation", lambda d: add(d, "q", "spectrum", ["vel"]), "no operation"),
     ("signal", lambda d: add(d, "q", "sign", ["a/xpos:q"]), "Closest signals"),
     ("setting", lambda d: add(d, "q", "low_pass", ["vel"], ["aplha=1"]), "alpha"),
     ("value", lambda d: add(d, "q", "low_pass", ["vel"], ["alpha=5"]), "alpha"),
@@ -346,7 +348,9 @@ def test_the_agent_is_told_each_operation_and_its_settings() -> None:
     assert "Settings: func=sin|cos|" in operation_list()
     assert "One of: gt (a is greater than b), gte (" in describe_operations("compare")
     assert "Also looked for as: if, else" in describe_operations("select")
-    assert describe_operations("fft").startswith('There is no operation "fft"')
+    assert describe_operations("fft").startswith("fft: The amplitude and frequency")
+    assert "- fft(signal): " in operation_list()
+    assert "- inspector(signal, ...): " in operation_list()
 
 
 def _built(*nodes: tuple[str, str, list[str]]) -> LabDraft:
@@ -476,3 +480,86 @@ class TestTemplates:
     ) -> None:
         with pytest.raises(PatchError, match=reason):
             make_template(_built(*nodes))
+
+
+class TestSpectrumAndInspector:
+    def test_an_fft_has_both_outputs_named_and_either_can_be_wired(self) -> None:
+        draft = add(LabDraft(new=True), "spec", "fft", ["a/xpos:x"], ["window=hann"])
+        draft = add(draft, "amp", "signal_out", ["spec"])
+        draft = add(draft, "freq", "signal_out", ["n2.1"])
+
+        assert [o.name for o in draft.graph.nodes[1].outputs] == [
+            "amplitude",
+            "frequency",
+        ]
+        described = describe_lab(draft)
+        assert "[outputs n2.0=amplitude, n2.1=frequency]" in described
+        assert "signal_out(n2.1)" in described
+
+    def test_the_fft_runs_and_the_frequency_output_is_the_spectrums(self) -> None:
+        draft = add(LabDraft(new=True), "spec", "fft", ["a/xpos:x"])
+        draft = add(draft, "amp", "signal_out", ["spec"])
+        draft = add(draft, "freq", "signal_out", ["n2.1"])
+        times = [i * 0.01 for i in range(64)]
+        frame = pl.DataFrame(
+            {
+                "time": times,
+                "a/xpos:x": [math.sin(2 * math.pi * 5 * t) for t in times],
+            }
+        )
+
+        outputs = LabExecutor(draft.graph.model_dump(mode="json")).execute(frame)
+
+        frequency = outputs["freq"].drop_nulls()
+        amplitude = outputs["amp"].drop_nulls()
+        assert len(frequency) == len(amplitude) > 1
+        assert frequency[0] == 0
+        assert frequency[int(amplitude.arg_max() or 0)] == pytest.approx(5, abs=1.6)
+
+    def test_an_inspector_takes_signals_and_leaves_x_unwired(self) -> None:
+        draft = add(LabDraft(new=True), "vel", "derivative", ["a/xpos:x"])
+        draft = add(draft, "look", "inspector", ["vel", "a/xpos:y"], ["title=Speed"])
+
+        node = draft.graph.nodes[-1]
+        assert [slot.name for slot in node.inputs] == ["x", "signal", "x2"]
+        assert node.inputs[0].link is None
+        assert all(slot.link is not None for slot in node.inputs[1:])
+        assert node.properties["title"] == "Speed"
+        assert node.size[0] == 360
+        assert node.outputs == []
+        assert f"n{node.id} (look) inspector(n3, n4)" in describe_lab(draft)
+
+    def test_an_inspector_is_listed_by_the_signals_it_takes(self) -> None:
+        assert "- inspector(signal, ...)" in operation_list()
+        assert "x," not in operation_list().split("- inspector(")[1].split(")")[0]
+
+    def test_an_inspector_needs_a_signal_and_gives_nothing_to_wire_from(self) -> None:
+        with pytest.raises(PatchError, match="inspector takes at least 1 inputs"):
+            add(LabDraft(new=True), "look", "inspector", [])
+        draft = add(LabDraft(new=True), "look", "inspector", ["a/xpos:x"])
+        with pytest.raises(PatchError, match="no output to wire from"):
+            add(draft, "after", "low_pass", ["look"])
+
+    def test_changing_an_inspectors_signals_keeps_an_x_the_user_wired(self) -> None:
+        draft = add(LabDraft(new=True), "look", "inspector", ["a/xpos:x"])
+        graph = draft.graph
+        user_x = add_node(draft, "t", "low_pass", ["a/xpos:y"], [], COLUMNS)
+        # the user drags a wire from the filter to the Inspector's x in the Lab
+        graph = user_x.graph
+        look = next(n for n in graph.nodes if n.kind == "inspector")
+        source = graph.nodes[-1]
+        graph.last_link_id += 1
+        link_id = graph.last_link_id
+        source.outputs[0].links = [*(source.outputs[0].links or []), link_id]
+        look.inputs[0].link = link_id
+        graph.links = [
+            *graph.links,
+            LabLink((link_id, source.id, 0, look.id, 0, "series")),
+        ]
+
+        draft = edit_node(user_x, "look", ["a/xpos:z"], [], COLUMNS)
+
+        look = next(n for n in draft.graph.nodes if n.kind == "inspector")
+        assert look.inputs[0].link == link_id
+        assert look.inputs[1].link not in (None, link_id)
+        assert f"inspector(n{source.id}, " in describe_lab(draft)

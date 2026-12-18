@@ -401,14 +401,17 @@ class NodeType(BaseModel):
     has_output: bool = Field(default=True)
     """Whether other nodes can be wired to it."""
 
+    output_names: tuple[str, ...] = Field(default=("signal",))
+    """The names of its outputs, in order, which a node with more than one gives each."""
+
+    unwired_inputs: int = Field(default=0)
+    """How many of the first inputs SensAI leaves unwired, since the node works without them. An Inspector's `x` is time."""
+
     settings: type[BaseModel] = Field(default=NoSettings)
     """The model its settings are checked against, whose field descriptions document them."""
 
     fields: tuple[str, ...] = Field(default=())
     """The fields of `settings` the node exposes."""
-
-    offered_to_sensai: bool = Field(default=True)
-    """Whether SensAI may add one."""
 
     keywords: tuple[str, ...] = Field(default=())
     """Other words someone looking for the node may type, such as `if` for a Select. The picker searches them."""
@@ -677,7 +680,14 @@ NODE_TYPES: dict[str, NodeType] = {
             description="The amplitude and frequency of each wave in a signal, as two outputs.",
             settings=FftSettings,
             fields=("window", "remove_mean"),
-            offered_to_sensai=False,
+            output_names=("amplitude", "frequency"),
+            keywords=(
+                "spectrum",
+                "fourier",
+                "fft",
+                "frequency content",
+                "dominant frequency",
+            ),
         ),
         NodeType(
             key="Display/inspector",
@@ -688,7 +698,17 @@ NODE_TYPES: dict[str, NodeType] = {
             has_output=False,
             settings=InspectorSettings,
             fields=tuple(InspectorSettings.model_fields),
-            offered_to_sensai=False,
+            unwired_inputs=1,
+            keywords=(
+                "plot",
+                "graph",
+                "chart",
+                "view",
+                "look at",
+                "show a signal",
+                "scope",
+                "probe",
+            ),
         ),
         NodeType(
             key="Template/template_in",
