@@ -1764,15 +1764,28 @@
         }
     }
 
-    // notes are drawn first, and so come last in a click, whatever order the nodes are in. the graph's own order is left
-    // alone, since it is part of what a lab is saved as
+    // notes sit behind everything: they are drawn with the background, under the wires, and come last in a click, whatever
+    // order the nodes are in. the graph's own order is left alone, since it is part of what a lab is saved as
     function _labNotesBehind(canvas) {
+        const isNote = (n) => n.type === "Display/note";
         const visibleNodes = canvas.computeVisibleNodes;
         canvas.computeVisibleNodes = function (nodes, out) {
             const visible = visibleNodes.call(this, nodes, out);
-            const isNote = (n) => n.type === "Display/note";
             if (visible.some(isNote)) visible.splice(0, visible.length, ...visible.filter(isNote), ...visible.filter((n) => !isNote(n)));
             return visible;
+        };
+        // the background is redrawn on every frame (`always_render_background`), so a note drawn there is never stale
+        const drawNode = canvas.drawNode;
+        canvas.drawNode = function (node, ctx) {
+            if (!isNote(node)) drawNode.call(this, node, ctx);
+        };
+        canvas.drawNotes = function (ctx) {
+            (this.graph?._nodes || []).filter(isNote).forEach((node) => {
+                ctx.save();
+                ctx.translate(node.pos[0], node.pos[1]);
+                drawNode.call(this, node, ctx);
+                ctx.restore();
+            });
         };
     }
 
@@ -2122,6 +2135,7 @@
             // Draw empty-state hint directly on the canvas so it is always
             // behind nodes (not a DOM overlay) and reflects actual graph state.
             _lab.canvas.onDrawBackground = function (ctx) {
+                this.drawNotes(ctx);
                 if (_lab.graph && _lab.graph._nodes && _lab.graph._nodes.length > 0) return;
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
