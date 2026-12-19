@@ -15,7 +15,7 @@ Usage:
     python scripts/gen_docs_source.py           # rewrite the bundled source
     python scripts/gen_docs_source.py --check   # exit 1 if the bundled source is out of date, changing nothing
 
-The pre-commit hook `gen-docs-source` runs it when a page, an example script, `mkdocs.yml` or the changelog changes, and a test fails if the bundle is stale. It uses only the standard library.
+The pre-commit hook `gen-docs-source` runs it before a push when a page, an example script, `mkdocs.yml` or the changelog changes, and a test fails in CI if the bundle is stale. It uses only the standard library.
 """
 
 from __future__ import annotations

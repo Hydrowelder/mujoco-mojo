@@ -20,7 +20,7 @@ interface SerializedGraph {
     type: string;
     properties?: object;
     flags?: { bypass?: boolean };
-    inputs?: { link: number | null }[];
+    inputs?: { link: number | null; label?: string }[];
   }[];
   links?: unknown[];
 }
@@ -32,7 +32,8 @@ export function problemKey(graph: object, trialId: string, schemas: LabSchema[])
   return JSON.stringify([
     trialId,
     schemas.map((s) => `${s.name}:${s.revision}`).sort(),
-    nodes.map((n) => [n.id, n.type, n.properties, n.inputs?.map((i) => i.link), !!n.flags?.bypass]),
+    // an expression reads an input by the name it was renamed to
+    nodes.map((n) => [n.id, n.type, n.properties, n.inputs?.map((i) => [i.link, i.label]), !!n.flags?.bypass]),
     links,
   ]);
 }

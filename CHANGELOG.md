@@ -14,13 +14,17 @@
 - Signal Lab nodes
     - An Expression node works out one line of math over its inputs
     - Select, Logic, Not, and Timing nodes
+    - A Match node picks the signal whose case matches a selector
+    - A Note node documents a lab, with `$...$` math, and the Search labs box finds its words
     - A Variable node gives the trial number, a named value or a metric as a signal
     - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
     - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
     - A Signal Out node can put its signal on the plot
     - Nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
 - Signal Lab editor
-    - The Add Node list is searchable and shows each node's description, inputs, and settings
+    - The Add Node list is searchable, by meaning too with a search model, and shows each node's description, inputs, and settings
+    - Resting on a node's ? icon shows what it does
+    - Ctrl+G groups the selected nodes into one, and Ctrl+Shift+G ungroups it
     - It shows a lab's lineage, and opens the lab behind a signal or template
     - Resting on the middle of a wire plots the signal on it
     - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else

@@ -7,7 +7,9 @@ The text is parsed with `ast` and only the syntax handled here is walked, so non
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Mapping
+import unicodedata
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -20,9 +22,12 @@ __all__ = [
     "INPUT_NAMES",
     "TIME_NAME",
     "ExpressionError",
+    "check_labels",
     "evaluate",
+    "input_slots",
     "names",
     "parse",
+    "unknown_name",
 ]
 
 INPUT_NAMES = tuple("abcdfghijklmnopqrsuvwxyz")
@@ -166,6 +171,63 @@ def names(tree: ast.expr) -> set[str]:
         and id(node) not in called
         and node.id not in CONSTANTS
     }
+
+
+def _as_name(label: object) -> str:
+    # the parser normalizes the names it reads this way, so the micro sign matches
+    return unicodedata.normalize("NFKC", str(label or "").strip())
+
+
+def input_slots(labels: Sequence[object]) -> dict[str, int]:
+    """
+    The slot behind each name an expression can call an input, given the label of each of the node's inputs, None for one that was never renamed.
+
+    Every input has its letter. A renamed input has its label too, unless the label is `t`, `pi`, `e`, a letter inputs go by or the label of another input.
+    """
+    slots = {letter: slot for slot, letter in enumerate(INPUT_NAMES[: len(labels)])}
+    renamed = [_as_name(label) for label in labels[: len(INPUT_NAMES)]]
+    counts = Counter(renamed)
+    for slot, name in enumerate(renamed):
+        if (
+            name.isidentifier()
+            and counts[name] == 1
+            and name not in CONSTANTS
+            and name != TIME_NAME
+            and name not in INPUT_NAMES
+        ):
+            slots[name] = slot
+    return slots
+
+
+def check_labels(tree: ast.expr, labels: Sequence[object]) -> None:
+    """Raises when the expression reads a name that an input is renamed to but does not go by, so it would mean something else."""
+    slots = input_slots(labels)
+    renamed = [_as_name(label) for label in labels]
+    read = names(tree) | {
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in CONSTANTS
+    }
+    for name in sorted(read):
+        for slot, label in enumerate(renamed):
+            if label != name or slots.get(name) == slot:
+                continue
+            if name == TIME_NAME:
+                why = "is the time"
+            elif name in CONSTANTS:
+                why = "is a number"
+            elif name in INPUT_NAMES:
+                why = "is the letter of another input"
+            else:
+                why = "another input is renamed to as well"
+            raise ExpressionError(
+                f'An input is renamed "{name}", which {why}. Give it another name.'
+            )
+
+
+def unknown_name(name: str) -> str:
+    """What to say about a name that is no input."""
+    return f'There is no "{name}". Inputs are named a, b, c, d, f and so on, or by the name you give one, and t is time.'
 
 
 def _value(node: ast.expr, variables: Mapping[str, np.ndarray]) -> Any:

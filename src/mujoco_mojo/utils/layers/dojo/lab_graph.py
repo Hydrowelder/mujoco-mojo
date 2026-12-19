@@ -55,6 +55,9 @@ class LabInput(BaseModel):
     link: int | None = Field(default=None)
     """The id of the link that feeds the slot, or None when nothing does."""
 
+    label: str | None = Field(default=None, exclude_if=lambda label: label is None)
+    """What the user renamed the slot to. An Expression node's input goes by it too."""
+
 
 class LabOutput(BaseModel):
     """An output slot of a node, and the links that leave it."""
@@ -357,7 +360,7 @@ class ExpressionSettings(BaseModel):
     model_config = _CLOSED
 
     expression: str = Field(default="a")
-    """Math over the inputs, named a, b, c, d, f and so on in order (not e), and t for time, such as `sqrt(a^2 + b^2) / c`. It takes + - * / % ^, one comparison at a time, pi, e and functions such as sin, sqrt, abs, min and max."""
+    """Math over the inputs, named a, b, c, d, f and so on in order (not e) and by any new name the user gave one, and t for time, such as `sqrt(a^2 + b^2) / c`. It takes + - * / % ^, one comparison at a time, pi, e and functions such as sin, sqrt, abs, min and max."""
 
 
 def _choices(annotation: Any) -> tuple[str, ...]:

@@ -60,7 +60,7 @@ To try a lab without one of its nodes, select it and press ++ctrl+slash++ (++cmd
 
 ### Expressions
 
-An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
+An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. To use a clearer name, right-click an input's dot and choose **Rename Slot**: an input renamed `speed` can be written `speed` or still by its letter. A new name has no spaces and is not `t`, `pi`, `e`, another input's letter or the name of another input. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
 
 ### Variables
 

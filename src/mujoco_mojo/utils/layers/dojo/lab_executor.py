@@ -22,9 +22,12 @@ from mujoco_mojo.utils.filters.expression import (
     INPUT_NAMES,
     TIME_NAME,
     ExpressionError,
+    check_labels,
     evaluate,
+    input_slots,
     names,
     parse,
+    unknown_name,
 )
 from mujoco_mojo.utils.filters.filters import (
     AbsoluteValueFilter,
@@ -685,9 +688,11 @@ class LabExecutor:
         rows: int,
     ) -> pl.Series | None:
         """What an Expression node gives, or its first input when it cannot be worked out."""
+        labels = [slot.get("label") for slot in node.get("inputs", [])]
+        slots = input_slots(labels)
         variables = {
             name: series
-            for slot, name in enumerate(INPUT_NAMES[: len(node.get("inputs", []))])
+            for name, slot in slots.items()
             if (series := self._get_input(node, slot, slot_data)) is not None
         }
         if self.time is not None:
@@ -695,14 +700,13 @@ class LabExecutor:
         try:
             settings = ExpressionSettings(**node.get("properties", {}))
             tree = parse(settings.expression)
+            check_labels(tree, labels)
             for name in sorted(names(tree) - set(variables)):
                 if name == TIME_NAME:
                     raise ExpressionError("It needs the time signal.")
-                if name in INPUT_NAMES:
+                if name in slots or name in INPUT_NAMES:
                     raise ExpressionError(f"It uses {name}, which is not wired.")
-                raise ExpressionError(
-                    f'There is no "{name}". Inputs are named a, b, c, d, f and so on, and t is time.'
-                )
+                raise ExpressionError(unknown_name(name))
             return evaluate(tree, variables, rows)
         except (ValidationError, ExpressionError) as exc:
             self._skip(exc)

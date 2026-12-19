@@ -44,8 +44,8 @@ repos:
         name: Rebuild the committed Dojo frontend (static/dist)
         # static/dist is committed and is what ships, so a source change needs its rebuild
         # in the same commit. Tailwind scans the templates for classes, so a template edit
-        # can change main.css. Like gen-docs-source, it fails when it changed something:
-        # stage the result and commit again. Listed after dojo-eslint and dojo-tsc so a
+        # can change main.css. It fails when it changed something: stage the result and
+        # commit again. Listed after dojo-eslint and dojo-tsc so a
         # lint or type error shows before a build, and system for the same reason as them
         entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run build
         language: system
@@ -82,7 +82,7 @@ repos:
         name: Update the command line reference page
         # system, not python, for the same reason as gen-mjcf-tags below: it imports
         # mujoco_mojo. It writes docs/reference/cli.md from the
-        # command line itself, so it is listed before gen-docs-source, which bundles it
+        # command line itself, and gen-docs-source bundles the page before a push
         entry: uv run --no-project --with-editable . python scripts/gen_cli_reference.py
         language: system
         files: ^(src/mujoco_mojo/utils/layers/cli\.py|scripts/gen_cli_reference\.py)$
@@ -109,17 +109,19 @@ repos:
         name: Update the docs source bundled in the package
         # stdlib only, so pre-commit's own python is enough. It rewrites
         # src/mujoco_mojo/docs_source/ (mkdocs.yml and the pages without their images,
-        # which `mujoco-mojo docs build` builds the site from), and a commit stops when it
-        # did, so stage the result and commit again. It is listed after gen-cli-reference
-        # and gen-mjcf-tags because it copies what they write (the command line reference
-        # page and the MJCF tags checklist), and the command line and the examples, which
-        # the pages include, are in the pattern because only a staged file starts a hook.
-        # SensAI and `mujoco-mojo docs path` read the guides from this bundle
+        # which `mujoco-mojo docs build` builds the site from). Before a push rather than a
+        # commit, since the bundle only has to be current in what is published. A push
+        # stops when the hook rewrote it, so commit the result and push again. It copies
+        # what gen-cli-reference and gen-mjcf-tags write at commit time (the command line
+        # reference page and the MJCF tags checklist), and the command line and the
+        # examples, which the pages include, are in the pattern because only a changed
+        # file starts a hook. SensAI and `mujoco-mojo docs path` read the guides from
+        # this bundle
         entry: python scripts/gen_docs_source.py
         language: python
         files: ^(docs/.*\.(md|py|js|css|svg)|src/mujoco_mojo/examples/.*\.py|mkdocs\.yml|CHANGELOG\.md|scripts/(generated/implemented_mjcf_tags\.md|gen_docs_source\.py|fix_smart_quotes\.py)|src/mujoco_mojo/utils/layers/cli\.py|src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES\.md)$
         pass_filenames: false
-        stages: [pre-commit]
+        stages: [pre-push]
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
     rev: v0.15.17

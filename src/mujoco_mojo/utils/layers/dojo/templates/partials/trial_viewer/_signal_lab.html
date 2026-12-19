@@ -866,9 +866,10 @@
                 if (connected && slot === n - 1) {
                     this.addInput(name(n), SER);
                 }
-                // prune trailing empty slots; always keep the first few
+                // prune trailing empty slots; always keep the first few and a renamed one
                 while (
                     this.inputs.length > keep &&
+                    !this.inputs[this.inputs.length - 1].label &&
                     this.inputs[this.inputs.length - 1].link == null &&
                     this.inputs[this.inputs.length - 2].link == null
                 ) {
@@ -2170,6 +2171,8 @@
             _onNodeChange();
         };
         _lab.graph.onNodeRemoved = _onNodeChange;
+        // renaming a slot ends with no click on the canvas
+        _lab.graph.onAfterChange = () => mojoLabDeferredSnapshot();
         _lab.graph.onConnectionChange = () => { mojoLabDeferredSnapshot(); mojoLabRefreshSiColors(); };
 
         // canvas-level hook: fires after each node drag completes (LiteGraph sets this on the

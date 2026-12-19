@@ -221,6 +221,17 @@ def test_a_match_with_cases_and_an_unwired_signal() -> None:
     assert "logic.match" in render_lab_functions(["box"], {"box": lab})
 
 
+def test_an_expression_reads_a_renamed_input() -> None:
+    lab = graph(
+        column(1, "x"),
+        column(2, "y"),
+        (4, "Arithmetic/expression", [1, 2], {"expression": "speed * b"}),
+        out(5, 4),
+    )
+    lab["nodes"][2]["inputs"][0]["label"] = "speed"
+    same({"box": lab})
+
+
 def test_a_bypassed_node_is_its_input() -> None:
     lab = graph(
         column(1, "x"), (10, "Smoothing/scale", [1], {"factor": 5}), out(20, 10)

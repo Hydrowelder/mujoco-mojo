@@ -187,6 +187,81 @@ class TestNode:
         assert why in str(executor.passed_through)
 
 
+def renamed(graph: dict[str, Any], *labels: str | None) -> dict[str, Any]:
+    """The same lab with the inputs of its node renamed."""
+    node = graph["nodes"][-2]
+    for slot, label in zip(node["inputs"], labels):
+        if label:
+            slot["label"] = label
+    return graph
+
+
+class TestRenamedInputs:
+    def test_goes_by_its_new_name_and_its_letter(self) -> None:
+        graph = lab(
+            "Arithmetic/expression", ["x", "y"], {"expression": "speed + b - a"}
+        )
+
+        values, executor = run(renamed(graph, "speed", None))
+
+        assert values == [4.0, None, 0.0]
+        assert executor.passed_through == {}
+
+    def test_the_micro_sign_matches(self) -> None:
+        graph = lab("Arithmetic/expression", ["y"], {"expression": "\u00b5 * 2"})
+
+        assert run(renamed(graph, "\u00b5"))[0] == [8.0, 2.0, 0.0]
+
+    @pytest.mark.parametrize(
+        ("labels", "text", "why"),
+        [
+            (("e",), "e * 2", "is a number"),
+            (("pi",), "pi * 2", "is a number"),
+            (("t",), "t * 2", "is the time"),
+            (("b",), "b * 2", "is the letter of another input"),
+            (("d",), "d * 2", "is the letter of another input"),
+            (("speed", "speed"), "speed * 2", "another input is renamed to as well"),
+        ],
+    )
+    def test_a_name_that_would_mean_something_else_is_refused(
+        self, labels: tuple[str, ...], text: str, why: str
+    ) -> None:
+        graph = lab("Arithmetic/expression", ["y", "x"], {"expression": text})
+
+        values, executor = run(renamed(graph, *labels))
+
+        assert values == [4.0, 1.0, 0.0]
+        assert why in str(executor.passed_through)
+
+    @pytest.mark.parametrize("label", ["e", "t", "two words"])
+    def test_a_name_that_is_not_read_does_no_harm(self, label: str) -> None:
+        graph = lab("Arithmetic/expression", ["y"], {"expression": "a * 2"})
+
+        assert run(renamed(graph, label))[0] == [8.0, 2.0, 0.0]
+
+    def test_keeps_its_unit(self) -> None:
+        graph = lab("Arithmetic/expression", ["x", "y"], {"expression": "far / soon"})
+
+        assert units_of(renamed(graph, "far", "soon")) == "m/s"
+
+    def test_is_in_the_saved_lab_only_when_renamed(self) -> None:
+        graph = lab("Arithmetic/expression", ["x", "y"], {"expression": "a"})
+        dumped = LabGraph.model_validate(renamed(graph, "speed", None)).model_dump()
+
+        inputs = dumped["nodes"][-2]["inputs"]
+
+        assert inputs[0]["label"] == "speed"
+        assert "label" not in inputs[1]
+
+    def test_sensai_is_shown_the_name_and_may_use_it(self) -> None:
+        graph = lab("Arithmetic/expression", ["x", "y"], {"expression": "a"})
+        draft = engine.LabDraft(
+            graph=LabGraph.model_validate(renamed(graph, "speed", None))
+        )
+
+        assert "speed=n1" in engine.describe_lab(draft)
+
+
 METADATA = {
     "x": ColumnMetadata(unit="m"),
     "y": ColumnMetadata(unit="s"),

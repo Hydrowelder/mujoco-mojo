@@ -23,6 +23,12 @@ describe("problemKey", () => {
     expect(problemKey(bypassed, "trial_000", [schema("x", "1")])).not.toBe(key);
   });
 
+  it("changes when an input is renamed", () => {
+    const renamed = graph("a");
+    Object.assign(renamed.nodes[0]!.inputs[0]!, { label: "speed" });
+    expect(problemKey(renamed, "trial_000", [schema("x", "1")])).not.toBe(key);
+  });
+
   it("changes with a setting, the wiring, the trial or a saved lab", () => {
     for (const other of [
       problemKey(graph("b"), "trial_000", [schema("x", "1")]),

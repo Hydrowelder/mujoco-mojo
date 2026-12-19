@@ -47,6 +47,7 @@ describe("labSignature", () => {
     ["a changed setting", graph(node(1, [10, 20], { alpha: 0.5 }))],
     ["an added node", after],
     ["a renamed node", graph({ ...node(1), title: "Smooth" })],
+    ["a renamed input", graph({ ...node(1), inputs: [{ label: "speed" }] })],
     ["a new wire", { nodes: [node(1)], links: [[1, 1, 0, 2, 0, "series"]] }],
   ])("changes with %s", (_what, changed) => {
     expect(labSignature(changed)).not.toBe(labSignature(before));

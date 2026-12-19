@@ -1,6 +1,7 @@
 """Tests for the docs source bundled in the package, which `scripts/gen_docs_source.py` writes and `mujoco-mojo docs build` builds the site from."""
 
 import importlib
+import os
 import re
 from pathlib import Path
 from types import ModuleType
@@ -21,6 +22,12 @@ CURLY = chr(0x2019)
 _NAV_PAGE = re.compile(r"^\s*-\s+(?:[^:\n]+:\s+)?([\w./-]+\.md)\s*$", re.MULTILINE)
 _INCLUDE = re.compile(r'^\s*--8<--\s+"', re.MULTILINE)
 
+# the bundle is rewritten before a push, so until then it may lag behind its source
+pushed = pytest.mark.skipif(
+    not os.environ.get("CI"),
+    reason="checked in CI; the gen-docs-source hook updates the bundle before a push",
+)
+
 
 @pytest.fixture
 def generator(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
@@ -33,8 +40,9 @@ def bundled() -> list[Path]:
     return sorted(p for p in DOCS_SOURCE_DIR.rglob("*") if p.is_file())
 
 
+@pushed
 def test_the_bundled_source_is_current(generator: ModuleType) -> None:
-    """The package ships these files, so each must match its source. The `gen-docs-source` pre-commit hook rewrites them."""
+    """The package ships these files, so each must match its source. The `gen-docs-source` pre-commit hook rewrites them before a push."""
     assert generator.stale() == [], (
         "the bundled docs source is out of date. Run: python scripts/gen_docs_source.py"
     )
@@ -57,6 +65,7 @@ def test_it_holds_no_images_scripts_and_nothing_too_large_to_commit(
     assert [p for p in bundled() if p.stat().st_size > LARGEST_FILE] == []
 
 
+@pushed
 def test_the_config_is_a_copy_of_the_one_in_the_repo() -> None:
     assert (DOCS_SOURCE_DIR / "mkdocs.yml").read_bytes() == (
         ROOT / "mkdocs.yml"
@@ -100,6 +109,7 @@ def test_a_page_holds_the_code_it_includes() -> None:
     assert "# --8<--" not in text
 
 
+@pushed
 def test_the_changelog_page_holds_the_changelog() -> None:
     text = (DOCS_SOURCE_DIR / "docs" / "changelog.md").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

@@ -477,13 +477,15 @@ def _check_node(
 
 
 def _check_expression(where: str, node: LabNode) -> None:
+    labels = [slot.label for slot in node.inputs]
     wired = [
         name
-        for name, slot in zip(expression.INPUT_NAMES, node.inputs)
-        if slot.link is not None
+        for name, index in expression.input_slots(labels).items()
+        if node.inputs[index].link is not None
     ]
     try:
         tree = expression.parse(str(node.properties.get("expression", "")))
+        expression.check_labels(tree, labels)
     except expression.ExpressionError as exc:
         raise PatchError(f"{where}: {exc}") from None
     if unknown := expression.names(tree) - {*wired, expression.TIME_NAME}:
@@ -974,7 +976,9 @@ def describe_lab(
                 feeds.append("-")
                 continue
             suffix = f".{link.origin_slot}" if link.origin_slot else ""
-            feeds.append(f"n{link.origin}{suffix}")
+            # an expression can use an input's new name, so it is shown
+            named = f"{slot.label}=" if slot.label and node.kind == "expression" else ""
+            feeds.append(f"{named}n{link.origin}{suffix}")
         line = f"{_ref(node.id, draft)} {node.kind}"
         if feeds:
             line += f"({', '.join(feeds)})"

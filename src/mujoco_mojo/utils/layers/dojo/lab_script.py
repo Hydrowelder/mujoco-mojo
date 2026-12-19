@@ -325,17 +325,20 @@ class _Writer:
 
     def _expression(self, node: LabNode, name: str) -> str:
         text = _built(node, ExpressionSettings).expression
+        labels = [slot.label for slot in node.inputs]
         try:
             tree = expression.parse(text)
+            expression.check_labels(tree, labels)
             used = sorted(expression.names(tree))
         except expression.ExpressionError as exc:
             raise LabScriptError(f"n{node.id} (expression): {exc}") from None
+        slots = expression.input_slots(labels)
         variables: list[str] = []
         for read in used:
             if read == expression.TIME_NAME:
                 variables.append(f'"{read}": {_TIME}')
-            elif read in expression.INPUT_NAMES[: len(node.inputs)]:
-                found = self._wired(node, expression.INPUT_NAMES.index(read))
+            elif read in slots:
+                found = self._wired(node, slots[read])
                 if found is None:
                     raise LabScriptError(
                         f"n{node.id} (expression) uses {read}, which is not wired."

@@ -412,7 +412,9 @@ def derive(
             time = _read(metadata.get(TIME_COLUMN_NAME)) or Measure.of(ureg.second)
             read: dict[str, _Term] = {expression.TIME_NAME: (time, False)}
             # by slot, since an input left unwired keeps its name from the next
-            for name, slot in zip(expression.INPUT_NAMES, node.inputs):
+            labels = [slot.label for slot in node.inputs]
+            for name, index in expression.input_slots(labels).items():
+                slot = node.inputs[index]
                 link = None if slot.link is None else graph.link(slot.link)
                 if link is not None:
                     measure = measures.get((link.origin, link.origin_slot))
