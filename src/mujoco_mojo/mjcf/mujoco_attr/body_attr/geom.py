@@ -90,16 +90,13 @@ def _channel_descriptions(name: str) -> dict[str, str]:
     }
 
 
-_geom_attr = (
-    "name",
-    "class_",
-    "type",
-    "contype",
-    "conaffinity",
-    "condim",
-    "group",
-    "priority",
+# the reference lists the attributes of a shape (`type`, `size`, `hfield`, `mesh`) between these four
+_geom_names = ("name", "class_")
+_geom_collision = ("contype", "conaffinity", "condim", "group", "priority")
+_geom_physics = (
     "material",
+    "rgba",
+    "castshadow",
     "friction",
     "mass",
     "density",
@@ -113,13 +110,8 @@ _geom_attr = (
     "adhesion",
     "fromto",
     "pose",
-    "fitscale",
-    "rgba",
-    "castshadow",
-    "fluidshape",
-    "fluidcoef",
-    "user",
 )
+_geom_end = ("fitscale", "fluidshape", "fluidcoef", "user")
 
 
 class GeomBase(XMLModel, ABC):
@@ -175,6 +167,9 @@ class GeomBase(XMLModel, ABC):
     rgba: Vec4 = np.array((0.5, 0.5, 0.5, 1))
     """Instead of creating material assets and referencing them, this attribute can be used to set color and transparency only. This is not as flexible as the material mechanism, but is more convenient and is often sufficient. If the value of this attribute is different from the internal default, it takes precedence over the material."""
 
+    castshadow: bool = True
+    """If this attribute is true, the geom casts shadows when illuminated by shadow-casting lights (those with castshadow set to true). Setting this to false disables shadow casting for this geom while still allowing it to receive shadows and be lit normally."""
+
     friction: Vec3 = np.array((1, 0.005, 0.0001))
     """Contact friction parameters for dynamically generated contact pairs. The first number is the sliding friction, acting along both axes of the tangent plane. The second number is the torsional friction, acting around the contact normal. The third number is the rolling friction, acting around both axes of the tangent plane. The friction parameters for the contact pair are combined depending on option/fricmix and priority, as explained in Contact parameters. See the general Contact section for descriptions of the semantics of this attribute."""
 
@@ -223,9 +218,6 @@ class GeomBase(XMLModel, ABC):
 
     fitscale: float = 1
     """This attribute is used only when a primitive geometric type is being fitted to a mesh asset. The scale specified here is relative to the output of the automated fitting procedure. The default value of 1 leaves the result unchanged, a value of 2 makes all sizes of the fitted geom two times larger."""
-
-    castshadow: bool = True
-    """If this attribute is true, the geom casts shadows when illuminated by shadow-casting lights (those with castshadow set to true). Setting this to false disables shadow casting for this geom while still allowing it to receive shadows and be lit normally."""
 
     fluidshape: FluidShape = FluidShape.NONE
     """"ellipsoid" activates the geom-level fluid interaction model based on an ellipsoidal approximation of the geom shape. When active, the model based on body inertia sizes is disabled for the body in which the geom is defined. See section on ellipsoid-based fluid interaction model for details."""
@@ -453,7 +445,14 @@ class GeomBase(XMLModel, ABC):
 class GeomPlane(GeomBase):
     """This element creates a plane geometry."""
 
-    attributes = (*_geom_attr, "type", "size")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        *_geom_end,
+    )
     type: Literal[GeomType.PLANE] = GeomType.PLANE
     """Type of geometric shape.
 
@@ -470,7 +469,14 @@ class GeomPlane(GeomBase):
 class GeomHField(GeomBase):
     """This element creates a height field geometry."""
 
-    attributes = (*_geom_attr, "type", "hfield")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        "hfield",
+        *_geom_end,
+    )
     type: Literal[GeomType.HFIELD] = GeomType.HFIELD
     """Type of geometric shape.
 
@@ -484,7 +490,15 @@ class GeomHField(GeomBase):
 class GeomSphere(GeomBase):
     """This element creates a sphere geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.SPHERE] = GeomType.SPHERE
     """Type of geometric shape. The keywords have the following meaning:
 
@@ -503,7 +517,15 @@ class GeomSphere(GeomBase):
 class GeomCapsule(GeomBase):
     """This element creates a capsule geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.CAPSULE] = GeomType.CAPSULE
     """Type of geometric shape.
 
@@ -523,7 +545,15 @@ class GeomCapsule(GeomBase):
 class GeomEllipsoid(GeomBase):
     """This element creates a ellipsoid geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.ELLIPSOID] = GeomType.ELLIPSOID
     """Type of geometric shape.
 
@@ -543,7 +573,15 @@ class GeomEllipsoid(GeomBase):
 class GeomCylinder(GeomBase):
     """This element creates a cylinder geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.CYLINDER] = GeomType.CYLINDER
     """Type of geometric shape.
 
@@ -563,7 +601,15 @@ class GeomCylinder(GeomBase):
 class GeomBox(GeomBase):
     """This element creates a box geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.BOX] = GeomType.BOX
     """Type of geometric shape.
 
@@ -583,7 +629,14 @@ class GeomBox(GeomBase):
 class GeomMesh(GeomBase, ProximityMixin):
     """This element creates a mesh geometry."""
 
-    attributes = (*_geom_attr, "type", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.MESH] = GeomType.MESH
     """Type of geometric shape.
 
@@ -628,7 +681,13 @@ class GeomMesh(GeomBase, ProximityMixin):
 
 
 class GeomSDF(GeomBase):
-    attributes = (*_geom_attr, "type")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        *_geom_end,
+    )
     type: Literal[GeomType.SDF] = GeomType.SDF
     """Type of geometric shape.
 

@@ -9,6 +9,7 @@ For every MJCF element it reports:
 - attributes documented in the spec but not covered by any matching class's
   `attributes`/`non_xml_fields` (likely a missed field)
 - attributes whose spec default doesn't match the Python field's default value
+- attributes whose order in `attributes`, or in the field declarations, differs from the order the spec lists them (names the spec does not list are left out of the comparison)
 - attributes with no per-field docstring, or one that has drifted from the spec
 - a class-level docstring similarity score, to flag descriptions that may have
   drifted from the spec
@@ -21,8 +22,8 @@ rather than treating it as pass/fail.
 Reviewed, accepted findings can be silenced by adding them to `mjcf_ignore.txt`
 (next to this script) -- see that file's header for the format. This only applies to
 the "Spec elements with no matching implemented tag", "Implemented tags with no
-matching spec element", "Attribute coverage gaps", "Default value mismatches", and
-"Docstring similarity warnings" sections; "Attribute docstring warnings" always shows
+matching spec element", "Attribute coverage gaps", "Default value mismatches",
+"Attribute order mismatches", and "Docstring similarity warnings" sections; "Attribute docstring warnings" always shows
 everything, since per-field docstrings are easy to add and shouldn't be silenced.
 
 Usage:
@@ -513,6 +514,44 @@ def _default_mismatch(
     return f"spec marks attribute as {spec_kind} but python default is {python_kind}{python_desc}"
 
 
+def _spec_ranks(spec_el: SpecElement) -> dict[str, int]:
+    """
+    Where each attribute sits in the reference, by name. The `pose` and `orientation` fields stand for the group of position and orientation attributes, so they take the place of the first of those the element lists.
+    """
+    ranks = {name: index for index, name in enumerate(spec_el.attrs)}
+    group = {n: ranks[n] for n in ORIENTATION_GROUP if n in ranks}
+    if group:
+        ranks["pose"] = min(group.values())
+        # `orientation` sits beside a `pos` field of its own, so it starts after it
+        ranks["orientation"] = min(
+            (r for n, r in group.items() if n != "pos"), default=ranks["pose"]
+        )
+    return ranks
+
+
+def _out_of_place(
+    names: list[str], ranks: dict[str, int]
+) -> tuple[list[str], list[str]]:
+    """
+    Compares the order of the names the reference also lists with the reference's own order. Returns the names that would have to move, which is as few as it takes to put the rest in order, and the names the reference lists in its order. Both are empty when nothing is out of place.
+    """
+    shared = [n for n in names if n in ranks]
+    # the longest run of names already in the reference's order stays where it is
+    best: list[list[int]] = []
+    for i, name in enumerate(shared):
+        before = max(
+            (best[j] for j in range(i) if ranks[shared[j]] <= ranks[name]),
+            key=len,
+            default=[],
+        )
+        best.append([*before, i])
+    keep = set(max(best, key=len, default=[]))
+    moved = [n for i, n in enumerate(shared) if i not in keep]
+    if not moved:
+        return [], []
+    return moved, sorted(shared, key=lambda n: ranks[n])
+
+
 def _print_classes(classes: list[tuple[str, str, type[XMLModel]]]) -> None:
     for name, location, *_ in classes:
         console.print(
@@ -603,6 +642,36 @@ def main() -> None:
                     console.print(
                         f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
                     )
+
+    console.print()
+    console.rule(
+        "[bold]Attribute order mismatches[/bold] (`attributes` or the field declarations are not in the spec's order)"
+    )
+    for name in sorted(spec_names & python_tags):
+        ranks = _spec_ranks(spec_by_name[name])
+        # a subclass that inherits its order from a base is reported once, with the base
+        reported: set[tuple[str, tuple[str, ...]]] = set()
+        for _, location, cls in python_registry[name]["classes"]:
+            if cls.__name__ in ignored.get("attribute_order", ()):
+                continue
+            declared = [n for n in cls.model_fields if n in cls.attributes]
+            for kind, order in (("attributes", cls.attributes), ("fields", declared)):
+                names = [normalize_field_name(n) for n in order]
+                if (kind, tuple(names)) in reported:
+                    continue
+                reported.add((kind, tuple(names)))
+                moved, expected = _out_of_place(names, ranks)
+                if not moved:
+                    continue
+                console.print(
+                    f"  [red]{escape(name)}[/red] {kind}: out of place [bold yellow]{escape(', '.join(moved))}[/bold yellow]"
+                )
+                console.print(
+                    f"      [dim]spec order: {escape(', '.join(expected))}[/dim]"
+                )
+                console.print(
+                    f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
+                )
 
     console.print()
     console.rule(

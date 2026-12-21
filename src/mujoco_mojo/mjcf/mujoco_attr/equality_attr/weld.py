@@ -23,8 +23,8 @@ class EqualityWeldBody(EqualityBase):
         *EqualityBase.attributes,
         "body1",
         "body2",
-        "anchor",
         "relpose",
+        "anchor",
         "torquescale",
     )
 

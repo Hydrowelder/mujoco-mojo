@@ -146,8 +146,8 @@ class SensorBase(XMLModel, ABC):
         "cutoff",
         "nsample",
         "interp",
-        "delay",
         "interval",
+        "delay",
         "user",
     )
 
@@ -176,11 +176,6 @@ class SensorBase(XMLModel, ABC):
 
     The interp value is for advanced use-cases, see Delays for details."""
 
-    delay: float = 0
-    """If greater than 0, sensor values in `mjData.sensordata` are read from the history buffer at `time - delay` rather than computed directly. Requires positive nsample, cannot be negative.
-
-    In the most common case, `delay = nsample * timestep`, see Delays for details."""
-
     interval: tuple[float, float] = (0, 0)
     """This attribute controls how often sensor values are recomputed. It is useful for modeling sensors that have a larger sampling period than the simulation timestep. Requires a history buffer (nsample > 0).
 
@@ -189,6 +184,11 @@ class SensorBase(XMLModel, ABC):
     The period specifies the interval period between recomputations. The default value of 0 has the special meaning "every simulation timestep". Note that the period is not required to be an integer multiple of the timestep. For example, if the simulation timestep is 1.0, and period is 2.5, the sensor will be computed at times 0.0, 3.0, 5.0, 8.0, 10.0, 13.0, ... with the actual interval alternating between 2 and 3 timesteps. period cannot be negative. Note that only period > timestep values make sense; values smaller than or equal to the timestep will not lead to an error but merely cause the sensor to be recomputed at every timestep.
 
     The phase only takes effect during history buffer initialization in mj_resetData. It specifies the last time that the sensor was computed "before the simulation started" in continuous time (i.e., disregarding the quantization of timesteps). It is useful for precisely controlling the relative phase of sensor computation and simulation time, when interval is used. The default value of 0 has the special meaning "-period", i.e. specifying that the sensor should be computed at the first timestep of the simulation. Continuing our example from earlier, if the timestep is 1.0 and interval is "2.5 -1.5", the sensor will be computed at times 1.0, 4.0, 6.0, 9.0, 11.0, 14.0, etc. phase must be in the range (-period,0]."""
+
+    delay: float = 0
+    """If greater than 0, sensor values in `mjData.sensordata` are read from the history buffer at `time - delay` rather than computed directly. Requires positive nsample, cannot be negative.
+
+    In the most common case, `delay = nsample * timestep`, see Delays for details."""
 
     user: VecN | None = None
     """See User parameters."""

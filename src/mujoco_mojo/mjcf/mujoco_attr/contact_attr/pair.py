@@ -25,10 +25,10 @@ class Pair(XMLModel):
         "condim",
         "friction",
         "solref",
-        "solreffriction",
         "solimp",
-        "gap",
+        "solreffriction",
         "margin",
+        "gap",
         "adhesion",
     )
 

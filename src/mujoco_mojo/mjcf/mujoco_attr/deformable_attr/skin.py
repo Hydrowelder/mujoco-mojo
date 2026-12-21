@@ -51,12 +51,12 @@ class DeformableSkin(XMLModel):
     attributes = (
         "name",
         "file",
-        "material",
-        "rgba",
-        "inflate",
         "vertex",
         "texcoord",
         "face",
+        "inflate",
+        "material",
+        "rgba",
         "group",
     )
 

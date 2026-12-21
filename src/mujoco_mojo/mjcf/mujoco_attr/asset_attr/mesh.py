@@ -49,12 +49,16 @@ __all__ = [
     "MeshWedge",
 ]
 
-_mesh_attr = (
+# the reference lists `material` last, after the `builtin` and `params` of a builtin mesh
+_mesh_start = (
     "name",
     "class_",
     "content_type",
-    "scale",
     "file",
+    "scale",
+    "inertia",
+    "smoothnormal",
+    "maxhullvert",
     "vertex",
     "normal",
     "texcoord",
@@ -62,11 +66,10 @@ _mesh_attr = (
     "facetexcoord",
     "refpos",
     "refquat",
-    "smoothnormal",
-    "maxhullvert",
-    "inertia",
-    "material",
 )
+_mesh_attr = (*_mesh_start, "material")
+# every builtin mesh writes its shape and a `params` attribute that packs its per-shape fields
+_builtin_mesh_attr = (*_mesh_start, "builtin", "params", "material")
 
 
 class MeshAttributes(TypedDict):
@@ -567,7 +570,7 @@ class MeshSphere(MeshBase):
 
     builtin: Literal["sphere"] = "sphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("subdivision",)
 
     subdivision: int
@@ -597,7 +600,7 @@ class MeshHemisphere(MeshBase):
 
     builtin: Literal["hemisphere"] = "hemisphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution",)
 
     resolution: int
@@ -627,7 +630,7 @@ class MeshCone(MeshBase):
 
     builtin: Literal["cone"] = "cone"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("nvert", "radius")
 
     nvert: int
@@ -669,7 +672,7 @@ class MeshSupersphere(MeshBase):
 
     builtin: Literal["supersphere"] = "supersphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "e", "n")
 
     resolution: int
@@ -714,7 +717,7 @@ class MeshTorus(MeshBase):
 
     builtin: Literal["supertorus"] = "supertorus"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "radius", "s", "t")
 
     resolution: int
@@ -771,7 +774,7 @@ class MeshWedge(MeshBase):
 
     builtin: Literal["wedge"] = "wedge"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("res_phi", "res_theta", "fov_phi", "fov_theta", "gamma")
 
     res_phi: int
@@ -836,7 +839,7 @@ class MeshPlate(MeshBase):
 
     builtin: Literal["plate"] = "plate"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("res_x", "res_y")
 
     res_x: int
@@ -858,10 +861,6 @@ class MeshPlate(MeshBase):
     def params(self) -> tuple[int, int]:
         """Packs `res_x`/`res_y` into the single `params` attribute real MuJoCo actually expects for a procedural mesh (the per-shape fields above are mojo's own friendlier surface)."""
         return (self.res_x, self.res_y)
-
-
-# every builtin mesh writes its shape and a `params` attribute that packs its per-shape fields
-_builtin_mesh_attr = (*_mesh_attr, "builtin", "params")
 
 
 class _MeshCountSpacing(MeshBase, ABC):

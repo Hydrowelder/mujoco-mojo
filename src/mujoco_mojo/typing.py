@@ -1094,7 +1094,7 @@ class FluidShape(StrEnum):
     """Geometry-level fluid interaction model."""
 
     NONE = "none"
-    """I have no clue."""  # BUG Gable (1/30/2026) - if you know let me know thx
+    """The default. The geom does not use the ellipsoid-based fluid interaction model, so the model based on body inertia sizes applies to its body when fluid forces are enabled."""
 
     ELLIPSOID = "ellipsoid"
     """Activates the geom-level fluid interaction model based on an ellipsoidal approximation of the geom shape. When active, the model based on body inertia sizes is disabled for the body in which the geom is defined. See section on ellipsoid-based fluid interaction model for details."""

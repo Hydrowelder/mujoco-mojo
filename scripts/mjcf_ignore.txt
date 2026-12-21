@@ -1,6 +1,6 @@
 # Reviewed findings from check_mjcf_spec_coverage.py that are either false positives
 # or accepted as-is. Each line is "<category>:<key>"; blank lines and lines starting
-# with `#` are ignored. This only suppresses the five sections named below --
+# with `#` are ignored. This only suppresses the six sections named below --
 # "Attribute docstring warnings" always shows everything and can't be silenced here.
 #
 # Categories and their key format:
@@ -9,6 +9,8 @@
 #   coverage_gap:<tag>.<attr>                  -- "Attribute coverage gaps"
 #   default_mismatch:<tag>.<attr>               -- "Default value mismatches" (applies to every
 #                                                   class sharing that tag/attr, not just one)
+#   attribute_order:<ClassName>                -- "Attribute order mismatches" (both the `attributes`
+#                                                   tuple and the field declarations of that class)
 #   docstring_class:<tag>                      -- "Docstring similarity warnings" (class-level)
 #
 # Add a new line whenever you've reviewed a finding and decided it's not worth fixing
