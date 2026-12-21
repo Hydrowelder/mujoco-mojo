@@ -183,15 +183,8 @@ class StudioBackend:
             MojoStepControl,
         )
 
-        app_config = studio_app.Config(
-            show_info=self.studio.show_info,
-            show_profiler=self.studio.show_profiler,
-            show_console=self.studio.show_console,
-            show_options=self.studio.show_options,
-            show_toolbar=self.studio.show_toolbar,
-            show_status_bar=self.studio.show_status_bar,
-            show_inspector=self.studio.show_inspector,
-        )
+        # every setting is named for the option it sets, so none can be left out
+        app_config = studio_app.Config(**self.studio.model_dump())
 
         plugins = [
             studio_app.App(app_config),

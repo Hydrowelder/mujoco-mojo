@@ -26,12 +26,12 @@ from mujoco_mojo.typing import (
     Vec6,
     VecN,
 )
-from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.column import Column, fan_out
+from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import (
+    ColumnMetadata,
     MetadataLike,
     MetadataOverrides,
-    ColumnMetadata,
     TransformType,
     merge_signal_metadata,
 )
@@ -137,7 +137,7 @@ class ActuatorBase(XMLModel, ABC):
     Finally, note that while it is permitted for nonzero damping and armature to be specified for multiple actuators acting on the same transmission target, it is more performant to specify them for only one actuator. Since these values are summed anyway, it is recommended to place all damping and armature for one transmission target in a single actuator definition."""
 
     armature: float = 0
-    """Armature inertia (or mass for slider joints) contributed by the actuator to its transmission target (joint or tendon only). This is the actual inertia of the spinning element inside the actuator (e.g., a rotor). The contributed value is scaled by gear squared, because the gear ratio scales both forces and velocities, leading to reflected inertia. See joint and tendon armature for more details.
+    """Armature inertia (or mass for slider joints) contributed by the actuator to its transmission target (joint or tendon only). This is the actual inertia of the spinning element inside the actuator (e.g., a rotor). The contributed value is scaled by gear squared, because the gear ratio scales both forces and velocities, leading to reflected inertia. See joint and tendon armature for more details. For tendon transmissions, nonzero actuator armature is not supported on spatial tendons with geom wrapping; when the tendon's DOFs span multiple kinematic branches or trees, inertial coupling between branches is not included in the inertia matrix (each branch still receives its own contribution) and the compiler emits a warning.
 
     See also the note in damping regarding multiple actuators acting on the same transmission target."""
 

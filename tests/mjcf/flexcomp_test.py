@@ -1,8 +1,20 @@
+import numpy as np
 import pytest
 
+from mujoco_mojo.mjcf import Mujoco, Option, WorldBody
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.flexcomp import FlexComp
-from mujoco_mojo.typing import Angle, EulerSeq, FlexCompType, MeshName
+from mujoco_mojo.mjcf.mujoco_attr.body_attr.flexcomp_attr.contact import (
+    FlexCompContact,
+)
+from mujoco_mojo.typing import (
+    AdhesionSide,
+    Angle,
+    EulerSeq,
+    FlexCompType,
+    Integrator,
+    MeshName,
+)
 
 MESH = MeshName("pad")
 
@@ -54,3 +66,30 @@ def test_a_mesh_asset_cannot_be_used_with_other_types(
 def test_a_flexcomp_cannot_use_both_a_mesh_asset_and_a_file() -> None:
     with pytest.raises(ValueError, match="either a mesh asset or a file"):
         FlexComp(name="f", mesh=MESH, file=DepPath("pad.obj"))
+
+
+def test_a_flexcomp_contact_sets_ipc_adhesion_and_solref() -> None:
+    contact = FlexCompContact(
+        ipc=True,
+        adhesion=100,
+        adhesionside=AdhesionSide.NEG,
+        solref=np.array((0.03, 1)),
+    )
+    worldbody = WorldBody()
+    worldbody.flexcomps.append(
+        FlexComp(
+            name="cloth",
+            count=(3, 3, 1),
+            spacing=np.array((0.1, 0.1, 0.1)),
+            radius=0.005,
+            contacts=[contact],
+        )
+    )
+    option = Option(integrator=Integrator.DISCRETE)
+
+    model = Mujoco(options=[option], worldbody=worldbody).to_mj_model()
+
+    assert model.flex_ipc.tolist() == [1]
+    assert model.flex_adhesion.tolist() == [100]
+    assert model.flex_adhesionside.tolist() == [2]
+    assert model.flex_solref[0].tolist() == [0.03, 1]

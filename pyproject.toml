@@ -16,7 +16,7 @@ dependencies = [
     "markdown-it-py>=4.0.0",
     "matplotlib>=3.10.8",
     "mediapy>=1.2.7",
-    "mujoco>=4.1.0",
+    "mujoco>=4.2.0",
     "numpy>=2.4.1",
     "numpydantic>=1.7.0",
     "pillow>=12.3.0",
@@ -74,7 +74,7 @@ keywords = [
 ]
 
 [project.optional-dependencies]
-docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.0"]
+docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
 examples = ["mink>=1.4.0"]
 mesh-decomp = ["coacd>=1.0.7"]
 optimize = [

@@ -10,6 +10,7 @@ from mujoco_mojo.mjcf.mujoco_attr.tendon_attr.tendon_base import TendonBase
 from mujoco_mojo.typing import (
     ActuatorForceLimited,
     MaterialName,
+    TendonRef,
     Vec2,
     Vec4,
 )
@@ -39,6 +40,7 @@ class Spatial(TendonBase):
         "material",
         "armature",
         "rgba",
+        "tensionref",
     )
 
     children = ("sites", "geoms", "pulleys")
@@ -59,7 +61,10 @@ class Spatial(TendonBase):
     """Color and transparency of the tendon. When this value is different from the internal default, it overrides the corresponding material properties. If a material is unspecified and rgba has the default value, limited tendons whose length exceeds the limit are recolored using the value of the constraint impedance dd to mix the default color and rgba/constraint."""
 
     armature: float = 0
-    """Inertia associated with changes in tendon length. Setting this attribute to a positive value mm adds a kinetic energy term `1/2mv^2`, where v is the tendon velocity. Tendon inertia is most valuable when modeling the armature inertia in a linear actuator which contains a spinning element or the inertial motion of a fluid in a linear hydraulic actuator. In the illustration, we compare (left) a 3-dof system with a "tendon" implemented with a rotational joint and a slider joint with armature, attached to the world with a connect constraint and (right) an equivalent 1-dof model with an armature-bearing tendon. Like joint armature, this added inertia is only associated with changes in tendon length, and would not affect the dynamics of a moving fixed-length tendon. Because the tendon Jacobian J is position-dependent, tendon armature leads to an additional bias-force term `c = m * J * J_dot ^ T * q_dot`."""
+    """Inertia associated with changes in tendon length. Setting this attribute to a positive value mm adds a kinetic energy term `1/2mv^2`, where v is the tendon velocity. Tendon inertia is most valuable when modeling the armature inertia in a linear actuator which contains a spinning element or the inertial motion of a fluid in a linear hydraulic actuator. In the illustration, we compare (left) a 3-dof system with a "tendon" implemented with a rotational joint and a slider joint with armature, attached to the world with a connect constraint and (right) an equivalent 1-dof model with an armature-bearing tendon. Like joint armature, this added inertia is only associated with changes in tendon length, and would not affect the dynamics of a moving fixed-length tendon. Because the tendon Jacobian J is position-dependent, tendon armature leads to an additional bias-force term `c = m * J * J_dot ^ T * q_dot`. Tendon armature is not supported on spatial tendons with geom wrapping. When a tendon's DOFs span multiple kinematic branches or trees, inertial coupling between branches is not included in the inertia matrix (each branch still receives its own contribution) and the compiler emits a warning."""
+
+    tensionref: TendonRef = TendonRef.MEAN
+    """With capstan friction, the tension of the tendon changes at each frictional bend. This attribute selects the reference tension that the scalar force of the tendon sets; friction determines the tensions around it. `mean` is the average tension over the length of the tendon, not counting turns wound on a spool, which is unchanged when the path is reversed; `first` and `last` are the tensions at the start and at the end of the path. The attribute has no effect without capstan friction. See panel (c) of the capstan friction figure."""
 
     sites: list[SpatialSite] = Field(
         default_factory=list,

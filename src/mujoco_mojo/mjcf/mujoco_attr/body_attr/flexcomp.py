@@ -87,6 +87,7 @@ class FlexComp(XMLModel):
     compiler_asset_dir = "meshdir"
     attributes = (
         "name",
+        "class_",
         "type",
         "group",
         "dim",
@@ -118,6 +119,9 @@ class FlexComp(XMLModel):
     name: str
     """The name of the flex element being generated automatically. This name is used as a prefix for all bodies that are automatically generated here, and is also referenced by the corresponding flex equality constraint (if applicable)."""
 
+    class_: str | None = None
+    """Defaults class for setting unspecified attributes of the generated flex. If omitted, inherits the enclosing body's or frame's `childclass` (or the top-level `main` defaults class)."""
+
     dim: int = 2
     """Dimensionality of the flex object. This value must be 1, 2 or 3. The flex elements are capsules in 1D, triangles with radius in 2D, and tetrahedra with radius in 3D. Certain flexcomp types imply a dimensionality, in which case the value specified here is ignored."""
 
@@ -127,13 +131,13 @@ class FlexComp(XMLModel):
     - `full`: Three translational dofs per vertex. This is the most expressive but also the most expensive option.
     - `radial`: A single radial translational dof per vertex. Note that unlike in the "full" case, the radial parametrization requires a free joint at the flex's parent in order for free body motion to be possible. This type of parametrization is appropriate for shapes that are relatively spherical.
     - `2d`: Two orthogonal translational dofs (X and Y) per vertex. This restricts the motion of the vertices to planes parallel to the parent body's X-Y plane.
-    - `trilinear`: Three translational dofs at each corner of the bounding box of the flex, for a total of 24 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using trilinear interpolation over the bounding box.
+    - `trilinear`: Three translational dofs at each node of the interpolation grid (24 dofs for a `1 1 1` grid, independent of the number of vertices). In volume mode (`elastic2d="none"`), vertex positions are updated using trilinear interpolation over the bounding-box grid. In shell mode (`elastic2d` other than "none"), only the boundary nodes are created and shrink-wrapped onto the mesh surface to form a coarse triangulated shell cage, and mesh vertices follow the cage via linear barycentric weights.
 
     Trilinear and quadratic flexes are much faster than the previous two options, and are the preferred choice if the expected deformations can be captured by the reduced parametriation. For example, see the video on the right comparing full and trilinear flexes for modeling deformable gripper pads.
 
     Note that the choice of dof parametrization affects the deformation modes of the flex but has no effect on the accuracy of the collision geometry, which always takes into account the high-resolution mesh of the flex.
 
-    - `quadratic`: Three translational dofs per corner, edge, face, and volume of the bounding box of the flex, for a total of 81 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using quadratic interpolation over the bounding box. While this option requires more degrees of freedom than trilinear flexes, it enables curved deformation modes, while the only modes achievable for trilinear flexes are strech/compression and shear.
+    - `quadratic`: Three translational dofs per corner, edge, face, and volume of the bounding box of the flex, for a total of 81 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using quadratic interpolation over the bounding box. While this option requires more degrees of freedom than trilinear flexes, it enables curved deformation modes, while the only modes achievable for trilinear flexes are stretch/compression and shear. To understand the difference between the two parametrizations, see a trilinear cube and a quadratic cube. Not supported in shell mode (`elastic2d` other than `"none"`); use trilinear with a finer cellcount instead.
 
     Note that a higher interpolation order generally requires a smaller time step for stability, although usually not as large as with the "full" option and a fine mesh.
 

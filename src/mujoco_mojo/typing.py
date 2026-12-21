@@ -63,7 +63,7 @@ __all__ = [
     "GeomType",
     "GridLayoutStr",
     "HFieldName",
-    # "HeadlightActive",
+    "HeadlightActive",
     "Inertia",
     "InertiaFromGeom",
     "InertiaGroupRange",
@@ -674,6 +674,32 @@ class SolverMix(StrEnum):
     """Viscoelastic series compliance (softer surface dominates). Unifies standard and direct solref in `(k,b)` space, combines stiffness via the harmonic mean, weights the damping ratio by each surface's share of strain energy, averages deformation compliance `R` (equivalently the harmonic mean of `d0,dw`, preserving smooth `d0=0` contact onset), and averages the sigmoid shape parameters (`widthwidth`, `midpointmidpoint`, `powerpower`) arithmetically."""
 
 
+class TendonRef(StrEnum):
+    """This attribute selects the reference tension that the scalar force of the tendon sets; friction determines the tensions around it."""
+
+    MEAN = "mean"
+    """The average tension over the length of the tendon, not counting turns wound on a spool, which is unchanged when the path is reversed."""
+
+    FIRST = "first"
+    """The tension at the start of the path."""
+
+    LAST = "last"
+    """The tension at the end of the path."""
+
+
+class AdhesionSide(StrEnum):
+    """Sticky face selector for 2D IPC flex adhesion."""
+
+    BOTH = "both"
+    """Makes both faces sticky."""
+
+    POS = "pos"
+    """Makes the `+n` winding face sticky."""
+
+    NEG = "neg"
+    """Makes the `-n` face sticky."""
+
+
 class Solver(StrEnum):
     """Solver algorithms for constraint resolution."""
 
@@ -1038,18 +1064,17 @@ class ActuatorLimited(StrEnum):
     """If `autolimits` is set in compiler, activation clamping will automatically be set to true if `actrange` is defined without explicitly setting this attribute to "true"."""
 
 
-# TODO: This will be enabled in a future update when it is relevant (11/6/26)
-# class HeadlightActive(StrEnum):
-#     """Specifies whether the built-in headlight is on."""
+class HeadlightActive(StrEnum):
+    """Specifies whether the built-in headlight is on."""
 
-#     FALSE = "false"
-#     """The headlight is off."""
+    FALSE = "false"
+    """The headlight is off."""
 
-#     TRUE = "true"
-#     """The headlight is on."""
+    TRUE = "true"
+    """The headlight is on."""
 
-#     AUTO = "auto"
-#     """The runtime decides whether the headlight is on. For example, some tools turn it on if there are no other lights in the scene. For backwards compatibility, legacy renderers assume an "auto" headlight is always on."""
+    AUTO = "auto"
+    """Allows the runtime to decide whether or not the headlight should be enabled. For example, some tools can turn on the headlight if there are no other lights in the scene. For backwards compatibility, legacy renderers assume an "auto" headlight is always on."""
 
 
 class Align(StrEnum):
@@ -1123,10 +1148,10 @@ class FlexCompDOF(StrEnum):
     """Two orthogonal translational dofs (X and Y) per vertex. This restricts the motion of the vertices to planes parallel to the parent body's X-Y plane."""
 
     TRILINEAR = "trilinear"
-    """Three translational dofs at each corner of the bounding box of the flex, for a total of 24 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using trilinear interpolation over the bounding box."""
+    """Three translational dofs at each node of the interpolation grid (24 dofs for a `1 1 1` grid, independent of the number of vertices). In volume mode (`elastic2d="none"`), vertex positions are updated using trilinear interpolation over the bounding-box grid. In shell mode (`elastic2d` other than "none"), only the boundary nodes are created and shrink-wrapped onto the mesh surface to form a coarse triangulated shell cage, and mesh vertices follow the cage via linear barycentric weights."""
 
     QUADRATIC = "quadratic"
-    """Three translational dofs per corner, edge, face, and volume of the bounding box of the flex, for a total of 81 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using quadratic interpolation over the bounding box. While this option requires more degrees of freedom than trilinear flexes, it enables curved deformation modes, while the only modes achievable for trilinear flexes are strech/compression and shear. To understand the difference between the two parametrizations, see a trilinear cube and a quadratic cube."""
+    """Three translational dofs per corner, edge, face, and volume of the bounding box of the flex, for a total of 81 dofs for the entire flex, independent of the number of vertices. The positions of the vertices are updated using quadratic interpolation over the bounding box. While this option requires more degrees of freedom than trilinear flexes, it enables curved deformation modes, while the only modes achievable for trilinear flexes are strech/compression and shear. To understand the difference between the two parametrizations, see a trilinear cube and a quadratic cube. Not supported in shell mode (`elastic2d` other than "none"); use trilinear with a finer `cellcount` instead."""
 
 
 class FlexCompType(StrEnum):
@@ -1161,7 +1186,7 @@ class FlexCompType(StrEnum):
 
 
 class FlexElastic2D(StrEnum):
-    """Elastic contribution to passive forces of 2D flexes."""
+    """Elastic contribution to passive forces of 2D flexes. Supported with `dof` **full** and **trilinear** (which shrink-wraps a coarse triangulated shell cage onto the surface); not supported with **quadratic**."""
 
     NONE = "none"
     """None."""
@@ -1369,7 +1394,7 @@ class CameraProjection(StrEnum):
     """Orthographic projection. Setting this attribute to "orthographic" changes the semantics of the fovy attribute, see below. Non-zero distortion is not supported."""
 
     FISHEYE = "fisheye"
-    """Kannala-Brandt fisheye projection; see distortion."""
+    """Kannala-Brandt fisheye projection; see distortion. Fisheye rendering is supported by the MuJoCo Warp batch renderer (see Batch Rendering), with Filament support to come."""
 
 
 class CameraOutput(StrEnum):

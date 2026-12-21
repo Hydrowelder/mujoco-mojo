@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+from pydantic import Field
 
 from mujoco_mojo.mjcf.defaults import FRICTION_DEFAULT, SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.mujoco_attr.option_attr.flag import Flag
@@ -117,10 +118,10 @@ class Option(XMLModel):
     """Tolerance threshold used for early termination of the linesearch algorithm."""
 
     noslip_iterations: int = 0
-    """Maximum number of iterations of the Noslip solver. This is a post-processing step executed after the main solver. It uses a modified PGS method to suppress slip/drift in friction dimensions resulting from the soft-constraint model. The default setting 0 disables this post-processing step."""
+    """Maximum number of iterations of the NoSlip solver, which suppresses the slip/drift in friction dimensions resulting from the soft-constraint model. The default setting 0 disables NoSlip. By default NoSlip is a post-processing step that runs PGS sweeps over the friction dimensions after the main solver, and this attribute is the maximum number of sweeps. With the `primalnoslip` flag and the Newton or CG solver, NoSlip runs inside the main solver and this attribute is the maximum number of passes, where each pass solves the full problem again from a warm start. One pass does more than one sweep, so choose the value again when setting the flag; 1 to 5 passes are typical. Under the `discrete` integrator the default NoSlip uses an approximate matrix and can over-predict friction on models with multi-DOF tendon or actuator stiffness or damping; with Newton or CG, prefer `primalnoslip` there. See NoSlip for mechanics and tradeoffs, and slow slippage for practical guidance."""
 
     noslip_tolerance: float = 1e-6
-    """Tolerance threshold used for early termination of the Noslip solver."""
+    """Early-termination threshold for NoSlip. By default (or with PGS), dual post-processing sweeps stop when the per-sweep cost improvement falls below this threshold. When `primalnoslip` is enabled with Newton or CG, outer proximal passes stop when the change of the reference shift on active friction rows (measured in shift energy) falls below this threshold."""
 
     ccd_iterations: int = 35
     """Maximum number of iterations of the algorithm used for convex collisions. This rarely needs to be adjusted, except in situations where some geoms have very large aspect ratios."""
@@ -132,10 +133,13 @@ class Option(XMLModel):
     """Velocity tolerance below which sleeping is allowed."""
 
     sdf_iterations: int = 10
-    """Number of iterations used for Signed Distance Field collisions (per initial point)."""
+    """Maximum number of local surface-polish iterations per surviving contact candidate in Signed Distance Field collisions (capped internally at 3; setting 0 skips polishing and emits raw surface-seeded contacts)."""
 
-    sdf_initpoints: int = 40
-    """Number of starting points used for finding contacts with Signed Distance Field collisions."""
+    sdf_initpoints: int = Field(
+        40,
+        deprecated="Option.sdf_initpoints is deprecated and MuJoCo ignores it. Remove it.",
+    )
+    """Deprecated and ignored by the unified Signed Distance Field narrowphase (retained for backwards compatibility); SDF collision pairs emit up to `mjMAXCONPAIR` contacts."""
 
     actuatorgroupdisable: set[ActuatorGroup] | None = None
     """List of actuator groups to disable. Actuators whose group is in this list will produce no force. If they are stateful, their activation states will not be integrated. Internally this list is implemented as an integer bitfield, so values must be in the range 0 <= group <= 30. If not set, all actuator groups are enabled. See example model and associated screen-capture on the right."""

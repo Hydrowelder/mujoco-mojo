@@ -1506,8 +1506,11 @@ def init_project(
             "pip install pybind11-stubgen\n"
             "pybind11-stubgen mujoco -o typings/ --numpy-array-wrap-with-annotated\n"
             "pybind11-stubgen mujoco.viewer -o typings/ --numpy-array-wrap-with-annotated\n"
-            "pybind11-stubgen mujoco.studio -o typings/ --numpy-array-wrap-with-annotated"
+            "pybind11-stubgen mujoco.studio -o typings/ --numpy-array-wrap-with-annotated\n"
+            "pybind11-stubgen mujoco.studio.dear_imgui.dear_imgui -o typings/ --numpy-array-wrap-with-annotated\n"
+            "python -c \"import pathlib, shutil, mujoco.studio as s; shutil.copytree(pathlib.Path(s.__file__).parent, 'typings/mujoco/studio', ignore=shutil.ignore_patterns('*.so', '*.pyd', '__pycache__', 'assets'), dirs_exist_ok=True)\""
             "[/bold yellow]\n\n"
+            "The last line copies in Studio's Python modules, which pybind11-stubgen leaves out. "
             "Run from the project root. Then add to [bold cyan]pyproject.toml[/bold cyan]. For Pyright:\n\n"
             "[dim]"
             "\\[tool.pyright]\n"
@@ -1519,7 +1522,9 @@ def init_project(
             "[dim]"
             "\\[tool.ty.environment]\n"
             'extra-paths = ["typings"]'
-            "[/dim]"
+            "[/dim]",
+            # a wrapped command cannot be pasted back into a shell
+            soft_wrap=True,
         )
 
 

@@ -29,21 +29,21 @@ from mujoco_mojo.typing import (
     Vec6,
     VecN,
 )
+from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity_mixin import ProximityMixin
-from mujoco_mojo.utils.utils import norm
-from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.signal_metadata import (
-    MetadataLike,
-    MetadataOverrides,
     ColumnMetadata,
     Dimension,
+    MetadataLike,
+    MetadataOverrides,
     TransformType,
     angular_rate_metadata,
     dim,
     dimensionless_metadata,
     merge_signal_metadata,
 )
+from mujoco_mojo.utils.utils import norm
 
 if TYPE_CHECKING:
     # imported by name: the `trimesh` method below would hide a `trimesh` module in its annotation
@@ -104,6 +104,7 @@ _geom_attr = (
     "mass",
     "density",
     "shellinertia",
+    "solmix",
     "solref",
     "solimp",
     "margin",
@@ -186,6 +187,12 @@ class GeomBase(XMLModel, ABC):
     shellinertia: bool = False
     """If true, the geom's inertia is computed assuming that all the mass is concentrated on the surface. In this case density is interpreted as surface rather than volumetric density. This attribute only applies to primitive geoms and is ignored for meshes. Surface inertia for meshes can be specified by setting the asset/mesh/inertia attribute to "shell"."""
 
+    solmix: float | None = Field(
+        None,
+        deprecated="Geom solmix is deprecated and MuJoCo ignores it. Set `Option.solmix` instead.",
+    )
+    """Removed in MuJoCo 4.1.0. This attribute is still accepted for backwards compatibility but is ignored and is not saved. It will be removed in a future release. Equal-priority contacts now combine `solref` and `solimp` according to the global `option/solmix` attribute."""
+
     solref: Vec2 = SOLREF_DEFAULT
     """Constraint solver parameters for contact simulation. Equal-priority pairs combine these parameters according to option/solmix. See Solver parameters and Contact parameters."""
 
@@ -206,7 +213,7 @@ class GeomBase(XMLModel, ABC):
     A contact with the geom observes the surface moving along this field, with the velocity projected onto the contact's tangent plane: no normal velocity is imparted. When condim is 4 or larger, the angular velocity ω also drives torsional friction. surfacevel models surfaces that move while the geom itself does not: conveyor belts, treadmills and turntables can be constructed with no degrees of freedom. Friction drives touching bodies along the motion of the surface: objects placed on a conveyor are transported at belt speed, and a turntable (angular surface velocity about the cylinder axis) imparts tangential velocity that grows with radius. Surface velocities of two touching geoms compose as relative velocity, and compose correctly with body motion (a conveyor mounted on a moving vehicle works as expected). Note that this attribute describes the geom's entire surface: a box with constant surfacevel moves all six faces. When contact points are visualized, a contact with a moving surface additionally displays an arrow along the tangential surface velocity at the contact point. This attribute can be modified at runtime."""
 
     adhesion: float = 0
-    """Adhesive force of contacts with this geom, in units of force. Geometrically, the friction cone is translated down along the normal so that the force origin lies strictly inside it: each contact can pull with up to adhesion before breaking, and the friction budget becomes μ(f_N+adhesion). Contacts resist sliding even under zero normal force, the defining property of cohesive materials. This is useful for sticky materials (tape, gecko feet, tacky rubber) and as a physical stabilizer for grasping. The adhesion of a contact is the sum of the values of the two contacting geoms, or the value of the higher-priority geom if priorities differ; an explicit contact pair overrides both. Note that adhesion is per contact: a box face resting on a plane generates four contact points and therefore four times the pull-off force of a single-point contact. To let adhesion act across a small separation (attraction at a distance), set gap to the desired interaction range. This can be used to model magnets. Resting penetration is unaffected by adhesion (the compression behavior of the contact is unchanged; only a tensile branch is added), and mj_contactForce reports the net interface force, whose normal component can be negative under tension. The underlying model is described in the Computation chapter. For adhesion as a controlled force — switched on and off like a vacuum gripper, dividing a total force between a body's contacts and pressing the bodies together — see the adhesion actuator."""
+    """Adhesive force of contacts with this geom, in units of force. Geometrically, the friction cone is translated down along the normal so that the force origin lies strictly inside it: each contact can pull with up to adhesion before breaking, and the friction budget becomes μ(f_N+adhesion). Contacts resist sliding even under zero normal force, the defining property of cohesive materials. This is useful for sticky materials (tape, gecko feet, tacky rubber) and as a physical stabilizer for grasping. The adhesion of a contact is the sum of the values of the two contacting geoms, or the value of the higher-priority geom if priorities differ; an explicit contact pair overrides both. Note that adhesion is per contact: a box face resting on a plane generates four contact points and therefore four times the pull-off force of a single-point contact. To let adhesion act across a small separation (attraction at a distance), set gap to the desired interaction range. This can be used to model magnets. Resting penetration is unaffected by adhesion (the compression behavior of the contact is unchanged; only a tensile branch is added), and mj_contactForce reports the net interface force, whose normal component can be negative under tension. The underlying model is described in the Computation chapter. Under IPC, static geoms (`body_weldid == 0`) with nonzero `adhesion` also participate in flex-geom flex adhesion (as a per-vertex force in N using gap as the detachment range). For adhesion as a controlled force — switched on and off like a vacuum gripper, dividing a total force between a body's contacts and pressing the bodies together — see the adhesion actuator."""
 
     fromto: Vec6 | None = None
     """This attribute can only be used with capsule, box, cylinder and ellipsoid geoms. It provides an alternative specification of the geom length as well as the frame position and orientation. The six numbers are the 3D coordinates of one point followed by the 3D coordinates of another point. The elongated part of the geom connects these two points, with the +Z axis of the geom's frame oriented from the first towards the second point, while in the perpendicular direction, the geom sizes are both equal to the first value of the size attribute. The frame orientation is obtained with the same procedure as the zaxis attribute described in Frame orientations. The frame position is in the middle between the end points. If this attribute is specified, the remaining position and orientation-related attributes are ignored. The image on the right demonstrates use of fromto with the four supported geoms, using identical Z values. The model is here. Note that the fromto semantics of capsule are unique: the two end points specify the segment around which the radius defines the capsule surface."""

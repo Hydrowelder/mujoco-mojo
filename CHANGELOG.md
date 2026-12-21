@@ -6,6 +6,7 @@
 
 ### Added
 
+- Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -47,6 +48,8 @@
 ### Fixed
 
 - SensAI's resize handle no longer thins beside your messages
+- Reloaded applies the Studio `show_view_gizmo` setting
+- The type stub instructions cover all of MuJoCo Studio
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
 - The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
 - Long chains of labs run much faster

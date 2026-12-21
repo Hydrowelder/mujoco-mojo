@@ -7,7 +7,7 @@ from pydantic import Field
 
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import GeomBase
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import SelfCollide, Vec2, Vec3, Vec5
+from mujoco_mojo.typing import AdhesionSide, SelfCollide, Vec2, Vec3, Vec5
 
 __all__ = ["FlexContact"]
 
@@ -18,18 +18,21 @@ class FlexContact(XMLModel):
     tag = "contact"
 
     attributes = (
+        "selfcollide",
+        "activelayers",
         "contype",
         "conaffinity",
         "condim",
         "priority",
         "friction",
+        "solmix",
         "solref",
         "solimp",
         "margin",
         "gap",
-        "selfcollide",
-        "activelayers",
-        "passive",
+        "adhesion",
+        "adhesionside",
+        "ipc",
     )
 
     selfcollide: SelfCollide = SelfCollide.AUTO
@@ -63,6 +66,12 @@ class FlexContact(XMLModel):
     )
     """Same meaning as regular geom attributes."""
 
+    solmix: float | None = Field(
+        None,
+        deprecated="FlexContact.solmix is deprecated and MuJoCo ignores it. Set `Option.solmix` instead.",
+    )
+    """Same meaning as regular geom attributes."""
+
     solref: Vec2 = Field(
         default_factory=lambda: deepcopy(GeomBase.model_fields["solref"].default),
     )
@@ -83,11 +92,11 @@ class FlexContact(XMLModel):
     )
     """Same meaning as regular geom attributes."""
 
-    passive: bool = False
-    """When enabled, contact of this flex with another flex, with itself, or with any geom (static, mocap, or moving) is not added to the contact solver and is instead applied as a passive force.
+    adhesion: float = 0
+    """Peak adhesive stress (in N/m^2) for IPC flex adhesion. Requires `ipc="true"` (or the deprecated `option/flag/ipc`) and is ignored otherwise; applies only to IPC-supported `dim >= 2` flexes (2D shells and interpolated 3D flexes, not 1D rods or non-interpolated 3D flexes). When positive, activates a piecewise-quadratic cohesive potential across a detachment zone of width `gap` beyond the contact standoff (defaulting to twice the IPC detection band when `gap` is `0`), and couples tangential shear adhesion into lagged Coulomb friction when `condim >= 3`. Adhesion applies against static geoms (`body_weldid == 0`) and other flexes (not moving rigid bodies), latches upon physical contact, and exerts zero attractive force on approach before contact is established. Contact `priority` is respected as in standard contact parameter mixing: a higher-priority geom or flex overrides the lower-priority surface (so a non-stick release liner with higher `priority` and `adhesion="0"` disables adhesion), while equal priorities sum flex and geom forces on flex-geom pairs (`flex_adhesion * area + geom_adhesion`, where `geom/adhesion` is a mesh-dependent per-vertex force in N using `geom/gap` as its detachment range, while `flex_adhesion` is stress in N/m^2 multiplied by dual vertex area) and take the stronger surface on flex-flex pairs. Note that setting `gap` also expands non-IPC contact detection buffers for the flex."""
 
-    Contacts with `condim >= 3` include isotropic lagged Coulomb sliding friction using the pair's first friction coefficient, integrated implicitly as viscous damping regularized below 1e-3 m/s from the normal penalty force and slip velocity at the start of the step (skipping contacts on first impact). Pairs with condim 4 or 6 still take the passive path as sliding-only (condim 3), ignoring torsional and rolling friction. Mocap bodies have no qvel, so passive contact damping and friction see a stationary surface (matching the constraint solver). Because static friction is approximated by viscous regularization, sustained tangential load produces slow creep on the order of 1 mm/s; set condim to 1 for frictionless contacts, or leave this option off when exact dry stiction or torsional/rolling friction is required.
+    adhesionside: AdhesionSide = AdhesionSide.BOTH
+    """Sticky face selector for 2D IPC flex adhesion: `both` makes both faces sticky, `pos` makes the `+n` winding face sticky, and `neg` makes the `-n` face sticky."""
 
-    The force is a penalty on penetration depth whose stiffness is chosen as a natural frequency scaled by the minimum nonzero participating effective mass (the vertex mass, the effective cage node mass scaled by the node-to-vertex ratio for interpolated flexes, or the body's translational effective mass for moving geoms), so a single value is appropriate across model scales and mesh resolutions; it is not user-specified. That stiffness is integrated implicitly, its curvature being carried by the effective metric, and is therefore far stiffer than an explicit force at the same timestep could be. It follows that the feature requires the `discrete` integrator, with the `CG` or `Newton` solver and no noslip iterations (with sleep supported when islands are enabled). A model requesting passive flex collisions otherwise is rejected with an error.
-
-    Being a penalty force, it does not guarantee non-penetration: a thin flex moving fast enough to cross another within one step will pass through it. This is an experimental feature."""
+    ipc: bool = False
+    """Enables IPC contact for this flex (requires `integrator="discrete"` and `solver="Newton"` or `"CG"`, without `fwdinv` or `sleep`). The default `false` uses standard constraint-solver contacts so IPC and constraint-solved flexes can coexist in the same model. Setting `true` resolves self-contacts, contacts with other IPC flexes, and contacts with supported static geoms via IPC for supported flex types (`dim="2"`, interpolated `dim="3"`, and positive-radius circular `dim="1"`); setting `true` on an unsupported flex type is a compile error. To enable IPC for all flexes in a model or default class, set `<default><flex><contact ipc="true"/></flex></default>`. The deprecated model-wide `<flag ipc="enable"/>` overrides `ipc="false"` for backward compatibility and will be removed in a future release."""
