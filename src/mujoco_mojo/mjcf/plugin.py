@@ -42,7 +42,7 @@ class Plugin(XMLModel):
 
     @model_validator(mode="after")
     def validate_plugin(self) -> Self:
-        if not self.plugin or self.instance:
+        if not self.plugin and not self.instance:
             msg = "Must specify at least one of 'plugin' or 'instance'"
             logger.error(msg)
             raise ValueError(msg)

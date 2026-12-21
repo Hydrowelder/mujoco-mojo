@@ -44,6 +44,7 @@ from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.elasticity import (
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
     ActuatorName,
+    Align,
     Angle,
     BodyName,
     DynType,
@@ -166,7 +167,7 @@ def test_the_worldbody_does_not_write_freejoints() -> None:
     assert "freejoints" in Body.children
 
     worldbody = WorldBody()
-    worldbody.freejoints.append(FreeJoint())
+    worldbody.freejoints = FreeJoint()
 
     assert "freejoint" not in {child.tag for child in _xml(worldbody)}
     Mujoco(worldbody=worldbody).to_mj_model()
@@ -175,6 +176,48 @@ def test_the_worldbody_does_not_write_freejoints() -> None:
 def test_the_worldbody_rejects_freejoints_at_construction() -> None:
     with pytest.raises(ValueError, match="Put the FreeJoint on a Body"):
         WorldBody(freejoints=[FreeJoint()])
+
+    with pytest.raises(ValueError, match="Put the FreeJoint on a Body"):
+        WorldBody(freejoints=FreeJoint())
+
+
+def test_a_freejoint_writes_its_align() -> None:
+    """`align` changes the compiled model (the inertial offset of the body), so it has to reach the XML."""
+    assert "align" not in _xml(FreeJoint()).attrib
+    assert _xml(FreeJoint(align=Align.TRUE)).get("align") == "true"
+
+    def inertial_offset(align: Align) -> float:
+        worldbody = WorldBody(
+            bodies=[
+                Body(
+                    freejoints=FreeJoint(align=align),
+                    geoms=[
+                        GeomSphere(
+                            size=0.1, pose=PoseQuat(pos=np.array((0.1, 0.0, 0.0)))
+                        )
+                    ],
+                )
+            ]
+        )
+        model = Mujoco(worldbody=worldbody).to_mj_model()
+        return float(model.body_ipos[1][0])
+
+    assert inertial_offset(Align.TRUE) == 0
+    assert inertial_offset(Align.FALSE) == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize(
+    ("freejoints", "written"),
+    [(FreeJoint(), 1), ([FreeJoint()], 1), ([], 0)],
+    ids=["one", "list", "empty"],
+)
+def test_a_body_takes_one_freejoint_or_a_list(
+    freejoints: FreeJoint | list[FreeJoint], written: int
+) -> None:
+    body = Body(freejoints=freejoints)
+
+    assert len(_xml(body).findall("freejoint")) == written
+    assert ("freejoints" in body.model_dump()) == bool(written)
 
 
 # attributes added in MuJoCo 3.17.0 that need no model of their own to test

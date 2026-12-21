@@ -131,7 +131,9 @@ class Frame(XMLModel):
     joints: list[Joint] = Field(default_factory=list, exclude_if=is_empty_list)
     """Joints wrapped by this frame. Only valid when the frame is nested inside a body; the joints end up belonging to that enclosing body."""
 
-    freejoints: list[FreeJoint] = Field(default_factory=list, exclude_if=is_empty_list)
+    freejoints: FreeJoint | list[FreeJoint] = Field(
+        default_factory=list, exclude_if=lambda v: v == []
+    )
     """Free joints wrapped by this frame. Subject to the same body-only restriction as `joints`."""
 
     geoms: list[AnyGeom] = Field(default_factory=list, exclude_if=is_empty_list)

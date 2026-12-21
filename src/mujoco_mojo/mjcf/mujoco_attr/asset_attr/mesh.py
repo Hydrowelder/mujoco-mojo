@@ -21,6 +21,7 @@ import numpy as np
 from pydantic import Field, field_validator, model_validator
 
 from mujoco_mojo.mjcf.dependency_path import DepPath
+from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import Inertia, MaterialName, MeshName, Vec3, Vec4
 from mujoco_mojo.utils.log import get_logger
@@ -178,6 +179,10 @@ class MeshBase(XMLModel, ABC):
                 msg = f"Mesh {self.name}: file/vertex cannot be combined with a builtin shape ({file_provided=}, {vertex_provided=})."
                 logger.error(msg)
                 raise ValueError(msg)
+            return self
+
+        # a plugin makes the geometry, so neither is needed (MuJoCo accepts a vertex beside one)
+        if getattr(self, "plugin", None) is not None:
             return self
 
         # otherwise (a plain file/vertex mesh), assert that exactly one of the two is defined
@@ -401,6 +406,11 @@ class Mesh(MeshBase):
     builtin: Literal["none"] = "none"
 
     xml_ignored_attributes = ("builtin",)
+
+    children = ("plugin",)
+
+    plugin: Plugin | None = None
+    """Associate this mesh with an engine plugin. Either plugin or instance are required."""
 
     @classmethod
     def new_from_trimesh(

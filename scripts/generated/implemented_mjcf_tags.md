@@ -9,6 +9,7 @@
     - [x] statistic
     - [x] asset
         - [x] asset/⁠mesh
+            - [x] mesh/⁠plugin
         - [x] asset/⁠hfield
         - [x] asset/⁠skin
             - [x] skin/⁠bone

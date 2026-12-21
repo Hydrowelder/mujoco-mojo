@@ -198,9 +198,9 @@ class Body(XMLModel):
     )
     """Joints assigned to body."""
 
-    freejoints: list[FreeJoint] = Field(
+    freejoints: FreeJoint | list[FreeJoint] = Field(
         default_factory=list,
-        exclude_if=is_empty_list,
+        exclude_if=lambda v: v == [],
     )
     """Free joints assigned to body. Defining more than one free joint will not do anything"""
 
@@ -773,10 +773,13 @@ class WorldBody(Body):
 
     @field_validator("freejoints")
     @classmethod
-    def validate_no_freejoints(cls, v: list[FreeJoint]) -> list[FreeJoint]:
-        if len(v) != 0:
+    def validate_no_freejoints(
+        cls, v: FreeJoint | list[FreeJoint]
+    ) -> FreeJoint | list[FreeJoint]:
+        count = 1 if isinstance(v, FreeJoint) else len(v)
+        if count != 0:
             msg = (
-                f"The worldbody cannot have freejoints (got {len(v)}). MuJoCo rejects any joint "
+                f"The worldbody cannot have freejoints (got {count}). MuJoCo rejects any joint "
                 "directly in the worldbody. Put the FreeJoint on a Body inside the worldbody instead."
             )
             logger.error(msg)

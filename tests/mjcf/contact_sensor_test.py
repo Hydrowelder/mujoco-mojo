@@ -64,8 +64,7 @@ def test_netforce_is_still_allowed_for_the_other_data() -> None:
 
 def test_relative_velocity_data_sizes_the_sensor_block_like_mujoco_does() -> None:
     """Each slot holds found (1), linvel (3) and angvel (3), and the sensor reports two slots."""
-    ball = Body(name=BodyName("ball"))
-    ball.freejoints.append(FreeJoint())
+    ball = Body(name=BodyName("ball"), freejoints=FreeJoint())
     ball.geoms.append(GeomSphere(name=G1, size=0.1))
     worldbody = WorldBody()
     worldbody.bodies.append(ball)

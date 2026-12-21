@@ -27,6 +27,7 @@ from mujoco_mojo.mjcf.dependency_path import (
     compute_asset_destinations,
     copy_asset,
 )
+from mujoco_mojo.mjcf.reference_order import ATTRIBUTE_ORDER, CHILD_ORDER
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.typing import Angle, EulerSeq
 from mujoco_mojo.utils.log import get_logger
@@ -41,6 +42,43 @@ warnings.filterwarnings(
 )
 
 __all__ = ["XMLModel"]
+
+
+# the order of these parents' children sets the ids of the elements, and the sensor data layout, across the tags of the children, so they stay in the order the classes write them. The reference lists the tags in an order that has no such meaning, and a release that adds one in the middle would renumber a model
+_ORDER_SETS_IDS = frozenset({"actuator", "sensor", "equality", "tendon"})
+
+
+def _reference_order(names: Sequence[str], order: Sequence[str]) -> list[int]:
+    """
+    The indexes of `names` in the order of `order`.
+
+    A name `order` does not list stays in its own place while the others trade places around it.
+    """
+    rank = {name: i for i, name in enumerate(order)}
+    listed = [i for i, name in enumerate(names) if name in rank]
+    result = list(range(len(names)))
+    for slot, i in zip(
+        listed, sorted(listed, key=lambda i: rank[names[i]]), strict=True
+    ):
+        result[slot] = i
+    return result
+
+
+def _in_reference_order(tag: str, attributes: Mapping[str, str]) -> dict[str, str]:
+    """The attributes in the order MuJoCo's XML reference lists them for this element."""
+    names = list(attributes)
+    order = _reference_order(names, ATTRIBUTE_ORDER.get(tag, ()))
+    return {names[i]: attributes[names[i]] for i in order}
+
+
+def _children_in_reference_order(
+    tag: str, children: Sequence[Element]
+) -> list[Element]:
+    """The child elements in the order MuJoCo's XML reference lists them under this parent. Children with the same tag keep the order they were given."""
+    if tag in _ORDER_SETS_IDS:
+        return list(children)
+    order = _reference_order([c.tag for c in children], CHILD_ORDER.get(tag, ()))
+    return [children[i] for i in order]
 
 
 def _tuple_string(v) -> str:
@@ -257,6 +295,10 @@ class XMLModel(MojoBaseModel):
             # normal attribute
             el.set(field_name, _format_value(value))
 
+        ordered = _in_reference_order(self.tag, el.attrib)
+        el.attrib.clear()
+        el.attrib.update(ordered)
+
         # children
         for field in self.children:
             value = getattr(self, field, None)
@@ -279,6 +321,8 @@ class XMLModel(MojoBaseModel):
                     msg = f"Field '{field}' in {self.__class__.__name__} contains an object of type {type(item).__name__} which is not an XMLModel (missing to_xml)."
                     logger.error(msg)
                     raise TypeError(msg)
+
+        el[:] = _children_in_reference_order(self.tag, list(el))
 
         return el
 

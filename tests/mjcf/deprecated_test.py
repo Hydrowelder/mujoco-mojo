@@ -22,7 +22,10 @@ from mujoco_mojo.mjcf.mujoco_attr.body_attr.flexcomp_attr.contact import (
     FlexCompContact,
 )
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import EnableDisable, LightName, LightType
+from mujoco_mojo.typing import EnableDisable, LightName, LightType, MeshName
+
+# what a model needs to be created at all
+REQUIRED: dict[type[XMLModel], dict[str, Any]] = {GeomSDF: {"mesh": MeshName("m")}}
 
 # each deprecated attribute, the model it lives on, a value other than its default, and a word its message has to contain
 DEPRECATED: list[tuple[type[XMLModel], str, Any, str]] = [
@@ -45,7 +48,7 @@ def test_setting_a_deprecated_attribute_warns_once_on_the_callers_line(
     cls: type[XMLModel], name: str, value: Any, word: str
 ) -> None:
     with pytest.warns(DeprecationWarning, match=name) as caught:
-        cls(**{name: value})
+        cls(**REQUIRED.get(cls, {}), **{name: value})
 
     assert len(caught) == 1
     assert word in str(caught[0].message)
@@ -73,8 +76,8 @@ def test_leaving_a_deprecated_attribute_at_its_default_does_not_warn(
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        cls()
-        cls(**{name: default})
+        cls(**REQUIRED.get(cls, {}))
+        cls(**REQUIRED.get(cls, {}), **{name: default})
 
 
 def test_an_object_passed_into_other_models_warns_only_once() -> None:

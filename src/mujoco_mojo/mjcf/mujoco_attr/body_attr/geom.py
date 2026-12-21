@@ -686,6 +686,7 @@ class GeomSDF(GeomBase):
         "type",
         *_geom_collision,
         *_geom_physics,
+        "mesh",
         *_geom_end,
     )
     type: Literal[GeomType.SDF] = GeomType.SDF
@@ -693,6 +694,9 @@ class GeomSDF(GeomBase):
 
     The `sdf` type defines a signed distance field (SDF, also referred to as signed distance function). In order to visualize the SDF, a custom mesh must be specified using the mesh/plugin attribute. See the model/plugin/sdf/ directory for example models with SDF geometries. For more details regarding SDF plugins, see the Extensions chapter.
     """
+
+    mesh: MeshName
+    """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
 AnyGeom = Annotated[

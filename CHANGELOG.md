@@ -7,6 +7,7 @@
 ### Added
 
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
+- `Mesh` takes an engine `plugin`, and `GeomSDF` takes the `mesh` it needs, so a signed distance field geom can be built
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -38,6 +39,8 @@
 
 ### Changed
 
+- `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+- A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
@@ -49,6 +52,8 @@
 
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting
+- `FreeJoint`'s `align` is written to the XML, where it was dropped
+- A `Plugin` with only an `instance` is accepted, where it was refused as having neither
 - The type stub instructions cover all of MuJoCo Studio
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
 - The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial

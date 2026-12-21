@@ -23,9 +23,7 @@ class FreeJoint(XMLModel):
 
     tag = "freejoint"
 
-    attributes = ("name", "group")
-
-    non_xml_fields = ("align",)  # never saved to XML, see the align docstring below
+    attributes = ("name", "group", "align")
 
     type: ClassVar[JointType] = JointType.FREE
 
