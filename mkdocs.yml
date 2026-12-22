@@ -138,9 +138,14 @@ plugins:
       # javascripts/local-time.js shows it in the reader's timezone. a fixed `timezone`
       # setting could only name one
       type: timeago
+      exclude:
+        - index.md
   - git-authors:
-      # the footer would otherwise link each author's commit email address
+      # the footer would otherwise link each author's commit email address. the names
+      # are linked to GitHub by javascripts/author-links.js instead
       show_email_address: false
+      exclude:
+        - index.md
   - open-in-new-tab:
       add_icon: true
   - api-autonav:
@@ -273,6 +278,8 @@ extra_javascript:
   - javascripts/mojo-highlighter.js
   - javascripts/copyright-year.js
   - javascripts/local-time.js
+  - javascripts/author-links.js
+  - javascripts/source-file-top.js
 
 extra_css:
   - stylesheets/extra.css
