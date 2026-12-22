@@ -239,6 +239,15 @@ code.mojo-code-highlight,
     background-color: rgba(6, 182, 212, 0.05) !important;
 }
 
+/* the last-updated line sits right under the title (javascripts/source-file-top.js), where the theme's gap below a title and its own margins would leave it floating between the two */
+.md-typeset h1:has(+ .md-source-file) {
+    margin-bottom: 0.4em;
+}
+
+.md-typeset h1 + .md-source-file {
+    margin: 0 0 1.5em;
+}
+
 /* an author's avatar in a page's footer (javascripts/author-links.js): it grows on hover and their name shows below it */
 .md-source-file nav .author-avatar-link {
     position: relative;
