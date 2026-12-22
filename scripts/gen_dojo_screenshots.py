@@ -25,7 +25,7 @@ Usage:
     python scripts/gen_dojo_screenshots.py --scale 2             # twice the pixels, for sharper text
     python scripts/gen_dojo_screenshots.py --workers 1           # one process, to watch a shot with --headed
     python scripts/gen_dojo_screenshots.py --refresh-jobs        # run the jobs again
-    python scripts/gen_dojo_screenshots.py --changed-only        # rewrite only the images that changed
+    python scripts/gen_dojo_screenshots.py --no-changed-only     # rewrite every image (the default rewrites only the ones that changed)
     python scripts/gen_dojo_screenshots.py --headed              # watch it work
     python scripts/gen_dojo_screenshots.py --export-labs         # the Signal Lab shots' labs, as your own saved labs to open and edit
 
@@ -1944,8 +1944,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--changed-only",
-        action="store_true",
-        help="replace an image only when it shows something different, and exit 1 when any was replaced",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="replace an image only when it shows something different, and exit 1 when any was replaced (on by default; --no-changed-only rewrites every image)",
     )
     parser.add_argument(
         "--changes-dir",
