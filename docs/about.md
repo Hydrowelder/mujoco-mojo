@@ -38,7 +38,7 @@ Generative AI was also used to develop MuJoCo Mojo itself, mainly Claude Sonnet 
 
 ## Getting help
 
-Questions and ideas are welcome in [GitHub Discussions](https://github.com/Hydrowelder/mujoco-mojo/discussions){target:"\_blank"}. A bug is best reported as a [GitHub issue](https://github.com/Hydrowelder/mujoco-mojo/issues){target:"\_blank"} with your Mojo and MuJoCo versions, a short script that shows it, and the `mojo.log` from the trial that failed.
+Questions and ideas are welcome in [GitHub Discussions](https://github.com/Hydrowelder/mujoco-mojo/discussions){target:"\_blank"}. A bug is best reported as a [GitHub issue](https://github.com/Hydrowelder/mujoco-mojo/issues){target:"\_blank"} with your Mojo and MuJoCo versions, a short script that shows it, and the `mojo.log` from the trial that failed. To contribute code or documentation, see [CONTRIBUTING.md](https://github.com/Hydrowelder/mujoco-mojo/blob/master/CONTRIBUTING.md){target:"\_blank"}, and to report a security problem, see the [security policy](https://github.com/Hydrowelder/mujoco-mojo/blob/master/SECURITY.md){target:"\_blank"}.
 
 --8<-- "src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES.md"
 
