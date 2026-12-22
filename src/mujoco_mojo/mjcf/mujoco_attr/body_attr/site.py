@@ -673,27 +673,23 @@ class SiteBase(XMLModel, ABC):
                     case "quat":
                         val = self.rt_quat(state)
 
-                        for v, col in zip(val, channel_columns(channel, state, "wxyz")):
-                            signal_manager.post(float(v), col)
+                        signal_manager.post_many(
+                            val, channel_columns(channel, state, "wxyz")
+                        )
                         continue
                     case _:
                         continue
 
                 if val.ndim == 1 and len(val) <= 3:
                     # vector output (x, y, z + magnitude)
-                    mag = norm(val)
-                    full_vec = np.append(val, mag)
-
-                    for v, col in zip(
-                        full_vec, channel_columns(channel, state, "xyzm")
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_vector(
+                        val, channel_columns(channel, state, "xyzm")
+                    )
                 else:
                     # longer arrays (or matrices like xmat), use flattened indices
-                    for v, col in zip(
-                        val.flatten(), channel_columns(channel, state, MATRIX_ATTRS)
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_many(
+                        val.ravel(), channel_columns(channel, state, MATRIX_ATTRS)
+                    )
 
         signal_manager.register_sampler(sample)
 

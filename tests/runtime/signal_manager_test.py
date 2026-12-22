@@ -236,6 +236,106 @@ def test_post_many_refuses_a_value_count_that_does_not_match(
         sm.post_many(np.array([1.0]), columns)
 
 
+def test_post_vector_adds_the_magnitude(sm: SignalManager) -> None:
+    """A vector's components are followed by its length."""
+    columns = tuple(Column(category="Vec", attr=a) for a in "xyzm")
+
+    sm.post_vector(np.array([3.0, 4.0, 0.0]), columns)
+
+    assert [_posted(sm, c) for c in columns] == [3.0, 4.0, 0.0, 5.0]
+
+
+def _record(sm: SignalManager) -> None:
+    m = mujoco.MjModel.from_xml_string("<mujoco/>")
+    sm.record(MjState(m, mujoco.MjData(m)))
+
+
+def test_a_sample_writes_what_its_samplers_post_in_the_order_they_posted(
+    sm: SignalManager,
+) -> None:
+    """Posting inside a sample, one value, a group, or a vector, gives the same row as writing each value at once."""
+    one = Column(category="Mix", attr="one")
+    group = tuple(Column(category="Mix", attr=f"g{i}") for i in range(3))
+    vector = tuple(Column(category="Mix", attr=a) for a in "xyzm")
+
+    def sampler(state: MjState) -> None:
+        sm.post(1.0, one)
+        sm.post_many(np.array([2.0, 3.0, 4.0]), group)
+        sm.post_vector(np.array([0.0, 3.0, 4.0]), vector)
+
+    sm.register_sampler(sampler)
+    _record(sm)
+
+    row = [_posted_at(sm, 0, c) for c in (one, *group, *vector)]
+    assert row == [1.0, 2.0, 3.0, 4.0, 0.0, 3.0, 4.0, 5.0]
+    assert [sm._key_to_idx[str(c)] for c in (one, *group, *vector)] == list(range(1, 9))
+
+
+def _posted_at(sm: SignalManager, row: int, column: Column) -> float:
+    return float(sm._data_buffer[row, sm._key_to_idx[str(column)]])
+
+
+def test_a_sample_may_post_different_columns_than_the_last(sm: SignalManager) -> None:
+    """A sampler that posts other columns, or the same ones in another order, is written to the right places."""
+    a = Column(category="Order", attr="a")
+    b = Column(category="Order", attr="b")
+    c = Column(category="Order", attr="c")
+    plans = iter([(a, b), (b, a), (a, b, c), (c,)])
+
+    def sampler(state: MjState) -> None:
+        for column in next(plans):
+            sm.post(float(len(str(column))) + ord(column.attr or " "), column)
+
+    sm.register_sampler(sampler)
+    for _ in range(4):
+        _record(sm)
+
+    for row, posted in enumerate([(a, b), (b, a), (a, b, c), (c,)]):
+        for column in posted:
+            assert _posted_at(sm, row, column) == float(len(str(column))) + ord(
+                column.attr or " "
+            )
+    assert np.isnan(_posted_at(sm, 3, a))
+
+
+def test_the_last_value_posted_for_a_column_in_a_sample_wins(sm: SignalManager) -> None:
+    """A column posted twice in one sample keeps the later value, as when each post was written at once."""
+    column = Column(category="Twice", attr="v")
+
+    def sampler(state: MjState) -> None:
+        sm.post(1.0, column)
+        sm.post(2.0, column)
+
+    sm.register_sampler(sampler)
+    _record(sm)
+
+    assert _posted_at(sm, 0, column) == 2.0
+
+
+def test_a_failed_sample_leaves_nothing_behind(sm: SignalManager) -> None:
+    """A sampler that raises does not leak its values into the next sample or leave posts being set aside."""
+    column = Column(category="Fail", attr="v")
+    calls = iter([True, False])
+
+    def sampler(state: MjState) -> None:
+        sm.post(9.0, column)
+        if next(calls):
+            msg = "sampler failed"
+            raise RuntimeError(msg)
+
+    sm.register_sampler(sampler)
+    with pytest.raises(RuntimeError, match="sampler failed"):
+        _record(sm)
+
+    assert sm._pending_values == []
+    assert sm._pending_columns == []
+    assert not sm._collecting
+
+    # a post outside a sample is written at once again
+    sm.post(1.0, column)
+    assert _posted(sm, column) == 1.0
+
+
 def test_capacity_shrinks_as_more_signals_are_registered(tmp_path: Path) -> None:
     """Verify the flush capacity (row threshold) shrinks as more signal columns are registered, since each row then costs more bytes."""
     db_file = tmp_path / "test_telemetry.parquet"

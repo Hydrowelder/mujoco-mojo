@@ -418,9 +418,9 @@ class ActuatorBase(XMLModel, ABC):
                 if isinstance(val, np.ndarray):
                     if val.size == 0:
                         continue
-                    cols = channel_columns(channel, val.size, state)
-                    for v, col in zip(val.ravel(), cols, strict=True):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_many(
+                        val.ravel(), channel_columns(channel, val.size, state)
+                    )
                     continue
 
                 (col,) = channel_columns(channel, 1, state)

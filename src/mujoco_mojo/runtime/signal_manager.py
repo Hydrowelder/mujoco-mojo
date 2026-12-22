@@ -16,6 +16,7 @@ from mujoco_mojo.utils.column import Column
 from mujoco_mojo.utils.defaults import TIME_COLUMN_NAME
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata, TransformType
+from mujoco_mojo.utils.utils import norm
 
 logger = get_logger(__name__)
 
@@ -63,10 +64,22 @@ class SignalManager:
     _col_idx: dict[Column, int] = field(default_factory=dict, init=False)
     """Maps every `Column` object `post` has seen to its column index in the NumPy buffer. Equal columns share one entry."""
 
-    _groups: dict[int, tuple[tuple[Column, ...], slice | np.ndarray, int]] = field(
-        default_factory=dict, init=False
+    _collecting: bool = field(default=False, init=False)
+    """Whether a sample is running, during which `post` and `post_many` set values aside and `_collected` writes them to the buffer in one assignment when the sample ends."""
+
+    _pending_values: list[float] = field(default_factory=list, init=False)
+    """The values posted so far in the running sample, in posting order."""
+
+    _pending_columns: list[Column] = field(default_factory=list, init=False)
+    """The column of each value in `_pending_values`."""
+
+    _row_columns: list[Column] = field(default_factory=list, init=False)
+    """The columns of the last sample that was written, which the next sample's are compared against."""
+
+    _row_where: slice | np.ndarray = field(
+        default_factory=lambda: slice(0, 0), init=False
     )
-    """Maps the id of each column tuple `post_many` has seen to that tuple, where its columns sit in the buffer's row, and how many there are."""
+    """Where `_row_columns` sit in the buffer's row."""
 
     _key_to_idx: dict[str, int] = field(default_factory=dict, init=False)
     """Maps signal strings to their specific column index in the NumPy buffer."""
@@ -269,22 +282,25 @@ class SignalManager:
             >>> manager.post(0.4, stiffness)
 
         """
+        if self._collecting:
+            self._pending_values.append(value)
+            self._pending_columns.append(column)
+            return
+
         # the index comes first because registering a column can replace the buffer with a wider one
         idx = self._index_of(column)
         # write value to buffer for next flush
         self._data_buffer[self._buffer_row_idx, idx] = value
 
     def post_many(
-        self, values: Sequence[float] | np.ndarray, columns: tuple[Column, ...]
+        self, values: Sequence[float] | np.ndarray, columns: Sequence[Column]
     ) -> None:
         """
-        Injects one value per column of a group, as `post` does for each pair, but with one write to the buffer.
-
-        Pass the same `columns` tuple on every call (the tuple that `fan_out` returns, say): the group's buffer indices are found once and kept, so each later call is a single assignment.
+        Injects one value per column, the same as calling `post` for each pair but faster, since a sample's values reach the buffer in one write.
 
         Args:
             values (Sequence[float] | np.ndarray): One value for each column, in the order of `columns`.
-            columns (tuple[Column, ...]): The columns to record into. Build the tuple once and reuse it.
+            columns (Sequence[Column]): The columns to record into, such as the tuple `fan_out` returns. Build them once and reuse them, as for `post`.
 
         Raises:
             ValueError: If `values` and `columns` differ in length.
@@ -294,25 +310,55 @@ class SignalManager:
             >>> manager.post_many([1.0, 2.0, 3.0], xyz)
 
         """
-        group = self._groups.get(id(columns))
-        if group is None or group[0] is not columns:
-            idx = [self._index_of(c) for c in columns]
-            # a run of neighboring columns is written through a slice, which NumPy handles several times faster than an index array
-            contiguous = idx == list(range(idx[0], idx[0] + len(idx))) if idx else True
-            where = (
-                slice(idx[0], idx[0] + len(idx))
-                if idx and contiguous
-                else np.array(idx, dtype=np.intp)
-            )
-            # the tuple is kept beside its indices so its id cannot be reused by another object
-            group = self._groups[id(columns)] = (columns, where, len(idx))
-
-        if len(values) != group[2]:
-            msg = f"post_many got {len(values)} values for {group[2]} columns."
+        if len(values) != len(columns):
+            msg = f"post_many got {len(values)} values for {len(columns)} columns."
             logger.error(msg)
             raise ValueError(msg)
 
-        self._data_buffer[self._buffer_row_idx, group[1]] = values
+        if self._collecting:
+            # plain floats make the later conversion to an array several times faster than the NumPy scalars that iterating an array gives
+            self._pending_values.extend(
+                values.tolist() if isinstance(values, np.ndarray) else values
+            )
+            self._pending_columns.extend(columns)
+            return
+
+        idx = [self._index_of(c) for c in columns]
+        self._data_buffer[self._buffer_row_idx, idx] = values
+
+    def post_vector(self, vector: np.ndarray, columns: Sequence[Column]) -> None:
+        """
+        Injects a vector's components followed by its magnitude, for four `columns` laid out as `x`, `y`, `z`, `m`.
+
+        Args:
+            vector (np.ndarray): The vector, whose length is one less than the number of `columns`.
+            columns (Sequence[Column]): The columns to record into, such as `fan_out(category, subgroups, "xyzm")`.
+
+        Raises:
+            ValueError: If the columns are not one more than the vector's length.
+
+        """
+        values = vector.tolist()
+        values.append(norm(vector))
+        self.post_many(values, columns)
+
+    def _write_collected(self) -> None:
+        """Writes the values set aside to the buffer's current row."""
+        columns = self._pending_columns
+        if not columns:
+            return
+
+        # the same columns as the last sample need no lookup, and this comparison skips an element by identity before it compares fields
+        if columns != self._row_columns:
+            idx = [self._index_of(c) for c in columns]
+            self._row_columns = columns.copy()
+            # a run of neighboring columns is written through a slice, which NumPy handles several times faster than an index array
+            if idx == list(range(idx[0], idx[0] + len(idx))):
+                self._row_where = slice(idx[0], idx[0] + len(idx))
+            else:
+                self._row_where = np.array(idx, dtype=np.intp)
+
+        self._data_buffer[self._buffer_row_idx, self._row_where] = self._pending_values
 
     def _index_of(self, column: Column) -> int:
         """The buffer index of `column`, registering it the first time it is seen."""
@@ -341,9 +387,16 @@ class SignalManager:
         # record simulation time
         self._data_buffer[self._buffer_row_idx, 0] = state.data.time
 
-        # run samplers
-        for task in self._sample_tasks:
-            task(state)
+        # what the samplers post is set aside and written to the row in one assignment, which is faster than a write for each value
+        self._collecting = True
+        try:
+            for task in self._sample_tasks:
+                task(state)
+            self._write_collected()
+        finally:
+            self._collecting = False
+            self._pending_values.clear()
+            self._pending_columns.clear()
 
         self._buffer_row_idx += 1
 

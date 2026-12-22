@@ -49,7 +49,7 @@ from mujoco_mojo.utils.signal_metadata import (
     dimensionless_metadata,
     merge_signal_metadata,
 )
-from mujoco_mojo.utils.utils import is_empty_list, norm
+from mujoco_mojo.utils.utils import is_empty_list
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -595,13 +595,12 @@ class Body(XMLModel):
                             case "ximat":
                                 val = self.rt_ximat(state, flatten=True)
 
-                        for v, col in zip(
+                        signal_manager.post_many(
                             val,
                             channel_columns(
                                 channel, state, (name, channel), MATRIX_ATTRS
                             ),
-                        ):
-                            signal_manager.post(float(v), col)
+                        )
                         continue
                     case "quat" | "xiquat":
                         match channel:
@@ -610,11 +609,10 @@ class Body(XMLModel):
                             case "xiquat":
                                 val = self.rt_xiquat(state)
 
-                        for v, col in zip(
+                        signal_manager.post_many(
                             val,
                             channel_columns(channel, state, (name, channel), "wxyz"),
-                        ):
-                            signal_manager.post(float(v), col)
+                        )
                         continue
                     case "xvelp":
                         val = self.rt_lin_vel(state)
@@ -645,14 +643,9 @@ class Body(XMLModel):
 
                 if isinstance(val, np.ndarray):
                     # vector output (x, y, z + magnitude)
-                    mag = norm(val)
-                    full_vec = np.append(val, mag)
-
-                    for v, col in zip(
-                        full_vec,
-                        channel_columns(channel, state, (name, channel), "xyzm"),
-                    ):
-                        signal_manager.post(v, col)
+                    signal_manager.post_vector(
+                        val, channel_columns(channel, state, (name, channel), "xyzm")
+                    )
                 else:
                     # scalar output
                     (col,) = channel_columns(channel, state, (name,), (channel,))

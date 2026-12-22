@@ -629,10 +629,9 @@ class Proximity(MojoBaseModel):
                         (col,) = channel_columns(channel, state)
                         signal_manager.post(dist, col)
                     case "fromto":
-                        for v, col in zip(
-                            (*p1, *p2), channel_columns(channel, state), strict=True
-                        ):
-                            signal_manager.post(float(v), col)
+                        signal_manager.post_many(
+                            (*p1, *p2), channel_columns(channel, state)
+                        )
                     case "prox_type":
                         (col,) = channel_columns(channel, state)
                         signal_manager.post(float(prox_type.value), col)

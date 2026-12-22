@@ -443,11 +443,9 @@ class Joint(XMLModel):
             us: UnitSystem | None = None,
         ) -> None:
             """Posts a cartesian 3-vector under x/y/z attrs, plus its magnitude under an m attr."""
-            full_vec = np.append(vec3, norm(vec3))
-            for v, col in zip(
-                full_vec, joint_columns(channel, builtin, "xyzm", us), strict=True
-            ):
-                signal_manager.post(float(v), col)
+            signal_manager.post_vector(
+                vec3, joint_columns(channel, builtin, "xyzm", us)
+            )
 
         def post_quat(
             quat: np.ndarray,
@@ -457,10 +455,7 @@ class Joint(XMLModel):
             us: UnitSystem | None = None,
         ) -> None:
             """Posts an orientation quaternion under w/x/y/z attrs."""
-            for v, col in zip(
-                quat, joint_columns(channel, builtin, "wxyz", us), strict=True
-            ):
-                signal_manager.post(float(v), col)
+            signal_manager.post_many(quat, joint_columns(channel, builtin, "wxyz", us))
 
         def sample(state: MjState) -> None:
             jnt_type = self._jnt_type(state)

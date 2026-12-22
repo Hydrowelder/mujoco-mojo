@@ -5,7 +5,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, ClassVar
 
 import mujoco
-import numpy as np
 from pydantic import PrivateAttr
 
 from mujoco_mojo.mj_state import MjState
@@ -23,7 +22,6 @@ from mujoco_mojo.typing import (
 )
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.utils import norm
 from mujoco_mojo.utils.signal_metadata import (
     MetadataOverrides,
     ColumnMetadata,
@@ -347,13 +345,10 @@ class SensorBase(XMLModel, ABC):
             val = state.data.sensordata[adr : adr + sensor_dim]
             cols = sensor_columns(state, sensor_dim)
 
-            if sensor_dim == 1:
-                signal_manager.post(float(val[0]), cols[0])
-                return
             if sensor_dim == 3 and self.tag not in ("tactile", "user"):
                 # cartesian vector: x, y, z + magnitude
-                val = np.append(val, norm(val))
-            for v, col in zip(val, cols, strict=True):
-                signal_manager.post(float(v), col)
+                signal_manager.post_vector(val, cols)
+            else:
+                signal_manager.post_many(val, cols)
 
         signal_manager.register_sampler(sample)
