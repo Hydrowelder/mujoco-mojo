@@ -128,6 +128,19 @@ theme:
 
 plugins:
   - search
+  # the footer of each page shows when it was last changed and who wrote its lines, both
+  # read from git history, so the build needs the full history (the docs workflow
+  # checks out with fetch-depth 0). `mujoco-mojo docs build` strips both from its copy,
+  # which has no repository. the footer's author names come from `git blame`, so the
+  # repo's .mailmap merges the commit emails that are one person
+  - git-revision-date-localized:
+      # timeago is the one type that carries the commit time into the browser, where
+      # javascripts/local-time.js shows it in the reader's timezone. a fixed `timezone`
+      # setting could only name one
+      type: timeago
+  - git-authors:
+      # the footer would otherwise link each author's commit email address
+      show_email_address: false
   - open-in-new-tab:
       add_icon: true
   - api-autonav:
@@ -259,6 +272,7 @@ extra_javascript:
   - javascripts/favicon-switcher.js
   - javascripts/mojo-highlighter.js
   - javascripts/copyright-year.js
+  - javascripts/local-time.js
 
 extra_css:
   - stylesheets/extra.css

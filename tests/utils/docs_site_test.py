@@ -330,6 +330,31 @@ def test_the_config_is_pointed_at_the_installed_package(tmp_path: Path) -> None:
     assert "nav:\n  - Home: index.md\n" in text
 
 
+def test_the_plugins_that_read_git_history_are_left_out_of_the_copy(
+    tmp_path: Path,
+) -> None:
+    """The copy is built outside any repository, where those plugins stop the build."""
+    config = tmp_path / "mkdocs.yml"
+    git_plugins = (
+        "  - git-revision-date-localized:\n"
+        "      type: datetime\n"
+        "  - git-authors:\n"
+        "      # a note about the option\n"
+        "      show_email_address: false\n"
+        "  - git-authors\n"
+    )
+    config.write_text(CONFIG.replace("  - search\n", f"  - search\n{git_plugins}", 1))
+
+    patch_config(config, tmp_path / "mujoco_mojo")
+
+    text = config.read_text()
+    assert "git-" not in text
+    assert "type: datetime" not in text
+    assert "show_email_address" not in text
+    # the plugin after them keeps its place
+    assert "  - search\n  - api-autonav:" in text
+
+
 def test_the_site_is_made_to_work_offline(tmp_path: Path) -> None:
     config = tmp_path / "mkdocs.yml"
     config.write_text(CONFIG)
