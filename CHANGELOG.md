@@ -52,6 +52,7 @@
 
 ### Fixed
 
+- Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting
 - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped

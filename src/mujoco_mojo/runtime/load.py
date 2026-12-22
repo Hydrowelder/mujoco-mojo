@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from functools import cache
-from typing import TYPE_CHECKING, Literal, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, Self, cast
 
 import mujoco
 import numpy as np
@@ -83,6 +83,15 @@ def _ideal_force_logic(
 class Load(MojoBaseModel, ABC):
     """Abstract base for all load types. Subclass and implement `resolve_ids` and `apply_load`."""
 
+    evaluated_per_stage: ClassVar[bool] = False
+    """
+    Whether an RK4 step evaluates this load at each of its four stages, with the position, velocity, and time of that stage, in place of once with the state the step starts from.
+
+    A force that depends on the state is then integrated as accurately as the model's own forces. Held at the start of the step it is integrated only to first order, however accurate the integrator is. It has no effect with any other integrator, which evaluates the model once per step.
+
+    A load that is evaluated per stage has its functions called up to four times in a step, so they must give the same answer for the same state and time and must not keep state between calls. Controls are sampled once per step and held, as a digital controller is, so they leave this `False`. Set it to `True` in a subclass that writes only into `qfrc_applied` or `xfrc_applied`.
+    """
+
     name: str
     """Unique label used for telemetry column naming and duplicate-registration warnings."""
 
@@ -110,6 +119,8 @@ class Load(MojoBaseModel, ABC):
 
 class SiteLoad(Load):
     """Abstract base for Cartesian-space forcing functions applied at a named site. Subclass and implement `calculate()` to return (force_world, torque_world); the base class handles `mj_applyFT`, telemetry, and visualization."""
+
+    evaluated_per_stage: ClassVar[bool] = True
 
     action_site: AnySite
     """Site where the force is applied. Its parent body receives the generalized force."""
@@ -754,6 +765,8 @@ class GeneralLoad(VectorForce, VectorTorque):
 class JointLoad(Load):
     """Abstract base for loads applied directly in generalized-coordinate (joint) space via `qfrc_applied`. Subclass and implement `apply_load()`."""
 
+    evaluated_per_stage: ClassVar[bool] = True
+
     joint: Joint
     """The MJCF joint this load acts on."""
 
@@ -1069,7 +1082,7 @@ def _control_column(
 
 
 class ActuatorControl(Load):
-    """Drives an actuator's control input each timestep, writing into `mjData.ctrl`. Use `control_func` for an arbitrary control law, or the `constant` factory for a simple, runtime-mutable set point."""
+    """Drives an actuator's control input each timestep, writing into `mjData.ctrl`. Use `control_func` for an arbitrary control law, or the `constant` factory for a simple, runtime-mutable set point. The control is sampled once per step and held through it, as a digital controller's is, also under RK4."""
 
     actuator: SerializeAsAny[ActuatorBase]
     """The MJCF actuator this load drives."""
@@ -1156,7 +1169,7 @@ class ActuatorGroupControl(Load):
     """
     Drives several actuators' control inputs from one call each timestep, writing into `mjData.ctrl`.
 
-    One `control_func` returns a value for every actuator, so work they share (a plan, a decision) is done once and the runtime makes one call where several `ActuatorControl`s would make one each. Each actuator still has a signal of its own: `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`, exactly as if it had its own `ActuatorControl` of that name. `active` switches the whole group.
+    One `control_func` returns a value for every actuator, so work they share (a plan, a decision) is done once and the runtime makes one call where several `ActuatorControl`s would make one each. Each actuator still has a signal of its own: `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`, exactly as if it had its own `ActuatorControl` of that name. `active` switches the whole group. The controls are sampled once per step and held through it, also under RK4.
     """
 
     actuators: dict[str, SerializeAsAny[ActuatorBase]]
