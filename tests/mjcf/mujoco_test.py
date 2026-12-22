@@ -3,13 +3,69 @@ from pathlib import Path
 import pytest
 
 from mujoco_mojo.mjcf.mujoco import Mujoco
+from mujoco_mojo.mjcf.mujoco_attr.body import Body
 from mujoco_mojo.mjcf.mujoco_attr.compiler import Compiler
-from mujoco_mojo.typing import Angle, EulerSeq
+from mujoco_mojo.mjcf.xml_model import XMLModel
+from mujoco_mojo.typing import Angle, BodyName, EulerSeq
 
 
 @pytest.fixture
 def simple_mujoco() -> Mujoco:
     return Mujoco()
+
+
+_TWO_BODIES = """<mujoco><worldbody>
+<body name="a" pos="0 0 1"><joint name="ja" type="hinge"/><geom name="ga" size="0.1"/></body>
+<body name="b" pos="1 0 1"><joint name="jb" type="hinge"/><geom name="gb" size="0.1"/></body>
+</worldbody></mujoco>"""
+
+
+def _kept_id(node: XMLModel) -> int:
+    """The ID the object holds without asking a model."""
+    return node._id_cache
+
+
+def test_compiling_keeps_the_id_of_every_named_object() -> None:
+    """The IDs are found when the model is compiled, so the first runtime read needs no lookup."""
+    mojo = Mujoco.from_xml(_TWO_BODIES)
+    assert mojo.worldbody is not None
+    bodies = mojo.worldbody.bodies
+    assert [_kept_id(b) for b in bodies] == [-1, -1]
+
+    state = mojo.prep_for_sim()
+
+    for body in bodies:
+        assert _kept_id(body) == body.get_id(state.model) != -1
+    assert _kept_id(mojo.worldbody) == 0
+    assert _kept_id(bodies[0].joints[0]) == 0
+    assert _kept_id(bodies[1].geoms[0]) == 1
+
+
+def test_compiling_again_replaces_the_id_kept_for_another_model() -> None:
+    """The same objects compiled into a model that numbers them differently hold the new IDs."""
+    mojo = Mujoco.from_xml(_TWO_BODIES)
+    assert mojo.worldbody is not None
+    first, second = mojo.worldbody.bodies
+    mojo.to_mj_model()
+    assert (_kept_id(first), _kept_id(second)) == (1, 2)
+
+    mojo.worldbody.bodies = [second, first]
+    mojo.to_mj_model()
+
+    assert (_kept_id(second), _kept_id(first)) == (1, 2)
+
+
+def test_an_object_the_model_does_not_have_is_left_unresolved() -> None:
+    """A name that is not in the model keeps no ID, and `get_id` still refuses it."""
+    mojo = Mujoco.from_xml(_TWO_BODIES)
+    stranger = Body(name=BodyName("stranger"))
+
+    model = mojo.to_mj_model()
+    stranger.cache_ids(model)
+
+    assert _kept_id(stranger) == -1
+    with pytest.raises(ValueError, match="stranger"):
+        stranger.get_id(model)
 
 
 def test_compiler_degree_settings_returns_default(simple_mujoco: Mujoco) -> None:

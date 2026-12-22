@@ -327,9 +327,13 @@ def test_a_failed_sample_leaves_nothing_behind(sm: SignalManager) -> None:
     with pytest.raises(RuntimeError, match="sampler failed"):
         _record(sm)
 
+    assert sm._pending_groups == []
     assert sm._pending_values == []
-    assert sm._pending_columns == []
     assert not sm._collecting
+
+    # the next sample starts clean, and writes only its own value
+    _record(sm)
+    assert _posted_at(sm, 0, column) == 9.0
 
     # a post outside a sample is written at once again
     sm.post(1.0, column)

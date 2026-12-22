@@ -525,6 +525,25 @@ class XMLModel(MojoBaseModel):
         self._id_cache = obj_id
         return obj_id
 
+    def cache_ids(self, mj_model: mujoco.MjModel) -> None:
+        """
+        Looks up the runtime ID of every named object in this tree in `mj_model` and keeps it, so that `get_id` is a read from then on.
+
+        An object that `mj_model` has no object of that name for is left unresolved, and `get_id` raises for it as before. An ID kept from compiling the same object into another model is replaced, which `get_id` alone would not do.
+
+        Args:
+            mj_model: The compiled model the tree was written to.
+
+        """
+        for node in self._iter_tree():
+            if node._mjt_obj is None:
+                continue
+            name = getattr(node, "name", None)
+            if name is None and node.tag == "worldbody":
+                name = "world"
+            if name is not None:
+                node._id_cache = mujoco.mj_name2id(mj_model, node._mjt_obj, name)
+
     def _iter_tree(self) -> Iterator[XMLModel]:
         """Yields this model and all its XMLModel children recursively."""
         yield self

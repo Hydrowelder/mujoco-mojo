@@ -507,6 +507,7 @@ class Mujoco(XMLModel):
             )
         )
         self._resolve_keys(model)
+        self.cache_ids(model)
         return model
 
     @property
@@ -557,6 +558,7 @@ class Mujoco(XMLModel):
             _, model = self._write_xml(save_path)
             if model is None:
                 model = mujoco.MjModel.from_xml_path(str(save_path))
+            self.cache_ids(model)
         else:
             model = self.to_mj_model()
 
