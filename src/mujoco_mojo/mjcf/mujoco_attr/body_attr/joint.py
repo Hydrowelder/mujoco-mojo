@@ -236,16 +236,19 @@ class Joint(XMLModel):
 
     def _jnt_type(self, state: MjState) -> int:
         """Returns the mjtJoint type of this joint."""
-        if self._jnt_type_cache == -1:
-            self._jnt_type_cache = int(state.model.jnt_type[self.get_id(state.model)])
-        return self._jnt_type_cache
+        cached: int = self._private()["_jnt_type_cache"]
+        if cached == -1:
+            cached = self._jnt_type_cache = int(
+                state.model.jnt_type[self.get_id(state.model)]
+            )
+        return cached
 
     _dims_cache: tuple[int, int, int, int] | None = PrivateAttr(default=None)
     """Cached (qpos_adr, dof_adr, nq, nv), resolved against the compiled MuJoCo model."""
 
     def _dims(self, state: MjState) -> tuple[int, int, int, int]:
         """Returns (qpos_adr, dof_adr, nq, nv) for this joint, accounting for its type."""
-        cached = self._dims_cache
+        cached: tuple[int, int, int, int] | None = self._private()["_dims_cache"]
         if cached is not None:
             return cached
 
@@ -282,9 +285,12 @@ class Joint(XMLModel):
 
     def _body_id(self, state: MjState) -> int:
         """Returns the ID of the body this joint's DOFs belong to."""
-        if self._body_id_cache == -1:
-            self._body_id_cache = int(state.model.jnt_bodyid[self.get_id(state.model)])
-        return self._body_id_cache
+        cached: int = self._private()["_body_id_cache"]
+        if cached == -1:
+            cached = self._body_id_cache = int(
+                state.model.jnt_bodyid[self.get_id(state.model)]
+            )
+        return cached
 
     def rt_qpos(self, state: MjState) -> VecN:
         """Position(s) of the joint during runtime (mjData.qpos slice for this joint)."""

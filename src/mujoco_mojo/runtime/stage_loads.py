@@ -27,6 +27,9 @@ __all__ = ["RK4_STAGES", "StagedLoads"]
 RK4_STAGES = 4
 """How many times MuJoCo evaluates the model in one RK4 step."""
 
+_RK4 = int(mujoco.mjtIntegrator.mjINT_RK4)
+"""The integrator's number, since comparing it to the enum is twice as slow and this is checked every step."""
+
 _lock = threading.RLock()
 _handlers: dict[int, Callable[[], None]] = {}
 """The stage handler of each `MjData` that is inside `mj_step`, by its address."""
@@ -123,7 +126,7 @@ class StagedLoads:
             ValueError: The model disables actuation, where MuJoCo never calls the hook that evaluates the stages, so the loads would silently be held at the start of the step.
 
         """
-        if state.model.opt.integrator != mujoco.mjtIntegrator.mjINT_RK4:
+        if state.model.opt.integrator != _RK4:
             return None
         if not any(load.evaluated_per_stage for load in loads):
             return None

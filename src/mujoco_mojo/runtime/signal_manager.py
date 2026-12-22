@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -62,6 +62,11 @@ class SignalManager:
     # === BEGIN PRIVATE API ===
     _col_idx: dict[Column, int] = field(default_factory=dict, init=False)
     """Maps every `Column` object `post` has seen to its column index in the NumPy buffer. Equal columns share one entry."""
+
+    _groups: dict[int, tuple[tuple[Column, ...], slice | np.ndarray, int]] = field(
+        default_factory=dict, init=False
+    )
+    """Maps the id of each column tuple `post_many` has seen to that tuple, where its columns sit in the buffer's row, and how many there are."""
 
     _key_to_idx: dict[str, int] = field(default_factory=dict, init=False)
     """Maps signal strings to their specific column index in the NumPy buffer."""
@@ -264,6 +269,53 @@ class SignalManager:
             >>> manager.post(0.4, stiffness)
 
         """
+        # the index comes first because registering a column can replace the buffer with a wider one
+        idx = self._index_of(column)
+        # write value to buffer for next flush
+        self._data_buffer[self._buffer_row_idx, idx] = value
+
+    def post_many(
+        self, values: Sequence[float] | np.ndarray, columns: tuple[Column, ...]
+    ) -> None:
+        """
+        Injects one value per column of a group, as `post` does for each pair, but with one write to the buffer.
+
+        Pass the same `columns` tuple on every call (the tuple that `fan_out` returns, say): the group's buffer indices are found once and kept, so each later call is a single assignment.
+
+        Args:
+            values (Sequence[float] | np.ndarray): One value for each column, in the order of `columns`.
+            columns (tuple[Column, ...]): The columns to record into. Build the tuple once and reuse it.
+
+        Raises:
+            ValueError: If `values` and `columns` differ in length.
+
+        Examples:
+            >>> xyz = fan_out("Custom", ("Vector",), "xyz")
+            >>> manager.post_many([1.0, 2.0, 3.0], xyz)
+
+        """
+        group = self._groups.get(id(columns))
+        if group is None or group[0] is not columns:
+            idx = [self._index_of(c) for c in columns]
+            # a run of neighboring columns is written through a slice, which NumPy handles several times faster than an index array
+            contiguous = idx == list(range(idx[0], idx[0] + len(idx))) if idx else True
+            where = (
+                slice(idx[0], idx[0] + len(idx))
+                if idx and contiguous
+                else np.array(idx, dtype=np.intp)
+            )
+            # the tuple is kept beside its indices so its id cannot be reused by another object
+            group = self._groups[id(columns)] = (columns, where, len(idx))
+
+        if len(values) != group[2]:
+            msg = f"post_many got {len(values)} values for {group[2]} columns."
+            logger.error(msg)
+            raise ValueError(msg)
+
+        self._data_buffer[self._buffer_row_idx, group[1]] = values
+
+    def _index_of(self, column: Column) -> int:
+        """The buffer index of `column`, registering it the first time it is seen."""
         idx = self._col_idx.get(column)
         if idx is None:
             # first time this column object is seen: a different column object with the
@@ -271,9 +323,7 @@ class SignalManager:
             registered = self._key_to_idx.get(str(column))
             idx = registered if registered is not None else self._register(column)
             self._col_idx[column] = idx
-
-        # write value to buffer for next flush
-        self._data_buffer[self._buffer_row_idx, idx] = value
+        return idx
 
     @property
     def samples_next(self) -> bool:
@@ -282,7 +332,7 @@ class SignalManager:
 
     def record(self, state: MjState) -> None:
         """Executes all samplers and advances the buffer index. Flushes if due."""
-        logger.debug(f"Recording telemetry at t={state.data.time:.6f}")
+        logger.debug("Recording telemetry at t=%.6f", state.data.time)
 
         self._step_count += 1
         if self._step_count % self.record_decimation != 0:

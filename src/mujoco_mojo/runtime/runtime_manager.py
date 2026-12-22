@@ -532,7 +532,8 @@ class RuntimeManager:
             clear_ctrl: If True, zero `ctrl` (actuator controls) before applying loads. Set to False if controls are set externally and should persist across steps, e.g. when not driven by an `ActuatorControl` every timestep.
 
         """
-        logger.debug(f"Computing simulation step t={state.data.time:.6f}")
+        # the three debug lines of a step format lazily, since they run every timestep
+        logger.debug("Computing simulation step t=%.6f", state.data.time)
 
         if self._run_control is not None:
             # held here while paused. the time spent is added to the wall clock anchor so pacing does not
@@ -650,7 +651,7 @@ class RuntimeManager:
             else:
                 staged.step()
             self._steps_taken += 1
-            logger.debug(f"Physics integrated; new t={state.data.time:.6f}")
+            logger.debug("Physics integrated; new t=%.6f", state.data.time)
 
         if self._sync_hook:
             assert (

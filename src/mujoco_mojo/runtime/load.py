@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from functools import cache
-from typing import TYPE_CHECKING, ClassVar, Literal, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast
 
 import mujoco
 import numpy as np
@@ -42,6 +42,9 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+_NO_VECTOR = np.zeros(4)
+"""What an inactive load posts for a vector channel (`x`, `y`, `z`, and its magnitude)."""
+
 __all__ = [
     "ActuatorControl",
     "ActuatorGroupControl",
@@ -63,6 +66,18 @@ __all__ = [
 def _friction_metadata(jnt_type: int) -> ColumnMetadata:
     """A joint friction load is always posted as a 3-vector; only its units depend on the joint type. Cached since the sampler runs every timestep."""
     return force_or_torque(jnt_type) | TransformType.VECTOR.metadata
+
+
+def _distance_and_speed(
+    action_site: AnySite, xtion_site: AnySite, state: MjState
+) -> tuple[float, float]:
+    """The distance between two sites and the speed at which `action_site` moves away from `xtion_site` along the line between them, which a spring's force depends on. The speed is zero while the sites are on top of each other."""
+    dr = action_site.rt_displacements(xtion_site, state)
+    dist = norm(dr)
+    if dist <= 1e-9:
+        return dist, 0.0
+    relative = action_site.rt_lin_vel(state) - xtion_site.rt_lin_vel(state)
+    return dist, float(np.dot(relative, dr / dist))
 
 
 def _ideal_force_logic(
@@ -97,6 +112,12 @@ class Load(MojoBaseModel, ABC):
 
     active: bool = True
     """When False the load is suppressed."""
+
+    def _private(self) -> dict[str, Any]:
+        """The values of this load's private attributes by name. Reading one as an attribute goes through pydantic's slow `__getattr__`, about 20 times slower than this dict, which matters in what runs every timestep."""
+        private = self.__pydantic_private__
+        assert private is not None
+        return private
 
     @abstractmethod
     def resolve_ids(self, state: MjState) -> None:
@@ -187,32 +208,43 @@ class SiteLoad(Load):
         """
 
     def apply_load(self, state: MjState) -> None:
+        self._apply_at_action_site(state)
+
+    def _apply_at_action_site(
+        self, state: MjState
+    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """
+        Evaluates `calculate()`, remembers the result for telemetry and visuals, and applies it at the action site.
+
+        Returns:
+            The force and torque in the world frame, so a subclass that applies a reaction does not read them back, or `None` when the load is inactive.
+
+        """
         if not self.active:
             self.handle_inactive()
-            return
+            return None
 
         f_world, t_world = self.calculate(state)
-        # a private attribute is slow to read, so each is read once
-        last_f = self._last_f
+        private = self._private()
+        last_f = private["_last_f"]
         last_f[:3] = f_world
         last_f[3] = norm(f_world)
-        last_t = self._last_t
+        last_t = private["_last_t"]
         last_t[:3] = t_world
         last_t[3] = norm(t_world)
 
-        # apply to action site
-        action_pos = self.action_site.rt_pos(state)
-        action_bid = self.action_site.rt_parent_body(state)
+        site = self.action_site
+        data = state.data
         mujoco.mj_applyFT(
-            m=state.model,
-            d=state.data,
-            force=f_world,
-            torque=t_world,
-            point=action_pos,
-            body=action_bid,
-            # target generalized force array
-            qfrc_target=state.data.qfrc_applied,
+            state.model,
+            data,
+            f_world,
+            t_world,
+            site.rt_pos(state),
+            site.rt_parent_body(state),
+            data.qfrc_applied,
         )
+        return f_world, t_world
 
     def request(
         self,
@@ -284,10 +316,15 @@ class SiteLoad(Load):
             return cols
 
         def sample(state: MjState) -> None:
+            private = self._private()
+            active = self.active
             for channel in channels:
-                source = self._last_f if channel == "force" else self._last_t
-                for i, col in enumerate(channel_columns(channel, state)):
-                    signal_manager.post(float(source[i]) if self.active else 0.0, col)
+                source = (
+                    private["_last_f"] if channel == "force" else private["_last_t"]
+                )
+                signal_manager.post_many(
+                    source if active else _NO_VECTOR, channel_columns(channel, state)
+                )
 
         signal_manager.register_sampler(sample)
 
@@ -298,36 +335,38 @@ class SiteLoad(Load):
 
         visuals: list[ArrowConfig] = []
         action_pos = self.action_site.rt_pos(state)
+        private = self._private()
+        last_f, last_t, vis = private["_last_f"], private["_last_t"], private["_vis"]
 
-        if self._last_f[3] > 1e-4 and self._vis.action_force:
+        if last_f[3] > 1e-4 and vis.action_force:
             visuals.append(
                 ArrowConfig(
                     pos=action_pos,
-                    vec=self._last_f[:3],
-                    color=Color.rgba_of(self._vis.action_force),
+                    vec=last_f[:3],
+                    color=Color.rgba_of(vis.action_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
-                    else self._vis.force_length_scale,
+                    else vis.force_length_scale,
                     width_scale=self.force_width_scale
                     if self.force_width_scale is not None
-                    else self._vis.force_width_scale,
+                    else vis.force_width_scale,
                 )
             )
 
-        if self._last_t[3] > 1e-4 and self._vis.torque:
+        if last_t[3] > 1e-4 and vis.torque:
             visuals.append(
                 ArrowConfig(
                     pos=action_pos,
-                    vec=self._last_t[:3],
-                    color=Color.rgba_of(self._vis.torque),
+                    vec=last_t[:3],
+                    color=Color.rgba_of(vis.torque),
                     is_torque=True,
                     length_scale=self.torque_length_scale
                     if self.torque_length_scale is not None
-                    else self._vis.torque_length_scale,
+                    else vis.torque_length_scale,
                     width_scale=self.torque_width_scale
                     if self.torque_width_scale is not None
-                    else self._vis.torque_width_scale,
+                    else vis.torque_width_scale,
                 )
             )
 
@@ -364,26 +403,21 @@ class PointToPointForce(SiteLoad):
         return self
 
     def apply_load(self, state: MjState) -> None:
-        if not self.active:
-            self.handle_inactive()
+        applied = self._apply_at_action_site(state)
+        if applied is None:
             return
+        f_world, t_world = applied
 
-        super().apply_load(state)
-
-        f_world = self._last_f[:3]
-        t_world = self._last_t[:3]
-
-        xtion_pos = self.xtion_site.rt_pos(state)
-        xtion_bid = self.xtion_site.rt_parent_body(state)
-
+        site = self.xtion_site
+        data = state.data
         mujoco.mj_applyFT(
-            m=state.model,
-            d=state.data,
-            force=-f_world,
-            torque=-t_world,
-            point=xtion_pos,
-            body=xtion_bid,
-            qfrc_target=state.data.qfrc_applied,
+            state.model,
+            data,
+            -f_world,
+            -t_world,
+            site.rt_pos(state),
+            site.rt_parent_body(state),
+            data.qfrc_applied,
         )
 
     def get_visuals(self, state: MjState) -> list[ArrowConfig]:
@@ -392,21 +426,23 @@ class PointToPointForce(SiteLoad):
             return []
 
         visuals = super().get_visuals(state)
+        private = self._private()
+        last_f, vis = private["_last_f"], private["_vis"]
 
-        if self._last_f[3] > 1e-4 and self._vis.reaction_force:
+        if last_f[3] > 1e-4 and vis.reaction_force:
             xtion_pos = self.xtion_site.rt_pos(state)
             visuals.append(
                 ArrowConfig(
                     pos=xtion_pos,
-                    vec=-self._last_f[:3],
-                    color=Color.rgba_of(self._vis.reaction_force),
+                    vec=-last_f[:3],
+                    color=Color.rgba_of(vis.reaction_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
-                    else self._vis.force_length_scale,
+                    else vis.force_length_scale,
                     width_scale=self.force_width_scale
                     if self.force_width_scale is not None
-                    else self._vis.force_width_scale,
+                    else vis.force_width_scale,
                 )
             )
 
@@ -434,15 +470,7 @@ class PointToPointForce(SiteLoad):
         """Bidirectional spring-damper active in both tension and compression. `F = -k*(d - d0) - c*v`."""
 
         def logic(ud: UserData | None, state: MjState) -> float:
-            dr = action_site.rt_displacements(xtion_site, state)
-            dist = norm(dr)
-            unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
-            vel = float(
-                np.dot(
-                    action_site.rt_velocities(xtion_site, state)[3:6],
-                    unit_vec,
-                )
-            )
+            dist, vel = _distance_and_speed(action_site, xtion_site, state)
             return _ideal_force_logic(dist, vel, stiffness, damping, rest_length)
 
         return cls(
@@ -476,15 +504,7 @@ class PointToPointForce(SiteLoad):
                 self._r0 = r0
 
             def __call__(self, ud: UserData | None, state: MjState) -> float:
-                dr = action_site.rt_displacements(xtion_site, state)
-                dist = norm(dr)
-                unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
-                vel = float(
-                    np.dot(
-                        action_site.rt_velocities(xtion_site, state)[3:6],
-                        unit_vec,
-                    )
-                )
+                dist, vel = _distance_and_speed(action_site, xtion_site, state)
 
                 k = stiffness.value if isinstance(stiffness, NamedValue) else stiffness
                 c = damping.value if isinstance(damping, NamedValue) else damping
@@ -525,15 +545,7 @@ class PointToPointForce(SiteLoad):
         """
 
         def logic(ud: UserData | None, state: MjState) -> float:
-            dr = action_site.rt_displacements(xtion_site, state)
-            dist = norm(dr)
-            unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
-            vel = float(
-                np.dot(
-                    action_site.rt_velocities(xtion_site, state)[3:6],
-                    unit_vec,
-                )
-            )
+            dist, vel = _distance_and_speed(action_site, xtion_site, state)
             if dist < rest_length:
                 return _ideal_force_logic(dist, vel, stiffness, damping, rest_length)
             return 0.0
@@ -560,15 +572,7 @@ class PointToPointForce(SiteLoad):
         """
 
         def logic(ud: UserData | None, state: MjState) -> float:
-            dr = action_site.rt_displacements(xtion_site, state)
-            dist = norm(dr)
-            unit_vec = dr / dist if dist > 1e-9 else np.zeros(3)
-            vel = float(
-                np.dot(
-                    action_site.rt_velocities(xtion_site, state)[3:6],
-                    unit_vec,
-                )
-            )
+            dist, vel = _distance_and_speed(action_site, xtion_site, state)
             if dist > rest_length:
                 return _ideal_force_logic(dist, vel, stiffness, damping, rest_length)
             return 0.0
@@ -593,27 +597,21 @@ class BodyReactionForce(SiteLoad):
             self.xtion_body.get_id(state.model)
 
     def apply_load(self, state: MjState) -> None:
-        if not self.active:
-            self.handle_inactive()
+        applied = self._apply_at_action_site(state)
+        if applied is None or self.xtion_body is None:
             return
-
-        super().apply_load(state)
-
-        if self.xtion_body is None:
-            return
-
-        f_world = self._last_f[:3]
-        t_world = self._last_t[:3]
+        f_world, t_world = applied
 
         # Reaction applied at the action_site position but to the reaction body
+        data = state.data
         mujoco.mj_applyFT(
             state.model,
-            state.data,
+            data,
             -f_world,
             -t_world,
             self.action_site.rt_pos(state),
             self.xtion_body.get_id(state.model),
-            state.data.qfrc_applied,
+            data.qfrc_applied,
         )
 
     def get_visuals(self, state: MjState) -> list[ArrowConfig]:
@@ -630,36 +628,38 @@ class BodyReactionForce(SiteLoad):
         # force/torque acts here but on xtion_body, not on the world at
         # action_site the way the action force/torque above does
         action_pos = self.action_site.rt_pos(state)
+        private = self._private()
+        last_f, last_t, vis = private["_last_f"], private["_last_t"], private["_vis"]
 
-        if self._last_f[3] > 1e-4 and self._vis.reaction_force:
+        if last_f[3] > 1e-4 and vis.reaction_force:
             visuals.append(
                 ArrowConfig(
                     pos=action_pos,
-                    vec=-self._last_f[:3],
-                    color=Color.rgba_of(self._vis.reaction_force),
+                    vec=-last_f[:3],
+                    color=Color.rgba_of(vis.reaction_force),
                     is_torque=False,
                     length_scale=self.force_length_scale
                     if self.force_length_scale is not None
-                    else self._vis.force_length_scale,
+                    else vis.force_length_scale,
                     width_scale=self.force_width_scale
                     if self.force_width_scale is not None
-                    else self._vis.force_width_scale,
+                    else vis.force_width_scale,
                 )
             )
 
-        if self._last_t[3] > 1e-4 and self._vis.reaction_torque:
+        if last_t[3] > 1e-4 and vis.reaction_torque:
             visuals.append(
                 ArrowConfig(
                     pos=action_pos,
-                    vec=-self._last_t[:3],
-                    color=Color.rgba_of(self._vis.reaction_torque),
+                    vec=-last_t[:3],
+                    color=Color.rgba_of(vis.reaction_torque),
                     is_torque=True,
                     length_scale=self.torque_length_scale
                     if self.torque_length_scale is not None
-                    else self._vis.torque_length_scale,
+                    else vis.torque_length_scale,
                     width_scale=self.torque_width_scale
                     if self.torque_width_scale is not None
-                    else self._vis.torque_width_scale,
+                    else vis.torque_width_scale,
                 )
             )
 
@@ -779,6 +779,12 @@ class JointLoad(Load):
     _nv: int = PrivateAttr(default=1)
     """Number of DOFs of the joint: 1 for a hinge or slide, 3 for a ball."""
 
+    _body_id: int = PrivateAttr(default=-1)
+    """ID of the body the joint moves."""
+
+    _axis: np.ndarray = PrivateAttr(default_factory=lambda: np.zeros(3))
+    """The joint's axis in its body's frame, which a ball joint does not have."""
+
     def resolve_ids(self, state: MjState) -> None:
         """Caches the joint ID, DOF address, and DOF count from the compiled MuJoCo model."""
         self._jid = self.joint.get_id(state.model)
@@ -793,6 +799,8 @@ class JointLoad(Load):
                 logger.error(msg)
                 raise ValueError(msg)
         self._dof_adr = int(state.model.jnt_dofadr[self._jid])
+        self._body_id = int(state.model.jnt_bodyid[self._jid])
+        self._axis = np.array(state.model.jnt_axis[self._jid])
         logger.debug(
             f"resolved joint '{self.joint.name}' to dof_adr={self._dof_adr} nv={self._nv}",
         )
@@ -812,30 +820,33 @@ class JointFriction(JointLoad):
     friction_func: Callable[[np.ndarray, MjState], np.ndarray]
     """(vel, state) -> friction force/torque vector in generalized coordinates. Constructed by the named class-method factories."""
 
-    _last_force: np.ndarray = PrivateAttr(default_factory=lambda: np.zeros(3))
-    """Last applied friction expressed as a 3-vector in the world frame."""
+    _last_frc: np.ndarray = PrivateAttr(default_factory=lambda: np.zeros(3))
+    """Last applied friction in generalized coordinates, in the first `nv` entries. The world-frame force that telemetry logs is worked out from it only when it is sampled."""
 
-    def _to_world_frc(self, frc: np.ndarray, state: MjState) -> np.ndarray:
-        """Converts the generalized friction vector to a world-frame 3-vector. For ball joints the generalized forces are already world-frame torques. For hinge/slide, the scalar is projected onto the joint axis rotated into world frame."""
-        if self._nv == 3:
+    def _world_force(self, state: MjState) -> np.ndarray:
+        """The last applied friction as a world-frame 3-vector. For ball joints the generalized forces are already world-frame torques. For hinge/slide, the scalar is projected onto the joint axis rotated into world frame."""
+        private = self._private()
+        frc = private["_last_frc"]
+        if private["_nv"] == 3:
             return frc.copy()
-        body_id = int(state.model.jnt_bodyid[self._jid])
-        jnt_axis = np.array(state.model.jnt_axis[self._jid])
-        body_xmat = np.array(state.data.xmat[body_id]).reshape(3, 3)
-        return float(frc[0]) * (body_xmat @ jnt_axis)
+        body_xmat = state.data.xmat[private["_body_id"]].reshape(3, 3)
+        return float(frc[0]) * (body_xmat @ private["_axis"])
 
     def apply_load(self, state: MjState) -> None:
         """Evaluates `friction_func` at the current joint velocity vector and accumulates the result into `qfrc_applied`."""
-        dof_adr = self._dof_adr
+        private = self._private()
+        last = private["_last_frc"]
+        dof_adr = private["_dof_adr"]
         if not self.active or dof_adr < 0:
-            self._last_force = np.zeros(3)
+            last[:] = 0.0
             return
 
-        end = dof_adr + self._nv
-        vel = np.array(state.data.qvel[dof_adr:end])
+        end = dof_adr + private["_nv"]
+        data = state.data
+        vel = np.array(data.qvel[dof_adr:end])
         frc = self.friction_func(vel, state)
-        state.data.qfrc_applied[dof_adr:end] += frc
-        self._last_force = self._to_world_frc(frc, state)
+        data.qfrc_applied[dof_adr:end] += frc
+        last[: end - dof_adr] = frc
 
     def request(
         self,
@@ -893,9 +904,12 @@ class JointFriction(JointLoad):
                     fan_out(SignalCategory.LOADS, (self.name, "friction"), "xyzm", meta)
                 )
 
-            frc = self._last_force if self.active else np.zeros(3)
-            for v, col in zip((*frc, norm(frc)), columns[0], strict=True):
-                signal_manager.post(float(v), col)
+            if self.active:
+                frc = self._world_force(state)
+                values = (*frc, norm(frc))
+            else:
+                values = _NO_VECTOR
+            signal_manager.post_many(values, columns[0])
 
         signal_manager.register_sampler(sample)
 
@@ -1239,14 +1253,13 @@ class ActuatorGroupControl(Load):
         if signal_manager is None:
             return
 
-        columns = [
+        columns = tuple(
             _control_column(key, actuator, metadata)
             for key, actuator in self.actuators.items()
-        ]
+        )
+        idle = np.zeros(len(columns))
 
         def sample(state: MjState) -> None:
-            applied = self._last_ctrl if self.active else np.zeros(len(columns))
-            for column, value in zip(columns, applied):
-                signal_manager.post(float(value), column)
+            signal_manager.post_many(self._last_ctrl if self.active else idle, columns)
 
         signal_manager.register_sampler(sample)

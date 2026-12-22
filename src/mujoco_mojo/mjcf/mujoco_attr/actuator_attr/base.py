@@ -187,31 +187,33 @@ class ActuatorBase(XMLModel, ABC):
 
     def _act_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (actadr, actnum) for this actuator's internal activation state. actnum is 0 for actuators without internal dynamics (dyntype=none), e.g. motor, velocity, damper, adhesion."""
-        if self._act_dims_cache is not None:
-            return self._act_dims_cache
+        cached: tuple[int, int] | None = self._private()["_act_dims_cache"]
+        if cached is not None:
+            return cached
 
         aid = self.get_id(state.model)
         actnum = int(state.model.actuator_actnum[aid])
         actadr = int(state.model.actuator_actadr[aid]) if actnum > 0 else -1
 
         self._act_dims_cache = (actadr, actnum)
-        return self._act_dims_cache
+        return actadr, actnum
 
     def _ctrl_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (ctrladr, ctrlnum) for this actuator's slice of mjData.ctrl (sized nu = sum(ctrlnum) across all actuators, not nactuator). ctrlnum is 1 for every native actuator except MIMO actuators (e.g. orientation with a quaternion input has ctrlnum 4)."""
-        if self._ctrl_dims_cache is not None:
-            return self._ctrl_dims_cache
+        cached: tuple[int, int] | None = self._private()["_ctrl_dims_cache"]
+        if cached is not None:
+            return cached
 
         aid = self.get_id(state.model)
         ctrladr = int(state.model.actuator_ctrladr[aid])
         ctrlnum = int(state.model.actuator_ctrlnum[aid])
 
         self._ctrl_dims_cache = (ctrladr, ctrlnum)
-        return self._ctrl_dims_cache
+        return ctrladr, ctrlnum
 
     def _out_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (outadr, outnum) for this actuator's slice of mjData.actuator_length/velocity/force (sized nout = sum(outnum) across all actuators, not nactuator). outnum is 1 for every native actuator except MIMO actuators (e.g. orientation, which always has outnum 3 regardless of its input chart)."""
-        cached = self._out_dims_cache
+        cached: tuple[int, int] | None = self._private()["_out_dims_cache"]
         if cached is not None:
             return cached
 

@@ -165,6 +165,12 @@ class XMLModel(MojoBaseModel):
     _deprecation_warned: bool = PrivateAttr(False)
     """Whether `warn_deprecated` has already warned about this object. Pydantic runs `after` validators again on an object that is passed into another model, which would otherwise warn again at every model that holds it."""
 
+    def _private(self) -> dict[str, Any]:
+        """The private attributes by name. Reading one as `self._name` goes through pydantic's `__getattr__`, about twenty times slower than this dictionary, so a runtime accessor that runs every timestep reads them here."""
+        private = self.__pydantic_private__
+        assert private is not None
+        return private
+
     # kept from type checkers, which would read it as how every subclass is constructed
     if not TYPE_CHECKING:
 
@@ -482,8 +488,11 @@ class XMLModel(MojoBaseModel):
         """
         Generic ID lookup that works for any subclass defining mjt_obj and name.
         """
-        # early exit if the ID has already been found
-        cached = self._id_cache
+        # early exit if the ID has already been found. this runs for every runtime accessor on every
+        # timestep, and reading a private attribute goes through pydantic's slow `__getattr__`, so the
+        # dict that holds it is read directly
+        private = self.__pydantic_private__
+        cached = int(private["_id_cache"] if private is not None else self._id_cache)
         if cached != -1:
             return cached
 

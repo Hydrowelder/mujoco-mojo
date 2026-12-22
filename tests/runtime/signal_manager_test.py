@@ -5,6 +5,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 import mujoco
+import numpy as np
 import polars as pl
 import pytest
 
@@ -182,6 +183,57 @@ def test_buffer_growth_on_signal_overflow(sm: SignalManager) -> None:
     # Buffer should have grown
     assert sm._data_buffer.shape[1] > initial_buffer_width
     assert sm._n_cols == 121  # 120 signals + 1 for TIME_COLUMN_NAME
+
+
+def _posted(sm: SignalManager, column: Column) -> float:
+    return float(sm._data_buffer[sm._buffer_row_idx, sm._key_to_idx[str(column)]])
+
+
+def test_post_many_writes_each_value_to_its_column(sm: SignalManager) -> None:
+    """One value goes to each column of the group, in order."""
+    columns = tuple(Column(category="Vec", attr=a) for a in "xyz")
+
+    sm.post_many([1.0, 2.0, 3.0], columns)
+
+    assert [_posted(sm, c) for c in columns] == [1.0, 2.0, 3.0]
+
+
+def test_post_many_matches_post_for_columns_that_are_not_neighbors(
+    sm: SignalManager,
+) -> None:
+    """Columns registered in between leave gaps in the buffer row, and each value still lands in its own column."""
+    first = Column(category="Gap", attr="a")
+    second = Column(category="Gap", attr="b")
+    sm.post(0.0, first)
+    sm.post(0.0, Column(category="Gap", attr="between"))
+    sm.post(0.0, second)
+
+    sm.post_many(np.array([4.0, 5.0]), (first, second))
+
+    assert _posted(sm, first) == 4.0
+    assert _posted(sm, second) == 5.0
+
+
+def test_post_many_registers_columns_past_the_buffer_width(sm: SignalManager) -> None:
+    """A group that makes the buffer grow is still written whole."""
+    columns = tuple(Column(category="Wide", attr=f"c{i}") for i in range(130))
+
+    sm.post_many(np.arange(130, dtype=float), columns)
+
+    assert sm._data_buffer.shape[1] > 100
+    assert [_posted(sm, c) for c in columns] == list(range(130))
+
+
+def test_post_many_refuses_a_value_count_that_does_not_match(
+    sm: SignalManager,
+) -> None:
+    """A scalar or a short list is not broadcast over the group."""
+    columns = tuple(Column(category="Vec", attr=a) for a in "xyz")
+
+    with pytest.raises(ValueError, match="2 values for 3 columns"):
+        sm.post_many([1.0, 2.0], columns)
+    with pytest.raises(ValueError, match="1 values for 3 columns"):
+        sm.post_many(np.array([1.0]), columns)
 
 
 def test_capacity_shrinks_as_more_signals_are_registered(tmp_path: Path) -> None:

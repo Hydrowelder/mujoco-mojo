@@ -42,6 +42,7 @@
 ### Changed
 
 - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+- Loads, their signal requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` posts a group of columns in one call
 - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
