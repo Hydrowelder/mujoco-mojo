@@ -11,8 +11,9 @@
   .card {
     @apply bg-surface border border-line rounded-xl shadow-md;
   }
+  /* the scale makes a hovered card its own layer, which paints in page order and so under a sidebar docked after it, hiding a tooltip that reaches over the sidebar. raising it keeps its tooltips on top */
   .card-hover {
-    @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default;
+    @apply transition-all duration-300 hover:relative hover:z-10 hover:scale-[1.02] hover:shadow-lg cursor-default;
   }
 
   /* ── Trial number badges ───────────────────────────────────────────── */

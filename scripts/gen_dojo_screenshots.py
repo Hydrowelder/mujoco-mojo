@@ -5,7 +5,7 @@ It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optim
 
 The shots are dealt out to several worker processes (`--workers`), each with its own Dojo, home and browser, because the shots are independent and one after another they take minutes.
 
-`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any.
+`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any, and writes a picture of what changed in each one it replaced (cyan pixels for what is new and rose ones for what was there, on black, `docs/assets/user-guides-diff/<theme>-<name>.png`, which git ignores and each run empties first), to see at a glance whether a change is real.
 
 The finished jobs are cached (see `--cache-dir`), because they do not depend on the Dojo: changing the Dojo and taking the shots again reuses them. A job runs again when the scripts that define it change, or with `--refresh-jobs`, which is what to do after changing how the library records a run.
 
@@ -27,6 +27,7 @@ Usage:
     python scripts/gen_dojo_screenshots.py --refresh-jobs        # run the jobs again
     python scripts/gen_dojo_screenshots.py --changed-only        # rewrite only the images that changed
     python scripts/gen_dojo_screenshots.py --headed              # watch it work
+    python scripts/gen_dojo_screenshots.py --export-labs         # the Signal Lab shots' labs, as your own saved labs to open and edit
 
 The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<theme>-<name>.jpg`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
 """
@@ -46,6 +47,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
@@ -78,6 +80,14 @@ from mujoco_mojo.meta import CACHE_DIR as USER_CACHE_DIR
 
 ROOT = Path(__file__).parents[1]
 ASSETS = ROOT / "docs" / "assets" / "user-guides"
+CHANGES = ROOT / "docs" / "assets" / "user-guides-diff"
+"""Where `--changed-only` puts a picture of what changed in each image it replaced (cyan for the new, rose for the old, on black). Git ignores the folder."""
+
+NEW_COLOR = (6, 182, 212)
+"""Tailwind's cyan-500, for what the new image has in a picture of a change."""
+
+OLD_COLOR = (244, 63, 94)
+"""Tailwind's rose-500, for what the old image had in a picture of a change."""
 JOB_SCRIPT = Path(__file__).parent / "dojo_screenshots_job.py"
 
 
@@ -145,8 +155,8 @@ STYLE_SCRIPT = (
 PIXEL_TOLERANCE = 32
 """How many levels (of 255) a pixel's color has to change by to count as changed."""
 
-CHANGED_PIXELS = 64
-"""How many changed pixels make an image a different one. A rerun of an unchanged Dojo changes a few at most (an edge drawn a hair differently); a changed label or a moved element changes hundreds."""
+CHANGED_PIXELS = 1000
+"""How many changed pixels make an image a different one. A rerun of an unchanged Dojo changes up to several hundred (an edge or a shadow drawn a hair differently, a transition caught at another point); a changed paragraph, a moved panel or a new element changes thousands."""
 
 VERSION_SCRIPT = (
     "if (window.top === window) {"
@@ -194,6 +204,9 @@ TRIAL_FAILED = "trial_03"
 
 TRIAL_ERROR = "trial_06"
 """A trial that raised an error halfway through: its log holds the traceback."""
+
+JUST_NOW = 4_102_444_800_000
+"""The time of a chat message in a shot (milliseconds, the year 2100). A time in the future reads "just now" however late the shot is taken, where a fixed past one would read as so many days ago and a time taken from the clock would read "2m ago" in a shot taken a while after the script started."""
 
 
 # ----- the server and the browser --------------------------------------------
@@ -527,83 +540,296 @@ def plot_card(page: Page) -> Locator:
 LAB_NAME = "box1-speed"
 """The name of the lab the Signal Lab shot has open: the docs' example, the speed of `box1` in centimeters per second."""
 
-LAB_GRAPH: dict[str, object] = {
-    "last_node_id": 3,
-    "last_link_id": 2,
-    "nodes": [
-        {
-            "id": 1,
-            "type": "Signal/signal_in",
-            "pos": [60, 70],
-            "size": [240, 78],
-            "flags": {},
-            "order": 0,
-            "mode": 0,
-            "outputs": [
-                {"name": "signal", "type": "series", "links": [1], "slot_index": 0}
-            ],
-            "properties": {"column": "Bodies/box1/xvelp:m"},
-            "widgets_values": ["Bodies/box1/xvelp:m", "Browse\u2026"],
+LabNode = dict[str, object]
+LabGraph = dict[str, object]
+
+
+def lab_node(
+    node_id: int,
+    kind: str,
+    pos: tuple[int, int],
+    size: tuple[int, int],
+    *,
+    properties: dict[str, object] | None = None,
+    inputs: tuple[str, ...] = (),
+    outputs: tuple[str, ...] = (),
+) -> LabNode:
+    """One node in LiteGraph's own format. The wires are filled in by `lab_graph`, and the Lab restores each widget from `properties` when it loads the graph."""
+    node: LabNode = {
+        "id": node_id,
+        "type": kind,
+        "pos": list(pos),
+        "size": list(size),
+        "flags": {},
+        "order": node_id - 1,
+        "mode": 0,
+        "properties": properties or {},
+    }
+    if inputs:
+        node["inputs"] = [{"name": n, "type": "series", "link": None} for n in inputs]
+    if outputs:
+        node["outputs"] = [
+            {"name": n, "type": "series", "links": [], "slot_index": i}
+            for i, n in enumerate(outputs)
+        ]
+    return node
+
+
+def signal_in(node_id: int, pos: tuple[int, int], column: str) -> LabNode:
+    return lab_node(
+        node_id,
+        "Signal/signal_in",
+        pos,
+        (240, 78),
+        properties={"column": column},
+        outputs=("signal",),
+    )
+
+
+def signal_out(
+    node_id: int, pos: tuple[int, int], label: str, unit: str = ""
+) -> LabNode:
+    return lab_node(
+        node_id,
+        "Signal/signal_out",
+        pos,
+        (200, 175),
+        properties={
+            "label": label,
+            "unit": unit,
+            "dimension": "",
+            "quantity": "",
+            "transform_type": "",
+            "enumeration_map": "",
         },
-        {
-            "id": 2,
-            "type": "Arithmetic/scale",
-            "pos": [380, 70],
-            "size": [200, 80],
-            "flags": {},
-            "order": 1,
-            "mode": 0,
-            "inputs": [{"name": "signal", "type": "series", "link": 1}],
-            "outputs": [
-                {"name": "signal", "type": "series", "links": [2], "slot_index": 0}
-            ],
-            "properties": {"factor": 100, "offset": 0},
-            "widgets_values": [100, 0],
+        inputs=("signal",),
+    )
+
+
+def filter_node(
+    node_id: int,
+    kind: str,
+    pos: tuple[int, int],
+    properties: dict[str, object],
+    height: int = 80,
+) -> LabNode:
+    """A one-in, one-out node such as `Arithmetic/scale` or `Smoothing/gaussian`."""
+    return lab_node(
+        node_id,
+        kind,
+        pos,
+        (200, height),
+        properties=properties,
+        inputs=("signal",),
+        outputs=("signal",),
+    )
+
+
+def inspector(node_id: int, pos: tuple[int, int], signals: int = 1) -> LabNode:
+    """An Inspector with `x` and then one input for each signal it plots."""
+    names = tuple("signal" if i == 0 else f"signal{i + 1}" for i in range(signals))
+    return lab_node(
+        node_id,
+        "Display/inspector",
+        pos,
+        (380, 270 + 20 * (signals - 1)),
+        properties={
+            "title": "",
+            "show_legend": True,
+            "style": "lines",
+            "x_min": None,
+            "x_max": None,
+            "y_min": None,
+            "y_max": None,
+            "log_x": False,
+            "log_y": False,
         },
-        {
-            "id": 3,
-            "type": "Signal/signal_out",
-            "pos": [660, 40],
-            "size": [200, 175],
-            "flags": {},
-            "order": 2,
-            "mode": 0,
-            "inputs": [{"name": "signal", "type": "series", "link": 2}],
-            "properties": {
-                "label": "speed_cm_s",
-                "unit": "cm/s",
-                "dimension": "",
-                "quantity": "",
-                "transform_type": "",
-                "enumeration_map": "",
-            },
-            "widgets_values": ["speed_cm_s", "cm/s", "", "", "", ""],
-        },
+        inputs=("x", *names),
+    )
+
+
+def note(node_id: int, pos: tuple[int, int], text: str) -> LabNode:
+    return lab_node(node_id, "Display/note", pos, (260, 120), properties={"text": text})
+
+
+def lab_graph(nodes: list[LabNode], wires: list[tuple[int, int, int, int]]) -> LabGraph:
+    """A graph from `nodes` and `wires`, each `(from node, its output, to node, its input)`, numbering the links and putting each on the two slots it joins."""
+    by_id = {int(str(node["id"])): node for node in nodes}
+    links: list[list[object]] = []
+    for link_id, (start, out_slot, end, in_slot) in enumerate(wires, 1):
+        links.append([link_id, start, out_slot, end, in_slot, "series"])
+        outputs = by_id[start]["outputs"]
+        inputs = by_id[end]["inputs"]
+        assert isinstance(outputs, list) and isinstance(inputs, list)
+        outputs[out_slot]["links"].append(link_id)
+        inputs[in_slot]["link"] = link_id
+    return {
+        "last_node_id": max(by_id),
+        "last_link_id": len(links),
+        "nodes": nodes,
+        "links": links,
+        "groups": [],
+        "config": {},
+        "extra": {},
+        "version": 0.4,
+    }
+
+
+SPEED = "Bodies/box1/xvelp:m"
+ACCELERATION = "Sites/box1_rot_site/xaccp:x"
+ROTATION_ENERGY = "Bodies/box1:ke_rot"
+
+LAB_GRAPH: LabGraph = lab_graph(
+    [
+        signal_in(1, (40, 60), SPEED),
+        filter_node(2, "Arithmetic/scale", (330, 60), {"factor": 100, "offset": 0}),
+        signal_out(3, (600, 40), "speed_cm_s", "cm/s"),
+        inspector(4, (330, 230)),
+        note(
+            5,
+            (40, 230),
+            "Meters per second are too small to read next to the other plots, so this scales the speed to $\\mathrm{cm/s}$.",
+        ),
     ],
-    "links": [[1, 1, 0, 2, 0, "series"], [2, 2, 0, 3, 0, "series"]],
-    "groups": [],
-    "config": {},
-    "extra": {},
-    "version": 0.4,
+    [(1, 0, 2, 0), (2, 0, 3, 0), (2, 0, 4, 1)],
+)
+"""The graph of that lab, in LiteGraph's own format: Signal In (`Bodies/box1/xvelp:m`, the speed in meters per second), Scale (a factor of 100) and Signal Out (labeled `speed_cm_s`), with an Inspector drawing the scaled speed and a Note saying why. A tab that holds it is what the Lab opens on."""
+
+SMOOTHING_GRAPH: LabGraph = lab_graph(
+    [
+        signal_in(1, (40, 60), ACCELERATION),
+        filter_node(2, "Smoothing/gaussian", (330, 60), {"width": 0.1}),
+        signal_out(3, (600, 40), "accel_smooth", "m/s^2"),
+        inspector(4, (330, 230), signals=2),
+        note(
+            5,
+            (40, 230),
+            "A Gaussian blur has no lag, so the smoothed line rounds each step without shifting it.",
+        ),
+    ],
+    [(1, 0, 2, 0), (2, 0, 3, 0), (1, 0, 4, 1), (2, 0, 4, 2)],
+)
+"""A lab that smooths the acceleration of `box1`, with an Inspector drawing the raw and the smoothed signal over each other."""
+
+SPECTRUM_GRAPH: LabGraph = lab_graph(
+    [
+        signal_in(1, (40, 60), ROTATION_ENERGY),
+        lab_node(
+            2,
+            "Frequency/fft",
+            (330, 60),
+            (220, 100),
+            properties={"window": "hann", "remove_mean": True},
+            inputs=("signal",),
+            outputs=("amplitude", "frequency"),
+        ),
+        inspector(3, (330, 230)),
+        note(
+            4,
+            (40, 230),
+            "The tallest peak is the frequency most of the signal is made of, which is where a filter's cutoff belongs.",
+        ),
+    ],
+    [(1, 0, 2, 0), (2, 0, 3, 1)],
+)
+"""A lab that takes the spectrum of the rotational kinetic energy of `box1` and draws it against frequency in an Inspector."""
+
+SPEED_LAB = LAB_NAME
+CHECK_LAB = "checks/speed-limit"
+
+CHECK_GRAPH: LabGraph = lab_graph(
+    [
+        signal_in(1, (40, 60), f"Lab/{SPEED_LAB}/speed_cm_s"),
+        lab_node(
+            2,
+            "Arithmetic/expression",
+            (330, 60),
+            (240, 100),
+            properties={"expression": "a / 100"},
+            inputs=("a", "b"),
+            outputs=("signal",),
+        ),
+        signal_out(3, (640, 40), "speed_m_s", "m/s"),
+    ],
+    [(1, 0, 2, 0), (2, 0, 3, 0)],
+)
+"""A lab that reads the output of `box1-speed`, so the lineage of that lab shows something that is built on it."""
+
+BROKEN_GRAPH: LabGraph = lab_graph(
+    [
+        signal_in(1, (40, 60), "Bodies/box9/xvelp:m"),
+        filter_node(2, "Arithmetic/scale", (330, 60), {"factor": 100, "offset": 0}),
+        filter_node(3, "Smoothing/gaussian", (330, 200), {"width": 0.05}),
+        signal_out(4, (600, 260), "speed_cm_s", "cm/s"),
+    ],
+    [(1, 0, 2, 0), (3, 0, 4, 0)],
+)
+"""A lab with three things the Lab marks: a signal the trial does not have, a node with nothing wired to its input, and the output of that node, which has nothing to show."""
+
+SAVED_LABS: dict[str, LabGraph] = {
+    SPEED_LAB: LAB_GRAPH,
+    "boxes/box1-smoothed": SMOOTHING_GRAPH,
+    "boxes/box1-spectrum": SPECTRUM_GRAPH,
+    CHECK_LAB: CHECK_GRAPH,
 }
-"""The graph of that lab, in LiteGraph's own format: Signal In (`Bodies/box1/xvelp:m`, the speed in meters per second), Scale (a factor of 100) and Signal Out (labeled `speed_cm_s`). A tab that holds it is what the Lab opens on."""
+"""The labs that the saved labs list shows. Each is made through the Dojo's own route, so the list, the lineage and the marks come from what a Dojo makes."""
 
 
-def lab_storage() -> dict[str, str]:
-    """The browser storage that opens the Signal Lab on `LAB_GRAPH` in a tab named `LAB_NAME`. The tab has no saved baseline, so the Lab takes the graph as it loads it as the clean one and the tab does not show as changed."""
-    tab = {
-        "id": "screenshot-lab",
-        "name": LAB_NAME,
-        "graph": LAB_GRAPH,
+def lab_tab(tab_id: str, name: str, graph: LabGraph) -> dict[str, object]:
+    """A tab of the Lab holding `graph`. The tab has no saved baseline, so the Lab takes the graph as it loads it as the clean one and the tab does not show as changed. It is not marked as holding a saved lab (`savedAs`), since a tab that names one it never read is told the lab was changed somewhere else as soon as the list has it."""
+    return {
+        "id": tab_id,
+        "name": name,
+        "graph": graph,
         "savedState": None,
         "dirty": False,
         "viewport": None,
     }
+
+
+def lab_storage(*tabs: dict[str, object], active: str | None = None) -> dict[str, str]:
+    """The browser storage that opens the Signal Lab on `tabs`, the first one showing unless `active` names another. With none it opens on `LAB_GRAPH` in a tab named `SPEED_LAB`."""
+    shown = list(tabs) or [lab_tab("screenshot-lab", SPEED_LAB, LAB_GRAPH)]
     return {
         "mojo:lab:open": "1",
-        "mojo:lab:tabs": json.dumps([tab]),
-        "mojo:lab:activeTab": "screenshot-lab",
+        "mojo:lab:tabs": json.dumps(shown),
+        "mojo:lab:activeTab": active or str(shown[0]["id"]),
     }
+
+
+EXPORT_FOLDER = "dev-screenshot"
+"""The folder of the user's own saved labs that `export_labs` writes to."""
+
+
+def export_labs() -> list[Path]:
+    """Writes the labs of the shots (the saved ones and the broken one) as saved labs of the user's own, under `EXPORT_FOLDER` in their lab folder, so they can be opened and edited in a Dojo. A lab that reads another's output is changed to read the copy in the folder. A lab that is there already is replaced. Nothing the shots take touches this folder: each shot's Dojo has an empty home of its own."""
+    labs = {**SAVED_LABS, "box9-speed": BROKEN_GRAPH}
+    written: list[Path] = []
+    for name, graph in labs.items():
+        text = json.dumps(graph)
+        for other in SAVED_LABS:
+            text = text.replace(f"Lab/{other}/", f"Lab/{EXPORT_FOLDER}/{other}/")
+        path = LAB_DIR / EXPORT_FOLDER / f"{name}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        written.append(path)
+    return written
+
+
+def seed_labs(page: Page, labs: dict[str, LabGraph] = SAVED_LABS) -> None:
+    """Saves `labs` on the Dojo the page is on and has the Lab's list read them, as another browser tab would have saved them."""
+    origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(page.url))
+    for name, graph in labs.items():
+        response = page.request.post(
+            f"{origin}/mosaic/api/lab/{name}",
+            params={"create": "true"},
+            data=json.dumps(graph),
+            headers={"Content-Type": "application/json"},
+        )
+        if not response.ok:
+            raise RuntimeError(f"saving the lab {name} gave {response.status}")
+    page.locator('button[title="Refresh saved labs"]').click()
+    page.wait_for_timeout(600)
 
 
 # ----- the shots -------------------------------------------------------------
@@ -1103,18 +1329,134 @@ def trial_logs(page: Page, save: Save) -> None:
     save(panel)
 
 
+def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
+    """Waits for the Signal Lab to open on the tab `name`, with `saved_labs` (see `seed_labs`) in its list, and lays its nodes out with Format as a user would. Format leaves notes where they are, so each graph puts them where they fit the formatted layout."""
+    plot_ready(page)
+    page.wait_for_selector("text=Signal Lab", timeout=10_000)
+    page.get_by_text(name, exact=True).first.wait_for()
+    # the page's own scrollbar track would show as a band beside the overlay
+    page.add_style_tag(content="html, body { scrollbar-width: none !important; }")
+    if saved_labs:
+        seed_labs(page)
+    page.wait_for_timeout(1000)
+    page.locator('button[title^="Format"]').click()
+    # off the button, which would stay drawn as pressed
+    page.mouse.move(700, 850)
+    page.wait_for_timeout(800)
+    # LiteGraph's timing readout in the corner changes on every frame, so it would differ in every shot
+    page.evaluate("_lab.canvas.show_info = false; _lab.canvas.setDirty(true, true)")
+    # what Format laid out is the lab as shown, so its tab does not carry the mark of unsaved changes
+    page.evaluate(
+        "window.mojoLabRebaseline(); window.mojoLabOnDirtyChange(window.mojoLabHasUnsavedChanges())"
+    )
+    # the canvas draws the nodes a moment after the overlay opens, and an Inspector its plot once the server has run the lab
+    page.wait_for_timeout(2500)
+
+
 @shot(
     "signal-lab",
     path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={**plot_config(), **lab_storage()},
+    storage={
+        **plot_config(),
+        **lab_storage(
+            lab_tab("screenshot-lab", SPEED_LAB, LAB_GRAPH),
+            lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH),
+        ),
+    },
 )
 def signal_lab(page: Page, save: Save) -> None:
-    """The Signal Lab open on a lab (the speed of `box1` in centimeters per second: Signal In, Scale and Signal Out), with its toolbar and its tab."""
-    plot_ready(page)
-    page.wait_for_selector("text=Signal Lab", timeout=10_000)
-    page.get_by_text(LAB_NAME, exact=True).first.wait_for()
-    # the canvas draws the nodes a moment after the overlay opens
-    page.wait_for_timeout(1500)
+    """The Signal Lab open on a lab (the speed of `box1` in centimeters per second: Signal In, Scale and Signal Out, an Inspector drawing the result and a Note), with its toolbar, its two tabs and the list of saved labs."""
+    lab_ready(page, SPEED_LAB)
+    save(page)
+
+
+@shot(
+    "signal-lab-add-node",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={**plot_config(), **lab_storage()},
+)
+def signal_lab_add_node(page: Page, save: Save) -> None:
+    """The list of nodes searched for `greater`, which finds Compare set to `gt`, with what that node does and what each of its choices means beside it."""
+    lab_ready(page, SPEED_LAB)
+    page.locator('button[title^="Add node"]').click()
+    page.get_by_placeholder("Search by name or by what it does").fill("greater")
+    page.wait_for_timeout(900)
+    save(page)
+
+
+@shot(
+    "signal-lab-inspector",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={
+        **plot_config(),
+        **lab_storage(
+            lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH)
+        ),
+    },
+)
+def signal_lab_inspector(page: Page, save: Save) -> None:
+    """A lab that smooths the acceleration of `box1`, with an Inspector drawing the raw and the smoothed signal over each other, and a Note beside it."""
+    lab_ready(page, "box1-smoothed")
+    save(page)
+
+
+@shot(
+    "signal-lab-spectrum",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={
+        **plot_config(),
+        **lab_storage(
+            lab_tab("screenshot-spectrum", "boxes/box1-spectrum", SPECTRUM_GRAPH)
+        ),
+    },
+)
+def signal_lab_spectrum(page: Page, save: Save) -> None:
+    """An FFT node whose amplitude is wired to an Inspector, which draws the spectrum of the rotational kinetic energy of `box1` against frequency."""
+    lab_ready(page, "box1-spectrum")
+    save(page)
+
+
+@shot(
+    "signal-lab-find",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={**plot_config(), **lab_storage()},
+)
+def signal_lab_find(page: Page, save: Save) -> None:
+    """Find open over the nodes of the lab, with the nodes that match a word."""
+    lab_ready(page, SPEED_LAB)
+    page.locator('button[title^="Find a node"]').click()
+    page.get_by_placeholder("Find a node...").fill("speed")
+    page.wait_for_timeout(700)
+    save(page)
+
+
+@shot(
+    "signal-lab-problems",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={
+        **plot_config(),
+        **lab_storage(lab_tab("screenshot-broken", "box9-speed", BROKEN_GRAPH)),
+    },
+)
+def signal_lab_problems(page: Page, save: Save) -> None:
+    """A lab with a signal the trial does not have and a node with nothing wired to it, the marks on those nodes and the list of problems from the toolbar."""
+    lab_ready(page, "box9-speed")
+    page.locator('button[title="Problems"]').click()
+    page.wait_for_timeout(700)
+    save(page)
+
+
+@shot(
+    "signal-lab-lineage",
+    path=f"/mosaic/{TRIAL_PLAIN}",
+    storage={**plot_config(), **lab_storage()},
+)
+def signal_lab_lineage(page: Page, save: Save) -> None:
+    """The lineage of `box1-speed`: the signal it is built from and the saved lab that is built on it."""
+    lab_ready(page, SPEED_LAB)
+    page.locator('button[title="Lineage"]').click()
+    page.get_by_text("Used by").first.wait_for(timeout=10_000)
+    page.wait_for_timeout(700)
     save(page)
 
 
@@ -1135,7 +1477,7 @@ def signal_lab(page: Page, save: Save) -> None:
                         {
                             "role": "user",
                             "content": "Which trials failed a requirement, and why?",
-                            "ts": 1,
+                            "ts": JUST_NOW,
                         },
                         {
                             "role": "assistant",
@@ -1160,7 +1502,7 @@ def signal_lab(page: Page, save: Save) -> None:
                                     "result": "spin_rate: failed in 8 of 99 trials; peak_force_in_limits: failed in 2 of 99 trials",
                                 },
                             ],
-                            "ts": 2,
+                            "ts": JUST_NOW,
                         },
                     ],
                 }
@@ -1194,35 +1536,94 @@ def settings_panel(page: Page, save: Save) -> None:
 
 @shot("morph", job="optimize", path="/morph")
 def morph(page: Page, save: Save) -> None:
-    """The Morph tab: Optuna Dashboard showing the study of the optimization job."""
+    """The Morph tab: Optuna Dashboard showing the study of the optimization job, from the header to the bottom of the dashboard, without the footer."""
     wait_ready(page)
     page.frame_locator("#optuna-iframe").locator("body").wait_for(timeout=60_000)
     page.wait_for_timeout(4000)
-    save(page)
+    save(page.locator("header"), page.locator("#optuna-iframe"), in_view=True)
 
 
 # ----- the run ---------------------------------------------------------------
 
 
+def change_mask(new: Path, old: Path) -> Image.Image:
+    """A picture, as large as the larger of the two images, that is white where `new` shows something other than `old` and black where it does not: a pixel counts when a color of it changed by more than `PIXEL_TOLERANCE` levels, and so does every pixel that only one of the images has, when they are not the same size."""
+    with Image.open(new) as a, Image.open(old) as b:
+        first, second = a.convert("RGB"), b.convert("RGB")
+        size = (max(first.width, second.width), max(first.height, second.height))
+        # each image on a canvas of the larger size, with a mask of the pixels it covers
+        covered: list[Image.Image] = []
+        canvases: list[Image.Image] = []
+        for image in (first, second):
+            canvas = Image.new("RGB", size)
+            canvas.paste(image)
+            canvases.append(canvas)
+            mask = Image.new("L", size)
+            mask.paste(255, (0, 0, image.width, image.height))
+            covered.append(mask)
+        red, green, blue = ImageChops.difference(*canvases).split()
+        biggest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+        moved = biggest.point(lambda level: 255 if level > PIXEL_TOLERANCE else 0)
+        # a pixel only one image has was added or taken away
+        one_sided = ImageChops.difference(*covered)
+        return ImageChops.lighter(moved, one_sided)
+
+
 def differs(new: Path, old: Path) -> bool:
-    """Whether `new` shows something other than `old`: another size, or more than `CHANGED_PIXELS` pixels that changed by more than `PIXEL_TOLERANCE` levels in any color."""
+    """Whether `new` shows something other than `old`: another size, or more than `CHANGED_PIXELS` pixels that changed (see `change_mask`)."""
     with Image.open(new) as a, Image.open(old) as b:
         if a.size != b.size:
             return True
-        red, green, blue = ImageChops.difference(
-            a.convert("RGB"), b.convert("RGB")
-        ).split()
-        biggest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-        levels = biggest.histogram()
-    return sum(levels[PIXEL_TOLERANCE + 1 :]) > CHANGED_PIXELS
+    return change_mask(new, old).histogram()[255] > CHANGED_PIXELS
 
 
-def replace_changed(taken: Path, docs: Path) -> list[str]:
-    """Copies each image in `taken` into `docs` when `docs` has none by that name or has one that `differs`, and returns the names it copied. An image that did not change is not touched, so git sees nothing."""
+def save_change_picture(new: Path, old: Path, target: Path) -> None:
+    """Writes a picture of what changed between `old` and `new` to `target`, on black: where `change_mask` says it changed, a pixel is `NEW_COLOR` when the new image has more on it (further from its background) than the old one, and `OLD_COLOR` when the old one has more. It is a PNG, since a JPEG would blur the colors."""
+    mask = change_mask(new, old)
+    with Image.open(new) as a, Image.open(old) as b:
+        first, second = a.convert("RGB"), b.convert("RGB")
+        # how far each pixel is from its own image's background, which is its most common color
+        distances: list[Image.Image] = []
+        covered: list[Image.Image] = []
+        for image in (first, second):
+            background = max(
+                image.getcolors(image.width * image.height) or [(0, (0, 0, 0))]
+            )[1]
+            canvas = Image.new("RGB", mask.size, background)
+            canvas.paste(image)
+            red, green, blue = ImageChops.difference(
+                canvas, Image.new("RGB", mask.size, background)
+            ).split()
+            distances.append(ImageChops.lighter(ImageChops.lighter(red, green), blue))
+            coverage = Image.new("L", mask.size)
+            coverage.paste(255, (0, 0, image.width, image.height))
+            covered.append(coverage)
+    # a pixel is new where the new image has more on it than the old one, or only the new image has it
+    added = ImageChops.subtract(distances[0], distances[1]).point(
+        lambda level: 255 if level > 0 else 0
+    )
+    added = ImageChops.lighter(added, ImageChops.subtract(covered[0], covered[1]))
+    added = ImageChops.subtract(added, ImageChops.subtract(covered[1], covered[0]))
+    added = ImageChops.multiply(added, mask)
+    removed = ImageChops.subtract(mask, added)
+    picture = Image.new("RGB", mask.size)
+    picture.paste(NEW_COLOR, mask=added)
+    picture.paste(OLD_COLOR, mask=removed)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(target)
+
+
+def replace_changed(taken: Path, docs: Path, changes: Path | None = None) -> list[str]:
+    """Copies each image in `taken` into `docs` when `docs` has none by that name or has one that `differs`, and returns the names it copied. An image that did not change is not touched, so git sees nothing. With `changes`, that folder is emptied of the pictures of an earlier run and gets one (`save_change_picture`) for each image that replaced another, named after it, so it shows what this run changed."""
+    if changes is not None:
+        for stale in changes.glob("*.png"):
+            stale.unlink()
     copied: list[str] = []
     for image in sorted(taken.glob("*.jpg")):
         target = docs / image.name
         if not target.exists() or differs(image, target):
+            if changes is not None and target.exists():
+                save_change_picture(image, target, changes / f"{image.stem}.png")
             shutil.copyfile(image, target)
             copied.append(image.name)
     return copied
@@ -1333,10 +1734,13 @@ def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
                 type="jpeg",
                 quality=JPEG_QUALITY,
                 full_page=chosen.name in FULL_PAGE,
+                animations="disabled",
             )
             return
         if not also:
-            what.screenshot(path=target, type="jpeg", quality=JPEG_QUALITY)
+            what.screenshot(
+                path=target, type="jpeg", quality=JPEG_QUALITY, animations="disabled"
+            )
             return
         boxes = [box_of(item) for item in (what, *also)]
         if in_view:
@@ -1356,6 +1760,7 @@ def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
             quality=JPEG_QUALITY,
             clip=crop_area(boxes, offset, limit),
             full_page=not in_view,
+            animations="disabled",
         )
 
     try:
@@ -1507,6 +1912,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--list", action="store_true", help="print the shots and exit")
     parser.add_argument(
+        "--export-labs",
+        action="store_true",
+        help=f"write the labs the Signal Lab shots use into your own saved labs, under {EXPORT_FOLDER}, and exit",
+    )
+    parser.add_argument(
         "--only", nargs="+", metavar="NAME", help="take only these shots"
     )
     parser.add_argument("--theme", choices=THEMES, help="take one theme only")
@@ -1538,6 +1948,12 @@ def main(argv: list[str] | None = None) -> int:
         help="replace an image only when it shows something different, and exit 1 when any was replaced",
     )
     parser.add_argument(
+        "--changes-dir",
+        type=Path,
+        default=CHANGES,
+        help="with --changed-only, where to put a picture of the pixels that changed in each replaced image, cyan for new and rose for old on black (emptied first)",
+    )
+    parser.add_argument(
         "--refresh-jobs",
         action="store_true",
         help="run the jobs again instead of using the cached ones",
@@ -1552,6 +1968,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.list:
         for name, chosen in SHOTS.items():
             print(f"{name:20} {chosen.job:12} {chosen.describe}")
+        return 0
+    if args.export_labs:
+        for path in export_labs():
+            print(path)
         return 0
 
     unknown = sorted(set(args.only or []) - SHOTS.keys())
@@ -1580,7 +2000,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.failures_file:
             args.failures_file.write_text(json.dumps(failures))
         if args.changed_only:
-            replaced = replace_changed(taken, args.out)
+            replaced = replace_changed(taken, args.out, args.changes_dir)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
