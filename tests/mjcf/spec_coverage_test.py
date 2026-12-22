@@ -95,6 +95,48 @@ def test_every_child_of_the_reference_has_a_field(coverage: SimpleNamespace) -> 
     )
 
 
+def test_no_ignore_entry_is_left_over(coverage: SimpleNamespace) -> None:
+    """An entry stays behind once the thing it excused is fixed, and would then excuse the next one that breaks the same way."""
+    checker = coverage.checker
+    generator = importlib.import_module("gen_mjcf_reference_order")
+    ignored = checker.load_ignore_file()
+    names, tags = set(coverage.spec_by_name), set(coverage.registry)
+
+    checker.find_unimplemented(names, tags, ignored)
+    checker.find_untagged(names, tags, ignored)
+    checker.find_coverage_gaps(coverage.spec_by_name, coverage.registry, ignored)
+    checker.find_hidden_attributes(coverage.spec_by_name, coverage.registry, ignored)
+    checker.find_child_gaps(
+        checker.spec_children(generator.REFERENCE.read_text(encoding="utf-8")),
+        coverage.registry,
+        ignored,
+    )
+    # the other categories are checked by the script, which also lists them
+    unused = checker.unused_ignores(
+        ignored,
+        [
+            "unimplemented",
+            "untagged",
+            "coverage_gap",
+            "non_xml_field",
+            "no_attributes",
+            "child_gap",
+        ],
+    )
+
+    assert not unused, (
+        f"entries in scripts/mjcf_ignore.txt that excuse nothing: {unused}. Delete them"
+    )
+
+
+def test_an_ignore_entry_that_excuses_nothing_is_reported() -> None:
+    generator = importlib.import_module("check_mjcf_spec_coverage")
+    ignored = {"unimplemented": generator.IgnoreSet(["used", "left"])}
+    assert "used" in ignored["unimplemented"]
+
+    assert generator.unused_ignores(ignored) == ["unimplemented:left"]
+
+
 def test_the_checks_notice_a_missing_child(coverage: SimpleNamespace) -> None:
     gaps = coverage.checker.find_child_gaps(
         {"body": ["geom", "not_an_element"]}, coverage.registry, coverage.ignored

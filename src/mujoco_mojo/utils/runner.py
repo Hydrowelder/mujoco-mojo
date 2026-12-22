@@ -58,11 +58,13 @@ from mujoco_mojo.utils.defaults import (
     DEFAULT_WORKDIR,
     DEFAULT_XML_NAME,
     NAMED_VALUES_FNAME,
+    PLUGINS_FNAME,
     STOCHAS_DIR_NAME,
     STOCHAS_DISTS_FNAME,
     STUDY_DB_FNAME,
 )
 from mujoco_mojo.utils.log import get_logger, get_trial_log_handler, worker_init
+from mujoco_mojo.utils.plugins import describe_plugins
 from mujoco_mojo.utils.slurm import (
     UNKNOWN_LIMIT,
     SlurmConfig,
@@ -586,11 +588,23 @@ class Trial:
         """The full path to the JSON NamedValue file for this trial."""
         return self.trial_dir / NAMED_VALUES_FNAME
 
+    @property
+    def plugins_path(self) -> Path:
+        """The full path to the JSON file that says which engine plugins this trial's model names."""
+        return self.trial_dir / PLUGINS_FNAME
+
     def _save_model(self, mojo_model: MojoModel) -> None:
-        """Writes the model's config, when one is kept, and its named values to the trial folder."""
+        """Writes the model's config, when one is kept, its named values, and the plugins it names, to the trial folder."""
         if self.model_config_name:
             mojo_model.dump_to_path(self.model_config_path)
         self.named_value_path.write_text(mojo_model.named.model_dump_json())
+
+        plugins = describe_plugins(mojo_model.mjcf)
+        if plugins is not None:
+            plugins.dump_to_path(self.plugins_path, indent=2)
+            logger.info(
+                f"The model uses the plugins {', '.join(plugins.plugins)}, with MuJoCo {plugins.mujoco} and {len(plugins.libraries)} plugin libraries (see {PLUGINS_FNAME})"
+            )
 
     def run(
         self,

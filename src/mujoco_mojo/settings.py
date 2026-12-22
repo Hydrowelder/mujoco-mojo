@@ -869,6 +869,12 @@ class GeneralSettings(BaseModel):
         description="Also write the runtime report as `MOJO_RUNTIME_REPORT.html`, a page of its own styled like the Dojo, beside the markdown one.",
     )
 
+    load_plugin_libraries: bool = Field(
+        default=False,
+        title="Load Plugin Libraries",
+        description="Load the shared libraries a model lists in `plugin_libraries` when it is compiled. Loading a library runs its code, so leave this off unless you trust the models you run.",
+    )
+
     default_host: str = Field(
         default="127.0.0.1",
         title="Default Host",

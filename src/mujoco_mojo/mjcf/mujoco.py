@@ -124,6 +124,7 @@ class Mujoco(XMLModel):
         # "customs",
         "extensions",
     )
+    non_xml_fields = ("plugin_libraries",)
 
     model: ModelName | None = None
     """The name of the model. This name is shown in the title bar of simulate.cc."""
@@ -228,6 +229,33 @@ class Mujoco(XMLModel):
     )
     """Extension definitions grouping."""
 
+    plugin_libraries: list[Path] = Field(
+        default_factory=list,
+        exclude_if=is_empty_list,
+    )
+    """Shared libraries (`.so`, `.dll`, or `.dylib`) that provide the engine plugins this model names. Mojo only, so they are not written to the XML. A trial records each one's checksum in `plugins.json`. They are loaded by `load_plugin_libraries`, or when the model is compiled if the `general.load_plugin_libraries` setting is on."""
+
+    def load_plugin_libraries(self) -> None:
+        """
+        Loads the libraries in `plugin_libraries` into MuJoCo, so the model can be compiled with the plugins they provide.
+
+        Loading a library runs its code, so only list libraries you trust. Each library is loaded once per process.
+
+        Raises:
+            FileNotFoundError: A listed library is not a file.
+
+        """
+        from mujoco_mojo.utils.plugins import load_plugin_libraries
+
+        load_plugin_libraries(self.plugin_libraries)
+
+    def _prepare_plugins(self) -> None:
+        """Loads `plugin_libraries` before a compile when the `general.load_plugin_libraries` setting is on."""
+        if self.plugin_libraries:
+            from mujoco_mojo.utils.plugins import load_plugin_libraries_if_allowed
+
+            load_plugin_libraries_if_allowed(self)
+
     @property
     def compiler_degree_settings(self) -> Angle:
         """
@@ -296,6 +324,7 @@ class Mujoco(XMLModel):
             return xml, None
 
         # compiled from the file, not the text, so assets written relative to it are found
+        self._prepare_plugins()
         model = mujoco.MjModel.from_xml_path(str(file))
         _fill_key_elements(element, self._resolve_keys(model))
         xml = utils.to_pretty_xml(element)
@@ -460,6 +489,7 @@ class Mujoco(XMLModel):
             compiler_degrees=self.compiler_degree_settings,
             compiler_eulerseq=self.compiler_eulerseq_settings,
         )
+        self._prepare_plugins()
         if self._has_key_states():
             model = mujoco.MjModel.from_xml_string(to_pretty_xml(element))
             _fill_key_elements(element, self._resolve_keys(model))
@@ -467,6 +497,7 @@ class Mujoco(XMLModel):
 
     def to_mj_model(self) -> mujoco.MjModel:
         """Creates an MjModel from the Mujoco instance, with the vectors of each key's `states` in its keyframe arrays."""
+        self._prepare_plugins()
         model = mujoco.MjModel.from_xml_string(
             to_pretty_xml(
                 self.to_xml(
@@ -521,6 +552,7 @@ class Mujoco(XMLModel):
 
         """
         initial = self.initial_key
+        self._prepare_plugins()
         if save_path:
             _, model = self._write_xml(save_path)
             if model is None:

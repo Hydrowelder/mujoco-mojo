@@ -19,6 +19,7 @@ __all__ = [
     "DEFAULT_SEED",
     "DEFAULT_XML_NAME",
     "NAMED_VALUES_FNAME",
+    "PLUGINS_FNAME",
     "STOCHAS_DIR_NAME",
     "STOCHAS_DISTS_FNAME",
     "STUDY_DB_FNAME",
@@ -34,6 +35,8 @@ DEFAULT_WORKDIR: Final = Path("./mojo-models")
 DEFAULT_MODEL_CONFIG_NAME: Final = None
 DEFAULT_XML_NAME: Final = "model.xml"
 NAMED_VALUES_FNAME: Final = "named_values.json"
+PLUGINS_FNAME: Final = "plugins.json"
+"""Filename of what a trial's model asks of engine plugins, written only when the model names one."""
 STOCHAS_DIR_NAME: Final = "stochas"
 STOCHAS_DISTS_FNAME: Final = "dists.json"
 DEFAULT_SEED: Final = None

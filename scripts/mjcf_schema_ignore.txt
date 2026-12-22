@@ -22,7 +22,3 @@ default_mismatch:plugin.dynprm
 # is what mojo's `Mujoco.worldbody` writes
 child_missing:mujoco>body
 child_extra:mujoco>worldbody
-
-# TODO: mojo's `Plugin` has no <config key= value=> children.
-# It predates MuJoCo 3.16.0; implement it when plugin configuration is needed.
-child_missing:plugin>config

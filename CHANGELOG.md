@@ -7,7 +7,9 @@
 ### Added
 
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
-- `Mesh` takes an engine `plugin`, and `GeomSDF` takes the `mesh` it needs, so a signed distance field geom can be built
+- `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
+- A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
+- `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -52,7 +54,7 @@
 
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting
-- `FreeJoint`'s `align` is written to the XML, where it was dropped
+- `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
 - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
 - The type stub instructions cover all of MuJoCo Studio
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen

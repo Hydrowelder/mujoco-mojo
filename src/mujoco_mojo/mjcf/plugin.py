@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
+from mujoco_mojo.mjcf.extension import ExtensionPluginInstanceConfig
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import InstanceName, PluginName
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import is_empty_list
 
 logger = get_logger(__name__)
 
@@ -27,6 +29,7 @@ class Plugin(XMLModel):
     tag = "plugin"
 
     attributes = ("plugin", "instance")
+    children = ("configs",)
 
     plugin: PluginName | None = None
     """Plugin identifier, used for implicit plugin instantiation.
@@ -39,6 +42,12 @@ class Plugin(XMLModel):
 
     A plugin instance represents the self-contained runtime state that is operated on by the plugin: when the plugin logic is executed, the instance state is passed in by the engine. A plugin instance is itself a model element of type mjOBJ_PLUGIN. There are mjModel.nplugin instances with id's in [0 nplugin-1]. Like other elements, instances can have names, with mj_name2id and mj_id2name mapping between id's and names. Unlike the plugin code which is loaded once into a global table, multiple instances of the same plugin can be defined and have a one-to-many relationship with other model elements.
     """
+
+    configs: list[ExtensionPluginInstanceConfig] = Field(
+        default_factory=list,
+        exclude_if=is_empty_list,
+    )
+    """Configuration of a plugin instance. When implicitly declaring a plugin under a model element, configuration is performed with identical semantics using element/plugin/config. The elements which currently support plugins are body, flexcomp, actuator and sensor."""
 
     @model_validator(mode="after")
     def validate_plugin(self) -> Self:

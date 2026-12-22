@@ -38,10 +38,6 @@ unimplemented:tuple
 # body for it, but the worldbody takes none (WorldBody keeps them out of its XML on purpose)
 no_attributes:worldbody
 
-# generic <mesh> built-in shape parameters; covered per-shape by each MeshXxx subclass's
-# own params (e.g. MeshSphere.radius) instead of a shared `params` field
-coverage_gap:mesh.params
-
 # `user` is a compiler-determined-length scratch array (real(nuser_X), "0 0 ...") --
 # there's no fixed-length literal default to match, so `None` (omit the attribute) is
 # the only sound Python default

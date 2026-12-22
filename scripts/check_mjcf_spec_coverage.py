@@ -42,6 +42,7 @@ import math
 import re
 import sys
 import textwrap
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -264,13 +265,27 @@ def normalize_field_name(name: str) -> str:
     return name
 
 
-def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, set[str]]:
+class IgnoreSet(set[str]):
+    """The keys of one ignore category, which remembers the ones that were asked about and found, so an entry that never suppressed anything can be reported."""
+
+    def __init__(self, keys: Iterable[str] = ()) -> None:
+        super().__init__(keys)
+        self.used: set[str] = set()
+
+    def __contains__(self, key: object) -> bool:
+        found = super().__contains__(key)
+        if found and isinstance(key, str):
+            self.used.add(key)
+        return found
+
+
+def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, IgnoreSet]:
     """
     Parses `mjcf_ignore.txt`-style lines of the form `<category>:<key>` into
     {category: {key, ...}}. Blank lines and lines starting with `#` are skipped.
     Missing file just means nothing is ignored.
     """
-    ignored: dict[str, set[str]] = {}
+    ignored: dict[str, IgnoreSet] = {}
     if not path.exists():
         return ignored
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -278,8 +293,25 @@ def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, set[str]]:
         if not line or line.startswith("#"):
             continue
         category, _, key = line.partition(":")
-        ignored.setdefault(category, set()).add(key)
+        ignored.setdefault(category, IgnoreSet()).add(key)
     return ignored
+
+
+def unused_ignores(
+    ignored: Mapping[str, IgnoreSet], categories: Iterable[str] | None = None
+) -> list[str]:
+    """
+    The `<category>:<key>` entries that never suppressed a finding, so they can be deleted.
+
+    Only categories whose checks have run mean anything, so pass those as `categories`.
+    """
+    wanted = set(categories) if categories is not None else None
+    return sorted(
+        f"{category}:{key}"
+        for category, keys in ignored.items()
+        if wanted is None or category in wanted
+        for key in keys - keys.used
+    )
 
 
 @functools.cache
@@ -565,7 +597,7 @@ def _print_classes(classes: list[tuple[str, str, type[XMLModel]]]) -> None:
 
 
 def find_unimplemented(
-    spec_names: set[str], python_tags: set[str], ignored: dict[str, set[str]]
+    spec_names: set[str], python_tags: set[str], ignored: Mapping[str, set[str]]
 ) -> list[str]:
     """The spec elements no class implements, minus the reviewed ones."""
     return sorted(
@@ -576,7 +608,7 @@ def find_unimplemented(
 
 
 def find_untagged(
-    spec_names: set[str], python_tags: set[str], ignored: dict[str, set[str]]
+    spec_names: set[str], python_tags: set[str], ignored: Mapping[str, set[str]]
 ) -> list[str]:
     """The tags a class implements that the spec does not have, minus the reviewed ones."""
     return sorted(
@@ -587,7 +619,7 @@ def find_untagged(
 def find_coverage_gaps(
     spec_by_name: dict[str, SpecElement],
     python_registry: dict[str, dict[str, Any]],
-    ignored: dict[str, set[str]],
+    ignored: Mapping[str, set[str]],
 ) -> dict[str, set[str]]:
     """The spec attributes of each implemented element that no class lists in `attributes`, minus the reviewed ones."""
     gaps: dict[str, set[str]] = {}
@@ -612,7 +644,7 @@ def find_coverage_gaps(
 def find_hidden_attributes(
     spec_by_name: dict[str, SpecElement],
     python_registry: dict[str, dict[str, Any]],
-    ignored: dict[str, set[str]],
+    ignored: Mapping[str, set[str]],
 ) -> dict[str, set[str]]:
     """The spec attributes that a class lists in `non_xml_fields`. Those are for what the reference does not have, so an attribute of the reference there is never written to the model."""
     hidden: dict[str, set[str]] = {}
@@ -657,7 +689,7 @@ def _annotation_tags(annotation: Any) -> set[str]:
 def find_child_gaps(
     children: dict[str, list[str]],
     python_registry: dict[str, dict[str, Any]],
-    ignored: dict[str, set[str]],
+    ignored: Mapping[str, set[str]],
 ) -> dict[str, list[str]]:
     """The child elements of the reference that no class of the parent has a field for, minus the reviewed ones. A parent with no class at all is reported as an unimplemented element instead."""
     gaps: dict[str, list[str]] = {}
@@ -758,19 +790,20 @@ def main() -> None:
         for _, location, cls in python_registry[name]["classes"]:
             for field_name in cls.attributes:
                 attr_name = normalize_field_name(field_name)
-                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
-                    continue
                 spec_attr = spec_el.attrs.get(attr_name)
                 if spec_attr is None:
                     continue
                 mismatch = _default_mismatch(spec_attr, cls, field_name)
-                if mismatch:
-                    console.print(
-                        f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
-                    )
-                    console.print(
-                        f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
-                    )
+                if not mismatch:
+                    continue
+                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
+                    continue
+                console.print(
+                    f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
+                )
+                console.print(
+                    f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
+                )
 
     console.print()
     console.rule(
@@ -781,15 +814,15 @@ def main() -> None:
         # a subclass that inherits its order from a base is reported once, with the base
         reported: set[tuple[str, tuple[str, ...]]] = set()
         for _, location, cls in python_registry[name]["classes"]:
-            if cls.__name__ in ignored.get("attribute_order", ()):
-                continue
             declared = [n for n in cls.model_fields if n in cls.attributes]
             for kind, order in (("attributes", cls.attributes), ("fields", declared)):
                 names = [normalize_field_name(n) for n in order]
                 if (kind, tuple(names)) in reported:
                     continue
-                reported.add((kind, tuple(names)))
                 moved, expected = _out_of_place(names, ranks)
+                if moved and cls.__name__ in ignored.get("attribute_order", ()):
+                    continue
+                reported.add((kind, tuple(names)))
                 if not moved:
                     continue
                 console.print(
@@ -841,18 +874,31 @@ def main() -> None:
         "[bold]Docstring similarity warnings[/bold] (ratio < 0.2, review for drift)"
     )
     for name in sorted(spec_names & python_tags):
-        if name in ignored.get("docstring_class", ()):
-            continue
         spec_desc = spec_by_name[name].description
         py_desc = _clean(" ".join(dict.fromkeys(python_registry[name]["docstrings"])))
         if not spec_desc or not py_desc:
             continue
         ratio = SequenceMatcher(None, spec_desc, py_desc).ratio()
         if ratio < DOCSTRING_SIMILARITY_THRESHOLD:
+            if name in ignored.get("docstring_class", ()):
+                continue
             console.print(
                 f"  [magenta]{escape(name)}[/magenta]: similarity=[bold]{ratio:.2f}[/bold]"
             )
             _print_classes(python_registry[name]["classes"])
+
+    report_unused_ignores(ignored)
+
+
+def report_unused_ignores(ignored: Mapping[str, IgnoreSet]) -> None:
+    """Prints the ignore entries that suppressed nothing, since a fixed finding leaves its entry behind."""
+    unused = unused_ignores(ignored)
+    console.print()
+    console.rule(
+        f"[bold]Unused ignore entries[/bold] ({len(unused)}, delete them from the ignore file)"
+    )
+    for entry in unused:
+        console.print(f"  [yellow]{escape(entry)}[/yellow]")
 
 
 if __name__ == "__main__":

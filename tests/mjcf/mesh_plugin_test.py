@@ -82,6 +82,53 @@ def test_a_mesh_names_its_plugin_without_an_instance() -> None:
     assert model.nmesh == 1
 
 
+def _implicit_model(radius: str) -> Mujoco:
+    """The same torus, with the plugin declared once and configured by each element that uses it."""
+
+    def plugin() -> Plugin:
+        return Plugin(
+            plugin=TORUS,
+            configs=[
+                ExtensionPluginInstanceConfig(key="radius1", value=radius),
+                ExtensionPluginInstanceConfig(key="radius2", value="0.1"),
+            ],
+        )
+
+    return Mujoco(
+        extensions=[Extension(plugins=[ExtensionPlugin(plugin=TORUS)])],
+        assets=[Asset(meshes=[Mesh(name=MESH, plugin=plugin())])],
+        worldbody=WorldBody(
+            bodies=[
+                Body(
+                    name=BodyName("b"),
+                    geoms=[GeomSDF(mesh=MESH, plugin=plugin())],
+                )
+            ]
+        ),
+    )
+
+
+def test_the_config_of_a_plugin_reaches_the_plugin() -> None:
+    small = _implicit_model("0.5").to_mj_model()
+    large = _implicit_model("1.0").to_mj_model()
+
+    assert large.mesh_vert.max() > small.mesh_vert.max()
+
+
+def test_the_config_of_a_plugin_is_read_back(tmp_path: Path) -> None:
+    xml = _implicit_model("0.5").write_xml(tmp_path / "model.xml")
+
+    read = Mujoco.from_xml(xml)
+
+    (mesh,) = read.assets[0].meshes
+    assert isinstance(mesh, Mesh)
+    assert mesh.plugin is not None
+    assert [(c.key, c.value) for c in mesh.plugin.configs] == [
+        ("radius1", "0.5"),
+        ("radius2", "0.1"),
+    ]
+
+
 def test_a_mesh_without_a_plugin_still_needs_a_file_or_vertex() -> None:
     with pytest.raises(ValueError, match="One of file or vertex"):
         Mesh(name=MESH)
@@ -98,15 +145,9 @@ def test_the_plugin_of_a_mesh_is_read_back(tmp_path: Path) -> None:
     assert read_mesh.plugin == Plugin(instance=InstanceName("torus"))
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [{"instance": "torus"}, {"plugin": "mujoco.sdf.torus"}],
-    ids=["instance", "plugin"],
-)
-def test_a_plugin_needs_only_one_of_plugin_or_instance(
-    arguments: dict[str, str],
-) -> None:
-    Plugin(**arguments)
+def test_a_plugin_needs_only_one_of_plugin_or_instance() -> None:
+    Plugin(instance=InstanceName("torus"))
+    Plugin(plugin=TORUS)
 
 
 def test_a_plugin_needs_one_of_plugin_or_instance() -> None:

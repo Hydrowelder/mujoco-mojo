@@ -49,6 +49,7 @@ from check_mjcf_spec_coverage import (
     collect_xml_model_classes,
     load_ignore_file,
     normalize_field_name,
+    report_unused_ignores,
 )
 from mjcf_python_tree import child_fields
 from mjcf_schema import (
@@ -315,19 +316,20 @@ def main() -> None:
         for _, location, cls in python_registry[name]["classes"]:
             for field_name in cls.attributes:
                 attr_name = normalize_field_name(field_name)
-                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
-                    continue
                 schema_attr = schema_attrs_by_name.get(attr_name)
                 if schema_attr is None:
                     continue
                 mismatch = _default_mismatch(schema_attr, cls, field_name)
-                if mismatch:
-                    console.print(
-                        f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
-                    )
-                    console.print(
-                        f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
-                    )
+                if not mismatch:
+                    continue
+                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
+                    continue
+                console.print(
+                    f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
+                )
+                console.print(
+                    f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
+                )
 
     console.print()
     console.rule(
@@ -373,6 +375,8 @@ def main() -> None:
         )
         for name in sorted(unresolved):
             console.print(f"    [red]{escape(name)}[/red]")
+
+    report_unused_ignores(ignored)
 
 
 if __name__ == "__main__":
