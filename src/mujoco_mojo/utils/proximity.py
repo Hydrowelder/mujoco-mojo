@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from time import perf_counter
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, cast
 
 import mujoco
@@ -102,6 +103,12 @@ class Proximity(MojoBaseModel):
     _warned_unrequested: bool = PrivateAttr(default=False)
 
     _last_prox_type: ProximityType | None = PrivateAttr(default=None)
+    _calc_time: float = PrivateAttr(default=np.nan)
+
+    @property
+    def calc_time(self) -> float:
+        """Seconds the latest calculation took, which a read of the cached result does not change. `nan` until the pair has been calculated."""
+        return self._calc_time
 
     @field_validator("volume_1", "volume_2")
     @classmethod
@@ -431,6 +438,7 @@ class Proximity(MojoBaseModel):
             assert self._last_prox_type is not None  # narrows for the type checker
             return self._last_dist, self._last_p1, self._last_p2, self._last_prox_type
 
+        started = perf_counter()
         match self.algorithm:
             case ProximityType.SPHERE_TO_SPHERE:
                 d_est, p1, p2, _skip = self.get_sphere_to_sphere_proximity(state)
@@ -458,6 +466,7 @@ class Proximity(MojoBaseModel):
             )
         self._last_prox_type = prox_type
         self._last_dist = result[0]
+        self._calc_time = perf_counter() - started
         # _last_t/_last_p1/_last_p2 were already set by update_last() inside whichever
         # method above produced `result`
 
