@@ -30,6 +30,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
 from textual.css.query import NoMatches
+from textual.geometry import Region
 from textual.markup import escape as escape_markup
 from textual.message import Message
 from textual.reactive import reactive
@@ -100,6 +101,7 @@ from .controller import (
     key_options,
     speed_label,
 )
+from .function_paths import check_function, function_candidates, path_candidates
 from .rain import RainScreen
 from .theme import (
     ACCENT,
@@ -1062,8 +1064,79 @@ class PinValue(EditableValue):
         self.post_message(self.Edited(self.value_name, text))
 
 
+Completer = Callable[[str, Path], list[str]]
+"""What a path box can be completed to: the text so far and the folder relative paths are read from, giving each whole completion, best first."""
+
+
+class PathSuggester(Suggester):
+    """Completes a path as it is typed, with the first of the completions `completer` offers. Case matters, since a path does."""
+
+    def __init__(self, completer: Completer) -> None:
+        super().__init__(case_sensitive=True)
+        self._completer = completer
+
+    async def get_suggestion(self, value: str) -> str | None:
+        return self.suggest(value)
+
+    def suggest(self, value: str) -> str | None:
+        """The completion of `value`, or None when there is nothing to add to it."""
+        if not value:
+            return None
+        return next(
+            (c for c in self._completer(value, Path.cwd()) if c.startswith(value)),
+            None,
+        )
+
+
+class CompletingEditor(FieldEditor):
+    """An editor whose Tab accepts the shown completion, which Right does too, so Tab does not leave the box and drop the edit."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("tab", "complete", "Complete", show=False)
+    ]
+
+    def action_complete(self) -> None:
+        self.action_end()
+        self.action_cursor_right()
+
+    def on_resize(self) -> None:
+        # the note beside the box changes width as it is typed, and an Input only scrolls to its cursor when the cursor moves
+        self.call_after_refresh(self._show_cursor)
+
+    def _show_cursor(self) -> None:
+        self.scroll_to_region(
+            Region(cell_len(self.value[: self.cursor_position]), 0, 1, 1),
+            force=True,
+            animate=False,
+        )
+
+
+NO_FUNCTION = ("", "none", "null")
+"""What typed in place of a function's path takes the runtime or the objective away."""
+
+
+def function_check(role: FunctionRole, text: str) -> Text:
+    """Says whether the function `text` names is there, for a function's path as it is typed, read from the files without importing them. It is a hint: Enter still imports the function, which is what decides. A path that is not there says what could come next."""
+    text = text.strip()
+    if text.lower() in NO_FUNCTION:
+        if role == "generator":
+            return Text("✗ a generator is needed", style=str(DANGER))
+        return Text(f"removes the {role}", style=INK_MUTED)
+    root = Path.cwd()
+    check = check_function(text, root)
+    if check.ok:
+        return Text(f"✓ {check.message}", style=str(SUCCESS))
+    note = Text(f"✗ {check.message}", style=str(DANGER))
+    # only the part after the last separator differs between the options
+    cut = max(text.rfind(c) for c in "/:.") + 1
+    options = [c[cut:] for c in function_candidates(text, root)[:3]]
+    if options:
+        note.append(f"  Tab: {', '.join(options)}", style=INK_MUTED)
+    return note
+
+
 class FunctionPath(EditableValue):
-    """A function's import path, which an edit replaces. A function the session has none of reads `none`, and an edit gives it a path."""
+    """A function's import path, which an edit replaces. A function the session has none of reads `none`, and an edit gives it a path. While it is typed, a note beside it says whether the file and the function are there, and Tab completes the path."""
 
     class Edited(Message):
         """An edit was committed with Enter."""
@@ -1085,7 +1158,19 @@ class FunctionPath(EditableValue):
             else Text(self._raw, style=INK_STRONG)
         )
         yield Static(shown, classes="shown")
-        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+        yield CompletingEditor(
+            suggester=PathSuggester(function_candidates),
+            compact=True,
+            select_on_focus=True,
+            classes="editor",
+        )
+        yield Static(classes="path-check")
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        event.stop()
+        self.query_one(".path-check", Static).update(
+            function_check(self.role, event.value)
+        )
 
     def commit(self, text: str) -> None:
         self.post_message(self.Edited(self.role, text))
@@ -1127,7 +1212,12 @@ class OverridesPath(EditableValue):
             if not check.plain.startswith("✓"):
                 shown.append(f"  {check.plain}", style=check.style)
         yield Static(shown, classes="shown")
-        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+        yield CompletingEditor(
+            suggester=PathSuggester(path_candidates),
+            compact=True,
+            select_on_focus=True,
+            classes="editor",
+        )
         yield Static(classes="path-check")
 
     def on_mount(self) -> None:

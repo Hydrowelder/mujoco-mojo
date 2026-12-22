@@ -109,6 +109,37 @@ def _setup_cli_logging(verbose: int, quiet: int) -> logging.Logger:
     return setup_logger(level=level)
 
 
+def _is_file_reference(target: str) -> bool:
+    """Whether `target` names a Python file and not a module: it ends in `.py` or holds a path separator."""
+    return target.lower().endswith(".py") or "/" in target or os.sep in target
+
+
+def _import_target(target: str) -> ModuleType | None:
+    """Imports the module, or the Python file, that `target` names, and returns None when there is no such module or file. A file is imported by its name, as a script's own folder is on `sys.path`, so it can import the files beside it and `importlib.reload` can find it again."""
+    if not _is_file_reference(target):
+        try:
+            return importlib.import_module(target)
+        except ModuleNotFoundError as e:
+            # only a missing target is a missing module, not one that the target imports
+            if e.name == target or target.startswith(f"{e.name}."):
+                return None
+            raise
+    file = Path(target).expanduser().resolve()
+    if not file.is_file():
+        return None
+    if str(file.parent) not in sys.path:
+        sys.path.insert(0, str(file.parent))
+    name = file.stem
+    imported = sys.modules.get(name)
+    if imported is not None:
+        imported_from = getattr(imported, "__file__", None)
+        if imported_from is None or Path(imported_from).resolve() != file:
+            raise ImportError(
+                f"A module named `{name}` is already imported from somewhere else, so `{file}` cannot be imported under that name. Rename the file."
+            )
+    return importlib.import_module(name)
+
+
 @overload
 def _load_func(
     path: str, _return_module: Literal[False] = False, *, quiet: bool = False
@@ -123,36 +154,49 @@ def _load_func(
     """
     Helper to dynamically import user logic, supporting classes and methods.
 
-    If `_return_module` is set, returns a `(obj, module)` tuple, where `module` is the importable module the dotted path resolved against (e.g. a package `__init__` re-exporting a class), as opposed to the module the attribute is actually defined in. Reloading that module is what's needed to pick up re-exported names after an edit.
+    The path is one of three forms: a dotted path (`pkg.module.Class.method`), where the longest importable prefix is the module; a module and an attribute path split by a colon (`pkg.module:Class.method`), the form entry points and uvicorn use; or a Python file and an attribute path split by a colon (`path/to/file.py:Class.method`), where the file is imported as a module named after it, with its folder on `sys.path` as it is for a script, so it can import its siblings and be reloaded.
+
+    If `_return_module` is set, returns a `(obj, module)` tuple, where `module` is the importable module the path resolved against (e.g. a package `__init__` re-exporting a class), as opposed to the module the attribute is actually defined in. Reloading that module is what's needed to pick up re-exported names after an edit.
 
     A path that cannot be loaded is printed and ends the command, unless `quiet` is set, which raises a `ValueError` with the reason instead and prints nothing, for a caller that carries on.
     """
     if "." not in sys.path:
         sys.path.insert(0, ".")
 
-    parts = path.split(".")
-
-    # try to find the longest importable module path
     mod = None
     attr_parts = None
     import_error: Exception | None = None
-    for i in range(len(parts) - 1, 0, -1):
-        mod_path = ".".join(parts[:i])
-        try:
-            mod = importlib.import_module(mod_path)
-            attr_parts = parts[i:]
-            break
-        except ModuleNotFoundError as e:
-            # only keep trying shorter prefixes if mod_path itself (or one of its
-            # parent packages) is what's missing - otherwise mod_path exists but
-            # failed to import for some other reason, which is a real error
-            if e.name == mod_path or mod_path.startswith(f"{e.name}."):
-                continue
-            import_error = e
-            break
-        except Exception as e:
-            import_error = e
-            break
+
+    if ":" in path:
+        # an attribute path never holds a colon, so the last one splits, which leaves a Windows drive letter in the file
+        target, _, attribute = path.rpartition(":")
+        attr_parts = attribute.split(".")
+        if target and "" not in attr_parts:
+            try:
+                mod = _import_target(target)
+            except Exception as e:
+                import_error = e
+    else:
+        parts = path.split(".")
+
+        # try to find the longest importable module path
+        for i in range(len(parts) - 1, 0, -1):
+            mod_path = ".".join(parts[:i])
+            try:
+                mod = importlib.import_module(mod_path)
+                attr_parts = parts[i:]
+                break
+            except ModuleNotFoundError as e:
+                # only keep trying shorter prefixes if mod_path itself (or one of its
+                # parent packages) is what's missing - otherwise mod_path exists but
+                # failed to import for some other reason, which is a real error
+                if e.name == mod_path or mod_path.startswith(f"{e.name}."):
+                    continue
+                import_error = e
+                break
+            except Exception as e:
+                import_error = e
+                break
 
     if import_error is not None:
         if quiet:
@@ -258,7 +302,7 @@ if True:
         typer.Option(
             "--generator",
             "-g",
-            help="Path to generator (e.g. 'sim.gen')",
+            help="Path to generator: a dotted path ('sim.gen'), a module and function ('sim:gen'), or a Python file and function ('path/to/sim.py:gen')",
             show_default=False,
         ),
     ]
@@ -267,7 +311,7 @@ if True:
         typer.Option(
             "--runtime",
             "-r",
-            help="Runtime path to use to run dynamics (e.g. 'sim.run')",
+            help="Runtime to use to run dynamics, as a dotted path ('sim.run'), a module and function ('sim:run'), or a Python file and function ('path/to/sim.py:run')",
         ),
     ]
     ObjectiveType = Annotated[
@@ -275,7 +319,7 @@ if True:
         typer.Option(
             "--objective",
             "-ob",
-            help="Objective function path to score the model (e.g. 'sim.score')",
+            help="Objective function to score the model, as a dotted path ('sim.score'), a module and function ('sim:score'), or a Python file and function ('path/to/sim.py:score')",
         ),
     ]
     PostProcessorType = Annotated[
@@ -503,7 +547,7 @@ if True:
         typer.Option(
             "--objective",
             "-ob",
-            help="Objective function path to score each run of the runtime, as an optimization scores a trial (e.g. 'sim.score'). The score shows after every run, beside the one before it.",
+            help="Objective function to score each run of the runtime, as an optimization scores a trial, as a dotted path ('sim.score'), a module and function ('sim:score'), or a Python file and function ('path/to/sim.py:score'). The score shows after every run, beside the one before it.",
         ),
     ]
     ReloadedGeneratorType = Annotated[
@@ -511,7 +555,7 @@ if True:
         typer.Option(
             "--generator",
             "-g",
-            help="Path to generator (e.g. 'sim.gen')",
+            help="Path to generator: a dotted path ('sim.gen'), a module and function ('sim:gen'), or a Python file and function ('path/to/sim.py:gen')",
         ),
     ]
 
