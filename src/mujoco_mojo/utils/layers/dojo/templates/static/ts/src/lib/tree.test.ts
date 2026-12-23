@@ -228,6 +228,37 @@ describe("visibleTreeRows", () => {
   });
 });
 
+describe("folders with nothing in them", () => {
+  const paths = (rows: { path: string }[]) => rows.map((r) => r.path);
+
+  it("are shown beside those that items make", () => {
+    const rows = buildTreeRows(items("a/x"), "alpha", ["a", "a/new", "b/deep"]);
+
+    expect(paths(rows)).toEqual(["a", "a/new", "a/x", "b", "b/deep"]);
+    expect(rows.map((r) => r.fileCount)).toEqual([1, 0, 1, 0, 0]);
+  });
+
+  it("come after the folders that hold something when folders follow the items", () => {
+    expect(paths(buildTreeRows(items("z/x"), "input", ["a", "b"]))).toEqual(["z", "z/x", "a", "b"]);
+  });
+
+  it("stay, with what holds them, when items that cannot be used are hidden", () => {
+    const rows = buildTreeRows(items("a/bad", "c/bad"), "alpha", ["a/new"]);
+
+    const shown = visibleTreeRows(rows, {}, "", () => true, undefined, () => false, true).filter((r) => !r.hidden);
+
+    expect(paths(shown)).toEqual(["a", "a/new"]);
+  });
+
+  it("are left out of a search", () => {
+    const rows = buildTreeRows(items("x"), "alpha", ["x-folder"]);
+
+    const shown = visibleTreeRows(rows, {}, "x", () => true).filter((r) => !r.hidden);
+
+    expect(paths(shown)).toEqual(["x"]);
+  });
+});
+
 describe("helpers", () => {
   const rows = buildTreeRowsFromNames(["a/b/y", "a/x", "c"]);
 

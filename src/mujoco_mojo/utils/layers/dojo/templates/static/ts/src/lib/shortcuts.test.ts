@@ -16,6 +16,8 @@ const key = (k: string, mods: Partial<KeyInfo> = {}): KeyInfo => ({
   metaKey: false,
   ctrlKey: false,
   shiftKey: false,
+  altKey: false,
+  code: "",
   repeat: false,
   ...mods,
 });
@@ -24,7 +26,6 @@ const ctx = (over: Partial<ShortcutContext> = {}): ShortcutContext => ({
   dialogOpen: false,
   isTextInput: false,
   labOpen: false,
-  textSelected: false,
   ...over,
 });
 
@@ -65,6 +66,12 @@ describe("the / key", () => {
   it("types a slash when you are in a field", () => {
     expect(actions(key("/"), ctx({ isTextInput: true }))).toEqual([]);
   });
+
+  it("with ctrl or cmd bypasses the open lab's nodes instead", () => {
+    expect(actions(key("/", CTRL), ctx({ labOpen: true }))).toEqual(["lab-bypass"]);
+    expect(actions(key("/", META), ctx({ labOpen: true }))).toEqual(["lab-bypass"]);
+    expect(actions(key("/", CTRL), ctx())).toEqual([]);
+  });
 });
 
 describe("escape", () => {
@@ -79,20 +86,9 @@ describe("escape", () => {
 });
 
 describe("ctrl or cmd + c", () => {
-  it("clears the lab, when the lab is open and you are not in a field", () => {
-    expect(actions(key("c", CTRL), ctx({ labOpen: true }))).toEqual(["lab-clear"]);
-    expect(actions(key("c", META), ctx({ labOpen: true }))).toEqual(["lab-clear"]);
-    expect(actions(key("C", CTRL), ctx({ labOpen: true }))).toEqual(["lab-clear"]);
-  });
-
-  it("leaves copy alone otherwise", () => {
-    expect(actions(key("c", CTRL), ctx())).toEqual([]);
-    expect(actions(key("c", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
-    expect(actions(key("c"), ctx({ labOpen: true }))).toEqual([]);
-  });
-
-  it("copies selected text, with the lab open too", () => {
-    expect(actions(key("c", CTRL), ctx({ labOpen: true, textSelected: true }))).toEqual([]);
+  it("is left to copy, in the lab too", () => {
+    expect(shortcutsFor(key("c", CTRL), ctx({ labOpen: true }))).toEqual([]);
+    expect(shortcutsFor(key("c", META), ctx({ labOpen: true }))).toEqual([]);
   });
 });
 
@@ -181,18 +177,56 @@ describe("undo and redo", () => {
 });
 
 describe("lab layout shortcuts", () => {
-  it("arrange on ctrl+shift+a and fit the view on ctrl+shift+f, with the lab open", () => {
+  const ALT_SHIFT_F = { altKey: true, shiftKey: true, code: "KeyF" };
+
+  it("format on shift+alt+f and fit the view on ctrl+shift+f, with the lab open", () => {
     const open = ctx({ labOpen: true });
-    expect(actions(key("a", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-arrange"]);
-    expect(actions(key("A", { ...META, shiftKey: true }), open)).toEqual(["lab-arrange"]);
+    expect(actions(key("F", ALT_SHIFT_F), open)).toEqual(["lab-arrange"]);
+    // a mac types another letter with alt held
+    expect(actions(key("Ï", ALT_SHIFT_F), open)).toEqual(["lab-arrange"]);
     expect(actions(key("f", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-fit"]);
     expect(actions(key("F", { ...META, shiftKey: true }), open)).toEqual(["lab-fit"]);
   });
 
   it("do nothing with the lab closed, without shift, or in a field", () => {
-    expect(actions(key("a", { ...CTRL, shiftKey: true }), ctx())).toEqual([]);
-    expect(actions(key("a", CTRL), ctx({ labOpen: true }))).toEqual([]);
+    expect(actions(key("F", ALT_SHIFT_F), ctx())).toEqual([]);
+    expect(actions(key("f", { altKey: true, code: "KeyF" }), ctx({ labOpen: true }))).toEqual([]);
+    expect(actions(key("F", ALT_SHIFT_F), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
     expect(actions(key("f", { ...CTRL, shiftKey: true }), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+  });
+});
+
+describe("lab find and reopen shortcuts", () => {
+  const ALT_SHIFT_T = { altKey: true, shiftKey: true, code: "KeyT" };
+  const open = ctx({ labOpen: true });
+
+  it("find a node on ctrl+f or cmd+f, with the lab open", () => {
+    expect(actions(key("f", CTRL), open)).toEqual(["lab-find"]);
+    expect(actions(key("f", META), open)).toEqual(["lab-find"]);
+    // ctrl+shift+f is fit
+    expect(actions(key("f", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-fit"]);
+  });
+
+  it("group on ctrl+g and ungroup on ctrl+shift+g, with the lab open", () => {
+    expect(actions(key("g", CTRL), open)).toEqual(["lab-group"]);
+    expect(actions(key("g", META), open)).toEqual(["lab-group"]);
+    expect(actions(key("G", { ...CTRL, shiftKey: true }), open)).toEqual(["lab-ungroup"]);
+    expect(actions(key("g", CTRL), ctx({ labOpen: false }))).toEqual([]);
+    expect(actions(key("g", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+  });
+
+  it("reopen a closed tab on shift+alt+t, which is not the browser's own", () => {
+    expect(actions(key("T", ALT_SHIFT_T), open)).toEqual(["lab-reopen-tab"]);
+    // a mac types another letter with alt held
+    expect(actions(key("ˇ", ALT_SHIFT_T), open)).toEqual(["lab-reopen-tab"]);
+    expect(actions(key("T", { ...CTRL, shiftKey: true, code: "KeyT" }), open)).toEqual([]);
+  });
+
+  it("do nothing with the lab closed or in a field, which keeps the browser's find", () => {
+    expect(actions(key("f", CTRL), ctx())).toEqual([]);
+    expect(actions(key("T", ALT_SHIFT_T), ctx())).toEqual([]);
+    expect(actions(key("f", CTRL), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
+    expect(actions(key("T", ALT_SHIFT_T), ctx({ labOpen: true, isTextInput: true }))).toEqual([]);
   });
 });
 
@@ -209,13 +243,12 @@ describe("what each action asks the browser to do", () => {
   it("blocks the browser's own handling for every action but escape", () => {
     const cases: Array<[KeyInfo, ShortcutContext]> = [
       [key("/"), ctx()],
-      [key("c", CTRL), ctx({ labOpen: true })],
       [key("s", CTRL), ctx()],
       [key("ArrowLeft", CTRL), ctx()],
       [key("<"), ctx()],
       [key("z", CTRL), ctx()],
       [key("y", CTRL), ctx()],
-      [key("a", { ...CTRL, shiftKey: true }), ctx({ labOpen: true })],
+      [key("F", { altKey: true, shiftKey: true, code: "KeyF" }), ctx({ labOpen: true })],
     ];
     for (const [k, c] of cases) {
       const out = shortcutsFor(k, c);

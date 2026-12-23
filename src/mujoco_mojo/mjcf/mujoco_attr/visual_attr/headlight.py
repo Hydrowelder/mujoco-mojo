@@ -1,7 +1,8 @@
 import numpy as np
+from pydantic import field_validator
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import Vec3
+from mujoco_mojo.typing import HeadlightActive, Vec3
 
 __all__ = ["VisualHeadlight"]
 
@@ -24,21 +25,17 @@ class VisualHeadlight(XMLModel):
     specular: Vec3 = np.array((0.5, 0.5, 0.5))
     """The specular component of the headlight, in the sense of OpenGL."""
 
-    active: int = 1
-    """This attribute enables and disables the headlight. A value of 0 means disabled, any other value means enabled."""
+    active: HeadlightActive = HeadlightActive.AUTO
+    """This attribute enables or disables the headlight. (Note that integer values 0 ("false"), 1 ("true"), and 2 ("auto") are also accepted.) The default value of "auto" allows the runtime to decide whether or not the headlight should be enabled. For example, some tools can turn on the headlight if there are no other lights in the scene. For backwards compatibility, legacy renderers assume an "auto" headlight is always on."""
 
-    # TODO: This will be enabled in a future update when it is relevant (11/6/26)
-    # active: HeadlightActive = HeadlightActive.AUTO
-    # """This attribute enables and disables the headlight. A value of 0 means disabled, any other value means enabled."""
-
-    # @field_validator("active", mode="before")
-    # @classmethod
-    # def _accept_integers(cls, value: object) -> object:
-    #     """MJCF takes 0, 1 and 2 for `false`, `true` and `auto`, and so does this, which also keeps `active=1` and `active=True` from older versions working."""
-    #     if isinstance(value, int):
-    #         return {
-    #             0: HeadlightActive.FALSE,
-    #             1: HeadlightActive.TRUE,
-    #             2: HeadlightActive.AUTO,
-    #         }[value]
-    #     return value
+    @field_validator("active", mode="before")
+    @classmethod
+    def _accept_integers(cls, value: object) -> object:
+        """MJCF takes 0, 1 and 2 for `false`, `true` and `auto`, and so does this, which also keeps `active=1` and `active=True` from older versions working."""
+        if isinstance(value, int):
+            return {
+                0: HeadlightActive.FALSE,
+                1: HeadlightActive.TRUE,
+                2: HeadlightActive.AUTO,
+            }[value]
+        return value

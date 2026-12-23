@@ -8,14 +8,24 @@ import pytest
 
 from mujoco_mojo.mjcf import (
     Compiler,
+    Flag,
+    GeomSDF,
+    GeomSphere,
     Light,
     Mujoco,
+    Option,
     Size,
     Statistic,
     WorldBody,
 )
+from mujoco_mojo.mjcf.mujoco_attr.body_attr.flexcomp_attr.contact import (
+    FlexCompContact,
+)
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import LightName, LightType
+from mujoco_mojo.typing import EnableDisable, LightName, LightType, MeshName
+
+# what a model needs to be created at all
+REQUIRED: dict[type[XMLModel], dict[str, Any]] = {GeomSDF: {"mesh": MeshName("m")}}
 
 # each deprecated attribute, the model it lives on, a value other than its default, and a word its message has to contain
 DEPRECATED: list[tuple[type[XMLModel], str, Any, str]] = [
@@ -25,6 +35,10 @@ DEPRECATED: list[tuple[type[XMLModel], str, Any, str]] = [
     (Size, "nstack", 10, "memory"),
     (Statistic, "meaninertia", 2.0, "will remove it"),
     (Compiler, "settotalmass", 5.0, "mj_setTotalmass"),
+    (Option, "sdf_initpoints", 10, "ignores it"),
+    (Flag, "ipc", EnableDisable.ENABLE, "FlexContact"),
+    (FlexCompContact, "solmix", 2.0, "Option.solmix"),
+    (GeomSDF, "solmix", 2.0, "Option.solmix"),
 ]
 IDS = [f"{cls.__name__}.{name}" for cls, name, _, _ in DEPRECATED]
 
@@ -34,7 +48,7 @@ def test_setting_a_deprecated_attribute_warns_once_on_the_callers_line(
     cls: type[XMLModel], name: str, value: Any, word: str
 ) -> None:
     with pytest.warns(DeprecationWarning, match=name) as caught:
-        cls(**{name: value})
+        cls(**REQUIRED.get(cls, {}), **{name: value})
 
     assert len(caught) == 1
     assert word in str(caught[0].message)
@@ -62,8 +76,8 @@ def test_leaving_a_deprecated_attribute_at_its_default_does_not_warn(
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        cls()
-        cls(**{name: default})
+        cls(**REQUIRED.get(cls, {}))
+        cls(**REQUIRED.get(cls, {}), **{name: default})
 
 
 def test_an_object_passed_into_other_models_warns_only_once() -> None:
@@ -118,4 +132,17 @@ def test_a_model_using_elements_with_deprecated_attributes_compiles_without_warn
     with warnings.catch_warnings(record=True) as caught:
         model.to_mj_model()
 
+    assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
+
+
+def test_a_geom_with_the_deprecated_solmix_still_compiles() -> None:
+    with pytest.warns(DeprecationWarning, match="solmix"):
+        geom = GeomSphere(size=0.1, solmix=2)
+    worldbody = WorldBody()
+    worldbody.geoms.append(geom)
+
+    with warnings.catch_warnings(record=True) as caught:
+        model = Mujoco(worldbody=worldbody).to_mj_model()
+
+    assert model.ngeom == 1
     assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]

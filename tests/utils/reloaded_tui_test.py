@@ -83,6 +83,7 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     KeyField,
     ParamField,
     CommandSuggester,
+    CompletingEditor,
     CONTROL_ICONS,
     ControlBar,
     ControlButton,
@@ -2032,6 +2033,88 @@ class TestTheFunctionsPane:
 
         run(scenario())
 
+    def test_a_function_path_is_checked_and_completed_as_it_is_typed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "sim.py").write_text(
+            "def generate():\n    pass\n\n\ndef gentle():\n    pass\n"
+        )
+        monkeypatch.chdir(tmp_path)
+        app, session = make_app(tmp_path, FakeSession(objective="sim.score"))
+
+        def check() -> str:
+            path = app.query(FunctionPath).first()
+            return str(path.query_one(".path-check", Static).render())
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+
+                path = app.query(FunctionPath).first()
+                await pilot.click(path)
+                editor = path.query_one(CompletingEditor)
+                editor.value = "sim.py:generate"
+                await wait_until(pilot, lambda: check() == "✓ found")
+                editor.value = "sim.py:nope"
+                await wait_until(pilot, lambda: check().startswith("✗ no `nope`"))
+                editor.value = "missing.py:generate"
+                await wait_until(pilot, lambda: check() == "✗ file not found")
+                editor.value = ""
+                await wait_until(pilot, lambda: check() == "✗ a generator is needed")
+
+                # Tab takes the completion instead of leaving the box
+                editor.insert_text_at_cursor("sim.py:gene")
+                await wait_until(pilot, lambda: editor._suggestion == "sim.py:generate")
+                await pilot.press("tab")
+                assert editor.value == "sim.py:generate"
+                assert path.has_class("-editing")
+
+                await pilot.press("enter")
+                await wait_until(pilot, lambda: session.generator == "sim.py:generate")
+
+        run(scenario())
+
+    def test_a_long_function_path_scrolls_clear_of_the_note_beside_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        folder = tmp_path.joinpath(*["a_long_folder_name"] * 4)
+        folder.mkdir(parents=True)
+        (folder / "simulation_with_a_long_name.py").write_text("def generate(): ...\n")
+        monkeypatch.chdir(tmp_path)
+        app, _ = make_app(tmp_path, FakeSession(objective="sim.score"))
+        typed = str(folder.relative_to(tmp_path) / "simulation_with_a_long_name.py")
+
+        async def scenario() -> None:
+            async with app.run_test(size=(120, 30)) as pilot:
+                await self.show(pilot, app)
+                await wait_until(pilot, lambda: len(self.rows(app)) == 3)
+                path = app.query(FunctionPath).first()
+                await pilot.click(path)
+                editor = path.query_one(CompletingEditor)
+                note = path.query_one(".path-check", Static)
+                # the note is short while the path is missing and long once the file is found
+                editor.value = typed + "x"
+                await wait_until(
+                    pilot, lambda: str(note.render()) == "✗ file not found"
+                )
+                editor.value = typed
+                editor.cursor_position = len(typed)
+                await wait_until(
+                    pilot, lambda: str(note.render()).startswith("✗ add a colon")
+                )
+                assert len(typed) > editor.region.width
+
+                # the end of what was typed is shown, left of the note, with the cursor on the box's last cell as an input puts it
+                def cursor_shown() -> bool:
+                    x = editor.cursor_screen_offset.x
+                    return editor.region.x <= x <= editor.region.right
+
+                await wait_until(pilot, cursor_shown)
+                assert editor.region.right <= note.region.x
+
+        run(scenario())
+
     def test_a_session_loaded_from_a_saved_config_shows_a_generator_that_cannot_be_edited(
         self, tmp_path: Path
     ) -> None:
@@ -2243,6 +2326,27 @@ class TestTheValuesPane:
                     pilot, lambda: session.overrides_path == good.resolve()
                 )
                 await wait_until(pilot, lambda: shown() == str(good.resolve()))
+
+        run(scenario())
+
+    def test_the_overrides_path_is_completed_with_tab(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "values.json").write_text("{}")
+        monkeypatch.chdir(tmp_path)
+        session = FakeSession(named_values={"gain": a_named_value("gain", 0.5)})
+        app, _ = make_app(tmp_path, session)
+
+        async def scenario() -> None:
+            async with app.run_test(size=(140, 30)) as pilot:
+                await show_pane(app, pilot, "values", "values-pane")
+                await pilot.click(app.query_one(OverridesPath))
+                editor = app.query_one(OverridesPath).query_one(CompletingEditor)
+                editor.value = ""
+                editor.insert_text_at_cursor("val")
+                await wait_until(pilot, lambda: editor._suggestion == "values.json")
+                await pilot.press("tab")
+                assert editor.value == "values.json"
 
         run(scenario())
 

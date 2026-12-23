@@ -1,14 +1,21 @@
 # Reviewed findings from check_mjcf_spec_coverage.py that are either false positives
 # or accepted as-is. Each line is "<category>:<key>"; blank lines and lines starting
-# with `#` are ignored. This only suppresses the five sections named below --
+# with `#` are ignored. This only suppresses the sections named below --
 # "Attribute docstring warnings" always shows everything and can't be silenced here.
 #
 # Categories and their key format:
 #   unimplemented:<spec element name>          -- "Spec elements with no matching implemented tag"
 #   untagged:<python tag>                      -- "Implemented tags with no matching spec element"
 #   coverage_gap:<tag>.<attr>                  -- "Attribute coverage gaps"
+#   non_xml_field:<tag>.<attr>                 -- "Attributes kept out of the XML" (a spec attribute a class
+#                                                   lists in `non_xml_fields`)
+#   no_attributes:<tag>                        -- skips both attribute checks above for a tag the spec lists
+#                                                   attributes for that it does not take
+#   child_gap:<parent>.<child>                 -- "Child element gaps"
 #   default_mismatch:<tag>.<attr>               -- "Default value mismatches" (applies to every
 #                                                   class sharing that tag/attr, not just one)
+#   attribute_order:<ClassName>                -- "Attribute order mismatches" (both the `attributes`
+#                                                   tuple and the field declarations of that class)
 #   docstring_class:<tag>                      -- "Docstring similarity warnings" (class-level)
 #
 # Add a new line whenever you've reviewed a finding and decided it's not worth fixing
@@ -27,9 +34,9 @@ unimplemented:replicate
 unimplemented:text
 unimplemented:tuple
 
-# generic <mesh> built-in shape parameters; covered per-shape by each MeshXxx subclass's
-# own params (e.g. MeshSphere.radius) instead of a shared `params` field
-coverage_gap:mesh.params
+# the reference documents the worldbody under the body element, so it lists the attributes of a
+# body for it, but the worldbody takes none (WorldBody keeps them out of its XML on purpose)
+no_attributes:worldbody
 
 # `user` is a compiler-determined-length scratch array (real(nuser_X), "0 0 ...") --
 # there's no fixed-length literal default to match, so `None` (omit the attribute) is

@@ -1,0 +1,2 @@
+var e=new Set([`button`,`checkbox`,`color`,`file`,`image`,`radio`,`range`,`reset`,`submit`]);function t(t){let{tagName:n,type:r,isContentEditable:i}=t??{};return!!i||n===`TEXTAREA`||n===`INPUT`&&!e.has(r??``)}function n(e,n=document){n.defaultView?.addEventListener(`keydown`,r=>{let i=r.target;r.key===`Escape`&&!e()&&t(i)&&setTimeout(()=>{!r.defaultPrevented&&n.activeElement===i&&i.blur()})},!0),n.addEventListener(`keydown`,n=>{n.key===`Escape`&&!e()&&(n.repeat||t(n.target))&&n.stopPropagation()})}export{t as n,n as t};
+//# sourceMappingURL=escape-guard.js.map

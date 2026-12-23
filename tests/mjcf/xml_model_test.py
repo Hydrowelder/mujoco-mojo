@@ -1,4 +1,6 @@
+import importlib
 from pathlib import Path
+from xml.etree.ElementTree import Element
 
 import mujoco
 import numpy as np
@@ -18,7 +20,11 @@ from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base_collision import (
     SensorCollisionBase,
 )
 from mujoco_mojo.mjcf.mujoco_attr.tendon_attr.tendon_base import TendonBase
-from mujoco_mojo.mjcf.xml_model import XMLModel, _format_value
+from mujoco_mojo.mjcf.xml_model import (
+    XMLModel,
+    _children_in_reference_order,
+    _format_value,
+)
 from mujoco_mojo.typing import Angle, EulerSeq, Vec4
 
 # --- Dummy Subclasses for Testing ---
@@ -145,6 +151,131 @@ def test_recursive_flattening() -> None:
     assert el.tag == "parent"
     assert el.get("value") == "5.0"
     assert len(el) == 0  # Should not be a child element
+
+
+class UnorderedGeom(XMLModel):
+    """A `geom` whose attributes are listed in an order of its own, with one the reference does not have."""
+
+    tag = "geom"
+    attributes = ("rgba", "mojo_only", "size", "name")
+    _mjt_obj = mujoco.mjtObj.mjOBJ_GEOM
+
+    name: str | None = None
+    size: str | None = None
+    rgba: str | None = None
+    mojo_only: str | None = None
+
+
+def test_attributes_are_written_in_the_order_of_the_reference() -> None:
+    geom = UnorderedGeom(name="g", size="1", rgba="1 1 1 1")
+
+    element = geom.to_xml(compiler_degrees=Angle.DEGREE, compiler_eulerseq=EulerSeq.XYZ)
+
+    assert list(element.attrib) == ["name", "size", "rgba"]
+
+
+def test_an_attribute_the_reference_does_not_list_keeps_its_place() -> None:
+    geom = UnorderedGeom(name="g", size="1", rgba="1 1 1 1", mojo_only="x")
+
+    element = geom.to_xml(compiler_degrees=Angle.DEGREE, compiler_eulerseq=EulerSeq.XYZ)
+
+    assert list(element.attrib) == ["name", "mojo_only", "size", "rgba"]
+
+
+def test_the_committed_attribute_order_is_current(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The order comes from the reference that ships with MuJoCo, so an upgrade makes it stale. `scripts/gen_mjcf_attribute_order.py` rewrites it."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    generator = importlib.import_module("gen_mjcf_reference_order")
+
+    assert generator.render(generator.REFERENCE) == generator.OUTPUT.read_text(
+        encoding="utf-8"
+    ), (
+        "mjcf/reference_order.py is out of date. Run: python scripts/gen_mjcf_reference_order.py"
+    )
+
+
+class _Geom(XMLModel):
+    tag = "geom"
+
+
+class _Site(XMLModel):
+    tag = "site"
+
+
+class _General(XMLModel):
+    tag = "general"
+
+
+class _Pid(XMLModel):
+    tag = "pid"
+
+
+class _Motor(XMLModel):
+    tag = "motor"
+
+
+class SitesBeforeGeoms(XMLModel):
+    """A `body` that lists its sites ahead of its geoms, the reverse of the reference."""
+
+    tag = "body"
+    children = ("sites", "geoms")
+
+    sites: list[_Site] = Field(default_factory=list)
+    geoms: list[_Geom] = Field(default_factory=list)
+
+
+class MotorsBeforeGenerals(XMLModel):
+    """An `actuator` whose order of tags differs from the reference, where the order sets the ids."""
+
+    tag = "actuator"
+    children = ("pids", "motors", "generals")
+
+    pids: list[_Pid] = Field(default_factory=list)
+    motors: list[_Motor] = Field(default_factory=list)
+    generals: list[_General] = Field(default_factory=list)
+
+
+def _tags(model: XMLModel) -> list[str]:
+    element = model.to_xml(
+        compiler_degrees=Angle.DEGREE, compiler_eulerseq=EulerSeq.XYZ
+    )
+    return [child.tag for child in element]
+
+
+def test_children_are_written_in_the_order_of_the_reference() -> None:
+    body = SitesBeforeGeoms(sites=[_Site(), _Site()], geoms=[_Geom(), _Geom()])
+
+    assert _tags(body) == ["geom", "geom", "site", "site"]
+
+
+def test_children_of_one_tag_keep_the_order_they_were_given() -> None:
+    children = [Element("site", n="1"), Element("geom", n="2"), Element("site", n="3")]
+
+    ordered = _children_in_reference_order("body", children)
+
+    assert [(c.tag, c.get("n")) for c in ordered] == [
+        ("geom", "2"),
+        ("site", "1"),
+        ("site", "3"),
+    ]
+
+
+@pytest.mark.parametrize("tag", ["actuator", "sensor", "equality", "tendon"])
+def test_a_parent_whose_order_sets_ids_is_not_reordered(tag: str) -> None:
+    """The ids of actuators, sensors, constraints and tendons follow the order of the file across tags, so these keep the order the class writes. A model written by an older release could otherwise compile with different ids."""
+    children = [Element("pid"), Element("motor"), Element("general")]
+
+    assert _children_in_reference_order(tag, children) == children
+
+
+def test_the_actuator_class_keeps_its_own_order_of_tags() -> None:
+    model = MotorsBeforeGenerals(
+        pids=[_Pid()], motors=[_Motor()], generals=[_General()]
+    )
+
+    assert _tags(model) == ["pid", "motor", "general"]
 
 
 def test_children_serialization() -> None:

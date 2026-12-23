@@ -13,8 +13,10 @@ MuJoCo does not ship Python type stubs. Generate them once with pybind11-stubgen
     pybind11-stubgen mujoco -o typings/ --numpy-array-wrap-with-annotated
     pybind11-stubgen mujoco.viewer -o typings/ --numpy-array-wrap-with-annotated
     pybind11-stubgen mujoco.studio -o typings/ --numpy-array-wrap-with-annotated
+    pybind11-stubgen mujoco.studio.dear_imgui.dear_imgui -o typings/ --numpy-array-wrap-with-annotated
+    python -c "import pathlib, shutil, mujoco.studio as s; shutil.copytree(pathlib.Path(s.__file__).parent, 'typings/mujoco/studio', ignore=shutil.ignore_patterns('*.so', '*.pyd', '__pycache__', 'assets'), dirs_exist_ok=True)"
 
-Run this from the project root. The `typings/` directory is gitignored. Then point your type checker at it by adding to pyproject.toml. For Pyright:
+The last line copies in Studio's Python modules, which `pybind11-stubgen` leaves out. Run these from the project root, and after upgrading MuJoCo delete `typings/` and run them again. The `typings/` directory is gitignored. Then point your type checker at it by adding to pyproject.toml. For Pyright:
 
 .. code-block:: toml
     [tool.pyright]
@@ -277,6 +279,7 @@ from .typing import (
     ActuatorGroup,
     ActuatorLimited,
     ActuatorName,
+    AdhesionSide,
     Align,
     Angle,
     BiasType,
@@ -358,6 +361,7 @@ from .typing import (
     SortMode,
     TendonLimited,
     TendonName,
+    TendonRef,
     TextureBuiltInType,
     TextureEmbed,
     TextureName,
@@ -396,6 +400,7 @@ __all__ = [
     "ActuatorPosition",
     "ActuatorState",
     "ActuatorVelocity",
+    "AdhesionSide",
     "Align",
     "Angle",
     "AnyContinuousDist",
@@ -676,6 +681,7 @@ __all__ = [
     "TendonJoint",
     "TendonLimited",
     "TendonName",
+    "TendonRef",
     "Texture",
     "TextureBuiltIn",
     "TextureBuiltInType",

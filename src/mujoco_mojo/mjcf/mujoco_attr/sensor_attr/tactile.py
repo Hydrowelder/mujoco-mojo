@@ -11,12 +11,12 @@ class SensorTactile(SensorBase):
 
     attributes = (
         *SensorBase.attributes,
-        "geom",
         "mesh",
+        "geom",
     )
-
-    geom: GeomName
-    """Name of the geom to associate the tactile sensor with."""
 
     mesh: MeshName
     """Name of the mesh to associate the tactile sensor with."""
+
+    geom: GeomName
+    """Name of the geom to associate the tactile sensor with."""

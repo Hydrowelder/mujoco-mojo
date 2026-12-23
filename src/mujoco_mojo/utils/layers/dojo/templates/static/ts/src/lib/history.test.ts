@@ -35,6 +35,18 @@ describe("pushSnapshot", () => {
     expect(pushSnapshot({ stack: ["a", "b", "c"], index: 2 }, "d", 3)).toEqual({ stack: ["b", "c", "d"], index: 2 });
   });
 
+  it("replaces the current state with a folded one, so steps undo as one", () => {
+    expect(pushSnapshot({ stack: ["a", "b"], index: 1 }, "c", 50, true)).toEqual({ stack: ["a", "c"], index: 1 });
+  });
+
+  it("never folds into the first state", () => {
+    expect(pushSnapshot({ stack: ["a"], index: 0 }, "b", 50, true)).toEqual({ stack: ["a", "b"], index: 1 });
+  });
+
+  it("does nothing for a folded snapshot that is already current", () => {
+    expect(pushSnapshot({ stack: ["a", "b"], index: 1 }, "b", 50, true)).toBeNull();
+  });
+
   it("does not modify the history it is given", () => {
     const history = { stack: ["a", "b", "c"], index: 1 };
     pushSnapshot(history, "x", 50);

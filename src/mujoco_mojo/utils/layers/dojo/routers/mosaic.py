@@ -7,15 +7,19 @@ import math
 import re
 import socket
 import tempfile
+import time
+from collections.abc import Collection
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, TypedDict, get_args
+from typing import Any, get_args
 
+import numpy as np
 import polars as pl
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, Field, ValidationError
 
-from mujoco_mojo.meta import LAB_DIR, PROFILES_DIR
+from mujoco_mojo.meta import LAB_DIR, LAB_TRASH_DIR, PROFILES_DIR
 from mujoco_mojo.settings import GenerateJsonSchemaWithDefaults, MujocoMojoSettings
 from mujoco_mojo.typing import SignalCategory
 from mujoco_mojo.utils.dataframe import (
@@ -38,15 +42,23 @@ from mujoco_mojo.utils.filters.filters import ureg as _ureg
 from mujoco_mojo.utils.filters.filters import AnyFilter as _AnyFilter
 from mujoco_mojo.utils.filters.filters import BaseFilter as _BaseFilter
 from mujoco_mojo.utils.filters.filters import FilterType as _FilterType
-from mujoco_mojo.utils.filters.filters import RotationFilter as _RotationFilter
-from mujoco_mojo.utils.filters.filters import TranslationFilter as _TranslationFilter
 from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
-from .. import shared
+from .. import (
+    lab_index,
+    lab_inspect,
+    lab_move,
+    lab_problems,
+    lab_run,
+    lab_script,
+    lab_trash,
+    lab_variables,
+    shared,
+)
 from ..correlations import (
     AnyEffectReport,
     BoundsReport,
@@ -75,6 +87,7 @@ from ..correlations import (
     trial_columns,
     trial_values,
 )
+from ..lab_graph import LabGraph, node_catalog
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
     dist_entry,
@@ -124,11 +137,24 @@ def _json_safe_list(series: pl.Series) -> list[Any]:
     return [None if v is not None and math.isinf(v) else v for v in values]
 
 
-def _downsample(data: dict[str, list[Any]], max_points: int) -> dict[str, list[Any]]:
+def _peak_rows(values: list[Any], max_points: int) -> list[int]:
+    """The rows of a column's lows and highs, among those that have a value."""
+    column = np.array(values, dtype=float)
+    filled = np.flatnonzero(np.isfinite(column))
+    return [
+        int(filled[i]) for i in lab_inspect.extreme_rows(column[filled], max_points)
+    ]
+
+
+def _downsample(
+    data: dict[str, list[Any]], max_points: int, keep_peaks: Collection[str] = ()
+) -> dict[str, list[Any]]:
     """
     Downsample all columns in `data` to at most `max_points` rows.
 
     Uses uniform time-domain buckets when a time column is present: the full time range is divided into `max_points` equal-width intervals and one row is kept per interval. This gives equal temporal coverage regardless of variable timestep. Falls back to a uniform index stride when no time column exists.
+
+    The columns of `keep_peaks` also keep their lows and highs, so up to that many more rows each come back. They are the ones with short features a stride would skip, such as a spectrum's narrow peaks.
     """
     lengths = {len(v) for v in data.values()}
     if not lengths:
@@ -137,31 +163,30 @@ def _downsample(data: dict[str, list[Any]], max_points: int) -> dict[str, list[A
     if n <= max_points:
         return data
 
-    time_col = _TIME_COLUMN_NAME
-    if time_col in data and len(data[time_col]) == n:
-        t = data[time_col]
+    t = data.get(_TIME_COLUMN_NAME, [])
+    if len(t) == n and float(t[-1]) > float(t[0]):
         t_min = float(t[0])
-        t_max = float(t[-1])
-        if t_max > t_min:
-            span = t_max - t_min
-            # compute bucket index for each row, then keep first row per bucket
-            seen: set[int] = set()
-            indices: list[int] = []
-            for i, tv in enumerate(t):
-                bucket = int((float(tv) - t_min) / span * max_points)
-                bucket = min(bucket, max_points - 1)
-                if bucket not in seen:
-                    seen.add(bucket)
-                    indices.append(i)
-            return {
-                col: [vals[i] for i in indices]
-                for col, vals in data.items()
-                if len(vals) == n
-            }
+        span = float(t[-1]) - t_min
+        # compute bucket index for each row, then keep first row per bucket
+        seen: set[int] = set()
+        indices: list[int] = []
+        for i, tv in enumerate(t):
+            bucket = int((float(tv) - t_min) / span * max_points)
+            bucket = min(bucket, max_points - 1)
+            if bucket not in seen:
+                seen.add(bucket)
+                indices.append(i)
+    else:
+        # fallback: uniform index stride
+        indices = list(range(0, n, max(1, n // max_points)))
 
-    # fallback: uniform index stride
-    stride = max(1, n // max_points)
-    indices = list(range(0, n, stride))
+    peaks = [
+        _peak_rows(data[col], max_points)
+        for col in keep_peaks
+        if len(data.get(col, [])) == n
+    ]
+    if peaks:
+        indices = sorted(set(indices).union(*peaks))
     return {
         col: [vals[i] for i in indices] for col, vals in data.items() if len(vals) == n
     }
@@ -691,6 +716,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
             "external_url": f"http://{server_ip}:{port}",
             "show_quick_filters": MujocoMojoSettings().dojo.show_quick_filters,
             "column_metadata_fields": _column_metadata_fields(),
+            "lab_node_types": node_catalog(),
         },
     )
 
@@ -714,6 +740,8 @@ async def get_filter_schema() -> list[dict[str, Any]]:
             return "vec_col"
         if prop.get("ui_type") == "select":
             return "select"
+        if prop.get("ui_type") == "col_value":
+            return "col_value"
         if "anyOf" in prop:
             non_null = [s for s in prop["anyOf"] if s.get("type") != "null"]
             prop = non_null[0] if non_null else {}
@@ -764,6 +792,8 @@ async def get_filter_schema() -> list[dict[str, Any]]:
             }
             if p["type"] == "select" and "enum" in prop:
                 p["options"] = prop["enum"]
+            if any(s.get("type") == "null" for s in prop.get("anyOf", [])):
+                p["nullable"] = True
             if "minimum" in prop_clean:
                 p["min"] = prop_clean["minimum"]
             if "maximum" in prop_clean:
@@ -829,10 +859,13 @@ async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
     """
     Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
 
-    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
+    The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, with the functions of the saved labs the plot reads ahead of it, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
     """
     try:
-        return {"script": config.to_trendify_script()}
+        # imported here, as `to_trendify_script` does, so Jinja loads on first use
+        from ..plot_script import render_with_saved_labs
+
+        return {"script": render_with_saved_labs(config, _resolve_lab_path)}
     except Exception as exc:
         logger.exception("Could not write the Trendify script")
         raise HTTPException(
@@ -1017,8 +1050,13 @@ def _get_lab_dir() -> Path:
 
 
 def _sanitize_lab_name(name: str) -> str:
+    """`_sanitize_lab_path`, naming a lab `lab` when nothing of its name is left."""
+    return _sanitize_lab_path(name) or "lab"
+
+
+def _sanitize_lab_path(name: str) -> str:
     """
-    Return a filesystem-safe relative path from the user-supplied lab name.
+    Return a filesystem-safe relative path from the user-supplied name of a lab or folder.
 
     Supports folder separators, e.g. 'robotics/arm_reach/baseline'.
     Each segment is sanitized independently; empty segments are dropped.
@@ -1032,7 +1070,7 @@ def _sanitize_lab_name(name: str) -> str:
         seg = re.sub(r"_+", "_", seg).strip("_")
         if seg:
             safe.append(seg[:64])
-    return "/".join(safe) or "lab"
+    return "/".join(safe)
 
 
 def _resolve_lab_path(name: str) -> Path:
@@ -1043,167 +1081,278 @@ def _resolve_lab_path(name: str) -> Path:
     return path
 
 
-def _lab_meta(path: Path, d: Path) -> dict[str, Any]:
-    """Parse a saved lab file and return metadata for the API."""
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-    try:
-        graph = json.loads(path.read_text(encoding="utf-8"))
-        exc = LabExecutor(graph)
-        ti = exc._template_in_labels
-        to = exc._template_out_labels
-        return {
-            "name": path.relative_to(d).with_suffix("").as_posix(),
-            "modified": int(path.stat().st_mtime * 1000),
-            "signal_in_columns": exc.signal_in_columns,
-            "outputs": exc.output_labels,
-            "is_template": bool(ti or to),
-            "template_inputs": ti,
-            "template_outputs": to,
-        }
-    except Exception:
-        return {
-            "name": path.relative_to(d).with_suffix("").as_posix(),
-            "modified": int(path.stat().st_mtime * 1000),
-            "signal_in_columns": [],
-            "outputs": [],
-            "is_template": False,
-            "template_inputs": [],
-            "template_outputs": [],
-        }
-
-
 @router.get("/api/lab")
 async def list_labs() -> list[dict[str, Any]]:
     """List all saved lab graphs with their input column requirements and output labels."""
-    d = _get_lab_dir()
-    return [
-        _lab_meta(f, d)
-        for f in sorted(
-            d.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
-        )
-    ]
+    labs = await asyncio.to_thread(lab_index.read_labs, _get_lab_dir())
+    return [lab.model_dump() for lab in labs]
 
 
 @router.get("/api/lab/{name:path}")
-async def get_lab(name: str) -> Any:
-    """Return the raw LiteGraph JSON for a saved lab."""
+async def get_lab(name: str, response: Response) -> Any:
+    """Return the raw LiteGraph JSON for a saved lab, with its revision in the `X-Lab-Revision` header."""
     path = _resolve_lab_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
-    return json.loads(path.read_text(encoding="utf-8"))
+    content = path.read_bytes()
+    response.headers["X-Lab-Revision"] = lab_index.revision_of(content)
+    return json.loads(content)
 
 
 @router.post("/api/lab/{name:path}")
-async def save_lab(name: str, request: Request) -> dict[str, str]:
-    """Save a LiteGraph graph JSON as a named lab."""
+async def save_lab(
+    name: str, request: Request, create: bool = False, expect: str | None = None
+) -> dict[str, str]:
+    """Save a LiteGraph graph JSON as a named lab. With `create` it has to be a new one, and with `expect` it has to still be at that revision."""
     cl = request.headers.get("content-length")
     if cl and int(cl) > _LAB_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Lab payload too large")
     body = await request.json()
+    try:
+        LabGraph.model_validate(body)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=f"Not a lab graph: {e}") from e
     path = _resolve_lab_path(name)
+    if create:
+        # cleaning the name would otherwise call it `lab`, or take a folder for it
+        if not _sanitize_lab_path(name.rpartition("/")[2]):
+            raise HTTPException(status_code=400, detail="Give it a name.")
+        if path.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=f'A lab named "{_sanitize_lab_name(name)}" is already there.',
+            )
+    if expect is not None:
+        if not path.exists():
+            raise HTTPException(status_code=409, detail="The lab is no longer there.")
+        if lab_index.revision_of(path.read_bytes()) != expect:
+            raise HTTPException(status_code=409, detail="The lab has changed.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(body), encoding="utf-8")
+    content = json.dumps(body).encode()
+    path.write_bytes(content)
+    lab_index.forget(path)
     d = _get_lab_dir()
-    return {"name": path.relative_to(d).with_suffix("").as_posix()}
+    return {
+        "name": path.relative_to(d).with_suffix("").as_posix(),
+        "revision": lab_index.revision_of(content),
+    }
 
 
 @router.delete("/api/lab/{name:path}")
 async def delete_lab(name: str) -> dict[str, str]:
-    """Delete a saved lab."""
+    """Move a saved lab to the trash, from which it can be restored for a while."""
     path = _resolve_lab_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
-    path.unlink()
     d = _get_lab_dir()
-    # Remove empty parent directories up to (but not including) the lab root.
-    parent = path.parent
-    while parent != d and parent.is_dir() and not any(parent.iterdir()):
-        parent.rmdir()
-        parent = parent.parent
-    return {"deleted": path.relative_to(d).with_suffix("").as_posix()}
+    entry = lab_trash.trash_lab(d, LAB_TRASH_DIR.resolve(), path, time.time_ns())
+    return {"deleted": path.relative_to(d).with_suffix("").as_posix(), "id": entry}
 
 
-def _lab_dir_mtime() -> float:
-    """Max mtime of any file in the lab directory; used as a cache key."""
-    d = _get_lab_dir()
+@router.get("/api/lab-trash")
+async def list_deleted_labs() -> list[lab_trash.TrashedLab]:
+    """List the deleted labs that can still be restored, the last deleted first."""
+    return lab_trash.list_trash(LAB_TRASH_DIR.resolve(), time.time_ns())
+
+
+@router.post("/api/lab-trash/{entry_id}")
+async def restore_deleted_lab(entry_id: str) -> dict[str, str]:
+    """Put a deleted lab back where it was."""
     try:
-        mtimes = [f.stat().st_mtime for f in d.rglob("*.json")]
-        return max(mtimes) if mtimes else 0.0
-    except Exception:
-        return 0.0
+        name = lab_trash.restore_lab(
+            _get_lab_dir(), LAB_TRASH_DIR.resolve(), entry_id, time.time_ns()
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"name": name}
 
 
-class _LabEntry(TypedDict):
-    name: str
-    si_cols: set[str]
-    outputs: list[str]
+def _lab_trial(trial_id: str | None) -> tuple[Path | None, dict[str, ColumnMetadata]]:
+    """The telemetry a lab on the canvas runs on, when there is one, and the metadata of every signal it may read."""
+    from mujoco_mojo.runtime.signal_manager import SignalManager
+
+    telemetry = None
+    if shared.CURRENT_JOB and trial_id:
+        path = _resolve_trial_dir(trial_id) / SignalManager.default_output_name()
+        telemetry = path if path.exists() else None
+    metadata = lab_index.column_metadata(lab_index.read_labs(_get_lab_dir()))
+    if telemetry is not None:
+        metadata.update(_get_column_metadata(telemetry, telemetry.stat().st_mtime))
+        metadata.update(lab_variables.variable_metadata(telemetry.parent))
+    return telemetry, metadata
 
 
-@lru_cache(maxsize=32)
-def _valid_lab_columns_cached(
-    parquet_cols: frozenset[str], lab_mtime: float
-) -> list[str]:
+def _find_lab_problems(
+    graph: LabGraph, trial_id: str | None
+) -> list[lab_problems.LabProblem]:
+    telemetry, metadata = _lab_trial(trial_id)
+    return lab_problems.find_problems(graph, telemetry, _resolve_lab_path, metadata)
+
+
+def _inspect_lab(
+    graph: LabGraph, trial_id: str | None, max_points: int
+) -> list[lab_inspect.InspectorData]:
+    telemetry, metadata = _lab_trial(trial_id)
+    if telemetry is None:
+        return [
+            lab_inspect.InspectorData(node=node.id, message="No trial is open.")
+            for node in graph.nodes
+            if node.kind == "inspector"
+        ]
+    return lab_inspect.inspect(
+        graph, telemetry, _resolve_lab_path, metadata, max_points
+    )
+
+
+@router.post("/api/lab-inspect")
+async def inspect_lab(
+    graph: LabGraph,
+    trial_id: str | None = None,
+    max_points: int = Query(default=2000, ge=10, le=100_000),
+) -> list[lab_inspect.InspectorData]:
+    """What reaches each Inspector node of a lab as it is on the canvas, on a trial."""
+    return await asyncio.to_thread(_inspect_lab, graph, trial_id, max_points)
+
+
+@router.post("/api/lab-problems")
+async def find_lab_problems(
+    graph: LabGraph, trial_id: str | None = None
+) -> list[lab_problems.LabProblem]:
+    """What is wrong with a lab as it is on the canvas, saved or not, when run on a trial."""
+    return await asyncio.to_thread(_find_lab_problems, graph, trial_id)
+
+
+def _lab_script(graph: LabGraph, name: str) -> str:
+    lab = _sanitize_lab_name(name)
+    graphs = lab_script.read_graphs(
+        [lab], _resolve_lab_path, {lab: graph.model_dump(mode="json")}
+    )
+    return lab_script.render_lab_functions([lab], graphs)
+
+
+@router.post("/api/lab-script")
+async def write_lab_script(graph: LabGraph, name: str) -> dict[str, str]:
     """
-    BFS to find all valid lab virtual column names for a given parquet column set.
+    The Python that does what a lab does, as it is on the canvas, for the lab named `name`.
 
-    Mirrors the frontend loadLabSchemas logic. Cached by column frozenset + lab dir mtime.
-    Returns a list of 'Lab/{name}/{output}' strings.
+    The labs it reads are saved ones, written as functions of their own. A lab that cannot be written is refused with the reason as the detail.
     """
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
+    try:
+        script = await asyncio.to_thread(_lab_script, graph, name)
+    except lab_script.LabScriptError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"script": script}
 
+
+@router.get("/api/lab-folders")
+async def list_lab_folders() -> list[str]:
+    """List every folder of saved labs, the empty ones included."""
     d = _get_lab_dir()
-    labs: list[_LabEntry] = []
-    for f in sorted(d.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            graph = json.loads(f.read_text(encoding="utf-8"))
-            exc = LabExecutor(graph)
-            labs.append(
-                {
-                    "name": f.relative_to(d).with_suffix("").as_posix(),
-                    "si_cols": set(exc.signal_in_columns),
-                    "outputs": exc.output_labels,
-                }
-            )
-        except Exception:
-            pass
-
-    available: set[str] = set(parquet_cols)
-    valid_cols: list[str] = []
-    processed: set[str] = set()
-    changed = True
-    while changed:
-        changed = False
-        for lab in labs:
-            name = lab["name"]
-            if name in processed:
-                continue
-            if lab["si_cols"].issubset(available):
-                processed.add(name)
-                changed = True
-                for out in lab["outputs"]:
-                    col = f"{_LAB_PREFIX}/{name}/{out}"
-                    valid_cols.append(col)
-                    available.add(col)
-    return valid_cols
+    return sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_dir())
 
 
-@lru_cache(maxsize=32)
-def _lab_column_metadata_cached(lab_mtime: float) -> dict[str, ColumnMetadata]:
-    """Metadata declared on each lab's Signal Out nodes, keyed by 'Lab/{name}/{output}'. Cached by lab dir mtime."""
-    from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
+class _LabFolder(BaseModel):
+    """A folder of saved labs, e.g. `arm/reach`."""
 
+    path: str
+
+
+@router.post("/api/lab-folder")
+async def make_lab_folder(folder: _LabFolder) -> _LabFolder:
+    """Make a folder, and any above it that are not there yet."""
+    name = _sanitize_lab_path(folder.path)
+    if not name:
+        raise HTTPException(status_code=400, detail="Give the folder a name.")
     d = _get_lab_dir()
-    result: dict[str, ColumnMetadata] = {}
-    for f in d.rglob("*.json"):
-        try:
-            exc = LabExecutor(json.loads(f.read_text(encoding="utf-8")))
-            name = f.relative_to(d).with_suffix("").as_posix()
-            for out, meta in exc.output_metadata.items():
-                result[f"{_LAB_PREFIX}/{name}/{out}"] = meta
-        except Exception:
-            pass
-    return result
+    path = d / name
+    if path.exists():
+        raise HTTPException(status_code=409, detail=f'"{name}" is already there.')
+    path.mkdir(parents=True)
+    return _LabFolder(path=name)
+
+
+@router.delete("/api/lab-folder/{path:path}")
+async def delete_lab_folder(path: str) -> _LabFolder:
+    """Delete a folder that holds no labs, with the empty folders in it."""
+    d = _get_lab_dir()
+    folder = (d / path).resolve()
+    if folder == d or not folder.is_relative_to(d):
+        raise HTTPException(status_code=400, detail="Invalid folder name")
+    if not folder.is_dir():
+        raise HTTPException(status_code=404, detail="Folder not found")
+    inside = list(folder.rglob("*"))
+    if any(p.is_symlink() or not p.is_dir() for p in inside):
+        raise HTTPException(status_code=409, detail="The folder is not empty.")
+    # deepest first
+    for sub in sorted(inside, reverse=True):
+        sub.rmdir()
+    folder.rmdir()
+    return _LabFolder(path=folder.relative_to(d).as_posix())
+
+
+class _LabMove(BaseModel):
+    """A saved lab, or with `is_folder` a folder of them, to move into the folder `into` (empty for the top), and to rename when `name` is given."""
+
+    source: str
+    into: str = ""
+    is_folder: bool = False
+    name: str | None = None
+
+
+class _LabMoved(BaseModel):
+    """Where the lab or folder is now, what that renamed, by old name, and the saved labs and profiles rewritten to follow."""
+
+    path: str
+    moved: dict[str, str]
+    labs: list[str]
+    profiles: list[str]
+    revisions: dict[str, tuple[str, str]] = Field(default_factory=dict)
+    """The revision of each rewritten lab before and after, so a tab that was in step with one stays so."""
+
+
+@router.post("/api/lab-move")
+async def move_lab(move: _LabMove) -> _LabMoved:
+    """Move a saved lab or folder, renaming what refers to it in the saved labs and profiles."""
+    d = _get_lab_dir()
+    name = ""
+    if move.name is not None:
+        name = _sanitize_lab_path(move.name)
+        if not name:
+            raise HTTPException(status_code=400, detail="Give it a name.")
+    try:
+        renames = lab_move.move_labs(d, move.source, move.into, move.is_folder, name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    path = lab_move.moved_path(move.source, move.into, name)
+    if not renames:
+        return _LabMoved(path=path, moved={}, labs=[], profiles=[])
+
+    before = {
+        p.relative_to(d).with_suffix("").as_posix(): lab_index.revision_of(
+            p.read_bytes()
+        )
+        for p in d.rglob("*.json")
+    }
+    labs = lab_move.rename_in_files(d, renames)
+    for name in labs:
+        lab_index.forget(d / f"{name}.json")
+    profiles = lab_move.rename_in_files(_get_profiles_dir(), renames)
+    return _LabMoved(
+        path=path,
+        moved=renames,
+        labs=[n for n in labs if n not in renames.values()],
+        profiles=profiles,
+        revisions={
+            n: (before[n], lab_index.revision_of((d / f"{n}.json").read_bytes()))
+            for n in labs
+        },
+    )
 
 
 def _column_metadata_fields() -> list[dict[str, Any]]:
@@ -1320,14 +1469,14 @@ async def get_trial_data(
 
     # Parquet-only manifest (cached), then augment with valid lab virtual columns.
     parquet_manifest = _get_column_manifest(db_path, mtime)
-    lab_mtime = _lab_dir_mtime()
-    lab_extra = _valid_lab_columns_cached(frozenset(parquet_manifest["all"]), lab_mtime)
+    labs = lab_index.read_labs(_get_lab_dir())
+    lab_extra = lab_index.lab_columns(labs, parquet_manifest["all"])
     if lab_extra:
         raw_manifest = _get_mojo_df(db_path, mtime).mojo.get_manifest(
             extra_columns=list(lab_extra),
             column_metadata={
                 **_get_column_metadata(db_path, mtime),
-                **_lab_column_metadata_cached(lab_mtime),
+                **lab_index.column_metadata(labs),
             },
         )
         column_manifest: ColumnManifest = {
@@ -1348,107 +1497,41 @@ async def get_trial_data(
         # determine columns to request
         fetch_targets = [c for c in requested if c in available_cols]
 
+        # ── The other signals the filters read ────────────────────────────────
+        filter_reads: set[str] = set()
+        if filters:
+            try:
+                for col, stack in _filter_adapter.validate_python(
+                    json.loads(filters)
+                ).items():
+                    for f in stack:
+                        filter_reads.update(f.columns_read(col))
+            except Exception:
+                pass  # the full parse below reports it
+        filter_reads -= set(requested)
+        fetch_targets.extend(sorted(filter_reads & set(available_cols)))
+
         # ── Collect lab SI columns before building the df ─────────────────────
         # Lab virtual columns are computed from the graph, not read from parquet.
         # We load executors now so we can add their parquet SI deps to fetch_targets.
-        lab_cols = [c for c in requested if c.startswith(f"{_LAB_PREFIX}/")]
-        from collections import defaultdict as _dd
-
-        by_lab: dict[str, list[tuple[str, str]]] = _dd(list)
+        lab_cols = [
+            c
+            for c in [*requested, *sorted(filter_reads)]
+            if c.startswith(f"{_LAB_PREFIX}/")
+        ]
         lab_executors: dict[str, Any] = {}
 
         if lab_cols:
-            from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-
-            for col in lab_cols:
-                # Lab names may themselves contain '/' (nested folders), so split
-                # from the right - the output label is always the final segment.
-                rest = col[len(_LAB_PREFIX) + 1 :]
-                if "/" in rest:
-                    lab_name, output_label = rest.rsplit("/", 1)
-                    by_lab[lab_name].append((col, output_label))
-
-            # Load executors transitively so chained labs have their deps available.
-            to_load = list(by_lab.keys())
-            while to_load:
-                name = to_load.pop()
-                if name in lab_executors:
-                    continue
-                lab_path = _resolve_lab_path(name)
-                if not lab_path.exists():
-                    continue
-                try:
-                    g = json.loads(lab_path.read_text(encoding="utf-8"))
-                    lab_executors[name] = LabExecutor(g)
-                    for si_col in lab_executors[name].signal_in_columns:
-                        if si_col.startswith(f"{_LAB_PREFIX}/"):
-                            dep_rest = si_col[len(_LAB_PREFIX) + 1 :]
-                            if "/" in dep_rest:
-                                dep_lab_name = dep_rest.rsplit("/", 1)[0]
-                                if dep_lab_name not in lab_executors:
-                                    to_load.append(dep_lab_name)
-                except Exception:
-                    pass
-
-            # Add parquet SI columns and the time column to fetch_targets.
-            extra_si: set[str] = set()
-            for executor in lab_executors.values():
-                for si_col in executor.signal_in_columns:
-                    if si_col in available_cols:
-                        extra_si.add(si_col)
-                # Sibling vector components and quaternion/origin columns needed by
-                # any in-graph Rotation or Translation node - without these,
-                # apply_with_context() can't find the columns it needs and the
-                # transform is a no-op.
-                for dep_col in executor.frame_dependencies:
-                    if dep_col in available_cols:
-                        extra_si.add(dep_col)
-            if _TIME_COLUMN_NAME in available_cols:
-                extra_si.add(_TIME_COLUMN_NAME)
+            lab_executors = lab_run.load_executors(
+                (read[0] for c in lab_cols if (read := lab_run.split_lab_column(c))),
+                _resolve_lab_path,
+            )
             existing_targets = set(fetch_targets)
-            fetch_targets.extend(c for c in extra_si if c not in existing_targets)
-
-        # ── Pre-flight: ensure Rotation/Translation filter dependencies are fetched ──
-        # Parse filters early (errors are tolerated; full parse happens again below).
-        if filters:
-            try:
-                _preflight = _filter_adapter.validate_python(json.loads(filters))
-                _existing = set(fetch_targets)
-                for _col, _flist in _preflight.items():
-                    for _f in _flist:
-                        if not isinstance(_f, (_RotationFilter, _TranslationFilter)):
-                            continue
-                        # Sibling vector components for the column being transformed -
-                        # fetched unconditionally (cheap if unused) since either
-                        # quat_col or origin_col alone is enough to need them, and a
-                        # RotationFilter with neither set is just a no-op.
-                        if (
-                            _col.endswith(":x")
-                            or _col.endswith(":y")
-                            or _col.endswith(":z")
-                        ):
-                            _base = _col.rsplit(":", 1)[0]
-                            for _comp in ("x", "y", "z"):
-                                _sib = f"{_base}:{_comp}"
-                                if _sib in available_cols and _sib not in _existing:
-                                    fetch_targets.append(_sib)
-                                    _existing.add(_sib)
-                        # Quaternion components (RotationFilter only, when set)
-                        if isinstance(_f, _RotationFilter) and _f.quat_col:
-                            for _comp in ("w", "x", "y", "z"):
-                                _qc = f"{_f.quat_col}:{_comp}"
-                                if _qc in available_cols and _qc not in _existing:
-                                    fetch_targets.append(_qc)
-                                    _existing.add(_qc)
-                        # Origin (frame position) components, when set
-                        if _f.origin_col:
-                            for _comp in ("x", "y", "z"):
-                                _oc = f"{_f.origin_col}:{_comp}"
-                                if _oc in available_cols and _oc not in _existing:
-                                    fetch_targets.append(_oc)
-                                    _existing.add(_oc)
-            except Exception:
-                pass
+            fetch_targets.extend(
+                c
+                for c in lab_run.lab_inputs(lab_executors.values(), available_cols)
+                if c not in existing_targets
+            )
 
         # early exit for no found columns
         if not fetch_targets:
@@ -1459,12 +1542,24 @@ async def get_trial_data(
             col: _get_atomic_column(db_path, col, mtime) for col in fetch_targets
         }
         df = MojoDataFrame.from_dict(raw_data)
+        # the trial's own values that the labs read, converted with the signals below
+        df = lab_variables.add_variables(
+            df, db_path.parent, lab_run.variable_names(lab_executors.values())
+        )
 
         # apply display unit system conversion before filters so filter params operate in display units
         if display_unit_system and display_unit_system in _UNIT_SYSTEMS:
             target_us = _UNIT_SYSTEMS[display_unit_system]
             df = df.mojo.with_unit_system(
-                target_us, column_metadata=_get_column_metadata(db_path, mtime)
+                target_us,
+                column_metadata={
+                    **_get_column_metadata(db_path, mtime),
+                    **(
+                        lab_variables.variable_metadata(db_path.parent)
+                        if lab_executors
+                        else {}
+                    ),
+                },
             )
             # update manifest column_metadata with resolved units and group_unit for the UI
             display_col_meta = {
@@ -1495,56 +1590,11 @@ async def get_trial_data(
         # that stacked filters on Lab/... columns (e.g. RotationFilter) can find
         # sibling Lab/... vector components via apply_with_context.
         exec_df = df
-        if lab_cols and lab_executors:
-            lab_cols_set = set(lab_cols)
-
-            # For transitive deps not directly requested, expose all their outputs
-            # so downstream labs can use them as inputs via exec_df.
-            all_by_lab: dict[str, list[tuple[str, str]]] = dict(by_lab)
-            for lab_name, executor in lab_executors.items():
-                if lab_name not in all_by_lab:
-                    all_by_lab[lab_name] = [
-                        (f"{_LAB_PREFIX}/{lab_name}/{out}", out)
-                        for out in executor.output_labels
-                    ]
-
-            remaining = dict(all_by_lab)
-            for _ in range(len(remaining) + 1):
-                if not remaining:
-                    break
-                progress = False
-                for lab_name in list(remaining.keys()):
-                    if lab_name not in lab_executors:
-                        del remaining[lab_name]
-                        progress = True
-                        continue
-                    executor = lab_executors[lab_name]
-                    # Wait until all lab-virtual SI deps are present in exec_df.
-                    if any(
-                        c not in exec_df.columns
-                        for c in executor.signal_in_columns
-                        if c.startswith(f"{_LAB_PREFIX}/")
-                    ):
-                        continue
-                    try:
-                        outputs = executor.execute(exec_df)
-                        new_series: list[pl.Series] = []
-                        for full_col, output_label in remaining[lab_name]:
-                            if output_label in outputs:
-                                s = outputs[output_label].rename(full_col)
-                                new_series.append(s)
-                                if full_col in lab_cols_set:
-                                    data[full_col] = _json_safe_list(s)
-                        if new_series:
-                            exec_df = MojoDataFrame.from_pl(exec_df.hstack(new_series))
-                        del remaining[lab_name]
-                        progress = True
-                    except Exception as exc:
-                        logger.warning(f"Lab '{lab_name}' execution failed: {exc}")
-                        del remaining[lab_name]
-                        progress = True
-                if not progress:
-                    break
+        if lab_executors:
+            exec_df = lab_run.run_labs(df, lab_executors)
+            for col in lab_cols:
+                if col in requested and col in exec_df.columns:
+                    data[col] = _json_safe_list(exec_df[col])
 
         column_meta = column_manifest["column_metadata"]
 
@@ -1559,6 +1609,16 @@ async def get_trial_data(
             meta = column_meta.get(col)
             return meta.transform_type if meta else None
 
+        def _run_stack(col: str, series: pl.Series, stack: list[Any]) -> pl.Series:
+            for f in stack:
+                f = origin_for_positions_only(f, _transform_type_of(col))
+                try:
+                    series = f.filtered(series, exec_df)
+                except ValueError as exc:
+                    # a setting the signal cannot take, such as a cutoff above what its sampling allows
+                    filter_errors.append(_format_filter_error(exc))
+            return series
+
         # ── build response data, applying per-column filters where present ────
         for col in requested:
             if col.startswith(f"{_LAB_PREFIX}/"):
@@ -1566,16 +1626,7 @@ async def get_trial_data(
                 filter_list = col_filters.get(col)
                 if filter_list and col in data:
                     series = pl.Series(name=col, values=data[col], dtype=pl.Float64)
-                    for f in filter_list:
-                        f = origin_for_positions_only(f, _transform_type_of(col))
-                        ctx = f.apply_with_context(series, exec_df)
-                        if ctx is not None:
-                            series = ctx
-                        else:
-                            tmp = pl.DataFrame({col: series})
-                            tmp = tmp.with_columns(f.apply(pl.col(col)).alias(col))
-                            series = tmp[col]
-                    data[col] = _json_safe_list(series)
+                    data[col] = _json_safe_list(_run_stack(col, series, filter_list))
                 continue
             if col not in df.columns:
                 continue
@@ -1584,20 +1635,26 @@ async def get_trial_data(
             if filter_list:
                 if series.dtype != pl.Float64:
                     series = series.cast(pl.Float64)
-                for f in filter_list:
-                    f = origin_for_positions_only(f, _transform_type_of(col))
-                    # context-aware filters (e.g. derivative/integral wrt another col)
-                    ctx = f.apply_with_context(series, df)
-                    if ctx is not None:
-                        series = ctx
-                    else:
-                        tmp = pl.DataFrame({col: series})
-                        tmp = tmp.with_columns(f.apply(pl.col(col)).alias(col))
-                        series = tmp[col]
+                series = _run_stack(col, series, filter_list)
             data[col] = _json_safe_list(series)
 
         if max_points is not None:
-            data = _downsample(data, max_points)
+            # what a stride could skip over: a spectrum's peaks, a short kept stretch and a pulse
+            sharp = {
+                lab_run.lab_column(name, output)
+                for name, executor in lab_executors.items()
+                for output in (
+                    executor.spectral_outputs
+                    | executor.trimmed_outputs
+                    | executor.pulse_outputs
+                )
+            }
+            sharp.update(
+                col
+                for col, stack in col_filters.items()
+                if any(f.type == _FilterType.TRIM for f in stack)
+            )
+            data = _downsample(data, max_points, sharp)
 
         return {
             "columns": column_manifest,
@@ -1776,6 +1833,15 @@ async def get_trial_dists(trial_id: str) -> dict[str, Any]:
         None, lambda: [dist_entry(dist, named_raw) for dist in dist_dict.values()]
     )
     return {"entries": entries}
+
+
+@router.get("/{trial_id}/variables")
+async def get_trial_variables(trial_id: str) -> list[lab_variables.TrialVariable]:
+    """The values the trial has one of, which a Signal Lab's Variable node picks from."""
+    trial_dir = _resolve_trial_dir(trial_id)
+    found = await asyncio.to_thread(lab_variables.read_variables, trial_dir)
+    # a number JSON cannot hold, such as infinity, is left out of the list
+    return [v for v in found.values() if math.isfinite(v.value)]
 
 
 @router.get("/{trial_id}/logs")

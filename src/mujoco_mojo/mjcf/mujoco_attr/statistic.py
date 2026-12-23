@@ -14,8 +14,8 @@ class Statistic(XMLModel):
     tag = "statistic"
 
     attributes = (
-        "meaninertia",
         "meanmass",
+        "meaninertia",
         "meansize",
         "extent",
         "center",

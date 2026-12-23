@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: If MuJoCo Mojo helped with your work, please cite it as below, with the version you used.
+type: software
+title: MuJoCo Mojo
+abstract: A complete MJCF lifecycle and trial orchestration suite for MuJoCo, powered by Pydantic v2.
+authors:
+  - family-names: Gable
+    given-names: David
+repository-code: https://github.com/Hydrowelder/mujoco-mojo
+url: https://hydrowelder.github.io/mujoco-mojo/
+license: Apache-2.0
+keywords:
+  - mujoco
+  - robotics
+  - simulation
+  - monte-carlo
+  - physics
+  - multibody-dynamics
+  - optimization
+  - sensitivity-analysis
+  - pydantic
+  - orchestration
+  - mjcf

@@ -19,7 +19,8 @@ export function mathUnit(unit: string): string {
   const pretty = prettyUnit(unit);
   if (!/<sup>|·/.test(pretty)) return pretty;
   const tex = pretty
-    .replace(/[_%#&]/g, "\\$&")
+    // a backslash starts a command in TeX, so it is drawn as the symbol, and the other signs are escaped
+    .replace(/[\\_%#&]/g, (char) => (char === "\\" ? "{\\backslash}" : `\\${char}`))
     .replace(/<sup>(.*?)<\/sup>/g, "^{$1}")
     .replace(/·/g, "{\\cdot}");
   return `$\\mathrm{${tex}}$`;
@@ -33,13 +34,19 @@ const MATH = /\$\$([^$]+)\$\$|\$(?!\s)([^$]+?)(?<!\s)\$(?!\d)/g;
 // wherever they are, so they have to be outside `\text`
 const NOT_WORDS = /(<su[bp]>[^<]*<\/su[bp]>|<\/?(?:b|i|em|sup|sub|span)\b[^>]*>|·|&lt;|&gt;|<|>)/i;
 
+// a brace is escaped. a backslash would start a command, so the words are closed before it and it is drawn as the
+// symbol, then the words go on
+function escapeInWords(char: string): string {
+  return char === "\\" ? "}{\\backslash}\\text{" : `\\${char}`;
+}
+
 function wordsAsTex(words: string): string {
   return words
     .split(NOT_WORDS)
     .map((part, i) => {
       if (i % 2 === 0) {
         // a `$` in the formula would end it early, so one left in the words is swapped for a lookalike
-        return part && `\\text{${part.replace(/[{}]/g, "\\$&").replaceAll("$", "＄")}}`;
+        return part && `\\text{${part.replace(/[\\{}]/g, escapeInWords).replaceAll("$", "＄")}}`;
       }
       const script = /^<su([bp])>([^<]*)/i.exec(part);
       if (script) return `{}${script[1]!.toLowerCase() === "p" ? "^" : "_"}{\\text{${script[2]}}}`;

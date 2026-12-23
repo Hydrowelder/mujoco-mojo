@@ -82,16 +82,9 @@ __all__ = [
     "SiteSphere",
 ]
 
-_site_attr = (
-    "name",
-    "class_",
-    "type",
-    "group",
-    "pose",
-    "material",
-    "rgba",
-    "user",
-)
+# the reference lists the attributes of a shape (`size`, `fromto`, `mesh`) between these two
+_site_start = ("name", "class_", "type", "group", "material")
+_site_end = ("pose", "user")
 
 
 class SiteBase(XMLModel, ABC):
@@ -680,27 +673,23 @@ class SiteBase(XMLModel, ABC):
                     case "quat":
                         val = self.rt_quat(state)
 
-                        for v, col in zip(val, channel_columns(channel, state, "wxyz")):
-                            signal_manager.post(float(v), col)
+                        signal_manager.post_many(
+                            val, channel_columns(channel, state, "wxyz")
+                        )
                         continue
                     case _:
                         continue
 
                 if val.ndim == 1 and len(val) <= 3:
                     # vector output (x, y, z + magnitude)
-                    mag = norm(val)
-                    full_vec = np.append(val, mag)
-
-                    for v, col in zip(
-                        full_vec, channel_columns(channel, state, "xyzm")
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_vector(
+                        val, channel_columns(channel, state, "xyzm")
+                    )
                 else:
                     # longer arrays (or matrices like xmat), use flattened indices
-                    for v, col in zip(
-                        val.flatten(), channel_columns(channel, state, MATRIX_ATTRS)
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_many(
+                        val.ravel(), channel_columns(channel, state, MATRIX_ATTRS)
+                    )
 
         signal_manager.register_sampler(sample)
 
@@ -708,10 +697,7 @@ class SiteBase(XMLModel, ABC):
 class SiteSphere(SiteBase):
     """This element creates a sphere site."""
 
-    attributes = (
-        *_site_attr,
-        "size",
-    )
+    attributes = (*_site_start, "rgba", "size", *_site_end)
     type: Literal[GeomType.SPHERE] = GeomType.SPHERE
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors. The keywords have the following meaning:
 
@@ -727,7 +713,7 @@ class SiteSphere(SiteBase):
 class SiteCapsule(SiteBase):
     """This element creates a capsule site."""
 
-    attributes = (*_site_attr, "size", "fromto")
+    attributes = (*_site_start, "rgba", "size", "fromto", *_site_end)
     type: Literal[GeomType.CAPSULE] = GeomType.CAPSULE
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors.
 
@@ -747,7 +733,7 @@ class SiteCapsule(SiteBase):
 class SiteEllipsoid(SiteBase):
     """This element creates a ellipsoid site."""
 
-    attributes = (*_site_attr, "size", "fromto")
+    attributes = (*_site_start, "rgba", "size", "fromto", *_site_end)
     type: Literal[GeomType.ELLIPSOID] = GeomType.ELLIPSOID
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors.
 
@@ -767,7 +753,7 @@ class SiteEllipsoid(SiteBase):
 class SiteCylinder(SiteBase):
     """This element creates a cylinder site."""
 
-    attributes = (*_site_attr, "size", "fromto")
+    attributes = (*_site_start, "rgba", "size", "fromto", *_site_end)
     type: Literal[GeomType.CYLINDER] = GeomType.CYLINDER
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors.
 
@@ -787,7 +773,7 @@ class SiteCylinder(SiteBase):
 class SiteBox(SiteBase):
     """This element creates a box site."""
 
-    attributes = (*_site_attr, "size", "fromto")
+    attributes = (*_site_start, "rgba", "size", "fromto", *_site_end)
     type: Literal[GeomType.BOX] = GeomType.BOX
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors.
 
@@ -807,10 +793,7 @@ class SiteBox(SiteBase):
 class SiteMesh(SiteBase, ProximityMixin):
     """This element creates a mesh site."""
 
-    attributes = (
-        *_site_attr,
-        "mesh",
-    )
+    attributes = (*_site_start, "mesh", "rgba", *_site_end)
     type: Literal[GeomType.MESH] = GeomType.MESH
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors."""
 

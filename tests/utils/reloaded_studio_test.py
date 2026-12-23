@@ -23,7 +23,7 @@ from reloaded_fakes import make_state
 
 import mujoco_mojo.utils.layers.reloaded.backends.studio as studio_module
 from mujoco_mojo.settings import ReloadedStudioSettings
-from mujoco_mojo.typing import StudioGraphics
+from mujoco_mojo.typing import StudioGraphics, UserInterface
 from mujoco_mojo.utils.layers.reloaded.backends import (
     StudioBackend,
     ViewerUnavailableError,
@@ -776,7 +776,8 @@ def test_the_browser_viewer_comes_up_stays_alive_and_goes_away_again(
         port = int(info.url.rstrip("/").rsplit(":", 1)[1])
         assert port >= 8100
         assert info.tunnel_command is None
-        assert info.warning is not None and "authentication" in info.warning
+        # it listens on this machine only, so there is nothing to warn about
+        assert info.warning is None
         assert backend.is_running()
         assert backend.failure is None
         # Studio's own box of addresses is held back, since Reloaded says where to go itself
@@ -939,6 +940,112 @@ def test_a_viewer_that_cannot_start_ends_the_start_with_its_own_reason(
     assert fake_viewer.closed
     assert not backend.is_running()
     assert not [t for t in threading.enumerate() if t.name == "studio-pump"]
+
+
+def test_the_browser_viewer_listens_on_this_machine_only_unless_told_otherwise(
+    fake_viewer: FakeHandle,
+    controls: FakeControls,
+    tmp_path: Path,
+    listener: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    probed: list[str] = []
+
+    def find_free_port(host: str, start: int) -> int:
+        probed.append(host)
+        return listener
+
+    monkeypatch.setattr(studio_module, "find_free_port", find_free_port)
+    backend = started_backend(controls, tmp_path)
+
+    backend.start(make_state())
+    info = backend.connection_info()
+    backend.close()
+
+    # the viewer is asked to be private, and the port is probed on the address it will listen on
+    assert fake_viewer.configs[0].private is True
+    assert probed == ["127.0.0.1"]
+    assert info is not None and info.warning is None
+
+
+def test_the_browser_viewer_is_open_to_the_network_only_when_asked_and_says_so(
+    fake_viewer: FakeHandle,
+    controls: FakeControls,
+    tmp_path: Path,
+    listener: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    probed: list[str] = []
+
+    def find_free_port(host: str, start: int) -> int:
+        probed.append(host)
+        return listener
+
+    monkeypatch.setattr(studio_module, "find_free_port", find_free_port)
+    backend = StudioBackend(
+        xml_path=lambda: tmp_path / "model.xml", web=True, host="0.0.0.0"
+    )
+    backend.attach(controls)
+
+    backend.start(make_state())
+    info = backend.connection_info()
+    backend.close()
+
+    assert fake_viewer.configs[0].private is False
+    assert probed == ["0.0.0.0"]
+    assert info is not None and info.warning == studio_module.WEB_WARNING
+    assert "open to the network" in info.warning
+
+
+@pytest.mark.parametrize("host", ["192.168.1.5", "", "example.com"])
+def test_an_address_the_browser_viewer_cannot_listen_on_is_refused(
+    fake_viewer: FakeHandle, controls: FakeControls, tmp_path: Path, host: str
+) -> None:
+    backend = StudioBackend(
+        xml_path=lambda: tmp_path / "model.xml", web=True, host=host
+    )
+    backend.attach(controls)
+
+    with pytest.raises(ViewerUnavailableError, match="every network interface"):
+        backend.start(make_state())
+
+    # nothing was launched
+    assert fake_viewer.configs == []
+
+
+def test_the_default_host_keeps_the_browser_viewer_on_this_machine() -> None:
+    from mujoco_mojo.settings import GeneralSettings
+
+    assert GeneralSettings().default_host == studio_module.LOOPBACK_HOST
+
+
+def test_the_command_line_probes_the_port_only_for_the_browser_viewer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mujoco_mojo.utils.layers import cli
+
+    probed: list[tuple[str, int]] = []
+    monkeypatch.setattr(
+        cli, "find_free_port", lambda host, port: probed.append((host, port)) or port
+    )
+
+    assert cli._web_viewer_port(UserInterface.OPENGL, "127.0.0.1", 8000) is None
+    assert probed == []
+    assert cli._web_viewer_port(UserInterface.WEB, "127.0.0.1", 8000) == 8000
+    assert probed == [("127.0.0.1", 8000)]
+
+
+def test_the_command_line_refuses_a_host_the_browser_viewer_cannot_use(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import typer
+
+    from mujoco_mojo.utils.layers import cli
+
+    monkeypatch.setattr(cli, "find_free_port", lambda host, port: port)
+
+    with pytest.raises(typer.Exit):
+        cli._web_viewer_port(UserInterface.WEB, "192.168.1.5", 8000)
 
 
 @pytest.mark.parametrize("web", [True, False], ids=["web", "native"])

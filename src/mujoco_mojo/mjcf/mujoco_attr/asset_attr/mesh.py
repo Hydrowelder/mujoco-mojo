@@ -21,6 +21,7 @@ import numpy as np
 from pydantic import Field, field_validator, model_validator
 
 from mujoco_mojo.mjcf.dependency_path import DepPath
+from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import Inertia, MaterialName, MeshName, Vec3, Vec4
 from mujoco_mojo.utils.log import get_logger
@@ -49,12 +50,16 @@ __all__ = [
     "MeshWedge",
 ]
 
-_mesh_attr = (
+# the reference lists `material` last, after the `builtin` and `params` of a builtin mesh
+_mesh_start = (
     "name",
     "class_",
     "content_type",
-    "scale",
     "file",
+    "scale",
+    "inertia",
+    "smoothnormal",
+    "maxhullvert",
     "vertex",
     "normal",
     "texcoord",
@@ -62,11 +67,10 @@ _mesh_attr = (
     "facetexcoord",
     "refpos",
     "refquat",
-    "smoothnormal",
-    "maxhullvert",
-    "inertia",
-    "material",
 )
+_mesh_attr = (*_mesh_start, "material")
+# every builtin mesh writes its shape and a `params` attribute that packs its per-shape fields
+_builtin_mesh_attr = (*_mesh_start, "builtin", "params", "material")
 
 
 class MeshAttributes(TypedDict):
@@ -175,6 +179,10 @@ class MeshBase(XMLModel, ABC):
                 msg = f"Mesh {self.name}: file/vertex cannot be combined with a builtin shape ({file_provided=}, {vertex_provided=})."
                 logger.error(msg)
                 raise ValueError(msg)
+            return self
+
+        # a plugin makes the geometry, so neither is needed (MuJoCo accepts a vertex beside one)
+        if getattr(self, "plugin", None) is not None:
             return self
 
         # otherwise (a plain file/vertex mesh), assert that exactly one of the two is defined
@@ -354,7 +362,7 @@ class Mesh(MeshBase):
     """
     This element creates a mesh asset, which can then be referenced from geoms. If the referencing geom type is mesh the mesh is instantiated in the model, otherwise a geometric primitive is automatically fitted to it; see the geom element below.
 
-    MuJoCo works with triangulated meshes. They can be loaded from binary STL files, OBJ files or MSH files with custom format described below, or vertex and face data specified directly in the XML. Software such as MeshLab can be used to convert from other mesh formats to STL or OBJ. While any collection of triangles can be loaded as a mesh and rendered, collision detection works with the convex hull of the mesh as explained in Collision detection. The mesh appearance (including texture mapping) is controlled by the material and rgba attributes of the referencing geom, similarly to height fields.
+    MuJoCo works with triangulated meshes. They can be loaded from binary STL files, OBJ files or MSH files with custom format described below, or vertex and face data specified directly in the XML. Software such as MeshLab can be used to convert from other mesh formats to STL or OBJ. While any collection of triangles can be loaded as a mesh and rendered, collision detection works with the convex hull of the mesh as explained in Collision detection. For collisions, nearly coplanar hull faces (whose normals are within 0.01 rad) are merged into flat polygons, and hull vertices slightly protruding from such a polygon are ignored, so the collision shape can be slightly smaller than the convex hull. The mesh appearance (including texture mapping) is controlled by the material and rgba attributes of the referencing geom, similarly to height fields.
 
     Meshes can have explicit texture coordinates instead of relying on the automated texture mapping mechanism. When provided, these explicit coordinates have priority. Note that texture coordinates can be specified with OBJ files and MSH files, as well as explicitly in the XML with the texcoord attribute, but not via STL files. These mechanism cannot be mixed. So if you have an STL mesh, the only way to add texture coordinates to it is to convert to one of the other supported formats.
 
@@ -398,6 +406,11 @@ class Mesh(MeshBase):
     builtin: Literal["none"] = "none"
 
     xml_ignored_attributes = ("builtin",)
+
+    children = ("plugin",)
+
+    plugin: Plugin | None = None
+    """Associate this mesh with an engine plugin. Either plugin or instance are required."""
 
     @classmethod
     def new_from_trimesh(
@@ -567,7 +580,7 @@ class MeshSphere(MeshBase):
 
     builtin: Literal["sphere"] = "sphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("subdivision",)
 
     subdivision: int
@@ -597,7 +610,7 @@ class MeshHemisphere(MeshBase):
 
     builtin: Literal["hemisphere"] = "hemisphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution",)
 
     resolution: int
@@ -627,7 +640,7 @@ class MeshCone(MeshBase):
 
     builtin: Literal["cone"] = "cone"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("nvert", "radius")
 
     nvert: int
@@ -669,7 +682,7 @@ class MeshSupersphere(MeshBase):
 
     builtin: Literal["supersphere"] = "supersphere"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "e", "n")
 
     resolution: int
@@ -714,7 +727,7 @@ class MeshTorus(MeshBase):
 
     builtin: Literal["supertorus"] = "supertorus"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "radius", "s", "t")
 
     resolution: int
@@ -771,7 +784,7 @@ class MeshWedge(MeshBase):
 
     builtin: Literal["wedge"] = "wedge"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("res_phi", "res_theta", "fov_phi", "fov_theta", "gamma")
 
     res_phi: int
@@ -836,7 +849,7 @@ class MeshPlate(MeshBase):
 
     builtin: Literal["plate"] = "plate"
 
-    attributes = (*_mesh_attr, "builtin", "params")
+    attributes = _builtin_mesh_attr
     non_xml_fields = ("res_x", "res_y")
 
     res_x: int
@@ -858,10 +871,6 @@ class MeshPlate(MeshBase):
     def params(self) -> tuple[int, int]:
         """Packs `res_x`/`res_y` into the single `params` attribute real MuJoCo actually expects for a procedural mesh (the per-shape fields above are mojo's own friendlier surface)."""
         return (self.res_x, self.res_y)
-
-
-# every builtin mesh writes its shape and a `params` attribute that packs its per-shape fields
-_builtin_mesh_attr = (*_mesh_attr, "builtin", "params")
 
 
 class _MeshCountSpacing(MeshBase, ABC):

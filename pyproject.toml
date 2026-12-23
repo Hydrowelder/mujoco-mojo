@@ -16,7 +16,7 @@ dependencies = [
     "markdown-it-py>=4.0.0",
     "matplotlib>=3.10.8",
     "mediapy>=1.2.7",
-    "mujoco>=4.1.0",
+    "mujoco>=4.2.0",
     "numpy>=2.4.1",
     "numpydantic>=1.7.0",
     "pillow>=12.3.0",
@@ -68,13 +68,16 @@ keywords = [
     "simulation",
     "monte-carlo",
     "physics",
+    "multibody-dynamics",
+    "optimization",
+    "sensitivity-analysis",
     "pydantic",
     "orchestration",
     "mjcf",
 ]
 
 [project.optional-dependencies]
-docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.0"]
+docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
 examples = ["mink>=1.4.0"]
 mesh-decomp = ["coacd>=1.0.7"]
 optimize = [
@@ -110,6 +113,7 @@ dev = [
     "playwright>=1.65.0",
     "pybind11-stubgen>=2.5.5",
     "pyright[nodejs]>=1.1.411",
+    "pytest-xdist>=3.9.0",
     "pytest>=9.1.1",
     "ruff>=0.16.6",
     "scipy-stubs[scipy]>=1.17.0.2",
@@ -202,6 +206,8 @@ possibly-unresolved-reference = "warn"
 unsound-return = "error"
 
 [tool.pytest.ini_options]
+# one worker per logical core, at most 8 (more was slower here). `-n 0` runs in one process
+addopts = ["-n", "logical", "--maxprocesses", "8"]
 filterwarnings = [
     "error",
     # key_value (a pydantic-ai dependency) declares a class using

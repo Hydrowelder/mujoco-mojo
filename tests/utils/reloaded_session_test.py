@@ -175,8 +175,10 @@ def test_the_studio_settings_default_to_the_options_studio_opens_with() -> None:
 def test_every_option_studio_can_open_with_has_a_setting() -> None:
     """A Studio that adds an option fails this, which is the cue to add the setting."""
     studio_config = pytest.importorskip("mujoco.studio.app").Config
+    # these place the windows of a plugin's `HostedGui`, and Reloaded's plugins have none
+    hosted_gui_options = {"hosted_guis", "hosted_gui_default_dock"}
 
-    assert {f.name for f in fields(studio_config)} <= set(
+    assert {f.name for f in fields(studio_config)} - hosted_gui_options <= set(
         ReloadedStudioSettings.model_fields
     )
 

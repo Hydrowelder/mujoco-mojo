@@ -2,14 +2,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  duplicateLabTab,
+  copyName,
+  tabLabel,
   evictLabData,
   evictedPlottedColumns,
   isReusableLabTab,
+  labMatches,
+  followRewrites,
+  labSaveUrl,
   labTabFor,
   labUrl,
+  reloadLabTab,
+  tabsChangedElsewhere,
   legacyLabTabs,
   makeBlankLabTab,
+  circularSignals,
+  missingSignals,
+  placeLabTab,
   resolveLabSchemas,
   staleLabs,
   type LabSchema,
@@ -32,6 +41,7 @@ const schema = (name: string, ins: string[]): LabSchema => ({
   ...raw(name, ins, ["o"]),
   valid: true,
   missing: [],
+  circular: [],
 });
 
 const tab = (over: Partial<LabTab> = {}): LabTab => ({
@@ -56,6 +66,17 @@ describe("labUrl", () => {
   it("is the lab route plus the encoded name", () => {
     expect(labUrl("raw")).toBe("/mosaic/api/lab/raw");
     expect(labUrl("my lab/sub#1")).toBe("/mosaic/api/lab/my%20lab/sub%231");
+  });
+});
+
+describe("labMatches", () => {
+  it("finds a lab by its name or by anything its notes say, in any case", () => {
+    const lab = { name: "box/speed", notes: ["Smoothed to hide the solver's jitter"] };
+
+    expect(labMatches(lab, "SPEED")).toBe(true);
+    expect(labMatches(lab, "jitter")).toBe(true);
+    expect(labMatches(lab, "torque")).toBe(false);
+    expect(labMatches({ name: "plain" }, "jitter")).toBe(false);
   });
 });
 
@@ -173,6 +194,87 @@ describe("resolveLabSchemas", () => {
   });
 });
 
+describe("circular labs", () => {
+  const resolve = (...labs: RawLabSchema[]) => {
+    const { schemas } = resolveLabSchemas(labs, ["x"]);
+    return Object.fromEntries(schemas.map((s) => [s.name, s]));
+  };
+
+  it("marks a loop and what reads it, and not a lab broken for another reason", () => {
+    const found = resolve(
+      raw("a", ["Lab/b/o"], ["o"]),
+      raw("b", ["Lab/a/o"], ["o"]),
+      raw("reader", ["Lab/a/o", "gone"], ["o"]),
+      raw("base", ["gone"], ["o"]),
+      raw("top", ["Lab/base/o"], ["o"]),
+      raw("self", ["Lab/self/o"], ["o"]),
+      raw("orphan", ["Lab/deleted/o"], ["o"]),
+    );
+    expect(found.a?.circular).toEqual(["Lab/b/o"]);
+    expect(found.b?.circular).toEqual(["Lab/a/o"]);
+    expect(found.reader?.circular).toEqual(["Lab/a/o"]);
+    expect(found.self?.circular).toEqual(["Lab/self/o"]);
+    expect(found.top).toMatchObject({ valid: false, circular: [] });
+    expect(found.orphan).toMatchObject({ valid: false, circular: [] });
+  });
+
+  it("runs a chain listed from its far end, however long", () => {
+    const chain = Array.from({ length: 20000 }, (_, i) => raw(`l${i}`, [i ? `Lab/l${i - 1}/o` : "x"], ["o"]));
+    const { schemas } = resolveLabSchemas(chain.reverse(), ["x"]);
+    expect(schemas.every((s) => s.valid)).toBe(true);
+  });
+
+  it("finds what an unsaved graph reads from a loop or from itself", () => {
+    const schemas = [
+      { name: "a", circular: ["Lab/b/o"] },
+      { name: "base", circular: [] },
+    ];
+    const missing = ["Lab/a/o", "Lab/base/o", "Lab/mine/o", "gone"];
+    expect(circularSignals(missing, schemas, "mine")).toEqual(["Lab/a/o", "Lab/mine/o"]);
+  });
+});
+
+describe("missingSignals", () => {
+  const node = (type: string, column?: string) => ({ type, properties: { column } });
+  const graph = {
+    nodes: [
+      node("Signal/signal_in", "gone"),
+      node("Signal/signal_in", "a"),
+      node("Signal/signal_in", "gone"),
+      node("Signal/signal_in", ""),
+      node("Smoothing/low_pass", "other"),
+    ],
+  };
+
+  it("lists each column a Signal In reads that the trial lacks, once", () => {
+    expect(missingSignals(graph, ["a"])).toEqual(["gone"]);
+  });
+
+  it("leaves out a signal that only an Inspector reads, however far off", () => {
+    const wired = {
+      nodes: [
+        { id: 1, type: "Signal/signal_in", properties: { column: "shown" } },
+        { id: 2, type: "Smoothing/low_pass" },
+        { id: 3, type: "Display/inspector" },
+        { id: 4, type: "Signal/signal_in", properties: { column: "used" } },
+        { id: 5, type: "Signal/signal_out" },
+      ],
+      links: [
+        [1, 1, 0, 2, 0, "signal"],
+        [2, 2, 0, 3, 1, "signal"],
+        [3, 4, 0, 3, 2, "signal"],
+        [4, 4, 0, 5, 0, "signal"],
+      ],
+    };
+    expect(missingSignals(wired, ["a"])).toEqual(["used"]);
+  });
+
+  it("finds nothing before the columns are known, or with no graph", () => {
+    expect(missingSignals(graph, [])).toEqual([]);
+    expect(missingSignals(null, ["a"])).toEqual([]);
+  });
+});
+
 describe("makeBlankLabTab", () => {
   it("is untitled, empty and clean", () => {
     expect(makeBlankLabTab()).toMatchObject({
@@ -217,54 +319,27 @@ describe("legacyLabTabs", () => {
   });
 });
 
-describe("duplicateLabTab", () => {
-  const source = (): LabTab =>
-    tab({
-      id: "src",
-      name: "alpha",
-      graph: { nodes: [{ id: 1 }] },
-      savedState: "saved",
-      dirty: false,
-      viewport: { scale: 2, offset: [3, 4] },
-    });
-
-  it("appends copy to the name and gets its own id", () => {
-    const dup = duplicateLabTab(source());
-    expect(dup.name).toBe("alpha copy");
-    expect(dup.id).not.toBe("src");
+describe("tabLabel", () => {
+  it("is the lab's own name", () => {
+    expect(tabLabel("arm/speed", ["arm/speed", "leg/pos", ""])).toBe("speed");
+    expect(tabLabel("arm/speed", ["arm/speed", "arm/speed"])).toBe("speed");
   });
 
-  it("copies the graph deeply", () => {
-    const src = source();
-    const dup = duplicateLabTab(src);
-    expect(dup.graph).toEqual(src.graph);
-    expect(dup.graph).not.toBe(src.graph);
-    (dup.graph as { nodes: unknown[] }).nodes.push({ id: 2 });
-    expect((src.graph as { nodes: unknown[] }).nodes).toHaveLength(1);
+  it("has the folders when two open labs share a name", () => {
+    const open = ["arm/speed", "leg/speed", "speed"];
+    expect(open.map((name) => tabLabel(name, open))).toEqual(open);
+  });
+});
+
+describe("copyName", () => {
+  it("is the first free name beside the lab", () => {
+    expect(copyName("arm/speed", ["arm/speed"])).toBe("arm/speed_copy");
+    expect(copyName("speed", ["speed", "speed_copy", "speed_copy_2"])).toBe("speed_copy_3");
   });
 
-  it("copies the pan and zoom", () => {
-    const src = source();
-    const dup = duplicateLabTab(src);
-    expect(dup.viewport).toEqual({ scale: 2, offset: [3, 4] });
-    expect(dup.viewport).not.toBe(src.viewport);
-  });
-
-  it("starts out unsaved, since it has no file of its own yet", () => {
-    const dup = duplicateLabTab(source());
-    expect(dup.savedState).toBeNull();
-    expect(dup.dirty).toBe(true);
-  });
-
-  it("copies an untitled, empty tab as another clean one", () => {
-    const dup = duplicateLabTab(tab({ name: "", graph: null, viewport: null }));
-    expect(dup).toMatchObject({ name: "", graph: null, viewport: null, savedState: null, dirty: false });
-  });
-
-  it("keeps an untitled tab untitled even when it has a graph", () => {
-    const dup = duplicateLabTab(tab({ name: "", graph: { n: 1 } }));
-    expect(dup.name).toBe("");
-    expect(dup.dirty).toBe(true);
+  it("cuts a long name so the suffix survives", () => {
+    const long = `arm/${"a".repeat(64)}`;
+    expect(copyName(long, [long])).toBe(`arm/${"a".repeat(59)}_copy`);
   });
 });
 
@@ -272,9 +347,56 @@ describe("labTabFor", () => {
   it("is a clean tab holding the lab as loaded", () => {
     const graph = { nodes: [] };
     const t = labTabFor("alpha", graph);
-    expect(t).toMatchObject({ name: "alpha", savedState: null, viewport: null, dirty: false });
+    expect(t).toMatchObject({ name: "alpha", savedAs: "alpha", savedState: null, viewport: null, dirty: false });
     expect(t.graph).toBe(graph);
     expect(t.id).toMatch(/^t[0-9a-z]+$/);
+  });
+});
+
+describe("labSaveUrl", () => {
+  it("asks for a new lab anywhere the tab does not already hold", () => {
+    expect(labSaveUrl("b", "a", "r1")).toBe("/mosaic/api/lab/b?create=true");
+    expect(labSaveUrl("b")).toBe("/mosaic/api/lab/b?create=true");
+  });
+
+  it("saves over its own lab only as last seen", () => {
+    expect(labSaveUrl("a", "a", "r1")).toBe("/mosaic/api/lab/a?expect=r1");
+    expect(labSaveUrl("a", "a")).toBe("/mosaic/api/lab/a");
+  });
+});
+
+describe("labs changed somewhere else", () => {
+  const saved = (name: string, revision: string): LabSchema => ({ ...schema(name, []), revision });
+
+  it("are the tabs whose lab is at another revision", () => {
+    const tabs = [
+      tab({ id: "same", savedAs: "a", revision: "1" }),
+      tab({ id: "changed", savedAs: "b", revision: "1" }),
+      tab({ id: "changedAndEdited", savedAs: "b", revision: "1", dirty: true }),
+      tab({ id: "gone", savedAs: "c", revision: "1" }),
+      tab({ id: "neverSaved" }),
+      tab({ id: "unknown", savedAs: "b" }),
+      tab({ id: "unknownAndEdited", savedAs: "b", dirty: true }),
+    ];
+    const found = tabsChangedElsewhere(tabs, [saved("a", "1"), saved("b", "2")]);
+    expect(found.map((t) => t.id)).toEqual(["changed", "changedAndEdited", "unknown"]);
+  });
+
+  it("are read into a clean tab", () => {
+    const t = tab({ savedState: "{}", dirty: true, revision: "1" });
+    const graph = { nodes: [] };
+    reloadLabTab(t, graph, "2");
+    expect(t).toMatchObject({ graph, revision: "2", savedState: null, dirty: false });
+  });
+
+  it("leave a tab in step with a lab a move rewrote", () => {
+    const tabs = [
+      tab({ savedAs: "a", revision: "1" }),
+      tab({ savedAs: "a", revision: "0" }),
+      tab({ savedAs: "b", revision: "1" }),
+    ];
+    followRewrites(tabs, { a: ["1", "2"] });
+    expect(tabs.map((t) => t.revision)).toEqual(["2", "0", "1"]);
   });
 });
 
@@ -287,6 +409,26 @@ describe("isReusableLabTab", () => {
     expect(isReusableLabTab(tab({ name: "alpha", dirty: false }))).toBe(false);
     expect(isReusableLabTab(tab({ name: "", dirty: true }))).toBe(false);
     expect(isReusableLabTab(tab({ name: "alpha", dirty: true }))).toBe(false);
+  });
+});
+
+describe("placeLabTab", () => {
+  const kept = tab({ id: "a", name: "kept" });
+  const peeked = tab({ id: "b", name: "peeked", preview: true });
+  const blank = tab({ id: "c" });
+  const opened = tab({ id: "d", name: "opened", preview: true });
+  const ids = (tabs: LabTab[]) => tabs.map((t) => t.id);
+
+  it("takes the place of the previewed tab, whichever tab is showing", () => {
+    expect(ids(placeLabTab([peeked, kept], "a", opened))).toEqual(["d", "a"]);
+  });
+
+  it("fills a blank tab that is showing before that", () => {
+    expect(ids(placeLabTab([peeked, blank], "c", opened))).toEqual(["b", "d"]);
+  });
+
+  it("is added at the end when there is neither", () => {
+    expect(ids(placeLabTab([kept, blank], "a", opened))).toEqual(["a", "c", "d"]);
   });
 });
 

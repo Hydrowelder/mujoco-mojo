@@ -10,7 +10,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
@@ -31,6 +31,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.dataframe import ColumnManifest
+from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.sensai import (
     CHAT_AGENT,
@@ -39,7 +40,7 @@ from mujoco_mojo.utils.sensai import (
     usage_limits,
 )
 from mujoco_mojo.utils.sensai.agents.chat import (
-    PlotEditFailed,
+    EditFailed,
     chat_agent,
     tours_after_answer,
 )
@@ -60,6 +61,9 @@ from mujoco_mojo.utils.sensai.errors import error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
+from mujoco_mojo.utils.sensai.tools.lab_check import free_lab_name, with_lab_signals
+from mujoco_mojo.utils.sensai.tools.lab_graph_delta import LabDraft
+from mujoco_mojo.utils.sensai.tools.plot_summary import parse_plots
 from mujoco_mojo.utils.sensai.tools.tour import PageControl, with_settings
 from mujoco_mojo.utils.sensai.tools.ui_map import with_ui_map
 from mujoco_mojo.utils.log import get_logger, quiet_in_terminal
@@ -127,6 +131,17 @@ def _build_context_block(deps: SensAIDeps) -> str:
 
     if page := page_note(deps.page):
         lines.append(page)
+
+    if deps.lab.graph.nodes and not deps.lab.new:
+        outputs = [
+            str(n.properties.get("label"))
+            for n in deps.lab.graph.nodes
+            if n.kind == "signal_out" and n.properties.get("label")
+        ]
+        lines.append(
+            f"Signal Lab: a lab is open ({len(deps.lab.graph.nodes)} nodes, "
+            f"outputs: {', '.join(outputs) or 'none'})"
+        )
 
     if note := deps.open_trial_note():
         lines.append(note)
@@ -210,6 +225,19 @@ def _to_history(conversation: Sequence[ModelMessage]) -> list[HistoryEntry]:
     return entries
 
 
+class OpenLab(BaseModel):
+    """A tab of the Signal Lab."""
+
+    tab_id: str
+    """The browser's id of the tab."""
+
+    name: str = ""
+    """The name the tab shows."""
+
+    graph: dict[str, Any] | None = None
+    """The tab's lab as LiteGraph writes it, or None for one that was never opened. It is validated separately, so a graph that cannot be read does not fail the message."""
+
+
 class ChatRequest(BaseModel):
     """Request body for the chat endpoint."""
 
@@ -243,6 +271,12 @@ class ChatRequest(BaseModel):
 
     versus: VersusState | None = None
     """Versus mode as the trial viewer has it, or None when the message did not come from a trial viewer."""
+
+    lab: OpenLab | None = None
+    """The tab the Signal Lab has open, or None when it has none."""
+
+    other_plots: list[dict[str, Any]] = Field(default_factory=list)
+    """The configs of the trial viewer's other plot tabs, so the lab agent can build from what they plot. One that is not a plot config is ignored."""
 
     trial_num: int | None = None
     """The number of the trial open in the trial viewer, or None when the message did not come from one."""
@@ -278,6 +312,7 @@ _DELEGATION_TOOL_ROUTES = {
     "ask_job_status_agent": "job_status",
     "ask_column_manifest_agent": "column_manifest",
     "ask_plot_config_agent": "plot_config",
+    "ask_lab_agent": "lab",
     "ask_docs_agent": "docs",
 }
 
@@ -285,6 +320,7 @@ _DELEGATION_TOOL_LABELS = {
     "ask_job_status_agent": "Checking job status...",
     "ask_column_manifest_agent": "Looking up available signals...",
     "ask_plot_config_agent": "Reading the plot configuration...",
+    "ask_lab_agent": "Working in the Signal Lab...",
     "ask_docs_agent": "Looking through the Mojo docs...",
 }
 
@@ -296,7 +332,11 @@ _DELEGATION_TOOL_LABELS = {
 _STOPPED_WHILE: dict[str, tuple[str, str]] = {
     "ask_plot_config_agent": (
         " while changing the plot",
-        " The plot was left as it was. Try asking for one change at a time, with the exact signal name if you know it.",
+        " Try asking for one change at a time, with the exact signal name if you know it.",
+    ),
+    "ask_lab_agent": (
+        " while working on the lab",
+        " Try asking for one change at a time, with the exact signal name if you know it.",
     ),
     "ask_job_status_agent": (
         " while looking at the job",
@@ -319,11 +359,26 @@ def _warn_failed(what: str, exc: BaseException) -> None:
     logger.warning(what, exc_info=exc, extra={"file_only": True})
 
 
-def _stopped_message(delegate: str | None, max_requests: int) -> str:
-    """The error for a message that ran into the request limit of `max_requests`, worded for the specialist that was working on it (none known: the chat agent itself)."""
+_EDITED: dict[str, str] = {
+    "ask_plot_config_agent": "plot",
+    "ask_lab_agent": "lab",
+}
+"""What each editing specialist changes, for saying whether it was left alone."""
+
+
+def _stopped_message(
+    delegate: str | None, max_requests: int, *, kept: bool = False
+) -> str:
+    """The error for a message that ran into the request limit of `max_requests`, worded for the specialist that was working on it (none known: the chat agent itself). `kept` is whether what it had changed by then stays."""
     while_, advice = _STOPPED_WHILE.get(
         delegate or "", ("", " Try rephrasing your request.")
     )
+    if edited := _EDITED.get(delegate or ""):
+        advice = (
+            f" What it had changed in the {edited} so far was kept.{advice}"
+            if kept
+            else f" The {edited} was left as it was.{advice}"
+        )
     return f"SensAI stopped after {max_requests} model requests without finishing{while_}.{advice} The limit is sensai.max_requests in settings."
 
 
@@ -332,11 +387,72 @@ def _with_script(message: str, script: str | None) -> str:
     if script is None:
         return message
     said = _CODE_BLOCK.sub("", message).strip()
-    name = script.removeprefix("def ").split("(", 1)[0]
-    use = f"Paste it into `post_process.py` and add `*{name}(df, column_metadata, once=once)` to the list `trial_records` returns. **Export > Trendify Script** copies the same code."
+    # the plot's function is the last one, after those of the labs it reads
+    name = re.findall(r"^def (\w+)\(", script, re.MULTILINE)[-1]
+    use = f"Paste it into `post_process.py` and add `*{name}(trial)` to the list `generate_records` returns. **Export > Trendify Script** copies the same code."
     return "\n\n".join(
         part for part in (said, f"```python\n{script.rstrip()}\n```", use) if part
     )
+
+
+def _open_lab(lab: OpenLab | None) -> tuple[LabDraft, str | None]:
+    """The draft the lab agent starts from, and the open lab's name. A tab whose graph cannot be read is left alone, and anything built goes to a new one."""
+    if lab is None:
+        return LabDraft(new=True), None
+    try:
+        graph = LabGraph.model_validate(lab.graph or {})
+    except ValidationError as exc:
+        logger.warning("Failed to read the open lab; proceeding without it: %s", exc)
+        return LabDraft(new=True), None
+    return LabDraft(graph=graph), lab.name or None
+
+
+def _new_lab_name(graph: LabGraph) -> str:
+    """A name for a lab SensAI built, from its first output, that no saved lab has, so saving it cannot overwrite one."""
+    label = next(
+        (
+            str(n.properties["label"])
+            for n in graph.nodes
+            if n.kind in ("signal_out", "template_out") and n.properties.get("label")
+        ),
+        "",
+    )
+    return free_lab_name(label)
+
+
+def _lab_update(lab: OpenLab | None, deps: SensAIDeps) -> dict[str, Any] | None:
+    """What the browser is sent of a lab the message changed or built: the tab it changed (None for a new one), its name and its graph. None when there is nothing new."""
+    draft = deps.lab
+    if not draft.graph.nodes and (draft.new or lab is None):
+        return None
+    if draft.new:
+        tab_id = None
+        name = draft.name or _new_lab_name(draft.graph)
+    else:
+        start, _ = _open_lab(lab)
+        if lab is None or (draft.graph == start.graph and not draft.name):
+            return None
+        tab_id = lab.tab_id
+        name = draft.name or lab.name
+    return {
+        "tab_id": tab_id,
+        "name": name,
+        "graph": draft.graph.model_dump(mode="json"),
+    }
+
+
+def _changes(
+    lab: OpenLab | None,
+    plot: PlotConfig | None,
+    deps: SensAIDeps,
+) -> dict[str, dict[str, Any]]:
+    """What the message has changed so far, by the name of the event that carries it: the lab and the plot are sent the same way, and a change that was made is the only one listed."""
+    plot_update = _changed_plot_config(plot, deps.current_plot_config)
+    found = {
+        "lab_update": _lab_update(lab, deps),
+        "plot_config_update": plot_update.model_dump() if plot_update else None,
+    }
+    return {event: update for event, update in found.items() if update is not None}
 
 
 def _tool_calls(trace: ToolTrace) -> list[dict[str, Any]]:
@@ -431,17 +547,24 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             logger.warning(
                 "Failed to parse current_plot_config_json; proceeding without it."
             )
-    column_manifest: ColumnManifest = {
-        "all": body.all_columns,
-        "rotatable_vectors": body.rotatable_vectors,
-        "available_quats": body.available_quats,
-        "column_metadata": body.column_metadata,
-    }
+    column_manifest: ColumnManifest = with_lab_signals(
+        {
+            "all": body.all_columns,
+            "rotatable_vectors": body.rotatable_vectors,
+            "available_quats": body.available_quats,
+            "column_metadata": body.column_metadata,
+        }
+    )
 
+    lab, lab_name = _open_lab(body.lab)
     deps = SensAIDeps(
+        lab=lab,
+        lab_name=lab_name,
         job_status=shared.CURRENT_JOB,
         column_manifest=column_manifest,
         current_plot_config=current_plot_config,
+        other_plots=parse_plots(body.other_plots),
+        user_message=body.message,
         versus=body.versus,
         trial_num=body.trial_num,
         page=body.page if body.page in DOJO_PAGES else None,
@@ -482,8 +605,21 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # tool calls after the fact once the whole run finishes.
         queue: asyncio.Queue[dict[str, str] | None] = asyncio.Queue()
 
+        # what the editing agents have changed, as the browser was last told. each tool
+        # call that goes through sends the lab and the plot as they now are, so the page
+        # shows every step as it is made, not only when the reply is done
+        sent: dict[str, dict[str, Any]] = {}
+
+        async def send_changes() -> None:
+            for event, update in _changes(body.lab, current_plot_config, deps).items():
+                if update != sent.get(event):
+                    sent[event] = update
+                    await queue.put({"event": event, "data": json.dumps(update)})
+
         async def emit(event: str, payload: dict[str, Any]) -> None:
             await queue.put({"event": event, "data": json.dumps(payload)})
+            if event == "tool_end" and payload.get("status") == "ok":
+                await send_changes()
 
         # every tool call of the message, the specialists' included, is recorded and
         # sent as it starts and ends, and the whole list goes with the reply
@@ -537,11 +673,11 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     deps.answer = accumulated
                     # the chat agent's wording stands alone, where "show me that" does not
                     await plan_tour(deps, deps.question or body.message, model, usage)
-            except PlotEditFailed as exc:
-                # the plot agent gave up: its reason is the reply, as it is, with no
-                # model asked to rephrase it (that is what kept re-asking the plot agent)
+            except EditFailed as exc:
+                # the plot or lab agent gave up: its reason is the reply, as it is, with no
+                # model asked to rephrase it (that is what kept re-asking the agent)
                 accumulated = str(exc)
-                capture.routed_to = _DELEGATION_TOOL_ROUTES["ask_plot_config_agent"]
+                capture.routed_to = exc.route
                 await queue.put(
                     {"event": "text_delta", "data": json.dumps({"delta": accumulated})}
                 )
@@ -580,7 +716,9 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # otherwise end as a finished reply that is one word long
         if stream_exc is not None or not accumulated:
             if isinstance(stream_exc, UsageLimitExceeded):
-                detail = _stopped_message(capture.delegate, deps.max_requests)
+                detail = _stopped_message(
+                    capture.delegate, deps.max_requests, kept=bool(sent)
+                )
             elif stream_exc and accumulated:
                 detail = f"The reply was cut off.\n\n{error_message(stream_exc)}"
             elif stream_exc:
@@ -590,34 +728,36 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             if accumulated:
                 # what arrived stays with the error, since it can be most of an answer
                 detail += f"\n\nWhat the model had written:\n\n{accumulated}"
+            if sent and not isinstance(stream_exc, UsageLimitExceeded):
+                detail += "\n\nWhat it had changed before then was kept."
             yield {
                 "event": "error",
                 "data": json.dumps(
-                    {"detail": detail, "tool_calls": _tool_calls(trace)}
+                    {
+                        "detail": detail,
+                        "tool_calls": _tool_calls(trace),
+                        "limit": isinstance(stream_exc, UsageLimitExceeded),
+                    }
                 ),
             }
             return
 
-        plot_config_update = _changed_plot_config(
-            current_plot_config, deps.current_plot_config
-        )
+        changes = _changes(body.lab, current_plot_config, deps)
         versus_update = deps.versus if deps.versus != body.versus else None
         yield {
             "event": "result",
             "data": json.dumps(
                 {
                     "message": _with_script(accumulated, deps.trendify_script),
-                    "plot_config_update": (
-                        plot_config_update.model_dump()
-                        if plot_config_update is not None
-                        else None
-                    ),
+                    "plot_config_update": changes.get("plot_config_update"),
                     "versus_update": (
                         versus_update.model_dump(mode="json")
                         if versus_update is not None
                         else None
                     ),
                     "routed_to": capture.routed_to,
+                    "lab_update": changes.get("lab_update"),
+                    "lab_moves": [move.model_dump() for move in deps.lab_moves],
                     "tour": [step.model_dump() for step in deps.tour],
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),

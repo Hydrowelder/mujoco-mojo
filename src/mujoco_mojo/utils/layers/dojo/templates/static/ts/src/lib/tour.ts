@@ -1,6 +1,7 @@
 // plays a tour: dims the page, rings one control at a time and waits for the user to
 // click it. nothing is ever clicked for them
 
+import { isTextBox } from "./escape-guard";
 import { pickNext } from "./sensai-placeholder";
 import {
   controlArea,
@@ -600,7 +601,7 @@ export function startTour(
   };
 
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || isTextBox(event.target)) return;
     // ends the tour alone, not the menu or fullscreen under it
     event.stopImmediatePropagation();
     stop();

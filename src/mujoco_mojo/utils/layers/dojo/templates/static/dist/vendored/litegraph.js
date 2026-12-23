@@ -8069,7 +8069,7 @@ LGraphNode.prototype.executeAction = function(action)
 
 			//the selection rectangle
             if (this.dragging_rectangle) {
-                ctx.strokeStyle = "#FFF";
+                ctx.strokeStyle = LiteGraph.NODE_BOX_OUTLINE_COLOR;
                 ctx.strokeRect(
                     this.dragging_rectangle[0],
                     this.dragging_rectangle[1],
@@ -9517,7 +9517,7 @@ LGraphNode.prototype.executeAction = function(action)
             color = this.default_link_color;
         }
         if (link != null && this.highlighted_links[link.id]) {
-            color = "#FFF";
+            color = LiteGraph.LINK_HIGHLIGHT_COLOR;
         }
 
         start_dir = start_dir || LiteGraph.RIGHT;
@@ -9657,7 +9657,7 @@ LGraphNode.prototype.executeAction = function(action)
             this.ds.scale > 0.6 &&
             !skip_border
         ) {
-            ctx.strokeStyle = "rgba(0,0,0,0.5)";
+            ctx.strokeStyle = LiteGraph.LINK_BORDER_COLOR;
             ctx.stroke();
         }
 
@@ -9892,7 +9892,7 @@ LGraphNode.prototype.executeAction = function(action)
             }
             w.last_y = y;
             ctx.strokeStyle = outline_color;
-            ctx.fillStyle = "#222";
+            ctx.fillStyle = background_color;
             ctx.textAlign = "left";
 			//ctx.lineWidth = 2;
 			if(w.disabled)

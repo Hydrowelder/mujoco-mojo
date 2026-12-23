@@ -5,11 +5,19 @@ import numpy as np
 import pytest
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.mjcf import Actuator, Body, FreeJoint, GeomSphere, Mujoco, WorldBody
+from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.adhesion import ActuatorAdhesion
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.damper import ActuatorDamper
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.motor import ActuatorMotor
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.position import ActuatorPosition
 from mujoco_mojo.runtime.signal_manager import SignalManager
-from mujoco_mojo.typing import ActuatorControlLimited, ActuatorName, JointName
+from mujoco_mojo.typing import (
+    ActuatorControlLimited,
+    ActuatorName,
+    BodyName,
+    JointName,
+    SensorInterp,
+)
 
 
 @pytest.fixture
@@ -299,3 +307,31 @@ def test_damper_rejects_any_other_ctrllimited(value: ActuatorControlLimited) -> 
             ctrlrange=np.array((0, 1)),
             ctrllimited=value,
         )
+
+
+def test_an_adhesion_actuator_writes_its_history_attributes() -> None:
+    """The reference gives an adhesion actuator `delay`, `nsample` and `interp` like any other, and they reach the compiled model."""
+    adhesion = ActuatorAdhesion(
+        body=BodyName("b"),
+        ctrlrange=(0, 1),
+        nsample=3,
+        interp=SensorInterp.LINEAR,
+        delay=0.002,
+    )
+    model = Mujoco(
+        worldbody=WorldBody(
+            bodies=[
+                Body(
+                    name=BodyName("b"),
+                    freejoints=FreeJoint(),
+                    geoms=[GeomSphere(size=0.1)],
+                )
+            ]
+        ),
+        actuators=[Actuator(adhesions=[adhesion])],
+    )
+
+    compiled = model.to_mj_model()
+
+    assert compiled.actuator_history[0][0] == 3
+    assert compiled.actuator_delay[0] == pytest.approx(0.002)

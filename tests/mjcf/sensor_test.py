@@ -1,9 +1,18 @@
 from pathlib import Path
 
 import mujoco
+import numpy as np
 import pytest
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.mjcf import (
+    GeomSphere,
+    Mujoco,
+    Sensor,
+    SensorDistance,
+    SiteSphere,
+    WorldBody,
+)
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.accelerometer import (
     SensorAccelerometer,
 )
@@ -20,6 +29,7 @@ from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.typing import (
     ActuatorName,
     BodyName,
+    GeomName,
     JointName,
     SensorName,
     SensorObjectType,
@@ -333,3 +343,41 @@ def test_sensor_description_names_the_frame_the_output_is_expressed_in(
         described["Sensors/bav/ballangvel:x"]
         == "Output of ballangvel sensor bav on joint ball, expressed in the local frame of its body"
     )
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        pytest.param({"geom2": GeomName("ball")}, 0.8, id="geom"),
+        pytest.param({"site2": SiteNameType("mark")}, 0.85, id="site"),
+    ],
+)
+def test_a_distance_sensor_can_measure_from_a_site(
+    target: dict[str, str], expected: float
+) -> None:
+    worldbody = WorldBody()
+    worldbody.geoms.append(GeomSphere(name=GeomName("ball"), size=0.1))
+    mark = SiteSphere(name=SiteNameType("mark"), size=0.05)
+    probe = SiteSphere(name=SiteNameType("probe"), size=0.1)
+    probe.pose.pos = np.array((1, 0, 0))
+    worldbody.sites.extend([mark, probe])
+    sensor = SensorDistance(
+        name=SensorName("gap"), site1=SiteNameType("probe"), cutoff=2, **target
+    )
+    xml = Mujoco(sensors=[Sensor(distances=[sensor])], worldbody=worldbody)
+
+    model = xml.to_mj_model()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+
+    assert data.sensor("gap").data[0] == pytest.approx(expected, abs=1e-6)
+
+
+def test_a_collision_sensor_takes_only_one_first_target() -> None:
+    with pytest.raises(ValueError, match="geom1, body1 or site1"):
+        SensorDistance(
+            name=SensorName("gap"),
+            geom1=GeomName("a"),
+            site1=SiteNameType("b"),
+            geom2=GeomName("c"),
+        )

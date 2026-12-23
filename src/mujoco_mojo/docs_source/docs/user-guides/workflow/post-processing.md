@@ -20,19 +20,21 @@ What each trial drew is also listed in CSV files, a row for each trial in `input
 
 ## Change What Is Drawn
 
-`post_process.py` is yours to edit. Pass options to [`generate_records`][mujoco_mojo.utils.post_processing.input_histograms.generate_records].
+`post_process.py` is yours to edit. Its `generate_records` reads the trial as a `TrialData`, whose `input_histogram_records` takes the options of [`generate_records`][mujoco_mojo.utils.post_processing.input_histograms.generate_records].
 
 ``` python
-inputs = mojo.utils.post_processing.input_histograms
-records.extend(
-    inputs.generate_records(
-        trial_dir,
-        categories=["body", "friction"],
-        bins={"mass": 20},
-        colors={**inputs.DEFAULT_COLORS, "drawn": "black"},
-        renderer=trendify.Vector(),
-    )
-)
+def generate_records(trial_dir: Path) -> trendify.RecordList:
+    trial = mojo.utils.post_processing.TrialData.read(trial_dir)
+    inputs = mojo.utils.post_processing.input_histograms
+    return [
+        *trial.input_histogram_records(
+            categories=["body", "friction"],
+            bins={"mass": 20},
+            colors={**inputs.DEFAULT_COLORS, "drawn": "black"},
+            renderer=trendify.Vector(),
+        ),
+        *trial.output_statistics_records(),
+    ]
 ```
 
 Add your own Trendify records to the same list to plot anything else, such as telemetry.
@@ -62,26 +64,27 @@ A rank correlation finds any relationship that steadily rises or falls, straight
 
 The statistics leave out errored trials, which `errors_fail=True` counts as failures in pass rates, and the nominal run, since it was chosen rather than drawn at random. A trial that a requirement terminated counts as a failure in pass rates, and its metrics are left out, since they were measured over a shorter run. An [optimization](#plot-an-optimization) gets a different set, since the optimizer chooses its design variables.
 
-[`generate_records`][mujoco_mojo.utils.post_processing.output_statistics.generate_records] takes options to narrow what is reported or to keep more:
+`trial.output_statistics_records`, which calls [`generate_records`][mujoco_mojo.utils.post_processing.output_statistics.generate_records], takes options to narrow what is reported or to keep more:
 
 ``` python
-records.extend(
-    mojo.utils.post_processing.output_statistics.generate_records(
-        trial_dir,
-        categories=["body", "friction"],
-        outputs=["peak_height", "stays_upright"],
-        include_terminated=True,
-        max_plots=40,
-        coverage=0.9973,
-        confidence=0.9,
-        errors_fail=True,
-        allowed_failures=2,
-        tag_prefix=("results", "contact"),
-    )
-)
+def generate_records(trial_dir: Path) -> trendify.RecordList:
+    trial = mojo.utils.post_processing.TrialData.read(trial_dir)
+    return [
+        *trial.output_statistics_records(
+            categories=["body", "friction"],
+            outputs=["peak_height", "stays_upright"],
+            include_terminated=True,
+            max_plots=40,
+            coverage=0.9973,
+            confidence=0.9,
+            errors_fail=True,
+            allowed_failures=2,
+            tag_prefix=("results", "contact"),
+        ),
+    ]
 ```
 
-A project initialized by an earlier version needs this call added to `generate_records` in its `post_process.py`.
+`TrialData.read` expects every trial to have saved telemetry, and raises `FileNotFoundError` for one that failed before it did. A project initialized by an earlier version needs `trial.output_statistics_records()` added to its `post_process.py`.
 
 ### Work With the Numbers
 
@@ -122,16 +125,21 @@ Inputs that `generate` draws from distributions get histograms as in a Monte Car
 
 One approach to configuring a plot is to use Dojo. The **Trendify Script** export option copies a Python function that recreates the plot you have open or find it in the **Trendify (Python)** tab of the configuration at the bottom of the page.
 
-Paste the function into your post-processing script, then call it with the `once` argument to ensure that records that are only needed for one trial are only executed once.
+Paste the function into your post-processing script and call it with the trial. `generate_records` reads a `mojo.utils.post_processing.TrialData`, which holds everything the trial saved: its telemetry (`df`) and the metadata of each signal (`column_metadata`), what it drew (`named_values`), how its `requirements` and `metrics` came out, its `status`, and the job's `distributions` and `job` status. `is_first` is true for the one trial that should add what a plot needs only once, which the pasted function reads itself.
 
 ``` python
-def trial_records(
-    df, column_metadata, named_values, requirements, distributions, *, once
-) -> trendify.RecordList:
+def generate_records(trial_dir: Path) -> trendify.RecordList:
+    trial = mojo.utils.post_processing.TrialData.read(trial_dir)
     return [
-        *box_motion_records(df, column_metadata, once=once),
+        *trial.input_histogram_records(),
+        *trial.output_statistics_records(),
+        *box_motion_records(trial),
     ]
 ```
+
+`TrialData.read(trial_dir)` is how any script reads a trial.
+
+A plot of a [Signal Lab](../features/dojo/signal-lab.md) output, such as `Lab/box1-speed/speed`, comes with the function of its lab ahead of the plot's, and the plot's function runs it on the trial's `df` before anything else. Paste both. A lab that is not saved, or has a node a script cannot do yet, is noted in a comment with the reason, and its signal is left out of `df`.
 
 SensAI can write it too: ask it for the plot as a Trendify script.
 

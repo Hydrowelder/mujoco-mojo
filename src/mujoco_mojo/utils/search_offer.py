@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import threading
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -37,9 +38,18 @@ class SearchStatus(BaseModel):
     detail: str
     """What to say about that, with how to search by meaning when it does not."""
 
+    signals: Literal["", "indexing", "ready"] = ""
+    """Where the open trial's signals have got in being embedded for `by_meaning` search of them, or empty when they are not searched that way or nothing has asked yet."""
 
-def search_status() -> SearchStatus | None:
-    """How SensAI searches now, or None while it does not answer from the docs. It reads the docs and the API the first time, so call it off the thread that draws."""
+
+def search_status(with_signals: bool = False) -> SearchStatus | None:
+    """
+    How SensAI searches now, or None while it does not answer from the docs. It reads the docs and the API the first time, so call it off the thread that draws.
+
+    Args:
+        with_signals: Whether to say how a trial's signals are searched too, which only the Dojo has.
+
+    """
     sensai = MujocoMojoSettings().sensai
     if not (sensai.enabled and sensai.features.docs):
         return None
@@ -50,13 +60,30 @@ def search_status() -> SearchStatus | None:
     except ModuleNotFoundError:
         return None
 
+    model = sensai.search_model
+    signals: Literal["", "indexing", "ready"] = ""
+    note = ""
+    if (
+        with_signals
+        and sensai.search_signals
+        and model is not SearchModel.NONE
+        and semantic_search.can_use(model)
+        and not semantic_search.has_failed(model)
+    ):
+        signals = semantic_search.signals_state()
+        note = {
+            "indexing": " Your trial's signals are being embedded, and until they are, searches for one match words.",
+            "ready": " The signal pickers and SensAI's plot and lab agents use RAG search on your trial's signals too.",
+            "": " The signal pickers and SensAI's plot and lab agents will use RAG search on your trial's signals once a trial is open.",
+        }[signals]
+
     def basic(advice: str) -> SearchStatus:
         return SearchStatus(
             by_meaning=False,
-            detail=f"SensAI only finds docs that use the same words you do. {advice}",
+            detail=f"SensAI only finds docs that use the same words you do. {advice}{note}",
+            signals=signals,
         )
 
-    model = sensai.search_model
     if model is SearchModel.NONE:
         return basic(
             "Set sensai.search_model to turn on RAG search, which also finds them by what you mean."
@@ -85,7 +112,8 @@ def search_status() -> SearchStatus | None:
             name = str(model)
     return SearchStatus(
         by_meaning=True,
-        detail=f"SensAI finds docs by what you mean, using {name}.",
+        detail=f"SensAI finds docs by what you mean, using {name}.{note}",
+        signals=signals,
     )
 
 

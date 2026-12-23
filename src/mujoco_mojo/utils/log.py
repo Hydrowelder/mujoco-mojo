@@ -1,10 +1,12 @@
 import json
 import logging
+import os
 from functools import lru_cache
 from logging.handlers import QueueHandler, RotatingFileHandler
 from pathlib import Path
 from typing import Any, TypedDict
 
+from filelock import FileLock
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.theme import Theme
@@ -91,6 +93,62 @@ def get_logger(name: str) -> logging.Logger:
     return logger
 
 
+class SharedRotatingFileHandler(RotatingFileHandler):
+    """A `RotatingFileHandler` that stays correct when several processes (the Dojo, the CLI, a runner) log to the same file, which the standard one does not: it judges the size by its own position in the file it opened, so after another process rotated it kept writing into the renamed file and then rotated the new, nearly empty, file as well, leaving one large current log and several tiny backups. This one sizes the file as it is on disk, reopens it when another process replaced it, and rotates under a lock after checking again whether someone else already did."""
+
+    def __init__(
+        self, filename: Path | str, maxBytes: int = 0, backupCount: int = 0
+    ) -> None:
+        super().__init__(filename, maxBytes=maxBytes, backupCount=backupCount)
+        self._rotation_lock = FileLock(f"{self.baseFilename}.lock")
+
+    def _replaced(self) -> bool:
+        """Whether the file at the path is no longer the one this handler has open (another process rotated it)."""
+        if self.stream is None:
+            return False
+        try:
+            on_disk = os.stat(self.baseFilename)
+        except OSError:
+            return True
+        opened = os.fstat(self.stream.fileno())
+        return (on_disk.st_dev, on_disk.st_ino) != (opened.st_dev, opened.st_ino)
+
+    def _reopen_if_replaced(self) -> None:
+        """Opens the file at the path again when another process replaced it."""
+        stream = self.stream
+        if stream is not None and self._replaced():
+            stream.close()
+            self.stream = self._open()
+
+    def _size_on_disk(self) -> int:
+        """The file's size now, which includes what other processes have written."""
+        try:
+            return os.path.getsize(self.baseFilename)
+        except OSError:
+            return 0
+
+    def shouldRollover(self, record: logging.LogRecord) -> bool:
+        """Whether writing `record` takes the file at the path over `maxBytes`."""
+        if self.maxBytes <= 0:
+            return False
+        if self.stream is None:
+            self.stream = self._open()
+        self._reopen_if_replaced()
+        return self._size_on_disk() + len(f"{self.format(record)}\n") >= self.maxBytes
+
+    def doRollover(self) -> None:
+        """Renames the full file and its backups, unless another process just did."""
+        with self._rotation_lock:
+            if self.stream is not None:
+                self._reopen_if_replaced()
+            # whoever held the lock first has already made a fresh file, which must not be rotated again
+            if self._size_on_disk() < self.maxBytes:
+                if self.stream is None:
+                    self.stream = self._open()
+                return
+            super().doRollover()
+
+
 def setup_logger(
     level=logging.INFO,
     terminal: bool = True,
@@ -136,7 +194,7 @@ def setup_logger(
         file_format = (
             "%(asctime)s [%(levelname)s] %(pathname)s:%(lineno)d - %(message)s"
         )
-        file_handler = RotatingFileHandler(
+        file_handler = SharedRotatingFileHandler(
             log_file, maxBytes=max_bytes, backupCount=backup_count
         )
         file_handler.setFormatter(logging.Formatter(file_format))

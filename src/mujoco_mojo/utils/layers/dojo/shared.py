@@ -105,6 +105,9 @@ template_globals["default_lab_sort_mode"] = lambda: (
 template_globals["default_lab_sort_dir"] = lambda: (
     MujocoMojoSettings().dojo.lab_sort_dir.value
 )
+template_globals["format_lab_on_save"] = lambda: (
+    MujocoMojoSettings().dojo.format_lab_on_save
+)
 
 
 def asset_url(name: str) -> str:

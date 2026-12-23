@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { indexProgress, percentDone, POLL_MS, searchStatus, STATUS_POLL_MS } from "./index-progress";
+import { indexProgress, percentDone, POLL_MS, searchLabel, searchStatus, STATUS_POLL_MS } from "./index-progress";
 
 const half = { stage: "Indexing the docs", done: 5, total: 10, left: "about 40s left" };
 
@@ -106,6 +106,27 @@ describe("searchStatus", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith("/search-offer/status");
     expect(status.latest).toEqual(reply);
+    status.destroy();
+  });
+
+  it("labels how searches are made, and says while the signals are being embedded", () => {
+    expect(searchLabel(null)).toBe("Basic search");
+    expect(searchLabel({ by_meaning: false, detail: "" })).toBe("Basic search");
+    expect(searchLabel({ by_meaning: true, detail: "", signals: "" })).toBe("RAG search");
+    expect(searchLabel({ by_meaning: true, detail: "", signals: "ready" })).toBe("RAG search + signals");
+    expect(searchLabel({ by_meaning: false, detail: "", signals: "ready" })).toBe("Basic search + signals");
+    expect(searchLabel({ by_meaning: true, detail: "", signals: "indexing" })).toBe("RAG search, indexing signals...");
+    expect(searchLabel({ by_meaning: false, detail: "", signals: "indexing" })).toBe("Basic search, indexing signals...");
+  });
+
+  it("follows the label from the latest reply", async () => {
+    vi.stubGlobal("fetch", replying({ by_meaning: true, detail: "", signals: "indexing" }));
+    const status = searchStatus();
+
+    status.follow(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(status.label).toBe("RAG search, indexing signals...");
     status.destroy();
   });
 });

@@ -11,7 +11,10 @@ class SpatialSite(XMLModel):
 
     tag = "site"
 
-    attributes = ("site",)
+    attributes = ("site", "capstan")
 
     site: SiteName
     """The name of the site that the tendon must pass through."""
+
+    capstan: float = 0
+    """Capstan friction coefficient `mu` at this site. When positive, the tensions of the tendon on the two sides of the site can differ by up to a factor `e^(mu * theta)`, where `theta` is the angle through which the tendon turns at the site. Not allowed on the first and last site of the path; the requirements on the tendon are listed in capstan friction. See panel (a) of the capstan friction figure."""

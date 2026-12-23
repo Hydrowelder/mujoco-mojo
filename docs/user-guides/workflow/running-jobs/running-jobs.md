@@ -54,6 +54,14 @@ mujoco-mojo run monte-carlo \
     --n-proc 8
 ```
 
+The generator and the runtime can each be named in any of these ways:
+
+| Form                | Function                  | Method of a class                    |
+| :------------------ | :------------------------ | :----------------------------------- |
+| Dotted path         | `sim.generate`            | `sim.Experiment.generate`            |
+| Module and function | `sim:generate`            | `sim:Experiment.generate`            |
+| File and function   | `path/to/sim.py:generate` | `path/to/sim.py:Experiment.generate` |
+
 ---
 
 ## Core Command Arguments

@@ -23,6 +23,7 @@ from mujoco_mojo.runtime.requirements_manager import (
 )
 from mujoco_mojo.runtime.run_control import RunControl
 from mujoco_mojo.runtime.signal_manager import SignalManager
+from mujoco_mojo.runtime.stage_loads import StagedLoads
 from mujoco_mojo.runtime.tracer import Tracer
 from mujoco_mojo.runtime.video_recorder import VideoRecorder
 from mujoco_mojo.stochas import BaseDict, UnitDescriptor
@@ -531,7 +532,8 @@ class RuntimeManager:
             clear_ctrl: If True, zero `ctrl` (actuator controls) before applying loads. Set to False if controls are set externally and should persist across steps, e.g. when not driven by an `ActuatorControl` every timestep.
 
         """
-        logger.debug(f"Computing simulation step t={state.data.time:.6f}")
+        # the three debug lines of a step format lazily, since they run every timestep
+        logger.debug("Computing simulation step t=%.6f", state.data.time)
 
         if self._run_control is not None:
             # held here while paused. the time spent is added to the wall clock anchor so pacing does not
@@ -565,7 +567,7 @@ class RuntimeManager:
 
             # sync state variables and clear render buffer
             # invalidate first: mj_forward changes qacc, which cfrc_int/cacc are derived from
-            state.invalidate_rne_post_constraint()
+            state.begin_step()
             mujoco.mj_forward(state.model, state.data)
 
             if state.data.time == 0.0 or self._start_sim_time == 0.0:
@@ -578,9 +580,13 @@ class RuntimeManager:
                 logger.debug("First step; resolving load IDs")
                 self.resolve(state)
 
-            # apply user forcing functions
-            for load in self.loads:
-                load.apply_load(state)
+            # apply user forcing functions. under RK4 the forces among them are evaluated again at each stage
+            staged = StagedLoads.of(state, self.loads)
+            if staged is None:
+                for load in self.loads:
+                    load.apply_load(state)
+            else:
+                staged.apply()
 
             # record data
             if self.signal_manager and self._capturing_telemetry:
@@ -639,10 +645,13 @@ class RuntimeManager:
                     )
 
             # integrate physics and advance the time
-            state.invalidate_rne_post_constraint()
-            mujoco.mj_step(state.model, state.data)
+            if staged is None:
+                state.invalidate_rne_post_constraint()
+                mujoco.mj_step(state.model, state.data)
+            else:
+                staged.step()
             self._steps_taken += 1
-            logger.debug(f"Physics integrated; new t={state.data.time:.6f}")
+            logger.debug("Physics integrated; new t=%.6f", state.data.time)
 
         if self._sync_hook:
             assert (

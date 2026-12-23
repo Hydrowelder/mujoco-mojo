@@ -161,7 +161,16 @@ MuJoCo does not currently ship first-party Python typing stubs. To enable proper
    pybind11-stubgen mujoco -o typings/ --numpy-array-wrap-with-annotated
    pybind11-stubgen mujoco.viewer -o typings/ --numpy-array-wrap-with-annotated
    pybind11-stubgen mujoco.studio -o typings/ --numpy-array-wrap-with-annotated
+   pybind11-stubgen mujoco.studio.dear_imgui.dear_imgui -o typings/ --numpy-array-wrap-with-annotated
    ```
+
+1. Copy in Studio's Python modules, which `pybind11-stubgen` leaves out. Without them your type checker cannot resolve imports such as `mujoco.studio.app`:
+
+   ```bash linenums="0"
+   python -c "import pathlib, shutil, mujoco.studio as s; shutil.copytree(pathlib.Path(s.__file__).parent, 'typings/mujoco/studio', ignore=shutil.ignore_patterns('*.so', '*.pyd', '__pycache__', 'assets'), dirs_exist_ok=True)"
+   ```
+
+   After upgrading MuJoCo, delete `typings/` and run these again.
 
 1. Then point your type checker at them in `pyproject.toml`. Pylance in VSCode picks up `typings/` on its own, but a checker run from the command line or a pre-commit hook needs to be told. For Pyright:
 

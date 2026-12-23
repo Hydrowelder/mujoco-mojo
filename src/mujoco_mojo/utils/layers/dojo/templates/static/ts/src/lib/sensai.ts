@@ -5,6 +5,7 @@
 
 import type { ColumnManifest } from "../models";
 import type { VersusState } from "./plot-profile";
+import type { LabMove, LabUpdate, OpenLab } from "./sensai-lab";
 import type { PageControl, TourStep } from "./tour-controls";
 import { loadFlag, saveFlag } from "./stored-flag";
 import {
@@ -32,6 +33,8 @@ export interface SensAIMessage {
   role: "user" | "assistant";
   content: string;
   error?: boolean;
+  // the error is the message running out of model requests, which Continue goes on from
+  limit?: boolean;
   plot_config_update?: object | null;
   routed_to?: string;
   // the model that wrote an assistant reply, when the server said which
@@ -42,6 +45,10 @@ export interface SensAIMessage {
   stopped?: boolean;
   // Tutorial Mode's steps
   tour?: SensAITour;
+  // the Signal Lab lab this reply built or changed
+  lab_update?: LabUpdate;
+  // the moves of saved labs it offers
+  lab_moves?: LabMove[];
   ts: number;
 }
 
@@ -73,6 +80,8 @@ export interface ContextUsage {
 
 export interface SensAIResultPayload {
   message?: string;
+  // on an error: the message ran out of model requests
+  limit?: boolean;
   plot_config_update?: object | null;
   routed_to?: string;
   model?: string | null;
@@ -83,6 +92,10 @@ export interface SensAIResultPayload {
   tour?: TourStep[];
   // versus mode as SensAI left it, when the message changed it
   versus_update?: VersusState | null;
+  // the lab SensAI built or changed, when it did
+  lab_update?: LabUpdate | null;
+  // moves of saved labs it offers, for the user to make
+  lab_moves?: LabMove[];
   // the conversation to go on from, with any summary made on the way (read through
   // parseContext), and how full the context window is with it (parseContextUsage)
   conversation?: unknown;
@@ -105,6 +118,10 @@ export const OPEN_KEY = "sensai-open";
 // how many chats can be open at once, so the saved history stays a size the
 // browser's storage can hold
 export const MAX_TABS = 8;
+
+// what the Continue button sends after a message ran out of model requests. the next
+// message has a request budget of its own and the lab and plot as they were left
+export const CONTINUE_MESSAGE = "Continue where you left off.";
 
 // a tab's title is the start of its first message, cut to this many characters.
 // the tab shows only the first few (the strip cuts the rest off), so the title
@@ -258,17 +275,35 @@ export function finalToolCalls(
   return Array.isArray(fromServer) ? fromServer : streamed;
 }
 
+// the plot SensAI changed, as the window event that hands it to the trial viewer carries
+// it: `fold` is true for every step of a message after its first, so the undo history
+// takes the whole message back as one step
+export interface PlotUpdateDetail {
+  config: object;
+  fold: boolean;
+}
+
+// one step of a message's edits, as the server sends it: the lab or the plot as it then stood
+export type EditStep = { kind: "lab"; update: LabUpdate } | { kind: "plot"; config: object };
+
+// how long each step of a message's edits is shown before the next, so a fast model's
+// steps still read as work being done. the last ones are shown at once when the message ends
+export const STEP_REVEAL_MS = 400;
+
 // the reply of a message the user stopped: whatever had been written and the calls made
-// by then, with the ones that had not returned marked as failed
+// by then, with the ones that had not returned marked as failed. `kept` says edits it
+// had already made stay in the plot or lab
 export function stoppedReply(
   written: string,
   calls: SensAIToolCall[],
   ts: number,
+  kept = false,
 ): SensAIMessage {
   const settled = calls.map((c) => (c.status === "running" ? { ...c, status: "failed" as const } : c));
+  const note = kept ? "What it had changed so far was kept." : "";
   return {
     role: "assistant",
-    content: written || "Stopped before there was an answer.",
+    content: [written || "Stopped before there was an answer.", note].filter(Boolean).join("\n\n"),
     stopped: true,
     ...(settled.length > 0 ? { tool_calls: settled } : {}),
     ts,
@@ -429,6 +464,9 @@ export function dojoPage(pathname: string): string | null {
   return null;
 }
 
+// the saved labs' signals are not sent: the server adds them from the labs it reads, so a message does not grow with every lab
+const isRecorded = (column: string): boolean => !column.startsWith("Lab/");
+
 export function chatRequestBody(
   message: string,
   messages: SensAIMessage[],
@@ -439,17 +477,23 @@ export function chatRequestBody(
   trialNum: number | null = null,
   page: string | null = null,
   controls: PageControl[] = [],
+  lab: OpenLab | null = null,
+  otherPlots: object[] = [],
 ): object {
   return {
     message,
+    // the Signal Lab's open tab, so the agent can change the lab in it
+    lab,
+    // the other plot tabs, so a lab can be built from a signal and filters plotted there
+    other_plots: otherPlots,
     message_history: context ?? chatHistory(messages),
     // the open trial's signals, so the agent can check the names it uses (empty
     // away from a trial, where there is nothing to check them against)
-    all_columns: manifest?.all ?? [],
+    all_columns: (manifest?.all ?? []).filter(isRecorded),
     rotatable_vectors: manifest?.rotatable_vectors ?? [],
     available_quats: manifest?.available_quats ?? [],
     // what the signals are (description, quantity, unit), so the agent can find one by it
-    column_metadata: manifest?.column_metadata ?? {},
+    column_metadata: Object.fromEntries(Object.entries(manifest?.column_metadata ?? {}).filter(([column]) => isRecorded(column))),
     current_plot_config_json: currentPlotConfigJson,
     // versus mode as the trial viewer has it, so the agent can change it (null
     // away from a trial, where there is nothing to change)
@@ -734,6 +778,8 @@ export function historyExport(messages: SensAIMessage[], now: Date): object {
       if (m.model) entry["model"] = m.model;
       if (m.plot_config_update !== undefined)
         entry["plot_config_update"] = m.plot_config_update;
+      if (m.lab_update) entry["lab_update"] = m.lab_update;
+      if (m.lab_moves?.length) entry["lab_moves"] = m.lab_moves;
       if (m.tool_calls?.length) entry["tool_calls"] = m.tool_calls;
       return entry;
     }),

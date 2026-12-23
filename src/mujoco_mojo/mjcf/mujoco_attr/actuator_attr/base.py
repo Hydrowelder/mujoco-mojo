@@ -26,12 +26,12 @@ from mujoco_mojo.typing import (
     Vec6,
     VecN,
 )
-from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.column import Column, fan_out
+from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import (
+    ColumnMetadata,
     MetadataLike,
     MetadataOverrides,
-    ColumnMetadata,
     TransformType,
     merge_signal_metadata,
 )
@@ -62,16 +62,16 @@ class ActuatorBase(XMLModel, ABC):
         "forcerange",
         "lengthrange",
         "gear",
-        "cranklength",
         "damping",
         "armature",
+        "cranklength",
         "joint",
         "jointinparent",
+        "site",
+        "refsite",
         "tendon",
         "cranksite",
         "slidersite",
-        "site",
-        "refsite",
         "user",
     )
 
@@ -137,7 +137,7 @@ class ActuatorBase(XMLModel, ABC):
     Finally, note that while it is permitted for nonzero damping and armature to be specified for multiple actuators acting on the same transmission target, it is more performant to specify them for only one actuator. Since these values are summed anyway, it is recommended to place all damping and armature for one transmission target in a single actuator definition."""
 
     armature: float = 0
-    """Armature inertia (or mass for slider joints) contributed by the actuator to its transmission target (joint or tendon only). This is the actual inertia of the spinning element inside the actuator (e.g., a rotor). The contributed value is scaled by gear squared, because the gear ratio scales both forces and velocities, leading to reflected inertia. See joint and tendon armature for more details.
+    """Armature inertia (or mass for slider joints) contributed by the actuator to its transmission target (joint or tendon only). This is the actual inertia of the spinning element inside the actuator (e.g., a rotor). The contributed value is scaled by gear squared, because the gear ratio scales both forces and velocities, leading to reflected inertia. See joint and tendon armature for more details. For tendon transmissions, nonzero actuator armature is not supported on spatial tendons with geom wrapping; when the tendon's DOFs span multiple kinematic branches or trees, inertial coupling between branches is not included in the inertia matrix (each branch still receives its own contribution) and the compiler emits a warning.
 
     See also the note in damping regarding multiple actuators acting on the same transmission target."""
 
@@ -187,31 +187,33 @@ class ActuatorBase(XMLModel, ABC):
 
     def _act_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (actadr, actnum) for this actuator's internal activation state. actnum is 0 for actuators without internal dynamics (dyntype=none), e.g. motor, velocity, damper, adhesion."""
-        if self._act_dims_cache is not None:
-            return self._act_dims_cache
+        cached: tuple[int, int] | None = self._private()["_act_dims_cache"]
+        if cached is not None:
+            return cached
 
         aid = self.get_id(state.model)
         actnum = int(state.model.actuator_actnum[aid])
         actadr = int(state.model.actuator_actadr[aid]) if actnum > 0 else -1
 
         self._act_dims_cache = (actadr, actnum)
-        return self._act_dims_cache
+        return actadr, actnum
 
     def _ctrl_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (ctrladr, ctrlnum) for this actuator's slice of mjData.ctrl (sized nu = sum(ctrlnum) across all actuators, not nactuator). ctrlnum is 1 for every native actuator except MIMO actuators (e.g. orientation with a quaternion input has ctrlnum 4)."""
-        if self._ctrl_dims_cache is not None:
-            return self._ctrl_dims_cache
+        cached: tuple[int, int] | None = self._private()["_ctrl_dims_cache"]
+        if cached is not None:
+            return cached
 
         aid = self.get_id(state.model)
         ctrladr = int(state.model.actuator_ctrladr[aid])
         ctrlnum = int(state.model.actuator_ctrlnum[aid])
 
         self._ctrl_dims_cache = (ctrladr, ctrlnum)
-        return self._ctrl_dims_cache
+        return ctrladr, ctrlnum
 
     def _out_dims(self, state: MjState) -> tuple[int, int]:
         """Returns (outadr, outnum) for this actuator's slice of mjData.actuator_length/velocity/force (sized nout = sum(outnum) across all actuators, not nactuator). outnum is 1 for every native actuator except MIMO actuators (e.g. orientation, which always has outnum 3 regardless of its input chart)."""
-        cached = self._out_dims_cache
+        cached: tuple[int, int] | None = self._private()["_out_dims_cache"]
         if cached is not None:
             return cached
 
@@ -416,9 +418,9 @@ class ActuatorBase(XMLModel, ABC):
                 if isinstance(val, np.ndarray):
                     if val.size == 0:
                         continue
-                    cols = channel_columns(channel, val.size, state)
-                    for v, col in zip(val.ravel(), cols, strict=True):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_many(
+                        val.ravel(), channel_columns(channel, val.size, state)
+                    )
                     continue
 
                 (col,) = channel_columns(channel, 1, state)

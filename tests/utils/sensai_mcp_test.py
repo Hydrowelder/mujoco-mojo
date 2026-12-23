@@ -31,16 +31,29 @@ pytestmark = pytest.mark.usefixtures("default_statistics")
 _HAND_OFF = "hands a request to a specialist, and an MCP client picks the tools itself"
 _BROWSER_SIGNALS = "reads the signal list the browser sends"
 _BROWSER_PLOT = "reads or changes the plot open in the browser"
+_BROWSER_LAB = "reads or changes the lab open in the browser"
 
 LEFT_OUT = {
     "ask_column_manifest_agent": _HAND_OFF,
     "ask_docs_agent": _HAND_OFF,
     "ask_job_status_agent": _HAND_OFF,
+    "ask_lab_agent": _HAND_OFF,
     "ask_plot_config_agent": _HAND_OFF,
+    "add_nodes": _BROWSER_LAB,
+    "inspect_lab": _BROWSER_LAB,
+    "name_lab": _BROWSER_LAB,
+    "propose_move": _BROWSER_LAB,
+    "describe_operations": "only helps with changing a lab",
+    "edit_nodes": _BROWSER_LAB,
+    "remove_nodes": _BROWSER_LAB,
+    "start_new_lab": _BROWSER_LAB,
+    "make_template": _BROWSER_LAB,
+    "copy_lab": _BROWSER_LAB,
     "get_available_signals": _BROWSER_SIGNALS,
     "get_quat_signals": _BROWSER_SIGNALS,
     "get_rotatable_signals": _BROWSER_SIGNALS,
     "find_signals": _BROWSER_SIGNALS,
+    "find_variables": "reads the trial open in the browser, to build a lab with",
     "add_signals": _BROWSER_PLOT,
     "describe_filters": "only helps with changing the plot",
     "edit_plot_config": _BROWSER_PLOT,

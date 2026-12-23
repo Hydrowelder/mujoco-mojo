@@ -555,7 +555,11 @@ export interface FilterParamSchema {
     | "col"
     | "quat_col"
     | "vec_col"
-    | "select";
+    | "select"
+    // a value of the signal the filter's whereCol names
+    | "col_value";
+  // whether the box may be left blank
+  nullable?: boolean;
   default: number | boolean | string | null;
   options?: string[];
   min?: number;
@@ -740,6 +744,13 @@ export interface DojoStore extends SettingsPanelState {
     inputValue: string;
     inputPlaceholder: string;
     _resolve: ((v: unknown) => void) | null;
+    holdMs: number;
+    holding: boolean;
+    _holdTimer: ReturnType<typeof setTimeout> | null;
+    _resetTimer: ReturnType<typeof setTimeout> | null;
+    _clearTimers(): void;
+    pressConfirm(): void;
+    releaseConfirm(): void;
     open(opts: {
       title: string;
       message: string;

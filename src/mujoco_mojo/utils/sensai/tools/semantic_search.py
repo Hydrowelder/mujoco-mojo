@@ -14,6 +14,7 @@ import hashlib
 import importlib.util
 import os
 import threading
+import time
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
@@ -53,7 +54,10 @@ __all__ = [
     "is_indexed",
     "load_embedder",
     "model_dir",
+    "prepare_in_memory",
+    "signals_state",
     "similarities",
+    "similarities_in_memory",
     "wait",
 ]
 
@@ -202,6 +206,14 @@ class _Index:
     """How many entries there are."""
 
 
+# what the in-memory search is called in `_failed`, and how many vectors it keeps
+_MEMORY_CORPUS = "signals"
+_MEMORY_LIMIT = 20_000
+
+_memory: dict[tuple[str, str], np.ndarray] = {}
+"""The vector of each text the in-memory search has embedded, by the model's setup and a hash of the text."""
+_filling: set[tuple[str, str]] = set()
+"""The texts a thread is embedding now."""
 _indexes: dict[tuple[str, str], _Index] = {}
 _tried: set[tuple[str, str]] = set()
 _failed: set[tuple[str, str]] = set()
@@ -234,6 +246,8 @@ def wait() -> None:
 def forget() -> None:
     """Drops what this process has loaded and tried, as if it had just started."""
     wait()
+    _memory.clear()
+    _filling.clear()
     _indexes.clear()
     _tried.clear()
     _failed.clear()
@@ -677,6 +691,137 @@ def _start(model: SearchModel, source: _Source, corpus: str, entries: Entries) -
     )
     _workers.append(worker)
     worker.start()
+
+
+def _fill_memory(
+    model: SearchModel,
+    source: _Source,
+    texts: dict[str, str],
+    keep: set[tuple[str, str]],
+) -> None:
+    """Embeds the texts that `_memory` lacks, one at a time so each is searchable as soon as it is done. A failure only means the search matches words."""
+    key = (source.key, _MEMORY_CORPUS)
+    started = time.monotonic()
+    try:
+        embed = _embedder(model, source)
+        for digest, text in texts.items():
+            if _stopping.is_set():
+                raise _Stopped
+            if (source.key, digest) in _memory:
+                continue
+            vector = embed([text], "document")[0].astype(np.float16)
+            with _lock:
+                _memory[source.key, digest] = vector
+        _failed.discard(key)
+        logger.info(
+            "SensAI embedded %d signal(s) for search by meaning in %.1fs, %d held",
+            len(texts),
+            time.monotonic() - started,
+            len(_memory),
+        )
+    except _Stopped:
+        pass
+    except Exception as exc:
+        _failed.add(key)
+        _warn(model, exc)
+    finally:
+        with _lock:
+            _filling.difference_update((source.key, d) for d in texts)
+            # the oldest go first, and never what the search being served needs
+            for old in [k for k in _memory if k not in keep]:
+                if len(_memory) <= _MEMORY_LIMIT:
+                    break
+                del _memory[old]
+
+
+def signals_state() -> Literal["", "indexing", "ready"]:
+    """Where the signals held in memory (`similarities_in_memory`) have got: being embedded, embedded, or nothing yet (empty)."""
+    with _lock:
+        if _filling:
+            return "indexing"
+        return "ready" if _memory else ""
+
+
+def prepare_in_memory(pieces: Sequence[tuple[str, str]]) -> bool:
+    """Starts embedding the `pieces` that are not in memory, so a later search of them has their vectors, and says whether all are there already. See `similarities_in_memory`."""
+    return _in_memory(pieces) is not None
+
+
+def _in_memory(
+    pieces: Sequence[tuple[str, str]],
+) -> tuple[SearchModel, _Source] | None:
+    """The model and its setup when every piece has its vector in memory, starting a thread for the ones that have not, or None when the search has to match words."""
+    model = chosen_model()
+    if model is SearchModel.NONE:
+        return None
+    try:
+        source = _source(model)
+    except (OSError, ValueError) as exc:
+        with _lock:
+            if (str(exc), "") not in _tried:
+                _tried.add((str(exc), ""))
+                _warn(model, exc)
+        return None
+    if (source.key, _MEMORY_CORPUS) in _failed:
+        return None
+    texts = {
+        _digest(text): text
+        for heading, body in pieces
+        if (text := source.passage.format(heading=heading, body=body))
+    }
+    wanted = {(source.key, d) for d in texts}
+    with _lock:
+        missing = {d: t for d, t in texts.items() if (source.key, d) not in _memory}
+        # what a thread is already embedding is left to it
+        new = {d: t for d, t in missing.items() if (source.key, d) not in _filling}
+        _filling.update((source.key, d) for d in new)
+    if new:
+        _workers[:] = [w for w in _workers if w.is_alive()]
+        worker = threading.Thread(
+            target=_fill_memory,
+            args=(model, source, new, wanted),
+            daemon=True,
+            name="sensai-signal-index",
+        )
+        _workers.append(worker)
+        worker.start()
+    return None if missing else (model, source)
+
+
+def similarities_in_memory(
+    pieces: Sequence[tuple[str, str]], query: str
+) -> list[float] | None:
+    """
+    How near in meaning each of `pieces` is to `query`, higher being nearer, or None when the search has to match words.
+
+    A piece is a heading and the text under it, such as a signal's name and its description. Each is embedded once and its vector kept in memory, found again by a hash of its text, so what is searched can change from one call to the next (another trial's signals, a lab saved since) and only the texts not seen before are embedded. They are embedded by a thread, and the search matches words until all of them are done. Nothing is written to disk.
+
+    Args:
+        pieces: What is searched, in the order the scores are wanted.
+        query: What is searched for.
+
+    """
+    ready = _in_memory(pieces)
+    if ready is None:
+        return None
+    model, source = ready
+    try:
+        embed = _embedder(model, source)
+        vector = embed([source.query.format(query=query)], "query")[0]
+        with _lock:
+            rows = np.stack(
+                [
+                    _memory[
+                        source.key, _digest(source.passage.format(heading=h, body=b))
+                    ]
+                    for h, b in pieces
+                ]
+            ).astype(np.float32)
+        return [float(score) for score in rows @ vector]
+    except Exception as exc:
+        _failed.add((source.key, _MEMORY_CORPUS))
+        _warn(model, exc)
+        return None
 
 
 def similarities(corpus: str, entries: Entries, query: str) -> list[float] | None:

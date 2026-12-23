@@ -71,6 +71,9 @@ PROFILES_DIR: Final[Path] = DATA_DIR / "profiles"
 LAB_DIR: Final[Path] = DATA_DIR / "lab"
 """The Signal Lab's saved labs."""
 
+LAB_TRASH_DIR: Final[Path] = DATA_DIR / "lab_trash"
+"""Deleted labs, kept for a while to be restored."""
+
 SENSAI_DIR: Final[Path] = DATA_DIR / "sensai"
 """The Dojo's saved SensAI chats. They are the user's and not a job's, so running a job again keeps them and any job can continue one."""
 

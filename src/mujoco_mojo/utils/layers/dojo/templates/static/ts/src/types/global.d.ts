@@ -20,6 +20,8 @@ declare global {
       version?: string;
       startup?: { typeset?: boolean; promise?: Promise<unknown> };
       tex?: { packages: Record<string, string[]> };
+      // the TeX as a container holding an SVG, once MathJax has started
+      tex2svg?: (tex: string, options?: { display?: boolean }) => Element;
     };
     // dojo.default_to_fullscreen (settings.py) - set by a plain inline
     // script in base.html's <head>, read once by store.ts when it builds
@@ -39,6 +41,7 @@ declare global {
     __mojoDefaultHideInvalidLabs?: boolean;
     __mojoDefaultLabSort?: string;
     __mojoDefaultLabSortDir?: string;
+    __mojoFormatLabOnSave?: boolean;
     formatTimeAgo(seconds: number): string;
     notifTimeAgo(timestamp: number, tick?: number): string;
     themeColor(name: string): string;
@@ -56,6 +59,7 @@ declare global {
     mojoSearchStatus(): object;
     mojoScrollX(): number;
     mojoScrollY(): number;
+    mojoIsTextBox(el: EventTarget | null): boolean;
     downloadSensAIHistory(): void;
     renderMarkdown(text: string): string;
     initSensAICodeBlocks(container: HTMLElement): Promise<boolean>;
@@ -104,12 +108,77 @@ declare global {
     mojoLabHasUnsavedChanges?(): boolean;
     mojoLabUndo?(): void;
     mojoLabRedo?(): void;
+    // when the change that undo would take back, or redo bring back, was made
+    mojoLabUndoAt?(): number | null;
+    mojoLabRedoAt?(): number | null;
+    mojoLabOnStep?: (() => void) | null;
+    // rewrites every state of the undo histories, for labs that were renamed
+    mojoLabMapHistories?(rename: (state: string) => string): void;
     // Immediately runs any pending debounced undo-history snapshot
     mojoLabFlushSnapshot?(): void;
     // Drops a closed tab's undo/redo history stack
     mojoLabDiscardHistory?(tabId: string): void;
-    // Discards in-progress edits, restoring the graph to the last saved/loaded baseline
-    mojoLabRevertToSaved?(): void;
+    mojoLabShownTab?(): string | null;
+    // marks on the nodes of what is wrong with them, and going to one
+    mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
+    mojoLabNodeTitle?(nodeId: number): string;
+    mojoLabRevealNode?(nodeId: number): void;
+    // the nodes on the canvas, for finding one
+    mojoLabCanvasNodes?(): import("../lib/lab-find").FindableNode[];
+    // the Inspector nodes: their data from the server, how each plot is set to look, and the drawing of one
+    mojoLabShowInspections?(inspections: import("../lib/lab-inspect").InspectorData[]): void;
+    mojoLabInspectorLook?(nodeId: number): import("../lib/lab-inspect").InspectorLook | null;
+    mojoLabSetInspectorLook?(nodeId: number, look: Partial<import("../lib/lab-inspect").InspectorLook>): void;
+    mojoLabDrawInspector?(
+      ctx: CanvasRenderingContext2D,
+      box: import("../lib/inspector-plot").Box,
+      data: import("../lib/lab-inspect").InspectorData | undefined,
+      look: import("../lib/lab-inspect").InspectorLook,
+      waiting: string,
+      loading: boolean,
+    ): void;
+    mojoLabSetInspecting?(loading: boolean): void;
+    mojoLabWireNode?: typeof import("../lib/lab-wiring").wireNewNode;
+    mojoLabWiring?: Pick<
+      typeof import("../lib/lab-wiring"),
+      "pullOut" | "isLoose" | "wireUnder" | "toggleBypass"
+    >;
+    mojoLabToggleBypass?(): void;
+    mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
+    mojoDrawNote?: typeof import("../lib/note-draw").drawNoteText;
+    mojoLabGroup?(): void;
+    mojoLabUngroup?(): void;
+    mojoLabTrim: Pick<
+      typeof import("../lib/lab-trim"),
+      "parseBox" | "equalsWidget"
+    >;
+    mojoLabDrawPeek?(
+      ctx: CanvasRenderingContext2D,
+      canvas: import("../lib/lab-peek").LabCanvas,
+    ): void;
+    // `fold` takes the place of the change before it in the undo history
+    mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
+    // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it
+    labPicker(): object;
+    labHover(): object;
+    mojoLabNodeList?(): import("../lib/lab-picker").LabPickerNode[];
+    mojoLabAddNode?(
+      type: string,
+      settings: Record<string, string>,
+      place: import("../lib/lab-picker").LabPickerPlace,
+    ): void;
+    mojoLabClosePicker?(): boolean;
+    // the open trial's values for Variable nodes, and the dialog that picks one (lib/lab-variables.ts)
+    mojoLabVariables?: Map<string, import("../lib/lab-variables").LabVariable> | null;
+    mojoLabShowVariables?(values: Map<string, import("../lib/lab-variables").LabVariable> | null): void;
+    mojoLabSelectNodeVariable?(nodeId: number, name: string): void;
+    labVariablePicker(): object;
+    mojoLabCloseVariables?(): boolean;
+    // the saved labs sidebar (lib/lab-list.ts)
+    labList(): object;
+    // the lineage dialog (lib/lab-lineage.ts)
+    labLineage(): object;
+    mojoLabCloseLineage?(): boolean;
     mojoLabArrange?(): void;
     mojoLabFitView?(): void;
     mojoLabSerialize?(): object | null;

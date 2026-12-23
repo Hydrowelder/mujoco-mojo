@@ -41,6 +41,9 @@ class ActuatorAdhesion(ActuatorBase):
         "name",
         "class_",
         "group",
+        "nsample",
+        "interp",
+        "delay",
         "forcelimited",
         "ctrlrange",
         "forcerange",
@@ -51,9 +54,6 @@ class ActuatorAdhesion(ActuatorBase):
 
     # inherited from ActuatorBase but not valid for adhesion's fixed body transmission
     non_xml_fields = (
-        "nsample",
-        "interp",
-        "delay",
         "ctrllimited",
         "lengthrange",
         "gear",

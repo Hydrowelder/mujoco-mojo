@@ -80,6 +80,7 @@
     window.__mojoDefaultHideInvalidLabs = {{ 'true' if default_hide_invalid_labs() else 'false' }};
     window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
     window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
+    window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
   </script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -683,7 +684,9 @@
        class="fixed inset-0 z-980 flex items-center justify-center p-4"
        style="display:none;"
        @keydown.escape.window="$store.dojo.dialog.cancel()"
-       @keydown.enter.window="if ($store.dojo.dialog.show) { $event.preventDefault(); $store.dojo.dialog.confirm() }">
+       @keydown.enter.window="if ($store.dojo.dialog.show) { $event.preventDefault(); if (!$event.repeat) $store.dojo.dialog.pressConfirm() }"
+       @keyup.enter.window="$store.dojo.dialog.releaseConfirm()"
+       @blur.window="$store.dojo.dialog.releaseConfirm()">
 
     <!-- backdrop: its own explicit enter/leave (styles/overlay.css's
          .modal-backdrop), timed identically to the card below - see the
@@ -773,7 +776,7 @@
                  :placeholder="$store.dojo.dialog.inputPlaceholder"
                  x-ref="dialogInput"
                  x-init="$watch('$store.dojo.dialog.show', (v) => { if (v && $store.dojo.dialog.showInput) $nextTick(() => $refs.dialogInput?.focus()) })"
-                 @keydown.enter.stop.prevent="$store.dojo.dialog.confirm()"
+                 @keydown.enter.stop.prevent="$store.dojo.dialog.pressConfirm()"
                  type="text"
                  class="w-full rounded-lg border border-control bg-canvas px-3 py-1.5 text-sm text-ink-strong focus:outline-none focus:ring-2 focus:ring-accent-500" />
 
@@ -783,14 +786,35 @@
                     class="btn btn-secondary text-sm">
               <span x-text="$store.dojo.dialog.cancelLabel"></span>
             </button>
-            <button @click="$store.dojo.dialog.confirm()"
-                    class="btn text-sm"
+            {# a danger dialog confirms only once the button (or Enter) has been held, and the fill shows how far along it is #}
+            <button @click="if ($store.dojo.dialog.variant !== 'danger') $store.dojo.dialog.confirm()"
+                    @pointerdown.prevent="$store.dojo.dialog.variant === 'danger' && $store.dojo.dialog.pressConfirm()"
+                    @pointerup="$store.dojo.dialog.releaseConfirm()"
+                    @pointerleave="$store.dojo.dialog.releaseConfirm()"
+                    @pointercancel="$store.dojo.dialog.releaseConfirm()"
+                    @keydown.space.prevent="if (!$event.repeat && $store.dojo.dialog.variant === 'danger') $store.dojo.dialog.pressConfirm()"
+                    @keyup.space="$store.dojo.dialog.releaseConfirm()"
+                    @contextmenu.prevent
+                    :title="$store.dojo.dialog.variant === 'danger' ? 'Hold to confirm' : null"
+                    class="btn text-sm relative overflow-hidden select-none"
                     :class="{
-                      'btn-danger':  $store.dojo.dialog.variant === 'danger',
+                      'btn-danger btn-hold':  $store.dojo.dialog.variant === 'danger',
                       'btn-warning': $store.dojo.dialog.variant === 'warning',
                       'btn-primary': $store.dojo.dialog.variant === 'info',
                     }">
               <span x-text="$store.dojo.dialog.confirmLabel"></span>
+              {# the fill is a second, solid copy of the button with a white label, revealed left to right, so the label stays readable on both halves #}
+              <span x-show="$store.dojo.dialog.variant === 'danger'"
+                    aria-hidden="true"
+                    class="hold-fill flex items-center gap-2 px-3"
+                    :style="{
+                      clipPath: $store.dojo.dialog.holding ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
+                      transition: $store.dojo.dialog.holding
+                        ? 'clip-path ' + $store.dojo.dialog.holdMs + 'ms linear'
+                        : 'clip-path 200ms ease-out',
+                    }">
+                <span x-text="$store.dojo.dialog.confirmLabel"></span>
+              </span>
             </button>
           </div>
         </div>

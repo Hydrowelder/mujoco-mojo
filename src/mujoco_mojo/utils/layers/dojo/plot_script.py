@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, StrictUndefined
@@ -15,9 +15,10 @@ from mujoco_mojo.utils.filters.filters import (
     AnyFilter,
     BaseFilter,
     RotationFilter,
-    TranslationFilter,
 )
 
+from . import lab_run
+from .lab_script import LabFunctions, call_statement, lab_functions, labs_read
 from .plot_config import (
     Annotation,
     DashStyle,
@@ -34,13 +35,12 @@ from .plot_config import (
     VlineShape,
     YAxisConfig,
 )
+from .script_source import LINE_WIDTH, literal
+from .script_source import nest as _nest
 
-__all__ = ["render_trendify_script"]
+__all__ = ["labs_used", "render_trendify_script", "render_with_saved_labs"]
 
 TEMPLATE = "plot_records.py.jinja"
-
-# the longest line that is written on one line, which is where the formatter would break it
-LINE_WIDTH = 88
 
 # the indent of a record in the list that only one trial adds
 ONCE_INDENT = 12
@@ -61,13 +61,6 @@ NOTE_BACKGROUND = "white"
 # the most columns a bottom legend is laid out in
 LEGEND_COLUMNS = 4
 
-# the columns a filter names, by the kind of column its field holds, and which suffixes make up that kind of column
-COLUMN_KINDS: dict[str, tuple[str, ...]] = {
-    "col": ("",),
-    "vec_col": (":x", ":y", ":z"),
-    "quat_col": (":x", ":y", ":z", ":w"),
-}
-
 
 @cache
 def _environment() -> Environment:
@@ -78,32 +71,6 @@ def _environment() -> Environment:
         keep_trailing_newline=True,
         autoescape=False,
     )
-
-
-def literal(value: Any) -> str:
-    """`value` as Python source, with the double quotes the rest of Mojo's code is written in."""
-    if isinstance(value, str):
-        # math reads better raw, where a raw string can hold it
-        if (
-            "\\" in value
-            and '"' not in value
-            and value.isprintable()
-            and not value.endswith("\\")
-        ):
-            return f'r"{value}"'
-        return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, tuple):
-        trailing = "," if len(value) == 1 else ""
-        return f"({', '.join(literal(v) for v in value)}{trailing})"
-    if isinstance(value, list):
-        return f"[{', '.join(literal(v) for v in value)}]"
-    if isinstance(value, dict):
-        return (
-            "{"
-            + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in value.items())
-            + "}"
-        )
-    return repr(value)
 
 
 def tag_of(title: str) -> str:
@@ -174,20 +141,8 @@ def _wrapped(call: Call, indent: int, prefix: str = "") -> str:
 
 
 def columns_needed(col: str, filters: Sequence[BaseFilter]) -> list[str]:
-    """`col` and every other column its filters read: the sibling components of a vector, a frame's quaternion and origin, and the column a derivative is taken against."""
-    needed: list[str] = [col]
-    if ":" in col and col.rsplit(":", 1)[1] in ("x", "y", "z"):
-        base = col.rsplit(":", 1)[0]
-        if any(isinstance(f, (RotationFilter, TranslationFilter)) for f in filters):
-            needed.extend(f"{base}:{axis}" for axis in "xyz")
-    for f in filters:
-        for name, field in type(f).model_fields.items():
-            extra = field.json_schema_extra
-            kind = extra.get("ui_type") if isinstance(extra, dict) else None
-            value = getattr(f, name)
-            if value and isinstance(kind, str) and kind in COLUMN_KINDS:
-                needed.extend(f"{value}{suffix}" for suffix in COLUMN_KINDS[kind])
-    return needed
+    """`col` and every other column its filters read."""
+    return [col, *(read for f in filters for read in f.columns_read(col))]
 
 
 def _unique(items: list[str]) -> list[str]:
@@ -239,21 +194,6 @@ def _filtered(
     lines = "\n".join(_stack_line(12, col, f, frame) for col, f in stacks.items())
     tail = "".join(f"        {extra},\n" for extra in extras)
     return f"df.mojo.with_filter_map(\n        {{\n{lines}\n        }},\n{tail}    )"
-
-
-def _nest(
-    name: str, args: Sequence[str], indent: int, prefix: str = "", suffix: str = ","
-) -> str:
-    """`name(args)` on one line when it fits at `indent` after `prefix`, else with one argument to a line."""
-    flat = f"{name}({', '.join(args)})"
-    if (
-        "\n" not in flat
-        and indent + len(prefix) + len(flat) + len(suffix) <= LINE_WIDTH
-    ):
-        return flat
-    pad = " " * (indent + 4)
-    inner = "".join(f"{pad}{arg},\n" for arg in args)
-    return f"{name}(\n{inner}{' ' * indent})"
 
 
 def _pen_parts(
@@ -455,13 +395,8 @@ def _unit_stmt(system: str) -> str:
 
 
 def _signature(name: str) -> str:
-    """The `def` line, wrapped the way a formatter would. Every function takes the same arguments, whether or not its plot reads the metadata, so each pasted one is called alike."""
-    params = [
-        "df: mojo.utils.MojoDataFrame",
-        "column_metadata: dict[str, mojo.utils.ColumnMetadata]",
-        "*",
-        "once: bool",
-    ]
+    """The `def` line, wrapped the way a formatter would. Every function takes the trial alone, whatever its plot reads, so each pasted one is called alike."""
+    params = ["trial: mojo.utils.post_processing.TrialData"]
     flat = f"def {name}({', '.join(params)}) -> trendify.RecordList"
     if len(flat) + 1 <= LINE_WIDTH:
         return flat
@@ -472,7 +407,33 @@ def _signature(name: str) -> str:
     return f"def {name}(\n{inner}) -> trendify.RecordList"
 
 
-def _context(config: PlotConfig) -> dict[str, Any]:
+def _reads(name: str, statements: Sequence[str]) -> bool:
+    """Whether any statement uses the variable `name`."""
+    pattern = re.compile(rf"\b{name}\b")
+    return any(pattern.search(statement) for statement in statements)
+
+
+def _lab_name(column: str) -> str | None:
+    read = lab_run.split_lab_column(column)
+    return read[0] if read else None
+
+
+def _lab_note(column: str, labs: LabFunctions | None) -> str:
+    """Why a lab's output is not in `df`: the lab was not given, or it could not be written."""
+    note = f"`{column}`, a Signal Lab output that is not in `df`"
+    reason = labs.refused.get(_lab_name(column) or "") if labs else None
+    return f"{note} ({reason})" if reason else note
+
+
+def labs_used(config: PlotConfig) -> list[str]:
+    """The labs whose outputs the plot reads, which `render_trendify_script` needs the functions of."""
+    columns = columns_needed(config.x_axis.col, config.x_axis.filters)
+    for col, y in config.y_axes.items():
+        columns.extend(columns_needed(col, y.filters))
+    return labs_read(c for c in columns if c.startswith("Lab/"))
+
+
+def _context(config: PlotConfig, labs: LabFunctions | None = None) -> dict[str, Any]:
     """Everything the template fills in, worked out from the config."""
     x_col = config.x_axis.col
     x_filters = [f for f in config.x_axis.filters if f.enabled]
@@ -495,13 +456,16 @@ def _context(config: PlotConfig) -> dict[str, Any]:
     unit_system = config.display_unit_system
 
     lab = [c for c in _unique(needed) if c.startswith("Lab/")]
+    # a lab with a function is run first, so its outputs are in `df`; the others are noted
+    written = labs.written if labs else []
+    lab_calls = [call_statement(name) for name in labs_read(lab) if name in written]
     polar = config.plot_type == PlotType.POLAR
     notes = [
         note
         for note in (
             None if polar else _log_note("x", config.x_scale, config.x_log_base),
             None if polar else _log_note("y", config.y_scale, config.y_log_base),
-            *(f"`{c}`, a Signal Lab output that is not in `df`" for c in lab),
+            *(_lab_note(c, labs) for c in lab if _lab_name(c) not in written),
         )
         if note
     ]
@@ -546,14 +510,21 @@ def _context(config: PlotConfig) -> dict[str, Any]:
     if frame is not None and used_frame:
         frame_call = _wrapped(_filter_call(frame, None), 4, f"{FRAME_VARIABLE} = ")
         frame_stmt = f"{FRAME_VARIABLE} = {frame_call}"
+    unit_stmt = _unit_stmt(unit_system.value) if unit_system else ""
+    filter_call = _filtered(stacks, frame, "    df = ") if stacks else ""
+    body = [*lab_calls, unit_stmt, frame_stmt, filter_call, x_expr if signals else ""]
     return {
         "signature": _signature(name),
         "title_text": _quoted_title(config.title),
         "tag": literal(tag_of(config.title)),
-        "unit_stmt": _unit_stmt(unit_system.value) if unit_system else "",
+        # a name is taken from the trial only when a statement reads it
+        "reads_df": _reads("df", body),
+        "reads_metadata": _reads("column_metadata", body),
+        "lab_calls": lab_calls,
+        "unit_stmt": unit_stmt,
         "x_expr": x_expr,
         "frame_stmt": frame_stmt,
-        "filter_call": _filtered(stacks, frame, "    df = ") if stacks else "",
+        "filter_call": filter_call,
         "notes": notes,
         "format_args": format_args,
         "signals": signals,
@@ -562,9 +533,19 @@ def _context(config: PlotConfig) -> dict[str, Any]:
     }
 
 
-def render_trendify_script(config: PlotConfig) -> str:
-    """The source of a Python function, `<title>_records(df, column_metadata, *, once)`, that returns the Trendify records of this plot: a `Trace2D` for each signal and, only with `once`, the `Format2D` of its axes and its reference lines, rectangles and notes, since those belong to the plot and not to each trial. It applies the plot's display unit system, reference frame and filters to `df` with the MojoDataFrame methods that do the same. It has no imports: it is meant to be pasted into a `post_process.py`, many to a file, that has `import mujoco_mojo as mojo` and `import trendify`."""
+def render_with_saved_labs(config: PlotConfig, resolve: Callable[[str], Path]) -> str:
+    """`render_trendify_script` with the functions of the saved labs the plot reads, found with `resolve`."""
+    used = labs_used(config)
+    return config.to_trendify_script(lab_functions(used, resolve) if used else None)
+
+
+def render_trendify_script(config: PlotConfig, labs: LabFunctions | None = None) -> str:
+    """The source of a Python function, `<title>_records(trial)`, that takes a `TrialData` and returns the Trendify records of this plot: a `Trace2D` for each signal and, only for the first trial (`trial.is_first`), the `Format2D` of its axes and its reference lines, rectangles and notes, since those belong to the plot and not to each trial. It applies the plot's display unit system, reference frame and filters to `trial.df` with the MojoDataFrame methods that do the same. With `labs` (see `labs_used` and `lab_functions`), the functions of the Signal Labs the plot reads come first and the plot's function calls them before anything else. It has no imports: it is meant to be pasted into a `post_process.py`, many to a file, that has `import mujoco_mojo as mojo` and `import trendify`."""
     source = (
         files("mujoco_mojo.templates").joinpath(TEMPLATE).read_text(encoding="utf-8")
     )
-    return _environment().from_string(source).render(**_context(config))
+    context = _context(config, labs)
+    function = _environment().from_string(source).render(**context)
+    if labs and context["lab_calls"]:
+        return f"{labs.source}\n\n{function}"
+    return function

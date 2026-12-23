@@ -41,6 +41,7 @@ __all__ = [
     "route_web_server_logs",
     "studio_available",
     "web_client_available",
+    "web_viewer_is_private",
 ]
 
 logger = get_logger(__name__)
@@ -53,13 +54,28 @@ START_TIMEOUT = 5.0
 """How long to wait for the browser viewer to come up before giving up."""
 SETTLE_SECONDS = 0.5
 """How long the browser viewer is given, after the first model is published, before anything can connect to it. Studio's own code crashes, intermittently and without a Python error, if a page's UI connection arrives within the first few tenths of a second."""
-WEB_WARNING = "The browser viewer has no authentication or encryption: anyone who can reach this port can see and control it."
+WEB_WARNING = "The browser viewer is open to the network and has no authentication or encryption: anyone who can reach this port can see and control it. Leave --host at 127.0.0.1 to keep it to this machine."
+LOOPBACK_HOST = "127.0.0.1"
+"""The address that keeps the browser viewer to this machine, which is how it starts unless told otherwise."""
+ALL_INTERFACES = "0.0.0.0"
+"""The address that opens the browser viewer to every network interface."""
 DEFAULT_WEB_PORT = 8080
 """The first port tried for the browser viewer when none is given."""
 
 
 class ViewerUnavailableError(RuntimeError):
     """The chosen viewer cannot run here. The message says why and what to use instead."""
+
+
+def web_viewer_is_private(host: str) -> bool:
+    """Whether the browser viewer started for `host` listens on this machine only. The viewer can listen on this machine or on every interface and nowhere in between, so any other address is refused."""
+    if host in (LOOPBACK_HOST, "localhost"):
+        return True
+    if host == ALL_INTERFACES:
+        return False
+    raise ViewerUnavailableError(
+        f"The browser viewer can listen on this machine ({LOOPBACK_HOST}) or on every network interface ({ALL_INTERFACES}), not on {host}."
+    )
 
 
 def studio_available() -> bool:
@@ -136,6 +152,8 @@ class StudioBackend:
     """Whether to show Studio in a browser instead of a native window."""
     port: int | None = None
     """The first port to try for the browser viewer, or `DEFAULT_WEB_PORT` when not given."""
+    host: str = LOOPBACK_HOST
+    """Where the browser viewer listens: `LOOPBACK_HOST` for this machine only, or `ALL_INTERFACES` for the network too."""
     gfx: StudioGraphics = StudioGraphics.DEFAULT
     """How the native window is drawn. The browser viewer ignores it."""
     title: str = "MuJoCo Mojo Reloaded"
@@ -183,15 +201,8 @@ class StudioBackend:
             MojoStepControl,
         )
 
-        app_config = studio_app.Config(
-            show_info=self.studio.show_info,
-            show_profiler=self.studio.show_profiler,
-            show_console=self.studio.show_console,
-            show_options=self.studio.show_options,
-            show_toolbar=self.studio.show_toolbar,
-            show_status_bar=self.studio.show_status_bar,
-            show_inspector=self.studio.show_inspector,
-        )
+        # every setting is named for the option it sets, so none can be left out
+        app_config = studio_app.Config(**self.studio.model_dump())
 
         plugins = [
             studio_app.App(app_config),
@@ -205,15 +216,20 @@ class StudioBackend:
         # Reloaded shows the address itself, so what it prints is held back here and dropped
         with contextlib.redirect_stdout(banner):
             if self.web:
+                private = web_viewer_is_private(self.host)
                 try:
                     self._chosen_port = find_free_port(
-                        "0.0.0.0",
+                        self.host,
                         DEFAULT_WEB_PORT if self.port is None else self.port,
                     )
                 except RuntimeError as e:
                     raise ViewerUnavailableError(str(e)) from e
+                # `private` is what makes the viewer listen on this machine only. without it, it listens on every interface
                 config = viewer_protocol.ViewerConfig(
-                    title=self.title, gfx="web", http_port=self._chosen_port
+                    title=self.title,
+                    gfx="web",
+                    http_port=self._chosen_port,
+                    private=private,
                 )
                 self._handle = launch_web.launch(config, plugins=plugins)
                 self._wait_for_web_viewer(banner)
@@ -372,5 +388,7 @@ class StudioBackend:
                 user = "user"
             tunnel = f"ssh -L {port}:localhost:{port} {user}@{socket.gethostname()}"
         return ConnectionInfo(
-            url=f"http://localhost:{port}/", tunnel_command=tunnel, warning=WEB_WARNING
+            url=f"http://localhost:{port}/",
+            tunnel_command=tunnel,
+            warning=None if web_viewer_is_private(self.host) else WEB_WARNING,
         )

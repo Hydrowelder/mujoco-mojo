@@ -18,6 +18,15 @@ export interface IndexProgress {
 export interface SearchStatus {
   by_meaning: boolean;
   detail: string;
+  // where the open trial's signals have got in being embedded, empty when they are not searched by meaning
+  signals?: "" | "indexing" | "ready";
+}
+
+// the header's label for how searches are made: the docs' search, and whether the signals are being embedded or are done. embedding a trial's signals takes seconds, less than the time between two asks, so the label has to keep saying that they are done
+export function searchLabel(status: SearchStatus | null): string {
+  const base = status?.by_meaning ? "RAG search" : "Basic search";
+  if (status?.signals === "indexing") return `${base}, indexing signals...`;
+  return status?.signals === "ready" ? `${base} + signals` : base;
 }
 
 export function percentDone(progress: IndexProgress | null): number | null {
@@ -62,7 +71,13 @@ function polled<T>(url: string, every: number) {
 }
 
 export function searchStatus() {
-  return polled<SearchStatus>("/search-offer/status", STATUS_POLL_MS);
+  return {
+    ...polled<SearchStatus>("/search-offer/status", STATUS_POLL_MS),
+
+    get label(): string {
+      return searchLabel(this.latest);
+    },
+  };
 }
 
 export function indexProgress() {

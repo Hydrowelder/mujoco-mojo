@@ -29,15 +29,14 @@ from mujoco_mojo.typing import (
     Vec6,
     VecN,
 )
+from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.proximity_mixin import ProximityMixin
-from mujoco_mojo.utils.utils import norm
-from mujoco_mojo.utils.column import MATRIX_ATTRS, Column, fan_out
 from mujoco_mojo.utils.signal_metadata import (
-    MetadataLike,
-    MetadataOverrides,
     ColumnMetadata,
     Dimension,
+    MetadataLike,
+    MetadataOverrides,
     TransformType,
     angular_rate_metadata,
     dim,
@@ -90,20 +89,18 @@ def _channel_descriptions(name: str) -> dict[str, str]:
     }
 
 
-_geom_attr = (
-    "name",
-    "class_",
-    "type",
-    "contype",
-    "conaffinity",
-    "condim",
-    "group",
-    "priority",
+# the reference lists the attributes of a shape (`type`, `size`, `hfield`, `mesh`) between these four
+_geom_names = ("name", "class_")
+_geom_collision = ("contype", "conaffinity", "condim", "group", "priority")
+_geom_physics = (
     "material",
+    "rgba",
+    "castshadow",
     "friction",
     "mass",
     "density",
     "shellinertia",
+    "solmix",
     "solref",
     "solimp",
     "margin",
@@ -112,13 +109,8 @@ _geom_attr = (
     "adhesion",
     "fromto",
     "pose",
-    "fitscale",
-    "rgba",
-    "castshadow",
-    "fluidshape",
-    "fluidcoef",
-    "user",
 )
+_geom_end = ("fitscale", "fluidshape", "fluidcoef", "user")
 
 
 class GeomBase(XMLModel, ABC):
@@ -174,6 +166,9 @@ class GeomBase(XMLModel, ABC):
     rgba: Vec4 = np.array((0.5, 0.5, 0.5, 1))
     """Instead of creating material assets and referencing them, this attribute can be used to set color and transparency only. This is not as flexible as the material mechanism, but is more convenient and is often sufficient. If the value of this attribute is different from the internal default, it takes precedence over the material."""
 
+    castshadow: bool = True
+    """If this attribute is true, the geom casts shadows when illuminated by shadow-casting lights (those with castshadow set to true). Setting this to false disables shadow casting for this geom while still allowing it to receive shadows and be lit normally."""
+
     friction: Vec3 = np.array((1, 0.005, 0.0001))
     """Contact friction parameters for dynamically generated contact pairs. The first number is the sliding friction, acting along both axes of the tangent plane. The second number is the torsional friction, acting around the contact normal. The third number is the rolling friction, acting around both axes of the tangent plane. The friction parameters for the contact pair are combined depending on option/fricmix and priority, as explained in Contact parameters. See the general Contact section for descriptions of the semantics of this attribute."""
 
@@ -185,6 +180,12 @@ class GeomBase(XMLModel, ABC):
 
     shellinertia: bool = False
     """If true, the geom's inertia is computed assuming that all the mass is concentrated on the surface. In this case density is interpreted as surface rather than volumetric density. This attribute only applies to primitive geoms and is ignored for meshes. Surface inertia for meshes can be specified by setting the asset/mesh/inertia attribute to "shell"."""
+
+    solmix: float | None = Field(
+        None,
+        deprecated="Geom solmix is deprecated and MuJoCo ignores it. Set `Option.solmix` instead.",
+    )
+    """Removed in MuJoCo 4.1.0. This attribute is still accepted for backwards compatibility but is ignored and is not saved. It will be removed in a future release. Equal-priority contacts now combine `solref` and `solimp` according to the global `option/solmix` attribute."""
 
     solref: Vec2 = SOLREF_DEFAULT
     """Constraint solver parameters for contact simulation. Equal-priority pairs combine these parameters according to option/solmix. See Solver parameters and Contact parameters."""
@@ -206,7 +207,7 @@ class GeomBase(XMLModel, ABC):
     A contact with the geom observes the surface moving along this field, with the velocity projected onto the contact's tangent plane: no normal velocity is imparted. When condim is 4 or larger, the angular velocity ω also drives torsional friction. surfacevel models surfaces that move while the geom itself does not: conveyor belts, treadmills and turntables can be constructed with no degrees of freedom. Friction drives touching bodies along the motion of the surface: objects placed on a conveyor are transported at belt speed, and a turntable (angular surface velocity about the cylinder axis) imparts tangential velocity that grows with radius. Surface velocities of two touching geoms compose as relative velocity, and compose correctly with body motion (a conveyor mounted on a moving vehicle works as expected). Note that this attribute describes the geom's entire surface: a box with constant surfacevel moves all six faces. When contact points are visualized, a contact with a moving surface additionally displays an arrow along the tangential surface velocity at the contact point. This attribute can be modified at runtime."""
 
     adhesion: float = 0
-    """Adhesive force of contacts with this geom, in units of force. Geometrically, the friction cone is translated down along the normal so that the force origin lies strictly inside it: each contact can pull with up to adhesion before breaking, and the friction budget becomes μ(f_N+adhesion). Contacts resist sliding even under zero normal force, the defining property of cohesive materials. This is useful for sticky materials (tape, gecko feet, tacky rubber) and as a physical stabilizer for grasping. The adhesion of a contact is the sum of the values of the two contacting geoms, or the value of the higher-priority geom if priorities differ; an explicit contact pair overrides both. Note that adhesion is per contact: a box face resting on a plane generates four contact points and therefore four times the pull-off force of a single-point contact. To let adhesion act across a small separation (attraction at a distance), set gap to the desired interaction range. This can be used to model magnets. Resting penetration is unaffected by adhesion (the compression behavior of the contact is unchanged; only a tensile branch is added), and mj_contactForce reports the net interface force, whose normal component can be negative under tension. The underlying model is described in the Computation chapter. For adhesion as a controlled force — switched on and off like a vacuum gripper, dividing a total force between a body's contacts and pressing the bodies together — see the adhesion actuator."""
+    """Adhesive force of contacts with this geom, in units of force. Geometrically, the friction cone is translated down along the normal so that the force origin lies strictly inside it: each contact can pull with up to adhesion before breaking, and the friction budget becomes μ(f_N+adhesion). Contacts resist sliding even under zero normal force, the defining property of cohesive materials. This is useful for sticky materials (tape, gecko feet, tacky rubber) and as a physical stabilizer for grasping. The adhesion of a contact is the sum of the values of the two contacting geoms, or the value of the higher-priority geom if priorities differ; an explicit contact pair overrides both. Note that adhesion is per contact: a box face resting on a plane generates four contact points and therefore four times the pull-off force of a single-point contact. To let adhesion act across a small separation (attraction at a distance), set gap to the desired interaction range. This can be used to model magnets. Resting penetration is unaffected by adhesion (the compression behavior of the contact is unchanged; only a tensile branch is added), and mj_contactForce reports the net interface force, whose normal component can be negative under tension. The underlying model is described in the Computation chapter. Under IPC, static geoms (`body_weldid == 0`) with nonzero `adhesion` also participate in flex-geom flex adhesion (as a per-vertex force in N using gap as the detachment range). For adhesion as a controlled force — switched on and off like a vacuum gripper, dividing a total force between a body's contacts and pressing the bodies together — see the adhesion actuator."""
 
     fromto: Vec6 | None = None
     """This attribute can only be used with capsule, box, cylinder and ellipsoid geoms. It provides an alternative specification of the geom length as well as the frame position and orientation. The six numbers are the 3D coordinates of one point followed by the 3D coordinates of another point. The elongated part of the geom connects these two points, with the +Z axis of the geom's frame oriented from the first towards the second point, while in the perpendicular direction, the geom sizes are both equal to the first value of the size attribute. The frame orientation is obtained with the same procedure as the zaxis attribute described in Frame orientations. The frame position is in the middle between the end points. If this attribute is specified, the remaining position and orientation-related attributes are ignored. The image on the right demonstrates use of fromto with the four supported geoms, using identical Z values. The model is here. Note that the fromto semantics of capsule are unique: the two end points specify the segment around which the radius defines the capsule surface."""
@@ -216,9 +217,6 @@ class GeomBase(XMLModel, ABC):
 
     fitscale: float = 1
     """This attribute is used only when a primitive geometric type is being fitted to a mesh asset. The scale specified here is relative to the output of the automated fitting procedure. The default value of 1 leaves the result unchanged, a value of 2 makes all sizes of the fitted geom two times larger."""
-
-    castshadow: bool = True
-    """If this attribute is true, the geom casts shadows when illuminated by shadow-casting lights (those with castshadow set to true). Setting this to false disables shadow casting for this geom while still allowing it to receive shadows and be lit normally."""
 
     fluidshape: FluidShape = FluidShape.NONE
     """"ellipsoid" activates the geom-level fluid interaction model based on an ellipsoidal approximation of the geom shape. When active, the model based on body inertia sizes is disabled for the body in which the geom is defined. See section on ellipsoid-based fluid interaction model for details."""
@@ -417,8 +415,9 @@ class GeomBase(XMLModel, ABC):
                     case "quat":
                         val = self.rt_quat(state)
 
-                        for v, col in zip(val, channel_columns(channel, state, "wxyz")):
-                            signal_manager.post(float(v), col)
+                        signal_manager.post_many(
+                            val, channel_columns(channel, state, "wxyz")
+                        )
                         continue
                     case _:
                         continue
@@ -426,19 +425,14 @@ class GeomBase(XMLModel, ABC):
                 # Handle 3-vectors (pos, vel, acc)
                 if val.ndim == 1 and len(val) <= 3:
                     # vector output (x, y, z + magnitude)
-                    mag = norm(val)
-                    full_vec = np.append(val, mag)
-
-                    for v, col in zip(
-                        full_vec, channel_columns(channel, state, "xyzm")
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_vector(
+                        val, channel_columns(channel, state, "xyzm")
+                    )
                 else:
                     # Handle flattened matrices (xmat)
-                    for v, col in zip(
-                        val.flatten(), channel_columns(channel, state, MATRIX_ATTRS)
-                    ):
-                        signal_manager.post(float(v), col)
+                    signal_manager.post_many(
+                        val.ravel(), channel_columns(channel, state, MATRIX_ATTRS)
+                    )
 
         signal_manager.register_sampler(sample)
 
@@ -446,7 +440,14 @@ class GeomBase(XMLModel, ABC):
 class GeomPlane(GeomBase):
     """This element creates a plane geometry."""
 
-    attributes = (*_geom_attr, "type", "size")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        *_geom_end,
+    )
     type: Literal[GeomType.PLANE] = GeomType.PLANE
     """Type of geometric shape.
 
@@ -463,7 +464,14 @@ class GeomPlane(GeomBase):
 class GeomHField(GeomBase):
     """This element creates a height field geometry."""
 
-    attributes = (*_geom_attr, "type", "hfield")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        "hfield",
+        *_geom_end,
+    )
     type: Literal[GeomType.HFIELD] = GeomType.HFIELD
     """Type of geometric shape.
 
@@ -477,7 +485,15 @@ class GeomHField(GeomBase):
 class GeomSphere(GeomBase):
     """This element creates a sphere geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.SPHERE] = GeomType.SPHERE
     """Type of geometric shape. The keywords have the following meaning:
 
@@ -496,7 +512,15 @@ class GeomSphere(GeomBase):
 class GeomCapsule(GeomBase):
     """This element creates a capsule geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.CAPSULE] = GeomType.CAPSULE
     """Type of geometric shape.
 
@@ -516,7 +540,15 @@ class GeomCapsule(GeomBase):
 class GeomEllipsoid(GeomBase):
     """This element creates a ellipsoid geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.ELLIPSOID] = GeomType.ELLIPSOID
     """Type of geometric shape.
 
@@ -536,7 +568,15 @@ class GeomEllipsoid(GeomBase):
 class GeomCylinder(GeomBase):
     """This element creates a cylinder geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.CYLINDER] = GeomType.CYLINDER
     """Type of geometric shape.
 
@@ -556,7 +596,15 @@ class GeomCylinder(GeomBase):
 class GeomBox(GeomBase):
     """This element creates a box geometry."""
 
-    attributes = (*_geom_attr, "type", "size", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        "size",
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.BOX] = GeomType.BOX
     """Type of geometric shape.
 
@@ -576,7 +624,14 @@ class GeomBox(GeomBase):
 class GeomMesh(GeomBase, ProximityMixin):
     """This element creates a mesh geometry."""
 
-    attributes = (*_geom_attr, "type", "mesh")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.MESH] = GeomType.MESH
     """Type of geometric shape.
 
@@ -621,12 +676,22 @@ class GeomMesh(GeomBase, ProximityMixin):
 
 
 class GeomSDF(GeomBase):
-    attributes = (*_geom_attr, "type")
+    attributes = (
+        *_geom_names,
+        "type",
+        *_geom_collision,
+        *_geom_physics,
+        "mesh",
+        *_geom_end,
+    )
     type: Literal[GeomType.SDF] = GeomType.SDF
     """Type of geometric shape.
 
     The `sdf` type defines a signed distance field (SDF, also referred to as signed distance function). In order to visualize the SDF, a custom mesh must be specified using the mesh/plugin attribute. See the model/plugin/sdf/ directory for example models with SDF geometries. For more details regarding SDF plugins, see the Extensions chapter.
     """
+
+    mesh: MeshName
+    """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
 AnyGeom = Annotated[

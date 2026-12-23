@@ -288,6 +288,8 @@ custom = df.mojo.with_filter_map(
 )
 ```
 
+Filters set in hertz, such as `FrequencyFilter` (low, high, band pass and band stop) and `GaussianFilter`, read the sample rate from the frame's `time` column, so it has to be in the frame. A cutoff that is too high for the sample rate raises a `ValueError` that says so.
+
 !!! tip "See available [filters here][mujoco_mojo.utils.filters.filters]"
 
 ---

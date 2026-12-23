@@ -50,9 +50,18 @@
                    x-text="stat.tooltip"></div>
             </div>
           </div>
+          <!-- one element for each character, keyed by its place and value, so only a digit that changed is drawn again and flips -->
           <p class="text-3xl font-black transition-colors duration-300"
              :class="stat.color"
-             x-text="stat.value"></p>
+             :aria-label="stat.value">
+            <template x-for="(character, place) in Array.from(stat.value)"
+                      :key="place + ':' + character">
+              <span aria-hidden="true"
+                    class="whitespace-pre"
+                    :class="/\d/.test(character) ? 'flap-digit' : ''"
+                    x-text="character"></span>
+            </template>
+          </p>
         </div>
 
         <div class="mt-4 border-t border-subtle dark:border-subtle/50 pt-3 flex flex-col gap-1">

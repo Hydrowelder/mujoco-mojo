@@ -23,6 +23,7 @@ from mujoco_mojo.utils.defaults import (
     STOCHAS_DISTS_FNAME,
 )
 from mujoco_mojo.utils.layers.cli import cli_app
+from mujoco_mojo.utils.post_processing.trial_data import TrialData
 
 
 @pytest.fixture
@@ -313,7 +314,6 @@ class TestThePostProcessFiles:
         workdir = project / DEFAULT_WORKDIR
         write_job(workdir)
         trial = workdir / "trials" / "trial_000"
-        pl.DataFrame({"time": [0.0, 1.0]}).write_parquet(trial / "telemetry.parquet")
         (trial / NAMED_VALUES_FNAME).write_text(
             json.dumps({"drift": {"name": "drift", "stored_value": [0.1]}})
         )
@@ -321,32 +321,31 @@ class TestThePostProcessFiles:
             json.dumps([{"name": "settles", "passed": True, "message": "ok"}])
         )
         post_process = load_post_process(project)
-        seen: list[tuple[Any, ...]] = []
+        seen: list[Any] = []
 
-        def keep(*loaded: Any, once: bool) -> list[Any]:
-            seen.append((*loaded, once))
+        def keep(loaded: TrialData) -> list[Any]:
+            seen.append(loaded)
             return []
 
-        monkeypatch.setattr(post_process, "trial_records", keep)
+        monkeypatch.setattr(TrialData, "input_histogram_records", keep)
+        monkeypatch.setattr(TrialData, "output_statistics_records", lambda _: [])
 
-        later = workdir / "trials" / "trial_002"
-        pl.DataFrame({"time": [0.0]}).write_parquet(later / "telemetry.parquet")
-        (later / NAMED_VALUES_FNAME).write_text(
-            json.dumps({"drift": {"name": "drift", "stored_value": [0.5]}})
-        )
+        for number in (0, 1, 2):
+            post_process.generate_records(workdir / "trials" / f"trial_{number:03d}")
 
-        post_process.generate_records(trial)
-        post_process.generate_records(workdir / "trials" / "trial_001")
-        post_process.generate_records(later)
-
-        # the second trial saved no telemetry, so it has nothing more to plot, and only the first adds what a plot needs once
-        assert [loaded[-1] for loaded in seen] == [True, False]
-        df, column_metadata, named_values, requirements, distributions, _ = seen[0]
-        assert df["time"].to_list() == [0.0, 1.0]
-        assert column_metadata == {}
-        assert list(named_values) == ["drift"]
-        assert [r.name for r in requirements] == ["settles"]
-        assert list(distributions) == ["drift"]
+        # only the lowest numbered trial adds what a plot needs once
+        assert sorted((loaded.trial_num, loaded.is_first) for loaded in seen) == [
+            (0, True),
+            (1, False),
+            (2, False),
+        ]
+        first = seen[0]
+        assert first.trial_num == 0
+        assert first.df["time"].to_list() == [0.0, 1.0]
+        assert first.column_metadata == {}
+        assert list(first.named_values) == ["drift"]
+        assert [r.name for r in first.requirements] == ["settles"]
+        assert list(first.distributions) == ["drift"]
 
     @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
     def test_the_script_renders_a_plot_of_each_input_into_the_workdir(
@@ -408,5 +407,6 @@ def write_job(workdir: Path) -> None:
         folder = workdir / "trials" / f"trial_{number:03d}"
         folder.mkdir(parents=True)
         (folder / NAMED_VALUES_FNAME).write_text(
-            json.dumps({"drift": {"stored_value": [value]}})
+            json.dumps({"drift": {"name": "drift", "stored_value": [value]}})
         )
+        pl.DataFrame({"time": [0.0, 1.0]}).write_parquet(folder / "telemetry.parquet")

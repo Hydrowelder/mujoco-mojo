@@ -1201,8 +1201,8 @@ class TestEditingThePlot:
             deps,
         )
 
-        assert deps.plot_edit_refusal is not None
-        assert 'has no field "bogus"' in deps.plot_edit_refusal
+        assert deps.edit_refusal is not None
+        assert 'has no field "bogus"' in deps.edit_refusal
 
     def test_a_good_edit_clears_the_remembered_refusal(self) -> None:
         deps = make_deps(make_config())
@@ -1216,7 +1216,7 @@ class TestEditingThePlot:
             deps,
         )
 
-        assert deps.plot_edit_refusal is None
+        assert deps.edit_refusal is None
 
     def test_setting_a_value_it_already_has_reports_no_change(self) -> None:
         deps = make_deps(make_config())
@@ -1320,7 +1320,7 @@ class TestRemovingSignals:
         assert "Not plotted" in str(reasons[0])
         assert SIGNAL in str(reasons[0])
         assert deps.current_plot_config == config
-        assert deps.plot_edit_refusal is not None
+        assert deps.edit_refusal is not None
 
     def test_a_good_removal_clears_the_remembered_refusal(self) -> None:
         deps = make_deps(make_two())
@@ -1334,7 +1334,7 @@ class TestRemovingSignals:
             deps,
         )
 
-        assert deps.plot_edit_refusal is None
+        assert deps.edit_refusal is None
 
     def test_nothing_is_changed_when_no_config_is_loaded(self) -> None:
         deps = make_deps(None)
@@ -1598,8 +1598,8 @@ class TestEditingOneSignal:
             deps,
         )
 
-        assert deps.plot_edit_refusal is not None
-        assert "cannot be null" in deps.plot_edit_refusal
+        assert deps.edit_refusal is not None
+        assert "cannot be null" in deps.edit_refusal
         assert deps.current_plot_config == config
 
     def test_nothing_is_changed_when_no_config_is_loaded(self) -> None:
@@ -1790,11 +1790,11 @@ class TestReadingThePlot:
             return ModelResponse(parts=[TextPart("ok")])
 
         run_plot_agent(
-            scripted(call("find_signals", query="box1 xvelr"), finish),
+            scripted(call("find_signals", queries=["box1 xvelr"]), finish),
             make_deps(make_config()),
         )
 
-        assert seen == [[SIGNAL]]
+        assert seen == [{"box1 xvelr": [SIGNAL]}]
 
     def test_signals_are_found_by_their_descriptions(self) -> None:
         seen: list[Any] = []
@@ -1805,13 +1805,15 @@ class TestReadingThePlot:
 
         text = "Angular velocity of body box1 in the world frame"
         run_plot_agent(
-            scripted(call("find_signals", query="box1 angular velocity"), finish),
+            scripted(call("find_signals", queries=["box1 angular velocity"]), finish),
             make_deps(
                 make_config(), metadata={SIGNAL: ColumnMetadata(description=text)}
             ),
         )
 
-        assert seen == [[{"name": SIGNAL, "description": text}]]
+        assert seen == [
+            {"box1 angular velocity": [{"name": SIGNAL, "description": text}]}
+        ]
 
     def test_a_match_with_no_description_is_still_named(self) -> None:
         seen: list[Any] = []
@@ -1821,7 +1823,7 @@ class TestReadingThePlot:
             return ModelResponse(parts=[TextPart("ok")])
 
         run_plot_agent(
-            scripted(call("find_signals", query="xpos"), finish),
+            scripted(call("find_signals", queries=["xpos"]), finish),
             make_deps(
                 make_config(),
                 metadata={
@@ -1831,10 +1833,12 @@ class TestReadingThePlot:
         )
 
         assert seen == [
-            [
-                {"name": "Bodies/box1/xpos:x", "description": "Position of box1"},
-                {"name": "Bodies/box2/xpos:x"},
-            ]
+            {
+                "xpos": [
+                    {"name": "Bodies/box1/xpos:x", "description": "Position of box1"},
+                    {"name": "Bodies/box2/xpos:x"},
+                ]
+            }
         ]
 
     def test_the_signal_search_says_so_when_the_trial_is_unknown(self) -> None:
@@ -1845,7 +1849,7 @@ class TestReadingThePlot:
             return ModelResponse(parts=[TextPart("ok")])
 
         run_plot_agent(
-            scripted(call("find_signals", query="box1"), finish),
+            scripted(call("find_signals", queries=["box1"]), finish),
             make_deps(make_config(), columns=[]),
         )
 
@@ -1972,7 +1976,7 @@ class TestProfiles:
             deps,
         )
 
-        assert deps.plot_edit_refusal is None
+        assert deps.edit_refusal is None
         assert deps.current_plot_config == make_config()
 
     def test_saved_profiles_are_listed(self, profiles: Path) -> None:
@@ -2289,7 +2293,7 @@ class TestSettingVersus:
         [told] = self.run(deps, ("set_versus", {"trial_range": [1, 2, 3]}))[:1]
 
         assert "two trial numbers" in told
-        assert deps.plot_edit_refusal is not None
+        assert deps.edit_refusal is not None
         assert deps.versus == self.VERSUS
 
     def test_a_good_change_clears_the_remembered_refusal(self) -> None:
@@ -2301,7 +2305,7 @@ class TestSettingVersus:
             ("set_versus", {"enabled": True}),
         )
 
-        assert deps.plot_edit_refusal is None
+        assert deps.edit_refusal is None
         assert deps.versus == VersusState(
             vs_enabled=True, vs_range=(0, 2), vs_pinned=[]
         )
@@ -2814,7 +2818,7 @@ class TestChatRoute:
         )
         assert said == "Here it is.\n\n"
         assert block
-        assert "`*velocity_records(df, column_metadata, once=once)`" in use
+        assert "`*velocity_records(trial)`" in use
         assert "**Export > Trendify Script** copies the same code." in use
         assert data["plot_config_update"] is None
 
@@ -2865,7 +2869,7 @@ class TestChatRoute:
     ) -> None:
         model = self.router_model(
             [call("ask_plot_config_agent", request="find it"), say("ok")],
-            [call("find_signals", query="box1 angular velocity"), say("found")],
+            [call("find_signals", queries=["box1 angular velocity"]), say("found")],
         )
 
         data = self.chat(
@@ -3019,6 +3023,37 @@ class TestChatRoute:
             "The last change could not be applied: the plot-config agent could not finish."
         )
 
+    def test_each_edit_to_the_plot_is_sent_as_it_is_made(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        model = self.router_model(
+            [call("ask_plot_config_agent", request="rename twice"), say("Renamed.")],
+            [
+                call("edit_plot_config", changes={"title": "One"}),
+                call("edit_plot_config", changes={"title": "Two"}),
+                say("Renamed."),
+            ],
+        )
+        monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
+
+        response = client.post(
+            "/sensai/chat",
+            json={
+                "message": "rename twice",
+                "all_columns": COLUMNS,
+                "current_plot_config_json": make_config().model_dump_json(),
+            },
+        )
+
+        blocks = response.text.split("\r\n\r\n")
+        steps = [
+            json.loads(b.split("data: ", 1)[1])["title"]
+            for b in blocks
+            if b.startswith("event: plot_config_update")
+        ]
+        assert steps == ["One", "Two"]
+        assert self.result(response.text)["plot_config_update"]["title"] == "Two"
+
     def test_the_edits_before_a_failure_still_reach_the_plot(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -3131,7 +3166,7 @@ class TestChatRoute:
                 counted(say("Added.")),
             ],
             [
-                counted(call("find_signals", query="box2")),
+                counted(call("find_signals", queries=["box2"])),
                 counted(call("edit_plot_config", changes={"yAxes": None})),
                 counted(
                     call(
@@ -3239,7 +3274,7 @@ class TestChatRoute:
             (
                 "ask_plot_config_agent",
                 "find_signals",
-                {"query": "box"},
+                {"queries": ["box"]},
                 "while changing the plot",
                 "The plot was left as it was",
                 "job",
@@ -3266,6 +3301,14 @@ class TestChatRoute:
                 {"query": "slurm"},
                 "while looking through the docs",
                 "one thing at a time",
+                "plot",
+            ),
+            (
+                "ask_lab_agent",
+                "describe_operations",
+                {"operation": "clip"},
+                "while working on the lab",
+                "The lab was left as it was",
                 "plot",
             ),
         ],
@@ -3558,6 +3601,7 @@ class TestChatRoute:
             ("job_status", "ask_job_status_agent", "Job Status"),
             ("signals", "ask_column_manifest_agent", "Signals"),
             ("plot", "ask_plot_config_agent", "Plot"),
+            ("lab", "ask_lab_agent", "Signal Lab"),
         ],
     )
     def test_a_feature_turned_off_is_not_offered_and_the_model_is_told(
@@ -3569,7 +3613,7 @@ class TestChatRoute:
         tools, prompt = self.chat_offers(deps)
 
         assert tool not in tools
-        assert len(tools) == 3
+        assert len(tools) == 4
         assert (
             f"turned off in the user's settings, so you have no tool for them: {title}."
             in prompt
@@ -3661,7 +3705,7 @@ class TestChatRoute:
             (
                 "ask_plot_config_agent",
                 "find_signals",
-                {"query": "velocity"},
+                {"queries": ["velocity"]},
                 "plot_config",
                 say("Found it."),
             ),
@@ -3679,6 +3723,13 @@ class TestChatRoute:
                 {"query": "slurm"},
                 "docs",
                 say("Found it."),
+            ),
+            (
+                "ask_lab_agent",
+                "describe_operations",
+                {"operation": "clip"},
+                "lab",
+                say("It clamps."),
             ),
             (
                 "ask_job_status_agent",
@@ -3917,10 +3968,21 @@ class TestChatRoute:
             itertools.repeat(counted(say("nothing to do"))),
         )
 
-        detail = self.error(self.post(client, monkeypatch, model))["detail"]
+        error = self.error(self.post(client, monkeypatch, model))
 
-        assert f"stopped after {limit} model requests" in detail
+        assert f"stopped after {limit} model requests" in error["detail"]
         assert len(requests) == limit
+        assert error["limit"] is True
+
+    def test_an_error_that_is_not_the_limit_is_not_marked_as_it(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Continue is offered only for the limit, since going on from another error would only repeat it."""
+        model = self.router_model([say("")], [say("")])
+
+        error = self.error(self.post(client, monkeypatch, model))
+
+        assert error["limit"] is False
 
     def test_the_versus_limit_is_the_one_in_settings(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -4167,7 +4229,7 @@ class TestLogging:
         caplog.set_level(logging.INFO)
 
         run_plot_agent(
-            scripted(call("find_signals", query="box2 xvelr"), say("ok")),
+            scripted(call("find_signals", queries=["box2 xvelr"]), say("ok")),
             make_deps(make_config()),
         )
 

@@ -1,6 +1,15 @@
 {{ signature }}:
-    """Trendify records of the Dojo plot{{ title_text }}. Its format, lines, shapes and notes come only with `once`, which one trial of a job passes."""
+    """Trendify records of the Dojo plot{{ title_text }}. Its format, lines, shapes and notes come only with the first trial of the job, `trial.is_first`."""
     tags = [{{ tag }}]
+{% if reads_df %}
+    df = trial.df
+{% endif %}
+{% if reads_metadata %}
+    column_metadata = trial.column_metadata
+{% endif %}
+{% for call in lab_calls %}
+    {{ call }}
+{% endfor %}
 {% if unit_stmt %}
     {{ unit_stmt }}
 {% endif %}
@@ -36,7 +45,7 @@
 {% else %}
     records: trendify.RecordList = []
 {% endif %}
-    if once:
+    if trial.is_first:
         records += [
             trendify.Format2D(
 {% for arg in format_args %}

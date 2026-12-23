@@ -49,7 +49,7 @@ from mujoco_mojo.utils.signal_metadata import (
     dimensionless_metadata,
     merge_signal_metadata,
 )
-from mujoco_mojo.utils.utils import is_empty_list, norm
+from mujoco_mojo.utils.utils import is_empty_list
 
 if TYPE_CHECKING:
     from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -198,9 +198,9 @@ class Body(XMLModel):
     )
     """Joints assigned to body."""
 
-    freejoints: list[FreeJoint] = Field(
+    freejoints: FreeJoint | list[FreeJoint] = Field(
         default_factory=list,
-        exclude_if=is_empty_list,
+        exclude_if=lambda v: v == [],
     )
     """Free joints assigned to body. Defining more than one free joint will not do anything"""
 
@@ -308,9 +308,10 @@ class Body(XMLModel):
 
     def rt_inertia_world(self, state: MjState) -> Mat3:
         """Inertia tensor of the body expressed in the world frame."""
-        R = self.rt_ximat(state)
-        I_diag = np.diag(self.rt_inertia_diag(state))
-        return R @ I_diag @ R.T
+        bid = self.get_id(state.model)
+        R = state.data.ximat[bid].reshape(3, 3)
+        # scaling the columns of R is the product with a diagonal matrix, without building one
+        return (R * state.model.body_inertia[bid]) @ R.T
 
     def rt_parent_body_id(self, state: MjState) -> int:
         """Parent ID of the body."""
@@ -383,7 +384,10 @@ class Body(XMLModel):
 
     def rt_ang_mom(self, state: MjState) -> Vec3:
         """Angular momentum of the body during runtime."""
-        return self.rt_inertia_world(state) @ self.rt_ang_vel(state)
+        bid = self.get_id(state.model)
+        R = state.data.ximat[bid].reshape(3, 3)
+        # I = R D R^T with D diagonal, applied right to left so no 3x3 product is formed
+        return R @ (state.model.body_inertia[bid] * (R.T @ state.data.cvel[bid][0:3]))
 
     def rt_pe(
         self,
@@ -410,9 +414,11 @@ class Body(XMLModel):
 
     def rt_rot_ke(self, state: MjState) -> float:
         """Rotational kinetic energy of the body during runtime."""
-        omega = self.rt_ang_vel(state)
-        I_world = self.rt_inertia_world(state)
-        return float(0.5 * np.dot(omega, I_world @ omega))
+        bid = self.get_id(state.model)
+        R = state.data.ximat[bid].reshape(3, 3)
+        # in the body's principal axes the inertia is diagonal, so the energy is a weighted sum of squares
+        w = R.T @ state.data.cvel[bid][0:3]
+        return float(0.5 * np.dot(state.model.body_inertia[bid] * w, w))
 
     def rt_ke(self, state: MjState) -> float:
         """Total kinetic energy of the body during runtime."""
@@ -583,7 +589,12 @@ class Body(XMLModel):
                 )
             return cols
 
+        def post_scalar(channel: str, state: MjState, value: float) -> None:
+            (col,) = channel_columns(channel, state, (name,), (channel,))
+            signal_manager.post(float(value), col)
+
         def sample(state: MjState) -> None:
+            ke_parts: tuple[float, float] | None = None
             for channel in channels:
                 match channel:
                     case "xpos":
@@ -595,13 +606,12 @@ class Body(XMLModel):
                             case "ximat":
                                 val = self.rt_ximat(state, flatten=True)
 
-                        for v, col in zip(
+                        signal_manager.post_many(
                             val,
                             channel_columns(
                                 channel, state, (name, channel), MATRIX_ATTRS
                             ),
-                        ):
-                            signal_manager.post(float(v), col)
+                        )
                         continue
                     case "quat" | "xiquat":
                         match channel:
@@ -610,11 +620,10 @@ class Body(XMLModel):
                             case "xiquat":
                                 val = self.rt_xiquat(state)
 
-                        for v, col in zip(
+                        signal_manager.post_many(
                             val,
                             channel_columns(channel, state, (name, channel), "wxyz"),
-                        ):
-                            signal_manager.post(float(v), col)
+                        )
                         continue
                     case "xvelp":
                         val = self.rt_lin_vel(state)
@@ -631,32 +640,33 @@ class Body(XMLModel):
                     case "ang_mom":
                         val = self.rt_ang_mom(state)
                     case "pe":
-                        val = self.rt_pe(state)
-                    case "ke_trans":
-                        val = self.rt_trans_ke(state)
-                    case "ke_rot":
-                        val = self.rt_rot_ke(state)
-                    case "ke_total":
-                        val = self.rt_ke(state)
-                    case "total_energy":
-                        val = self.rt_ke(state) + self.rt_pe(state)
+                        post_scalar(channel, state, self.rt_pe(state))
+                        continue
+                    case "ke_trans" | "ke_rot" | "ke_total" | "total_energy":
+                        # the two kinetic energies are worked out once for every channel that is made of them
+                        if ke_parts is None:
+                            ke_parts = (
+                                self.rt_trans_ke(state),
+                                self.rt_rot_ke(state),
+                            )
+                        match channel:
+                            case "ke_trans":
+                                energy = ke_parts[0]
+                            case "ke_rot":
+                                energy = ke_parts[1]
+                            case "ke_total":
+                                energy = ke_parts[0] + ke_parts[1]
+                            case _:
+                                energy = ke_parts[0] + ke_parts[1] + self.rt_pe(state)
+                        post_scalar(channel, state, energy)
+                        continue
                     case _:
                         continue
 
-                if isinstance(val, np.ndarray):
-                    # vector output (x, y, z + magnitude)
-                    mag = norm(val)
-                    full_vec = np.append(val, mag)
-
-                    for v, col in zip(
-                        full_vec,
-                        channel_columns(channel, state, (name, channel), "xyzm"),
-                    ):
-                        signal_manager.post(v, col)
-                else:
-                    # scalar output
-                    (col,) = channel_columns(channel, state, (name,), (channel,))
-                    signal_manager.post(float(val), col)
+                # vector output (x, y, z + magnitude)
+                signal_manager.post_vector(
+                    val, channel_columns(channel, state, (name, channel), "xyzm")
+                )
 
         signal_manager.register_sampler(sample)
 
@@ -773,10 +783,13 @@ class WorldBody(Body):
 
     @field_validator("freejoints")
     @classmethod
-    def validate_no_freejoints(cls, v: list[FreeJoint]) -> list[FreeJoint]:
-        if len(v) != 0:
+    def validate_no_freejoints(
+        cls, v: FreeJoint | list[FreeJoint]
+    ) -> FreeJoint | list[FreeJoint]:
+        count = 1 if isinstance(v, FreeJoint) else len(v)
+        if count != 0:
             msg = (
-                f"The worldbody cannot have freejoints (got {len(v)}). MuJoCo rejects any joint "
+                f"The worldbody cannot have freejoints (got {count}). MuJoCo rejects any joint "
                 "directly in the worldbody. Put the FreeJoint on a Body inside the worldbody instead."
             )
             logger.error(msg)

@@ -71,6 +71,7 @@ from mujoco_mojo.utils.utils import write_dojo_script
 
 from ..crash_guard import CrashGuard
 from .backends import (
+    LOOPBACK_HOST,
     OnReloadCallback,
     OpenGLBackend,
     StudioBackend,
@@ -282,6 +283,9 @@ class MojoReloaded:
 
     port: int | None
     """The first port to try for the browser viewer, or `None` to start from the viewer's default. Only `web` uses it."""
+
+    host: str = LOOPBACK_HOST
+    """Where the browser viewer listens: `127.0.0.1` for this machine only, or `0.0.0.0` for every network interface, which has no authentication or encryption. Only `web` uses it."""
 
     gfx: StudioGraphics = StudioGraphics.DEFAULT
     """How the native Studio window is drawn. The `web` and `opengl` viewers ignore it."""
@@ -942,6 +946,7 @@ class MojoReloaded:
                     xml_path=self._trial_xml_path,
                     web=self.ui is UserInterface.WEB,
                     port=self.port,
+                    host=self.host,
                     gfx=self.gfx,
                     studio=self.studio,
                 )

@@ -125,6 +125,8 @@ export interface SignalSummary {
   description?: string;
   quantity?: string;
   unit?: string;
+  // only for a column with no unit of its own, which it says what it measures by
+  dimension?: string;
 }
 
 // the summaries of the columns that have anything to say, keyed by column
@@ -133,7 +135,12 @@ export interface SignalSummary {
 export function signalSummaries(
   metadata: Record<
     string,
-    | { description?: string; quantity?: string | null; unit?: string | null }
+    | {
+        description?: string;
+        quantity?: string | null;
+        unit?: string | null;
+        dimension?: string | null;
+      }
     | undefined
   >,
 ): Record<string, SignalSummary> {
@@ -144,6 +151,7 @@ export function signalSummaries(
     if (description) summary.description = description;
     if (meta?.quantity) summary.quantity = meta.quantity;
     if (meta?.unit) summary.unit = meta.unit;
+    else if (meta?.dimension && meta.dimension !== "[]") summary.dimension = meta.dimension;
     if (Object.keys(summary).length > 0) result[column] = summary;
   }
   return result;

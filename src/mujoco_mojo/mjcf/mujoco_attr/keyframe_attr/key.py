@@ -53,9 +53,9 @@ class Key(XMLModel):
         "qpos",
         "qvel",
         "act",
+        "ctrl",
         "mpos",
         "mquat",
-        "ctrl",
         "plastic",
     )
 

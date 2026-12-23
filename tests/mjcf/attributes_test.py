@@ -22,8 +22,12 @@ from mujoco_mojo.mjcf import (
     Mujoco,
     Option,
     PoseQuat,
+    SiteSphere,
     Spatial,
+    SpatialGeom,
+    SpatialSite,
     Statistic,
+    Tendon,
     Texture,
     WorldBody,
 )
@@ -40,16 +44,20 @@ from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.elasticity import (
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
     ActuatorName,
+    Align,
     Angle,
     BodyName,
     DynType,
     EnableDisable,
     EulerSeq,
     Fuse,
+    GeomName,
     JointName,
     JointType,
     MaterialName,
     Passthrough,
+    SiteName,
+    TendonRef,
     TextureEmbed,
     TextureName,
     TextureType,
@@ -159,7 +167,7 @@ def test_the_worldbody_does_not_write_freejoints() -> None:
     assert "freejoints" in Body.children
 
     worldbody = WorldBody()
-    worldbody.freejoints.append(FreeJoint())
+    worldbody.freejoints = FreeJoint()
 
     assert "freejoint" not in {child.tag for child in _xml(worldbody)}
     Mujoco(worldbody=worldbody).to_mj_model()
@@ -168,6 +176,48 @@ def test_the_worldbody_does_not_write_freejoints() -> None:
 def test_the_worldbody_rejects_freejoints_at_construction() -> None:
     with pytest.raises(ValueError, match="Put the FreeJoint on a Body"):
         WorldBody(freejoints=[FreeJoint()])
+
+    with pytest.raises(ValueError, match="Put the FreeJoint on a Body"):
+        WorldBody(freejoints=FreeJoint())
+
+
+def test_a_freejoint_writes_its_align() -> None:
+    """`align` changes the compiled model (the inertial offset of the body), so it has to reach the XML."""
+    assert "align" not in _xml(FreeJoint()).attrib
+    assert _xml(FreeJoint(align=Align.TRUE)).get("align") == "true"
+
+    def inertial_offset(align: Align) -> float:
+        worldbody = WorldBody(
+            bodies=[
+                Body(
+                    freejoints=FreeJoint(align=align),
+                    geoms=[
+                        GeomSphere(
+                            size=0.1, pose=PoseQuat(pos=np.array((0.1, 0.0, 0.0)))
+                        )
+                    ],
+                )
+            ]
+        )
+        model = Mujoco(worldbody=worldbody).to_mj_model()
+        return float(model.body_ipos[1][0])
+
+    assert inertial_offset(Align.TRUE) == 0
+    assert inertial_offset(Align.FALSE) == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize(
+    ("freejoints", "written"),
+    [(FreeJoint(), 1), ([FreeJoint()], 1), ([], 0)],
+    ids=["one", "list", "empty"],
+)
+def test_a_body_takes_one_freejoint_or_a_list(
+    freejoints: FreeJoint | list[FreeJoint], written: int
+) -> None:
+    body = Body(freejoints=freejoints)
+
+    assert len(_xml(body).findall("freejoint")) == written
+    assert ("freejoints" in body.model_dump()) == bool(written)
 
 
 # attributes added in MuJoCo 3.17.0 that need no model of their own to test
@@ -286,6 +336,10 @@ BONE = MaterialName("bone")
         pytest.param(FlexCompElasticity(), "shear", id="flexcomp-shear"),
         pytest.param(FlexCompElasticity(), "yield", id="flexcomp-yield"),
         pytest.param(Key(), "plastic", id="key-plastic"),
+        pytest.param(Flag(), "primalnoslip", id="primalnoslip"),
+        pytest.param(Spatial(), "tensionref", id="spatial-tensionref"),
+        pytest.param(SpatialSite(site=SiteName("s")), "capstan", id="site-capstan"),
+        pytest.param(SpatialGeom(geom=GeomName("g")), "capstan", id="geom-capstan"),
     ],
 )
 def test_the_new_attributes_are_omitted_at_their_defaults(
@@ -323,6 +377,26 @@ def test_the_new_attributes_are_omitted_at_their_defaults(
         pytest.param(
             Key(plastic=np.array((0.0, 1.5))), {"plastic": "0.0 1.5"}, id="key-plastic"
         ),
+        pytest.param(
+            Flag(primalnoslip=EnableDisable.ENABLE),
+            {"primalnoslip": "enable"},
+            id="primalnoslip",
+        ),
+        pytest.param(
+            Spatial(tensionref=TendonRef.LAST),
+            {"tensionref": "last"},
+            id="spatial-tensionref",
+        ),
+        pytest.param(
+            SpatialSite(site=SiteName("s"), capstan=0.1),
+            {"capstan": "0.1"},
+            id="site-capstan",
+        ),
+        pytest.param(
+            SpatialGeom(geom=GeomName("g"), capstan=0.3),
+            {"capstan": "0.3"},
+            id="geom-capstan",
+        ),
     ],
 )
 def test_the_new_attributes_are_written_with_mujocos_names(
@@ -333,16 +407,64 @@ def test_the_new_attributes_are_written_with_mujocos_names(
     assert {name: attributes[name] for name in expected} == expected
 
 
-def test_the_speculative_flag_is_applied_to_the_model() -> None:
+@pytest.mark.parametrize(
+    ("flag", "bit"),
+    [
+        pytest.param(
+            Flag(speculative=EnableDisable.ENABLE),
+            mujoco.mjtEnableBit.mjENBL_SPECULATIVE,
+            id="speculative",
+        ),
+        pytest.param(
+            Flag(primalnoslip=EnableDisable.ENABLE),
+            mujoco.mjtEnableBit.mjENBL_PRIMALNOSLIP,
+            id="primalnoslip",
+        ),
+    ],
+)
+def test_an_enable_flag_is_applied_to_the_model(
+    flag: Flag, bit: mujoco.mjtEnableBit
+) -> None:
     plain = Mujoco(worldbody=WorldBody()).to_mj_model()
-    flag = Flag(speculative=EnableDisable.ENABLE)
-    speculative = Mujoco(
-        options=[Option(flag=flag)], worldbody=WorldBody()
+    enabled = Mujoco(options=[Option(flag=flag)], worldbody=WorldBody()).to_mj_model()
+
+    assert not plain.opt.enableflags & int(bit)
+    assert enabled.opt.enableflags & int(bit)
+
+
+@pytest.mark.parametrize("tensionref", list(TendonRef))
+def test_a_tendon_with_capstan_friction_compiles(tensionref: TendonRef) -> None:
+    """A tendon from a fixed site, bending with friction at a second one, to a site on a falling body."""
+    start = SiteSphere(name=SiteName("start"), size=0.01)
+    start.pose.pos = np.array((-0.2, 0, 1))
+    bend = SiteSphere(name=SiteName("bend"), size=0.01)
+    bend.pose.pos = np.array((0, 0, 1.2))
+    weight = Body(name=BodyName("weight"))
+    weight.pose.pos = np.array((0.2, 0, 0.5))
+    weight.geoms.append(GeomSphere(size=0.05))
+    weight.sites.append(SiteSphere(name=SiteName("end"), size=0.01))
+    worldbody = WorldBody()
+    worldbody.sites.extend([start, bend])
+    worldbody.bodies.append(weight)
+    tendon = Spatial(
+        name="rope",
+        tensionref=tensionref,
+        stiffness=np.array((10, 0, 0)),
+        sites=[
+            SpatialSite(site=SiteName("start")),
+            SpatialSite(site=SiteName("bend"), capstan=0.1),
+            SpatialSite(site=SiteName("end")),
+        ],
+    )
+
+    model = Mujoco(
+        tendons=[Tendon(spatials=[tendon])], worldbody=worldbody
     ).to_mj_model()
 
-    bit = int(mujoco.mjtEnableBit.mjENBL_SPECULATIVE)
-    assert not plain.opt.enableflags & bit
-    assert speculative.opt.enableflags & bit
+    assert model.tendon_tensionref.tolist() == [
+        int(getattr(mujoco.mjtTendonRef, f"mjTENREF_{tensionref.name}"))
+    ]
+    assert model.ncap == 1
 
 
 def test_a_geom_can_opt_out_of_casting_shadows() -> None:

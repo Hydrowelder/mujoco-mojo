@@ -136,6 +136,10 @@ Forget about the difference between `mj_step` and `mj_forward`. Just call `rm.st
 - Flushing telemetry to the [`SignalManager`][mujoco_mojo.runtime.signal_manager.SignalManager] and recording videos.
 - Managing the internal simulation clock for real-time visualization.
 
+???+ info "Loads under the RK4 integrator"
+
+    RK4 evaluates the model at four states inside each step, and a force load is evaluated at each of them, with that stage's position, velocity, and time, so a load that depends on the state is integrated as accurately as the model's own joint damping. A load's functions are therefore called up to four times per step and have to give the same answer for the same state, with no state of their own kept between calls. Controls ([`ActuatorControl`][mujoco_mojo.runtime.load.ActuatorControl] and [`ActuatorGroupControl`][mujoco_mojo.runtime.load.ActuatorGroupControl]) are sampled once per step and held, as a digital controller's are, so they may keep state. A model that disables actuation cannot use force loads with RK4, since MuJoCo then skips the hook they are evaluated from.
+
 ---
 
 ## Request-Based Telemetry

@@ -12,7 +12,7 @@ export interface SignalSearch {
 
 export const DEFAULT_SIGNAL_SEARCH: SignalSearch = {
   mode: "regex",
-  metadata: false,
+  metadata: true,
 };
 
 const STORAGE_KEY = "mojo-signal-search";
@@ -31,7 +31,8 @@ export function loadSignalSearch(): SignalSearch {
     ) as Partial<SignalSearch> | null;
     return {
       mode: saved?.mode === "text" ? "text" : "regex",
-      metadata: saved?.metadata === true,
+      metadata:
+        typeof saved?.metadata === "boolean" ? saved.metadata : DEFAULT_SIGNAL_SEARCH.metadata,
     };
   } catch {
     return { ...DEFAULT_SIGNAL_SEARCH };

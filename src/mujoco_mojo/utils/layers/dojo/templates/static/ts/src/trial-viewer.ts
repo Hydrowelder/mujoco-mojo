@@ -1,4 +1,4 @@
-import { enumMapOf } from "./lib/enum-axes";
+import { enumMapOf, type EnumMap } from "./lib/enum-axes";
 import {
   breakableLabel,
   formatNum,
@@ -55,6 +55,14 @@ import { paddedRange, selectVsDatasets } from "./lib/plot-range";
 import { validatePlotConfig } from "./lib/config-validate";
 import { countInRange, countWithPinned, presetRange, togglePinned, trialBounds, trialNumber } from "./lib/vs-range";
 import { pushSnapshot } from "./lib/history";
+import {
+  MAX_RETRIES,
+  MEANING_DEBOUNCE_MS,
+  meaningQuery,
+  RETRY_MS,
+  signalMeaning,
+  similarItems,
+} from "./lib/signal-meaning";
 import { countBy, distinctSorted, filterDists, toggleFacet } from "./lib/dist-table";
 import { highlightJson } from "./lib/json-highlight";
 import {
@@ -67,6 +75,7 @@ import {
   moveFilter,
   removeFilter,
   setFilterParam,
+  readFilterNumber,
 } from "./lib/filter-stack";
 import { nextAvailableStyle as pickNextStyle } from "./lib/plot-style";
 import {
@@ -212,6 +221,7 @@ import {
   shortcutsFor,
   stepPlaybackRate,
 } from "./lib/shortcuts";
+import { isTextBox } from "./lib/escape-guard";
 import {
   buildLayout,
   withAxisTitles,
@@ -235,20 +245,63 @@ import {
   upsertAt,
 } from "./lib/overlays";
 import {
-  duplicateLabTab as copyLabTab,
+  copyName,
+  tabLabel,
   evictLabData,
   evictedPlottedColumns,
-  isReusableLabTab,
+  placeLabTab,
   labTabFor,
   labUrl,
-  legacyLabTabs,
+  labFolderUrl,
+  labSaveUrl,
+  tabsChangedElsewhere,
+  reloadLabTab,
+  followRewrites,
+  EMPTY_LAB,
   makeBlankLabTab,
+  circularSignals,
+  missingSignals,
   resolveLabSchemas,
   staleLabs,
+  labMatches,
   type LabSchema,
   type LabTab,
   type RawLabSchema,
 } from "./lib/lab";
+import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
+import { copyScriptTip, labScriptUrl, refusalMessage } from "./lib/lab-script";
+import { drawInspector, type Box } from "./lib/inspector-plot";
+import { drawSpinner } from "./lib/canvas-spinner";
+import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder } from "./lib/lab-wiring";
+import { equalsWidget, parseBox, signalEnums } from "./lib/lab-trim";
+import { groupNodes, isGroup, ungroupNode } from "./lib/lab-group";
+import { drawPeek, hoveredWire, wirePeek, type LabCanvas } from "./lib/lab-peek";
+import {
+  EXPANDED_POINTS,
+  NODE_POINTS,
+  fetchInspections,
+  inspectKey,
+  inspectorFigure,
+  typedBound,
+  type InspectorBound,
+  type InspectorData,
+  type InspectorLook,
+} from "./lib/lab-inspect";
+import {
+  LAB_MOVE_EVENT,
+  LAB_OPEN_EVENT,
+  LAB_READ_EVENT,
+  LAB_UPDATE_EVENT,
+  appliedUpdate,
+  applyLabUpdate,
+  loadLabTabs,
+  openLabOf,
+  persistLabTabs,
+  type LabMoveDetail,
+  type LabReadDetail,
+  type LabUpdate,
+  type LabUpdateDetail,
+} from "./lib/sensai-lab";
 import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import {
   buildProfilePayload,
@@ -275,7 +328,37 @@ import "./lib/color-picker";
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
 import { loadLiteGraph } from "./lib/litegraph-loader";
+import type { PlotUpdateDetail } from "./lib/sensai";
+import { labLineage } from "./lib/lab-lineage";
+import { rememberClosed, reopenClosed, type ClosedLabTab } from "./lib/lab-closed";
+import { findNodes, FIND_LIMIT, kindOf } from "./lib/lab-find";
+import {
+  LAB_DRAG_TYPE,
+  canMoveLab,
+  folderOf,
+  labList,
+  leafOf,
+  loadLabListOpen,
+  movedFolderState,
+  movedMessage,
+  renamedMessage,
+  renameLabRefs,
+  renameLabRefsInJson,
+  renameLabTab,
+  renamePlotTab,
+  saveLabListOpen,
+  trashTimeLeft,
+  type LabDrag,
+  type LabEdit,
+  type MovedLabs,
+  type TrashedLab,
+} from "./lib/lab-list";
+import { labPicker } from "./lib/lab-picker";
+import { labHover } from "./lib/lab-hover";
+import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
+import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
+import { drawNoteText } from "./lib/note-draw";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
@@ -335,6 +418,66 @@ const _script: {
   timer: null,
 };
 
+// the expanded Inspector's lines, kept outside Alpine since wrapping that many points is slow
+const _inspector: { data: InspectorData | null } = { data: null };
+
+// an Inspector node's plot, in the colors of the theme showing. `loading` is while the server works it out
+function drawNodeInspector(
+  ctx: CanvasRenderingContext2D,
+  box: Box,
+  data: InspectorData | undefined,
+  look: InspectorLook,
+  waiting: string,
+  loading: boolean,
+) {
+  // the last plot stays under the spinner, but not a note saying why there was none
+  const plotted = !!data?.traces.length;
+  drawInspector(
+    ctx,
+    box,
+    loading && !plotted ? undefined : data,
+    look,
+    {
+      lines: PLOT_COLORS,
+      text: themeColor("ink-strong"),
+      muted: themeColor("ink-secondary"),
+      grid: themeColor("subtle"),
+      well: themeColor("node-well"),
+    },
+    loading ? "" : waiting,
+  );
+  if (loading) {
+    drawSpinner(ctx, box, themeColorAlpha("accent-500", 0.2), themeColor("accent-500"), performance.now());
+  }
+}
+
+// what is on the wire whose middle dot is hovered
+const _peek = wirePeek(() => window.mojoLabSerialize?.());
+
+// draws it over the canvas, in screen pixels
+function drawWirePeek(ctx: CanvasRenderingContext2D, canvas: LabCanvas, trialId: string) {
+  const now = performance.now();
+  const peek = _peek.at(hoveredWire(canvas), now, trialId);
+  if (!peek) return;
+  drawPeek(
+    ctx,
+    canvas.convertOffsetToCanvas(canvas.over_link_center!._pos),
+    canvas.canvas,
+    peek,
+    {
+      lines: PLOT_COLORS,
+      text: themeColor("ink-strong"),
+      muted: themeColor("ink-secondary"),
+      grid: themeColor("subtle"),
+      well: themeColor("node-well"),
+      border: themeColor("line"),
+      ring: themeColorAlpha("accent-500", 0.2),
+      arc: themeColor("accent-500"),
+    },
+    now,
+  );
+}
+
 // the plot's element, which plotly gives a `_fullLayout` once it has drawn
 interface PlotAreaEl extends HTMLElement {
   _fullLayout?: {
@@ -356,6 +499,13 @@ const _versusRequests = limiter(3);
 // ---------------------------------------------------------------------------
 // Lab tab state
 // ---------------------------------------------------------------------------
+
+// the signal pickers that search by meaning (lib/signal-meaning.ts), and the
+// timer of each one's pending search. outside the component, which Alpine would
+// wrap, since the server's session of the open trial is not state to render
+const MEANING_PICKERS = ["x", "y", "refFrame", "refFrameOrigin", "nodeCol", "nodeQuat", "nodeOrigin"];
+const meaning = signalMeaning();
+const meaningTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // the pickers of a family's base (`Bodies/b/quat`) have no metadata of their
 // own: the description is the family's, which every component shares, so it is
@@ -432,6 +582,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // how every signal picker's search box reads what is typed, and whether it
     // also searches descriptions (lib/signal-search.ts)
     signalSearch: loadSignalSearch(),
+    // each picker's "RAG search" signals for what is typed in its box
+    similarSignals: Object.fromEntries(MEANING_PICKERS.map((field) => [field, [] as string[]])),
     yMenuOpen: false,
     ySearch: "",
     refFrameMenuOpen: false,
@@ -725,7 +877,39 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // multi-select for bulk-closing/duplicating lab tabs - see the matching
     // selectedPlotTabIds fields below for the shared semantics.
     selectedLabTabIds: [] as string[],
+    // the tabs closed lately, which can be reopened until the page is left
+    labClosed: [] as ClosedLabTab[],
+    // finding a node on the canvas
+    labFindOpen: false,
+    labFindQuery: "",
+    labFindIndex: 0,
     _labTabSelectionAnchorId: null as string | null,
+    // the saved lab or folder being dragged, and the folder it would drop into
+    labDrag: null as LabDrag | null,
+    labDropFolder: null as string | null,
+    // counts the labs asked to open, so that a slow answer does not replace a later one
+    _labOpenRequests: 0,
+    // a save or a look for outside changes under way, and the change each edited tab has been told of
+    _labSaving: false,
+    _labFollowing: false,
+    _labToldOfChange: {} as Record<string, string>,
+    // what ctrl+z and ctrl+y can take back and bring back of the saved labs
+    _labFiles: { done: [], undone: [] } as FileHistory,
+    _labStepping: false,
+    // what is wrong with the open lab, and what was last asked about, so only a change asks again
+    labProblems: [] as LabProblemRow[],
+    labProblemsOpen: false,
+    _labProblemKey: "",
+    _labProblemRequests: 0,
+    _labProblemTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    // the canvas's graph as of the last check, ahead of its tab's until the next snapshot
+    labShownGraph: null as { tab: string | null; graph: object } | null,
+    // what the Inspector nodes were last asked about, and the one whose plot is opened large
+    _labInspectKey: null as string | null,
+    _labInspectRequests: 0,
+    labExpandedNode: null as number | null,
+    labExpandedLook: null as InspectorLook | null,
+    labExpandedNote: "",
 
     // --- PLOT TABS ---
     plotTabs: [] as PlotTab[],
@@ -773,6 +957,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return buildTreeRows(
         sortTreeItems(this.labSchemas, this.labSortMode, this.labSortDir),
         this.labSortMode === "modified" ? "input" : "alpha",
+        this.labFolders,
       );
     },
     get hasInvalidLabs(): boolean {
@@ -780,13 +965,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
     get labVisibleRows(): TreeRow<LabSchema>[] {
       const q = this.labSearch.toLowerCase();
+      // hide invalid keeps the labs that are open in a tab
+      const open = new Set(this.labTabs.map((t) => t.savedAs ?? t.name));
       return visibleTreeRows(
         this.labTreeRows,
         this.labTreeCollapsed,
         this.labSearch,
-        (l) => l.name.toLowerCase().includes(q),
+        (l) => labMatches(l, q),
         undefined,
-        (l) => l.valid,
+        (l) => l.valid || open.has(l.name),
         this.hideInvalidLabs,
       );
     },
@@ -802,6 +989,273 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         localStorage.setItem("mojo:lab:sort", this.labSortMode);
         localStorage.setItem("mojo:lab:sortDir", this.labSortDir);
       } catch {}
+    },
+    // the saved labs sidebar, read again when it is shown since another browser tab may have saved one
+    labListOpen: loadLabListOpen(),
+    toggleLabList() {
+      this.labListOpen = !this.labListOpen;
+      saveLabListOpen(this.labListOpen);
+      if (this.labListOpen) void this.loadLabSchemas();
+    },
+    saveOpenLab() {
+      const name = this.labName.trim();
+      if (name) void this.saveLabAs(name);
+      else this.askLabName();
+    },
+    // the open lab as Python, from the graph on the canvas; its signals are named after the lab, so it needs a name
+    async copyLabScript() {
+      const name = this.labName.trim();
+      const graph = window.mojoLabSerialize?.();
+      if (!name || !graph) return;
+      try {
+        const resp = await fetch(labScriptUrl(name), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graph),
+        });
+        if (!resp.ok) {
+          const body: unknown = await resp.json().catch(() => null);
+          this.notify(`Could not copy the lab as a script: ${refusalMessage(body, resp.statusText)}`, "error");
+          return;
+        }
+        const { script } = (await resp.json()) as { script: string };
+        await (Alpine.store("dojo") as DojoStore).copyText(script, "Copied the lab as a script");
+      } catch (err) {
+        this.notify(`Could not copy the lab as a script: ${String(err)}`, "error");
+      }
+    },
+    labScriptTip(): string {
+      return copyScriptTip(this.labName);
+    },
+    // a lab with no name yet is named in the saved labs, which may be hidden
+    askLabName() {
+      if (!this.labListOpen) this.toggleLabList();
+      // once the press that asked is over, and x-show, which takes a timeout of its own, has the sidebar back
+      void this.$nextTick(() =>
+        setTimeout(() => {
+          if (this.labEdit?.kind !== "save") this.labEditName = "";
+          this.labEdit = { kind: "save", path: "", folder: false };
+        }),
+      );
+    },
+    // every folder of saved labs, the empty ones included
+    labFolders: [] as string[],
+    // the row of the saved labs that a name is being typed in, and what is typed
+    labEdit: null as LabEdit | null,
+    labEditName: "",
+    startNewLab(parent = "") {
+      this._startNewIn(parent, false);
+    },
+    startNewLabFolder(parent = "") {
+      this._startNewIn(parent, true);
+    },
+    _startNewIn(parent: string, folder: boolean) {
+      this.labEdit = { kind: "new", path: parent, folder };
+      this.labEditName = "";
+      if (parent) this.labTreeCollapsed = { ...this.labTreeCollapsed, [parent]: false };
+    },
+    startRenameLab(path: string, folder: boolean) {
+      this.labEdit = { kind: "rename", path, folder };
+      this.labEditName = leafOf(path);
+    },
+    cancelLabEdit() {
+      this.labEdit = null;
+    },
+    isRenamingLab(path: string, folder: boolean): boolean {
+      return this.labEdit?.kind === "rename" && this.labEdit.folder === folder && this.labEdit.path === path;
+    },
+    isNewLabIn(parent: string): boolean {
+      return this.labEdit?.kind === "new" && !this.labEdit.folder && this.labEdit.path === parent;
+    },
+    isNewLabFolderIn(parent: string): boolean {
+      return this.labEdit?.kind === "new" && this.labEdit.folder && this.labEdit.path === parent;
+    },
+    // the box closes at once, so that enter cannot send twice, and comes back with what was typed when it is refused
+    async commitLabEdit() {
+      const edit = this.labEdit;
+      const name = this.labEditName.trim();
+      this.labEdit = null;
+      if (!edit || !name || (edit.kind === "rename" && name === leafOf(edit.path))) return;
+      const path = edit.path ? `${edit.path}/${name}` : name;
+      let done: boolean;
+      if (edit.kind === "rename") done = await this.moveLab(edit, folderOf(edit.path), name);
+      else if (edit.kind === "save") done = await this.saveLabAs(name);
+      else done = edit.folder ? await this.createLabFolder(path) : await this.createLab(path);
+      if (!done && !this.labEdit) {
+        this.labEdit = edit;
+        this.labEditName = name;
+      }
+    },
+    async saveLabAs(name: string): Promise<boolean> {
+      const format = (Alpine.store("dojo") as DojoStore).formatLabOnSave ?? window.__mojoFormatLabOnSave;
+      if (format) window.mojoLabArrange?.();
+      const graph = window.mojoLabSerialize?.();
+      return !!graph && (await this.saveLabGraph(name, graph));
+    },
+    // saves an empty lab and opens it. whether it was made
+    async createLab(path: string): Promise<boolean> {
+      // a deleted lab's tab would be shown in place of the new one of its name
+      if (this.labTabs.some((t) => t.name === path) && !this.labSchemas.some((s) => s.name === path)) {
+        this.notify(`Close the tab named "${path}" first, which still holds the deleted lab`, "error");
+        return false;
+      }
+      try {
+        window.mojoLabFlushSnapshot?.();
+        const made = await this._saveNewLab(path, EMPTY_LAB);
+        if (!made) return false;
+        const { name } = made;
+        this._recordMadeLab(name, made.revision);
+        this._showLabFolder(folderOf(name));
+        await this.loadLabSchemas();
+        await this.loadLabInNewTab(name, true);
+        return true;
+      } catch (err) {
+        this.notify(`Could not make the lab: ${String(err)}`, "error");
+        return false;
+      }
+    },
+
+    // ctrl+z in the Lab: whichever was made last of the canvas's changes and the saved labs'
+    async labUndo() {
+      if (this._labStepping) return;
+      window.mojoLabFlushSnapshot?.();
+      if (undoesFile(this._labFiles, window.mojoLabUndoAt?.() ?? null)) await this._takeFileStep("undo");
+      else window.mojoLabUndo?.();
+    },
+    async labRedo() {
+      if (this._labStepping) return;
+      window.mojoLabFlushSnapshot?.();
+      const next = nextRedo(this._labFiles, window.mojoLabRedoAt?.() ?? null);
+      if (next === "file") await this._takeFileStep("redo");
+      else if (next === "canvas") window.mojoLabRedo?.();
+    },
+    async _takeFileStep(way: "undo" | "redo") {
+      this._labStepping = true;
+      try {
+        await takeStep(this._labFiles, way);
+      } catch (err) {
+        this.notify(`Could not ${way}: ${String(err)}`, "error");
+      } finally {
+        this._labStepping = false;
+      }
+    },
+    _recordFileStep(undo: FileStep["undo"], redo: FileStep["redo"]) {
+      recordStep(this._labFiles, { at: Date.now(), undo, redo });
+    },
+
+    // undone, a lab that was made goes to the trash, and comes back from there
+    _recordMadeLab(name: string, revision: string) {
+      let trashed = "";
+      this._recordFileStep(
+        async () => {
+          await this.loadLabSchemas();
+          if (this.labSchemas.find((s) => s.name === name)?.revision !== revision) {
+            const ok = await window.mojoConfirm?.({
+              title: "Undo new lab",
+              message: `Delete "${name}", with what was saved in it since it was made? It can be restored for 7 days.`,
+              confirmLabel: "Delete",
+              cancelLabel: "Cancel",
+              variant: "danger",
+            });
+            if (!ok) return null;
+          }
+          const id = await this._deleteLab(name);
+          if (!id) return false;
+          trashed = id;
+          // its tab goes too, unless it holds changes that were never saved
+          const tab = this.labTabs.find((t) => t.savedAs === name);
+          if (tab && tab.id === this.labActiveTabId) this._saveTabs();
+          if (tab && !tab.dirty) {
+            this.selectedLabTabIds = this.selectedLabTabIds.filter((t) => t !== tab.id);
+            // a deleted lab is not brought back by reopening its tab: undoing the delete does that
+            await this.closeTab(tab.id, false);
+          }
+          return true;
+        },
+        async () => {
+          if (!(await this._restoreLab(trashed))) return false;
+          await this.loadLabInNewTab(name, true);
+          return true;
+        },
+      );
+    },
+    _recordDeletedLab(name: string, id: string) {
+      let trashed = id;
+      this._recordFileStep(
+        async () => !!(await this._restoreLab(trashed)),
+        async () => {
+          const again = await this._deleteLab(name);
+          if (again) trashed = again;
+          return !!again;
+        },
+      );
+    },
+    // opens a folder and those above it, for something new in it to show. a search would hide an empty folder
+    _showLabFolder(path: string) {
+      this.labSearch = "";
+      const above = path ? path.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")) : [];
+      this.labTreeCollapsed = { ...this.labTreeCollapsed, ...Object.fromEntries(above.map((p) => [p, false])) };
+    },
+    // whether it was made
+    async createLabFolder(path: string): Promise<boolean> {
+      window.mojoLabFlushSnapshot?.();
+      const made = await this._createLabFolder(path);
+      if (!made) return false;
+      this._recordFileStep(
+        () => this._deleteLabFolder(made),
+        async () => !!(await this._createLabFolder(made)),
+      );
+      return true;
+    },
+    // the folder's path as the server cleaned it, or null when it was refused
+    async _createLabFolder(path: string): Promise<string | null> {
+      try {
+        const resp = await fetch("/mosaic/api/lab-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
+        if (!resp.ok) {
+          const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+          this.notify(`Could not make the folder: ${detail ?? resp.statusText}`, "error");
+          return null;
+        }
+        const made = (await resp.json()) as { path: string };
+        this._showLabFolder(made.path);
+        await this.loadLabSchemas();
+        return made.path;
+      } catch (err) {
+        this.notify(`Could not make the folder: ${String(err)}`, "error");
+        return null;
+      }
+    },
+    // only a folder with no labs in it
+    async deleteLabFolder(path: string) {
+      window.mojoLabFlushSnapshot?.();
+      // it takes the empty folders in it along, which undo has to make again, outermost first
+      const held = this.labFolders.filter((f) => f === path || f.startsWith(`${path}/`)).sort();
+      if (!(await this._deleteLabFolder(path))) return;
+      this._recordFileStep(
+        async () => {
+          for (const folder of held) if (!(await this._createLabFolder(folder))) return false;
+          return true;
+        },
+        () => this._deleteLabFolder(path),
+      );
+    },
+    async _deleteLabFolder(path: string): Promise<boolean> {
+      try {
+        const resp = await fetch(labFolderUrl(path), { method: "DELETE" });
+        if (!resp.ok) {
+          const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+          this.notify(`Could not delete the folder: ${detail ?? resp.statusText}`, "error");
+        }
+        await this.loadLabSchemas();
+        return resp.ok;
+      } catch (err) {
+        this.notify(`Could not delete the folder: ${String(err)}`, "error");
+        return false;
+      }
     },
     toggleHideInvalidLabs() {
       this.hideInvalidLabs = !this.hideInvalidLabs;
@@ -950,12 +1404,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     // History
     // -----------------------------------------------------------------------
+    // set for a change that continues SensAI's last one, which takes its place in the history
+    _foldHistory: false,
+
     pushHistory() {
       if (this.isUndoing) return;
+      const fold = this._foldHistory;
+      this._foldHistory = false;
       const next = pushSnapshot(
         { stack: this.historyStack, index: this.historyIndex },
         JSON.stringify(this.config),
         this.maxHistory,
+        fold,
       );
       if (!next) return;
       this.historyStack = next.stack;
@@ -1263,6 +1723,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // the descriptions the Signal Lab's nodes show, by column
     get signalDescriptions(): Record<string, string> {
       return signalDescriptions(this.columnMetadata);
+    },
+
+    // the labels of each signal that is an enum, for the Trim node's dropdown
+    get signalEnums(): Record<string, EnumMap> {
+      return signalEnums(this.columnMetadata);
     },
 
     hasDistTooltip(entry: DistEntry): boolean {
@@ -2176,12 +2641,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // shares this trial's signals with SensAI, which sends them with each message
     // so the agent can check the signal names it uses against the real ones
     _publishColumnManifest() {
+      const summaries = signalSummaries(this.columnMetadata);
       (Alpine.store("dojo") as DojoStore).columnManifest = {
         all: [...this.columns],
         rotatable_vectors: [...this.rotateableVectors],
         available_quats: this.availableQuats,
-        column_metadata: signalSummaries(this.columnMetadata),
+        column_metadata: summaries,
       };
+      // gives the server the signals to search by meaning, which also starts
+      // embedding them, so they are ready when a search or SensAI asks
+      void meaning.register([...this.columns], summaries);
     },
 
     get availableQuats(): string[] {
@@ -2209,7 +2678,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._initTabs();
       window.mojoLabOnDirtyChange = (dirty: boolean) => {
         const tab = this.labTabs.find((t) => t.id === this.labActiveTabId);
-        if (tab) tab.dirty = dirty;
+        if (!tab) return;
+        tab.dirty = dirty;
+        if (dirty) tab.preview = false;
       };
       // LabTab.savedState is the single source of truth for "what does clean
       // look like for this tab" - _signal_lab.html never keeps its own copy,
@@ -2225,6 +2696,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const tab = this.labTabs.find((t) => t.id === this.labActiveTabId);
         if (tab) tab.savedState = state;
       };
+      window.mojoLabOnStep = () => {
+        this._labFiles.undone = [];
+      };
+      window.mojoLabDrawInspector = drawNodeInspector;
+      window.mojoLabWireNode = wireNewNode;
+      window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
+      window.mojoLabTrim = { parseBox, equalsWidget };
+      window.mojoLabGroups = { groupNodes, ungroupNode, isGroup };
+      window.mojoDrawNote = drawNoteText;
+      window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -2541,7 +3022,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             dialogOpen,
             isTextInput,
             labOpen: this.labOpen,
-            textSelected: !!window.getSelection()?.toString(),
           })) {
             if (shortcut.preventDefault) e.preventDefault();
             if (shortcut.stopPropagation) e.stopPropagation();
@@ -2550,7 +3030,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 dojoStore.dialog.cancel();
                 break;
               case "dialog-confirm":
-                dojoStore.dialog.confirm();
+                dojoStore.dialog.pressConfirm();
                 break;
               case "focus-warp":
                 document
@@ -2558,6 +3038,23 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   ?.focus();
                 break;
               case "escape": {
+                // the Lab's pickers and lineage dialog close first and alone
+                if (
+                  window.mojoLabClosePicker?.() ||
+                  window.mojoLabCloseVariables?.() ||
+                  window.mojoLabCloseLineage?.()
+                ) {
+                  e.stopImmediatePropagation();
+                  break;
+                }
+                // a text box takes it from here (lib/escape-guard.ts), so nothing on the page closes
+                if (isTextBox(targetEl)) break;
+                // the expanded Inspector closes alone, leaving the Lab open
+                if (this.labOpen && this.labExpandedNode !== null) {
+                  this.closeLabInspector();
+                  e.stopImmediatePropagation();
+                  break;
+                }
                 const anyOpen = anyPanelOpen({
                   placementMode: this.placementMode,
                   annotationsOpen: this.annotationsOpen,
@@ -2589,24 +3086,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 this.profilesOpen = this.vsMenuOpen = this.shareOpen = false;
                 (Alpine.store("dojo") as DojoStore).notifOpen = false;
                 this.profileSearch = "";
-                if (!this.labOpen || !window.mojoLabHasUnsavedChanges?.()) {
-                  this.labOpen = false;
-                } else {
-                  void (
-                    window.mojoConfirm?.({
-                      title: "Unsaved changes",
-                      message: "Close the lab and discard unsaved changes?",
-                      confirmLabel: "Discard",
-                      cancelLabel: "Keep editing",
-                      variant: "warning",
-                    }) ?? Promise.resolve(false)
-                  ).then((ok) => {
-                    if (ok) {
-                      window.mojoLabRevertToSaved?.();
-                      this.labOpen = false;
-                    }
-                  });
-                }
+                // the tabs keep their unsaved changes, so closing asks nothing
+                this.labOpen = false;
                 window.dispatchEvent(new CustomEvent("mojo:escape"));
                 // Stop immediate propagation when something was open so Alpine's
                 // bubble-phase @keydown.escape.window handler doesn't also fire.
@@ -2614,23 +3095,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 if (anyOpen) e.stopImmediatePropagation();
                 break;
               }
-              case "lab-clear":
-                document.dispatchEvent(new CustomEvent("mojo:lab-clear"));
+              case "lab-save":
+                this.saveOpenLab();
                 break;
-              case "lab-save": {
-                const nameEl = document.getElementById(
-                  "lab-name-input",
-                ) as HTMLInputElement | null;
-                const name = nameEl?.value.trim() ?? "";
-                if (name) {
-                  const graph = window.mojoLabSerialize?.();
-                  if (graph) void this.saveLabGraph(name, graph);
-                } else {
-                  nameEl?.focus();
-                  nameEl?.setSelectionRange(0, 0);
-                }
-                break;
-              }
               case "open-profiles":
                 this._computeProfilesCoords();
                 this.profilesOpen = true;
@@ -2676,16 +3143,31 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 this.redo();
                 break;
               case "lab-undo":
-                window.mojoLabUndo?.();
+                void this.labUndo();
                 break;
               case "lab-redo":
-                window.mojoLabRedo?.();
+                void this.labRedo();
                 break;
               case "lab-arrange":
                 window.mojoLabArrange?.();
                 break;
               case "lab-fit":
                 window.mojoLabFitView?.();
+                break;
+              case "lab-bypass":
+                window.mojoLabToggleBypass?.();
+                break;
+              case "lab-find":
+                this.openLabFind();
+                break;
+              case "lab-group":
+                window.mojoLabGroup?.();
+                break;
+              case "lab-ungroup":
+                window.mojoLabUngroup?.();
+                break;
+              case "lab-reopen-tab":
+                void this.reopenLabTab();
                 break;
               case "none":
                 break;
@@ -2720,6 +3202,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           if (this.vsDraft.enabled) void this.startBackgroundDiscovery();
         }, 500);
       });
+
+      for (const field of MEANING_PICKERS) {
+        this.$watch(`${field}Search`, () => this._queueSimilar(field));
+      }
 
       this.$watch("profileSearch", (val: string) => {
         try {
@@ -3041,9 +3527,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         .catch(() => {});
 
       window.addEventListener("mojo-sensai-plot-config", (e) => {
-        const detail = (e as CustomEvent<PlotConfig>).detail;
-        if (detail && typeof detail === "object") {
-          this.config = { ...detail };
+        const detail = (e as CustomEvent<PlotUpdateDetail>).detail;
+        if (detail?.config && typeof detail.config === "object") {
+          // the steps of one message undo as one
+          this._foldHistory = detail.fold;
+          this.config = { ...(detail.config as PlotConfig) };
         }
       });
 
@@ -3054,6 +3542,28 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.addEventListener("mojo-sensai-versus", (e) => {
         const detail = (e as CustomEvent<VersusState>).detail;
         if (detail && typeof detail === "object") void this._applySensAIVersus(detail);
+      });
+
+      window.addEventListener(LAB_READ_EVENT, (e) => {
+        if (this.labOpen) this._saveTabs();
+        (e as CustomEvent<LabReadDetail>).detail.lab = openLabOf(
+          this.labTabs.find((t) => t.id === this.labActiveTabId),
+        );
+      });
+
+      window.addEventListener(LAB_UPDATE_EVENT, (e) => {
+        this._applySensAILab((e as CustomEvent<LabUpdateDetail>).detail);
+      });
+
+      window.addEventListener(LAB_OPEN_EVENT, (e) => {
+        e.preventDefault();
+        void this._openSensAILab((e as CustomEvent<LabUpdate>).detail);
+      });
+
+      window.addEventListener(LAB_MOVE_EVENT, (e) => {
+        const detail = (e as CustomEvent<LabMoveDetail>).detail;
+        const { source, into, is_folder } = detail.move;
+        detail.moved = this.moveLab({ path: source, folder: is_folder }, into);
       });
     },
 
@@ -3277,19 +3787,67 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // -----------------------------------------------------------------------
     smartSort,
 
+    // what picker `field` lists before its box narrows it
+    _pickerColumns(field: string): string[] {
+      if (!this.columns || !Array.isArray(this.columns)) return [];
+      return field === "x" || field === "nodeCol"
+        ? this.columns
+        : field === "nodeQuat" || field === "refFrame"
+          ? this.availableQuats
+          : field === "nodeOrigin" || field === "refFrameOrigin"
+            ? this.rotateableVectors
+            : this.selectableYColumns;
+    },
+
     getFilteredCols(field: string): string[] {
       if (!this.columns || !Array.isArray(this.columns)) return [];
-      const base =
-        field === "x" || field === "nodeCol"
-          ? this.columns
-          : field === "nodeQuat" || field === "refFrame"
-            ? this.availableQuats
-            : field === "nodeOrigin" || field === "refFrameOrigin"
-              ? this.rotateableVectors
-              : this.selectableYColumns;
       const search =
         (this as unknown as Record<string, string>)[field + "Search"] ?? "";
-      return filterColumns(base, search, this._searchOptions(field));
+      return filterColumns(this._pickerColumns(field), search, this._searchOptions(field));
+    },
+
+    // the rows of picker `field`'s "RAG search" section, shaped as
+    // the tree's file rows so the picker's own leaf row draws them
+    similarRows(field: string): { item: string; name: string; depth: number; key: string }[] {
+      return (this.similarSignals[field] ?? []).map((item) => ({ item, name: item, depth: 0, key: item }));
+    },
+
+    // starts a search by meaning for what picker `field`'s box now holds, once
+    // typing pauses. the section empties at once, since what it showed was for
+    // other text
+    _queueSimilar(field: string) {
+      clearTimeout(meaningTimers.get(field));
+      const search = (this as unknown as Record<string, string>)[field + "Search"] ?? "";
+      const query = meaningQuery(search);
+      if ((this.similarSignals[field] ?? []).length > 0) this.similarSignals[field] = [];
+      if (!query || !meaning.enabled) return;
+      meaningTimers.set(
+        field,
+        setTimeout(() => void this._fetchSimilar(field, query, 0), MEANING_DEBOUNCE_MS),
+      );
+    },
+
+    async _fetchSimilar(field: string, query: string, attempt: number) {
+      const listed = this._pickerColumns(field);
+      // a picker that lists only some signals (the quaternions, the vectors)
+      // is searched among those
+      const names = await meaning.search(query, {
+        only: listed === this.columns ? undefined : listed,
+      });
+      const search = (this as unknown as Record<string, string>)[field + "Search"] ?? "";
+      // the box has changed since, so its own search has the say
+      if (meaningQuery(search) !== query) return;
+      if (names === null) {
+        // the signals are still being embedded
+        if (meaning.enabled && attempt < MAX_RETRIES) {
+          meaningTimers.set(
+            field,
+            setTimeout(() => void this._fetchSimilar(field, query, attempt + 1), RETRY_MS),
+          );
+        }
+        return;
+      }
+      this.similarSignals[field] = similarItems(names, new Set(listed));
     },
 
     // cycles the search box between regular expression and plain text
@@ -3370,7 +3928,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // getFilteredCols itself should know about.
     getColumnTreeRows(field: string, extraFilter?: (col: string) => boolean): TreeRow<string>[] {
       // 'y' is called both without extraFilter (the has-folders check
-      // driving tree_expand_collapse_buttons' x-show) and with it (actual
+      // driving tree_expand_collapse_buttons' :disabled) and with it (actual
       // row rendering) - two different result sets for the same field, so
       // they need their own cache slots or one call would silently return
       // the other's (stale, wrongly filtered or wrongly unfiltered) rows.
@@ -3409,6 +3967,17 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     getColumnCount(field: string, extraFilter?: (col: string) => boolean): number {
       let count = 0;
       for (const row of this.getColumnTreeRows(field, extraFilter)) if (row.type === "file") count++;
+      return count;
+    },
+    // how many signals the picker lists now: those its filter passes and
+    // those only RAG search found, each counted once
+    getSignalCount(field: string, extraFilter?: (col: string) => boolean): number {
+      const listed = new Set<string>();
+      for (const row of this.getColumnTreeRows(field, extraFilter)) {
+        if (row.type === "file" && row.item !== null) listed.add(row.item);
+      }
+      let count = listed.size;
+      for (const item of this.similarSignals[field] ?? []) if (!listed.has(item)) count++;
       return count;
     },
     // Single source of truth for "is this column-tree folder currently
@@ -4612,6 +5181,13 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     evalMathExpr,
+    readFilterNumber,
+
+    // the labels of a signal that is an enum, with their codes in order, for a filter's value of it
+    filterValueLabels(column: string | null | undefined): [string, number][] {
+      const map = column ? enumMapOf(this.columnMetadata[column]) : null;
+      return Object.entries(map ?? {}).sort((a, b) => a[1] - b[1]);
+    },
 
     getUnitOptions,
 
@@ -4652,23 +5228,286 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // ── Lab ──────────────────────────────────────────────────────────────────
     relTime: relativeTime,
 
-    async loadLabSchemas() {
+    // deleted labs that can still be restored
+    labTrash: [] as TrashedLab[],
+    labTrashOpen: false,
+    trashTimeLeft(deleted: number): string {
+      return trashTimeLeft(deleted);
+    },
+    labTabLabel(tab: LabTab): string {
+      return tabLabel(tab.name, this.labTabs.map((t) => t.name));
+    },
+    labTabMissing(tab: LabTab): string[] {
+      const shown = this.labShownGraph;
+      const live = tab.id === this.labActiveTabId && shown?.tab === tab.id;
+      return missingSignals(live ? shown.graph : tab.graph, this.columns);
+    },
+    labTabCircular(tab: LabTab): string[] {
+      return circularSignals(this.labTabMissing(tab), this.labSchemas, tab.savedAs ?? tab.name);
+    },
+    async confirmDeleteLab(name: string) {
+      const ok = await window.mojoConfirm?.({
+        title: "Delete lab",
+        message: `Delete "${name}"? It can be restored from Recently deleted for 7 days.`,
+        confirmLabel: "Delete",
+        cancelLabel: "Cancel",
+        variant: "danger",
+      });
+      if (ok) await this.deleteLabGraph(name);
+    },
+    deleteFolderByKey(path: string, fileCount: number) {
+      if (fileCount) this.notify("Only an empty folder can be deleted", "info");
+      else void this.deleteLabFolder(path);
+    },
+    async restoreLab(id: string) {
+      window.mojoLabFlushSnapshot?.();
+      const name = await this._restoreLab(id);
+      if (!name) return;
+      let trashed = "";
+      this._recordFileStep(
+        async () => {
+          trashed = (await this._deleteLab(name)) ?? "";
+          return !!trashed;
+        },
+        async () => !!(await this._restoreLab(trashed)),
+      );
+    },
+    // the restored lab's name, or null when it could not be
+    async _restoreLab(id: string): Promise<string | null> {
       try {
-        const resp = await fetch("/mosaic/api/lab");
+        const resp = await fetch(`/mosaic/api/lab-trash/${encodeURIComponent(id)}`, { method: "POST" });
+        const reply = (await resp.json().catch(() => ({}))) as { name?: string; detail?: string };
+        const name = resp.ok ? (reply.name ?? null) : null;
+        if (name) {
+          this._showLabFolder(folderOf(name));
+          this.notify(`Lab "${name}" restored`, "success");
+        } else {
+          this.notify(`Could not restore the lab: ${reply.detail ?? resp.statusText}`, "error");
+        }
+        await this.refreshLabValidation();
+        return name;
+      } catch (err) {
+        this.notify(`Could not restore the lab: ${String(err)}`, "error");
+        return null;
+      }
+    },
+
+    async _loadLabVariables() {
+      try {
+        const values = await fetchVariables(this.trialId);
+        window.mojoLabShowVariables?.(values);
+        if (values) await registerVariables(values);
+      } catch {
+        // offline - a Variable node shows no value
+      }
+    },
+
+    async loadLabSchemas() {
+      void this._loadLabVariables();
+      try {
+        const [resp, folders, trash] = await Promise.all([
+          fetch("/mosaic/api/lab"),
+          fetch("/mosaic/api/lab-folders"),
+          fetch("/mosaic/api/lab-trash"),
+        ]);
+        if (folders.ok) this.labFolders = (await folders.json()) as string[];
+        if (trash.ok) this.labTrash = (await trash.json()) as TrashedLab[];
         if (!resp.ok) return;
         const all = (await resp.json()) as RawLabSchema[];
         const resolved = resolveLabSchemas(all, this.columns);
         this.labSchemas = resolved.schemas;
         this.columns = resolved.columns;
         this._publishColumnManifest();
+        await this._followSavedElsewhere();
+        // a saved lab this one reads may be different now
+        this.checkLabProblems();
       } catch {
         // Lab endpoint unavailable - silently ignore
+      }
+    },
+
+    // a lab saved from somewhere else since its tab read it: a tab with no edits takes the new one, and one with edits
+    // is told now and asked before its save replaces it
+    async _followSavedElsewhere() {
+      if (this._labFollowing) return;
+      this._labFollowing = true;
+      try {
+        for (const tab of tabsChangedElsewhere(this.labTabs, this.labSchemas)) {
+          const before = tab.revision;
+          const resp = await fetch(labUrl(tab.savedAs));
+          if (!resp.ok) continue;
+          const revision = resp.headers.get("X-Lab-Revision") ?? undefined;
+          const graph = (await resp.json()) as object;
+          // the list may be older than the tab's own last save
+          if (this._labSaving || tab.revision !== before || revision === before) continue;
+          // an edit still waiting has to count before the tab is taken to have none
+          if (tab.id === this.labActiveTabId) this._snapshotActiveTab();
+          if (tab.dirty) {
+            if (revision && this._labToldOfChange[tab.id] !== revision) {
+              this._labToldOfChange[tab.id] = revision;
+              this.notify(`"${tab.savedAs}" was changed somewhere else. Saving will ask before replacing it.`, "info");
+            }
+            continue;
+          }
+          reloadLabTab(tab, graph, revision);
+          window.mojoLabDiscardHistory?.(tab.id);
+          if (tab.id === this.labActiveTabId) await this._activateTab(tab.id);
+          this._persistTabs();
+          if (before !== undefined) this.notify(`"${tab.savedAs}" was changed somewhere else, so it was reloaded`, "info");
+        }
+      } finally {
+        this._labFollowing = false;
       }
     },
 
     async refreshLabValidation() {
       await this.loadLabSchemas();
       void this.loadProfiles();
+      this._labProblemKey = "";
+      this._labInspectKey = null;
+      this.checkLabProblems();
+    },
+
+    // looks for problems, and asks for what the Inspectors plot, once the canvas has been left alone for a moment
+    checkLabProblems() {
+      _peek.clear();
+      this._syncLabInspector();
+      clearTimeout(this._labProblemTimer);
+      this._labProblemTimer = setTimeout(() => {
+        void this._findLabProblems();
+        void this._inspectLab();
+      }, PROBLEM_WAIT_MS);
+    },
+
+    async _inspectLab() {
+      if (!this.labOpen || window.mojoLabShownTab?.() !== this.labActiveTabId) return;
+      const graph = window.mojoLabSerialize?.();
+      if (!graph) return;
+      const key = inspectKey(graph, this.trialId, this.labSchemas);
+      if (key === this._labInspectKey) return;
+      this._labInspectKey = key;
+      const request = ++this._labInspectRequests;
+      window.mojoLabSetInspecting?.(key !== null);
+      const found = key === null ? [] : await fetchInspections(graph, this.trialId, NODE_POINTS);
+      // the graph changed while this was on its way
+      if (request !== this._labInspectRequests) return;
+      window.mojoLabSetInspecting?.(false);
+      if (!found) this._labInspectKey = null;
+      window.mojoLabShowInspections?.(found ?? []);
+      if (this.labExpandedNode !== null) await this._loadLabExpanded();
+    },
+
+    async openLabInspector(nodeId: number) {
+      const look = window.mojoLabInspectorLook?.(nodeId);
+      if (!look) return;
+      this.labExpandedNode = nodeId;
+      this.labExpandedLook = look;
+      this.labExpandedNote = "Loading...";
+      _inspector.data = null;
+      await this._loadLabExpanded();
+    },
+
+    async _loadLabExpanded() {
+      const nodeId = this.labExpandedNode;
+      const graph = window.mojoLabSerialize?.();
+      if (nodeId === null || !graph) return;
+      const found = await fetchInspections(graph, this.trialId, EXPANDED_POINTS);
+      if (this.labExpandedNode !== nodeId) return;
+      const data = found?.find((d) => d.node === nodeId);
+      _inspector.data = data ?? null;
+      if (!found) this.labExpandedNote = "Could not load the plot.";
+      else if (!data?.traces.length) this.labExpandedNote = data?.message || "Wire a signal in to see it here";
+      else this.labExpandedNote = data.message;
+      await this._drawLabExpanded();
+    },
+
+    async _drawLabExpanded() {
+      await this.$nextTick();
+      const el = document.getElementById("lab-inspector-plot");
+      const look = this.labExpandedLook;
+      if (!el || !look) return;
+      const data = _inspector.data ?? { node: 0, x_label: "", x_unit: "", traces: [], message: "" };
+      const figure = inspectorFigure(data, look, {
+        lines: PLOT_COLORS,
+        text: themeColor("chart-text"),
+        grid: themeColor("chart-grid-major"),
+        well: "rgba(0,0,0,0)",
+      });
+      await Plotly.react(el, figure.traces, figure.layout, { displaylogo: false, responsive: true });
+    },
+
+    // the dialog follows its node, which undo may change or take away
+    _syncLabInspector() {
+      if (this.labExpandedNode === null) return;
+      const look = window.mojoLabInspectorLook?.(this.labExpandedNode) ?? null;
+      if (!look) return this.closeLabInspector();
+      if (JSON.stringify(look) === JSON.stringify(this.labExpandedLook)) return;
+      this.labExpandedLook = look;
+      void this._drawLabExpanded();
+    },
+
+    setLabInspectorLook(change: Partial<InspectorLook>) {
+      if (this.labExpandedNode === null) return;
+      window.mojoLabSetInspectorLook?.(this.labExpandedNode, change);
+      this._syncLabInspector();
+    },
+
+    setLabInspectorBound(bound: InspectorBound, text: string) {
+      const value = typedBound(text);
+      if (value !== undefined) this.setLabInspectorLook({ [bound]: value });
+    },
+
+    labInspectorBound(bound: InspectorBound): string {
+      return String(this.labExpandedLook?.[bound] ?? "");
+    },
+
+    closeLabInspector() {
+      const el = document.getElementById("lab-inspector-plot");
+      if (el) Plotly.purge(el);
+      this.labExpandedNode = null;
+      this.labExpandedLook = null;
+      _inspector.data = null;
+    },
+
+    async _findLabProblems() {
+      // the canvas may still be on its way to showing the tab
+      if (!this.labOpen || window.mojoLabShownTab?.() !== this.labActiveTabId) return;
+      const graph = window.mojoLabSerialize?.();
+      if (!graph) return;
+      this.labShownGraph = { tab: this.labActiveTabId, graph };
+      const key = problemKey(graph, this.trialId, this.labSchemas);
+      if (key === this._labProblemKey) return;
+      this._labProblemKey = key;
+      const request = ++this._labProblemRequests;
+      let found: LabProblem[] | null = null;
+      try {
+        const resp = await fetch(`/mosaic/api/lab-problems?trial_id=${encodeURIComponent(this.trialId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graph),
+        });
+        if (resp.ok) found = (await resp.json()) as LabProblem[];
+      } catch {
+        // the list is left empty and the next change asks again
+      }
+      // the graph changed while this was on its way
+      if (request !== this._labProblemRequests) return;
+      if (!found) this._labProblemKey = "";
+      this._showLabProblems(found ?? []);
+    },
+
+    _showLabProblems(problems: LabProblem[]) {
+      this.labProblems = problems.map((p) => ({
+        ...p,
+        title: p.node === null ? "" : (window.mojoLabNodeTitle?.(p.node) ?? ""),
+      }));
+      if (!problems.length) this.labProblemsOpen = false;
+      window.mojoLabMarkProblems?.(problems);
+    },
+
+    revealLabProblem(problem: LabProblem) {
+      this.labProblemsOpen = false;
+      if (problem.node !== null) window.mojoLabRevealNode?.(problem.node);
     },
 
     // ── tab helpers ──────────────────────────────────────────────────────────
@@ -4678,11 +5517,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     _initTabs() {
-      const { tabs, activeId } = loadTabsFromStorage<LabTab>(
-        "mojo:lab:tabs",
-        "mojo:lab:activeTab",
-        legacyLabTabs,
-      );
+      const { tabs, activeId } = loadLabTabs();
       this.labTabs = tabs;
       this.labActiveTabId = activeId;
       const active = tabs.find((t) => t.id === activeId)!;
@@ -4697,12 +5532,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       // run any pending debounced undo-history snapshot first so the stack's
       // top entry matches exactly what we persist onto the tab
       window.mojoLabFlushSnapshot?.();
-      tab.graph = window.mojoLabSerialize?.() ?? tab.graph;
+      if (tab.name !== this.labName) tab.preview = false;
       tab.name = this.labName;
       // tab.savedState is NOT touched here - it's the tab's own baseline,
       // owned exclusively by this LabTab object (see mojoLabGetBaseline /
       // mojoLabSetBaseline) and never derived from a transient local copy.
-      tab.viewport = window.mojoLabGetViewport?.() ?? tab.viewport;
+      // the canvas lags behind a tab until it is built from it
+      if (window.mojoLabShownTab?.() === tab.id) {
+        tab.graph = window.mojoLabSerialize?.() ?? tab.graph;
+        tab.viewport = window.mojoLabGetViewport?.() ?? tab.viewport;
+      }
       // keep labGraph (the value mojoLabInit reloads from on reopen) in sync,
       // otherwise closing and reopening the lab restores the pre-edit graph
       this.labGraph = tab.graph;
@@ -4711,17 +5550,47 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _persistTabs() {
       // persist tab list to localStorage WITHOUT snapshotting the live canvas —
       // safe to call immediately after _activateTab() before mojoLabInit fires
-      persistTabsToStorage(
-        "mojo:lab:tabs",
-        "mojo:lab:activeTab",
-        this.labTabs,
-        this.labActiveTabId ?? "",
-      );
+      persistLabTabs(this.labTabs, this.labActiveTabId ?? "");
     },
 
     _saveTabs() {
       this._snapshotActiveTab();
       this._persistTabs();
+    },
+
+    // puts a lab from a SensAI reply into the tabs
+    _applySensAILab(detail: LabUpdateDetail) {
+      if (this.labOpen) this._saveTabs();
+      const applied = applyLabUpdate(
+        this.labTabs,
+        this.labActiveTabId ?? "",
+        detail.update,
+        detail.sent,
+        detail.follow,
+      );
+      detail.applied = appliedUpdate(applied, detail.update);
+      const { tab } = applied;
+      // the steps of one message undo as one
+      window.mojoLabRecordChange?.(tab.id, applied.previous, detail.follow !== undefined);
+      // sets the active tab at once, and redraws it when the lab is open
+      if (applied.activate || tab.id === this.labActiveTabId) void this._activateTab(tab.id);
+      this._persistTabs();
+    },
+
+    // the reply's button: opens the lab on the tab that holds it, else on the
+    // saved lab of that name, else on a tab rebuilt from the reply
+    async _openSensAILab(lab: LabUpdate) {
+      const tab =
+        this.labTabs.find((t) => t.id === lab.tab_id) ??
+        this.labTabs.find((t) => lab.name && t.name === lab.name);
+      if (tab) {
+        if (tab.id !== this.labActiveTabId) await this.switchTab(tab.id);
+      } else if (this.labSchemas.some((s) => s.name === lab.name)) {
+        await this.loadLabInNewTab(lab.name);
+      } else {
+        this._applySensAILab({ update: { ...lab, tab_id: null }, sent: null });
+      }
+      this.labOpen = true;
     },
 
     reorderLabTabs(draggedId: string, dropIndex: number) {
@@ -4730,6 +5599,18 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     async _activateTab(tabId: string) {
+      // the name being typed was for the lab that was showing
+      if (this.labEdit?.kind === "save" && tabId !== this.labActiveTabId) this.labEdit = null;
+      // node numbers repeat between labs, so the last one's marks must not show on this one
+      this._labProblemKey = "";
+      this._labProblemRequests++;
+      this._showLabProblems([]);
+      this.labShownGraph = null;
+      this.closeLabInspector();
+      this._labInspectKey = null;
+      this._labInspectRequests++;
+      _peek.clear();
+      window.mojoLabShowInspections?.([]);
       this.labActiveTabId = tabId;
       const tab = this.labTabs.find((t) => t.id === tabId);
       if (!tab) return;
@@ -4752,22 +5633,40 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._persistTabs();
     },
 
-    async newTab() {
-      this._snapshotActiveTab();
-      const blank = this._makeBlankLabTab();
-      this.labTabs.push(blank);
-      await this._activateTab(blank.id);
-      this._persistTabs();
-    },
-
+    // saves what the tab holds beside its lab, as a file is copied, and opens the copy in the next tab
     async duplicateLabTab(tabId: string) {
-      const tabIdx = this.labTabs.findIndex((t) => t.id === tabId);
-      if (tabIdx === -1) return;
       if (tabId === this.labActiveTabId) this._snapshotActiveTab();
-      const duplicate = copyLabTab(this.labTabs[tabIdx]!);
-      this.labTabs.splice(tabIdx + 1, 0, duplicate);
-      await this._activateTab(duplicate.id);
-      this._persistTabs();
+      const source = this.labTabs.find((t) => t.id === tabId);
+      if (!source?.name || !source.graph) return;
+      const graph = JSON.parse(JSON.stringify(source.graph)) as object;
+      const taken = [...this.labSchemas, ...this.labTabs].map((l) => l.name);
+      try {
+        const made = await this._saveNewLab(copyName(source.name, taken), graph);
+        if (!made) return;
+        this._recordMadeLab(made.name, made.revision);
+        const copy = labTabFor(made.name, graph, made.revision);
+        copy.viewport = source.viewport ? { ...source.viewport } : null;
+        this.labTabs.splice(this.labTabs.findIndex((t) => t.id === tabId) + 1, 0, copy);
+        await this._activateTab(copy.id);
+        this._persistTabs();
+        await this.loadLabSchemas();
+      } catch (err) {
+        this.notify(`Could not copy the lab: ${String(err)}`, "error");
+      }
+    },
+    // saves a lab that must not be there yet. the name as the server cleaned it, or null when it refused
+    async _saveNewLab(path: string, graph: object): Promise<{ name: string; revision: string } | null> {
+      const resp = await fetch(`${labUrl(path)}?create=true`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(graph),
+      });
+      if (!resp.ok) {
+        const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+        this.notify(`Could not make the lab: ${detail ?? resp.statusText}`, "error");
+        return null;
+      }
+      return (await resp.json()) as { name: string; revision: string };
     },
 
     // See selectPlotTab's own comment for the shared shift/ctrl-click
@@ -4794,7 +5693,49 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       void this.switchTab(tabId);
     },
 
-    async closeTab(tabId: string) {
+    // puts the latest closed tab back where it was, or in place of the blank one that is showing
+    async reopenLabTab() {
+      this._snapshotActiveTab();
+      const back = reopenClosed(this.labTabs, this.labActiveTabId ?? "", this.labClosed);
+      if (!back) return;
+      this.labTabs = back.tabs;
+      this.labClosed = back.closed;
+      await this._activateTab(back.tab.id);
+      // persist only - see switchTab for why we must not re-snapshot here
+      this._persistTabs();
+    },
+
+    // the nodes of the canvas that the search matches, with what each is set to for a second line
+    labFindResults(): { id: number; title: string; kind: string; detail: string }[] {
+      return findNodes(window.mojoLabCanvasNodes?.() ?? [], this.labFindQuery)
+        .slice(0, FIND_LIMIT)
+        .map((node) => ({ id: node.id, title: node.title, kind: kindOf(node.type), detail: node.text }));
+    },
+
+    openLabFind() {
+      this.labFindOpen = true;
+      this.labFindIndex = 0;
+      void this.$nextTick(() => {
+        const box = this.$refs["labFindBox"] as HTMLInputElement | undefined;
+        box?.focus();
+        box?.select();
+      });
+    },
+
+    moveLabFind(step: number) {
+      const count = this.labFindResults().length;
+      if (count) this.labFindIndex = (this.labFindIndex + step + count) % count;
+    },
+
+    // goes to a node of the list, the chosen one by default, and puts the panel away
+    revealFoundNode(id?: number) {
+      const target = id ?? this.labFindResults()[this.labFindIndex]?.id;
+      if (target === undefined) return;
+      this.labFindOpen = false;
+      window.mojoLabRevealNode?.(target);
+    },
+
+    async closeTab(tabId: string, remember = true) {
       if (
         this.selectedLabTabIds.length > 1 &&
         this.selectedLabTabIds.includes(tabId)
@@ -4822,6 +5763,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         });
         if (!ok) return;
       }
+      if (remember) this.labClosed = rememberClosed(this.labClosed, this.labTabs, new Set([tabId]));
       const { tabs, nextActiveId, activeChanged } = pickNextActiveOnClose(
         this.labTabs,
         tabIdx,
@@ -4862,6 +5804,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         if (!ok) return;
       }
       const remaining = this.labTabs.filter((t) => !idSet.has(t.id));
+      this.labClosed = rememberClosed(this.labClosed, this.labTabs, idSet);
       toClose.forEach((t) => window.mojoLabDiscardHistory?.(t.id));
       this.selectedLabTabIds = [];
       if (remaining.length === 0) {
@@ -4875,44 +5818,30 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._persistTabs();
     },
 
-    async loadLabInNewTab(labName: string) {
+    // opens a saved lab. without `keep` it is only looked at: its tab is in italics and the next lab opened takes its
+    // place, until it is edited or saved
+    async loadLabInNewTab(labName: string, keep = false) {
       // if this lab is already open in a tab, switch to it rather than
       // duplicating it (and preserve any unsaved edits already in that tab)
-      const existing = this.labTabs.find((t) => t.name === labName);
-      if (existing) {
-        if (existing.id !== this.labActiveTabId) {
-          this._snapshotActiveTab();
-          await this._activateTab(existing.id);
-          this._persistTabs();
-        }
-        return;
-      }
+      if (await this._showOpenLab(labName, keep)) return;
+      const request = ++this._labOpenRequests;
       try {
         const resp = await fetch(labUrl(labName));
         if (!resp.ok) throw new Error(resp.statusText);
         const graph = (await resp.json()) as object;
+        // a later click wins over a slow answer to an earlier one
+        if (!keep && request !== this._labOpenRequests) return;
+        if (await this._showOpenLab(labName, keep)) return;
 
-        // reuse the current tab if it is blank (untitled + no unsaved changes)
-        const activeTab = this.labTabs.find(
-          (t) => t.id === this.labActiveTabId,
+        // flushes an edit still waiting, which keeps the previewed tab it was made in
+        this._snapshotActiveTab();
+        const tab = labTabFor(labName, graph, resp.headers.get("X-Lab-Revision") ?? undefined);
+        tab.preview = !keep;
+        this.labTabs = placeLabTab(this.labTabs, this.labActiveTabId ?? "", tab);
+        this.selectedLabTabIds = this.selectedLabTabIds.filter((id) =>
+          this.labTabs.some((t) => t.id === id),
         );
-        if (activeTab && isReusableLabTab(activeTab)) {
-          activeTab.name = labName;
-          activeTab.graph = graph;
-          activeTab.savedState = null;
-          activeTab.dirty = false;
-          this.labName = labName;
-          this.labGraph = graph;
-          if (this.labOpen) {
-            await this.$nextTick();
-            document.dispatchEvent(new CustomEvent("mojo:lab-activate-tab"));
-          }
-        } else {
-          this._snapshotActiveTab();
-          const tab = labTabFor(labName, graph);
-          this.labTabs.push(tab);
-          await this._activateTab(tab.id);
-        }
+        await this._activateTab(tab.id);
         // persist without snapshotting — mojoLabInit hasn't fired yet, so the
         // canvas is still showing the previous tab's graph; re-snapshotting
         // here would serialize that stale content onto the new tab
@@ -4922,47 +5851,223 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    async saveLabGraph(name: string, graph: object) {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      const exists = this.labSchemas.some((s) => s.name === trimmed);
-      if (exists) {
-        const ok = await window.mojoConfirm?.({
-          title: "Overwrite lab",
-          message: `"${trimmed}" already exists. Replace it with the current graph?`,
-          confirmLabel: "Overwrite",
-          cancelLabel: "Cancel",
-          variant: "warning",
-        });
-        if (!ok) return;
+    async _showOpenLab(labName: string, keep: boolean): Promise<boolean> {
+      const tab = this.labTabs.find((t) => t.name === labName);
+      if (!tab) return false;
+      if (keep) tab.preview = false;
+      if (tab.id !== this.labActiveTabId) {
+        this._snapshotActiveTab();
+        await this._activateTab(tab.id);
       }
+      this._persistTabs();
+      return true;
+    },
+
+    keepLabTab(tabId: string) {
+      const tab = this.labTabs.find((t) => t.id === tabId);
+      if (!tab) return;
+      tab.preview = false;
+      this._persistTabs();
+    },
+
+    // ── dragging the saved labs ──────────────────────────────────────────────
+    startLabDrag(e: DragEvent, path: string, folder: boolean) {
+      this.labDrag = { path, folder };
+      if (!e.dataTransfer) return;
+      e.dataTransfer.effectAllowed = "copyMove";
+      e.dataTransfer.setData(LAB_DRAG_TYPE, path);
+    },
+
+    endLabDrag() {
+      this.labDrag = null;
+      this.labDropFolder = null;
+    },
+
+    // over a row or the empty list, which stands for the folder `into`. the event stops here even when the drop is
+    // refused, or a row's own folder would pass it on to the list, which stands for the top
+    overLabFolder(e: DragEvent, into: string) {
+      if (!this.labDrag) return;
+      e.stopPropagation();
+      const allowed = canMoveLab(this.labDrag, into);
+      this.labDropFolder = allowed ? into : null;
+      if (allowed) e.preventDefault();
+    },
+
+    dropLabInFolder(e: DragEvent, into: string) {
+      const drag = this.labDrag;
+      if (!drag) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.endLabDrag();
+      if (canMoveLab(drag, into)) void this.moveLab(drag, into);
+    },
+
+    // over the tabs or the canvas, where a lab is opened to keep
+    overLabOpen(e: DragEvent) {
+      if (!this.labDrag || this.labDrag.folder) return;
+      e.preventDefault();
+      this.labDropFolder = null;
+    },
+
+    dropLabOpen(e: DragEvent) {
+      const drag = this.labDrag;
+      if (!drag || drag.folder) return;
+      e.preventDefault();
+      this.endLabDrag();
+      void this.loadLabInNewTab(drag.path, true);
+    },
+
+    // moves a saved lab or folder, and follows it in the open tabs and plots. the server rewrites what refers to it in
+    // the saved labs and profiles
+    // with `name` it is renamed as well. whether it could be done
+    async moveLab(drag: LabDrag, into: string, name?: string): Promise<boolean> {
+      window.mojoLabFlushSnapshot?.();
+      const folders = [...this.labFolders];
+      const path = await this._moveLab(drag, into, name);
+      if (path === null) return false;
+      if (path !== drag.path) this._recordMove(drag, path, folders);
+      return true;
+    },
+    // moved back, a lab or folder leaves no empty folder behind that the move made
+    _recordMove(drag: LabDrag, path: string, folders: string[]) {
+      const made = madeFolder(path, folders);
+      const move = async (from: string, to: string) => {
+        const name = leafOf(to) === leafOf(from) ? undefined : leafOf(to);
+        return (await this._moveLab({ path: from, folder: drag.folder }, folderOf(to), name)) !== null;
+      };
+      this._recordFileStep(
+        async () => {
+          if (!(await move(path, drag.path))) return false;
+          // refused, and left, when something is in it by now
+          if (made) {
+            await fetch(labFolderUrl(made), { method: "DELETE" });
+            await this.loadLabSchemas();
+          }
+          return true;
+        },
+        () => move(drag.path, path),
+      );
+    },
+    // where it is now, or null when it could not be moved
+    async _moveLab(drag: LabDrag, into: string, name?: string): Promise<string | null> {
+      const failed = name === undefined ? "Move failed" : "Rename failed";
       try {
-        const resp = await fetch(labUrl(trimmed), {
+        const resp = await fetch("/mosaic/api/lab-move", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: drag.path, into, is_folder: drag.folder, name }),
+        });
+        if (!resp.ok) {
+          const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+          this.notify(`${failed}: ${detail ?? resp.statusText}`, "error");
+          return null;
+        }
+        const { path, moved, labs, profiles, revisions } = (await resp.json()) as {
+          path: string;
+          moved: MovedLabs;
+          labs: string[];
+          profiles: string[];
+          revisions: Record<string, [string, string]>;
+        };
+        // the server may have cleaned a new name back into the old one
+        if (path === drag.path) return path;
+        if (drag.folder) this.labTreeCollapsed = movedFolderState(this.labTreeCollapsed, drag.path, path);
+        // an empty folder renames no lab, so only the list changes
+        if (Object.keys(moved).length) await this._followMovedLabs(moved, revisions);
+        else await this.loadLabSchemas();
+        this.notify(
+          name === undefined
+            ? movedMessage(moved, into, labs, profiles)
+            : renamedMessage(drag.path, path, moved, labs, profiles),
+          "success",
+        );
+        return path;
+      } catch (err) {
+        this.notify(`${failed}: ${String(err)}`, "error");
+        return null;
+      }
+    },
+
+    async _followMovedLabs(moved: MovedLabs, revisions: Record<string, [string, string]> = {}) {
+      // the canvas may hold edits its tab does not have yet
+      this._saveTabs();
+      this.labTabs.forEach((tab) => renameLabTab(tab, moved));
+      window.mojoLabMapHistories?.((state) => renameLabRefsInJson(state, moved));
+      followRewrites(this.labTabs, revisions);
+      const active = this.labTabs.find((t) => t.id === this.labActiveTabId);
+      if (active) await this._activateTab(active.id);
+      this._persistTabs();
+
+      this._snapshotActivePlotTab();
+      [...this.plotTabs, ...this.closedPlotTabs].forEach((tab) => renamePlotTab(tab, moved));
+      this._persistPlotTabs();
+      persistClosedPlotTabs(this.closedPlotTabs);
+      this.columns = renameLabRefs(this.columns, moved);
+      this.columnMetadata = renameLabRefs(this.columnMetadata, moved);
+      if (this.plotActiveTabId) await this._activatePlotTab(this.plotActiveTabId);
+      await this.refreshLabValidation();
+      // comparisons were fetched under the old names
+      this.vsDatasets = {};
+      if (this.vs.enabled) await this.syncVsRange();
+      this.saveAndRender();
+    },
+
+    // whether the lab was saved
+    async saveLabGraph(name: string, graph: object): Promise<boolean> {
+      const trimmed = name.trim();
+      if (!trimmed) return false;
+      // a tab saves over the lab it holds without asking, unless that changed somewhere else, and over any other only
+      // once that is agreed to
+      const holder = this.labTabs.find((t) => t.id === this.labActiveTabId);
+      const own = holder?.savedAs === trimmed;
+      const post = (url: string) =>
+        fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(graph),
         });
+      try {
+        this._labSaving = true;
+        let resp = await post(labSaveUrl(trimmed, holder?.savedAs, holder?.revision));
+        if (resp.status === 409) {
+          const ok = await window.mojoConfirm?.({
+            title: own ? "Changed somewhere else" : "Overwrite lab",
+            message: own
+              ? `"${trimmed}" was changed, moved or deleted somewhere else since you opened it. Replace it with what is here? To take the other version instead, cancel, close this tab and open the lab again.`
+              : `"${trimmed}" already exists. Replace it with the current graph?`,
+            confirmLabel: "Overwrite",
+            cancelLabel: "Cancel",
+            variant: "warning",
+          });
+          if (!ok) return false;
+          resp = await post(labUrl(trimmed));
+        }
         if (!resp.ok) {
           const detail = await resp.text().catch(() => resp.statusText);
           this.notify(`Save failed: ${detail}`, "error");
-          return;
+          return false;
         }
-        this.notify(`Lab "${trimmed}" saved`, "success");
+        // the name as the server cleaned it, which is what the list shows
+        const { name: saved, revision } = (await resp.json()) as { name: string; revision: string };
         // the just-saved content is the new clean baseline for the active tab
         window.mojoLabRebaseline?.();
-        this.labName = trimmed;
+        this.labName = saved;
         const activeTab = this.labTabs.find(
           (t) => t.id === this.labActiveTabId,
         );
         if (activeTab) {
-          activeTab.name = trimmed;
+          activeTab.name = saved;
+          activeTab.savedAs = saved;
+          activeTab.revision = revision;
           activeTab.dirty = false;
+          activeTab.preview = false;
         }
         this._saveTabs();
+        this._labSaving = false;
         await this.refreshLabValidation();
         // compute the transitive closure of labs whose outputs may now be stale:
         // the saved lab itself, plus any lab that (directly or transitively) reads from it
-        const toInvalidate = staleLabs(this.labSchemas, trimmed);
+        const toInvalidate = staleLabs(this.labSchemas, saved);
         // evict all stale entries from the client-side data cache
         const eviction = evictLabData(this.data, toInvalidate);
         if (eviction.evicted) this.data = eviction.data;
@@ -4993,9 +6098,36 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         } catch {
           // non-critical: plot drops stale trace until background discovery refetches
         }
+        return true;
       } catch (err) {
         this.notify(`Save failed: ${String(err)}`, "error");
+        return false;
+      } finally {
+        this._labSaving = false;
       }
+    },
+
+    // puts a Signal Out of the open lab on the Y axes and closes the lab
+    async plotLabOutput(label: string) {
+      let name = this.labName.trim();
+      if (!name) {
+        this.notify("Name the lab to save it, then plot it", "info");
+        this.askLabName();
+        return;
+      }
+      // outputs are computed from the saved lab, so what is on the canvas has to be saved
+      const saved = this.labSchemas.some((s) => s.name === name);
+      if (!saved || window.mojoLabHasUnsavedChanges?.()) {
+        if (!(await this.saveLabAs(name))) return;
+        name = this.labName;
+      }
+      const column = `Lab/${name}/${label}`;
+      if (!this.columns.includes(column)) {
+        this.notify(`"${name}" can't run on this trial`, "error");
+        return;
+      }
+      if (!this.config.yAxes[column]) this.toggleY(column);
+      this.labOpen = false;
     },
 
     selectNodeColumn(col: string) {
@@ -5041,11 +6173,27 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     async deleteLabGraph(name: string) {
-      await fetch(labUrl(name), {
-        method: "DELETE",
-      });
-      this.notify(`Lab "${name}" deleted`, "info");
+      window.mojoLabFlushSnapshot?.();
+      const id = await this._deleteLab(name);
+      if (id) this._recordDeletedLab(name, id);
+    },
+    // where the trash holds it, or null when it could not be deleted
+    async _deleteLab(name: string): Promise<string | null> {
+      let id: string | null = null;
+      try {
+        const resp = await fetch(labUrl(name), { method: "DELETE" });
+        if (resp.ok) {
+          ({ id } = (await resp.json()) as { id: string });
+          this.notify(`Lab "${name}" deleted. It can be restored for 7 days`, "info");
+        } else {
+          const { detail } = (await resp.json().catch(() => ({}))) as { detail?: string };
+          this.notify(`Could not delete "${name}": ${detail ?? resp.statusText}`, "error");
+        }
+      } catch (err) {
+        this.notify(`Could not delete "${name}": ${String(err)}`, "error");
+      }
       await this.refreshLabValidation();
+      return id;
     },
 
     // ── plot tab helpers ─────────────────────────────────────────────────────
@@ -5723,3 +6871,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 }
 
 window.trialViewer = trialViewer;
+window.labPicker = labPicker;
+window.labHover = labHover;
+window.labVariablePicker = labVariablePicker;
+window.labLineage = labLineage;
+window.labList = labList;

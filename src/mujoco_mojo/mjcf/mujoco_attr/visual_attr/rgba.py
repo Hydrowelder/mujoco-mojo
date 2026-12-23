@@ -60,10 +60,10 @@ class VisualRGBA(XMLModel):
     """Actuator color for neutral value of the control."""
 
     actuatornegative: Vec4 = np.array((0.2, 0.6, 0.9, 1))
-    """Actuator color for most negative value of the control."""
+    """Actuator color for most negative value of the control. Also the color of tendon segments whose tension is below the reference tension, for tendons with capstan friction and the default rgba."""
 
     actuatorpositive: Vec4 = np.array((0.9, 0.4, 0.2, 1))
-    """Actuator color for most positive value of the control."""
+    """Actuator color for most positive value of the control. Also the color of tendon segments whose tension is above the reference tension, for tendons with capstan friction and the default rgba."""
 
     com: Vec4 = np.array((0.9, 0.9, 0.9, 1))
     """Color of the spheres used to render sub-tree centers of mass."""

@@ -1,0 +1,28 @@
+/* a digit that has just changed turns into place like a flap of a split-flap board.
+   The Monitor's stat cards key each character by its place and value, so a digit that
+   changes is a new element, which runs this once, and a digit that stayed is not touched */
+@keyframes flap-turn {
+  from {
+    transform: perspective(260px) rotateX(-90deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    transform: perspective(260px) rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+.flap-digit {
+  display: inline-block;
+  transform-origin: 50% 0;
+  animation: flap-turn 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flap-digit {
+    animation: none;
+  }
+}

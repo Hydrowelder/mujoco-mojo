@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ColumnManifest } from "../models";
 import {
   OPEN_KEY,
   PINNED_KEY,
@@ -375,6 +376,14 @@ describe("stoppedReply", () => {
     expect(reply).not.toHaveProperty("tool_calls");
   });
 
+  it("says what it had changed was kept, when something was", () => {
+    expect(stoppedReply("Half an", [], 5, true).content).toBe("Half an\n\nWhat it had changed so far was kept.");
+    expect(stoppedReply("", [], 5, true).content).toBe(
+      "Stopped before there was an answer.\n\nWhat it had changed so far was kept.",
+    );
+    expect(stoppedReply("Half an", [], 5).content).toBe("Half an");
+  });
+
   it("is marked as stopped in the exported history", () => {
     const out = historyExport([stoppedReply("", [], 5)], new Date(0)) as { messages: object[] };
 
@@ -412,7 +421,36 @@ describe("chatRequestBody", () => {
       trial_num: null,
       page: null,
       controls: [],
+      lab: null,
+      other_plots: [],
     });
+  });
+
+  it("leaves out the signals of saved labs, which the server adds itself", () => {
+    const manifest: ColumnManifest = {
+      all: ["time", "Bodies/box/xpos:x", "Lab/speed/y"],
+      rotatable_vectors: [],
+      available_quats: [],
+      column_metadata: { time: { unit: "s" }, "Lab/speed/y": { unit: "m/s" } },
+    };
+    const body = chatRequestBody("q", [msg()], null, manifest);
+
+    expect(body).toMatchObject({
+      all_columns: ["time", "Bodies/box/xpos:x"],
+      column_metadata: { time: { unit: "s" } },
+    });
+  });
+
+  it("sends the other plots, so a lab can be built from what they show", () => {
+    const other = { title: "Reference" };
+    expect(
+      chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], null, [other]),
+    ).toMatchObject({ other_plots: [other] });
+  });
+
+  it("sends the Signal Lab's open tab", () => {
+    const lab = { tab_id: "t1", name: "speed", graph: { nodes: [] } };
+    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], lab)).toMatchObject({ lab });
   });
 
   it("sends the controls of the page, which a tour is built from", () => {

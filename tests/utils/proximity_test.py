@@ -647,6 +647,30 @@ def test_get_proximity_caches_per_timestep(compiled_model: CompiledModel) -> Non
     spy.assert_called_once()
 
 
+def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
+    compiled_model: CompiledModel,
+) -> None:
+    proximity = mojo.utils.Proximity(
+        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_2=compiled_model.cup_geom,
+        dist_max=10.0,
+        algorithm=mojo.ProximityType.CONVEX_HULL,
+    )
+    assert np.isnan(proximity.calc_time)
+
+    proximity.get_proximity(compiled_model.state)
+    calculated = proximity.calc_time
+    assert 0 < calculated < 60
+
+    # a read of the cached result leaves it alone
+    proximity.get_proximity(compiled_model.state)
+    assert proximity.calc_time == calculated
+
+    compiled_model.state.data.time += 1.0
+    proximity.get_proximity(compiled_model.state)
+    assert proximity.calc_time != calculated
+
+
 def test_radius_caching(compiled_model: CompiledModel) -> None:
     """Test that bounding radius is cached."""
     # Initially NaN

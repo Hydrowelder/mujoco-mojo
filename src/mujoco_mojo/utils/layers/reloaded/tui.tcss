@@ -296,14 +296,22 @@ OverridesPath {
     width: 1fr;
 }
 
-OverridesPath .path-check {
+OverridesPath .path-check,
+FunctionPath .path-check {
     display: none;
     width: auto;
     margin-left: 2;
 }
 
-OverridesPath.-editing .path-check {
+OverridesPath.-editing .path-check,
+FunctionPath.-editing .path-check {
     display: block;
+}
+
+/* the note takes what it needs and the editor the rest, so a long hint does not push the box away */
+FunctionPath.-editing .editor {
+    width: 1fr;
+    min-width: 20;
 }
 
 /* locked, when the rows cannot change */

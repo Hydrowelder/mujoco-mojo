@@ -7,19 +7,3 @@ __all__ = ["FlexCompContact"]
 
 class FlexCompContact(FlexContact):
     """Same as in flex/contact. All attributes are passed through to the automatically-generated flex."""
-
-    attributes = (
-        "selfcollide",
-        "activelayers",
-        "contype",
-        "conaffinity",
-        "condim",
-        "priority",
-        "friction",
-        "solimp",
-        "margin",
-        "gap",
-    )
-
-    # inherited from FlexContact but not part of the flexcomp contact element's schema
-    non_xml_fields = ("solref", "passive")

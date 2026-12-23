@@ -10,10 +10,12 @@ from mujoco_mojo.settings import (
     SensAIFeatures,
 )
 from mujoco_mojo.utils.dataframe import ColumnManifest
+from mujoco_mojo.utils.layers.dojo.lab_move import LabMove
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig, VersusState
 from mujoco_mojo.utils.statusing import JobStatus
 
 from .tool_trace import ToolTrace
+from .tools.lab_graph_delta import LabDraft
 from .tools.tour import PageControl, TourStep
 
 
@@ -30,8 +32,23 @@ class SensAIDeps:
     current_plot_config: PlotConfig | None
     """The plot config currently active in the trial viewer, or None if not set."""
 
-    plot_edit_refusal: str | None = None
-    """Why the plot agent's latest edit or profile load was refused, or None if it was not. When the model keeps repeating a refused call until it runs out of tries, the chat agent tells the user this instead of the turn failing."""
+    other_plots: list[PlotConfig] = field(default_factory=list)
+    """The plots open in the trial viewer's other tabs, which the lab agent reads so it can build from a signal and the filters on it."""
+
+    user_message: str = ""
+    """What the user typed, which the editing agents are shown beside the request the chat agent wrote from it, since a paraphrase loses names and details."""
+
+    edit_refusal: str | None = None
+    """Why the latest edit of the plot or lab agent (or a profile load) was refused, or None if it was not. When the model keeps repeating a refused call until it runs out of tries, the chat agent tells the user this instead of the turn failing."""
+
+    lab: LabDraft = field(default_factory=lambda: LabDraft(new=True))
+    """The lab open in the Signal Lab, or an empty new one when none is. The lab agent replaces it, and the router sends the browser the new graph if it differs."""
+
+    lab_name: str | None = None
+    """The name of the open lab, or None when it has none."""
+
+    lab_moves: list[LabMove] = field(default_factory=list)
+    """The moves of saved labs the lab agent offers. The reply carries them to a button, and nothing moves until the user presses it."""
 
     trace: ToolTrace | None = None
     """Where the tool calls of this message are recorded for the chat to show, or None when nothing is watching. The chat agent hands it to each specialist's run, which is how a specialist's own tool calls are seen."""

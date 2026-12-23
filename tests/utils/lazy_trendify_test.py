@@ -11,6 +11,7 @@ import pytest
     [
         "mujoco_mojo",
         "mujoco_mojo.utils.job_table",
+        "mujoco_mojo.utils.post_processing.trial_data",
         "mujoco_mojo.utils.post_processing",
         "mujoco_mojo.utils.layers.cli",
         "mujoco_mojo.utils.layers.dojo.main",

@@ -32,6 +32,12 @@
   .dark .btn-danger {
     @apply text-white;
   }
+  /* the solid copy of a hold-to-confirm button (lib/hold-button.ts, base.html's
+     confirm dialog), revealed left to right with an inline clip-path as it is
+     held. Its layout is copied from the button by the script. */
+  .hold-fill {
+    @apply absolute inset-0 pointer-events-none bg-danger-600 text-white font-bold;
+  }
   /* Warning counterpart, same structure - currently only the confirm
      dialog's warning variant uses this. */
   .btn-warning {
@@ -139,6 +145,19 @@ button:active {
 /* Same reasoning as .dark .btn-primary:hover above, danger's palette instead. */
 .btn-danger:hover {
   background-color: var(--color-danger-600);
+  color: var(--color-white);
+}
+
+/* A hold-to-confirm button fills with solid danger-600 as it is held (base.html's
+   confirm dialog), which would be invisible against the hover fill above, so
+   it keeps its resting tint on hover. Unlayered for the same reason as the
+   rule above it. */
+.btn-danger.btn-hold:hover {
+  background-color: color-mix(in oklab, var(--color-danger-600) 20%, transparent);
+  color: var(--color-ink-secondary);
+}
+
+.dark .btn-danger.btn-hold:hover {
   color: var(--color-white);
 }
 

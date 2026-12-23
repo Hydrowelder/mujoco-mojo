@@ -9,6 +9,7 @@
     - [x] statistic
     - [x] asset
         - [x] asset/⁠mesh
+            - [x] mesh/⁠plugin
         - [x] asset/⁠hfield
         - [x] asset/⁠skin
             - [x] skin/⁠bone
@@ -29,6 +30,7 @@
             - [x] flexcomp/⁠pin
             - [x] flexcomp/⁠plugin
         - [x] worldbody/⁠plugin
+            - [x] plugin/⁠config
         - [x] worldbody/⁠attach
         - [x] worldbody/⁠frame
             - [x] frame/⁠inertial
@@ -93,6 +95,7 @@
         - [x] actuator/⁠pid
         - [x] actuator/⁠orientation
         - [x] actuator/⁠plugin
+            - [x] plugin/⁠config
     - [x] sensor
         - [x] sensor/⁠touch
         - [x] sensor/⁠accelerometer
@@ -143,6 +146,7 @@
         - [x] sensor/⁠clock
         - [x] sensor/⁠user
         - [x] sensor/⁠plugin
+            - [x] plugin/⁠config
     - [x] keyframe
         - [x] keyframe/⁠key
     - [x] visual

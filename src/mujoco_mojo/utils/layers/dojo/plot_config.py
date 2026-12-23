@@ -11,12 +11,15 @@ To regenerate TypeScript types after changing this file:
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 from mujoco_mojo.utils.filters.filters import AnyFilter
+
+if TYPE_CHECKING:
+    from .lab_script import LabFunctions
 
 # ---------------------------------------------------------------------------
 # signal colors
@@ -751,19 +754,24 @@ class PlotConfig(BaseModel):
         description="Maximum number of data points per trace returned by the server. When the raw data exceeds this limit the server downsamples using uniform time-domain buckets (equal coverage across the time range regardless of variable timestep). `None` disables downsampling and returns all points.",
     )
 
-    def to_trendify_script(self) -> str:
+    def to_trendify_script(self, labs: LabFunctions | None = None) -> str:
         """
-        Renders this plot as a Python function, `<title>_records(df, column_metadata, *, once)`, that returns its Trendify records. Its format, lines, shapes and notes come only with `once`, so a job that plots every trial draws them once.
+        Renders this plot as a Python function, `<title>_records(trial)`, that takes a `TrialData` and returns its Trendify records. Its format, lines, shapes and notes come only with the first trial (`trial.is_first`), so a job that plots every trial draws them once.
 
-        It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo` and `import trendify`, so it is only the function, with no imports, and reaches Mojo through `mojo`. It takes a trial's telemetry as read by `MojoDataFrame.read_parquet` and its column metadata, applies the plot's display unit system, reference frame and filters with the MojoDataFrame methods that do the same, and returns a `Format2D` for the axes with a `Trace2D` for each signal and an `AxLine`, `Shape2D` or `Annotation2D` for each shape and note. What Trendify cannot draw (a logarithm in a base other than 10, a Signal Lab output) is noted in a comment.
+        It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo` and `import trendify`, so it is only the function, with no imports, and reaches Mojo through `mojo`. It reads the trial's telemetry and column metadata, applies the plot's display unit system, reference frame and filters with the MojoDataFrame methods that do the same, and returns a `Format2D` for the axes with a `Trace2D` for each signal and an `AxLine`, `Shape2D` or `Annotation2D` for each shape and note. What Trendify cannot draw (a logarithm in a base other than 10) is noted in a comment.
+
+        A plot that reads a Signal Lab output needs the lab's function, which `labs` holds (`lab_functions` of the labs `labs_used` names). The functions are written ahead of the plot's, which runs the labs on the trial's `df` first. A lab that has none, because it is not saved or has a node a script cannot do, is noted in a comment with why.
+
+        Args:
+            labs: The functions of the saved Signal Labs the plot reads.
 
         Returns:
-            The function's source.
+            The function's source, with the functions of the labs before it.
 
         """
         from .plot_script import render_trendify_script
 
-        return render_trendify_script(self)
+        return render_trendify_script(self, labs)
 
     @field_validator("ref_frame", mode="before")
     @classmethod

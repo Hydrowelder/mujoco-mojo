@@ -407,6 +407,12 @@ class SensAIFeatures(BaseModel):
         description="Read and change the trial viewer's plot, load saved plot profiles, and compare trials in versus mode.",
     )
 
+    lab: bool = Field(
+        default=True,
+        title="Signal Lab",
+        description="Build new signals in the trial viewer's Signal Lab and change the lab open there.",
+    )
+
     tutorial: bool = Field(
         default=True,
         title="Tutorial Mode",
@@ -579,6 +585,12 @@ class SensAISettings(BaseModel):
         description="Choose a model to rank docs and API searches by meaning: Granite is recommended, or use your own with folder or provider. A listed model is downloaded on first use.",
     )
 
+    search_signals: bool = Field(
+        default=True,
+        title="Search Signals By Meaning",
+        description="Also find a trial's signals and values by meaning with the search model. This sends their names and descriptions to it, and to your provider if that is the model. Off, the model sees only the docs.",
+    )
+
     prompt_to_index: bool = Field(
         default=True,
         title="Offer To Index",
@@ -737,6 +749,12 @@ class DojoSettings(BaseModel):
         description="Sort direction for the Signal Lab file browser.",
     )
 
+    format_lab_on_save: bool = Field(
+        default=False,
+        title="Format Lab on Save",
+        description="Lay a Signal Lab's nodes out in tidy columns each time it is saved, as the Lab's Format button does.",
+    )
+
     @field_validator("chime_source", mode="before")
     @classmethod
     def _empty_chime_is_unset(cls, v: Any) -> Any:
@@ -851,10 +869,16 @@ class GeneralSettings(BaseModel):
         description="Also write the runtime report as `MOJO_RUNTIME_REPORT.html`, a page of its own styled like the Dojo, beside the markdown one.",
     )
 
+    load_plugin_libraries: bool = Field(
+        default=False,
+        title="Load Plugin Libraries",
+        description="Load the shared libraries a model lists in `plugin_libraries` when it is compiled. Loading a library runs its code, so leave this off unless you trust the models you run.",
+    )
+
     default_host: str = Field(
         default="127.0.0.1",
         title="Default Host",
-        description="Default host IP for `mujoco-mojo dojo`.",
+        description="Default host IP for the Dojo and the browser viewer of Reloaded. The viewer can only use `127.0.0.1` (this machine) or `0.0.0.0` (every network interface, unauthenticated).",
     )
 
     default_port: int = Field(

@@ -6,9 +6,11 @@ instead (e.g. a pinned XMLreference.rst.txt).
 
 For every MJCF element it reports:
 - whether mujoco_mojo implements a class for it (matched by `tag`)
-- attributes documented in the spec but not covered by any matching class's
-  `attributes`/`non_xml_fields` (likely a missed field)
+- attributes documented in the spec but not listed in the `attributes` of any matching class (likely a missed field)
+- attributes documented in the spec that a class lists in `non_xml_fields`, which is for what the spec does not have
+- child elements documented in the spec that no class of the parent has a field for
 - attributes whose spec default doesn't match the Python field's default value
+- attributes whose order in `attributes`, or in the field declarations, differs from the order the spec lists them (names the spec does not list are left out of the comparison)
 - attributes with no per-field docstring, or one that has drifted from the spec
 - a class-level docstring similarity score, to flag descriptions that may have
   drifted from the spec
@@ -21,7 +23,8 @@ rather than treating it as pass/fail.
 Reviewed, accepted findings can be silenced by adding them to `mjcf_ignore.txt`
 (next to this script) -- see that file's header for the format. This only applies to
 the "Spec elements with no matching implemented tag", "Implemented tags with no
-matching spec element", "Attribute coverage gaps", "Default value mismatches", and
+matching spec element", "Attribute coverage gaps", "Attributes kept out of the XML",
+"Child element gaps", "Default value mismatches", "Attribute order mismatches", and
 "Docstring similarity warnings" sections; "Attribute docstring warnings" always shows
 everything, since per-field docstrings are easy to add and shouldn't be silenced.
 
@@ -39,6 +42,7 @@ import math
 import re
 import sys
 import textwrap
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -261,13 +265,27 @@ def normalize_field_name(name: str) -> str:
     return name
 
 
-def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, set[str]]:
+class IgnoreSet(set[str]):
+    """The keys of one ignore category, which remembers the ones that were asked about and found, so an entry that never suppressed anything can be reported."""
+
+    def __init__(self, keys: Iterable[str] = ()) -> None:
+        super().__init__(keys)
+        self.used: set[str] = set()
+
+    def __contains__(self, key: object) -> bool:
+        found = super().__contains__(key)
+        if found and isinstance(key, str):
+            self.used.add(key)
+        return found
+
+
+def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, IgnoreSet]:
     """
     Parses `mjcf_ignore.txt`-style lines of the form `<category>:<key>` into
     {category: {key, ...}}. Blank lines and lines starting with `#` are skipped.
     Missing file just means nothing is ignored.
     """
-    ignored: dict[str, set[str]] = {}
+    ignored: dict[str, IgnoreSet] = {}
     if not path.exists():
         return ignored
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -275,8 +293,25 @@ def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, set[str]]:
         if not line or line.startswith("#"):
             continue
         category, _, key = line.partition(":")
-        ignored.setdefault(category, set()).add(key)
+        ignored.setdefault(category, IgnoreSet()).add(key)
     return ignored
+
+
+def unused_ignores(
+    ignored: Mapping[str, IgnoreSet], categories: Iterable[str] | None = None
+) -> list[str]:
+    """
+    The `<category>:<key>` entries that never suppressed a finding, so they can be deleted.
+
+    Only categories whose checks have run mean anything, so pass those as `categories`.
+    """
+    wanted = set(categories) if categories is not None else None
+    return sorted(
+        f"{category}:{key}"
+        for category, keys in ignored.items()
+        if wanted is None or category in wanted
+        for key in keys - keys.used
+    )
 
 
 @functools.cache
@@ -351,7 +386,9 @@ def collect_xml_model_classes() -> list[type[XMLModel]]:
         for sub in cls.__subclasses__():
             if sub not in seen:
                 seen.add(sub)
-                classes.append(sub)
+                # a class defined elsewhere, such as a stand-in in a test, is not one of the library's
+                if sub.__module__.startswith("mujoco_mojo."):
+                    classes.append(sub)
                 stack.append(sub)
     return classes
 
@@ -384,7 +421,10 @@ def build_python_registry() -> dict[str, dict[str, Any]]:
             tag,
             {
                 "classes": [],
+                # the names a class writes to XML, which is what the spec's attributes have to match
                 "covered": set(),
+                # the names a class keeps out of its XML
+                "non_xml": set(),
                 "docstrings": [],
                 # field name -> list of per-class docstrings (collected even for
                 # fields outside `attributes`/`non_xml_fields`; harmless since
@@ -400,10 +440,8 @@ def build_python_registry() -> dict[str, dict[str, Any]]:
             },
         )
         bucket["classes"].append((cls.__name__, _class_location(cls), cls))
-        names = {
-            normalize_field_name(n) for n in (*cls.attributes, *cls.non_xml_fields)
-        }
-        bucket["covered"] |= names
+        bucket["covered"] |= {normalize_field_name(n) for n in cls.attributes}
+        bucket["non_xml"] |= {normalize_field_name(n) for n in cls.non_xml_fields}
         if cls.__doc__:
             bucket["docstrings"].append(cls.__doc__)
         for raw_name, doc in _field_docstrings_for_class(cls).items():
@@ -513,11 +551,165 @@ def _default_mismatch(
     return f"spec marks attribute as {spec_kind} but python default is {python_kind}{python_desc}"
 
 
+def _spec_ranks(spec_el: SpecElement) -> dict[str, int]:
+    """
+    Where each attribute sits in the reference, by name. The `pose` and `orientation` fields stand for the group of position and orientation attributes, so they take the place of the first of those the element lists.
+    """
+    ranks = {name: index for index, name in enumerate(spec_el.attrs)}
+    group = {n: ranks[n] for n in ORIENTATION_GROUP if n in ranks}
+    if group:
+        ranks["pose"] = min(group.values())
+        # `orientation` sits beside a `pos` field of its own, so it starts after it
+        ranks["orientation"] = min(
+            (r for n, r in group.items() if n != "pos"), default=ranks["pose"]
+        )
+    return ranks
+
+
+def _out_of_place(
+    names: list[str], ranks: dict[str, int]
+) -> tuple[list[str], list[str]]:
+    """
+    Compares the order of the names the reference also lists with the reference's own order. Returns the names that would have to move, which is as few as it takes to put the rest in order, and the names the reference lists in its order. Both are empty when nothing is out of place.
+    """
+    shared = [n for n in names if n in ranks]
+    # the longest run of names already in the reference's order stays where it is
+    best: list[list[int]] = []
+    for i, name in enumerate(shared):
+        before = max(
+            (best[j] for j in range(i) if ranks[shared[j]] <= ranks[name]),
+            key=len,
+            default=[],
+        )
+        best.append([*before, i])
+    keep = set(max(best, key=len, default=[]))
+    moved = [n for i, n in enumerate(shared) if i not in keep]
+    if not moved:
+        return [], []
+    return moved, sorted(shared, key=lambda n: ranks[n])
+
+
 def _print_classes(classes: list[tuple[str, str, type[XMLModel]]]) -> None:
     for name, location, *_ in classes:
         console.print(
             f"      [bold cyan]{escape(name)}[/bold cyan] [dim]{escape(location)}[/dim]"
         )
+
+
+def find_unimplemented(
+    spec_names: set[str], python_tags: set[str], ignored: Mapping[str, set[str]]
+) -> list[str]:
+    """The spec elements no class implements, minus the reviewed ones."""
+    return sorted(
+        n
+        for n in (spec_names - python_tags)
+        if n not in ignored.get("unimplemented", ())
+    )
+
+
+def find_untagged(
+    spec_names: set[str], python_tags: set[str], ignored: Mapping[str, set[str]]
+) -> list[str]:
+    """The tags a class implements that the spec does not have, minus the reviewed ones."""
+    return sorted(
+        n for n in (python_tags - spec_names) if n not in ignored.get("untagged", ())
+    )
+
+
+def find_coverage_gaps(
+    spec_by_name: dict[str, SpecElement],
+    python_registry: dict[str, dict[str, Any]],
+    ignored: Mapping[str, set[str]],
+) -> dict[str, set[str]]:
+    """The spec attributes of each implemented element that no class lists in `attributes`, minus the reviewed ones."""
+    gaps: dict[str, set[str]] = {}
+    for name in sorted(set(spec_by_name) & set(python_registry)):
+        if name in ignored.get("no_attributes", ()):
+            continue
+        covered = python_registry[name]["covered"]
+        missing = {
+            attr
+            for attr in spec_by_name[name].attrs
+            if attr not in covered
+            and not (
+                attr in ORIENTATION_GROUP and covered & ORIENTATION_COVERING_FIELDS
+            )
+            and f"{name}.{attr}" not in ignored.get("coverage_gap", ())
+        }
+        if missing:
+            gaps[name] = missing
+    return gaps
+
+
+def find_hidden_attributes(
+    spec_by_name: dict[str, SpecElement],
+    python_registry: dict[str, dict[str, Any]],
+    ignored: Mapping[str, set[str]],
+) -> dict[str, set[str]]:
+    """The spec attributes that a class lists in `non_xml_fields`. Those are for what the reference does not have, so an attribute of the reference there is never written to the model."""
+    hidden: dict[str, set[str]] = {}
+    for name in sorted(set(spec_by_name) & set(python_registry)):
+        if name in ignored.get("no_attributes", ()):
+            continue
+        found = python_registry[name]["non_xml"] & set(spec_by_name[name].attrs)
+        found -= {a for a in found if f"{name}.{a}" in ignored.get("non_xml_field", ())}
+        if found:
+            hidden[name] = found
+    return hidden
+
+
+def spec_children(text: str) -> dict[str, list[str]]:
+    """The child elements of each parent in the reference, in its order, from the headers that name a parent (`body/geom`). The root `mujoco` element has no such headers."""
+    found: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        header = HEADER_RE.match(line)
+        if header and header["prefix"]:
+            names = found.setdefault(header["prefix"], [])
+            for name in _expand_names(header["name"]):
+                if name not in names:
+                    names.append(name)
+    return found
+
+
+def _annotation_tags(annotation: Any) -> set[str]:
+    """The tags of every element class a field's annotation allows, with the subclasses of a base class."""
+    from mujoco_mojo.mjcf.xml_model import XMLModel
+
+    def subclasses(cls: type[XMLModel]) -> list[type[XMLModel]]:
+        return [cls, *(s for sub in cls.__subclasses__() for s in subclasses(sub))]
+
+    tags: set[str] = set()
+    if isinstance(annotation, type) and issubclass(annotation, XMLModel):
+        tags |= {t for cls in subclasses(annotation) if (t := getattr(cls, "tag", ""))}
+    for arg in get_args(annotation):
+        tags |= _annotation_tags(arg)
+    return tags
+
+
+def find_child_gaps(
+    children: dict[str, list[str]],
+    python_registry: dict[str, dict[str, Any]],
+    ignored: Mapping[str, set[str]],
+) -> dict[str, list[str]]:
+    """The child elements of the reference that no class of the parent has a field for, minus the reviewed ones. A parent with no class at all is reported as an unimplemented element instead."""
+    gaps: dict[str, list[str]] = {}
+    for parent, names in sorted(children.items()):
+        if parent not in python_registry or parent in ignored.get("unimplemented", ()):
+            continue
+        have = {
+            tag
+            for _, _, cls in python_registry[parent]["classes"]
+            for field_name in cls.children
+            for tag in _annotation_tags(cls.model_fields[field_name].annotation)
+        }
+        missing = [
+            n
+            for n in names
+            if n not in have and f"{parent}.{n}" not in ignored.get("child_gap", ())
+        ]
+        if missing:
+            gaps[parent] = missing
+    return gaps
 
 
 def main() -> None:
@@ -536,14 +728,8 @@ def main() -> None:
     spec_names = set(spec_by_name)
     python_tags = set(python_registry)
 
-    unimplemented = sorted(
-        n
-        for n in (spec_names - python_tags)
-        if n not in ignored.get("unimplemented", ())
-    )
-    untagged = sorted(
-        n for n in (python_tags - spec_names) if n not in ignored.get("untagged", ())
-    )
+    unimplemented = find_unimplemented(spec_names, python_tags, ignored)
+    untagged = find_untagged(spec_names, python_tags, ignored)
 
     console.rule(
         f"[bold]Spec elements with no matching implemented tag[/bold] ({len(unimplemented)})"
@@ -563,23 +749,37 @@ def main() -> None:
     console.rule(
         "[bold]Attribute coverage gaps[/bold] (spec attributes not covered by attributes/non_xml_fields)"
     )
-    for name in sorted(spec_names & python_tags):
-        spec_el = spec_by_name[name]
-        covered = python_registry[name]["covered"]
-        missing = set()
-        for attr in spec_el.attrs:
-            if attr in covered:
-                continue
-            if attr in ORIENTATION_GROUP and covered & ORIENTATION_COVERING_FIELDS:
-                continue
-            if f"{name}.{attr}" in ignored.get("coverage_gap", ()):
-                continue
-            missing.add(attr)
-        if missing:
-            console.print(
-                f"  [red]{escape(name)}[/red]: missing [bold yellow]{escape(str(sorted(missing)))}[/bold yellow]"
-            )
-            _print_classes(python_registry[name]["classes"])
+    for name, missing in find_coverage_gaps(
+        spec_by_name, python_registry, ignored
+    ).items():
+        console.print(
+            f"  [red]{escape(name)}[/red]: missing [bold yellow]{escape(str(sorted(missing)))}[/bold yellow]"
+        )
+        _print_classes(python_registry[name]["classes"])
+
+    console.print()
+    console.rule(
+        "[bold]Attributes kept out of the XML[/bold] (spec attributes a class lists in non_xml_fields)"
+    )
+    for name, hidden in find_hidden_attributes(
+        spec_by_name, python_registry, ignored
+    ).items():
+        console.print(
+            f"  [red]{escape(name)}[/red]: [bold yellow]{escape(str(sorted(hidden)))}[/bold yellow]"
+        )
+        _print_classes(python_registry[name]["classes"])
+
+    console.print()
+    console.rule(
+        "[bold]Child element gaps[/bold] (spec children no class of the parent has a field for)"
+    )
+    for parent, missing in find_child_gaps(
+        spec_children(text), python_registry, ignored
+    ).items():
+        console.print(
+            f"  [red]{escape(parent)}[/red]: missing [bold yellow]{escape(str(missing))}[/bold yellow]"
+        )
+        _print_classes(python_registry[parent]["classes"])
 
     console.print()
     console.rule(
@@ -590,19 +790,50 @@ def main() -> None:
         for _, location, cls in python_registry[name]["classes"]:
             for field_name in cls.attributes:
                 attr_name = normalize_field_name(field_name)
-                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
-                    continue
                 spec_attr = spec_el.attrs.get(attr_name)
                 if spec_attr is None:
                     continue
                 mismatch = _default_mismatch(spec_attr, cls, field_name)
-                if mismatch:
-                    console.print(
-                        f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
-                    )
-                    console.print(
-                        f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
-                    )
+                if not mismatch:
+                    continue
+                if f"{name}.{attr_name}" in ignored.get("default_mismatch", ()):
+                    continue
+                console.print(
+                    f"  [red]{escape(name)}.{escape(attr_name)}[/red]: {escape(mismatch)}"
+                )
+                console.print(
+                    f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
+                )
+
+    console.print()
+    console.rule(
+        "[bold]Attribute order mismatches[/bold] (`attributes` or the field declarations are not in the spec's order)"
+    )
+    for name in sorted(spec_names & python_tags):
+        ranks = _spec_ranks(spec_by_name[name])
+        # a subclass that inherits its order from a base is reported once, with the base
+        reported: set[tuple[str, tuple[str, ...]]] = set()
+        for _, location, cls in python_registry[name]["classes"]:
+            declared = [n for n in cls.model_fields if n in cls.attributes]
+            for kind, order in (("attributes", cls.attributes), ("fields", declared)):
+                names = [normalize_field_name(n) for n in order]
+                if (kind, tuple(names)) in reported:
+                    continue
+                moved, expected = _out_of_place(names, ranks)
+                if moved and cls.__name__ in ignored.get("attribute_order", ()):
+                    continue
+                reported.add((kind, tuple(names)))
+                if not moved:
+                    continue
+                console.print(
+                    f"  [red]{escape(name)}[/red] {kind}: out of place [bold yellow]{escape(', '.join(moved))}[/bold yellow]"
+                )
+                console.print(
+                    f"      [dim]spec order: {escape(', '.join(expected))}[/dim]"
+                )
+                console.print(
+                    f"      [bold cyan]{escape(cls.__name__)}[/bold cyan] [dim]{escape(location)}[/dim]"
+                )
 
     console.print()
     console.rule(
@@ -643,18 +874,31 @@ def main() -> None:
         "[bold]Docstring similarity warnings[/bold] (ratio < 0.2, review for drift)"
     )
     for name in sorted(spec_names & python_tags):
-        if name in ignored.get("docstring_class", ()):
-            continue
         spec_desc = spec_by_name[name].description
         py_desc = _clean(" ".join(dict.fromkeys(python_registry[name]["docstrings"])))
         if not spec_desc or not py_desc:
             continue
         ratio = SequenceMatcher(None, spec_desc, py_desc).ratio()
         if ratio < DOCSTRING_SIMILARITY_THRESHOLD:
+            if name in ignored.get("docstring_class", ()):
+                continue
             console.print(
                 f"  [magenta]{escape(name)}[/magenta]: similarity=[bold]{ratio:.2f}[/bold]"
             )
             _print_classes(python_registry[name]["classes"])
+
+    report_unused_ignores(ignored)
+
+
+def report_unused_ignores(ignored: Mapping[str, IgnoreSet]) -> None:
+    """Prints the ignore entries that suppressed nothing, since a fixed finding leaves its entry behind."""
+    unused = unused_ignores(ignored)
+    console.print()
+    console.rule(
+        f"[bold]Unused ignore entries[/bold] ({len(unused)}, delete them from the ignore file)"
+    )
+    for entry in unused:
+        console.print(f"  [yellow]{escape(entry)}[/yellow]")
 
 
 if __name__ == "__main__":

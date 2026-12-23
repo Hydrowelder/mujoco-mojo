@@ -57,6 +57,11 @@ _INSTANT_FEATURES = re.compile(
     re.MULTILINE,
 )
 _REPO_URL_SETTING = re.compile(r"^repo_url:.*\n", re.MULTILINE)
+# the plugins that read git history for each page's footer, with their options (indented lines under them). the bundled copy is built outside any repository, where they stop the build
+_GIT_PLUGINS = re.compile(
+    r"^[ \t]+-[ \t]+git-(?:authors|revision-date-localized)\b[^\n]*\n(?:[ \t]{4,}[^\n]*\n)*",
+    re.MULTILINE,
+)
 OFFLINE_SHIM = "javascripts/iframe-worker-shim.js"
 
 # the address the online docs are published at. the site is served from `/` here, and the 404 page is the one page that links its styles and scripts by absolute path (from this address' path, `/mujoco-mojo/`), which are not found at that path
@@ -196,6 +201,7 @@ def _make_offline(text: str) -> str:
     text = _PLUGINS_SETTING.sub("plugins:\n  - offline\n", text, count=1)
     text = _INSTANT_FEATURES.sub("", text)
     text = _REPO_URL_SETTING.sub("", text)
+    text = _GIT_PLUGINS.sub("", text)
     return _EXTRA_SETTING.sub(
         f"extra:\n  polyfills:\n    - {OFFLINE_SHIM}\n", text, count=1
     )

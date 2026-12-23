@@ -48,6 +48,12 @@ export interface DerivativeFilter {
   wrtCol?: string | null;
 }
 
+export interface DetrendFilter {
+  enabled?: boolean;
+  type?: "detrend";
+  order?: number;
+}
+
 export type DisplayUnitSystem = "si" | "cgs" | "fps" | "ips" | "fff";
 export const DISPLAY_UNIT_SYSTEM_VALUES: DisplayUnitSystem[] = ["si", "cgs", "fps", "ips", "fff"];
 
@@ -62,8 +68,31 @@ export interface FirstFilter {
   type?: "stat_first";
 }
 
+export interface FrequencyFilter {
+  enabled?: boolean;
+  type?: "frequency_filter";
+  mode?: "low_pass" | "high_pass" | "band_pass" | "band_stop";
+  cutoff?: number;
+  upper?: number;
+  order?: number;
+  zeroPhase?: boolean;
+}
+
+export interface GaussianFilter {
+  enabled?: boolean;
+  type?: "gaussian";
+  width?: number;
+}
+
 export type GridMode = "none" | "major" | "all";
 export const GRID_MODE_VALUES: GridMode[] = ["none", "major", "all"];
+
+export interface HampelFilter {
+  enabled?: boolean;
+  type?: "hampel";
+  window?: number;
+  sigmas?: number;
+}
 
 export interface HighPassFilter {
   enabled?: boolean;
@@ -186,6 +215,14 @@ export interface RollingMedianFilter {
   window?: number;
 }
 
+export interface RollingStatFilter {
+  enabled?: boolean;
+  type?: "rolling_stat";
+  statistic?: "rms" | "std";
+  window?: number;
+  center?: boolean;
+}
+
 export interface RotationFilter {
   enabled?: boolean;
   type?: "rotation";
@@ -250,6 +287,15 @@ export interface TrigFilter {
   enabled?: boolean;
   type?: "trig";
   func?: "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "degrees" | "radians";
+}
+
+export interface TrimFilter {
+  enabled?: boolean;
+  type?: "trim";
+  start?: number | null;
+  end?: number | null;
+  whereCol?: string | null;
+  equals?: number | null;
 }
 
 export interface UnitFilter {

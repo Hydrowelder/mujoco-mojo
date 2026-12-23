@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { renderMarkdown } from "./lib/markdown";
-import { BUBBLE_SETTLE_MS, DOCK_QUERY, SCROLL_HOLD_MS } from "./lib/sensai";
+import { BUBBLE_SETTLE_MS, DOCK_QUERY, SCROLL_HOLD_MS, STEP_REVEAL_MS } from "./lib/sensai";
 import { KEY_STEP, SENSAI_WIDTH } from "./lib/sidebar-width";
 import { saveTour } from "./lib/tour-controls";
 import {
@@ -125,6 +125,12 @@ class Reply {
   // the answer, and the end of the stream
   answer(message: string, extra: object = {}): void {
     this.event("result", { message, plot_config_update: null, routed_to: "general", model: "test-model", ...extra });
+    this.closed = true;
+    this.controller.close();
+  }
+
+  // the end of the stream with no result, as after an error event
+  finish(): void {
     this.closed = true;
     this.controller.close();
   }
@@ -695,6 +701,32 @@ describe("a request", () => {
   });
 });
 
+describe("the other plots a request is sent with", () => {
+  it("are the saved plot tabs but the active one", async () => {
+    localStorage.setItem(
+      "mojo:plot:tabs",
+      JSON.stringify([
+        { id: "a", config: { title: "Showing" } },
+        { id: "b", config: { title: "Reference" } },
+      ]),
+    );
+    localStorage.setItem("mojo:plot:activeTab", "a");
+    const s = await boot();
+    void ask(s, "subtract the reference curve");
+    await settle();
+
+    expect((calls[0]!.body as unknown as { other_plots: object[] }).other_plots).toEqual([{ title: "Reference" }]);
+  });
+
+  it("are none when no plot tabs were saved", async () => {
+    const s = await boot();
+    void ask(s, "hi");
+    await settle();
+
+    expect((calls[0]!.body as unknown as { other_plots: object[] }).other_plots).toEqual([]);
+  });
+});
+
 describe("the tool calls of a request", () => {
   const start = (id: number, name: string, extra: object = {}) => ({
     id,
@@ -1133,6 +1165,229 @@ describe("Tutorial Mode", () => {
   });
 });
 
+describe("a lab from a reply", () => {
+  const graph = { nodes: [{ id: 1, type: "Signals/signal_out", pos: [0, 0], properties: {} }], links: [] };
+  type LabChat = SensAI & { openInSignalLab(lab: object): void };
+
+  it("goes to the lab's tabs, stays on the reply, and is sent with the next message", async () => {
+    const s = await boot();
+    const sent = ask(s, "make me a speed signal");
+    await settle();
+    calls[0]!.reply.answer("Built it.", { lab_update: { tab_id: null, name: "speed", graph } });
+    await sent;
+
+    const stored = JSON.parse(localStorage.getItem("mojo:lab:tabs")!) as Array<{ id: string; name: string }>;
+    expect(stored.map((t) => t.name)).toEqual(["speed"]);
+    expect(first(s).messages.at(-1)!.lab_update).toEqual({ tab_id: stored[0]!.id, name: "speed", graph });
+
+    void ask(s, "add a low-pass");
+    await settle();
+    expect((calls[1]!.body as unknown as { lab: object }).lab).toEqual({ tab_id: stored[0]!.id, name: "speed", graph });
+  });
+
+  describe("as it is made", () => {
+    const grown = {
+      nodes: [...graph.nodes, { id: 2, type: "Signals/signal_in", pos: [40, 0], properties: {} }],
+      links: [],
+    };
+    const storedTabs = () =>
+      JSON.parse(localStorage.getItem("mojo:lab:tabs")!) as Array<{ id: string; name: string; graph: object }>;
+
+    it("goes into one tab, a step at a time, before the reply is done", async () => {
+      const s = await boot();
+      const sent = ask(s, "make me a speed signal");
+      await settle();
+
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph });
+      await settle();
+      expect(storedTabs().map((t) => t.graph)).toEqual([graph]);
+
+      // the next step is held back for a moment, as the text of a reply is
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph: grown });
+      await settle();
+      expect(storedTabs().map((t) => t.graph)).toEqual([graph]);
+      await new Promise((resolve) => setTimeout(resolve, STEP_REVEAL_MS + 50));
+      expect(storedTabs().map((t) => t.graph)).toEqual([grown]);
+
+      calls[0]!.reply.answer("Built it.", { lab_update: { tab_id: null, name: "speed", graph: grown } });
+      await sent;
+
+      const tabs = storedTabs();
+      expect(tabs).toHaveLength(1);
+      expect(first(s).messages.at(-1)!.lab_update).toEqual({ tab_id: tabs[0]!.id, name: "speed", graph: grown });
+    });
+
+    it("shows the steps still held all at once, and only the last, when the reply arrives", async () => {
+      const s = await boot();
+      const sent = ask(s, "make me a speed signal");
+      await settle();
+      const middle = { nodes: [...graph.nodes, { id: 3, type: "Signals/constant", pos: [0, 40], properties: {} }], links: [] };
+
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph });
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph: middle });
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph: grown });
+      calls[0]!.reply.answer("Built it.", { lab_update: { tab_id: null, name: "speed", graph: grown } });
+      await sent;
+
+      expect(storedTabs().map((t) => t.graph)).toEqual([grown]);
+    });
+
+    it("is kept when the user stops the message", async () => {
+      const s = await boot();
+      const sent = ask(s, "make me a speed signal");
+      await settle();
+      calls[0]!.reply.event("lab_update", { tab_id: null, name: "speed", graph });
+      await settle();
+
+      s.stop();
+      await sent;
+
+      const reply = first(s).messages.at(-1)!;
+      expect(reply.stopped).toBe(true);
+      expect(reply.content).toContain("What it had changed so far was kept.");
+      expect(reply.lab_update).toMatchObject({ name: "speed" });
+      expect(storedTabs()).toHaveLength(1);
+    });
+
+    it("is not claimed for a message that stopped before it changed anything", async () => {
+      const s = await boot();
+      const sent = ask(s, "make me a speed signal");
+      await settle();
+
+      s.stop();
+      await sent;
+
+      expect(first(s).messages.at(-1)!.content).not.toContain("kept");
+    });
+  });
+
+  it("says where to find the lab on a page without the Signal Lab", async () => {
+    store.toast.mockClear();
+    const s = (await boot()) as LabChat;
+    s.openInSignalLab({ tab_id: "t1", name: "speed", graph });
+    expect(store.toast).toHaveBeenCalledWith(expect.stringContaining("Open a trial"), "info");
+  });
+
+  describe("with a move of a saved lab", () => {
+    const move = { source: "old/speed", into: "boxes", is_folder: false };
+    type MoveChat = SensAI & { moveLabs(moves: object[]): Promise<void>; movingLabs: boolean };
+
+    async function offered(): Promise<MoveChat> {
+      const s = await boot();
+      const sent = ask(s, "move speed into boxes");
+      await settle();
+      calls[0]!.reply.answer("Press Move.", { lab_moves: [move] });
+      await sent;
+      return s as MoveChat;
+    }
+
+    const asked = (s: SensAI) => first(s).messages.at(-1)!.lab_moves!;
+
+    it("moves nothing until its button is pressed, and then only once", async () => {
+      const mover = vi.fn((e: Event) => {
+        (e as CustomEvent<{ moved: Promise<boolean> }>).detail.moved = Promise.resolve(true);
+      });
+      window.addEventListener("mojo-sensai-lab-move", mover);
+      const s = await offered();
+      expect(mover).not.toHaveBeenCalled();
+
+      await s.moveLabs(asked(s));
+      await s.moveLabs(asked(s));
+
+      expect(mover).toHaveBeenCalledTimes(1);
+      expect(asked(s)).toEqual([{ ...move, done: true }]);
+      expect(localStorage.getItem("sensai-tabs")).toContain('"done":true');
+      window.removeEventListener("mojo-sensai-lab-move", mover);
+    });
+
+    it("can be pressed again when the move was refused", async () => {
+      const mover = vi.fn((e: Event) => {
+        (e as CustomEvent<{ moved: Promise<boolean> }>).detail.moved = Promise.resolve(false);
+      });
+      window.addEventListener("mojo-sensai-lab-move", mover);
+      const s = await offered();
+
+      await s.moveLabs(asked(s));
+
+      expect(asked(s)).toEqual([move]);
+      expect(s.movingLabs).toBe(false);
+      window.removeEventListener("mojo-sensai-lab-move", mover);
+    });
+
+    it("says where to press it on a page without the Signal Lab", async () => {
+      store.toast.mockClear();
+      const s = await offered();
+
+      await s.moveLabs(asked(s));
+
+      expect(store.toast).toHaveBeenCalledWith(expect.stringContaining("Open a trial"), "info");
+      expect(asked(s)).toEqual([move]);
+    });
+  });
+
+  it("closes a sidebar that lies over the page once the lab opens", async () => {
+    const opened = vi.fn((e: Event) => e.preventDefault());
+    window.addEventListener("mojo-sensai-lab-open", opened);
+    const s = (await boot()) as LabChat & { wide: boolean };
+    s.wide = false;
+    s.open = true;
+    s.openInSignalLab({ tab_id: "t1", name: "speed", graph });
+    window.removeEventListener("mojo-sensai-lab-open", opened);
+
+    expect(opened).toHaveBeenCalledOnce();
+    expect(s.open).toBe(false);
+  });
+});
+
+describe("continuing a message that ran out of requests", () => {
+  type Continuing = SensAI & { canContinue(i: number): boolean; continueChat(): Promise<void> };
+
+  it("is offered on the latest reply, when it is the limit that ended it", async () => {
+    const s = (await boot()) as Continuing;
+    const sent = ask(s, "build it");
+    await settle();
+    calls[0]!.reply.event("error", { detail: "SensAI stopped after 12 model requests.", limit: true });
+    calls[0]!.reply.finish();
+    await sent;
+
+    expect(first(s).messages.at(-1)).toMatchObject({ error: true, limit: true });
+    expect(s.canContinue(first(s).messages.length - 1)).toBe(true);
+    expect(s.canContinue(0)).toBe(false);
+  });
+
+  it("is not offered for another error", async () => {
+    const s = (await boot()) as Continuing;
+    const sent = ask(s, "build it");
+    await settle();
+    calls[0]!.reply.event("error", { detail: "No response from model.", limit: false });
+    calls[0]!.reply.finish();
+    await sent;
+
+    expect(first(s).messages.at(-1)).not.toHaveProperty("limit");
+    expect(s.canContinue(first(s).messages.length - 1)).toBe(false);
+  });
+
+  it("sends the canned message, leaves what is being typed alone, and goes away once answered", async () => {
+    const s = (await boot()) as Continuing;
+    const sent = ask(s, "build it");
+    await settle();
+    calls[0]!.reply.event("error", { detail: "SensAI stopped after 12 model requests.", limit: true });
+    calls[0]!.reply.finish();
+    await sent;
+    s.input = "half a thought";
+
+    const again = s.continueChat();
+    await settle();
+    expect(calls[1]!.body.message).toBe("Continue where you left off.");
+    expect(s.input).toBe("half a thought");
+    expect(s.canContinue(first(s).messages.length - 1)).toBe(false);
+
+    calls[1]!.reply.answer("Finished.");
+    await again;
+    expect(first(s).messages.at(-1)).toMatchObject({ role: "assistant", content: "Finished." });
+  });
+});
+
 describe("the trial a request is made from", () => {
   it("goes with the message", async () => {
     (store as { trialNum?: number | null }).trialNum = 7;
@@ -1300,6 +1555,29 @@ describe("versus mode and a request", () => {
 
     expect(heard).toEqual(["mojo-sensai-plot-config", "mojo-sensai-versus"]);
     expect(detail).toEqual([after]);
+  });
+
+  it("shows each step of the plot as it is made, folding every one after the first into it", async () => {
+    const heard: Array<{ config: object; fold: boolean }> = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<{ config: object; fold: boolean }>).detail);
+    window.addEventListener("mojo-sensai-plot-config", listen);
+    const s = await boot();
+    const sent = ask(s, "make it red, then thicker");
+    await settle();
+
+    calls[0]!.reply.event("plot_config_update", { title: "One" });
+    await settle();
+    expect(localStorage.getItem("mojo_mosaic_config")).toBe(JSON.stringify({ title: "One" }));
+    calls[0]!.reply.event("plot_config_update", { title: "Two" });
+    calls[0]!.reply.answer("Done.", { plot_config_update: { title: "Two" } });
+    await sent;
+    window.removeEventListener("mojo-sensai-plot-config", listen);
+
+    expect(heard).toEqual([
+      { config: { title: "One" }, fold: false },
+      { config: { title: "Two" }, fold: true },
+    ]);
+    expect(first(s).messages.at(-1)!.plot_config_update).toEqual({ title: "Two" });
   });
 
   it("is what the next request in line starts from, before the trial viewer has loaded the trials", async () => {
@@ -2846,7 +3124,9 @@ describe("the SensAI window being left open or closed", () => {
 // shows (its x-for or x-if) or its class, to see what a part of the page sits inside
 function ancestorsOf(template: string, marker: string): string[] {
   const stack: string[] = [];
-  const tag = /<(\/?)(div|template)\b([^>]*(?:"[^"]*"[^>]*)*)>/g;
+  // each character of the attributes is one of two things, a quoted string or a character that is neither a quote
+  // nor the end of the tag, so there is only one way to match them and no backtracking
+  const tag = /<(\/?)(div|template)\b((?:[^>"]|"[^"]*")*)>/g;
   const upTo = template.slice(0, template.indexOf(marker));
   for (const [, closing, , attrs] of upTo.matchAll(tag)) {
     if (closing) stack.pop();

@@ -75,11 +75,41 @@ def test_a_few_pixels_are_noise(shots: ModuleType, tmp_path: Path) -> None:
 
 
 def test_a_changed_area_is_a_change(shots: ModuleType, tmp_path: Path) -> None:
-    """A changed label or a moved element is hundreds of pixels."""
+    """A changed paragraph or a moved panel is thousands of pixels."""
     white(tmp_path / "a.png")
-    block(tmp_path / "b.png", 10, (0, 0, 0))
+    block(tmp_path / "b.png", 40, (0, 0, 0))
 
     assert shots.differs(tmp_path / "a.png", tmp_path / "b.png")
+
+
+def test_a_few_hundred_pixels_are_noise(shots: ModuleType, tmp_path: Path) -> None:
+    """A shadow or a transition caught at another point changes a few hundred pixels, which must not rewrite the image."""
+    white(tmp_path / "a.png")
+    block(tmp_path / "b.png", 20, (0, 0, 0))
+
+    assert not shots.differs(tmp_path / "a.png", tmp_path / "b.png")
+
+
+def test_the_picture_of_a_change_is_cyan_for_new_and_rose_for_old(
+    shots: ModuleType, tmp_path: Path
+) -> None:
+    white(tmp_path / "a.png")
+    block(tmp_path / "b.png", 40, (0, 0, 0))
+
+    shots.save_change_picture(
+        tmp_path / "b.png", tmp_path / "a.png", tmp_path / "added.png"
+    )
+    shots.save_change_picture(
+        tmp_path / "a.png", tmp_path / "b.png", tmp_path / "removed.png"
+    )
+
+    with (
+        Image.open(tmp_path / "added.png") as added,
+        Image.open(tmp_path / "removed.png") as removed,
+    ):
+        assert added.getpixel((20, 20)) == shots.NEW_COLOR
+        assert removed.getpixel((20, 20)) == shots.OLD_COLOR
+        assert added.getpixel((150, 80)) == (0, 0, 0)
 
 
 def test_a_faint_difference_everywhere_is_noise(
@@ -97,7 +127,7 @@ def test_a_change_in_one_color_only_is_counted(
 ) -> None:
     """White to yellow changes the blue channel alone, which a brightness comparison would see as small."""
     white(tmp_path / "a.png")
-    block(tmp_path / "b.png", 10, (255, 255, 0))
+    block(tmp_path / "b.png", 40, (255, 255, 0))
 
     assert shots.differs(tmp_path / "a.png", tmp_path / "b.png")
 
@@ -111,7 +141,7 @@ def test_replace_changed_writes_new_and_changed_images_only(
     # an image the docs have and that did not change, one that did, and one they do not have yet
     white(taken / "same.jpg")
     white(docs / "same.jpg")
-    block(taken / "changed.jpg", 20, (0, 0, 0))
+    block(taken / "changed.jpg", 40, (0, 0, 0))
     white(docs / "changed.jpg")
     white(taken / "new.jpg")
     untouched = (docs / "same.jpg").stat().st_mtime_ns
@@ -338,12 +368,13 @@ def test_the_lab_graph_is_wired_consistently(shots: ModuleType) -> None:
 
 
 def test_the_lab_graph_is_the_docs_example(shots: ModuleType) -> None:
-    """The guide builds this lab step by step, so the picture has to be the same three nodes."""
+    """The guide builds this lab step by step, so the picture has to start with the same three nodes (an Inspector and a Note come after them)."""
     kinds = [node["type"] for node in shots.LAB_GRAPH["nodes"]]
     scale = next(n for n in shots.LAB_GRAPH["nodes"] if n["type"] == "Arithmetic/scale")
     out = next(n for n in shots.LAB_GRAPH["nodes"] if n["type"] == "Signal/signal_out")
 
-    assert kinds == ["Signal/signal_in", "Arithmetic/scale", "Signal/signal_out"]
+    assert kinds[:3] == ["Signal/signal_in", "Arithmetic/scale", "Signal/signal_out"]
+    assert sorted(kinds[3:]) == ["Display/inspector", "Display/note"]
     assert scale["properties"]["factor"] == 100
     assert out["properties"]["label"] == "speed_cm_s"
 
