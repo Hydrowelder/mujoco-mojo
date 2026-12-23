@@ -4,7 +4,14 @@ import tempfile
 from pathlib import Path
 
 # --8<-- [start:example]
+from time import perf_counter
+
+import mujoco
 import numpy as np
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
+from OCP.gp import gp_Trsf
+from OCP.TopLoc import TopLoc_Location
 
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
@@ -15,7 +22,7 @@ ALGORITHMS = (
     mojo.ProximityType.VERTEX_TO_FACE,
     mojo.ProximityType.FACE_TO_FACE,
 )
-"""One pair is made for each, from the cheapest to the most exact."""
+"""One pair is made for each, from the roughest to the most exact."""
 
 SPACING = 1.8
 """How far apart the pairs are, in meters, along x."""
@@ -42,6 +49,43 @@ def true_distance(state: mojo.MjState, proximity: mojo.utils.Proximity) -> float
     # the ring lies flat, so its axis is z, and the distance to a torus is the distance to the circle through its tube less the tube's radius
     to_circle = np.hypot(np.hypot(offset[0], offset[1]) - RING_MAJOR, offset[2])
     return max(0.0, to_circle - RING_MINOR - BALL_RADIUS)
+
+
+# --8<-- [start:cad]
+# the same sphere and torus as CAD shapes, whose surfaces are exact rather than made of triangles
+BALL_SHAPE = BRepPrimAPI_MakeSphere(BALL_RADIUS).Shape()
+RING_SHAPE = BRepPrimAPI_MakeTorus(RING_MAJOR, RING_MINOR).Shape()
+
+
+def cad_location(state: mojo.MjState, geom: mojo.GeomMesh) -> TopLoc_Location:
+    """Where the CAD shape that `geom`'s mesh was made from belongs in the world. A mesh asset with a `refpos`, `refquat` or `scale` needs them applied to the shape first, in that order."""
+    mesh_id = state.model.geom_dataid[geom.get_id(state.model)]
+    mesh_turn = np.empty(9)
+    mujoco.mju_quat2Mat(mesh_turn, state.model.mesh_quat[mesh_id])
+
+    # MuJoCo re-centers and turns a mesh when it compiles, and the geom's pose includes that, so it is taken back out to get the pose of the shape itself
+    rotation = geom.rt_xmat(state) @ mesh_turn.reshape(3, 3).T
+    position = geom.rt_pos(state) - rotation @ state.model.mesh_pos[mesh_id]
+
+    transform = gp_Trsf()
+    transform.SetValues(*np.column_stack((rotation, position)).ravel().tolist())
+    return TopLoc_Location(transform)
+
+
+def cad_distance(
+    state: mojo.MjState, ball: mojo.GeomMesh, ring: mojo.GeomMesh
+) -> tuple[float, float]:
+    """The distance between the ball and the ring worked out by OpenCASCADE on the CAD shapes, and the seconds it took."""
+    started = perf_counter()
+    query = BRepExtrema_DistShapeShape(
+        BALL_SHAPE.Moved(cad_location(state, ball)),
+        RING_SHAPE.Moved(cad_location(state, ring)),
+    )
+    assert query.IsDone()
+    return query.Value(), perf_counter() - started
+
+
+# --8<-- [end:cad]
 
 
 class Scene(mojo.UserData):
@@ -135,14 +179,15 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
         balls.append(ball)
 
     # from well above the plane of the rings, so the holes open up and the lines through them show, and far enough back to see the whole row and follow each ball from its start to well below its ring
+    # a narrow view from far away, since a wide one stretches the pairs at the ends of the row
     # look_at leaves the picture turned a quarter turn, so the roll turns it back upright
     mojo_model.mjcf.worldbody.cameras.append(
         mojo.Camera(
             name=mojo.CameraName("side"),
-            fovy=32,
+            fovy=14,
             pose=mojo.PoseQuat.look_at(
-                target=np.array((0, 0, 0.65)),
-                eye=np.array((0, -5.0, 3.0)),
+                target=np.array((0, 0, 0.8)),
+                eye=np.array((0, -11.7, 6.29)),
                 roll=-90,
             ),
         )
@@ -191,13 +236,29 @@ def runtime(
             rm.step(state)
 
         # --8<-- [start:read]
-        for proximity in proximities:
+        for proximity, ball, ring in zip(proximities, scene.balls, scene.rings):
             distance, _, _, _ = proximity.get_proximity(state)
-            error = distance - true_distance(state, proximity)
+            truth = true_distance(state, proximity)
+            exact, exact_time = cad_distance(state, ball, ring)
             print(
-                f"{proximity.algorithm.name}: {distance * 100:.1f} cm, error {error * 100:+.1f} cm, {proximity.calc_time * 1000:.2f} ms"
+                f"{proximity.algorithm.name}: {distance * 100:.2f} cm, error {(distance - truth) * 100:+.2e} cm, {proximity.calc_time * 1000:.2f} ms"
+                f" | CAD: {exact * 100:.2f} cm, error {(exact - truth) * 100:+.2e} cm, {exact_time * 1000:.2f} ms"
             )
         # --8<-- [end:read]
+
+        # --8<-- [start:fallback]
+        # the last pair again: its triangles are only searched once the hulls are within 10 cm, and until then the hulls stand in, out to 60 cm
+        staged = mojo.utils.Proximity(
+            volume_1=scene.balls[-1],
+            volume_2=scene.rings[-1],
+            algorithm=mojo.ProximityType.FACE_TO_FACE,
+            dist_max=0.1,
+            fallback=mojo.ProximityType.CONVEX_HULL,
+            fallback_dist_max=0.6,
+        )
+        distance, _, _, used = staged.get_proximity(state)
+        print(f"{used.name}: {distance * 100:.2f} cm")
+        # --8<-- [end:fallback]
 
         # --8<-- [start:stop]
         for proximity in proximities:
@@ -225,14 +286,15 @@ def film(state: mojo.MjState, proximities: list[mojo.utils.Proximity]) -> None:
             estimate = algorithm != proximity.algorithm
             found.append(
                 {
-                    "text": f"{proximity.algorithm.name}\n{distance * 100:.1f} cm"
+                    "text": f"{proximity.algorithm.name}\n{distance * 100:.2f} cm"
                     + (" (estimate)" if estimate else "")
-                    + f"\nerror {error * 100:+.1f} cm"
+                    + f"\nerror {error * 100:+.2e} cm"
                     + f"\ntime {proximity.calc_time * 1000:.2f} ms",
                     # just above where the ball starts
                     "follow": np.array((column(index), 0, 1.7)),
                     "position": "top",
                     "margin": 4,
+                    "font_size": 22,
                     "background_color": mojo.utils.Color.SLATE_900.with_alpha(0.7),
                 }
             )

@@ -234,6 +234,51 @@ wheels = [
 ]
 
 [[package]]
+name = "cadquery-ocp-novtk"
+version = "8.0.1.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cadquery-ocp-proxy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/26/aaa584c0b1dd5d1dfc7e19d4327136884eccd59daa00aaae2ab991644a0c/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b76212dcda2ea19a501b26225f5d36ae1a5eed35e594c2af948a534e7f82a908", size = 63094149, upload-time = "2026-10-05T13:37:04.567Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/dc/707127730a8cf2a8f2796bab33e6e3bc449732bcde36256b23f9d1b717ec/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:a8fe4d9d67eebec876eb213a03ff2b267060f7fe0661736555e6e71874331c56", size = 67955219, upload-time = "2026-10-05T13:37:09.233Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/d4/9b46e1ece73a735a5648d9ed20206c66c49038f084ae8e077dd190a7aea1/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:dd5e239d0ba0863e3a2ca8de71c563d3375f1c075e493eb7650609de22d85240", size = 61507700, upload-time = "2026-10-05T13:37:12.843Z" },
+    { url = "https://files.pythonhosted.org/packages/33/07/ab496c866d8b3c94c4fe0f8c38dc4773a6dcc7f4826c680ac1cd7dba88b4/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:9df1e3700016bee819c0a8627880f37de47540eef63e8adb368f659a0fdeff78", size = 66825837, upload-time = "2026-10-05T16:19:19.245Z" },
+    { url = "https://files.pythonhosted.org/packages/29/ad/ffa8c0f9fc2128d77d24e3afdd778cc699365eed66a895ded249cfdca5ac/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-win_amd64.whl", hash = "sha256:af3ecbeaf28ee4df17a07c8a3b88e3009bb820c7f4c7d7d1732745d064c96781", size = 47747323, upload-time = "2026-10-05T16:19:22.66Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/b3/3b898e721d70d2781835a5e7721a0f01c60d7ac91684a5ffee6e1b8b210b/cadquery_ocp_novtk-8.0.1.1.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:78b9033a47d72049b290c18e2c4c80bffc56c055b52eb60f49aca76550a9ddc8", size = 63092379, upload-time = "2026-10-05T16:19:26.071Z" },
+    { url = "https://files.pythonhosted.org/packages/24/dc/cdb537c26b5eab1b4ae7ca7fc08072e112aa77c8c899d7f56491c2e9776c/cadquery_ocp_novtk-8.0.1.1.0-cp313-cp313-macosx_11_0_x86_64.whl", hash = "sha256:d0f3747b7e486f315793d4d4166daf5146ad6088beae8ddc950193d2513b1ca8", size = 67945939, upload-time = "2026-10-05T16:19:29.488Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/8f/bcd627f307f4eb90861aeb536b687b9133f28e999827123178e1c6577020/cadquery_ocp_novtk-8.0.1.1.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:3f47080e5e4381f0ad8bed14cd19fd16f006550abec441db54f7ec417ebb1ac0", size = 61496158, upload-time = "2026-10-05T16:19:33.074Z" },
+    { url = "https://files.pythonhosted.org/packages/92/2a/2c6847d6a1e73c6aeea20271709ac1aae24092b898ff3cf23f3b1587ca83/cadquery_ocp_novtk-8.0.1.1.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:65c56795870b1249a0ad9ef0814a38844be64bcdc2b86beaab01f9416edcc14b", size = 66809073, upload-time = "2026-10-05T16:19:36.669Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/e8/5ddcb4b0633eccd81bda22e9a30d5eaa668088fdcfa65bbd6bc9f501bb1f/cadquery_ocp_novtk-8.0.1.1.0-cp313-cp313-win_amd64.whl", hash = "sha256:7dec43cd08a4600d970ee60a358a4c4e0f88a64261ac38e5fe55a29704f18f81", size = 47750971, upload-time = "2026-10-05T16:19:39.861Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/a4/d3b5fe51788cf0911414123ca7b81d4768c4444ee1f6abf106161f697937/cadquery_ocp_novtk-8.0.1.1.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b863fde071e8683611727c2eef5c8c45f3c7f385b1c47629d56219c46023ccdb", size = 63154852, upload-time = "2026-10-05T16:19:43.024Z" },
+    { url = "https://files.pythonhosted.org/packages/09/37/701da54a48270d3bd7e67ed67891a4fc9376e7c7f29453440518c5d3c377/cadquery_ocp_novtk-8.0.1.1.0-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:bd40bbaf50162f374aa1f57c8208d3f78c434363ebf6b7299bb1777f2a37c2e2", size = 67941610, upload-time = "2026-10-05T16:19:46.371Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/f9/9f370cd123b2c8caf7fb6d4c1c8d70433e9f8523be864319db4b2c535111/cadquery_ocp_novtk-8.0.1.1.0-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:92c20dd705d57decb65fb5906af246066f240177b09915644b80f59c3ab74455", size = 61689336, upload-time = "2026-10-05T16:19:49.757Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/a2/44043f9f2ff482a40aa43726c745d4215c6e1fec0e6ca3868169ea5c9b1c/cadquery_ocp_novtk-8.0.1.1.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:7d6a6451950905bf19e9f369009f89ccf17287203a09cdaa028f010a8a23ca59", size = 66828425, upload-time = "2026-10-05T16:19:53.341Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/78/4c1e7bd67f31b8c3bf1313fd9223b105874828ad8100539cabac525157ca/cadquery_ocp_novtk-8.0.1.1.0-cp314-cp314-win_amd64.whl", hash = "sha256:246d595018e84642beaa77296bbaf0aa36257843895344f1387b6b956bb274f9", size = 47978790, upload-time = "2026-10-05T16:19:56.451Z" },
+]
+
+[[package]]
+name = "cadquery-ocp-proxy"
+version = "8.0.1.1.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/5e/29c3d8c4b290dee82387468a33ac06c663518a167963cdb9ff48e6bbd8f9/cadquery_ocp_proxy-8.0.1.1.0-py3-none-any.whl", hash = "sha256:98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd", size = 3250, upload-time = "2026-10-05T16:23:45.717Z" },
+]
+
+[[package]]
+name = "cadquery-ocp-stubs"
+version = "8.0.1.1.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/49/ae/114c3f48e1456c294dfe93385c2ddfd60115a77422946fec7a5fe55e5c71/cadquery_ocp_stubs-8.0.1.1.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:fcb92e6e5118f1dfc7c85d4a0a1547c93d238546474e3bc0c7169e5d86e198d9", size = 2667836, upload-time = "2026-10-05T16:22:37.198Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/e5/bcf3d4dcf8ca25634d309b40524c4c4372aaf9bc49b7949a5f9b9913ef4f/cadquery_ocp_stubs-8.0.1.1.0-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:0366906c1303b1c19814b871a6aa3494a2df2aaf52af2742337cdd45e6a9ee66", size = 2667837, upload-time = "2026-10-05T16:22:38.747Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/5c/eabe2cf433d70459c6fc3a37497482b35a1715d9f1747a65ec3c7d664c6c/cadquery_ocp_stubs-8.0.1.1.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:d1b83dd23193646f4c23ad08e8f86b4fa731d4354c7dab5a80d8b0fea75c205b", size = 2668105, upload-time = "2026-10-05T16:22:40.354Z" },
+    { url = "https://files.pythonhosted.org/packages/46/7f/b91cd251ad52e3540b24f5f4536681c51647376a1700fd82cbbcd6f32d02/cadquery_ocp_stubs-8.0.1.1.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:e04f54e6f286b38422c5ab9240e3de9e5a484fc76b400a399c19df5b670581ed", size = 2668105, upload-time = "2026-10-05T16:22:41.992Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/31/1b34d57ad642477ea92ad750fe59d4b8444b02dce3296dc7a7e33f53f85a/cadquery_ocp_stubs-8.0.1.1.0-py3-none-win_amd64.whl", hash = "sha256:0b23659d9243b6b86313837e36f4d9623d341cdc9eec87ea94bf2028abf2040e", size = 2692972, upload-time = "2026-10-05T16:22:43.306Z" },
+]
+
+[[package]]
 name = "caio"
 version = "0.12.4"
 source = { registry = "https://pypi.org/simple" }
@@ -289,6 +334,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c6/80/db62c0a96d2e55282c83524f6b1d02f09c7fd7f612e93bf83e30de1dc75c/cairosvg-2.9.1.tar.gz", hash = "sha256:861bc28ad97ce4f537d50eb3d6ee97a7afcccec9c61ac25c4e7d073fe409aec7", size = 41256, upload-time = "2026-09-07T10:35:09.563Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/51/8041c2e70649e5b7f2a0aedbbbd0609ac099cfaa0cbde2014279c9c05756/cairosvg-2.9.1-py3-none-any.whl", hash = "sha256:f91c5628e834be024a0ed4544d76261cd84016a4c73bcdf26c386495825c05a1", size = 46165, upload-time = "2026-09-07T10:35:07.952Z" },
+]
+
+[[package]]
+name = "cascadio"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b4/59/e8e6cc3f2fa07a4cbd36829d5e3fdefeb6ec0c9ef8e48303ff0f0378507f/cascadio-0.1.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:32b6f4f2a749e99c54609a1afcf03b8e522344d84c42b69d221eaff783946f30", size = 22268234, upload-time = "2026-07-28T21:13:04.713Z" },
+    { url = "https://files.pythonhosted.org/packages/94/72/c1c0bbddf983e7beab00bb674b969bcc650650011ef156b17f993f469a8b/cascadio-0.1.1-cp312-abi3-macosx_11_0_x86_64.whl", hash = "sha256:18303485bd19dc156dce54340a5327a3971a751490833e0c4db89eae120b4a7d", size = 24480742, upload-time = "2026-07-28T21:13:06.997Z" },
+    { url = "https://files.pythonhosted.org/packages/72/f7/c7ca466cfa90ea959c16fda3812f77f472a021abf54e1f09c981235260c1/cascadio-0.1.1-cp312-abi3-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:88c0cc218f29942a98c806c4377b93c1ef57154221813cf95a1e0f352e95b96f", size = 27011399, upload-time = "2026-07-28T21:13:09.364Z" },
+    { url = "https://files.pythonhosted.org/packages/93/d1/163c6847b40650cbb2347407c7f8e79f7e735d7e4a8bca785833b2d28d17/cascadio-0.1.1-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9f17efee8ac97483984eedee315d3637f5f28375af524005bd62035d8d2546c6", size = 28350060, upload-time = "2026-07-28T21:13:11.66Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/8c/3c2968a30f8f49edb24834eb7d93016b1f7f99ff2b6a063e07767dffed13/cascadio-0.1.1-cp312-abi3-win_amd64.whl", hash = "sha256:b89abd140fb84e27914535d116ffac2bd98bbf14f59436f2cbca0fdda6bf8b86", size = 16900144, upload-time = "2026-07-28T21:13:14.134Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/c4/81039e23ec3a9c8833e8767a818a1e5fa31080c5432138e37459ffbc215a/cascadio-0.1.1-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:88c0e48944874691ff0706ce87f597202b4f740e693831f11d538e0b3345caca", size = 22271661, upload-time = "2026-07-28T21:13:16.523Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/af/f10155c3a1cceeb1aefb06defe309152d25f9534c1590cb213f8ba3042ce/cascadio-0.1.1-cp314-cp314t-macosx_11_0_x86_64.whl", hash = "sha256:638c3bdb28bd7b422fe5d7b36e48673108fb079efa241b8e15563275eed38a7a", size = 24484676, upload-time = "2026-07-28T21:13:18.553Z" },
+    { url = "https://files.pythonhosted.org/packages/37/ac/b199ecbfefcff12aae8aafc18c8efb13add6010ee0a4533b298fb6a81053/cascadio-0.1.1-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:123d48b21dea0a593f8d14f607f2bfc5fe33e3041faba6f8810fae332d82bfb9", size = 27019677, upload-time = "2026-07-28T21:13:20.882Z" },
+    { url = "https://files.pythonhosted.org/packages/20/7d/0999f4d36f256ab40efd8f3f12a83be4fee6af7598c1f3fa63866676d167/cascadio-0.1.1-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a6d255983ae2d9c03a6cd97c2379b1e844e9c291a3e541b7cfbe7798d86be498", size = 28357752, upload-time = "2026-07-28T21:13:22.973Z" },
+    { url = "https://files.pythonhosted.org/packages/86/be/bc1eabf81a968b3e5c24ef62077d8047a04ac5468886292065c5a8d770ee/cascadio-0.1.1-cp314-cp314t-win_amd64.whl", hash = "sha256:8d4bbaed4381fa4e38ba873dc68342a30bdf905eb3c94dc026bca60516d84c11", size = 17388867, upload-time = "2026-07-28T21:13:25.608Z" },
 ]
 
 [[package]]
@@ -2344,6 +2406,8 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "a2wsgi" },
+    { name = "cadquery-ocp-novtk" },
+    { name = "cascadio" },
     { name = "cmaes" },
     { name = "coacd" },
     { name = "griffelib" },
@@ -2359,6 +2423,10 @@ all = [
     { name = "requests" },
     { name = "tokenizers" },
     { name = "zensical" },
+]
+cad = [
+    { name = "cadquery-ocp-novtk" },
+    { name = "cascadio" },
 ]
 docs = [
     { name = "mkdocstrings", extra = ["python"] },
@@ -2390,6 +2458,7 @@ sensai = [
 [package.dev-dependencies]
 dev = [
     { name = "a2wsgi" },
+    { name = "cadquery-ocp-stubs" },
     { name = "cmaes" },
     { name = "coacd" },
     { name = "ipykernel" },
@@ -2414,7 +2483,11 @@ dev = [
 requires-dist = [
     { name = "a2wsgi", marker = "extra == 'all'", specifier = ">=1.10.0" },
     { name = "a2wsgi", marker = "extra == 'optimize'", specifier = ">=1.10.0" },
+    { name = "cadquery-ocp-novtk", marker = "extra == 'all'", specifier = ">=8.0.1.1" },
+    { name = "cadquery-ocp-novtk", marker = "extra == 'cad'", specifier = ">=8.0.1.1" },
     { name = "cairosvg", specifier = ">=2.9.1" },
+    { name = "cascadio", marker = "extra == 'all'", specifier = ">=0.1.1" },
+    { name = "cascadio", marker = "extra == 'cad'", specifier = ">=0.1.1" },
     { name = "cmaes", marker = "extra == 'all'", specifier = ">=0.12.0" },
     { name = "cmaes", marker = "extra == 'optimize'", specifier = ">=0.12.0" },
     { name = "coacd", marker = "extra == 'all'", specifier = ">=1.0.7" },
@@ -2479,11 +2552,12 @@ requires-dist = [
     { name = "zensical", marker = "extra == 'all'", specifier = ">=0.1.7" },
     { name = "zensical", marker = "extra == 'docs'", specifier = ">=0.1.7" },
 ]
-provides-extras = ["all", "docs", "examples", "mesh-decomp", "optimize", "sensai"]
+provides-extras = ["all", "cad", "docs", "examples", "mesh-decomp", "optimize", "sensai"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "a2wsgi", specifier = ">=1.10.0" },
+    { name = "cadquery-ocp-stubs", specifier = ">=8.0.1.1.0" },
     { name = "cmaes", specifier = ">=0.12.0" },
     { name = "coacd", specifier = ">=1.0.7" },
     { name = "ipykernel", specifier = ">=7.2.0" },

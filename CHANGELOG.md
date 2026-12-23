@@ -9,10 +9,13 @@
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
 - Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
-- `Proximity.calc_time` gives how long a pair's latest calculation took
+- `Mesh.new_from_cad` makes a mesh from a STEP file, with the new `cad` extra
 - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
 - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
 - `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
+- Proximity
+    - `calc_time` gives how long a pair's latest calculation took
+    - A `CONVEX_HULL` `fallback` with a `fallback_dist_max`, so a surface algorithm only runs once the hulls are close
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -56,6 +59,9 @@
 
 ### Fixed
 
+- Proximity
+    - `VERTEX_TO_FACE` and `FACE_TO_FACE` no longer rebuild their meshes every step, which made `FACE_TO_FACE` far slower
+    - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
 - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting

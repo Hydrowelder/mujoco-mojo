@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import mujoco
@@ -15,6 +16,7 @@ import mujoco_mojo as mojo
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.utils.proximity import Proximity
+from mujoco_mojo.utils.proximity_mixin import ProximityMixin
 from mujoco_mojo.visualization import LineConfig
 
 # ============================================================================
@@ -839,21 +841,160 @@ def _cube_proximity(dist_max: float = 10.0) -> Proximity:
     )
 
 
-# --- the cap on the convex hull distance ---
+# --- hulls further apart than dist_max ---
 
 
-def test_convex_hull_past_dist_max_keeps_the_bounding_sphere_points() -> None:
-    """The cubes are 0.8 m apart, further than `dist_max`, but their bounding spheres are not. MuJoCo then reports `dist_max` and zeroed points, so the points of the spheres are kept for the line."""
+def test_convex_hull_past_dist_max_reports_the_hull_distance_and_points() -> None:
+    """The cubes are 0.8 m apart, further than `dist_max`, but their bounding spheres are not, so the hulls are measured in full."""
     state = _separated_state()
     proximity = _cube_proximity(dist_max=0.7)
 
     dist, p1, p2, prox_type = proximity.get_proximity(state)
 
-    radius = 0.1 * np.sqrt(3)
     assert prox_type == mojo.ProximityType.CONVEX_HULL
-    assert dist == pytest.approx(0.7)
-    assert p1 == pytest.approx((radius, 0, 0))
-    assert p2 == pytest.approx((1 - radius, 0, 0))
+    assert dist == pytest.approx(0.8)
+    assert p1[0] == pytest.approx(0.1)
+    assert p2[0] == pytest.approx(0.9)
+    assert np.linalg.norm(p2 - p1) == pytest.approx(dist)
+
+
+# --- the convex hull fallback ---
+
+
+def _staged(dist_max: float, fallback_dist_max: float) -> Proximity:
+    """A face to face pair over the cubes, which are 0.8 m apart, with bounding spheres about 0.65 m apart."""
+    return Proximity(
+        volume_1=mojo.GeomMesh(name=mojo.GeomName("g1"), mesh=mojo.MeshName("cube")),
+        volume_2=mojo.GeomMesh(name=mojo.GeomName("g2"), mesh=mojo.MeshName("cube")),
+        algorithm=mojo.ProximityType.FACE_TO_FACE,
+        dist_max=dist_max,
+        fallback=mojo.ProximityType.CONVEX_HULL,
+        fallback_dist_max=fallback_dist_max,
+    )
+
+
+@pytest.mark.parametrize(
+    ("dist_max", "fallback_dist_max", "expected_type", "expected_dist"),
+    [
+        # the hulls are within dist_max, so the triangles are searched
+        pytest.param(0.9, 1.0, mojo.ProximityType.FACE_TO_FACE, 0.8, id="close"),
+        # the spheres are within dist_max but the hulls are not, so the hull stands in
+        pytest.param(0.7, 1.0, mojo.ProximityType.CONVEX_HULL, 0.8, id="hull gate"),
+        # the spheres are between the two cutoffs
+        pytest.param(0.1, 0.7, mojo.ProximityType.CONVEX_HULL, 0.8, id="between"),
+        # the spheres are past both
+        pytest.param(
+            0.1,
+            0.5,
+            mojo.ProximityType.SPHERE_TO_SPHERE,
+            1 - 0.2 * np.sqrt(3),
+            id="far",
+        ),
+    ],
+)
+def test_a_convex_hull_fallback_stands_in_until_the_hulls_are_close(
+    dist_max: float,
+    fallback_dist_max: float,
+    expected_type: mojo.ProximityType,
+    expected_dist: float,
+) -> None:
+    state = _separated_state()
+    proximity = _staged(dist_max, fallback_dist_max)
+
+    dist, p1, p2, prox_type = proximity.get_proximity(state)
+
+    assert prox_type == expected_type
+    assert dist == pytest.approx(expected_dist)
+    assert np.linalg.norm(p2 - p1) == pytest.approx(expected_dist)
+    # the triangles are only built into something searchable when they are searched
+    searched = proximity.volume_1._baked_manager is not None
+    assert searched == (expected_type == mojo.ProximityType.FACE_TO_FACE)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"fallback": mojo.ProximityType.CONVEX_HULL}, "at least `dist_max`"),
+        (
+            {"fallback": mojo.ProximityType.CONVEX_HULL, "fallback_dist_max": 0.5},
+            "at least `dist_max`",
+        ),
+        ({"fallback_dist_max": 2.0}, "only applies"),
+        ({"fallback": mojo.ProximityType.FACE_TO_FACE}, "Input should be"),
+    ],
+)
+def test_a_fallback_that_could_not_work_is_refused(
+    kwargs: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        Proximity(
+            volume_1=mojo.GeomMesh(
+                name=mojo.GeomName("g1"), mesh=mojo.MeshName("cube")
+            ),
+            volume_2=mojo.GeomMesh(
+                name=mojo.GeomName("g2"), mesh=mojo.MeshName("cube")
+            ),
+            dist_max=1.0,
+            **kwargs,
+        )
+
+
+def test_a_convex_hull_fallback_refuses_a_site(compiled_model: CompiledModel) -> None:
+    with pytest.raises(ValueError, match="only supports geoms"):
+        Proximity(
+            volume_1=compiled_model.bunny_in_cup_site,
+            volume_2=compiled_model.cup_geom,
+            dist_max=1.0,
+            fallback=mojo.ProximityType.CONVEX_HULL,
+            fallback_dist_max=1.0,
+        )
+
+
+# --- baking ---
+
+
+@pytest.mark.parametrize(
+    "algorithm",
+    [mojo.ProximityType.VERTEX_TO_FACE, mojo.ProximityType.FACE_TO_FACE],
+)
+def test_a_volume_is_baked_once_however_many_steps_and_pairs_measure_it(
+    monkeypatch: pytest.MonkeyPatch, algorithm: mojo.ProximityType
+) -> None:
+    baked: list[tuple[str | None, mojo.ProximityType]] = []
+    original = ProximityMixin.bake_proximity
+
+    def counting(
+        self: ProximityMixin, model: mujoco.MjModel, kind: mojo.ProximityType
+    ) -> None:
+        baked.append((self._proximity_name(), kind))
+        original(self, model, kind)
+
+    monkeypatch.setattr(ProximityMixin, "bake_proximity", counting)
+    state = _separated_state()
+    first = _cube_proximity()
+    first.algorithm = algorithm
+    # a second pair over the same volumes, taking turns with the first
+    second = Proximity(
+        volume_1=first.volume_1,
+        volume_2=first.volume_2,
+        dist_max=10.0,
+        algorithm=mojo.ProximityType.FACE_TO_FACE,
+    )
+
+    for _ in range(3):
+        state.data.time += 0.01
+        first.get_proximity(state)
+        second.get_proximity(state)
+
+    assert len(baked) == len(set(baked))
+    assert {kind for _, kind in baked} == {algorithm, mojo.ProximityType.FACE_TO_FACE}
+
+    # what was baked cannot be pickled, so it is dropped before a model goes to another process and built again there
+    first.volume_1.clear_unpickleable()
+    state.data.time += 0.01
+    dist, *_ = first.get_proximity(state)
+
+    assert dist == pytest.approx(0.8)
 
 
 # --- switching a pair off ---

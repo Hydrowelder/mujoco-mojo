@@ -77,7 +77,8 @@ keywords = [
 ]
 
 [project.optional-dependencies]
-docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
+cad = ["cadquery-ocp-novtk>=8.0.1.1", "cascadio>=0.1.1"]
+docs =["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
 examples = ["mink>=1.4.0"]
 mesh-decomp = ["coacd>=1.0.7"]
 optimize = [
@@ -97,11 +98,12 @@ sensai = [
     "requests>=2.32.5",
     "tokenizers>=0.21",
 ]
-all = ["mujoco-mojo[docs,examples,mesh-decomp,optimize,sensai]"]
+all = ["mujoco-mojo[cad,docs,examples,mesh-decomp,optimize,sensai]"]
 
 [dependency-groups]
 dev = [
     "a2wsgi>=1.10.0",
+    "cadquery-ocp-stubs>=8.0.1.1.0",
     "cmaes>=0.12.0",
     "coacd>=1.0.7",
     "ipykernel>=7.2.0",

@@ -13,11 +13,15 @@
 
     <!-- proximity.mp4 is made by running proximity_example.py, which runs it with record=True (set MUJOCO_GL=egl if there is no display) -->
 
+!!! note "Install Required"
+
+    `Proximity` itself needs nothing extra. The example on this page, and making a mesh from a STEP file with `Mesh.new_from_cad`, need the `cad` extra, which adds the `cascadio` and `cadquery-ocp-novtk` packages. Install it with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`.
+
 ---
 
 ## Measuring a Pair
 
-A pair is two **mesh** volumes: a `GeomMesh` or a `SiteMesh`. MuJoCo's builtin meshes work too, which MuJoCo generates when it compiles the model, so there are no mesh files to ship. This model has a row of four rings (`MeshTorus`) fixed in place, and above each a ball (`MeshSphere`) that starts 1.5 m up and falls through its hole. Each pair is measured with a different algorithm, so they can be compared:
+A pair is two **mesh** volumes: a `GeomMesh` or a `SiteMesh`. A mesh can be made from a STEP file with `Mesh.new_from_cad`. MuJoCo's builtin meshes work too, which MuJoCo generates when it compiles the model, so there are no mesh files to ship. This model has a row of four rings (`MeshTorus`) fixed in place, and above each a ball (`MeshSphere`) that starts 1.5 m up and falls through its hole. Each pair is measured with a different algorithm, so they can be compared:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:model"
@@ -39,15 +43,21 @@ You can also read a pair yourself at any step, which is how a runtime acts on a 
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:read"
 ```
 
-The run stops at 0.55 s, when every ball is level with its ring, and prints the distance, error and time of each pair. The two surface algorithms agree on 8.3 cm, measured from the ball to the inside of the ring's tube, to within a millimeter, which is how well a mesh follows the shape it was made from. The convex hull and the bounding spheres both say `0.0`, an error of 8.4 cm, since the ball is inside the disc that fills the ring and inside the sphere around it.
+The run stops at 0.55 s, when every ball is level with its ring, and prints the distance, error and time of each pair. The two surface algorithms agree on 8.3 cm, measured from the ball to the inside of the ring's tube, to within a millimeter, which is how well a mesh follows the shape it was made from. The convex hull and the bounding spheres both say `0.00`, an error of 8.4 cm, since the ball is inside the disc that fills the ring and inside the sphere around it.
+
+Each line also gives the distance that OpenCASCADE works out on the sphere and torus as CAD shapes, whose surfaces are not broken into triangles, so its error is only the rounding of the arithmetic, around `1e-13` cm. This is not one of `Proximity`'s algorithms: the example calls OpenCASCADE itself. The shapes have to be put where MuJoCo put the meshes, which `cad_location` works out. The cost grows with the number of faces on the CAD shapes. These have one each and take about 2 ms, ten times as long as `FACE_TO_FACE`, and a part with many faces takes far longer.
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:cad"
+```
 
 ---
 
 ## Algorithm and Range
 
-The `algorithm` decides how the distance is measured, and the four of them are the four panels of the video, from the cheapest to the most exact.
+The `algorithm` decides how the distance is measured, and the four of them are the four panels of the video, from the roughest to the most exact.
 
-`SPHERE_TO_SPHERE` uses only the bounding spheres of the two meshes, which is fast, and short of the real distance whenever the shapes are not round. `CONVEX_HULL` is the default, and works between the **convex hulls** of the meshes. That is exact for convex shapes such as spheres, cylinders and boxes, and fast, so it is the one to use unless a part is concave. `VERTEX_TO_FACE` and `FACE_TO_FACE` work from the meshes' triangles, so they measure to the actual surface of a concave part, at a cost that grows with the number of triangles. The last line of each label in the video is the `calc_time`. On this ring, `VERTEX_TO_FACE` takes tens of milliseconds a step and `FACE_TO_FACE` about 8 ms, against well under 1 ms for the hull, so use one of them only on the pairs that need it. [`ProximityType`][mujoco_mojo.typing.ProximityType] describes each.
+`SPHERE_TO_SPHERE` uses only the bounding spheres of the two meshes, which is fast, and short of the real distance whenever the shapes are not round. `CONVEX_HULL` is the default, and works between the **convex hulls** of the meshes. That is exact for convex shapes such as spheres, cylinders and boxes, and fast, so it is the one to use unless a part is concave. `VERTEX_TO_FACE` and `FACE_TO_FACE` work from the meshes' triangles, so they measure to the actual surface of a concave part, at a cost that grows with the number of triangles. The last line of each label in the video is the `calc_time`. On this ring, `VERTEX_TO_FACE` takes tens of milliseconds a step and `FACE_TO_FACE` about 0.2 ms, against well under 0.1 ms for the hull, so `FACE_TO_FACE` is the one to reach for on a concave part. [`ProximityType`][mujoco_mojo.typing.ProximityType] describes each.
 
 A convex hull treats a concave part as if it were filled in: the hull of a ring is a solid disc, and a ball inside a cup reads as touching it. That is the second panel of the video: once the ball is over the ring its distance reaches zero and stays there while the ball falls through, and its error is the clearance the ring really has. The hull is also what MuJoCo's own distance query works from, so this is the case where Mojo measures what MuJoCo cannot.
 
@@ -56,6 +66,14 @@ The `algorithm` is an ordinary field that is read on every step, so a runtime ca
 `dist_max` is how far apart two volumes can be and still get an exact distance. When their bounding spheres are further apart than that, Mojo returns the sphere-to-sphere estimate whatever the `algorithm` is and skips the rest, which is cheap and all you need when you only care about a part getting close. A closer pair gets its exact distance. The `prox_type` channel says which you got.
 
 In the example `dist_max` is 0.6 m. For the first 0.17 s or so the balls are further than that from their rings, so every pair is the estimate, and the label in the video says so.
+
+Spheres are a poor estimate of a long or thin part, so `VERTEX_TO_FACE` and `FACE_TO_FACE` can also have the hull stand in for them. Set `fallback` to `CONVEX_HULL` and give it a `fallback_dist_max`, the sphere-to-sphere cutoff for the hull. A pair then gets the sphere estimate past `fallback_dist_max`, the hull distance while the hulls are more than `dist_max` apart, and the `algorithm` once they are closer. A hull is never further away than the surface inside it, so nothing closer than `dist_max` is missed. A fallback needs two geoms, since a hull cannot be measured to a site.
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:fallback"
+```
+
+At the end of the run the ball is inside the ring, where the hulls overlap, so this prints a `FACE_TO_FACE` distance.
 
 ---
 

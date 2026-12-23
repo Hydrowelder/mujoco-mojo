@@ -36,8 +36,6 @@ class ProximityMixin(MojoBaseModel, ABC):
     _local_centroid: Vec3 = PrivateAttr(default_factory=lambda: np.full(3, np.nan))
     _rad: float = PrivateAttr(default=np.nan)
 
-    _proximity_configured_for: ProximityType | None = PrivateAttr(default=None)
-
     @abstractmethod
     def _mesh_dataid(self, mj_model: mujoco.MjModel) -> int:
         """The compiled model's mesh-asset index for this element (`mj_model.geom_dataid` for a `GeomMesh`, `site_dataid` for a `SiteMesh`), or -1 if none is associated."""

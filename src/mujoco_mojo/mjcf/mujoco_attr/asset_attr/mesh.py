@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 from abc import ABC
 from collections.abc import Mapping
 from pathlib import Path
@@ -29,6 +30,8 @@ from mujoco_mojo.utils.log import get_logger
 if TYPE_CHECKING:
     import trimesh
     from trimesh.typed import BooleanEngineType
+
+    from mujoco_mojo.stochas import UnitSystem
 
 logger = get_logger(__name__)
 
@@ -457,6 +460,94 @@ class Mesh(MeshBase):
         final_attrs = {**extracted_data, **kwargs}
 
         return cls(**final_attrs)
+
+    @classmethod
+    def new_from_cad(
+        cls,
+        path: Path,
+        us: UnitSystem,
+        tolerance: float | None = None,
+        save_dir: Path | None = None,
+        **kwargs: Unpack[MeshAttributes],
+    ) -> Self:
+        """
+        Creates a Mesh from a STEP file, meshing its surfaces with OpenCASCADE.
+
+        Every part in the file goes into the one mesh, placed where the file puts it. Needs the `cad` extra (`pip install mujoco-mojo[cad]`).
+
+        Args:
+            path (Path): Path to the `.step` or `.stp` file.
+            us (UnitSystem): The model's unit system. The file's own length unit is converted to it.
+            tolerance (float, optional): How closely the mesh follows curved surfaces (OpenCASCADE's linear deflection), in the model's length unit, such as `0.1 * us.millimeter`. A smaller value makes more triangles. It is a target and not a strict limit, since the middle of a triangle can sit nearly twice as far off. Defaults to 0.01 mm.
+            save_dir (Path, optional): Where to write the mesh, as `<name>.obj`. Without it the vertices go into the XML, which grows large for a detailed part.
+            **kwargs (MeshAttributes): Standard MuJoCo mesh attributes. `name` defaults to the file's name.
+
+        Example:
+            ```python
+            mojo.Mesh.new_from_cad(Path("bracket.step"), us=mojo_model.us, save_dir=Path("meshes"))
+            ```
+
+        """
+        import trimesh
+
+        # trimesh would load an STL too, and it would be scaled as if it were in meters
+        if path.suffix.lower() not in (".step", ".stp"):
+            msg = f'Mesh {path.name}: Invalid CAD suffix ({path.suffix}). Must be ".step" or ".stp".'
+            logger.error(msg)
+            raise ValueError(msg)
+
+        try:
+            import cascadio  # noqa: F401
+        except ModuleNotFoundError:
+            msg = "The `cascadio` package is required to mesh CAD files. Install with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`"
+            logger.exception(msg)
+            raise ModuleNotFoundError(msg)
+
+        # cascadio takes its tolerance in millimeters
+        tol_linear = None if tolerance is None else tolerance / float(us.millimeter)
+        mesh = trimesh.load(path, force="mesh", tol_linear=tol_linear)
+        if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
+            msg = f"Mesh {path.name}: no surfaces could be read from the file."
+            logger.error(msg)
+            raise ValueError(msg)
+
+        # each CAD face is meshed on its own, so the seams are joined to close the surface, which leaves faces of no area that MuJoCo refuses
+        mesh.merge_vertices(merge_tex=True, merge_norm=True)
+        mesh.update_faces(mesh.nondegenerate_faces())
+        mesh.remove_unreferenced_vertices()
+        if not mesh.is_watertight:
+            logger.warning(
+                f"Mesh {path.name}: the surface is not watertight, which `inertia=exact` needs."
+            )
+
+        # cascadio hands back meters
+        mesh.apply_scale(float(us.meter))
+
+        name = kwargs.get("name") or MeshName(path.stem)
+        attributes: MeshAttributes = {**kwargs, "name": name}
+
+        if save_dir is None:
+            attributes["vertex"] = tuple(
+                (x, y, z) for x, y, z in mesh.vertices.tolist()
+            )
+            attributes["face"] = tuple((a, b, c) for a, b, c in mesh.faces.tolist())
+        else:
+            save_dir.mkdir(parents=True, exist_ok=True)
+            export_path = DepPath(save_dir / f"{name}.obj")
+
+            # trials in other processes may be using this file, so it appears whole or not at all
+            with tempfile.TemporaryDirectory(dir=save_dir) as scratch:
+                draft = Path(scratch) / export_path.name
+                mesh.export(
+                    draft,
+                    include_normals=False,
+                    include_color=False,
+                    include_texture=False,
+                )
+                draft.replace(export_path)
+            attributes["file"] = export_path
+
+        return cls(**attributes)
 
     @classmethod
     def new_frustum(

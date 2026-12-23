@@ -82,6 +82,14 @@ class Proximity(MojoBaseModel):
     algorithm: ProximityType = ProximityType.CONVEX_HULL
     """What algorithm should be used for the narrowphase test."""
 
+    fallback: Literal[ProximityType.SPHERE_TO_SPHERE, ProximityType.CONVEX_HULL] = (
+        ProximityType.SPHERE_TO_SPHERE
+    )
+    """What stands in for `algorithm` while a pair is too far apart to need it. `SPHERE_TO_SPHERE` does so past `dist_max` only. `CONVEX_HULL` also does so while the hulls are more than `dist_max` apart, so `VERTEX_TO_FACE` or `FACE_TO_FACE` only run once the hulls are that close. It needs `fallback_dist_max` and two geoms."""
+
+    fallback_dist_max: float | None = None
+    """The cutoff of a `CONVEX_HULL` fallback, no smaller than `dist_max`. Further apart than this, as estimated by a sphere to sphere test, the sphere to sphere estimate is returned."""
+
     visualize: bool = True
     """Wheter or not to visualize this proximity in the MuJoCo viewer."""
 
@@ -126,6 +134,21 @@ class Proximity(MojoBaseModel):
             logger.error(msg)
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def validate_fallback(self) -> Self:
+        if self.fallback != ProximityType.CONVEX_HULL:
+            if self.fallback_dist_max is None:
+                return self
+            msg = "`fallback_dist_max` only applies to `fallback=ProximityType.CONVEX_HULL`"
+        elif self.fallback_dist_max is None or self.fallback_dist_max < self.dist_max:
+            msg = f"A CONVEX_HULL fallback needs a `fallback_dist_max` of at least `dist_max` ({self.dist_max}), not {self.fallback_dist_max}"
+        elif isinstance(self.volume_1, SiteMesh) or isinstance(self.volume_2, SiteMesh):
+            msg = "A CONVEX_HULL fallback only supports geoms, not sites"
+        else:
+            return self
+        logger.error(msg)
+        raise ValueError(msg)
 
     def update_last(self, p1: Vec3, p2: Vec3, state: MjState) -> None:
         self._last_t = state.data.time
@@ -211,16 +234,18 @@ class Proximity(MojoBaseModel):
             TypeError: If either volume is a `SiteMesh` and the broadphase sphere-to-sphere check doesn't already resolve the query. The narrowphase below is MuJoCo's native `mj_geomDistance`, which only operates on geoms - it indexes `mjModel`'s geom arrays by geom id, a completely separate namespace from a site's id. Use `ProximityType.VERTEX_TO_FACE` or `FACE_TO_FACE` instead, which compute distance via mojo's own trimesh-based BVH query rather than this native call.
 
         """
+        return self._measure_hull(state, self.dist_max)
+
+    def _measure_hull(
+        self,
+        state: MjState,
+        cutoff: float,
+    ) -> tuple[float, Vec3, Vec3, ProximityType]:
+        """The convex hull distance, or the sphere-to-sphere estimate where the bounding spheres are further apart than `cutoff`."""
         # ========== BROADPHASE ==========
-        if self.volume_1._proximity_configured_for != ProximityType.CONVEX_HULL:
-            self.volume_1.bake_proximity(state.model, ProximityType.CONVEX_HULL)
+        d_est, p1, p2, _skip = self.get_sphere_to_sphere_proximity(state)
 
-        if self.volume_2._proximity_configured_for != ProximityType.CONVEX_HULL:
-            self.volume_2.bake_proximity(state.model, ProximityType.CONVEX_HULL)
-
-        d_est, p1, p2, skip = self.get_sphere_to_sphere_proximity(state)
-
-        if skip:
+        if d_est > cutoff:
             return d_est, p1, p2, ProximityType.SPHERE_TO_SPHERE
 
         if isinstance(self.volume_1, SiteMesh) or isinstance(self.volume_2, SiteMesh):
@@ -231,25 +256,36 @@ class Proximity(MojoBaseModel):
         # ========== NARROWPHASE ==========
         # temp buffer for MuJoCo's 6-element output [x1,y1,z1, x2,y2,z2]
         mj_fromto = np.zeros(6)
+        # MuJoCo gives no points past `distmax`, so it gets one that hulls inside these spheres cannot exceed
+        reach = d_est + 2 * (self.volume_1._rad + self.volume_2._rad)
         min_dist = mujoco.mj_geomDistance(
             m=state.model,
             d=state.data,
             geom1=self.volume_1.get_id(state.model),
             geom2=self.volume_2.get_id(state.model),
-            distmax=self.dist_max,
+            distmax=reach,
             fromto=mj_fromto,
         )
 
         min_dist = max(0.0, min_dist)  # clip from below to zero
 
-        # past `distmax` MuJoCo returns `distmax` with the points zeroed, so keep the broadphase's points, which the broadphase already stored
-        if min_dist >= self.dist_max:
-            return min_dist, p1, p2, ProximityType.CONVEX_HULL
-
         p1 = mj_fromto[:3].copy()
         p2 = mj_fromto[3:6].copy()
         self.update_last(p1, p2, state)
         return min_dist, p1, p2, ProximityType.CONVEX_HULL
+
+    def _hull_fallback(
+        self,
+        state: MjState,
+    ) -> tuple[float, Vec3, Vec3, ProximityType] | None:
+        """What a `CONVEX_HULL` fallback gives in place of `algorithm`, or `None` where `algorithm` has to run."""
+        if self.fallback != ProximityType.CONVEX_HULL:
+            return None
+        assert self.fallback_dist_max is not None
+
+        # a hull is never further off than the surface inside it, so hulls further apart than `dist_max` rule out a closer surface
+        result = self._measure_hull(state, self.fallback_dist_max)
+        return result if result[0] > self.dist_max else None
 
     def get_vertex_to_face_proximity(
         self,
@@ -270,10 +306,10 @@ class Proximity(MojoBaseModel):
             tuple[float, Vec3, Vec3, ProximityType]: Unsigned (`>= 0`) minimum distance from volume_1 to volume_2, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which phase the exit occurred in.
 
         """
-        if self.volume_1._proximity_configured_for != ProximityType.VERTEX_TO_FACE:
+        if self.volume_1._baked_query is None:
             self.volume_1.bake_proximity(state.model, ProximityType.VERTEX_TO_FACE)
 
-        if self.volume_2._proximity_configured_for != ProximityType.VERTEX_TO_FACE:
+        if self.volume_2._baked_query is None:
             self.volume_2.bake_proximity(state.model, ProximityType.VERTEX_TO_FACE)
 
         assert self.volume_1._baked_query and self.volume_2._baked_query
@@ -345,7 +381,7 @@ class Proximity(MojoBaseModel):
         """
         Calculates the face to face distance using a multi-phase Bounding Volume Hierarchy (BVH) query.
 
-        This is more accurate than the vertex to face method, but comes at higher computational cost.
+        This is more accurate than the vertex to face method, which can miss a nearest point that lies between two edges.
 
         Phases:
             1. Broad Phase: Sphere-Sphere check (object level).
@@ -359,10 +395,10 @@ class Proximity(MojoBaseModel):
             tuple[float, Vec3, Vec3, ProximityType]: Unsigned (`>= 0`) minimum distance from volume_1 to volume_2, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which phase the exit occurred in.
 
         """
-        if self.volume_1._proximity_configured_for != ProximityType.FACE_TO_FACE:
+        if self.volume_1._baked_manager is None:
             self.volume_1.bake_proximity(state.model, ProximityType.FACE_TO_FACE)
 
-        if self.volume_2._proximity_configured_for != ProximityType.FACE_TO_FACE:
+        if self.volume_2._baked_manager is None:
             self.volume_2.bake_proximity(state.model, ProximityType.FACE_TO_FACE)
 
         assert self.volume_1._baked_manager and self.volume_2._baked_manager
@@ -412,11 +448,12 @@ class Proximity(MojoBaseModel):
             - `SPHERE_TO_SPHERE`: Fastest. Uses bounding sphere distance only (broadphase).
             - `CONVEX_HULL`: Fast & accurate. Uses MuJoCo's convex hull-based distance (default).
             - `VERTEX_TO_FACE`: Accurate. Multi-phase BVH with vertex-to-surface queries.
-            - `FACE_TO_FACE`: Most accurate but slowest. Full mesh-to-mesh distance calculation.
+            - `FACE_TO_FACE`: Most accurate. Full mesh-to-mesh distance calculation.
 
         **Phases (for non-sphere modes):**
             1. Broad Phase: Sphere-Sphere check (object level).
-            2. Narrow Phase: Algorithm-specific distance calculation.
+            2. Mid Phase: with a `CONVEX_HULL` fallback, `VERTEX_TO_FACE` and `FACE_TO_FACE` only go on once the hulls are within `dist_max`.
+            3. Narrow Phase: Algorithm-specific distance calculation.
 
         Args:
             state: The paired MuJoCo model and data instance.
@@ -446,9 +483,13 @@ class Proximity(MojoBaseModel):
             case ProximityType.CONVEX_HULL:
                 result = self.get_convex_hull_proximity(state)
             case ProximityType.VERTEX_TO_FACE:
-                result = self.get_vertex_to_face_proximity(state)
+                result = self._hull_fallback(
+                    state
+                ) or self.get_vertex_to_face_proximity(state)
             case ProximityType.FACE_TO_FACE:
-                result = self.get_face_to_face_proximity(state)
+                result = self._hull_fallback(state) or self.get_face_to_face_proximity(
+                    state
+                )
             case _:
                 msg = f"Method for {self.algorithm.name} not implemented."
                 logger.error(msg)
