@@ -24,6 +24,8 @@ describe("mathUnit", () => {
     ["m**(1/2)", "$\\mathrm{m^{1/2}}$"],
     // a bare `_` would be a subscript
     ["ft*pound_force", "$\\mathrm{ft{\\cdot}pound\\_force}$"],
+    // a backslash would start a TeX command
+    ["a\\b*c", "$\\mathrm{a{\\backslash}b{\\cdot}c}$"],
     ["rad/s", "rad/s"],
   ])("writes %s as %s", (unit, shown) => {
     expect(mathUnit(unit)).toBe(shown);
@@ -59,6 +61,11 @@ describe("typesetLabel", () => {
 
   it("keeps braces, `<` and a stray `$` from breaking the formula", () => {
     expect(typesetLabel("$x$ {a} < $5")).toBe("${x}\\text{ \\{a\\} }<\\text{ ＄5}$");
+  });
+
+  it("draws a backslash in the words as a symbol, so it cannot start a TeX command", () => {
+    expect(typesetLabel("$x$ a\\b")).toBe("${x}\\text{ a}{\\backslash}\\text{b}$");
+    expect(typesetLabel("$x$ \\href{u}{v}")).toBe("${x}\\text{ }{\\backslash}\\text{href\\{u\\}\\{v\\}}$");
   });
 });
 

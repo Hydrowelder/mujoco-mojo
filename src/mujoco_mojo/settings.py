@@ -878,7 +878,7 @@ class GeneralSettings(BaseModel):
     default_host: str = Field(
         default="127.0.0.1",
         title="Default Host",
-        description="Default host IP for `mujoco-mojo dojo`.",
+        description="Default host IP for `mujoco-mojo dojo`, and for the browser viewer of `reloaded` and `examples run`, which can listen on `127.0.0.1` (this machine only) or `0.0.0.0` (every network interface, with no authentication or encryption) and nowhere else.",
     )
 
     default_port: int = Field(

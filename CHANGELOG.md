@@ -69,6 +69,12 @@
 - Derivative and Integral filters use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step
 - Filters no longer read a missing sample as zero, or as the first or last value of a signal
 
+### Security
+
+- A backslash in a plot's unit or label is shown as written in the Dojo, and no longer reaches MathJax as a TeX command
+- The release workflow's token is read-only by default, and only the publish job can write
+- **Breaking:** the browser viewer of `reloaded` and `examples run` listened on every network interface, with no authentication, and now listens on this machine only; `--host 0.0.0.0` (or `general.default_host`) opens it to the network
+
 ## [2.9.0] - 2026-12-14
 
 ### Added

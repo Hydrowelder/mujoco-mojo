@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: ["master"] # Run tests on PRs
 
+# every job reads the code and nothing more, unless it asks for more: the publish job
+# sets its own permissions below
+permissions:
+  contents: read
+
 jobs:
   test:
     name: "Test (Python ${{ matrix.python-version }})"

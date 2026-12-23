@@ -3124,7 +3124,9 @@ describe("the SensAI window being left open or closed", () => {
 // shows (its x-for or x-if) or its class, to see what a part of the page sits inside
 function ancestorsOf(template: string, marker: string): string[] {
   const stack: string[] = [];
-  const tag = /<(\/?)(div|template)\b([^>]*(?:"[^"]*"[^>]*)*)>/g;
+  // each character of the attributes is one of two things, a quoted string or a character that is neither a quote
+  // nor the end of the tag, so there is only one way to match them and no backtracking
+  const tag = /<(\/?)(div|template)\b((?:[^>"]|"[^"]*")*)>/g;
   const upTo = template.slice(0, template.indexOf(marker));
   for (const [, closing, , attrs] of upTo.matchAll(tag)) {
     if (closing) stack.pop();

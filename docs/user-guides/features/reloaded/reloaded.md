@@ -295,6 +295,8 @@ The options are `show_info`, `show_profiler`, `show_console`, `show_options`, `s
 
 With `-ui web`, the address to open is printed at the top of the log, right after the line that says Reloaded is live. Over SSH it is followed by the command that forwards the port. Reloaded takes the first free port from `--port` upward.
 
+The browser viewer listens on this machine only, since it has no authentication or encryption. To reach it from another computer, forward the port over SSH as above. `--host 0.0.0.0` opens it to every network interface instead, which lets anyone who can reach the port see and control it, so use it only on a network you trust.
+
 ### Changing the Keys
 
 The keys come from the `reloaded.keys` settings, a list for each action. The first key in a list is the one the footer shows, and the others work too.

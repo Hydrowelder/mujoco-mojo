@@ -477,7 +477,7 @@ if True:
         typer.Option(
             "--host",
             "-h",
-            help="What host IP should be used to serve the process.",
+            help="What host IP should be used to serve the process. For the browser viewer ([bold]-ui web[/bold]) of the Reloaded commands, [bold]127.0.0.1[/bold] keeps it to this machine and [bold]0.0.0.0[/bold] opens it to every network interface, with no authentication or encryption.",
         ),
     ]
     PortType = Annotated[
@@ -1300,6 +1300,20 @@ def examples_list() -> None:
     console.print(table)
 
 
+def _web_viewer_port(ui: UserInterface, host: str, port: int) -> int | None:
+    """The port the browser viewer starts from, or `None` when `ui` is not the browser viewer. Exits with an error when the viewer cannot listen on `host`."""
+    if ui != UserInterface.WEB:
+        return None
+    from .reloaded.backends import ViewerUnavailableError, web_viewer_is_private
+
+    try:
+        web_viewer_is_private(host)
+    except ViewerUnavailableError as e:
+        console.print(f"[bold red]Error:[/bold red] {escape(str(e))}")
+        raise typer.Exit(code=1)
+    return find_free_port(host, port)
+
+
 def _source_location(func: Callable[..., Any]) -> str:
     """Where `func` is defined, as `path:line`, which the terminal of an editor such as VS Code opens at that line on Ctrl+click."""
     _, line = inspect.getsourcelines(func)
@@ -1315,6 +1329,7 @@ def examples_run(
     seed: SeedType = DEFAULT_SEED,
     trial_num: TrialNumType = 0,
     record: RecordType = _SETTINGS.reloaded.record,
+    host: HostType = _SETTINGS.general.default_host,
     port: PortType = _SETTINGS.general.default_port,
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
@@ -1352,7 +1367,7 @@ def examples_run(
 
     from .reloaded import MojoReloaded
 
-    web_port = find_free_port("0.0.0.0", port) if ui == UserInterface.WEB else None
+    web_port = _web_viewer_port(ui, host, port)
 
     MojoReloaded(
         generator=example.generator,
@@ -1371,6 +1386,7 @@ def examples_run(
         studio=_SETTINGS.reloaded.studio,
         args=[],
         kwargs={},
+        host=host,
         port=web_port,
         intro=[
             f"Source of the {name} example: {escape(_source_location(module.generate))}"
@@ -1948,6 +1964,7 @@ def run_reloaded(
     record: RecordType = _SETTINGS.reloaded.record,
     args: ArgsType = [],
     kwargs: KwargsType = [],
+    host: HostType = _SETTINGS.general.default_host,
     port: PortType = _SETTINGS.general.default_port,
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
@@ -1967,7 +1984,7 @@ def run_reloaded(
 
     from .reloaded import MojoReloaded
 
-    web_port = find_free_port("0.0.0.0", port) if ui == UserInterface.WEB else None
+    web_port = _web_viewer_port(ui, host, port)
 
     _logger = _setup_cli_logging(
         verbose=_SETTINGS.general.verbose + verbose,
@@ -1998,6 +2015,7 @@ def run_reloaded(
         studio=_SETTINGS.reloaded.studio,
         args=processed_args,
         kwargs=processed_kwargs,
+        host=host,
         port=web_port,
     ).run()
 
