@@ -6,6 +6,13 @@
 
 ### Added
 
+- Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
+- A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
+- Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
+- `Proximity.calc_time` gives how long a pair's latest calculation took
+- `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
+- A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
+- `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -14,13 +21,17 @@
 - Signal Lab nodes
     - An Expression node works out one line of math over its inputs
     - Select, Logic, Not, and Timing nodes
+    - A Match node picks the signal whose case matches a selector
+    - A Note node documents a lab, with `$...$` math, and the Search labs box finds its words
     - A Variable node gives the trial number, a named value or a metric as a signal
     - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
     - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
     - A Signal Out node can put its signal on the plot
     - Nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
 - Signal Lab editor
-    - The Add Node list is searchable and shows each node's description, inputs, and settings
+    - The Add Node list is searchable, by meaning too with a search model, and shows each node's description, inputs, and settings
+    - Resting on a node's ? icon shows what it does
+    - Ctrl+G groups the selected nodes into one, and Ctrl+Shift+G ungroups it
     - It shows a lab's lineage, and opens the lab behind a signal or template
     - Resting on the middle of a wire plots the signal on it
     - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
@@ -33,6 +44,9 @@
 
 ### Changed
 
+- `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+- Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
+- A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
 - Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
@@ -42,13 +56,25 @@
 
 ### Fixed
 
+- Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
+- Reloaded applies the Studio `show_view_gizmo` setting
+- `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
+- A `Plugin` with only an `instance` is accepted, where it was refused as having neither
+- The type stub instructions cover all of MuJoCo Studio
 - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
 - The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
 - Long chains of labs run much faster
 - Signal Lab Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
 - Derivative and Integral filters use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step
 - Filters no longer read a missing sample as zero, or as the first or last value of a signal
+
+### Security
+
+- A backslash in a plot's unit or label is shown as written in the Dojo, and no longer reaches MathJax as a TeX command
+- The release workflow's token is read-only by default, and only the publish job can write
+- Releases on PyPI carry a signed attestation of the workflow that built them
+- **Breaking:** the browser viewer of `reloaded` and `examples run` listened on every network interface, with no authentication, and now listens on this machine only; `--host 0.0.0.0` (or `general.default_host`) opens it to the network
 
 ## [2.9.0] - 2026-12-14
 

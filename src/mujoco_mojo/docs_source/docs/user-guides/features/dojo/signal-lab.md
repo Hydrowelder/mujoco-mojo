@@ -13,7 +13,7 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 <figure markdown="span">
     ![Signal Lab](../../../assets/user-guides/light-signal-lab.jpg#only-light){ width="85%" height="auto" }
     ![Signal Lab](../../../assets/user-guides/dark-signal-lab.jpg#only-dark){ width="85%" height="auto" }
-    <figcaption>The <b>Signal Lab</b> overlay with the <code>box1-speed</code> lab from the example below open: Signal In, Scale and Signal Out, with the toolbar above and the lab's tab.</figcaption>
+    <figcaption>The <b>Signal Lab</b> overlay with the <code>box1-speed</code> lab from the example below open: Signal In, Scale and Signal Out, an Inspector drawing the result and a Note, with the toolbar and the tabs above, and the list of saved labs on the left.</figcaption>
 </figure>
 
 ---
@@ -23,6 +23,12 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
 
 The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it, so does a word from what the choice does (`greater` finds **Compare** set to `gt`), and a node answers to other names too, so `if` finds **Select**. Where [a search model is chosen](../sensai/sensai.md#searching-your-signals), nodes close in meaning to what you typed are listed after those, under **RAG search**. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
+
+<figure markdown="span">
+    ![Adding a node](../../../assets/user-guides/light-signal-lab-add-node.jpg#only-light){ width="85%" height="auto" }
+    ![Adding a node](../../../assets/user-guides/dark-signal-lab-add-node.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The list of nodes searched for <code>greater</code>, which finds <b>Compare</b> set to <code>gt</code>, with what the node does and what each of its choices means on the right.</figcaption>
+</figure>
 
 Rest the pointer on the small **?** in a node's title bar and a note shows what the node does, what it takes, and each of its settings with its current value and, for a setting with choices, what the chosen one does. The note opens on the other side of the pointer when it would pass the edge of the window or a docked sidebar.
 
@@ -60,7 +66,7 @@ To try a lab without one of its nodes, select it and press ++ctrl+slash++ (++cmd
 
 ### Expressions
 
-An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
+An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. To use a clearer name, right-click an input's dot and choose **Rename Slot**: an input renamed `speed` can be written `speed` or still by its letter. A new name has no spaces and is not `t`, `pi`, `e`, another input's letter or the name of another input. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
 
 ### Variables
 
@@ -86,6 +92,12 @@ In these nodes a value is true when it is not zero, and a missing input gives a 
 
 Wire a signal into an **Inspector** to see it on the canvas without saving the lab or plotting it. It takes as many signals as you like, one line each, and redraws as you change the nodes ahead of it, so you can tune a filter while watching what it does. Drag a corner of the node to make it larger. The signals are drawn against time, or against whatever you wire into `x`.
 
+<figure markdown="span">
+    ![An Inspector](../../../assets/user-guides/light-signal-lab-inspector.jpg#only-light){ width="85%" height="auto" }
+    ![An Inspector](../../../assets/user-guides/dark-signal-lab-inspector.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>An <b>Inspector</b> drawing the acceleration of <code>box1</code> and the same signal after a <b>Gaussian</b>, with a <b>Note</b> beside it.</figcaption>
+</figure>
+
 **Expand** on an Inspector opens a large plot you can zoom and hover, beside its title, legend, line or point style, axis ranges and log scales. A range left empty fits the data. These are saved with the lab.
 
 An Inspector only runs while its lab is open. When the lab's outputs are plotted or read by another lab, the Inspectors and whatever feeds only them are left out, so a signal that is only inspected is not needed there.
@@ -95,6 +107,12 @@ For a quick look without adding a node, rest the pointer on the dot in the middl
 ### Frequencies
 
 An **FFT** node shows which frequencies a signal holds, which is a quick way to choose a filter's cutoff. It has two outputs, `amplitude` and `frequency`, where each amplitude is that of a sine at the frequency beside it, in the signal's own unit. Its `window` reduces the leakage of a peak into its neighbors, and `remove_mean` drops the offset that would otherwise dominate the first frequencies. Wiring `amplitude` into an Inspector draws it against frequency.
+
+<figure markdown="span">
+    ![An FFT](../../../assets/user-guides/light-signal-lab-spectrum.jpg#only-light){ width="85%" height="auto" }
+    ![An FFT](../../../assets/user-guides/dark-signal-lab-spectrum.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>An <b>FFT</b> of the rotational kinetic energy of <code>box1</code>, with its <code>amplitude</code> wired to an Inspector.</figcaption>
+</figure>
 
 To put a spectrum on the main plot, wire each output into its own **Signal Out**, such as `amp` and `freq`, and save the lab. Then pick `Lab/<lab name>/freq` for the X axis and `Lab/<lab name>/amp` for the Y axis. A spectrum has about half as many rows as the trial, and the rest are left empty, so its rows do not line up with time.
 
@@ -155,6 +173,12 @@ The Lab keeps working when something is off: a signal the trial does not have re
 
 It reports inputs that are not wired, signals the trial does not have, nodes that could not work, units that do not agree, and outputs that are all zeros, flat or have missing values. An output can be all zeros or flat for a good reason, such as the speed of a body at rest.
 
+<figure markdown="span">
+    ![Problems](../../../assets/user-guides/light-signal-lab-problems.jpg#only-light){ width="85%" height="auto" }
+    ![Problems](../../../assets/user-guides/dark-signal-lab-problems.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>A lab that reads a signal the trial does not have and has a node with nothing wired to it. Both nodes are marked, and the warning button lists them.</figcaption>
+</figure>
+
 ### Tabs
 
 The Lab keeps several labs open at once as tabs, which you can drag to reorder. Labs work like files: you make one in the **Saved labs** list, and the copy button on a tab saves a copy beside it (`speed` becomes `speed_copy`) and opens that. A tab is named after its lab, with its folders only when two open labs share a name, and is marked while it has changes you have not saved. The Lab remembers your open tabs, so a reload picks up where you left off.
@@ -164,6 +188,12 @@ A tab you close can be brought back with **Reopen**, which shows beside the tabs
 ### Finding a node
 
 In a large lab, **Find** (++ctrl+f++, or ++cmd+f++ on a Mac) opens a search box over the nodes. It matches a node's name, its kind, and what it is set to, such as the signal a **Signal In** reads, the label of a **Signal Out** or the text of an **Expression**, and every word you type has to be in one of them. The arrow keys move through the list and ++enter++ or a click selects the node and centers the canvas on it. The browser's own find is used instead while you are typing in a box.
+
+<figure markdown="span">
+    ![Find](../../../assets/user-guides/light-signal-lab-find.jpg#only-light){ width="85%" height="auto" }
+    ![Find](../../../assets/user-guides/dark-signal-lab-find.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption><b>Find</b> searched for <code>speed</code>, which matches the label of a Signal Out and the words of a Note.</figcaption>
+</figure>
 
 ---
 
@@ -248,6 +278,12 @@ The list also flags the labs that cannot run on the trial in front of you:
 Labs build on one another: a Signal In can read another lab's output, and a graph can hold a template. Such a Signal In, and every template node, has an **Open lab** button that opens the lab behind it.
 
 **Lineage** in the toolbar draws the whole chain for the lab you are on. **Built from** lists the labs and templates it takes from, and what those take from in turn. **Used by** lists the saved labs built on it, which are the ones a change here reaches. Press a name to open that lab.
+
+<figure markdown="span">
+    ![Lineage](../../../assets/user-guides/light-signal-lab-lineage.jpg#only-light){ width="85%" height="auto" }
+    ![Lineage](../../../assets/user-guides/dark-signal-lab-lineage.jpg#only-dark){ width="85%" height="auto" }
+    <figcaption>The lineage of <code>box1-speed</code>: it reads no other lab, and <code>checks/speed-limit</code> is built on its output.</figcaption>
+</figure>
 
 A template node holds a copy of the template as it was when you picked it, so pick it again to take in later changes.
 
