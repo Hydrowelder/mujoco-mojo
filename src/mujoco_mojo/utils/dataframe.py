@@ -610,7 +610,10 @@ class MojoNamespace:
                     .apply(pl.col(col))
                     .alias(col)
                 )
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    f"Left column {col!r} in {source} because it could not be converted to {converted}: {exc}"
+                )
                 continue
 
         if not exprs:

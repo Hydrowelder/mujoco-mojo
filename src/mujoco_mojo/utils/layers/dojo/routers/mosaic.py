@@ -17,6 +17,7 @@ import numpy as np
 import polars as pl
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
+from pint.errors import PintError
 from pydantic import BaseModel, Field, ValidationError
 
 from mujoco_mojo.meta import LAB_DIR, LAB_TRASH_DIR, PROFILES_DIR
@@ -197,7 +198,7 @@ def _unit_group_dimension(units: list[str]) -> str | None:
     for u in units:
         try:
             return str(_ureg.parse_units(u).dimensionality)
-        except Exception:
+        except PintError:
             continue
     return None
 
@@ -212,9 +213,10 @@ def _find_group_unit(unit_str: str) -> str | None:
                 try:
                     if abs(src.to(u).magnitude - 1.0) < 1e-9:
                         return u
-                except Exception:
+                except PintError:
                     continue
     except Exception:
+        # a unit string read from a file can fail pint's parser in many ways, not only with its own errors
         pass
     return None
 
