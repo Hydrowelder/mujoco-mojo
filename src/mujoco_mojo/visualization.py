@@ -25,9 +25,17 @@ class Traceable(Protocol):
 @dataclass
 class ArrowConfig:
     pos: Vec3
+    """World position of the arrow's tail."""
+
     vec: Vec3
+    """The force or torque in the world frame, which sets the arrow's direction and length."""
+
     color: Vec4
+    """RGBA color, each from 0 to 1."""
+
     is_torque: bool
+    """Whether `vec` is a torque, which MuJoCo's torque scale and joint width size, rather than its force scale and force width."""
+
     length_scale: float = 1.0
     """Extra multiplier applied on top of MuJoCo's native length scaling, for stretching or shrinking this arrow's length independently of the others."""
     width_scale: float = 1.0
@@ -113,10 +121,19 @@ class LineConfig:
     """A line between two points, drawn as a thin cylinder: MuJoCo's flat line has no surface to light, so the browser viewer draws it black."""
 
     pos1: Vec3
+    """World position of one end."""
+
     pos2: Vec3
+    """World position of the other end."""
+
     color: Vec4
+    """RGBA color, each from 0 to 1."""
+
     width: float
     """Radius in the model's length units, normally from `line_radius`."""
+
+    label: str = ""
+    """Text drawn at the middle of the line. MuJoCo keeps its first 99 characters."""
 
     def fill_geom(self, geom: mujoco.MjvGeom) -> None:
         """Turns `geom` into this line. It can be a slot in a scene or a standalone `MjvGeom`."""
@@ -139,6 +156,8 @@ class LineConfig:
             to=self.pos2,
         )
         geom.rgba = self.color
+        # a geom's label is drawn at its center, and a longer one is refused
+        geom.label = self.label[:99]
 
     def draw_in_scene(self, scene: mujoco.MjvScene) -> None:
         if scene.ngeom >= scene.maxgeom:

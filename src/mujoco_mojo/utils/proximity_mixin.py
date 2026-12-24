@@ -49,7 +49,12 @@ class ProximityMixin(MojoBaseModel, ABC):
 
     @abstractmethod
     def _proximity_name(self) -> str | None:
-        """The element's `name`, which the collision manager keys the mesh by and error messages use."""
+        """The element's `name`, which error messages use."""
+
+    @property
+    def _manager_key(self) -> str:
+        """What a collision manager keys the mesh by. A geom and a site can share a name, so their kind is part of it."""
+        return f"{type(self).__name__}:{self._proximity_name()}"
 
     def vertex_max_norm(self, mj_model: mujoco.MjModel) -> tuple[float, Vec3]:
         """
@@ -113,7 +118,7 @@ class ProximityMixin(MojoBaseModel, ABC):
                     logger.error(msg)
                     raise ValueError(msg)
                 self._baked_manager = trimesh.collision.CollisionManager()
-                self._baked_manager.add_object(name, self._baked_mesh)
+                self._baked_manager.add_object(self._manager_key, self._baked_mesh)
             case _:
                 self._baked_query = trimesh.proximity.ProximityQuery(self._baked_mesh)
 

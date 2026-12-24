@@ -20,6 +20,7 @@
     - A `CONVEX_HULL` `coarse_method` with a `coarse_dist_max`, so a surface method only runs once the hulls are close
     - A `CAD_TO_CAD` method measures the CAD shapes two meshes were made from, exact but much slower
     - A volume can be a `Body`, for a shape made of several meshes
+    - `name` names a pair, and `label` writes text at the middle of its clearance line
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -53,8 +54,10 @@
 
 - Proximity
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
+    - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
     - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
 - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+- Clearance lines, traces, and load arrows are only worked out on the steps that draw them
 - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
@@ -74,6 +77,7 @@
     - `VERTEX_TO_FACE` and `FACE_TO_FACE` no longer rebuild their meshes every step, which made `FACE_TO_FACE` far slower
     - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
     - Reading a pair between steps no longer makes the next step log the old distance
+    - A geom, site or body can be measured against one of another kind with the same name
 - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting

@@ -243,16 +243,10 @@ class RuntimeManager:
         self.loads.append(load)
 
     def add_proximity(self, proximity: Proximity) -> None:
-        # check if the pair is already being checked
-        assert proximity.volume_1.name and proximity.volume_2.name
-
-        search = sorted([proximity.volume_1.name, proximity.volume_2.name])
-        for p in self.proximities:
-            assert p.volume_1.name and p.volume_2.name
-            if search == sorted([p.volume_1.name, p.volume_2.name]):
-                logger.warning(
-                    f"Proximities for {proximity.volume_1.name} and {proximity.volume_2.name} have already been registered"
-                )
+        if any(p.name == proximity.name for p in self.proximities):
+            logger.warning(
+                f"A proximity named {proximity.name} has already been registered, so the two log to the same signals. Give one a `name`"
+            )
 
         self.proximities.append(proximity)
 
@@ -598,44 +592,41 @@ class RuntimeManager:
                 self.signal_manager.record(state)
 
             # record any frames which are due
-            all_arrows = None
-            all_lines = None
-            all_traces = None
+            all_arrows: list[ArrowConfig] = []
+            all_lines: list[LineConfig] = []
+            all_traces: list[LineConfig] = []
             recording_video = bool(self.video_recorders) and self.recording
-            if recording_video or self._sync_hook:
-                # gather arrows for forcing functions
-                all_arrows: list[ArrowConfig] | None = []
-                all_lines: list[LineConfig] | None = []
-                all_traces: list[LineConfig] | None = []
 
+            # overlays are only worked out for what draws this step: a live viewer, which draws every step, or a video with a frame due
+            live = self._sync_hook is not None
+            due = (
+                [r for r in self.video_recorders if r.is_due(state)]
+                if recording_video
+                else []
+            )
+
+            if live or due:
                 for load in self.loads:
                     all_arrows.extend(load.get_visuals(state))
 
+            if live or any(r.show_proximities for r in due):
                 for proximity in self.proximities:
                     visual = proximity.get_visuals(state, self.signal_manager)
                     if visual is not None:
                         all_lines.append(visual)
 
-                # tracer.get_visuals() rebuilds its whole trail every call, which is only
-                # cheap relative to *rendered frames* (tens per second), not physics steps
-                # (potentially thousands per second) - so only pay for it on steps where
-                # something will actually consume it. update() stays unconditional so the
-                # trail's position history doesn't lose resolution between rendered frames.
-                needs_traces = self._sync_hook is not None or (
-                    recording_video
-                    and any(r.is_due(state) for r in self.video_recorders)
-                )
+            # a trail needs its positions from the steps between frames too
+            if live or (
+                recording_video and any(r.show_traces for r in self.video_recorders)
+            ):
+                draw_traces = live or any(r.show_traces for r in due)
                 for tracer in self.tracers:
                     tracer.update(state)
-                    if needs_traces:
+                    if draw_traces:
                         all_traces.extend(tracer.get_visuals(state))
 
             if recording_video:
-                assert (
-                    all_arrows is not None
-                    and all_lines is not None
-                    and all_traces is not None
-                )
+                # every recorder is called, due or not, so that one paused by its trigger keeps its schedule
                 for recorder in self.video_recorders:
                     recorder.capture_frame(
                         state=state,
@@ -654,11 +645,6 @@ class RuntimeManager:
             logger.debug("Physics integrated; new t=%.6f", state.data.time)
 
         if self._sync_hook:
-            assert (
-                all_arrows is not None
-                and all_lines is not None
-                and all_traces is not None
-            )
             # the live-viewer sync hook has no per-category toggle, so just merge everything it should draw
             self._sync_hook(state, all_arrows, all_lines + all_traces)
 

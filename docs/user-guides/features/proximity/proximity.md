@@ -42,7 +42,7 @@ In the runtime function, make a [`Proximity`][mujoco_mojo.utils.proximity.Proxim
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:pair"
 ```
 
-The `channels` are what gets logged, under `Proximities/<volume_1>_to_<volume_2>`:
+The `channels` are what gets logged, under `Proximities/<volume_1>_to_<volume_2>`, or under `Proximities/<name>` if you give the pair a `name`:
 
 - `dist` is the distance, in the model's distance unit.
 - `fromto` is the nearest point on each volume, in the model's distance unit relative to the world origin.
@@ -115,6 +115,7 @@ The ball above the split ring keeps its contacts and still falls through the hol
 Each registered pair can be drawn as a line in the viewer (see [Reloaded](../reloaded/reloaded.md)) and in videos recorded with `show_proximities=True`.
 
 - `visualize=False` hides a pair's line.
+- `label` writes text at the middle of a pair's line. It is a string, or a function of the `MjState` that returns one, called each time the line is drawn. `pair.label = lambda state: f"{pair.get_proximity(state)[0]:.3f} m"` shows the distance.
 - The `visualization.clearance_line` setting is the color, and an empty string turns all the lines off.
 - `visualization.clearance_line_width_scale` sets the width of every line, and `width_scale` sets it for one pair.
 

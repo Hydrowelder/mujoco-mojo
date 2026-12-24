@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from time import perf_counter
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, cast
 
@@ -11,6 +11,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     Tag,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -113,6 +114,12 @@ class Proximity(MojoBaseModel):
     width_scale: float | None = Field(default=None, ge=0)
     """Width multiplier for this pair's clearance line. `None` falls back to `VisualizationSettings.clearance_line_width_scale`."""
 
+    name: str = Field(default="", validate_default=True)
+    """What the pair's signals and messages go by. Left empty, it is `<volume_1>_to_<volume_2>`."""
+
+    label: str | Callable[[MjState], str] | None = None
+    """Text drawn at the middle of the clearance line, in viewers and videos. A function is called with the `MjState` each time the line is drawn, and returns the text."""
+
     _last_result: tuple[float, Vec3, Vec3, ProximityType] | None = PrivateAttr(
         default=None
     )
@@ -152,9 +159,28 @@ class Proximity(MojoBaseModel):
             raise ValueError(msg)
         return v
 
+    @field_validator("name")
+    @classmethod
+    def validate_pair_name(cls, v: str, info: ValidationInfo) -> str:
+        if not v:
+            # the volumes are declared first, so they are here unless one of them was refused
+            return "_to_".join(
+                str(info.data[side].name)
+                for side in ("volume_1", "volume_2")
+                if side in info.data
+            )
+        # the name is a part of each signal's column name, where these two separate the parts
+        if "/" in v or ":" in v:
+            msg = f"A proximity's `name` cannot contain `/` or `:`, not {v!r}"
+            logger.error(msg)
+            raise ValueError(msg)
+        return v
+
     @model_validator(mode="after")
     def validate_names(self) -> Self:
-        if self.volume_1.name == self.volume_2.name:
+        # MuJoCo only requires a name to be unique among elements of one kind
+        same_kind = type(self.volume_1) is type(self.volume_2)
+        if same_kind and self.volume_1.name == self.volume_2.name:
             msg = "Unable to determine proximity to volume (volume_1 and volume_2 have the same name)"
             logger.error(msg)
             raise ValueError(msg)
@@ -200,14 +226,12 @@ class Proximity(MojoBaseModel):
         on_body = np.flatnonzero(model.geom_bodyid == body.get_id(model))
         ids = on_body[model.geom_type[on_body] == mujoco.mjtGeom.mjGEOM_MESH]
         if ids.size == 0:
-            msg = (
-                f"Proximity {self.pair_name} needs body {body.name} to have a mesh geom"
-            )
+            msg = f"Proximity {self.name} needs body {body.name} to have a mesh geom"
             logger.error(msg)
             raise ValueError(msg)
         if ids.size < on_body.size:
             logger.warning(
-                f"Proximity {self.pair_name} only measures mesh geoms, so the other geoms of body {body.name} are left out"
+                f"Proximity {self.name} only measures mesh geoms, so the other geoms of body {body.name} are left out"
             )
 
         geoms = []
@@ -221,7 +245,7 @@ class Proximity(MojoBaseModel):
             geoms.append(geom)
 
         logger.info(
-            f"Proximity {self.pair_name} measures {', '.join(str(g.name) for g in geoms)} of body {body.name}"
+            f"Proximity {self.name} measures {', '.join(str(g.name) for g in geoms)} of body {body.name}"
         )
         self._body_geoms[side] = (geoms, ids)
         return self._body_geoms[side]
@@ -253,7 +277,7 @@ class Proximity(MojoBaseModel):
     def _mesh_volumes(self) -> tuple[GeomMesh | SiteMesh, GeomMesh | SiteMesh]:
         """The two volumes, for the methods that measure one mesh against another."""
         if isinstance(self.volume_1, Body) or isinstance(self.volume_2, Body):
-            msg = f"Proximity {self.pair_name} has a `Body`, which only `get_proximity` measures"
+            msg = f"Proximity {self.name} has a `Body`, which only `get_proximity` measures"
             logger.error(msg)
             raise TypeError(msg)
         return self.volume_1, self.volume_2
@@ -523,8 +547,8 @@ class Proximity(MojoBaseModel):
         t_volume_2[:3, :3] = volume_2.rt_xmat(state)
         t_volume_2[:3, 3] = volume_2.rt_pos(state)
 
-        volume_1._baked_manager.set_transform(volume_1.name, t_volume_1)
-        volume_2._baked_manager.set_transform(volume_2.name, t_volume_2)
+        volume_1._baked_manager.set_transform(volume_1._manager_key, t_volume_1)
+        volume_2._baked_manager.set_transform(volume_2._manager_key, t_volume_2)
 
         # CollisionManager returns distance and the two closest points
         result = volume_1._baked_manager.min_distance_other(
@@ -535,8 +559,8 @@ class Proximity(MojoBaseModel):
         data = result[1]
 
         assert data
-        p1 = data.point(volume_1.name)
-        p2 = data.point(volume_2.name)
+        p1 = data.point(volume_1._manager_key)
+        p2 = data.point(volume_2._manager_key)
 
         return min_dist, p1, p2, ProximityType.FACE_TO_FACE
 
@@ -645,7 +669,7 @@ class Proximity(MojoBaseModel):
                 for side in (0, 1)
             )
             if first_ids & second_ids:
-                msg = f"Proximity {self.pair_name} has the same geom in both volumes"
+                msg = f"Proximity {self.name} has the same geom in both volumes"
                 logger.error(msg)
                 raise ValueError(msg)
             self._geom_pairs.clear()
@@ -734,7 +758,7 @@ class Proximity(MojoBaseModel):
         prox_type = result[3]
         if previous is not None and prox_type != previous[3]:
             logger.debug(
-                f"Proximity {self.pair_name} switched phase: "
+                f"Proximity {self.name} switched phase: "
                 f"{previous[3].name} -> {prox_type.name} (t={state.data.time:.4f})"
             )
         self._last_inputs = inputs
@@ -761,8 +785,8 @@ class Proximity(MojoBaseModel):
             and not self._warned_unrequested
         ):
             logger.warning(
-                f"Proximity {self.pair_name} is being visualized (clearance line) every "
-                "step, which runs the same expensive distance calculation as request(), "
+                f"Proximity {self.name} is being visualized (clearance line), "
+                "which runs the same expensive distance calculation as request(), "
                 "but request() was never called so nothing is being logged. Call "
                 "request() to log it, or set visualize=False to skip the calculation."
             )
@@ -777,16 +801,16 @@ class Proximity(MojoBaseModel):
             if self.width_scale is not None
             else self._vis.clearance_line_width_scale
         )
+        label = self.label or ""
+        if not isinstance(label, str):
+            label = label(state)
         return LineConfig(
             pos1=p1,
             pos2=p2,
             color=Color.rgba_of(self._vis.clearance_line),
             width=line_radius(state.model, scale),
+            label=label,
         )
-
-    @property
-    def pair_name(self) -> str:
-        return f"{self.volume_1.name}_to_{self.volume_2.name}"
 
     def request(
         self,
@@ -811,10 +835,10 @@ class Proximity(MojoBaseModel):
 
         `calc_time` differs between runs and machines, and its first sample also covers one-time setup.
 
-        Each channel is posted under `subgroups=(pair_name,)`, where `pair_name` is `f"{volume_1.name}_to_{volume_2.name}"`.
+        Each channel is posted under `subgroups=(name,)`.
 
         * A `scalar` is posted as a single value with `attr=channel`.
-        * An `xyz` is a cartesian vector without a magnitude component, posted as 3 values (`x`, `y`, `z`). `fromto` posts one `xyz` for each volume in the pair, under `subgroups=(pair_name, "fromto", volume_name)`.
+        * An `xyz` is a cartesian vector without a magnitude component, posted as 3 values (`x`, `y`, `z`). `fromto` posts one `xyz` for each volume in the pair, under `subgroups=(name, "fromto", volume_name)`. Two volumes with the same name are told apart by their kind, as in `box_geom` and `box_site`.
 
         Only the computations required by the requested channels are performed each timestep.
 
@@ -839,7 +863,7 @@ class Proximity(MojoBaseModel):
         else:
             _meta = {}
 
-        pair_name = self.pair_name
+        pair_name = self.name
         _prox_attrs = {"dist", "fromto", "prox_type", "calc_time"}
         needs_proximity = bool(set(channels) & _prox_attrs)
 
@@ -847,6 +871,12 @@ class Proximity(MojoBaseModel):
             self._requested = True
 
         volume_names = (str(self.volume_1.name), str(self.volume_2.name))
+        if volume_names[0] == volume_names[1]:
+            # their `fromto` columns would otherwise be the same ones
+            volume_names = tuple(
+                f"{volume.name}_{_proximityable_discriminator(volume)}"
+                for volume in (self.volume_1, self.volume_2)
+            )
         first, second = volume_names
         descriptions = {
             "dist": f"Minimum distance between volumes {first} and {second}",

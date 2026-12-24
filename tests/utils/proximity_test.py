@@ -1199,7 +1199,7 @@ def test_a_body_measures_its_mesh_geoms_whatever_they_collide_with(
     assert prox_type == fine_method
     assert dist == pytest.approx(0.05)
     assert p1[2] == pytest.approx(-0.15)
-    assert proximity.pair_name == "walls_to_ball"
+    assert proximity.name == "walls_to_ball"
 
 
 def test_a_body_only_measures_the_geoms_which_could_be_nearest() -> None:
@@ -1292,6 +1292,96 @@ def test_the_methods_for_two_meshes_refuse_a_body() -> None:
         _body_proximity().get_convex_hull_proximity(_bodies_state())
 
 
+# --- names and labels ---
+
+# a geom and a site which share a name, on cubes 0.8 apart
+_SHARED_NAME_XML = """
+<mujoco>
+    <asset>
+        <mesh name="cube" vertex="-0.1 -0.1 -0.1  0.1 -0.1 -0.1  0.1 0.1 -0.1  -0.1 0.1 -0.1  -0.1 -0.1 0.1  0.1 -0.1 0.1  0.1 0.1 0.1  -0.1 0.1 0.1"/>
+    </asset>
+    <worldbody>
+        <geom name="box" type="mesh" mesh="cube"/>
+        <body pos="1 0 0">
+            <site name="box" type="mesh" mesh="cube"/>
+        </body>
+    </worldbody>
+</mujoco>
+"""
+
+
+def test_a_geom_and_a_site_with_the_same_name_are_told_apart(tmp_path: Path) -> None:
+    model = mujoco.MjModel.from_xml_string(_SHARED_NAME_XML)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    state = MjState(model, data)
+    proximity = Proximity(
+        volume_1=mojo.GeomMesh(name=mojo.GeomName("box"), mesh=mojo.MeshName("cube")),
+        volume_2=mojo.SiteMesh(name=mojo.SiteName("box"), mesh=mojo.MeshName("cube")),
+        dist_max=10.0,
+        fine_method=mojo.ProximityType.FACE_TO_FACE,
+    )
+    sm = SignalManager(export_path=tmp_path / "tel.parquet")
+
+    proximity.request(sm, channels=["fromto"])
+    sm.record(state)
+    dist, p1, p2, _ = proximity.get_proximity(state)
+
+    assert dist == pytest.approx(0.8)
+    assert (p1[0], p2[0]) == (pytest.approx(0.1), pytest.approx(0.9))
+    assert {name for name in sm._column_metadata if name.endswith(":x")} == {
+        "Proximities/box_to_box/fromto/box_geom:x",
+        "Proximities/box_to_box/fromto/box_site:x",
+    }
+
+
+def test_a_name_replaces_the_one_made_from_the_volumes(tmp_path: Path) -> None:
+    proximity = _cube_proximity()
+    proximity.name = "door_gap"
+    sm = SignalManager(export_path=tmp_path / "tel.parquet")
+
+    proximity.request(sm, channels=["dist"])
+    sm.record(_separated_state())
+
+    assert "Proximities/door_gap:dist" in sm._column_metadata
+
+
+@pytest.mark.parametrize("name", ["left/right", "gap:x"])
+def test_a_name_which_cannot_be_part_of_a_column_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="cannot contain"):
+        Proximity(
+            volume_1=_body("walls"), volume_2=_body("ball"), dist_max=1.0, name=name
+        )
+
+
+def _line_label(proximity: Proximity, state: MjState) -> str:
+    line = proximity.get_visuals(state)
+    assert line is not None
+    scene = mujoco.MjvScene(state.model, maxgeom=1)
+    line.draw_in_scene(scene)
+    return str(scene.geoms[0].label)
+
+
+@pytest.mark.parametrize(("label", "drawn"), [(None, ""), ("door gap", "door gap")])
+def test_a_label_is_drawn_with_the_clearance_line(
+    label: str | None, drawn: str
+) -> None:
+    proximity = _cube_proximity()
+    proximity.label = label
+
+    assert _line_label(proximity, _separated_state()) == drawn
+
+
+def test_a_label_function_is_called_with_the_state_as_the_line_is_drawn() -> None:
+    state = _separated_state()
+    proximity = _cube_proximity()
+    proximity.label = lambda state: f"{proximity.get_proximity(state)[0]:.2f} m"
+
+    proximity.get_proximity(state)
+
+    assert _line_label(proximity, state) == "0.80 m"
+
+
 # --- telemetry metadata ---
 
 
@@ -1304,7 +1394,7 @@ def test_proximity_request_tags_builtin_dimension_metadata(tmp_path: Path) -> No
     proximity.request(sm, channels=["dist", "fromto", "prox_type"])
     sm.record(state)
 
-    pair = proximity.pair_name
+    pair = proximity.name
     assert sm._column_metadata[f"Proximities/{pair}:dist"].model_dump() == {
         "description": "Minimum distance between volumes g1 and g2",
         "dimension": "[length]",
@@ -1361,7 +1451,7 @@ def test_calc_time_is_logged_in_the_models_time_unit(
     sm.close()
 
     assert proximity.calc_time == pytest.approx(0.5 * per_second)
-    name = f"Proximities/{proximity.pair_name}:calc_time"
+    name = f"Proximities/{proximity.name}:calc_time"
     df = MojoDataFrame.read_parquet(sm.export_path)
     assert MojoDataFrame.read_column_metadata(sm.export_path)[name].unit == unit
     assert df[name][0] == pytest.approx(proximity.calc_time)
@@ -1378,7 +1468,7 @@ def test_proximity_request_metadata_override(tmp_path: Path) -> None:
     proximity.request(sm, channels={"dist": {"display_name": "Pair Distance"}})
     sm.record(state)
 
-    pair = proximity.pair_name
+    pair = proximity.name
     assert sm._column_metadata[f"Proximities/{pair}:dist"].model_dump() == {
         "description": "Minimum distance between volumes g1 and g2",
         "dimension": "[length]",

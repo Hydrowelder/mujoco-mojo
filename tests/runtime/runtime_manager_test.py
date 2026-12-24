@@ -319,6 +319,37 @@ def test_step_calls_proximity_get_visuals(
     mock_proximity.get_visuals.assert_called_once_with(state, mgr.signal_manager)
 
 
+@pytest.mark.parametrize(
+    ("due", "shown", "asked"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+)
+def test_step_only_asks_for_lines_a_video_will_draw(
+    mj_setup: tuple[mujoco.MjModel, mujoco.MjData],
+    due: bool,
+    shown: bool,
+    asked: bool,
+) -> None:
+    model, data = mj_setup
+    state = MjState(model, data)
+
+    proximity, recorder, tracer = MagicMock(), MagicMock(), MagicMock()
+    proximity.get_visuals.return_value = None
+    tracer.get_visuals.return_value = []
+    recorder.is_due.return_value = due
+    recorder.show_proximities = recorder.show_traces = shown
+    mgr = RuntimeManager(playback_speed=0)
+    mgr.proximities.append(proximity)
+    mgr.tracers.append(tracer)
+    mgr.video_recorders.append(recorder)
+    mgr.step(state)
+
+    assert proximity.get_visuals.called is asked
+    assert tracer.get_visuals.called is asked
+    # the trail keeps its history between frames, and the recorder its schedule
+    assert tracer.update.called is shown
+    recorder.capture_frame.assert_called_once()
+
+
 def _karnopp_load() -> JointFriction:
     return JointFriction.karnopp(
         name="k",
