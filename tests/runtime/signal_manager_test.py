@@ -628,7 +628,7 @@ def test_enumeration_map_survives_the_footer_round_trip(sm: SignalManager) -> No
     d: mujoco.MjData = mujoco.MjData(m)
 
     sm.post(
-        3.0,
+        2.0,
         Column(
             category="Proximities",
             subgroups=("A", "B"),
@@ -642,8 +642,9 @@ def test_enumeration_map_survives_the_footer_round_trip(sm: SignalManager) -> No
     expected = {
         "SPHERE_TO_SPHERE": 0,
         "CONVEX_HULL": 1,
-        "VERTEX_TO_FACE": 3,
-        "FACE_TO_FACE": 4,
+        "VERTEX_TO_FACE": 2,
+        "FACE_TO_FACE": 3,
+        "CAD_TO_CAD": 4,
     }
     footer = pl.read_parquet_metadata(sm.export_path)
     assert (
@@ -655,7 +656,7 @@ def test_enumeration_map_survives_the_footer_round_trip(sm: SignalManager) -> No
 
     read = MojoDataFrame.read_column_metadata(sm.export_path)
     assert read["Proximities/A/B:prox_type"].enumeration_map == expected
-    assert pl.read_parquet(sm.export_path)["Proximities/A/B:prox_type"][0] == 3.0
+    assert pl.read_parquet(sm.export_path)["Proximities/A/B:prox_type"][0] == 2.0
 
 
 def test_a_rejected_column_registers_nothing(sm: SignalManager) -> None:

@@ -94,7 +94,7 @@ def collect_asset_slots(root: XMLModel) -> list[AssetSlot]:
     Walks the model tree rooted at `root` and collects every attribute slot that references an on-disk asset.
 
     Args:
-        root: The XMLModel instance to crawl, together with everything reachable through its `attributes` and `children`.
+        root: The XMLModel instance to crawl, together with everything reachable through its `attributes` and `children`. Its `non_xml_fields` are searched as well, since a file can belong to the model without being in the XML.
 
     Returns:
         One `AssetSlot` per (object, attribute) pair whose value contains at least one `DepPath` pointing at a file that exists on disk. A `DepPath` pointing at a missing file is logged as an error; if it is the only `DepPath` on that attribute, no `AssetSlot` is created and the attribute is left untouched entirely, matching the pre-existing behavior of this crawler.
@@ -103,7 +103,7 @@ def collect_asset_slots(root: XMLModel) -> list[AssetSlot]:
     slots: list[AssetSlot] = []
 
     for obj in root._iter_tree():
-        for attr_name in obj.attributes:
+        for attr_name in (*obj.attributes, *obj.non_xml_fields):
             value = getattr(obj, attr_name, None)
             is_collection = isinstance(value, (list, tuple, set))
             items = list(value) if is_collection else [value]

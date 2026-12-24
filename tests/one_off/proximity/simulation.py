@@ -10,10 +10,10 @@ RECORD_VIDEO = False
 CALC_PROX = False
 
 # ── tune these to compare contact algorithms and compliance ───────────────────
-ALGORITHM = mojo.ProximityType.VERTEX_TO_FACE
-# ALGORITHM = mojo.ProximityType.CONVEX_HULL       # fast, convex approximation
-# ALGORITHM = mojo.ProximityType.SPHERE_TO_SPHERE  # broadphase only, least precise
-# ALGORITHM = mojo.ProximityType.FACE_TO_FACE      # most precise, slowest
+FINE_METHOD = mojo.ProximityType.VERTEX_TO_FACE
+# FINE_METHOD = mojo.ProximityType.CONVEX_HULL       # fast, convex approximation
+# FINE_METHOD = mojo.ProximityType.SPHERE_TO_SPHERE  # spheres only, least precise
+# FINE_METHOD = mojo.ProximityType.FACE_TO_FACE      # most precise, slowest
 
 SIM_DURATION = 0.5  # seconds
 TIMESTEP = 0.002  # seconds
@@ -131,7 +131,7 @@ def runtime(
             volume_1=handoff.ball_geom,
             volume_2=handoff.cup_geom,
             dist_max=1.5,
-            algorithm=ALGORITHM,
+            fine_method=FINE_METHOD,
         ).register_to_rm(rm)
         if rm.signal_manager:
             if CALC_PROX:

@@ -2,92 +2,150 @@
 
 !!! abstract
 
-    **Proximity** measures the shortest distance between two mesh volumes while a model runs, logs it, and draws it as a line between the two nearest points. It answers "how close do these two parts get?" without waiting for them to touch, so a runtime can act on a clearance that must stay above zero or a gap that is closing. It also measures concave shapes, which MuJoCo's own collision and distance queries treat as filled in.
+    **Proximity** measures the shortest distance between two parts while a model runs. It logs the distance and draws it as a line between the two nearest points, so you can see how close parts get without them having to touch.
 
     <figure markdown="span">
         <video autoplay controls muted loop playsinline width="80%">
             <source src="proximity.mp4" type="video/mp4">
         </video>
-        <figcaption>The four pairs from the example below, at quarter speed. Each thin line joins the nearest points on a ball and its ring and moves as the ball falls. Above each pair is the algorithm measuring it, the distance it gives in centimeters, its error against the true distance, and the time the step's calculation took. The convex hull reads zero for the whole time the ball is inside the ring.</figcaption>
+        <figcaption>Five balls falling through five rings at quarter speed, each pair measured a different way. Above each pair is its method, the distance in centimeters, its error and how long the calculation took.</figcaption>
     </figure>
 
     <!-- proximity.mp4 is made by running proximity_example.py, which runs it with record=True (set MUJOCO_GL=egl if there is no display) -->
 
-!!! note "Install Required"
+---
 
-    `Proximity` itself needs nothing extra. The example on this page, and making a mesh from a STEP file with `Mesh.new_from_cad`, need the `cad` extra, which adds the `cascadio` and `cadquery-ocp-novtk` packages. Install it with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`.
+## Choosing a Method
+
+Both parts must be **meshes**, which are surfaces built from flat triangles, used by a `GeomMesh` or a `SiteMesh`. The `fine_method` of a pair sets how the distance between them is measured, and you can change it mid-run, to `CAD_TO_CAD` too if both meshes came from STEP files. From roughest to most exact, the choices are:
+
+| Method                  | How it measures                             | Meshed?          | Benefits                                     | Drawbacks                                           | Use it when                            |
+| ----------------------- | ------------------------------------------- | ---------------- | -------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
+| `SPHERE_TO_SPHERE`      | A sphere around each part                   | :material-check: | Fastest                                      | Reads low unless the parts are round                | A rough warning is enough              |
+| `CONVEX_HULL` (default) | Each part as if shrink-wrapped              | :material-check: | Very fast                                    | Holes and hollows count as solid                    | No hole or hollow matters              |
+| `VERTEX_TO_FACE`        | Corners of each mesh to the other's surface | :material-check: | Measures into holes and hollows              | Slow, and can read high where two edges are closest | Rarely, since `FACE_TO_FACE` is better |
+| `FACE_TO_FACE`          | One mesh surface to the other               | :material-check: | Measures into holes and hollows, and is fast | Slower than `CONVEX_HULL`                           | A part has a hole or hollow            |
+| [`CAD_TO_CAD`][cad]     | The original CAD shapes                     | :material-close: | Exact                                        | Slower, and needs STEP files                        | The small error of a mesh is too much  |
+
+A **meshed** method works from a faceted mesh, which only approximate a round surface, so there it is only as accurate as the mesh is fine.
 
 ---
 
 ## Measuring a Pair
 
-A pair is two **mesh** volumes: a `GeomMesh` or a `SiteMesh`. A mesh can be made from a STEP file with `Mesh.new_from_cad`. MuJoCo's builtin meshes work too, which MuJoCo generates when it compiles the model, so there are no mesh files to ship. This model has a row of four rings (`MeshTorus`) fixed in place, and above each a ball (`MeshSphere`) that starts 1.5 m up and falls through its hole. Each pair is measured with a different algorithm, so they can be compared:
+The example on this page drops five balls through five rings, one pair for each method, with the balls' contacts turned off so they can fall through. Each ball is also shifted slightly toward the camera instead of falling straight through the center of the ring.
 
-``` python
---8<-- "docs/user-guides/features/proximity/proximity_example.py:model"
-```
-
-MuJoCo collides a mesh as its convex hull, which fills the hole in, so a ball with contacts would land on its ring. The balls' contacts are turned off (`contype=0` and `conaffinity=0`) to let them fall through, and they are measured all the same, since proximity does not use contacts. The model also has a camera, a sky and a light, which only the video uses.
-
-Inside the runtime function, make a [`Proximity`][mujoco_mojo.utils.proximity.Proximity] from each pair of volumes and register it with the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager], which draws it. Then `request` logs it to the trial's telemetry, and `channels` picks what is logged: `dist` (the distance), `fromto` (the nearest point on each volume) and `prox_type` (the algorithm that produced the distance).
+In the runtime function, make a [`Proximity`][mujoco_mojo.utils.proximity.Proximity] from two volumes and register it with the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager]. Call `request` to log it to the trial's telemetry:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:pair"
 ```
 
-The distance is logged every step as `Proximities/<pair>:dist`, the nearest points as `Proximities/<pair>/fromto/<volume>:x` (and `y`, `z`, for each volume), and the algorithm as `Proximities/<pair>:prox_type`. A pair is named `<volume_1>_to_<volume_2>`, such as `ball_face_to_face_to_ring_face_to_face`, so the four pairs here are logged separately.
+The `channels` are what gets logged, under `Proximities/<volume_1>_to_<volume_2>`:
 
-You can also read a pair yourself at any step, which is how a runtime acts on a distance, and `calc_time` is how long its latest calculation took. A ball and a ring are a sphere and a torus, which have a formula for the distance between them, so the example works out the true distance (`true_distance`) to take each measurement's error from. The model's unit system is set to SI, which the telemetry's units follow, and the example prints centimeters:
+- `dist` is the distance, in the model's distance unit.
+- `fromto` is the nearest point on each volume, in the model's distance unit relative to the world origin.
+- `prox_type` is the method that gave the distance.
+- `calc_time` is how long the calculation took on your computer, in the model's time unit.
+
+You can also read a pair at any step, which is how a runtime acts on a distance. Mojo calculates a pair at most once per time step, so reading it again in the same step costs almost nothing. The example compares each reading with the true distance, which a ball and a ring have a formula for:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:read"
 ```
 
-The run stops at 0.55 s, when every ball is level with its ring, and prints the distance, error and time of each pair. The two surface algorithms agree on 8.3 cm, measured from the ball to the inside of the ring's tube, to within a millimeter, which is how well a mesh follows the shape it was made from. The convex hull and the bounding spheres both say `0.00`, an error of 8.4 cm, since the ball is inside the disc that fills the ring and inside the sphere around it.
-
-Each line also gives the distance that OpenCASCADE works out on the sphere and torus as CAD shapes, whose surfaces are not broken into triangles, so its error is only the rounding of the arithmetic, around `1e-13` cm. This is not one of `Proximity`'s algorithms: the example calls OpenCASCADE itself. The shapes have to be put where MuJoCo put the meshes, which `cad_location` works out. The cost grows with the number of faces on the CAD shapes. These have one each and take about 2 ms, ten times as long as `FACE_TO_FACE`, and a part with many faces takes far longer.
-
-``` python
---8<-- "docs/user-guides/features/proximity/proximity_example.py:cad"
-```
+The run ends with each ball level with its ring, 8.31 cm from it. `CAD_TO_CAD` gets that exactly and the two mesh surface methods come within a millimeter. `CONVEX_HULL` and `SPHERE_TO_SPHERE` both read zero.
 
 ---
 
-## Algorithm and Range
+## Measuring Only When Close
 
-The `algorithm` decides how the distance is measured, and the four of them are the four panels of the video, from the roughest to the most exact.
+`dist_max` sets how close two parts have to be before the `fine_method` runs. Further apart than that, the `coarse_method` gives the distance. By default it is a quick estimate from a sphere around each part. In the example `dist_max` is 0.1 m, so the video's labels say "estimate" until the balls get near their rings.
 
-`SPHERE_TO_SPHERE` uses only the bounding spheres of the two meshes, which is fast, and short of the real distance whenever the shapes are not round. `CONVEX_HULL` is the default, and works between the **convex hulls** of the meshes. That is exact for convex shapes such as spheres, cylinders and boxes, and fast, so it is the one to use unless a part is concave. `VERTEX_TO_FACE` and `FACE_TO_FACE` work from the meshes' triangles, so they measure to the actual surface of a concave part, at a cost that grows with the number of triangles. The last line of each label in the video is the `calc_time`. On this ring, `VERTEX_TO_FACE` takes tens of milliseconds a step and `FACE_TO_FACE` about 0.2 ms, against well under 0.1 ms for the hull, so `FACE_TO_FACE` is the one to reach for on a concave part. [`ProximityType`][mujoco_mojo.typing.ProximityType] describes each.
-
-A convex hull treats a concave part as if it were filled in: the hull of a ring is a solid disc, and a ball inside a cup reads as touching it. That is the second panel of the video: once the ball is over the ring its distance reaches zero and stays there while the ball falls through, and its error is the clearance the ring really has. The hull is also what MuJoCo's own distance query works from, so this is the case where Mojo measures what MuJoCo cannot.
-
-The `algorithm` is an ordinary field that is read on every step, so a runtime can also change it while a run goes, for instance to measure with the cheap one until a part gets close.
-
-`dist_max` is how far apart two volumes can be and still get an exact distance. When their bounding spheres are further apart than that, Mojo returns the sphere-to-sphere estimate whatever the `algorithm` is and skips the rest, which is cheap and all you need when you only care about a part getting close. A closer pair gets its exact distance. The `prox_type` channel says which you got.
-
-In the example `dist_max` is 0.6 m. For the first 0.17 s or so the balls are further than that from their rings, so every pair is the estimate, and the label in the video says so.
-
-Spheres are a poor estimate of a long or thin part, so `VERTEX_TO_FACE` and `FACE_TO_FACE` can also have the hull stand in for them. Set `fallback` to `CONVEX_HULL` and give it a `fallback_dist_max`, the sphere-to-sphere cutoff for the hull. A pair then gets the sphere estimate past `fallback_dist_max`, the hull distance while the hulls are more than `dist_max` apart, and the `algorithm` once they are closer. A hull is never further away than the surface inside it, so nothing closer than `dist_max` is missed. A fallback needs two geoms, since a hull cannot be measured to a site.
+A sphere is a poor estimate of a long or thin part, so for `VERTEX_TO_FACE`, `FACE_TO_FACE` and `CAD_TO_CAD` between two geoms the `coarse_method` can be `CONVEX_HULL`:
 
 ``` python
---8<-- "docs/user-guides/features/proximity/proximity_example.py:fallback"
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:coarse"
 ```
 
-At the end of the run the ball is inside the ring, where the hulls overlap, so this prints a `FACE_TO_FACE` distance.
+The distance this pair reports is then:
+
+$$
+\text{distance} =
+\begin{cases}
+d_\text{sphere} & \text{if } d_\text{sphere} > \texttt{coarse\_dist\_max} \\
+d_\text{hull} & \text{else if } d_\text{hull} > \texttt{dist\_max} \\
+d_\text{fine} & \text{otherwise}
+\end{cases}
+$$
+
+where $d_\text{fine}$ comes from the `fine_method`.
 
 ---
 
-## Drawing, Cost and Switching Off
+## Drawing and Switching Off
 
-Each registered pair is drawn as a line between its nearest points, in the viewer (see [Reloaded](../reloaded/reloaded.md)) and in videos recorded with `show_proximities=True`. Set `visualize=False` on a pair to hide its line. The color is the `visualization.clearance_line` setting, and setting it to an empty string turns the lines off everywhere. The `visualization.clearance_line_width_scale` setting makes every line thicker or thinner, and `width_scale` on a pair overrides it for that pair.
+Each registered pair can be drawn as a line in the viewer (see [Reloaded](../reloaded/reloaded.md)) and in videos recorded with `show_proximities=True`.
 
-A pair that is drawn or logged costs a distance calculation every step, though it is calculated once per step however many times it is read. When a pair stops mattering, set its `active` flag to `False`. It is then no longer measured, drawn or logged, so it costs nothing, and setting `active` back to `True` starts it again. A direct call to `get_proximity` still works either way.
+- `visualize=False` hides a pair's line.
+- The `visualization.clearance_line` setting is the color, and an empty string turns all the lines off.
+- `visualization.clearance_line_width_scale` sets the width of every line, and `width_scale` sets it for one pair.
+
+A pair costs a calculation every step. When you no longer need one, set `active` to `False` and it is not measured, drawn or logged until you set it back:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:stop"
 ```
 
 ---
+
+## Measuring CAD Shapes
+
+`CAD_TO_CAD` needs the `cad` extra:
+
+=== "`uv` (recommended)"
+
+    ``` bash linenums="0"
+    uv add mujoco-mojo[cad]
+    ```
+
+=== "`pip`"
+
+    ``` bash linenums="0"
+    pip install mujoco-mojo[cad]
+    ```
+
+Make each mesh from a STEP file with `Mesh.new_from_cad`. STEP is the only CAD format taken (AP203, AP214 and parts of AP242, as [OpenCASCADE reads them](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html)). The example draws its own two files first:
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:cad"
+```
+
+Then make the pair with `fine_method=mojo.ProximityType.CAD_TO_CAD`, as for any other. Mojo finds the CAD file behind each mesh for you, and a part inside another solid part reads zero.
+
+The model needs a unit system (`mojo_model.us`), the same one you give `new_from_cad`. A STEP file that states no unit is read as millimeters, which you can correct with `scale`.
+
+MuJoCo still draws and collides the mesh, filling in its holes and hollows as for any other. `tolerance` sets how closely that mesh follows curved surfaces, which matters to the other methods but not to `CAD_TO_CAD`.
+
+Running a trial copies the STEP files into the job with the meshes, so the originals are not needed afterward. A STEP file that no longer matches its mesh, for instance because it changed, is refused on the first measurement.
+
+`new_from_cad` meshes the file every time it is called, which in a Monte Carlo is every trial, and a detailed part takes a while. Cache the result so each process meshes it once:
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:cache"
+```
+
+Hand out copies as this does, because bundling rewrites the paths of the mesh it is given and a later job would not find the files. For a detailed part, also give `new_from_cad` a `save_dir`, so its vertices are not written into every trial's XML.
+
+!!! warning "Exact is slow"
+
+    The more faces a CAD shape has, the longer it takes. The ball and ring have one face each and take about 2 ms a step, ten times as long as `FACE_TO_FACE`, and a detailed part takes far longer. Use `dist_max` and a `CONVEX_HULL` coarse method so it only runs when the parts are close.
+
+---
+
+## All Code
+
+Running the example needs the [`cad` extra](#measuring-cad-shapes), since its meshes come from STEP files.
 
 ??? example "All Code"
 
@@ -99,4 +157,6 @@ A pair that is drawn or logged costs a distance calculation every step, though i
 
 !!! success
 
-    You can now measure how close any two mesh parts get, including a concave one, log it, read it during a run, and stop measuring when it no longer matters.
+    You can now measure how close two parts get, log it, act on it during a run, and stop measuring when it no longer matters.
+
+[cad]: #measuring-cad-shapes

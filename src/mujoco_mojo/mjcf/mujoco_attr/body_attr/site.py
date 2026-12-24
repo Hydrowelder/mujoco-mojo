@@ -791,7 +791,12 @@ class SiteBox(SiteBase):
 
 
 class SiteMesh(SiteBase, ProximityMixin):
-    """This element creates a mesh site."""
+    """
+    This element creates a mesh site.
+
+    The pose of a mesh site places the mesh's center of mass, with its principal axes along the site's axes, and not the origin of the mesh file. A geom allows for this and a site does not, so a `SiteMesh` does not sit where a `GeomMesh` with the same pose does.
+
+    """
 
     attributes = (*_site_start, "mesh", "rgba", *_site_end)
     type: Literal[GeomType.MESH] = GeomType.MESH

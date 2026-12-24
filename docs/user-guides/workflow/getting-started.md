@@ -28,7 +28,7 @@ Install `mujoco-mojo` using your preferred package manager. We recommend `uv` fo
 
     - `mujoco-mojo[optimize]` for Optuna-based optimization
     - `mujoco-mojo[mesh-decomp]` for CoACD mesh decomposition
-    - `mujoco-mojo[cad]` for meshes from STEP files (see [Proximity](../features/proximity/proximity.md))
+    - `mujoco-mojo[cad]` for meshes from STEP files and exact distances between them (see [Proximity](../features/proximity/proximity.md))
     - `mujoco-mojo[sensai]` for the SensAI assistant in the Dojo and Reloaded
     - `mujoco-mojo[examples]` for everything the examples that ship with Mojo need to run (see [Examples](../examples/examples.md))
     - `mujoco-mojo[docs]` to build this documentation on your own machine (see [Reading the Docs Offline](#reading-the-docs-offline))

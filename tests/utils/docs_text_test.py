@@ -69,6 +69,11 @@ class TestCleaning:
 
         assert clean(text) == "[Open](https://x.test/a)\n"
 
+    def test_a_check_and_a_cross_become_words(self) -> None:
+        text = "| a | :material-check: |\n| b | :material-close: |\n"
+
+        assert clean(text) == "| a | yes |\n| b | no |\n"
+
     def test_a_cross_reference_to_the_api_reference_keeps_only_its_text(self) -> None:
         text = "Use [`MojoDataFrame.read_parquet(path)`][mujoco_mojo.utils.dataframe.MojoDataFrame.read_parquet] or [from_dict][mujoco_mojo.utils.dataframe.MojoDataFrame.from_dict].\n"
 

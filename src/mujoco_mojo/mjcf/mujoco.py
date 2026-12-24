@@ -17,6 +17,7 @@ from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.extension import Extension
 from mujoco_mojo.mjcf.mujoco_attr.actuator import Actuator
 from mujoco_mojo.mjcf.mujoco_attr.asset import Asset
+from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import Mesh
 from mujoco_mojo.mjcf.mujoco_attr.body import WorldBody
 from mujoco_mojo.mjcf.mujoco_attr.compiler import Compiler
 from mujoco_mojo.mjcf.mujoco_attr.contact import Contact
@@ -462,6 +463,11 @@ class Mujoco(XMLModel):
                     completed = _with_compiler_dir(
                         value, directories[obj.compiler_asset_dir], strippath
                     )
+                    # likely meant from the working directory, as a relative `save_dir` is
+                    if base is None and value.is_file() and not completed.is_file():
+                        logger.warning(
+                            f"{value} exists, but the compiler's asset directory goes in front of a relative file, giving {completed}, which does not. Give an absolute path (for a generated mesh, an absolute `save_dir`)."
+                        )
                 if base is not None and not completed.is_absolute():
                     completed = base / completed
                 if completed != value:
@@ -569,6 +575,13 @@ class Mujoco(XMLModel):
         mujoco.mj_forward(model, data)
         mujoco.mj_rnePostConstraint(model, data)
         state = MjState(model, data)
+        state.model_dir = Path(save_path).parent if save_path else None
+        state.cad_meshes = {
+            mesh.name: mesh
+            for asset in self.assets
+            for mesh in asset.meshes
+            if isinstance(mesh, Mesh) and mesh.name and mesh.cad_file
+        }
         state.us = unit_system
         if unit_system is None:
             logger.warning(

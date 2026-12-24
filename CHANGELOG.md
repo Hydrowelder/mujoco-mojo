@@ -14,8 +14,9 @@
 - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
 - `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
 - Proximity
-    - `calc_time` gives how long a pair's latest calculation took
-    - A `CONVEX_HULL` `fallback` with a `fallback_dist_max`, so a surface algorithm only runs once the hulls are close
+    - `calc_time` gives how long a pair's latest calculation took, and `request` can log it
+    - A `CONVEX_HULL` `coarse_method` with a `coarse_dist_max`, so a surface method only runs once the hulls are close
+    - A `CAD_TO_CAD` method measures the CAD shapes two meshes were made from, exact but much slower
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -47,6 +48,9 @@
 
 ### Changed
 
+- Proximity
+    - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
+    - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
 - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
 - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)

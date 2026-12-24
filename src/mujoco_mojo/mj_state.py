@@ -3,11 +3,13 @@ from __future__ import annotations
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import mujoco
 
 if TYPE_CHECKING:
+    from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import Mesh
     from mujoco_mojo.stochas import UnitSystem
 
 __all__ = ["MjState"]
@@ -21,6 +23,12 @@ class MjState:
     data: mujoco.MjData
     us: UnitSystem | None = field(default=None, repr=False, compare=False)
     """Physical unit system declared on the model. Set automatically from `mojo_model.us` at simulation startup. When set, telemetry channels report concrete units (e.g. `"meter"`) instead of abstract Pint dimensions (e.g. `"[length]"`)."""
+
+    model_dir: Path | None = field(default=None, repr=False, compare=False)
+    """The folder of the XML file the model was compiled from, which relative asset paths are read from. `None` for a model compiled from text."""
+
+    cad_meshes: dict[str, Mesh] = field(default_factory=dict, repr=False, compare=False)
+    """The model's meshes that have a `cad_file`, by name, which the `CAD_TO_CAD` proximity algorithm reads."""
 
     _rne_post_constraint_fresh: bool = field(
         default=False, init=False, repr=False, compare=False

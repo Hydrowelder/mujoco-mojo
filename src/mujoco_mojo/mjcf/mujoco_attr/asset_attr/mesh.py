@@ -412,8 +412,14 @@ class Mesh(MeshBase):
 
     children = ("plugin",)
 
+    # MJCF has no such attribute, only `Proximity` reads it
+    non_xml_fields = ("cad_file",)
+
     plugin: Plugin | None = None
     """Associate this mesh with an engine plugin. Either plugin or instance are required."""
+
+    cad_file: DepPath | None = None
+    """The STEP file the mesh was made from, which `ProximityType.CAD_TO_CAD` measures to, finding it by the mesh's `name` in a state from `prep_for_sim`. `new_from_cad` sets it. A file set by hand has to be in the same frame as the mesh's own vertices, before `refpos`, `refquat` and `scale`. It is not written to XML, but like `file` a `DepPath` is bundled with the model's assets."""
 
     @classmethod
     def new_from_trimesh(
@@ -475,11 +481,13 @@ class Mesh(MeshBase):
 
         Every part in the file goes into the one mesh, placed where the file puts it. Needs the `cad` extra (`pip install mujoco-mojo[cad]`).
 
+        MuJoCo treats the result as any other mesh, so collisions use its convex hull, which fills in holes and hollows.
+
         Args:
             path (Path): Path to the `.step` or `.stp` file.
-            us (UnitSystem): The model's unit system. The file's own length unit is converted to it.
-            tolerance (float, optional): How closely the mesh follows curved surfaces (OpenCASCADE's linear deflection), in the model's length unit, such as `0.1 * us.millimeter`. A smaller value makes more triangles. It is a target and not a strict limit, since the middle of a triangle can sit nearly twice as far off. Defaults to 0.01 mm.
-            save_dir (Path, optional): Where to write the mesh, as `<name>.obj`. Without it the vertices go into the XML, which grows large for a detailed part.
+            us (UnitSystem): The model's unit system. The file's own length unit is converted to it, and a file that declares none is read as millimeters. Correct a missing or wrong unit with `scale`, such as `scale=(25.4, 25.4, 25.4)` for a file in inches that does not say so.
+            tolerance (float, optional): How closely the mesh follows curved surfaces (OpenCASCADE's linear deflection), in the model's length unit and before `scale`, such as `0.1 * us.millimeter`. A smaller value makes more triangles. It is a target and not a strict limit, since the middle of a triangle can sit nearly twice as far off. It sets the fit of the mesh, which collisions and the mesh algorithms of `Proximity` work from, and has no effect on `ProximityType.CAD_TO_CAD`, which measures the CAD shape. Defaults to 0.01 mm.
+            save_dir (Path, optional): Where to write the mesh, as `<name>.obj`. Without it the vertices go into the XML, which grows large for a detailed part. A relative one starts from the working directory, so give an absolute one if the model sets `meshdir` or `assetdir`, which bundling puts in front of a relative path.
             **kwargs (MeshAttributes): Standard MuJoCo mesh attributes. `name` defaults to the file's name.
 
         Example:
@@ -547,7 +555,10 @@ class Mesh(MeshBase):
                 draft.replace(export_path)
             attributes["file"] = export_path
 
-        return cls(**attributes)
+        cad_mesh = cls(**attributes)
+        # absolute, since a trial may run from another folder
+        cad_mesh.cad_file = DepPath(path.resolve())
+        return cad_mesh
 
     @classmethod
     def new_frustum(

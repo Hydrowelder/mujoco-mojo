@@ -12,11 +12,15 @@ from mujoco_mojo.typing import MatN, ProximityType, Vec3
 from mujoco_mojo.utils.log import get_logger
 
 if TYPE_CHECKING:
+    from OCP.TopoDS import TopoDS_Shape
+
     # imported by name: this class has a method called `trimesh`, which inside the class body
     # would hide a `trimesh` module in the annotations below
     from trimesh import Trimesh
     from trimesh.collision import CollisionManager
     from trimesh.proximity import ProximityQuery
+
+    from mujoco_mojo.mj_state import MjState
 
 logger = get_logger(__name__)
 
@@ -30,6 +34,9 @@ class ProximityMixin(MojoBaseModel, ABC):
 
     _baked_manager: CollisionManager | None = PrivateAttr(default=None)
     """Collision manager for face to face path."""
+
+    _cad_shape: TopoDS_Shape | None = PrivateAttr(default=None)
+    """The CAD shape of the mesh, in the frame of the volume."""
 
     _local_verts: MatN | None = PrivateAttr(default=None)
     _local_faces: MatN | None = PrivateAttr(default=None)
@@ -114,6 +121,71 @@ class ProximityMixin(MojoBaseModel, ABC):
             f"Baked proximity mesh for {self._proximity_name()} ({len(self._local_faces)} faces)"
         )
 
+    def bake_cad(self, state: MjState) -> None:
+        """
+        Reads the CAD file of the volume's mesh and puts the shape where MuJoCo put the mesh, in the frame of the volume.
+
+        Raises:
+            ValueError: If the model has no unit system, the mesh has no `cad_file`, or the file cannot be read or does not have the extents of the compiled mesh.
+
+        """
+        from mujoco_mojo.utils.cad import bounds, read_step, transformed
+
+        mj_model = state.model
+        mesh_id = self._mesh_dataid(mj_model)
+        mesh_name = mj_model.mesh(mesh_id).name
+        mesh = state.cad_meshes.get(mesh_name)
+        if state.us is None:
+            msg = f"CAD_TO_CAD needs the model's unit system (`mojo_model.us`), which the CAD file of {self._proximity_name()} is converted to"
+            logger.error(msg)
+            raise ValueError(msg)
+        if mesh is None or mesh.cad_file is None:
+            msg = f"CAD_TO_CAD needs mesh {mesh_name} of {self._proximity_name()} to have a `cad_file` (`Mesh.new_from_cad` sets it), in a state from `prep_for_sim`"
+            logger.error(msg)
+            raise ValueError(msg)
+
+        # a bundled model names the file from the folder of its XML, as it does the meshes
+        path = (
+            mesh.cad_file
+            if state.model_dir is None
+            else state.model_dir / mesh.cad_file
+        )
+
+        def rotation(quat: np.ndarray) -> np.ndarray:
+            mat = np.empty(9)
+            mujoco.mju_quat2Mat(mat, quat / np.linalg.norm(quat))
+            return mat.reshape(3, 3)
+
+        # MuJoCo takes `refpos` from a vertex, turns it back by `refquat`, scales it, and then centers and turns the mesh by `mesh_pos` and `mesh_quat`
+        to_centered = rotation(mj_model.mesh_quat[mesh_id]).T
+        linear = (
+            to_centered
+            @ np.diag(mj_model.mesh_scale[mesh_id])
+            @ rotation(np.asarray(mesh.refquat, dtype=float)).T
+        )
+        offset = -(linear @ mesh.refpos) - to_centered @ mj_model.mesh_pos[mesh_id]
+
+        shape = transformed(
+            read_step(path), linear * float(state.us.millimeter), offset
+        )
+
+        # a mesh made from the shape has its extents to within the meshing tolerance. A file that was changed since, or a mesh made in another unit, does not
+        adr = mj_model.mesh_vertadr[mesh_id]
+        vertices = mj_model.mesh_vert[adr : adr + mj_model.mesh_vertnum[mesh_id]]
+        lower, upper = bounds(shape)
+        gap = max(
+            np.abs(vertices.min(axis=0) - lower).max(),
+            np.abs(vertices.max(axis=0) - upper).max(),
+        )
+        size = np.linalg.norm(upper - lower)
+        if gap > 0.02 * size:
+            msg = f"The CAD file {path} does not match mesh {mesh.name} of {self._proximity_name()}: their extents differ by {gap:.3g}, on a shape {size:.3g} across. Check that `new_from_cad` was given the model's unit system and that the file has not changed since."
+            logger.error(msg)
+            raise ValueError(msg)
+
+        self._cad_shape = shape
+        logger.debug(f"Read the CAD shape of {self._proximity_name()}")
+
     def clear_unpickleable(self) -> None:
         """
         Clear the collision managers and other unpicklable objects.
@@ -123,3 +195,4 @@ class ProximityMixin(MojoBaseModel, ABC):
         self._baked_manager = None
         self._baked_query = None
         self._baked_mesh = None
+        self._cad_shape = None

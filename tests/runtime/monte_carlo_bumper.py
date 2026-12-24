@@ -659,7 +659,7 @@ def runtime(
             volume_1=handoff.box1_bunny,
             volume_2=handoff.box2_bunny,
             dist_max=3 * us.meter,
-            algorithm=mojo.ProximityType.CONVEX_HULL,
+            fine_method=mojo.ProximityType.CONVEX_HULL,
         ).register_to_rm()
 
         if rm.signal_manager:

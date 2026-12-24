@@ -7,7 +7,7 @@ The pages in `DOCS_SOURCE_DIR` are written for the docs site, and read as plain 
 - HTML comments (notes for the people who maintain the docs) are removed
 - a page's front matter (the `---` block of site settings at its top) and its `<style>` and `<script>` blocks are removed
 - a row of linked images (the badges at the top of the home page) is removed
-- attribute lists after a link (`{ .md-button }`) and icon codes (`:material-open-in-new:`) are removed
+- attribute lists after a link (`{ .md-button }`) and icon codes (`:material-open-in-new:`) are removed, except a check and a cross, which become `yes` and `no`
 - a key as the site writes it (`++ctrl+shift+f++`) becomes its name (`Ctrl+Shift+F`)
 
 Code blocks are left alone. The code the guides show is already in them: `scripts/gen_docs_source.py` replaces each `--8<--` include with the lines it names when it writes the docs source. It uses only the standard library.
@@ -36,6 +36,8 @@ _LINK_ATTRS = re.compile(r"(\]\([^)]*\))\{[^}]*\}")
 _AUTOREF = re.compile(r"\[(?P<text>[^\]]+)\]\[[\w.]+\]")
 """A cross-reference to the API reference, `[text][package.module.Name]`, which only the site can follow: the text is what a reader sees."""
 _ICON = re.compile(r"\s*:(?:material|fontawesome|octicons|simple)-[a-z0-9-]+:")
+_ICON_WORDS = {":material-check:": "yes", ":material-close:": "no"}
+"""Icons that are all a table cell says, so a reader without them needs the word."""
 _KEYS = re.compile(r"\+\+(?P<keys>[a-z0-9][a-z0-9-]*(?:\+[a-z0-9-]+)*)\+\+")
 """A key or a combination of keys as the site writes it, such as `++f12++` or `++ctrl+shift+f++`, which the site draws as keycaps."""
 _VERSION_LINK = re.compile(
@@ -98,6 +100,8 @@ def _clean_prose(lines: list[str]) -> list[str]:
         line = _KEYS.sub(
             lambda m: "+".join(_key_name(key) for key in m["keys"].split("+")), line
         )
+        for icon, word in _ICON_WORDS.items():
+            line = line.replace(icon, word)
         out.append(_ICON.sub("", line))
     return out
 

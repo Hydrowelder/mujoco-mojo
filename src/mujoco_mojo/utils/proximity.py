@@ -20,6 +20,7 @@ from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import GeomMesh
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.site import SiteMesh
 from mujoco_mojo.settings import MujocoMojoSettings, VisualizationSettings
 from mujoco_mojo.typing import ProximityType, SignalCategory, Vec3
+from mujoco_mojo.utils.cad import closest_points, placed
 from mujoco_mojo.utils.color import Color
 from mujoco_mojo.utils.column import Column, fan_out
 from mujoco_mojo.utils.log import get_logger
@@ -64,6 +65,7 @@ _REQUEST_CHANNEL_METADATA: dict[str, ColumnMetadata] = {
     "fromto": dim(Dimension.LENGTH) | TransformType.POINT.metadata,
     "prox_type": ColumnMetadata.from_enum(ProximityType)
     | TransformType.SCALAR.metadata,
+    "calc_time": dim(Dimension.TIME) | TransformType.SCALAR.metadata,
 }
 
 
@@ -77,18 +79,18 @@ class Proximity(MojoBaseModel):
     """Second volume to perform proximity calculations for."""
 
     dist_max: float
-    """The 'cutoff' distance. If objects are further than this (as estimated by a sphere to sphere test), the sphere to sphere estimate will be returned and exit early."""
+    """How close the volumes have to be before `fine_method` runs, as estimated by a sphere to sphere test. Further apart than this, `coarse_method` gives the distance."""
 
-    algorithm: ProximityType = ProximityType.CONVEX_HULL
-    """What algorithm should be used for the narrowphase test."""
+    fine_method: ProximityType = ProximityType.CONVEX_HULL
+    """The method that measures the distance once the volumes are close."""
 
-    fallback: Literal[ProximityType.SPHERE_TO_SPHERE, ProximityType.CONVEX_HULL] = (
-        ProximityType.SPHERE_TO_SPHERE
-    )
-    """What stands in for `algorithm` while a pair is too far apart to need it. `SPHERE_TO_SPHERE` does so past `dist_max` only. `CONVEX_HULL` also does so while the hulls are more than `dist_max` apart, so `VERTEX_TO_FACE` or `FACE_TO_FACE` only run once the hulls are that close. It needs `fallback_dist_max` and two geoms."""
+    coarse_method: Literal[
+        ProximityType.SPHERE_TO_SPHERE, ProximityType.CONVEX_HULL
+    ] = ProximityType.SPHERE_TO_SPHERE
+    """The cheaper method that gives the distance while a pair is too far apart to need `fine_method`. `SPHERE_TO_SPHERE` does so past `dist_max` only. `CONVEX_HULL` also does so while the hulls are more than `dist_max` apart, so `fine_method` only runs once the hulls are that close. It needs `coarse_dist_max`, two geoms, and a `fine_method` of `VERTEX_TO_FACE`, `FACE_TO_FACE` or `CAD_TO_CAD`."""
 
-    fallback_dist_max: float | None = None
-    """The cutoff of a `CONVEX_HULL` fallback, no smaller than `dist_max`. Further apart than this, as estimated by a sphere to sphere test, the sphere to sphere estimate is returned."""
+    coarse_dist_max: float | None = None
+    """The cutoff of a `CONVEX_HULL` coarse method, no smaller than `dist_max`. Further apart than this, as estimated by a sphere to sphere test, the sphere to sphere estimate is returned."""
 
     visualize: bool = True
     """Wheter or not to visualize this proximity in the MuJoCo viewer."""
@@ -115,7 +117,7 @@ class Proximity(MojoBaseModel):
 
     @property
     def calc_time(self) -> float:
-        """Seconds the latest calculation took, which a read of the cached result does not change. `nan` until the pair has been calculated."""
+        """Computer time the latest calculation took, in the model's time unit (seconds if it states none), which a read of the cached result does not change. `nan` until the pair has been calculated."""
         return self._calc_time
 
     @field_validator("volume_1", "volume_2")
@@ -136,15 +138,20 @@ class Proximity(MojoBaseModel):
         return self
 
     @model_validator(mode="after")
-    def validate_fallback(self) -> Self:
-        if self.fallback != ProximityType.CONVEX_HULL:
-            if self.fallback_dist_max is None:
+    def validate_coarse_method(self) -> Self:
+        if self.coarse_method != ProximityType.CONVEX_HULL:
+            if self.coarse_dist_max is None:
                 return self
-            msg = "`fallback_dist_max` only applies to `fallback=ProximityType.CONVEX_HULL`"
-        elif self.fallback_dist_max is None or self.fallback_dist_max < self.dist_max:
-            msg = f"A CONVEX_HULL fallback needs a `fallback_dist_max` of at least `dist_max` ({self.dist_max}), not {self.fallback_dist_max}"
+            msg = "`coarse_dist_max` only applies to `coarse_method=ProximityType.CONVEX_HULL`"
+        elif self.fine_method in (
+            ProximityType.SPHERE_TO_SPHERE,
+            ProximityType.CONVEX_HULL,
+        ):
+            msg = f"A CONVEX_HULL coarse method only applies to a `fine_method` of VERTEX_TO_FACE, FACE_TO_FACE or CAD_TO_CAD, not {self.fine_method.name}"
+        elif self.coarse_dist_max is None or self.coarse_dist_max < self.dist_max:
+            msg = f"A CONVEX_HULL coarse method needs a `coarse_dist_max` of at least `dist_max` ({self.dist_max}), not {self.coarse_dist_max}"
         elif isinstance(self.volume_1, SiteMesh) or isinstance(self.volume_2, SiteMesh):
-            msg = "A CONVEX_HULL fallback only supports geoms, not sites"
+            msg = "A CONVEX_HULL coarse method only supports geoms, not sites"
         else:
             return self
         logger.error(msg)
@@ -274,17 +281,17 @@ class Proximity(MojoBaseModel):
         self.update_last(p1, p2, state)
         return min_dist, p1, p2, ProximityType.CONVEX_HULL
 
-    def _hull_fallback(
+    def _hull_coarse_method(
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, ProximityType] | None:
-        """What a `CONVEX_HULL` fallback gives in place of `algorithm`, or `None` where `algorithm` has to run."""
-        if self.fallback != ProximityType.CONVEX_HULL:
+        """What a `CONVEX_HULL` coarse method gives in place of `fine_method`, or `None` where `fine_method` has to run."""
+        if self.coarse_method != ProximityType.CONVEX_HULL:
             return None
-        assert self.fallback_dist_max is not None
+        assert self.coarse_dist_max is not None
 
         # a hull is never further off than the surface inside it, so hulls further apart than `dist_max` rule out a closer surface
-        result = self._measure_hull(state, self.fallback_dist_max)
+        result = self._measure_hull(state, self.coarse_dist_max)
         return result if result[0] > self.dist_max else None
 
     def get_vertex_to_face_proximity(
@@ -438,30 +445,79 @@ class Proximity(MojoBaseModel):
         self.update_last(p1, p2, state)
         return min_dist, p1, p2, ProximityType.FACE_TO_FACE
 
-    def get_proximity(self, state: MjState) -> tuple[float, Vec3, Vec3, ProximityType]:
+    def _bake_cad(self, state: MjState) -> None:
+        """Reads the CAD shapes that are not read yet. This runs on the first measurement, however far apart the pair is, so a missing unit system or a wrong file stops a run at its start."""
+        for volume in (self.volume_1, self.volume_2):
+            if volume._cad_shape is None:
+                volume.bake_cad(state)
+
+    def get_cad_to_cad_proximity(
+        self,
+        state: MjState,
+    ) -> tuple[float, Vec3, Vec3, ProximityType]:
         """
-        Calculates the shortest distance between two volumes using the specified proximity algorithm.
+        Calculates the distance between the CAD shapes the two meshes were made from, using OpenCASCADE, which needs the `cad` extra.
 
-        This is a general dispatcher method that routes to different proximity calculation algorithms based on the `algorithm` parameter. Each mode offers different tradeoffs between speed and precision:
+        The surfaces are not broken into triangles, so the distance is exact. It costs far more than the mesh methods, and the cost grows with the number of faces on the shapes.
 
-        **Modes:**
-            - `SPHERE_TO_SPHERE`: Fastest. Uses bounding sphere distance only (broadphase).
-            - `CONVEX_HULL`: Fast & accurate. Uses MuJoCo's convex hull-based distance (default).
-            - `VERTEX_TO_FACE`: Accurate. Multi-phase BVH with vertex-to-surface queries.
-            - `FACE_TO_FACE`: Most accurate. Full mesh-to-mesh distance calculation.
-
-        **Phases (for non-sphere modes):**
-            1. Broad Phase: Sphere-Sphere check (object level).
-            2. Mid Phase: with a `CONVEX_HULL` fallback, `VERTEX_TO_FACE` and `FACE_TO_FACE` only go on once the hulls are within `dist_max`.
-            3. Narrow Phase: Algorithm-specific distance calculation.
+        Phases:
+            1. Broad Phase: Sphere-Sphere check (object level), using the meshes.
+            2. Narrow Phase: Shape-to-Shape distance.
 
         Args:
             state: The paired MuJoCo model and data instance.
 
         Returns:
-            tuple[float, ProximityType]: If fromto=False, returns the unsigned (`>= 0`) minimum distance and which algorithm produced the result.
+            tuple[float, Vec3, Vec3, ProximityType]: Unsigned (`>= 0`) minimum distance from volume_1 to volume_2, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which phase the exit occurred in.
 
-            tuple[tuple[float, Vec3, Vec3], ProximityType]: If fromto=True, returns the minimum distance, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which algorithm produced the result.
+        Raises:
+            ValueError: If the model has no unit system, which the CAD file's units are converted to, or a CAD file cannot be read or does not match its mesh.
+
+        """
+        self._bake_cad(state)
+
+        # ========== BROADPHASE: Sphere-Sphere check ==========
+        d_est, p1, p2, skip = self.get_sphere_to_sphere_proximity(state)
+        if skip:
+            return d_est, p1, p2, ProximityType.SPHERE_TO_SPHERE
+
+        shapes = []
+        for volume in (self.volume_1, self.volume_2):
+            assert volume._cad_shape is not None
+            shapes.append(
+                placed(volume._cad_shape, volume.rt_xmat(state), volume.rt_pos(state))
+            )
+
+        # ========== NARROWPHASE ==========
+        min_dist, p1, p2 = closest_points(shapes[0], shapes[1])
+
+        self.update_last(p1, p2, state)
+        return min_dist, p1, p2, ProximityType.CAD_TO_CAD
+
+    def get_proximity(self, state: MjState) -> tuple[float, Vec3, Vec3, ProximityType]:
+        """
+        Calculates the shortest distance between two volumes using the specified proximity method.
+
+        This is a general dispatcher method that routes to different proximity calculation methods based on the `fine_method` parameter. Each mode offers different tradeoffs between speed and precision:
+
+        **Modes:**
+            - `SPHERE_TO_SPHERE`: Fastest. Uses bounding sphere distance only (broadphase).
+            - `CONVEX_HULL`: Fast & accurate. Uses MuJoCo's convex hull-based distance (default).
+            - `VERTEX_TO_FACE`: Accurate. Multi-phase BVH with vertex-to-surface queries.
+            - `FACE_TO_FACE`: Most accurate of the mesh methods. Full mesh-to-mesh distance calculation.
+            - `CAD_TO_CAD`: Exact, and the slowest to run on most shapes. Measures the CAD shapes the meshes were made from.
+
+        **Phases (for non-sphere modes):**
+            1. Coarse: a sphere to sphere check, and with a `CONVEX_HULL` `coarse_method` a hull check too, so the next phase only runs once the hulls are within `dist_max`.
+            2. Fine: the `fine_method` distance calculation.
+
+        Args:
+            state: The paired MuJoCo model and data instance.
+
+        Returns:
+            tuple[float, ProximityType]: If fromto=False, returns the unsigned (`>= 0`) minimum distance and which method produced the result.
+
+            tuple[tuple[float, Vec3, Vec3], ProximityType]: If fromto=True, returns the minimum distance, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which method produced the result.
 
         The result is cached per-timestep (keyed on `state.data.time`), so calling this more than once during the same step (e.g. once from `request()`'s telemetry sampler and again from a user-defined runtime input/Load that reads the same `Proximity` instance) only pays for the underlying calculation once.
 
@@ -476,29 +532,32 @@ class Proximity(MojoBaseModel):
             return self._last_dist, self._last_p1, self._last_p2, self._last_prox_type
 
         started = perf_counter()
-        match self.algorithm:
+        match self.fine_method:
             case ProximityType.SPHERE_TO_SPHERE:
                 d_est, p1, p2, _skip = self.get_sphere_to_sphere_proximity(state)
                 result = (d_est, p1, p2, ProximityType.SPHERE_TO_SPHERE)
             case ProximityType.CONVEX_HULL:
                 result = self.get_convex_hull_proximity(state)
             case ProximityType.VERTEX_TO_FACE:
-                result = self._hull_fallback(
+                result = self._hull_coarse_method(
                     state
                 ) or self.get_vertex_to_face_proximity(state)
             case ProximityType.FACE_TO_FACE:
-                result = self._hull_fallback(state) or self.get_face_to_face_proximity(
+                result = self._hull_coarse_method(
                     state
-                )
+                ) or self.get_face_to_face_proximity(state)
+            case ProximityType.CAD_TO_CAD:
+                self._bake_cad(state)
+                result = self._hull_coarse_method(
+                    state
+                ) or self.get_cad_to_cad_proximity(state)
             case _:
-                msg = f"Method for {self.algorithm.name} not implemented."
+                msg = f"Method for {self.fine_method.name} not implemented."
                 logger.error(msg)
                 raise NotImplementedError(msg)
 
-        # the configured algorithm's broadphase sphere-to-sphere check can exit early
-        # (objects farther apart than dist_max), so the phase that actually produced
-        # this result can flip between SPHERE_TO_SPHERE and the configured narrowphase
-        # algorithm from one call to the next; surface that for performance debugging
+        # the coarse method can answer instead, so which method produced the result can change
+        # from one call to the next; surface that for performance debugging
         prox_type = result[3]
         if self._last_prox_type is not None and prox_type != self._last_prox_type:
             logger.debug(
@@ -507,7 +566,9 @@ class Proximity(MojoBaseModel):
             )
         self._last_prox_type = prox_type
         self._last_dist = result[0]
-        self._calc_time = perf_counter() - started
+        # in the model's time unit, as the distance is in its length unit
+        per_second = 1.0 if state.us is None else float(state.us.second)
+        self._calc_time = (perf_counter() - started) * per_second
         # _last_t/_last_p1/_last_p2 were already set by update_last() inside whichever
         # method above produced `result`
 
@@ -559,8 +620,10 @@ class Proximity(MojoBaseModel):
     def request(
         self,
         signal_manager: SignalManager | None = None,
-        channels: list[Literal["dist", "fromto", "prox_type"]]
-        | dict[Literal["dist", "fromto", "prox_type"], MetadataLike | None] = [
+        channels: list[Literal["dist", "fromto", "prox_type", "calc_time"]]
+        | dict[
+            Literal["dist", "fromto", "prox_type", "calc_time"], MetadataLike | None
+        ] = [
             "dist",
             "prox_type",
         ],
@@ -573,6 +636,9 @@ class Proximity(MojoBaseModel):
         | `dist`      | minimum distance between the volume pair, per the proximity algorithm  | scalar |
         | `fromto`    | world coordinates of the nearest point on each volume                  | xyz    |
         | `prox_type` | the `ProximityType` used to compute `dist` and `fromto`, as an integer | scalar |
+        | `calc_time` | computer time the calculation took, in the model's time unit           | scalar |
+
+        `calc_time` differs between runs and machines, and its first sample also covers one-time setup.
 
         Each channel is posted under `subgroups=(pair_name,)`, where `pair_name` is `f"{volume_1.name}_to_{volume_2.name}"`.
 
@@ -581,7 +647,7 @@ class Proximity(MojoBaseModel):
 
         Only the computations required by the requested channels are performed each timestep.
 
-        Each signal is tagged with built-in `dimension`/`unit` metadata for its channel (`dist`/`fromto` as a length, `prox_type` as dimensionless).
+        Each signal is tagged with built-in `dimension`/`unit` metadata for its channel (`dist`/`fromto` as a length, `calc_time` as a time, `prox_type` as dimensionless).
 
         If `signal_manager` is omitted, the `SignalManager` of the active `RuntimeManager` `with` block is used. If that `RuntimeManager` has no `SignalManager` configured, this is a no-op.
 
@@ -603,7 +669,7 @@ class Proximity(MojoBaseModel):
             _meta = {}
 
         pair_name = self.pair_name
-        _prox_attrs = {"dist", "fromto", "prox_type"}
+        _prox_attrs = {"dist", "fromto", "prox_type", "calc_time"}
         needs_proximity = bool(set(channels) & _prox_attrs)
 
         if needs_proximity:
@@ -614,12 +680,17 @@ class Proximity(MojoBaseModel):
         descriptions = {
             "dist": f"Minimum distance between volumes {first} and {second}",
             "prox_type": f"Proximity algorithm used to compute the distance between volumes {first} and {second}, as an integer code",
+            "calc_time": f"Computer time taken to calculate the distance between volumes {first} and {second}",
         }
         columns: dict[str, tuple[Column, ...]] = {}
 
         def merged(channel: str, state: MjState, description: str) -> ColumnMetadata:
+            builtin = _REQUEST_CHANNEL_METADATA.get(channel)
+            if channel == "calc_time" and state.us is None:
+                # a computer's time is in seconds, whether or not the model says what its own unit is
+                builtin = _REQUEST_CHANNEL_METADATA[channel] | ColumnMetadata(unit="s")
             return merge_signal_metadata(
-                _REQUEST_CHANNEL_METADATA.get(channel),
+                builtin,
                 channel,
                 _meta,
                 unit_system=state.us,
@@ -685,6 +756,9 @@ class Proximity(MojoBaseModel):
                     case "prox_type":
                         (col,) = channel_columns(channel, state)
                         signal_manager.post(float(prox_type.value), col)
+                    case "calc_time":
+                        (col,) = channel_columns(channel, state)
+                        signal_manager.post(self.calc_time, col)
                     case _:
                         continue
 

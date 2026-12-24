@@ -1,4 +1,5 @@
 import contextlib
+import logging
 import os
 import warnings
 from pathlib import Path
@@ -336,6 +337,31 @@ def test_a_file_that_cannot_be_found_leaves_the_compiler_alone(
 
     assert project.bundle(model) is False
     assert compiler.meshdir == Path("meshes")
+
+
+@pytest.mark.parametrize(
+    "added, warned",
+    [
+        pytest.param("meshes/cube.obj", True, id="only in the working directory"),
+        pytest.param("elsewhere/meshes/cube.obj", False, id="in meshdir"),
+    ],
+)
+def test_a_file_that_meshdir_hides_is_warned_about(
+    project: _Project,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    added: str,
+    warned: bool,
+) -> None:
+    # a logger from `get_logger` does not propagate, which is where caplog listens
+    monkeypatch.setattr(logging.getLogger("mujoco_mojo.mjcf.mujoco"), "propagate", True)
+    project.add(added)
+    model = _mesh_model(Path("meshes/cube.obj"), Compiler(meshdir=Path("elsewhere")))
+
+    with caplog.at_level(logging.WARNING, logger="mujoco_mojo.mjcf.mujoco"):
+        project.bundle(model)
+
+    assert ("asset directory goes in front" in caplog.text) is warned
 
 
 def test_a_model_without_compiler_directories_bundles_as_before(

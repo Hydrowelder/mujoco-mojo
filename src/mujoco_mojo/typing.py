@@ -1464,7 +1464,7 @@ class EdgeEquality(StrEnum):
 
 @unique
 class ProximityType(IntEnum):
-    """Exit types from proximity calculations."""
+    """Exit types from proximity calculations. Higher numbers tend to be more precise."""
 
     SPHERE_TO_SPHERE = 0
     """Returned value is from a broadphase test (bounding sphere to bounding sphere)."""
@@ -1472,14 +1472,14 @@ class ProximityType(IntEnum):
     CONVEX_HULL = 1
     """Returned value is from a convex hull to convex hull test."""
 
-    # VERTEX_TO_VERTEX = 2
-    # """Returned value is from a vertex to vertex test."""
-
-    VERTEX_TO_FACE = 3
+    VERTEX_TO_FACE = 2
     """Returned value is from a vertex to face test."""
 
-    FACE_TO_FACE = 4
+    FACE_TO_FACE = 3
     """Returned value is from a face to face test."""
+
+    CAD_TO_CAD = 4
+    """Returned value is from a test between the CAD shapes the two meshes were made from."""
 
 
 class Conflict(StrEnum):

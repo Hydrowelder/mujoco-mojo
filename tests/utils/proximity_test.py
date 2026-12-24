@@ -15,6 +15,7 @@ import pytest
 import mujoco_mojo as mojo
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.runtime.signal_manager import SignalManager
+from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.proximity import Proximity
 from mujoco_mojo.utils.proximity_mixin import ProximityMixin
 from mujoco_mojo.visualization import LineConfig
@@ -56,6 +57,11 @@ class CompiledModel(ModelWithGeoms):
 
 
 MESHES_DIR = mojo.DepPath(__file__).parent.parent / "meshes"
+
+# these meshes were not made from CAD files, so `CAD_TO_CAD` is tested in `proximity_cad_test.py`
+MESH_ALGORITHMS = [
+    algo for algo in mojo.ProximityType if algo != mojo.ProximityType.CAD_TO_CAD
+]
 
 
 def _bunny_mesh_file() -> mojo.DepPath:
@@ -263,8 +269,9 @@ def test_proximity_type_enum() -> None:
     """Test mojo.ProximityType enum values."""
     assert mojo.ProximityType.SPHERE_TO_SPHERE == 0
     assert mojo.ProximityType.CONVEX_HULL == 1
-    assert mojo.ProximityType.VERTEX_TO_FACE == 3
-    assert mojo.ProximityType.FACE_TO_FACE == 4
+    assert mojo.ProximityType.VERTEX_TO_FACE == 2
+    assert mojo.ProximityType.FACE_TO_FACE == 3
+    assert mojo.ProximityType.CAD_TO_CAD == 4
 
     # Test enum names
     assert mojo.ProximityType.SPHERE_TO_SPHERE.name == "SPHERE_TO_SPHERE"
@@ -283,7 +290,7 @@ def force_sphere_to_sphere(
         volume_1=compiled_model.cup_geom,
         volume_2=compiled_model.bunny_in_cup_geom,
         dist_max=-np.inf,
-        algorithm=algorithm,
+        fine_method=algorithm,
     ).get_proximity(compiled_model.state)
     assert isinstance(dist, (float, np.floating))
     assert dist >= 0.0
@@ -387,7 +394,7 @@ def test_sphere_to_sphere_proximity(compiled_model: CompiledModel) -> None:
         volume_1=compiled_model.bunny_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=1.0,
-        algorithm=mojo.ProximityType.SPHERE_TO_SPHERE,
+        fine_method=mojo.ProximityType.SPHERE_TO_SPHERE,
     )
 
     # Test with fromto
@@ -401,12 +408,12 @@ def test_sphere_to_sphere_proximity(compiled_model: CompiledModel) -> None:
 def test_get_proximity_dispatcher(compiled_model: CompiledModel) -> None:
     """Test get_proximity dispatcher method."""
     # Test each algorithm type returns correct mojo.ProximityType
-    for algo in list(mojo.ProximityType):
+    for algo in MESH_ALGORITHMS:
         proximity = mojo.utils.Proximity(
             volume_1=compiled_model.bunny_in_cup_geom,
             volume_2=compiled_model.cup_geom,
             dist_max=1.0,
-            algorithm=algo,
+            fine_method=algo,
         )
         dist, p1, p2, prox_type = proximity.get_proximity(compiled_model.state)
         assert prox_type == algo, (
@@ -424,13 +431,13 @@ def test_proximity_reciprocity(compiled_model: CompiledModel) -> None:
     """
     geom_a = compiled_model.bunny_below_cup_geom
     geom_b = compiled_model.cup_geom
-    for algo in list(mojo.ProximityType):
+    for algo in MESH_ALGORITHMS:
         # Query A to B
         dist_ab, p1_ab, p2_ab, _ = mojo.utils.Proximity(
             volume_1=geom_a,
             volume_2=geom_b,
             dist_max=10.0,
-            algorithm=algo,
+            fine_method=algo,
         ).get_proximity(compiled_model.state)
 
         # Query B to A
@@ -438,7 +445,7 @@ def test_proximity_reciprocity(compiled_model: CompiledModel) -> None:
             volume_1=geom_b,
             volume_2=geom_a,
             dist_max=10.0,
-            algorithm=algo,
+            fine_method=algo,
         ).get_proximity(compiled_model.state)
 
         # Assert Distance Reciprocity
@@ -464,7 +471,7 @@ def test_proximity_reciprocity(compiled_model: CompiledModel) -> None:
 
 def test_broadphase_cutoff(compiled_model: CompiledModel) -> None:
     """Test that broadphase cutoff (dist_max) works correctly."""
-    for algo in list(mojo.ProximityType):
+    for algo in MESH_ALGORITHMS:
         force_sphere_to_sphere(compiled_model, algo)
 
 
@@ -481,12 +488,12 @@ def test_algorithm_distance_ordering(compiled_model: CompiledModel) -> None:
     """
     # Get distances from all algorithms
     results: dict[mojo.ProximityType, float] = {}
-    for algo in list(mojo.ProximityType):
+    for algo in MESH_ALGORITHMS:
         dist, p1, p2, prox_type = mojo.utils.Proximity(
             volume_1=compiled_model.bunny_below_cup_geom,
             volume_2=compiled_model.bunny_in_cup_geom,
             dist_max=10.0,
-            algorithm=algo,
+            fine_method=algo,
         ).get_proximity(compiled_model.state)
         assert prox_type == algo, (
             f"{algo.name}: returned prox_type ({prox_type.name}) does not match commanded {algo.name}"
@@ -511,12 +518,12 @@ def test_algorithm_distance_ordering(compiled_model: CompiledModel) -> None:
 def test_fromto_returns_valid_points(compiled_model: CompiledModel) -> None:
     """Test that fromto parameter returns valid closest points."""
     # Test each algorithm with fromto=True
-    for algo in list(mojo.ProximityType):
+    for algo in MESH_ALGORITHMS:
         dist, p1, p2, prox_type = mojo.utils.Proximity(
             volume_1=compiled_model.bunny_below_cup_geom,
             volume_2=compiled_model.cup_geom,
             dist_max=np.inf,
-            algorithm=algo,
+            fine_method=algo,
         ).get_proximity(compiled_model.state)
 
         assert prox_type == algo, (
@@ -620,7 +627,7 @@ def test_get_proximity_caches_per_timestep(compiled_model: CompiledModel) -> Non
         volume_1=compiled_model.bunny_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
-        algorithm=mojo.ProximityType.CONVEX_HULL,
+        fine_method=mojo.ProximityType.CONVEX_HULL,
     )
 
     with mock.patch.object(
@@ -656,7 +663,7 @@ def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
         volume_1=compiled_model.bunny_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
-        algorithm=mojo.ProximityType.CONVEX_HULL,
+        fine_method=mojo.ProximityType.CONVEX_HULL,
     )
     assert np.isnan(proximity.calc_time)
 
@@ -858,23 +865,23 @@ def test_convex_hull_past_dist_max_reports_the_hull_distance_and_points() -> Non
     assert np.linalg.norm(p2 - p1) == pytest.approx(dist)
 
 
-# --- the convex hull fallback ---
+# --- the convex hull coarse method ---
 
 
-def _staged(dist_max: float, fallback_dist_max: float) -> Proximity:
+def _staged(dist_max: float, coarse_dist_max: float) -> Proximity:
     """A face to face pair over the cubes, which are 0.8 m apart, with bounding spheres about 0.65 m apart."""
     return Proximity(
         volume_1=mojo.GeomMesh(name=mojo.GeomName("g1"), mesh=mojo.MeshName("cube")),
         volume_2=mojo.GeomMesh(name=mojo.GeomName("g2"), mesh=mojo.MeshName("cube")),
-        algorithm=mojo.ProximityType.FACE_TO_FACE,
+        fine_method=mojo.ProximityType.FACE_TO_FACE,
         dist_max=dist_max,
-        fallback=mojo.ProximityType.CONVEX_HULL,
-        fallback_dist_max=fallback_dist_max,
+        coarse_method=mojo.ProximityType.CONVEX_HULL,
+        coarse_dist_max=coarse_dist_max,
     )
 
 
 @pytest.mark.parametrize(
-    ("dist_max", "fallback_dist_max", "expected_type", "expected_dist"),
+    ("dist_max", "coarse_dist_max", "expected_type", "expected_dist"),
     [
         # the hulls are within dist_max, so the triangles are searched
         pytest.param(0.9, 1.0, mojo.ProximityType.FACE_TO_FACE, 0.8, id="close"),
@@ -892,14 +899,14 @@ def _staged(dist_max: float, fallback_dist_max: float) -> Proximity:
         ),
     ],
 )
-def test_a_convex_hull_fallback_stands_in_until_the_hulls_are_close(
+def test_a_convex_hull_coarse_method_stands_in_until_the_hulls_are_close(
     dist_max: float,
-    fallback_dist_max: float,
+    coarse_dist_max: float,
     expected_type: mojo.ProximityType,
     expected_dist: float,
 ) -> None:
     state = _separated_state()
-    proximity = _staged(dist_max, fallback_dist_max)
+    proximity = _staged(dist_max, coarse_dist_max)
 
     dist, p1, p2, prox_type = proximity.get_proximity(state)
 
@@ -914,16 +921,42 @@ def test_a_convex_hull_fallback_stands_in_until_the_hulls_are_close(
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"fallback": mojo.ProximityType.CONVEX_HULL}, "at least `dist_max`"),
         (
-            {"fallback": mojo.ProximityType.CONVEX_HULL, "fallback_dist_max": 0.5},
+            {
+                "fine_method": mojo.ProximityType.FACE_TO_FACE,
+                "coarse_method": mojo.ProximityType.CONVEX_HULL,
+            },
             "at least `dist_max`",
         ),
-        ({"fallback_dist_max": 2.0}, "only applies"),
-        ({"fallback": mojo.ProximityType.FACE_TO_FACE}, "Input should be"),
+        (
+            {
+                "fine_method": mojo.ProximityType.FACE_TO_FACE,
+                "coarse_method": mojo.ProximityType.CONVEX_HULL,
+                "coarse_dist_max": 0.5,
+            },
+            "at least `dist_max`",
+        ),
+        (
+            {
+                "fine_method": mojo.ProximityType.CONVEX_HULL,
+                "coarse_method": mojo.ProximityType.CONVEX_HULL,
+                "coarse_dist_max": 2.0,
+            },
+            "not CONVEX_HULL",
+        ),
+        (
+            {
+                "fine_method": mojo.ProximityType.SPHERE_TO_SPHERE,
+                "coarse_method": mojo.ProximityType.CONVEX_HULL,
+                "coarse_dist_max": 2.0,
+            },
+            "not SPHERE_TO_SPHERE",
+        ),
+        ({"coarse_dist_max": 2.0}, "only applies"),
+        ({"coarse_method": mojo.ProximityType.FACE_TO_FACE}, "Input should be"),
     ],
 )
-def test_a_fallback_that_could_not_work_is_refused(
+def test_a_coarse_method_that_could_not_work_is_refused(
     kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
@@ -939,14 +972,17 @@ def test_a_fallback_that_could_not_work_is_refused(
         )
 
 
-def test_a_convex_hull_fallback_refuses_a_site(compiled_model: CompiledModel) -> None:
+def test_a_convex_hull_coarse_method_refuses_a_site(
+    compiled_model: CompiledModel,
+) -> None:
     with pytest.raises(ValueError, match="only supports geoms"):
         Proximity(
             volume_1=compiled_model.bunny_in_cup_site,
             volume_2=compiled_model.cup_geom,
             dist_max=1.0,
-            fallback=mojo.ProximityType.CONVEX_HULL,
-            fallback_dist_max=1.0,
+            fine_method=mojo.ProximityType.FACE_TO_FACE,
+            coarse_method=mojo.ProximityType.CONVEX_HULL,
+            coarse_dist_max=1.0,
         )
 
 
@@ -972,13 +1008,13 @@ def test_a_volume_is_baked_once_however_many_steps_and_pairs_measure_it(
     monkeypatch.setattr(ProximityMixin, "bake_proximity", counting)
     state = _separated_state()
     first = _cube_proximity()
-    first.algorithm = algorithm
+    first.fine_method = algorithm
     # a second pair over the same volumes, taking turns with the first
     second = Proximity(
         volume_1=first.volume_1,
         volume_2=first.volume_2,
         dist_max=10.0,
-        algorithm=mojo.ProximityType.FACE_TO_FACE,
+        fine_method=mojo.ProximityType.FACE_TO_FACE,
     )
 
     for _ in range(3):
@@ -1061,13 +1097,51 @@ def test_proximity_request_tags_builtin_dimension_metadata(tmp_path: Path) -> No
         "enumeration_map": {
             "SPHERE_TO_SPHERE": 0,
             "CONVEX_HULL": 1,
-            "VERTEX_TO_FACE": 3,
-            "FACE_TO_FACE": 4,
+            "VERTEX_TO_FACE": 2,
+            "FACE_TO_FACE": 3,
+            "CAD_TO_CAD": 4,
         },
     }
     # the labels cover every member, so a new ProximityType cannot go unlabeled
     emap = sm._column_metadata[f"Proximities/{pair}:prox_type"].enumeration_map
     assert emap == {member.name: member.value for member in mojo.ProximityType}
+
+
+@pytest.mark.parametrize(
+    "us, unit, per_second",
+    [
+        pytest.param(None, "s", 1.0, id="no unit system"),
+        pytest.param(mojo.UnitSystem.si(), "s", 1.0, id="seconds"),
+        pytest.param(
+            mojo.UnitSystem(length="m", mass="kg", time="ms"),
+            "ms",
+            1000.0,
+            id="milliseconds",
+        ),
+    ],
+)
+def test_calc_time_is_logged_in_the_models_time_unit(
+    tmp_path: Path, us: mojo.UnitSystem | None, unit: str, per_second: float
+) -> None:
+    """Tagged with the unit it is logged in, so converting the data to seconds gives back what was measured."""
+    state = _separated_state()
+    state.us = us
+    proximity = _cube_proximity()
+    sm = SignalManager(export_path=tmp_path / "tel.parquet")
+
+    proximity.request(sm, channels=["calc_time"])
+    # a calculation that takes half a second
+    with mock.patch("mujoco_mojo.utils.proximity.perf_counter", side_effect=[1.0, 1.5]):
+        sm.record(state)
+    sm.close()
+
+    assert proximity.calc_time == pytest.approx(0.5 * per_second)
+    name = f"Proximities/{proximity.pair_name}:calc_time"
+    df = MojoDataFrame.read_parquet(sm.export_path)
+    assert MojoDataFrame.read_column_metadata(sm.export_path)[name].unit == unit
+    assert df[name][0] == pytest.approx(proximity.calc_time)
+    converted = df.mojo.with_unit_system(mojo.UnitSystem.si(), path=sm.export_path)
+    assert converted[name][0] == pytest.approx(0.5)
 
 
 def test_proximity_request_metadata_override(tmp_path: Path) -> None:
