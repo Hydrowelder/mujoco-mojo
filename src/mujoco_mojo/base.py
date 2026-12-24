@@ -1,5 +1,8 @@
+import tempfile
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from filelock import FileLock
@@ -24,6 +27,16 @@ class MojoBaseModel(BaseModel):
             temporary = path.with_suffix(path.suffix + ".tmp")
             temporary.write_text(self.model_dump_json(indent=indent), encoding=encoding)
             _replace(temporary, path)
+
+
+@contextmanager
+def whole_file(path: Path) -> Generator[Path]:
+    """Gives a draft to write in place of `path`, which is moved over it when the block ends, so a reader sees the old file or the new one, never a half written one."""
+    # a folder of its own, so that writers need no lock and the draft keeps the name's suffix
+    with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+        draft = Path(scratch) / path.name
+        yield draft
+        _replace(draft, path)
 
 
 def _replace(source: Path, destination: Path) -> None:

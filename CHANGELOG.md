@@ -9,7 +9,7 @@
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
 - Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
-- `Mesh.new_from_cad` makes a mesh from a STEP file, with the new `cad` extra
+- `Mesh.new_from_cad` makes a mesh from a STEP, IGES or BREP file, or an OpenCASCADE shape, with the new `cad` extra
 - `Color.random_between` picks a color between two or three others, the same one for the same `seed`
 - A geom's `can_collide_with` tells whether its collision masks let it collide with another
 - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured

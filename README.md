@@ -46,7 +46,7 @@ pip install mujoco-mojo[all]
 >
 > To get the most out of MuJoCo Mojo, select additional extras from this list (or use `[all]` to install all of them):
 >
-> - `[cad]`: meshes from STEP files and exact distances between them, with OpenCASCADE, and convex decomposition with CoACD.
+> - `[cad]`: meshes from CAD files and exact distances between them, with OpenCASCADE, and convex decomposition with CoACD.
 > - `[docs]`: build the documentation on your own machine (`mujoco-mojo docs build`).
 > - `[examples]`: everything the examples that ship with Mojo need to run (`mujoco-mojo examples list`).
 > - `[optimize]`: Bayesian optimization studies powered by Optuna.

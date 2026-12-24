@@ -17,7 +17,7 @@
 
 ## Choosing a Method
 
-Each volume is a **mesh**, which is a surface built from flat triangles, used by a `GeomMesh` or a `SiteMesh`, or a [`Body`](#measuring-a-body) made of meshes. The `fine_method` of a pair sets how the distance between them is measured, and you can change it mid-run, to `CAD_TO_CAD` too if both meshes came from STEP files. From roughest to most exact, the choices are:
+Each volume is a **mesh**, which is a surface built from flat triangles, used by a `GeomMesh` or a `SiteMesh`, or a [`Body`](#measuring-a-body) made of meshes. The `fine_method` of a pair sets how the distance between them is measured, and you can change it mid-run, to `CAD_TO_CAD` too if both meshes came from CAD (such as STEP, IGES, or BREP). From roughest to most exact, the choices are:
 
 | Method                  | How it measures                             | Meshed?          | Benefits                                     | Drawbacks                                           | Use it when                            |
 | ----------------------- | ------------------------------------------- | ---------------- | -------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
@@ -26,7 +26,7 @@ Each volume is a **mesh**, which is a surface built from flat triangles, used by
 | [CoACD pieces][coacd]   | `CONVEX_HULL` on each convex piece          | :material-check: | Holes stay open, for collisions too          | The mesh has to be split, and holes read small      | A mesh with a hole has to collide      |
 | `VERTEX_TO_FACE`        | Corners of each mesh to the other's surface | :material-check: | Measures into holes and hollows              | Slow, and can read high where two edges are closest | Rarely, since `FACE_TO_FACE` is better |
 | `FACE_TO_FACE`          | One mesh surface to the other               | :material-check: | Measures into holes and hollows, and is fast | Slower than `CONVEX_HULL`                           | A mesh has a hole or hollow            |
-| [`CAD_TO_CAD`][cad]     | The original CAD shapes                     | :material-close: | Exact                                        | Slower, and needs STEP files                        | The small error of a mesh is too much  |
+| [`CAD_TO_CAD`][cad]     | The original CAD shapes                     | :material-close: | Exact                                        | Slower, and needs the CAD                           | The small error of a mesh is too much  |
 
 A **meshed** method works from a faceted mesh, which only approximate a round surface, so there it is only as accurate as the mesh is fine.
 
@@ -143,7 +143,11 @@ A pair costs a calculation every step. When you no longer need one, set `active`
     pip install mujoco-mojo[cad]
     ```
 
-Make each mesh from a STEP file with `Mesh.new_from_cad`. STEP is the only CAD format taken (AP203, AP214 and parts of AP242, as [OpenCASCADE reads them](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html)). The example draws its own two files first:
+Make each mesh from a [STEP](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html), [IGES](https://occt3d.com/dev/doc/overview/html/occt_user_guides__iges.html) or [BREP](https://occt3d.com/dev/doc/overview/html/specification__brep_format.html) file with `Mesh.new_from_cad`, which reads them with OpenCASCADE. Parasolid, ACIS and the native files of CAD programs are not read, so export one of those three.
+
+It also takes any OpenCASCADE shape in place of a file, such as the `wrapped` attribute of a build123d part, so you can draw or import a shape however you like. A shape needs a `name` and a `save_dir`, where it is kept as a BREP file.
+
+The example draws its own two files first:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:cad"
@@ -151,11 +155,13 @@ Make each mesh from a STEP file with `Mesh.new_from_cad`. STEP is the only CAD f
 
 Then make the pair with `fine_method=mojo.ProximityType.CAD_TO_CAD`, as for any other. Mojo finds the CAD file behind each mesh for you, and a shape inside another solid one reads zero.
 
-The model needs a unit system (`mojo_model.us`), the same one you give `new_from_cad`. A STEP file that states no unit is read as millimeters, which you can correct with `scale`.
+The model needs a unit system (`mojo_model.us`), the same one you give `new_from_cad`. BREP files and shapes record no unit and are read as millimeters, as is a STEP file that states none. Correct a wrong unit with `scale`.
+
+IGES files often hold only surfaces, not solids, so a shape inside one of those reads the distance to its surface.
 
 MuJoCo still draws and collides the mesh, filling in its holes and hollows as for any other. `tolerance` sets how closely that mesh follows curved surfaces, which matters to the other methods but not to `CAD_TO_CAD`.
 
-Running a trial copies the STEP files into the job with the meshes, so the originals are not needed afterward. A STEP file that no longer matches its mesh, for instance because it changed, is refused on the first measurement.
+Running a trial copies the CAD files into the job with the meshes, so the originals are not needed afterward. A CAD file that no longer matches its mesh, for instance because it changed, is refused on the first measurement.
 
 `new_from_cad` meshes the file every time it is called, which in a Monte Carlo is every trial, and a detailed shape takes a while. Cache the result so each process meshes it once:
 
@@ -173,7 +179,7 @@ Hand out copies as this does, because bundling rewrites the paths of the mesh it
 
 ## All Code
 
-Running the example needs the [`cad` extra](#measuring-cad-shapes), since it makes meshes from STEP files and splits one with CoACD.
+Running the example needs the [`cad` extra](#measuring-cad-shapes), since it makes meshes from CAD files and splits one with CoACD.
 
 ??? example "All Code"
 

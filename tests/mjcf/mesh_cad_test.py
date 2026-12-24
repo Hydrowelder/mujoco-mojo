@@ -1,4 +1,7 @@
+import threading
+import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -7,16 +10,20 @@ import numpy as np
 import pytest
 
 import mujoco_mojo as mojo
+from mujoco_mojo.mjcf.dependency_path import DepPath
 
-pytest.importorskip("cascadio")
 pytest.importorskip("OCP")
 
 import trimesh
 from OCP.BRep import BRep_Builder
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeSphere
+from OCP.BRepTools import BRepTools
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.IGESControl import IGESControl_Writer
 from OCP.STEPControl import STEPControl_StepModelType, STEPControl_Writer
+from OCP.TopAbs import TopAbs_ShapeEnum
+from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
@@ -36,11 +43,24 @@ def write_step(shape: TopoDS_Shape, path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def l_part(tmp_path: Path) -> Path:
+def write_iges(shape: TopoDS_Shape, path: Path, unit: str = "MM") -> Path:
+    """Writes `shape`, whose coordinates are millimeters, to an IGES file of loose faces."""
+    writer = IGESControl_Writer(unit, 0)
+    writer.AddShape(shape)
+    writer.ComputeModel()
+    writer.Write(str(path))
+    return path
+
+
+def l_shape() -> TopoDS_Shape:
     foot = BRepPrimAPI_MakeBox(gp_Pnt(100, 50, 20), 30, 10, 5).Shape()
     leg = BRepPrimAPI_MakeBox(gp_Pnt(100, 50, 25), 5, 10, 20).Shape()
-    return write_step(BRepAlgoAPI_Fuse(foot, leg).Shape(), tmp_path / "l_part.step")
+    return BRepAlgoAPI_Fuse(foot, leg).Shape()
+
+
+@pytest.fixture
+def l_part(tmp_path: Path) -> Path:
+    return write_step(l_shape(), tmp_path / "l_part.step")
 
 
 def world_mesh(mesh: mojo.Mesh) -> trimesh.Trimesh:
@@ -147,6 +167,152 @@ def test_every_part_of_a_file_keeps_its_place(tmp_path: Path) -> None:
     )
 
 
-def test_a_file_that_is_not_step_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kind", ["inch iges", "iges", "brep", "shape"])
+def test_the_other_cad_sources_land_in_the_same_place(
+    tmp_path: Path, kind: str
+) -> None:
+    if kind == "brep":
+        source: Path | TopoDS_Shape = tmp_path / "l_part.brep"
+        BRepTools.Write_s(l_shape(), str(source))
+    elif kind == "shape":
+        source = l_shape()
+    else:
+        unit = "IN" if kind == "inch iges" else "MM"
+        source = write_iges(l_shape(), tmp_path / "l_part.igs", unit)
+
+    mesh = mojo.Mesh.new_from_cad(
+        source,
+        us=mojo.UnitSystem.si(),
+        save_dir=tmp_path / "meshes",
+        name=mojo.MeshName("bracket"),
+    )
+
+    built = world_mesh(mesh)
+    assert_has_points(built.vertices, L_CORNERS / 1000, atol=1e-6)
+    assert built.volume == pytest.approx(L_VOLUME / 1000**3, rel=1e-4)
+    assert mesh.cad_file is not None and mesh.cad_file.is_file()
+
+
+def test_a_shape_is_kept_as_a_brep_file(tmp_path: Path) -> None:
+    mesh = mojo.Mesh.new_from_cad(
+        l_shape(),
+        us=mojo.UnitSystem.si(),
+        save_dir=tmp_path,
+        name=mojo.MeshName("bracket"),
+    )
+
+    assert mesh.cad_file == tmp_path / "bracket.brep"
+    assert sorted(tmp_path.iterdir()) == [
+        tmp_path / "bracket.brep",
+        tmp_path / "bracket.obj",
+    ]
+
+
+@pytest.mark.parametrize("missing", ["name", "save_dir"])
+def test_a_shape_needs_a_name_and_a_save_dir(tmp_path: Path, missing: str) -> None:
+    given: Any = {"name": mojo.MeshName("bracket"), "save_dir": tmp_path}
+    del given[missing]
+
+    with pytest.raises(ValueError, match="a `name` and a `save_dir`"):
+        mojo.Mesh.new_from_cad(l_shape(), us=mojo.UnitSystem.si(), **given)
+
+
+def test_a_hollow_iges_part_stays_hollow(tmp_path: Path) -> None:
+    hollow = BRepAlgoAPI_Cut(
+        BRepPrimAPI_MakeBox(10, 20, 30).Shape(),
+        BRepPrimAPI_MakeBox(gp_Pnt(2, 2, 2), 6, 16, 26).Shape(),
+    ).Shape()
+
+    mesh = mojo.Mesh.new_from_cad(
+        write_iges(hollow, tmp_path / "hollow.iges"), us=mojo.UnitSystem.si()
+    )
+
+    # the inner faces point into the hollow, which takes its volume off
+    assert world_mesh(mesh).volume == pytest.approx(3504 / 1000**3, rel=1e-4)
+
+
+@pytest.mark.parametrize(
+    "faces, holder, warned",
+    [
+        pytest.param(6, "body", False, id="closed"),
+        pytest.param(5, "body", True, id="open"),
+        pytest.param(5, "frame", True, id="open, geom in a frame"),
+        pytest.param(5, "geom mass", True, id="open, geom mass"),
+        pytest.param(5, "inertial", False, id="open, body inertial"),
+    ],
+)
+def test_a_mesh_with_gaps_is_warned_about_where_mujoco_takes_mass_from_it(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    faces: int,
+    holder: str,
+    warned: bool,
+) -> None:
+    builder = BRep_Builder()
+    shell = TopoDS_Compound()
+    builder.MakeCompound(shell)
+    explorer = TopExp_Explorer(
+        BRepPrimAPI_MakeBox(10, 20, 30).Shape(), TopAbs_ShapeEnum.TopAbs_FACE
+    )
+    for _ in range(faces):
+        builder.Add(shell, explorer.Current())
+        explorer.Next()
+
+    mesh = mojo.Mesh.new_from_cad(
+        write_step(shell, tmp_path / "part.step"), us=mojo.UnitSystem.si()
+    )
+    assert mesh.name
+    geom = mojo.GeomMesh(mesh=mesh.name, mass=1 if holder == "geom mass" else None)
+    body = mojo.Body(
+        name=mojo.BodyName("b"),
+        geoms=[] if holder == "frame" else [geom],
+        frames=[mojo.Frame(geoms=[geom])] if holder == "frame" else [],
+        inertial=mojo.Inertial(
+            pos=mojo.Pos(pos=np.zeros(3)), mass=1, diaginertia=np.ones(3)
+        )
+        if holder == "inertial"
+        else None,
+    )
+    model = mojo.Mujoco(
+        assets=[mojo.Asset(meshes=[mesh])], worldbody=mojo.WorldBody(bodies=[body])
+    )
+
+    model.prep_for_sim(unit_system=mojo.UnitSystem.si())
+
+    assert ("Mesh part: the surface is not watertight" in caplog.text) is warned
+
+
+def test_coacd_runs_one_at_a_time_and_leaves_only_its_pieces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coacd = pytest.importorskip("coacd")
+    guard = threading.Lock()
+    running = most = 0
+
+    def slow(mesh: Any, **kwargs: Any) -> list[list[np.ndarray]]:
+        nonlocal running, most
+        with guard:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.05)
+        with guard:
+            running -= 1
+        return [[mesh.vertices, mesh.indices]]
+
+    monkeypatch.setattr(coacd, "run_coacd", slow)
+    path = tmp_path / "box.stl"
+    trimesh.creation.box().export(path)
+    parts = DepPath(tmp_path / "parts")
+
+    with ThreadPoolExecutor(4) as pool:
+        list(
+            pool.map(lambda _: mojo.Mesh.decompose_mesh(path, save_dir=parts), range(4))
+        )
+
+    assert most == 1
+    assert list(parts.iterdir()) == [parts / "box_0.stl"]
+
+
+def test_a_file_that_is_not_cad_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Invalid CAD suffix"):
         mojo.Mesh.new_from_cad(tmp_path / "part.stl", us=mojo.UnitSystem.si())

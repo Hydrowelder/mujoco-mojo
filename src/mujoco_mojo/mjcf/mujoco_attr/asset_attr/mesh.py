@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import tempfile
+import threading
 from abc import ABC
 from collections.abc import Mapping
 from pathlib import Path
@@ -21,6 +21,7 @@ import mujoco
 import numpy as np
 from pydantic import Field, field_validator, model_validator
 
+from mujoco_mojo.base import whole_file
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -29,11 +30,14 @@ from mujoco_mojo.utils.log import get_logger
 
 if TYPE_CHECKING:
     import trimesh
+    from OCP.TopoDS import TopoDS_Shape
     from trimesh.typed import BooleanEngineType
 
     from mujoco_mojo.stochas import UnitSystem
 
 logger = get_logger(__name__)
+
+_COACD_LOCK = threading.Lock()
 
 __all__ = [
     "AnyMesh",
@@ -303,13 +307,14 @@ class MeshBase(XMLModel, ABC):
         # prepare the CoACD mesh
         coacd_mesh = coacd.Mesh(t_mesh.vertices, t_mesh.faces)
 
-        # decompose
-        result = coacd.run_coacd(
-            mesh=coacd_mesh,
-            threshold=threshold,
-            max_convex_hull=max_convex_hulls,
-            **kwargs,
-        )
+        # decompose, one at a time, since CoACD runs outside Python's global lock and trials may run as threads
+        with _COACD_LOCK:
+            result = coacd.run_coacd(
+                mesh=coacd_mesh,
+                threshold=threshold,
+                max_convex_hull=max_convex_hulls,
+                **kwargs,
+            )
 
         # convert meshes into Mesh objects
         decomposed_mojo_meshes = []
@@ -335,7 +340,8 @@ class MeshBase(XMLModel, ABC):
                 export_path = save_dir / f"{name}{path.suffix}"
 
                 part_trimesh = trimesh.Trimesh(vs, fs)
-                part_trimesh.export(export_path)
+                with whole_file(export_path) as draft:
+                    part_trimesh.export(draft)
 
                 # create mojo mesh
                 decomposed_mojo_meshes.append(
@@ -419,7 +425,7 @@ class Mesh(MeshBase):
     """Associate this mesh with an engine plugin. Either plugin or instance are required."""
 
     cad_file: DepPath | None = None
-    """The STEP file the mesh was made from, which `ProximityType.CAD_TO_CAD` measures to, finding it by the mesh's `name` in a state from `prep_for_sim`. `new_from_cad` sets it. A file set by hand has to be in the same frame as the mesh's own vertices, before `refpos`, `refquat` and `scale`. It is not written to XML, but like `file` a `DepPath` is bundled with the model's assets."""
+    """The CAD file the mesh was made from, which `ProximityType.CAD_TO_CAD` measures to, finding it by the mesh's `name` in a state from `prep_for_sim`. `new_from_cad` sets it. A file set by hand has to be in the same frame as the mesh's own vertices, before `refpos`, `refquat` and `scale`. It is not written to XML, but like `file` a `DepPath` is bundled with the model's assets."""
 
     @classmethod
     def new_from_trimesh(
@@ -470,22 +476,22 @@ class Mesh(MeshBase):
     @classmethod
     def new_from_cad(
         cls,
-        path: Path,
+        source: Path | TopoDS_Shape,
         us: UnitSystem,
         tolerance: float | None = None,
         save_dir: Path | None = None,
         **kwargs: Unpack[MeshAttributes],
     ) -> Self:
         """
-        Creates a Mesh from a STEP file, meshing its surfaces with OpenCASCADE.
+        Creates a Mesh from a CAD file or an OpenCASCADE shape, meshing its surfaces.
 
-        Every part in the file goes into the one mesh, placed where the file puts it. Needs the `cad` extra (`pip install mujoco-mojo[cad]`).
+        Every part goes into the one mesh, placed where the file or shape puts it. Needs the `cad` extra (`pip install mujoco-mojo[cad]`).
 
         MuJoCo treats the result as any other mesh, so collisions use its convex hull, which fills in holes and hollows.
 
         Args:
-            path (Path): Path to the `.step` or `.stp` file.
-            us (UnitSystem): The model's unit system. The file's own length unit is converted to it, and a file that declares none is read as millimeters. Correct a missing or wrong unit with `scale`, such as `scale=(25.4, 25.4, 25.4)` for a file in inches that does not say so.
+            source (Path | TopoDS_Shape): Path to a STEP (`.step`, `.stp`), IGES (`.iges`, `.igs`) or BREP (`.brep`, `.brp`) file, or any OpenCASCADE shape, such as the `wrapped` attribute of a build123d part. A shape needs a `name` and a `save_dir`, where it is written as `<name>.brep`.
+            us (UnitSystem): The model's unit system. A STEP or IGES file's own length unit is converted to it. A BREP file and a shape record no unit, and are read as millimeters, as is a STEP file that declares none. Correct a missing or wrong unit with `scale`, such as `scale=(25.4, 25.4, 25.4)` for one in inches.
             tolerance (float, optional): How closely the mesh follows curved surfaces (OpenCASCADE's linear deflection), in the model's length unit and before `scale`, such as `0.1 * us.millimeter`. A smaller value makes more triangles. It is a target and not a strict limit, since the middle of a triangle can sit nearly twice as far off. It sets the fit of the mesh, which collisions and the mesh algorithms of `Proximity` work from, and has no effect on `ProximityType.CAD_TO_CAD`, which measures the CAD shape. Defaults to 0.01 mm.
             save_dir (Path, optional): Where to write the mesh, as `<name>.obj`. Without it the vertices go into the XML, which grows large for a detailed part. A relative one starts from the working directory, so give an absolute one if the model sets `meshdir` or `assetdir`, which bundling puts in front of a relative path.
             **kwargs (MeshAttributes): Standard MuJoCo mesh attributes. `name` defaults to the file's name.
@@ -498,40 +504,38 @@ class Mesh(MeshBase):
         """
         import trimesh
 
-        # trimesh would load an STL too, and it would be scaled as if it were in meters
-        if path.suffix.lower() not in (".step", ".stp"):
-            msg = f'Mesh {path.name}: Invalid CAD suffix ({path.suffix}). Must be ".step" or ".stp".'
+        from mujoco_mojo.utils.cad import read_shape, tessellated, write_brep
+
+        if isinstance(source, Path):
+            name = kwargs.get("name") or MeshName(source.stem)
+            path = source
+        else:
+            name = kwargs.get("name")
+            if name is None or save_dir is None:
+                msg = "A shape has no file of its own, so give `new_from_cad` a `name` and a `save_dir` to write it to."
+                logger.error(msg)
+                raise ValueError(msg)
+            path = save_dir / f"{name}.brep"
+            write_brep(source, path)
+
+        # the shape is in millimeters, as is the deflection
+        deflection = 0.01 if tolerance is None else tolerance / float(us.millimeter)
+        vertices, triangles = tessellated(read_shape(path), deflection)
+        if len(triangles) == 0:
+            msg = f"Mesh {name}: no surfaces could be meshed."
             logger.error(msg)
             raise ValueError(msg)
 
-        try:
-            import cascadio  # noqa: F401
-        except ModuleNotFoundError:
-            msg = "The `cascadio` package is required to mesh CAD files. Install with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`"
-            logger.exception(msg)
-            raise ModuleNotFoundError(msg)
-
-        # cascadio takes its tolerance in millimeters
-        tol_linear = None if tolerance is None else tolerance / float(us.millimeter)
-        mesh = trimesh.load(path, force="mesh", tol_linear=tol_linear)
-        if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
-            msg = f"Mesh {path.name}: no surfaces could be read from the file."
-            logger.error(msg)
-            raise ValueError(msg)
+        # in meters, which the tolerances of trimesh for merging points and dropping slivers are made for
+        mesh = trimesh.Trimesh(vertices / 1000, triangles, process=False)
 
         # each CAD face is meshed on its own, so the seams are joined to close the surface, which leaves faces of no area that MuJoCo refuses
-        mesh.merge_vertices(merge_tex=True, merge_norm=True)
+        mesh.merge_vertices()
         mesh.update_faces(mesh.nondegenerate_faces())
         mesh.remove_unreferenced_vertices()
-        if not mesh.is_watertight:
-            logger.warning(
-                f"Mesh {path.name}: the surface is not watertight, which `inertia=exact` needs."
-            )
 
-        # cascadio hands back meters
         mesh.apply_scale(float(us.meter))
 
-        name = kwargs.get("name") or MeshName(path.stem)
         attributes: MeshAttributes = {**kwargs, "name": name}
 
         if save_dir is None:
@@ -543,16 +547,13 @@ class Mesh(MeshBase):
             save_dir.mkdir(parents=True, exist_ok=True)
             export_path = DepPath(save_dir / f"{name}.obj")
 
-            # trials in other processes may be using this file, so it appears whole or not at all
-            with tempfile.TemporaryDirectory(dir=save_dir) as scratch:
-                draft = Path(scratch) / export_path.name
+            with whole_file(export_path) as draft:
                 mesh.export(
                     draft,
                     include_normals=False,
                     include_color=False,
                     include_texture=False,
                 )
-                draft.replace(export_path)
             attributes["file"] = export_path
 
         cad_mesh = cls(**attributes)

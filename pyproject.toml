@@ -77,7 +77,7 @@ keywords = [
 ]
 
 [project.optional-dependencies]
-cad = ["cadquery-ocp-novtk>=8.0.1.1", "cascadio>=0.1.1", "coacd>=1.0.7"]
+cad = ["cadquery-ocp-novtk>=8.0.1.1", "coacd>=1.0.7"]
 docs =["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
 examples = ["mink>=1.4.0"]
 optimize = [

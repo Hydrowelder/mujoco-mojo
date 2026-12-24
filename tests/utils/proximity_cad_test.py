@@ -15,7 +15,6 @@ import pytest
 
 import mujoco_mojo as mojo
 
-pytest.importorskip("cascadio")
 pytest.importorskip("OCP")
 
 from OCP.BRep import BRep_Builder
@@ -23,6 +22,7 @@ from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeSphere
 from OCP.gp import gp_Pnt
+from OCP.IGESControl import IGESControl_Writer
 from OCP.STEPControl import STEPControl_StepModelType, STEPControl_Writer
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
@@ -340,20 +340,53 @@ def test_a_solid_inside_another_is_zero_apart(
         np.testing.assert_allclose(p1, p2)
 
 
+def as_source(shape: TopoDS_Shape, kind: str, folder: Path) -> Path | TopoDS_Shape:
+    """`shape` as `new_from_cad` takes it: a STEP file, an IGES file of loose faces, or itself."""
+    if kind == "step":
+        return write_step(shape, folder / "part.step")
+    if kind == "iges":
+        writer = IGESControl_Writer("MM", 0)
+        writer.AddShape(shape)
+        writer.ComputeModel()
+        writer.Write(str(folder / "part.igs"))
+        return folder / "part.igs"
+    return shape
+
+
+@pytest.mark.parametrize("kind", ["step", "iges", "shape"])
 def test_a_ball_in_a_hollow_part_is_not_touching_it(
-    ball_step: Path, tmp_path: Path
+    ball_step: Path, tmp_path: Path, kind: str
 ) -> None:
     us = mojo.UnitSystem.si()
     hollow = BRepAlgoAPI_Cut(cube(-300), BRepPrimAPI_MakeSphere(200).Shape()).Shape()
     ball = mojo.Mesh.new_from_cad(ball_step, us=us, tolerance=0.01)
     shell = mojo.Mesh.new_from_cad(
-        write_step(hollow, tmp_path / "hollow.step"), us=us, tolerance=0.01
+        as_source(hollow, kind, tmp_path),
+        us=us,
+        tolerance=0.01,
+        save_dir=tmp_path,
+        name=mojo.MeshName("hollow"),
     )
     state, ball_geom, hollow_geom = pair_state(ball, shell, us, (0, 0, 0))
 
     distance, *_ = pair(ball_geom, hollow_geom).get_proximity(state)
 
     assert distance == pytest.approx(0.1)
+
+
+def test_a_ball_inside_a_solid_given_as_a_shape_is_zero_apart(
+    ball_step: Path, tmp_path: Path
+) -> None:
+    us = mojo.UnitSystem.si()
+    ball = mojo.Mesh.new_from_cad(ball_step, us=us, tolerance=0.01)
+    box = mojo.Mesh.new_from_cad(
+        cube(-300), us=us, save_dir=tmp_path, name=mojo.MeshName("box")
+    )
+    state, ball_geom, box_geom = pair_state(ball, box, us, (0, 0, 0))
+
+    distance, *_ = pair(ball_geom, box_geom).get_proximity(state)
+
+    assert distance == 0
 
 
 def test_a_loose_line_in_the_file_is_not_part_of_the_shape(tmp_path: Path) -> None:

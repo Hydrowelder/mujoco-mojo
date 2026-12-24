@@ -134,7 +134,7 @@ class ProximityMixin(MojoBaseModel, ABC):
             ValueError: If the model has no unit system, the mesh has no `cad_file`, or the file cannot be read or does not have the extents of the compiled mesh.
 
         """
-        from mujoco_mojo.utils.cad import bounds, read_step, transformed
+        from mujoco_mojo.utils.cad import bounds, read_shape, transformed
 
         mj_model = state.model
         mesh_id = self._mesh_dataid(mj_model)
@@ -171,7 +171,7 @@ class ProximityMixin(MojoBaseModel, ABC):
         offset = -(linear @ mesh.refpos) - to_centered @ mj_model.mesh_pos[mesh_id]
 
         shape = transformed(
-            read_step(path), linear * float(state.us.millimeter), offset
+            read_shape(path), linear * float(state.us.millimeter), offset
         )
 
         # a mesh made from the shape has its extents to within the meshing tolerance. A file that was changed since, or a mesh made in another unit, does not

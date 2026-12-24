@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 from xml.etree import ElementTree
@@ -18,7 +18,8 @@ from mujoco_mojo.mjcf.extension import Extension
 from mujoco_mojo.mjcf.mujoco_attr.actuator import Actuator
 from mujoco_mojo.mjcf.mujoco_attr.asset import Asset
 from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import Mesh
-from mujoco_mojo.mjcf.mujoco_attr.body import WorldBody
+from mujoco_mojo.mjcf.mujoco_attr.body import Body, WorldBody
+from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import AnyGeom, GeomMesh
 from mujoco_mojo.mjcf.mujoco_attr.compiler import Compiler
 from mujoco_mojo.mjcf.mujoco_attr.contact import Contact
 from mujoco_mojo.mjcf.mujoco_attr.deformable import Deformable
@@ -41,6 +42,7 @@ from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.utils import is_empty_list, to_pretty_xml
 
 if TYPE_CHECKING:
+    from mujoco_mojo.mjcf.meta.frame import Frame
     from mujoco_mojo.stochas import UnitSystem
 
 logger = get_logger(__name__)
@@ -85,6 +87,13 @@ def _key_id(model: mujoco.MjModel, key: KeyName | int) -> int:
         logger.error(msg)
         raise ValueError(msg)
     return key_id
+
+
+def _geoms_of(parent: Body | Frame) -> Iterator[AnyGeom]:
+    """The geoms of a body or frame, those in its frames included."""
+    yield from parent.geoms
+    for frame in parent.frames:
+        yield from _geoms_of(frame)
 
 
 def _with_compiler_dir(path: Path, directory: Path | None, strippath: bool) -> Path:
@@ -540,6 +549,38 @@ class Mujoco(XMLModel):
         """
         return self.pose_context.local_pose(frame, relative_to)
 
+    def _warn_open_cad_meshes(self, state: MjState) -> None:
+        """Warns about each CAD mesh with gaps that MuJoCo takes the mass or inertia of a body from, which an `inertial` on the body replaces."""
+        if self.worldbody is None or not state.cad_meshes:
+            return
+        import trimesh
+
+        # a geom's `mass` does not count, since the center of mass and inertia tensor still come from the mesh
+        used = {
+            geom.mesh
+            for body in self.worldbody.walk_bodies()
+            if body.inertial is None
+            for geom in _geoms_of(body)
+            if isinstance(geom, GeomMesh)
+        }
+        model = state.model
+        for name in state.cad_meshes:
+            # not `Mesh.get_id`, which raises for a mesh that `discardvisual` removed
+            mesh_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_MESH, name)
+            if name not in used or mesh_id < 0:
+                continue
+            vertices = model.mesh_vertadr[mesh_id]
+            faces = model.mesh_faceadr[mesh_id]
+            surface = trimesh.Trimesh(
+                model.mesh_vert[vertices : vertices + model.mesh_vertnum[mesh_id]],
+                model.mesh_face[faces : faces + model.mesh_facenum[mesh_id]],
+                process=False,
+            )
+            if not surface.is_watertight:
+                logger.warning(
+                    f"Mesh {name}: the surface is not watertight, so a mass or inertia that MuJoCo takes from it will be off."
+                )
+
     def prep_for_sim(
         self,
         save_path: Path | None = None,
@@ -582,6 +623,7 @@ class Mujoco(XMLModel):
             for mesh in asset.meshes
             if isinstance(mesh, Mesh) and mesh.name and mesh.cad_file
         }
+        self._warn_open_cad_meshes(state)
         state.us = unit_system
         if unit_system is None:
             logger.warning(
