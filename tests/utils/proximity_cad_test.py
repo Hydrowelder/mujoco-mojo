@@ -123,6 +123,19 @@ def test_two_balls_match_the_formula(
     np.testing.assert_allclose(p2, (400 * unit, 0, 0), atol=1e-6)
 
 
+def test_two_bodies_are_measured_by_their_cad_shapes(ball_step: Path) -> None:
+    us = mojo.UnitSystem.si()
+    mesh = mojo.Mesh.new_from_cad(ball_step, us=us, tolerance=0.01)
+    state, *_ = pair_state(mesh, mesh, us, (0.5, 0, 0))
+
+    distance, _, _, used = pair(
+        mojo.Body(name=mojo.BodyName("b1")), mojo.Body(name=mojo.BodyName("b2"))
+    ).get_proximity(state)
+
+    assert used == CAD
+    assert distance == pytest.approx(0.3)
+
+
 @pytest.mark.parametrize(
     "placement",
     [

@@ -10,6 +10,8 @@
 - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
 - Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
 - `Mesh.new_from_cad` makes a mesh from a STEP file, with the new `cad` extra
+- `Color.random_between` picks a color between two or three others, the same one for the same `seed`
+- A geom's `can_collide_with` tells whether its collision masks let it collide with another
 - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
 - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
 - `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
@@ -17,6 +19,7 @@
     - `calc_time` gives how long a pair's latest calculation took, and `request` can log it
     - A `CONVEX_HULL` `coarse_method` with a `coarse_dist_max`, so a surface method only runs once the hulls are close
     - A `CAD_TO_CAD` method measures the CAD shapes two meshes were made from, exact but much slower
+    - A volume can be a `Body`, for a shape made of several meshes
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
@@ -61,11 +64,16 @@
 - A danger confirmation in the Dojo is confirmed by holding its button or Enter, and the button fills as you hold
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 
+### Removed
+
+- **Breaking:** the `mesh-decomp` extra, since CoACD now comes with the `cad` extra
+
 ### Fixed
 
 - Proximity
     - `VERTEX_TO_FACE` and `FACE_TO_FACE` no longer rebuild their meshes every step, which made `FACE_TO_FACE` far slower
     - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
+    - Reading a pair between steps no longer makes the next step log the old distance
 - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting

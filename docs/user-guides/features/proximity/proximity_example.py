@@ -1,9 +1,8 @@
-"""Five balls falling through five rings, each pair measured by a different method, for the Proximity guide. Run this file to remake the guide's video."""
-
-import tempfile
+"""Six balls falling through six rings, each pair measured a different way, for the Proximity guide. Run this file to remake the guide's video."""
 
 # --8<-- [start:example]
 import functools
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +21,9 @@ FINE_METHODS = (
     mojo.ProximityType.CAD_TO_CAD,
 )
 """One pair is made for each, from the roughest to the most exact."""
+
+SPLIT_PLACE = 2
+"""Where the ring split with CoACD stands among the others, just after the `CONVEX_HULL` one."""
 
 SPACING = 2.2
 """How far apart the pairs of a row are, in meters, along x."""
@@ -43,17 +45,19 @@ BALL_RADIUS = 0.15
 
 
 def place(index: int) -> tuple[float, float]:
-    """Where the `index`th ring is in x and z: three across the top, and two below them in the gaps."""
-    if index < 3:
-        return (index - 1) * SPACING, 0.0
-    return (index - 3.5) * SPACING, -ROW_DROP
+    """Where the `index`th ring is in x and z: three across the top and three below them."""
+    return (index % 3 - 1) * SPACING, -(index // 3) * ROW_DROP
 
 
 def true_distance(state: mojo.MjState, proximity: mojo.utils.Proximity) -> float:
     """The distance between the ball and the ring as the shapes are defined, a sphere and a torus, which has a formula. The meshes only approximate them, so this is what a measurement should come to."""
     # each shape is drawn about its own origin, which is where its body is. Its geom sits at the mesh's center of mass, a hair off that
     ball, ring = (
-        state.data.xpos[state.model.geom_bodyid[volume.get_id(state.model)]]
+        state.data.xpos[
+            volume.get_id(state.model)
+            if isinstance(volume, mojo.Body)
+            else state.model.geom_bodyid[volume.get_id(state.model)]
+        ]
         for volume in (proximity.volume_1, proximity.volume_2)
     )
     offset = ball - ring
@@ -63,10 +67,13 @@ def true_distance(state: mojo.MjState, proximity: mojo.utils.Proximity) -> float
 
 
 class Scene(mojo.UserData):
-    """The rings and the balls, in the order of `FINE_METHODS`, so the runtime can find them."""
+    """The rings and the balls, in the order of `FINE_METHODS`, and the ring split into pieces with the ball above it, so the runtime can find them."""
 
     rings: list[mojo.GeomMesh]
     balls: list[mojo.GeomMesh]
+    split_ring: mojo.Body
+    ball: mojo.GeomMesh
+    """The ball above `split_ring`."""
 
 
 # --8<-- [start:cad]
@@ -79,7 +86,7 @@ def write_step(shape: TopoDS_Shape, path: Path) -> Path:
 
 
 def cad_meshes(us: mojo.UnitSystem, cad_dir: Path) -> tuple[mojo.Mesh, mojo.Mesh]:
-    """The meshes of the ring and the ball, made from STEP files. The files are drawn here so the example needs none, and parts of your own start from theirs."""
+    """The meshes of the ring and the ball, made from STEP files. The files are drawn here so the example needs none, and with STEP files of your own you skip that."""
     millimeters = 1000  # in a meter
     ring_step = write_step(
         BRepPrimAPI_MakeTorus(
@@ -93,7 +100,10 @@ def cad_meshes(us: mojo.UnitSystem, cad_dir: Path) -> tuple[mojo.Mesh, mojo.Mesh
     )
 
     # each mesh keeps the path of its file, which `CAD_TO_CAD` measures to. The tolerance is how closely the triangles follow the surface, which only the mesh depends on
-    ring = mojo.Mesh.new_from_cad(ring_step, us=us, tolerance=10 * us.millimeter)
+    # the ring's mesh is also saved, as `ring.obj`, for CoACD to split
+    ring = mojo.Mesh.new_from_cad(
+        ring_step, us=us, tolerance=10 * us.millimeter, save_dir=cad_dir
+    )
     ball = mojo.Mesh.new_from_cad(ball_step, us=us, tolerance=2.5 * us.millimeter)
     return ring, ball
 
@@ -114,6 +124,23 @@ def shared_cad_meshes(cad_dir: Path) -> list[mojo.Mesh]:
 
 
 # --8<-- [end:cache]
+
+
+# --8<-- [start:coacd]
+@functools.cache
+def _split_once(mesh_file: Path) -> tuple[mojo.Mesh, ...]:
+    # a folder of its own, since trials in other processes split the same file
+    folder = mojo.DepPath(tempfile.mkdtemp(dir=mesh_file.parent))
+    # finer than the default, whose pieces reach further into the hole
+    return tuple(mojo.Mesh.decompose_mesh(mesh_file, save_dir=folder, threshold=0.045))
+
+
+def shared_ring_pieces(cad_dir: Path) -> list[mojo.Mesh]:
+    """The convex pieces of the ring mesh that `cad_meshes` saved, split once in each process."""
+    return [mesh.model_copy() for mesh in _split_once(cad_dir / "ring.obj")]
+
+
+# --8<-- [end:coacd]
 
 
 # --8<-- [start:model]
@@ -144,39 +171,63 @@ def generate(
     )
     mojo_model.mjcf.assets.append(mojo.Asset(textures=[sky]))
 
-    # every pair shares these two meshes
+    # every pair shares these meshes. The split ring is made of the pieces CoACD gets from the whole one
     ring_mesh, ball_mesh = shared_cad_meshes(cad_dir)
-    mojo_model.mjcf.assets.append(mojo.Asset(meshes=[ring_mesh, ball_mesh]))
-    assert ring_mesh.name
+    piece_meshes = shared_ring_pieces(cad_dir)
+    mojo_model.mjcf.assets.append(
+        mojo.Asset(meshes=[ring_mesh, ball_mesh, *piece_meshes])
+    )
     assert ball_mesh.name
 
-    rings: list[mojo.GeomMesh] = []
+    rings: list[list[mojo.GeomMesh]] = []
+    ring_bodies: list[mojo.Body] = []
     balls: list[mojo.GeomMesh] = []
-    for index, fine_method in enumerate(FINE_METHODS):
-        tag = fine_method.name.lower()
-        ring = mojo.GeomMesh(
-            name=mojo.GeomName(f"ring_{tag}"),
-            mesh=ring_mesh.name,
-            mass=1,
-            rgba=mojo.utils.Color.ROSE_500.rgba,
-        )
-        # MuJoCo collides a mesh as its convex hull, which fills the hole, so a ball with contacts would land on the ring and never get through. Turning its contacts off lets it fall through the hole, where the distance is the interesting part
+    tags = [method.name.lower() for method in FINE_METHODS]
+    tags.insert(SPLIT_PLACE, "coacd")
+    for index, tag in enumerate(tags):
+        split = tag == "coacd"
+        ring: list[mojo.GeomMesh] = []
+        for number, mesh in enumerate(piece_meshes if split else [ring_mesh]):
+            assert mesh.name
+            # each piece gets a shade of its own, to show where they meet
+            color = (
+                mojo.utils.Color.random_between(
+                    mojo.utils.Color.ROSE_200,
+                    mojo.utils.Color.ROSE_800,
+                    mid=mojo.utils.Color.ROSE_500,
+                    seed=mesh.name,
+                )
+                if split
+                else mojo.utils.Color.ROSE_500.rgba
+            )
+            ring.append(
+                mojo.GeomMesh(
+                    name=mojo.GeomName(f"ring_{tag}_{number}"),
+                    mesh=mesh.name,
+                    mass=1,
+                    rgba=color,
+                )
+            )
+        # MuJoCo collides a mesh as its convex hull, which fills the hole, so a ball with contacts would land on a ring in one piece and never get through. Turning its contacts off lets it fall through. The split ring keeps its hole, so its ball keeps its contacts
         ball = mojo.GeomMesh(
             name=mojo.GeomName(f"ball_{tag}"),
             mesh=ball_mesh.name,
             mass=1,
-            contype=0,
-            conaffinity=0,
+            contype=int(split),
+            conaffinity=int(split),
             rgba=mojo.utils.Color.CYAN_500.rgba,
         )
         x, z = place(index)
+        ring_bodies.append(
+            mojo.Body(
+                name=mojo.BodyName(f"ring_{tag}"),
+                pose=mojo.PoseQuat(pos=np.array((x, 0, z))),
+                geoms=ring,
+            )
+        )
         mojo_model.mjcf.worldbody.bodies.extend(
             [
-                mojo.Body(
-                    name=mojo.BodyName(f"ring_{tag}"),
-                    pose=mojo.PoseQuat(pos=np.array((x, 0, z))),
-                    geoms=[ring],
-                ),
+                ring_bodies[-1],
                 mojo.Body(
                     name=mojo.BodyName(f"ball_{tag}"),
                     # off the axis toward the camera, so the line to the nearest point of the ring is on the near side
@@ -212,7 +263,14 @@ def generate(
         mojo.Visual(global_=mojo.VisualGlobal(offwidth=1280, offheight=960))
     )
 
-    mojo_model.user_data = Scene(rings=rings, balls=balls)
+    rings.pop(SPLIT_PLACE)
+    its_ball = balls.pop(SPLIT_PLACE)
+    mojo_model.user_data = Scene(
+        rings=[ring[0] for ring in rings],
+        balls=balls,
+        split_ring=ring_bodies[SPLIT_PLACE],
+        ball=its_ball,
+    )
     return mojo_model
 
 
@@ -245,19 +303,30 @@ def runtime(
             proximity.request(channels=["dist", "fromto", "prox_type"])
         # --8<-- [end:pair]
 
+        # --8<-- [start:body]
+        # the split ring is a body with a geom for each piece, so the pair is given the body
+        split_ring_pair = mojo.utils.Proximity(
+            volume_1=scene.ball, volume_2=scene.split_ring, dist_max=0.1
+        ).register_to_rm()
+        split_ring_pair.request(channels=["dist", "fromto", "prox_type"])
+        # --8<-- [end:body]
+
         if record:
-            film(state, proximities)
+            film(state, proximities, split_ring_pair)
 
         # dropped from 1 m, each ball is level with its ring at about 0.45 s, and a film runs on to about 0.8 m below it
         while state.data.time < (0.6 if record else 0.45):
             rm.step(state)
 
         # --8<-- [start:read]
-        for proximity in proximities:
+        for proximity in [*proximities, split_ring_pair]:
             distance, _, _, _ = proximity.get_proximity(state)
             error = distance - true_distance(state, proximity)
+            name = (
+                "CoACD" if proximity is split_ring_pair else proximity.fine_method.name
+            )
             print(
-                f"{proximity.fine_method.name}:{distance * 100:.2f} cm, error {error * 100:+.2e} cm, {proximity.calc_time * 1000:.2f} ms"
+                f"{name}: {distance * 100:.2f} cm, error {error * 100:+.2e} cm, {proximity.calc_time * 1000:.2f} ms"
             )
         # --8<-- [end:read]
 
@@ -276,7 +345,7 @@ def runtime(
         # --8<-- [end:coarse]
 
         # --8<-- [start:stop]
-        for proximity in proximities:
+        for proximity in [*proximities, split_ring_pair]:
             proximity.active = False
         # --8<-- [end:stop]
 
@@ -289,20 +358,31 @@ VIDEO = Path(__file__).with_name("proximity.mp4")
 """Where the guide's video is written."""
 
 
-def film(state: mojo.MjState, proximities: list[mojo.utils.Proximity]) -> None:
+def film(
+    state: mojo.MjState,
+    proximities: list[mojo.utils.Proximity],
+    split_ring_pair: mojo.utils.Proximity,
+) -> None:
     """Starts a slow motion film of the run to `VIDEO`, with each pair's line and, above it, the method, the distance it gives in centimeters, how far that is from the true distance, and the time the step's calculation took."""
+    pairs = [*proximities]
+    pairs.insert(SPLIT_PLACE, split_ring_pair)
 
     def labels(state: mojo.MjState) -> list[rt.LabelConfig]:
         found: list[rt.LabelConfig] = []
-        for index, proximity in enumerate(proximities):
+        for index, proximity in enumerate(pairs):
             distance, _, _, used = proximity.get_proximity(state)
             error = distance - true_distance(state, proximity)
+            name = (
+                "CoACD CONVEX_HULL"
+                if proximity is split_ring_pair
+                else proximity.fine_method.name
+            )
             # a pair further apart than `dist_max` gets the sphere estimate whatever its method
             estimate = used != proximity.fine_method
             x, z = place(index)
             found.append(
                 {
-                    "text": f"{proximity.fine_method.name}\n{distance * 100:.2f} cm"
+                    "text": f"{name}\n{distance * 100:.2f} cm"
                     + (" (estimate)" if estimate else "")
                     + f"\nerror {error * 100:+.2e} cm"
                     + f"\ntime {proximity.calc_time * 1000:.2f} ms",
@@ -322,7 +402,9 @@ def film(state: mojo.MjState, proximities: list[mojo.utils.Proximity]) -> None:
         width=1280,
         height=960,
         frame_rate=60,
-        playback_speed=0.25,
+        playback_speed=0.125,
+        # a slower film spends more on each frame, which a little less quality than the default 23 makes up for
+        quality=25,
         show_proximities=True,
         frame_label=labels,
     ).setup(state).register_to_rm()

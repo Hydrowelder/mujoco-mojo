@@ -287,7 +287,7 @@ class MeshBase(XMLModel, ABC):
         try:
             import coacd
         except ModuleNotFoundError:
-            msg = "The `coacd` package is required for mesh decomposition. Install with `uv add mujoco-mojo[mesh-decomp]` or `pip install mujoco-mojo[mesh-decomp]`"
+            msg = "The `coacd` package is required for mesh decomposition. Install with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`"
             logger.exception(msg)
             raise ModuleNotFoundError(msg)
 

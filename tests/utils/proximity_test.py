@@ -621,8 +621,16 @@ def test_proximity_caching(compiled_model: CompiledModel) -> None:
     assert np.isclose(dist1, dist2)
 
 
-def test_get_proximity_caches_per_timestep(compiled_model: CompiledModel) -> None:
-    """get_proximity() should only run the underlying calculation once per timestep, regardless of how many times it's called (e.g. once for telemetry, once as a runtime input)."""
+def _nudge(state: MjState, geom: mojo.GeomMesh | mojo.SiteMesh | mojo.Body) -> None:
+    """Moves a geom a little along y, as a forward pass would after it moved."""
+    assert isinstance(geom, mojo.GeomMesh)
+    state.data.geom_xpos[geom.get_id(state.model), 1] += 0.01
+
+
+def test_get_proximity_only_measures_again_once_something_moved(
+    compiled_model: CompiledModel,
+) -> None:
+    """get_proximity() should only run the underlying calculation once for where the volumes are, regardless of how many times it's called (e.g. once for telemetry, once as a runtime input)."""
     proximity = mojo.utils.Proximity(
         volume_1=compiled_model.bunny_in_cup_geom,
         volume_2=compiled_model.cup_geom,
@@ -644,16 +652,27 @@ def test_get_proximity_caches_per_timestep(compiled_model: CompiledModel) -> Non
     assert np.array_equal(p2_1, p2_2)
     assert type1 == type2
 
-    # advancing time should invalidate the cache and recompute
-    compiled_model.state.data.time += 1.0
+    # the time alone changes nothing about the distance, and a move does
     with mock.patch.object(
         Proximity,
         "get_convex_hull_proximity",
         wraps=proximity.get_convex_hull_proximity,
     ) as spy:
+        compiled_model.state.data.time += 1.0
+        proximity.get_proximity(compiled_model.state)
+        spy.assert_not_called()
+
+        _nudge(compiled_model.state, compiled_model.cup_geom)
+        proximity.get_proximity(compiled_model.state)
+        spy.assert_called_once()
+
+        # a turn in place, which leaves the position as it was
+        cup = compiled_model.cup_geom.get_id(compiled_model.state.model)
+        rotation = compiled_model.state.data.geom_xmat[cup].reshape(3, 3)
+        rotation[:] = rotation @ np.diag([-1.0, -1.0, 1.0])
         proximity.get_proximity(compiled_model.state)
 
-    spy.assert_called_once()
+    assert spy.call_count == 2
 
 
 def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
@@ -675,7 +694,7 @@ def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
     proximity.get_proximity(compiled_model.state)
     assert proximity.calc_time == calculated
 
-    compiled_model.state.data.time += 1.0
+    _nudge(compiled_model.state, compiled_model.cup_geom)
     proximity.get_proximity(compiled_model.state)
     assert proximity.calc_time != calculated
 
@@ -914,7 +933,7 @@ def test_a_convex_hull_coarse_method_stands_in_until_the_hulls_are_close(
     assert dist == pytest.approx(expected_dist)
     assert np.linalg.norm(p2 - p1) == pytest.approx(expected_dist)
     # the triangles are only built into something searchable when they are searched
-    searched = proximity.volume_1._baked_manager is not None
+    searched = proximity._mesh_volumes()[0]._baked_manager is not None
     assert searched == (expected_type == mojo.ProximityType.FACE_TO_FACE)
 
 
@@ -1017,8 +1036,9 @@ def test_a_volume_is_baked_once_however_many_steps_and_pairs_measure_it(
         fine_method=mojo.ProximityType.FACE_TO_FACE,
     )
 
+    # off to the side, so the cubes are measured again and stay as far apart
     for _ in range(3):
-        state.data.time += 0.01
+        _nudge(state, second.volume_2)
         first.get_proximity(state)
         second.get_proximity(state)
 
@@ -1026,8 +1046,8 @@ def test_a_volume_is_baked_once_however_many_steps_and_pairs_measure_it(
     assert {kind for _, kind in baked} == {algorithm, mojo.ProximityType.FACE_TO_FACE}
 
     # what was baked cannot be pickled, so it is dropped before a model goes to another process and built again there
-    first.volume_1.clear_unpickleable()
-    state.data.time += 0.01
+    first._mesh_volumes()[0].clear_unpickleable()
+    _nudge(state, first.volume_2)
     dist, *_ = first.get_proximity(state)
 
     assert dist == pytest.approx(0.8)
@@ -1050,21 +1070,226 @@ def test_inactive_proximity_is_not_logged_drawn_or_measured(
     sm.record(state)
     assert len(posted) == 1
     assert proximity.get_visuals(state) is not None
-    measured_at = proximity._last_t
+    measured = proximity._last_result
 
     proximity.active = False
     posted.clear()
     state.data.time += 0.1
+    _nudge(state, proximity.volume_2)
     sm.record(state)
     assert posted == []
     assert proximity.get_visuals(state) is None
-    # nothing was calculated for the new timestep
-    assert proximity._last_t == measured_at
+    # nothing was calculated for where the volume moved to
+    assert proximity._last_result is measured
 
     proximity.active = True
     sm.record(state)
     assert len(posted) == 1
-    assert proximity._last_t == state.data.time
+    assert proximity._last_result is not measured
+
+
+def test_a_read_between_steps_is_not_kept_for_the_next_one() -> None:
+    """`mj_step` moves the time on and not yet the positions, so a result kept by time was served to the next sample."""
+    state = _separated_state()
+    proximity = _cube_proximity()
+    state.data.qvel[6] = 1.0  # the second cube moves away along x
+    mujoco.mj_step(state.model, state.data)
+    before, *_ = proximity.get_proximity(state)
+    assert before == pytest.approx(0.8)
+
+    mujoco.mj_forward(state.model, state.data)
+    after, *_ = proximity.get_proximity(state)
+    assert after == pytest.approx(0.8 + state.model.opt.timestep)
+
+
+def test_a_method_changed_while_nothing_moves_takes_effect() -> None:
+    state = _separated_state()
+    proximity = _cube_proximity()
+    assert proximity.get_proximity(state)[3] == mojo.ProximityType.CONVEX_HULL
+
+    proximity.fine_method = mojo.ProximityType.SPHERE_TO_SPHERE
+    assert proximity.get_proximity(state)[3] == mojo.ProximityType.SPHERE_TO_SPHERE
+
+
+# --- bodies ---
+
+# every cube is 0.2 across. The walls stand 1 either side of the origin and the ball is 0.5 from it, 0.3 from the nearer one. The drawn slab passes 0.05 under the ball, and the child body is around it
+_BODIES_XML = """
+<mujoco>
+    <asset>
+        <mesh name="cube" vertex="-0.1 -0.1 -0.1  0.1 -0.1 -0.1  0.1 0.1 -0.1  -0.1 0.1 -0.1  -0.1 -0.1 0.1  0.1 -0.1 0.1  0.1 0.1 0.1  -0.1 0.1 0.1"/>
+        <mesh name="slab" vertex="-1 -0.1 -0.1  1 -0.1 -0.1  1 0.1 -0.1  -1 0.1 -0.1  -1 -0.1 0.1  1 -0.1 0.1  1 0.1 0.1  -1 0.1 0.1"/>
+    </asset>
+    <default>
+        <default class="drawn">
+            <geom contype="0" conaffinity="0"/>
+        </default>
+    </default>
+    <worldbody>
+        <body name="walls">
+            <geom class="drawn" name="slab" type="mesh" mesh="slab" pos="0 0 -0.25"/>
+            <geom type="mesh" mesh="cube" pos="-1 0 0"/>
+            <frame pos="1 0 0">
+                <geom name="right" type="mesh" mesh="cube"/>
+            </frame>
+            <geom type="sphere" size="0.05" pos="0 2 0"/>
+            <body name="child" pos="0.5 0 0">
+                <geom type="mesh" mesh="cube"/>
+            </body>
+        </body>
+        <body name="ball" pos="0.5 0 0">
+            <freejoint/>
+            <geom name="ball_geom" type="mesh" mesh="cube"/>
+        </body>
+        <body name="picture" pos="0.5 1 0">
+            <geom class="drawn" type="mesh" mesh="cube"/>
+        </body>
+        <body name="bare" pos="5 0 0">
+            <geom type="sphere" size="0.1"/>
+        </body>
+        <body name="grouped" pos="0.5 -1 0">
+            <geom name="grouped_geom" type="mesh" mesh="cube" contype="2" conaffinity="2"/>
+        </body>
+    </worldbody>
+</mujoco>
+"""
+
+
+def _bodies_state() -> MjState:
+    model = mujoco.MjModel.from_xml_string(_BODIES_XML)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    return MjState(model, data)
+
+
+def _body(name: str) -> mojo.Body:
+    return mojo.Body(name=mojo.BodyName(name))
+
+
+def _body_proximity(
+    first: str = "walls",
+    second: str = "ball",
+    fine_method: mojo.ProximityType = mojo.ProximityType.CONVEX_HULL,
+) -> Proximity:
+    return Proximity(
+        volume_1=_body(first),
+        volume_2=_body(second),
+        dist_max=10.0,
+        fine_method=fine_method,
+    )
+
+
+@pytest.mark.parametrize(
+    "fine_method",
+    [
+        mojo.ProximityType.CONVEX_HULL,
+        mojo.ProximityType.VERTEX_TO_FACE,
+        mojo.ProximityType.FACE_TO_FACE,
+    ],
+)
+def test_a_body_measures_its_mesh_geoms_whatever_they_collide_with(
+    fine_method: mojo.ProximityType,
+) -> None:
+    """The nearest is the slab, which cannot collide. The child body is nearer still and does not count."""
+    state = _bodies_state()
+    proximity = _body_proximity(fine_method=fine_method)
+
+    dist, p1, _, prox_type = proximity.get_proximity(state)
+
+    assert prox_type == fine_method
+    assert dist == pytest.approx(0.05)
+    assert p1[2] == pytest.approx(-0.15)
+    assert proximity.pair_name == "walls_to_ball"
+
+
+def test_a_body_only_measures_the_geoms_which_could_be_nearest() -> None:
+    state = _bodies_state()
+    proximity = _body_proximity()
+
+    proximity.get_proximity(state)
+
+    # the spheres of both walls are further off than the slab itself
+    assert len(proximity._geom_pairs) == 1
+
+
+def test_a_body_can_be_measured_against_a_geom() -> None:
+    state = _bodies_state()
+    proximity = Proximity(
+        volume_1=mojo.GeomMesh(
+            name=mojo.GeomName("ball_geom"), mesh=mojo.MeshName("cube")
+        ),
+        volume_2=_body("walls"),
+        dist_max=10.0,
+    )
+
+    assert proximity.get_proximity(state)[0] == pytest.approx(0.05)
+
+
+def test_a_body_is_measured_again_once_it_moves() -> None:
+    state = _bodies_state()
+    proximity = _body_proximity()
+    result = proximity.get_proximity(state)
+    assert proximity.get_proximity(state) is result
+
+    # the ball rises, away from the slab under it
+    state.data.qpos[2] += 0.1
+    mujoco.mj_forward(state.model, state.data)
+
+    assert proximity.get_proximity(state)[0] == pytest.approx(0.15)
+
+
+def test_a_method_changed_on_a_body_pair_takes_effect() -> None:
+    """The pairs of geoms made for the earlier method are not reused."""
+    state = _bodies_state()
+    proximity = _body_proximity()
+
+    for method in (
+        mojo.ProximityType.CONVEX_HULL,
+        mojo.ProximityType.FACE_TO_FACE,
+        mojo.ProximityType.CONVEX_HULL,
+    ):
+        proximity.fine_method = method
+        assert proximity.get_proximity(state)[3] == method
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("right", True), ("slab", False), ("grouped_geom", False)],
+)
+def test_geoms_can_collide_as_their_masks_allow(name: str, expected: bool) -> None:
+    state = _bodies_state()
+    geom, ball = (
+        mojo.GeomMesh(name=mojo.GeomName(each), mesh=mojo.MeshName("cube"))
+        for each in (name, "ball_geom")
+    )
+
+    assert geom.can_collide_with(state, ball) is expected
+    assert ball.can_collide_with(state, geom) is expected
+
+
+@pytest.mark.parametrize(
+    ("second", "message"),
+    [
+        (_body("bare"), "to have a mesh geom"),
+        (
+            mojo.GeomMesh(name=mojo.GeomName("right"), mesh=mojo.MeshName("cube")),
+            "same geom in both volumes",
+        ),
+    ],
+)
+def test_a_body_pair_which_cannot_be_measured_is_refused(
+    second: mojo.Body | mojo.GeomMesh, message: str
+) -> None:
+    state = _bodies_state()
+    proximity = Proximity(volume_1=_body("walls"), volume_2=second, dist_max=10.0)
+
+    with pytest.raises(ValueError, match=message):
+        proximity.get_proximity(state)
+
+
+def test_the_methods_for_two_meshes_refuse_a_body() -> None:
+    with pytest.raises(TypeError, match="only `get_proximity` measures"):
+        _body_proximity().get_convex_hull_proximity(_bodies_state())
 
 
 # --- telemetry metadata ---

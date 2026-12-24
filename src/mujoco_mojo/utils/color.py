@@ -1,3 +1,4 @@
+import hashlib
 import re
 from enum import StrEnum
 from typing import Any
@@ -275,6 +276,42 @@ class Color(StrEnum):
     @classmethod
     def random_rgba(cls) -> Vec4:
         return np.append((rng.random(3)), 1)
+
+    @classmethod
+    def random_between(
+        cls,
+        start: str,
+        end: str,
+        *,
+        seed: str | int,
+        mid: str | None = None,
+        alpha: float = 1.0,
+    ) -> Vec4:
+        """
+        Picks a color at a random point on the ramp from one color to another. The same arguments give the same color on every run, so give each thing to be colored its own `seed`.
+
+        Args:
+            start (str): The color at one end of the ramp, as a `Color` or a hex code.
+            end (str): The color at the other end.
+            seed (str | int): What tells one pick from another, such as a geom's name.
+            mid (str, optional): A color the ramp passes through halfway.
+            alpha (float, optional): The opacity of the color picked. Defaults to 1.
+
+        Example:
+            ```python
+            Color.random_between(Color.ROSE_200, Color.ROSE_800, mid=Color.ROSE_500, seed="ring_0")
+            ```
+
+        """
+        stops = np.array(
+            [cls.rgba_of(c)[:3] for c in (start, mid, end) if c is not None]
+        )
+        # not `hash`, which differs between processes for a string
+        digest = hashlib.sha256(repr((stops.tolist(), alpha, seed)).encode()).digest()
+        fraction = int.from_bytes(digest[:8], "big") / 2**64
+        places = np.linspace(0, 1, len(stops))
+        rgb = [np.interp(fraction, places, channel) for channel in stops.T]
+        return np.array([*rgb, alpha])
 
     @property
     def rgba(self) -> Vec4:

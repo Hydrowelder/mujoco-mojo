@@ -2,13 +2,13 @@
 
 !!! abstract
 
-    **Proximity** measures the shortest distance between two parts while a model runs. It logs the distance and draws it as a line between the two nearest points, so you can see how close parts get without them having to touch.
+    **Proximity** measures the shortest distance between two meshes while a model runs. It logs the distance and draws it as a line between the two nearest points, so you can see how close they get without having to touch.
 
     <figure markdown="span">
         <video autoplay controls muted loop playsinline width="80%">
             <source src="proximity.mp4" type="video/mp4">
         </video>
-        <figcaption>Five balls falling through five rings at quarter speed, each pair measured a different way. Above each pair is its method, the distance in centimeters, its error and how long the calculation took.</figcaption>
+        <figcaption>Six balls falling through six rings with each pair measured a different way. Above each pair is its method, the distance in centimeters, its error and how long the calculation took.</figcaption>
     </figure>
 
     <!-- proximity.mp4 is made by running proximity_example.py, which runs it with record=True (set MUJOCO_GL=egl if there is no display) -->
@@ -17,14 +17,15 @@
 
 ## Choosing a Method
 
-Both parts must be **meshes**, which are surfaces built from flat triangles, used by a `GeomMesh` or a `SiteMesh`. The `fine_method` of a pair sets how the distance between them is measured, and you can change it mid-run, to `CAD_TO_CAD` too if both meshes came from STEP files. From roughest to most exact, the choices are:
+Each volume is a **mesh**, which is a surface built from flat triangles, used by a `GeomMesh` or a `SiteMesh`, or a [`Body`](#measuring-a-body) made of meshes. The `fine_method` of a pair sets how the distance between them is measured, and you can change it mid-run, to `CAD_TO_CAD` too if both meshes came from STEP files. From roughest to most exact, the choices are:
 
 | Method                  | How it measures                             | Meshed?          | Benefits                                     | Drawbacks                                           | Use it when                            |
 | ----------------------- | ------------------------------------------- | ---------------- | -------------------------------------------- | --------------------------------------------------- | -------------------------------------- |
-| `SPHERE_TO_SPHERE`      | A sphere around each part                   | :material-check: | Fastest                                      | Reads low unless the parts are round                | A rough warning is enough              |
-| `CONVEX_HULL` (default) | Each part as if shrink-wrapped              | :material-check: | Very fast                                    | Holes and hollows count as solid                    | No hole or hollow matters              |
+| `SPHERE_TO_SPHERE`      | A sphere around each mesh                   | :material-check: | Fastest                                      | Reads low unless the meshes are round               | A rough warning is enough              |
+| `CONVEX_HULL` (default) | Each mesh as if shrink-wrapped              | :material-check: | Very fast                                    | Holes and hollows count as solid                    | No hole or hollow matters              |
+| [CoACD pieces][coacd]   | `CONVEX_HULL` on each convex piece          | :material-check: | Holes stay open, for collisions too          | The mesh has to be split, and holes read small      | A mesh with a hole has to collide      |
 | `VERTEX_TO_FACE`        | Corners of each mesh to the other's surface | :material-check: | Measures into holes and hollows              | Slow, and can read high where two edges are closest | Rarely, since `FACE_TO_FACE` is better |
-| `FACE_TO_FACE`          | One mesh surface to the other               | :material-check: | Measures into holes and hollows, and is fast | Slower than `CONVEX_HULL`                           | A part has a hole or hollow            |
+| `FACE_TO_FACE`          | One mesh surface to the other               | :material-check: | Measures into holes and hollows, and is fast | Slower than `CONVEX_HULL`                           | A mesh has a hole or hollow            |
 | [`CAD_TO_CAD`][cad]     | The original CAD shapes                     | :material-close: | Exact                                        | Slower, and needs STEP files                        | The small error of a mesh is too much  |
 
 A **meshed** method works from a faceted mesh, which only approximate a round surface, so there it is only as accurate as the mesh is fine.
@@ -33,7 +34,7 @@ A **meshed** method works from a faceted mesh, which only approximate a round su
 
 ## Measuring a Pair
 
-The example on this page drops five balls through five rings, one pair for each method, with the balls' contacts turned off so they can fall through. Each ball is also shifted slightly toward the camera instead of falling straight through the center of the ring.
+The example on this page drops six balls through six rings. Five pairs use one method each, with the ball's contacts turned off so it can fall through, and one more ring is [split with CoACD][coacd]. Each ball is also shifted slightly toward the camera instead of falling straight through the center of the ring.
 
 In the runtime function, make a [`Proximity`][mujoco_mojo.utils.proximity.Proximity] from two volumes and register it with the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager]. Call `request` to log it to the trial's telemetry:
 
@@ -48,7 +49,7 @@ The `channels` are what gets logged, under `Proximities/<volume_1>_to_<volume_2>
 - `prox_type` is the method that gave the distance.
 - `calc_time` is how long the calculation took on your computer, in the model's time unit.
 
-You can also read a pair at any step, which is how a runtime acts on a distance. Mojo calculates a pair at most once per time step, so reading it again in the same step costs almost nothing. The example compares each reading with the true distance, which a ball and a ring have a formula for:
+You can also read a pair at any step, which is how a runtime acts on a distance. Mojo only calculates a pair again once one of its volumes has moved or rotated, so reading it twice costs almost nothing. Right after `rm.step`, a read measures the positions from before the step, as `state.data.xpos` does. The example compares each reading with the true distance, which a ball and a ring have a formula for:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:read"
@@ -60,9 +61,9 @@ The run ends with each ball level with its ring, 8.31 cm from it. `CAD_TO_CAD` g
 
 ## Measuring Only When Close
 
-`dist_max` sets how close two parts have to be before the `fine_method` runs. Further apart than that, the `coarse_method` gives the distance. By default it is a quick estimate from a sphere around each part. In the example `dist_max` is 0.1 m, so the video's labels say "estimate" until the balls get near their rings.
+`dist_max` sets how close two meshes have to be before the `fine_method` runs. Further apart than that, the `coarse_method` gives the distance. By default it is a quick estimate from a sphere around each. In the example `dist_max` is 0.1 m, so the video's labels say "estimate" until the balls get near their rings.
 
-A sphere is a poor estimate of a long or thin part, so for `VERTEX_TO_FACE`, `FACE_TO_FACE` and `CAD_TO_CAD` between two geoms the `coarse_method` can be `CONVEX_HULL`:
+A sphere is a poor estimate of a long or thin mesh, so for `VERTEX_TO_FACE`, `FACE_TO_FACE` and `CAD_TO_CAD` between two geoms the `coarse_method` can be `CONVEX_HULL`:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:coarse"
@@ -80,6 +81,32 @@ d_\text{fine} & \text{otherwise}
 $$
 
 where $d_\text{fine}$ comes from the `fine_method`.
+
+---
+
+## Measuring a Body
+
+A volume can also be a `Body`, for a shape made of several meshes. The pair gives the smallest distance between any of its mesh geoms and the other volume, with one line and one set of signals named after the body. Child bodies are not included.
+
+---
+
+## Splitting a Mesh with CoACD
+
+MuJoCo collides a mesh as its convex hull, which fills any hole. In this example a ring in one piece acts as a solid disk, so nothing passes through it and `CONVEX_HULL` reads zero through the hole. [CoACD](https://github.com/SarahWeiii/CoACD) splits a mesh into pieces that are each nearly convex, which MuJoCo then collides one by one. Use it when a mesh with a hole or hollow has to collide correctly. If you only need the distance, `FACE_TO_FACE` takes a single pair and reads closer.
+
+CoACD comes with the [`cad` extra](#measuring-cad-shapes). `Mesh.decompose_mesh` splits an STL or OBJ file into a mesh for each piece. It takes a few seconds, so cache the result if your analysis does not vary the geometry:
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:coacd"
+```
+
+Give the body a geom for each piece's mesh, and give the pair the [body](#measuring-a-body):
+
+``` python
+--8<-- "docs/user-guides/features/proximity/proximity_example.py:body"
+```
+
+The ball above the split ring keeps its contacts and still falls through the hole. Level with the ring, the 12 pieces read 7.58 cm where the true distance is 8.31 cm, since each piece's hull reaches a little into the hole. A smaller `threshold` makes more pieces that follow the shape more closely, at the cost of increased runtime.
 
 ---
 
@@ -121,7 +148,7 @@ Make each mesh from a STEP file with `Mesh.new_from_cad`. STEP is the only CAD f
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:cad"
 ```
 
-Then make the pair with `fine_method=mojo.ProximityType.CAD_TO_CAD`, as for any other. Mojo finds the CAD file behind each mesh for you, and a part inside another solid part reads zero.
+Then make the pair with `fine_method=mojo.ProximityType.CAD_TO_CAD`, as for any other. Mojo finds the CAD file behind each mesh for you, and a shape inside another solid one reads zero.
 
 The model needs a unit system (`mojo_model.us`), the same one you give `new_from_cad`. A STEP file that states no unit is read as millimeters, which you can correct with `scale`.
 
@@ -129,23 +156,23 @@ MuJoCo still draws and collides the mesh, filling in its holes and hollows as fo
 
 Running a trial copies the STEP files into the job with the meshes, so the originals are not needed afterward. A STEP file that no longer matches its mesh, for instance because it changed, is refused on the first measurement.
 
-`new_from_cad` meshes the file every time it is called, which in a Monte Carlo is every trial, and a detailed part takes a while. Cache the result so each process meshes it once:
+`new_from_cad` meshes the file every time it is called, which in a Monte Carlo is every trial, and a detailed shape takes a while. Cache the result so each process meshes it once:
 
 ``` python
 --8<-- "docs/user-guides/features/proximity/proximity_example.py:cache"
 ```
 
-Hand out copies as this does, because bundling rewrites the paths of the mesh it is given and a later job would not find the files. For a detailed part, also give `new_from_cad` a `save_dir`, so its vertices are not written into every trial's XML.
+Hand out copies as this does, because bundling rewrites the paths of the mesh it is given and a later job would not find the files. For a detailed mesh, also give `new_from_cad` a `save_dir`, so its vertices are not written into every trial's XML.
 
 !!! warning "Exact is slow"
 
-    The more faces a CAD shape has, the longer it takes. The ball and ring have one face each and take about 2 ms a step, ten times as long as `FACE_TO_FACE`, and a detailed part takes far longer. Use `dist_max` and a `CONVEX_HULL` coarse method so it only runs when the parts are close.
+    The more faces a CAD shape has, the longer it takes. The ball and ring have one face each and take about 2 ms a step, ten times as long as `FACE_TO_FACE`, and a detailed shape takes far longer. Use `dist_max` and a `CONVEX_HULL` coarse method so it only runs when the meshes are close.
 
 ---
 
 ## All Code
 
-Running the example needs the [`cad` extra](#measuring-cad-shapes), since its meshes come from STEP files.
+Running the example needs the [`cad` extra](#measuring-cad-shapes), since it makes meshes from STEP files and splits one with CoACD.
 
 ??? example "All Code"
 
@@ -157,6 +184,7 @@ Running the example needs the [`cad` extra](#measuring-cad-shapes), since its me
 
 !!! success
 
-    You can now measure how close two parts get, log it, act on it during a run, and stop measuring when it no longer matters.
+    You can now measure how close two meshes get, log it, act on it during a run, and stop measuring when it no longer matters.
 
 [cad]: #measuring-cad-shapes
+[coacd]: #splitting-a-mesh-with-coacd

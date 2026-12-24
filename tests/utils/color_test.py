@@ -96,6 +96,39 @@ def test_rgb_property() -> None:
     assert np.array_equal(rgb, rgba[:3])
 
 
+def test_a_random_color_between_others_stays_on_their_ramp() -> None:
+    picks = np.array(
+        [
+            Color.random_between("#000000", "#FFFFFF", seed=seed, alpha=0.5)
+            for seed in range(200)
+        ]
+    )
+    # black to white is gray all the way, and the picks spread over it
+    assert np.array_equal(picks[:, 0], picks[:, 1])
+    assert picks[:, 0].min() < 0.1
+    assert picks[:, 0].max() > 0.9
+    assert np.all(picks[:, 3] == 0.5)
+
+    # through red, so a pick never has more blue or green than red
+    for seed in range(50):
+        r, g, b, _ = Color.random_between(
+            Color.BLACK, Color.WHITE, mid="#FF0000", seed=seed
+        )
+        assert r >= g == b
+
+
+def test_a_random_color_repeats_with_the_same_seed() -> None:
+    """The value is written out, so a pick that changed between runs or processes would fail."""
+    first = Color.random_between("#000000", "#FFFFFF", seed="ring_0")
+    assert np.array_equal(
+        first, Color.random_between("#000000", "#FFFFFF", seed="ring_0")
+    )
+    assert not np.array_equal(
+        first, Color.random_between("#000000", "#FFFFFF", seed="ring_1")
+    )
+    assert first[0] == pytest.approx(0.7504260740919416)
+
+
 def test_rgba_of_takes_a_name_or_a_hex_code() -> None:
     """A color setting holds either, and a hex code with no name was a `KeyError`."""
     assert np.array_equal(Color.rgba_of("PURPLE_500"), Color.PURPLE_500.rgba)

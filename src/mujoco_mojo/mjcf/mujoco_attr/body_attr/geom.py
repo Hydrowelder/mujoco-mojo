@@ -257,6 +257,16 @@ class GeomBase(XMLModel, ABC):
         """Returns the radius of a bounding sphere of the geom."""
         return float(state.model.geom_rbound[self.get_id(state.model)])
 
+    def can_collide_with(self, state: MjState, other: GeomBase) -> bool:
+        """Whether `contype` and `conaffinity` let the two geoms collide. An explicit contact pair is not considered."""
+        # the compiled model has what default classes set, which the fields of this object do not
+        model = state.model
+        first, second = self.get_id(model), other.get_id(model)
+        return bool(
+            model.geom_contype[first] & model.geom_conaffinity[second]
+            or model.geom_contype[second] & model.geom_conaffinity[first]
+        )
+
     def rt_pos(self, state: MjState) -> Vec3:
         """Returns the world position of the center of the geom."""
         return state.data.geom_xpos[self.get_id(state.model)]
