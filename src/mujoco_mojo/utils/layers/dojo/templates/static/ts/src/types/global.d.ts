@@ -146,6 +146,11 @@ declare global {
     mojoLabToggleBypass?(): void;
     mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
     mojoDrawNote?: typeof import("../lib/note-draw").drawNoteText;
+    // set by the script lib/mermaid-loader.ts fetches. only what the Dojo calls
+    mermaid?: {
+      initialize(config: object): void;
+      render(id: string, source: string): Promise<{ svg: string }>;
+    };
     mojoLabGroup?(): void;
     mojoLabUngroup?(): void;
     mojoLabTrim: Pick<

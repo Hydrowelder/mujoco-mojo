@@ -16,7 +16,7 @@ from mujoco_mojo.settings import SensAIFeatures
 from mujoco_mojo.utils.dataframe import ColumnManifest
 from mujoco_mojo.utils.log import get_logger
 
-from ..deps import SensAIDeps
+from ..deps import DIAGRAMS, SensAIDeps
 from ..model import usage_limits
 from ..tool_trace import EventHandler
 from .column_manifest import column_manifest_agent
@@ -108,9 +108,11 @@ def turned_off(features: SensAIFeatures) -> list[str]:
 
 @chat_agent.instructions
 def _feature_instructions(ctx: RunContext[SensAIDeps]) -> str:
-    """Where docs questions go, when the docs agent is on, and which features are off, so a request for one is answered with that and not with whatever tool is left."""
+    """Where docs questions go, when the docs agent is on, which features are off, so a request for one is answered with that and not with whatever tool is left, and that diagrams can be drawn, when they can."""
     features = ctx.deps.features
     parts = [_DOCS_ROUTING] if features.docs else []
+    if ctx.deps.diagrams:
+        parts.append(DIAGRAMS)
     specialists = (
         features.docs,
         features.plot,
@@ -277,6 +279,7 @@ async def ask_docs_agent(
         usage=ctx.usage,
         usage_limits=usage_limits(ctx.deps.max_requests),
         event_stream_handler=_watch(ctx, "docs"),
+        instructions=DIAGRAMS if ctx.deps.diagrams else None,
     )
     ctx.deps.docs_answer = result.output
     return result.output

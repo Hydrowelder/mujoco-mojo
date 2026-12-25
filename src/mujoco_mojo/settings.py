@@ -708,6 +708,12 @@ class DojoSettings(BaseModel):
         description="Password for the Dojo dashboard's HTTP Basic Auth (username ignored). Applies every launch unless `--password` overrides it. Only a masked placeholder is saved - see `MUJOCO_MOJO_DOJO__PASSWORD`.",
     )
 
+    library_folder: Path | None = Field(
+        default=None,
+        title="Library Folder",
+        description="A folder with your copies of `mermaid.min.js` and `tex-svg.js`, which the Dojo uses instead of a CDN. Unset, it is `libraries` in Mojo's data folder.",
+    )
+
     hide_invalid_profiles: bool = Field(
         default=False,
         title="Hide Invalid Profiles",

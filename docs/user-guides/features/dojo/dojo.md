@@ -84,10 +84,19 @@ Dojo is fully responsive. Whether you are checking a 10,000-trial run from a 4K 
 
 ### Offline-First Reliability
 
-Dojo is a **zero-dependency** suite. All assets, scripts (including Plotly.js), and styles are bundled locally within the package.
+Dojo is a **zero-dependency** suite. All assets, scripts (including Plotly.js), and styles are bundled locally within the package, apart from the two libraries that draw diagrams and math (below).
 
-- **Air-Gapped Support:** Dojo does not require an internet connection or external CDNs to function. This guarantees that your visualization tools will work perfectly on isolated compute clusters or in secure lab environments.
+- **Air-Gapped Support:** Dojo does not require an internet connection or external CDNs to function. This guarantees that your visualization tools will work perfectly on isolated compute clusters or in secure lab environments. The two exceptions are mermaid diagrams (in SensAI replies and Signal Lab notes) and `$...$` math in plot labels and Signal Lab notes: the library that draws each is fetched from the jsDelivr CDN the first time it is needed, and without it they show as typed. SensAI also asks the CDN whether it is there when you send a message, so that the model is only offered diagrams when they can be drawn.
 - **Low Latency:** Because all resources are served locally, the interface remains snappy and responsive regardless of your network's external bandwidth.
+
+To have diagrams and math without a connection, download the two files on a machine that has one:
+
+```bash
+curl -O https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js
+curl -O https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js
+```
+
+Then put them, under those names, in the `libraries` folder of Mojo's data folder (`~/.local/share/mujoco-mojo/libraries` on Linux) on the machine running the Dojo, or in any folder you name with `dojo.library_folder`, such as one a team shares. Reload the page and the Dojo takes them from there. It only runs the versions above, so download them again if an upgrade of Mojo changes these addresses.
 
 ---
 

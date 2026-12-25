@@ -3853,6 +3853,7 @@
     <!-- canvas area -->
     <!-- mojo:lab-close-tab is handled by the tab_strip macro's own root, not here -->
     <div class="flex-1 relative overflow-hidden"
+         x-data="{ labLoading: true }"
          @mojo:lab-pick-column.document="nodePickingColumn = $event.detail.nodeId"
          @mojo:lab-pick-quat.document="nodePickingQuat = $event.detail.nodeId"
          @mojo:lab-pick-origin.document="nodePickingOrigin = $event.detail.nodeId"
@@ -3871,18 +3872,24 @@
              }
              mojoLabSetContext(columns, labSchemas, labName, signalDescriptions, signalEnums);
              mojoLabArrangeNew(tab);
-         })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'))"
+             labLoading = false;
+         })).catch(() => { labLoading = false; $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'); })"
          x-init="
-             const _labInitCanvas = () => loadLiteGraph().then(() => $nextTick(() => {
-                 const el = document.getElementById('lab-canvas');
-                 const tab = labTabs.find(t => t.id === labActiveTabId);
-                 mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
-                 if (el) {
-                     mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
-                 }
-                 mojoLabSetContext(columns, labSchemas, labName, signalDescriptions, signalEnums);
-                 mojoLabArrangeNew(tab);
-             })).catch(() => $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'));
+             const _labInitCanvas = () => {
+                 // LiteGraph is missing until the first load, and again after one that failed
+                 labLoading = !window.LiteGraph;
+                 loadLiteGraph().then(() => $nextTick(() => {
+                     const el = document.getElementById('lab-canvas');
+                     const tab = labTabs.find(t => t.id === labActiveTabId);
+                     mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
+                     if (el) {
+                         mojoLabInit(el, columns, labGraph, tab ? tab.viewport : null);
+                     }
+                     mojoLabSetContext(columns, labSchemas, labName, signalDescriptions, signalEnums);
+                     mojoLabArrangeNew(tab);
+                     labLoading = false;
+                 })).catch(() => { labLoading = false; $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'); });
+             };
              $watch('labOpen', (open) => {
                  try { localStorage.setItem('mojo:lab:open', open ? '1' : '0'); } catch {}
                  if (!open) _saveTabs();
@@ -3899,6 +3906,10 @@
                 class="absolute inset-0 outline-none"
                 @change="labGraph = mojoLabSerialize()">
         </canvas>
+
+        <div x-show="labLoading" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
 
         <!-- ── lineage: what the open lab is built from, and what is built on it ── -->
         <div x-data="labLineage()"

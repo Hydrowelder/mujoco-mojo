@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.types import Scope
 
-from mujoco_mojo.meta import DOCS_ASSETS_DIR, DOCS_SOURCE_DIR
+from mujoco_mojo.meta import DOCS_ASSETS_DIR, DOCS_SOURCE_DIR, LIBRARIES_DIR
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus, JobType
 
@@ -20,6 +20,7 @@ __all__ = [
     "VITE_DEV",
     "asset_url",
     "is_localhost",
+    "libraries",
     "set_globals",
     "static",
     "template_globals",
@@ -66,6 +67,27 @@ static = _RevalidatedStaticFiles(
         )
     ],
 )
+
+# the files the frontend takes from a CDN, under the names they download as
+LIBRARY_FILES = frozenset({"mermaid.min.js", "tex-svg.js"})
+
+
+class _UserLibraries(_RevalidatedStaticFiles):
+    """The user's own copies of `LIBRARY_FILES`, and nothing else in their folder."""
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        if path not in LIBRARY_FILES:
+            return "", None
+        # read on each request, so changing the setting needs no restart
+        folder = MujocoMojoSettings().dojo.library_folder or LIBRARIES_DIR
+        file = folder.expanduser() / path
+        try:
+            return str(file), file.stat()
+        except OSError:
+            return "", None
+
+
+libraries = _UserLibraries(check_dir=False)
 
 # the same dict as `templates.env.globals`, typed for what it holds: jinja2 builds that dict from
 # an unannotated literal of its own helpers, so a type checker infers a value type that

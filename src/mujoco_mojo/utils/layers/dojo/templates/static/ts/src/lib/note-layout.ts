@@ -1,5 +1,5 @@
-// where the words and formulas of a Signal Lab note go, so the canvas can draw them. the sizes are asked of `measure`,
-// which keeps this free of a canvas and of MathJax
+// where the words, formulas and diagrams of a Signal Lab note go, so the canvas can draw them. the sizes are asked of
+// `measure`, which keeps this free of a canvas, MathJax and mermaid
 
 import { splitMath, type Formula } from "./plot-text";
 
@@ -14,11 +14,14 @@ export interface Measure {
   text(text: string): number;
   // null while a formula has no drawing, which is then set as the words it was typed in
   math(formula: Formula): MathBox | null;
+  // the size of a mermaid diagram as it was drawn, or null when it cannot be, which is then set as its words
+  diagram(source: string): { width: number; height: number } | null;
 }
 
 export type Placed =
   | { kind: "text"; text: string; x: number; y: number }
-  | { kind: "math"; formula: Formula; x: number; y: number; width: number; height: number };
+  | { kind: "math"; formula: Formula; x: number; y: number; width: number; height: number }
+  | { kind: "diagram"; source: string; x: number; y: number; width: number; height: number };
 
 export interface NoteLayout {
   items: Placed[];
@@ -29,15 +32,31 @@ type Token =
   | { kind: "word"; text: string; spaceBefore: boolean }
   | { kind: "formula"; formula: Formula; spaceBefore: boolean }
   | { kind: "display"; formula: Formula; spaceBefore: boolean }
+  | { kind: "diagram"; source: string; typed: string }
   | { kind: "break" };
 
 const TEXT_ASCENT = 11;
 const TEXT_DESCENT = 3;
 
+// a ```mermaid fence on lines of its own, with the line ends around it, which the diagram's own lines stand in for
+const DIAGRAM = /\n?^([ \t]*```mermaid[ \t]*\n([\s\S]*?)\n[ \t]*```)[ \t]*$\n?/m;
+
 function tokens(text: string): Token[] {
+  const fence = DIAGRAM.exec(text);
+  if (!fence) return wordTokens(splitMath(text));
+  const [whole, typed = "", source = ""] = fence;
+  return [
+    ...tokens(text.slice(0, fence.index)),
+    { kind: "diagram", source, typed },
+    ...tokens(text.slice(fence.index + whole.length)),
+  ];
+}
+
+// `parts` of a note's text as words and formulas
+function wordTokens(parts: ReturnType<typeof splitMath>): Token[] {
   const found: Token[] = [];
   let spaced = false;
-  for (const part of splitMath(text)) {
+  for (const part of parts) {
     if (typeof part !== "string") {
       found.push({ kind: part.display ? "display" : "formula", formula: part, spaceBefore: spaced });
       spaced = false;
@@ -94,9 +113,36 @@ export function layoutNote(text: string, width: number, measure: Measure, lineHe
     x += gap + size;
   };
 
-  for (const token of tokens(text)) {
+  const queue = tokens(text);
+  for (let token = queue.shift(); token; token = queue.shift()) {
     if (token.kind === "break") {
       finish(true);
+      continue;
+    }
+    if (token.kind === "diagram") {
+      finish(false);
+      const size = measure.diagram(token.source);
+      if (!size) {
+        // its lines as words, math and all left as typed
+        queue.unshift(...wordTokens([token.typed]), { kind: "break" });
+        continue;
+      }
+      // shrunk to the note when it is wider, and never grown
+      const scale = Math.min(1, width / (size.width || 1));
+      const source = token.source;
+      line.items.push({
+        place: (top) => ({
+          kind: "diagram",
+          source,
+          x: (width - size.width * scale) / 2,
+          y: top,
+          width: size.width * scale,
+          height: size.height * scale,
+        }),
+        ascent: size.height * scale,
+        descent: 0,
+      });
+      finish(false);
       continue;
     }
     const box = token.kind === "word" ? null : measure.math(token.formula);

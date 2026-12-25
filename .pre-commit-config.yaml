@@ -4,8 +4,6 @@ repos:
     hooks:
       - id: check-added-large-files
         args: ["--maxkb=500"]
-        # MathJax ships as one 2 MB file, copied from its npm package by the Dojo's build
-        exclude: ^src/mujoco_mojo/utils/layers/dojo/templates/static/dist/vendored/mathjax-tex-svg\.js$
   - repo: local
     hooks:
       - id: fix-smart-quotes

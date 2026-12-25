@@ -3,14 +3,37 @@ import { describe, expect, it } from "vitest";
 import { layoutNote, type Measure } from "./note-layout";
 
 // six pixels a character, and a formula as wide as its TeX has characters
-const PLAIN: Measure = { text: (words) => words.length * 6, math: () => null };
+const PLAIN: Measure = { text: (words) => words.length * 6, math: () => null, diagram: () => null };
 const WITH_MATH: Measure = {
-  text: PLAIN.text,
+  ...PLAIN,
   math: (formula) => ({ width: formula.tex.length * 6, height: formula.display ? 30 : 20, baseline: formula.display ? 18 : 14 }),
 };
 
 const texts = (text: string, width: number, measure: Measure = PLAIN) =>
   layoutNote(text, width, measure).items.flatMap((item) => (item.kind === "text" ? [[item.text, item.x, item.y]] : []));
+
+describe("layoutNote with a mermaid block", () => {
+  const NOTE = "see\n```mermaid\ngraph TD\n  a-->b\n```\nbelow";
+
+  it("sets the diagram on lines of its own, shrunk to the width and centered", () => {
+    const sized: Measure = { ...PLAIN, diagram: (source) => ({ width: source === "graph TD\n  a-->b" ? 400 : 0, height: 100 }) };
+
+    const layout = layoutNote(NOTE, 200, sized);
+
+    expect(layout.items).toEqual([
+      { kind: "text", text: "see", x: 0, y: 11 },
+      { kind: "diagram", source: "graph TD\n  a-->b", x: 0, y: 14, width: 200, height: 50 },
+      { kind: "text", text: "below", x: 0, y: 14 + 53 + 11 },
+    ]);
+    expect(layoutNote(NOTE, 600, sized).items[1]).toMatchObject({ x: 100, width: 400, height: 100 });
+  });
+
+  it("sets one that cannot be drawn as the lines it was typed in, with no math in them", () => {
+    const layout = layoutNote("```mermaid\ngraph TD\n$x$\n```", 200, WITH_MATH);
+
+    expect(layout.items.map((item) => (item.kind === "text" ? item.text : item.kind))).toEqual(["```mermaid", "graph", "TD", "$x$", "```"]);
+  });
+});
 
 describe("layoutNote", () => {
   it("sets words one after another with a space between, and wraps at the width", () => {

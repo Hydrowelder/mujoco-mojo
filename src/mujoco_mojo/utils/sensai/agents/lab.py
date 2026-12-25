@@ -13,7 +13,7 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import LabGraph
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
-from ..deps import SensAIDeps
+from ..deps import DIAGRAMS, SensAIDeps
 from ..tools import lab_check, lab_units, signal_search
 from ..tools import lab_graph_delta as engine
 from ..tools.model_patch import PatchError
@@ -216,6 +216,12 @@ async def trial_values(ctx: RunContext[SensAIDeps]) -> str:
 
 
 lab_agent.instructions(users_words)
+
+
+@lab_agent.instructions
+def _diagrams(ctx: RunContext[SensAIDeps]) -> str:
+    """That a note can hold a diagram, when the browser can draw one."""
+    return DIAGRAMS if ctx.deps.diagrams else ""
 
 
 def _variables(deps: SensAIDeps) -> dict[str, lab_variables.TrialVariable]:

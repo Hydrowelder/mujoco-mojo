@@ -111,6 +111,7 @@ dojo_app = FastAPI(title="MuJoCo Mojo Dojo", lifespan=lifespan)
 # for a Dojo viewed over a slow link. Starlette leaves the status stream (text/event-stream), audio and video uncompressed, so live updates and seeking still work
 dojo_app.add_middleware(GZipMiddleware, minimum_size=1000)
 dojo_app.mount("/mojo-static", shared.static, name="mojo_static")
+dojo_app.mount("/mojo-libraries", shared.libraries, name="mojo_libraries")
 
 
 def _serve_favicon_asset(filename: str) -> FileResponse:

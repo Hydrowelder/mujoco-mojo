@@ -3594,6 +3594,25 @@ class TestChatRoute:
         assert "route every such request" in prompt
         assert "go to ask_docs_agent" in prompt
 
+    @pytest.mark.parametrize("diagrams", [True, False])
+    def test_the_agents_hear_of_diagrams_only_when_they_can_be_drawn(
+        self, diagrams: bool
+    ) -> None:
+        deps = make_deps(None)
+        deps.diagrams = diagrams
+        # the chat agent's request, then the docs agent's, whose answer the chat agent passes on word for word
+        seen: list[str] = []
+
+        def look(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            seen.append(instructions(messages))
+            if len(seen) == 1:
+                return call("ask_docs_agent", request="how?")(messages)
+            return say("ok")(messages)
+
+        asyncio.run(chat_agent.run("how?", model=FunctionModel(look), deps=deps))
+
+        assert ["mermaid" in prompt for prompt in seen[:2]] == [diagrams, diagrams]
+
     @pytest.mark.parametrize(
         ("feature", "tool", "title"),
         [

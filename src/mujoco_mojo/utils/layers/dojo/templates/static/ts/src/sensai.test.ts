@@ -32,6 +32,9 @@ import {
 } from "./lib/sensai";
 import type { VersusState } from "./lib/plot-profile";
 
+// asking whether the CDN is there is a request of its own, which the fake fetch here would have to answer
+vi.mock("./lib/mermaid-loader", () => ({ canDrawDiagrams: () => Promise.resolve(false), loadMermaid: () => Promise.reject(new Error("none")) }));
+
 // the component object itself, not a copy of its logic: its methods are called
 // on a real `sensai()` with the browser's storage and a fake `fetch` behind it
 type SensAI = {

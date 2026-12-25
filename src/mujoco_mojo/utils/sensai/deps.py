@@ -18,6 +18,13 @@ from .tool_trace import ToolTrace
 from .tools.lab_graph_delta import LabDraft
 from .tools.tour import PageControl, TourStep
 
+DIAGRAMS = (
+    "The user's chat, and the Signal Lab's Note nodes, draw a ```mermaid code block as a diagram. "
+    "Where a flow of steps or how parts connect is clearer drawn than told, you may include one short one, "
+    "whatever other limits you have on code blocks."
+)
+"""What an agent that writes for the Dojo is told when the message says diagrams can be drawn, which it is not told otherwise."""
+
 
 @dataclass
 class SensAIDeps:
@@ -79,6 +86,9 @@ class SensAIDeps:
 
     controls: list[PageControl] = field(default_factory=list)
     """The buttons, links and fields of the page the message was sent from, which the tutorial agent builds a tour from. Empty when the message did not say."""
+
+    diagrams: bool = False
+    """Whether the browser can draw mermaid diagrams, which it fetches from a CDN."""
 
     asks_how: bool = False
     """Whether the chat agent took the message as asking how to do something, which a hand-off tool records."""

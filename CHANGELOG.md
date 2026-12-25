@@ -24,6 +24,7 @@
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
+    - It draws mermaid diagrams in its replies, as do Signal Lab notes, with mermaid fetched from a CDN
     - A Continue button on its reply goes on after a message runs out of model requests
     - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
 - Signal Lab nodes
@@ -65,6 +66,8 @@
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
 - The Signal Lab's canvas, nodes, and menus follow the light theme
 - A danger confirmation in the Dojo is confirmed by holding its button or Enter, and the button fills as you hold
+- The Dojo fetches the library that draws `$...$` math from a CDN, or takes your own copy from the folder named by `dojo.library_folder`
+- The downloads are smaller: the wheel no longer carries the Dojo's TypeScript sources and tests, nor the source archive the docs' images and videos
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 
 ### Removed

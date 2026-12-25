@@ -410,6 +410,7 @@ describe("chatRequestBody", () => {
   it("is the message, the history, and the plot config", () => {
     const body = chatRequestBody("what now", [msg({ content: "earlier" }), msg({ content: "what now" })], '{"title":"T"}', null);
     expect(body).toEqual({
+      diagrams: false,
       message: "what now",
       message_history: [{ role: "user", content: "earlier" }],
       all_columns: [],

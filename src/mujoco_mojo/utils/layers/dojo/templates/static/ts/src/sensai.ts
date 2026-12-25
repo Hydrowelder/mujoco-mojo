@@ -947,6 +947,8 @@ function sensai() {
       try {
         const pending = tab.messages[tab.messages.length - 1];
         if (!pending || pending.role !== "user") return;
+        // asked ahead of reading the plot, so nothing comes between reading it and sending it
+        const diagrams = await import("./lib/mermaid-loader").then((loader) => loader.canDrawDiagrams()).catch(() => false);
         // read now, not when the message was sent: the request ahead of this
         // one may have changed the plot since
         const currentPlotConfigJson = localStorage.getItem("mojo_mosaic_config");
@@ -968,6 +970,7 @@ function sensai() {
               listControls(),
               this._sentLab,
               readOtherPlots(),
+              diagrams,
             ),
           ),
           signal: controller.signal,
@@ -1411,14 +1414,22 @@ async function initSensAICodeBlocks(container: HTMLElement): Promise<boolean> {
     for (const el of blocks) el.removeAttribute("data-cm-init");
     return false;
   }
+  const diagrams: Promise<void>[] = [];
   for (const el of blocks) {
     try {
       const code = decodeURIComponent(el.getAttribute("data-code") ?? "");
       const rawLang = el.getAttribute("data-lang");
-      codeView.showCode(el, code, rawLang ? decodeURIComponent(rawLang) : "");
+      const lang = rawLang ? decodeURIComponent(rawLang) : "";
+      codeView.showCode(el, code, lang);
       addCopyButton(el, code, (text) => (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"));
+      // a mermaid block shows its source until the diagram takes its place, and keeps it when there can be none
+      if (lang.trim().toLowerCase() === "mermaid") {
+        // SensAI is on every page, so the drawing code comes with the first diagram
+        diagrams.push(import("./lib/mermaid").then(({ showDiagram }) => showDiagram(el, code)).catch(() => {}));
+      }
     } catch { /* the block's data-code or data-lang is malformed */ }
   }
+  await Promise.all(diagrams);
   return true;
 }
 

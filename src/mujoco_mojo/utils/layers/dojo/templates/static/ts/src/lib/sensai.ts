@@ -479,6 +479,7 @@ export function chatRequestBody(
   controls: PageControl[] = [],
   lab: OpenLab | null = null,
   otherPlots: object[] = [],
+  diagrams = false,
 ): object {
   return {
     message,
@@ -504,6 +505,8 @@ export function chatRequestBody(
     page,
     // what can be clicked there, which a Tutorial Mode tour is built from
     controls,
+    // whether a mermaid block in a reply will be drawn, so the model is told of diagrams only then
+    diagrams,
   };
 }
 

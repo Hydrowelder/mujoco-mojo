@@ -77,6 +77,9 @@ LAB_TRASH_DIR: Final[Path] = DATA_DIR / "lab_trash"
 SENSAI_DIR: Final[Path] = DATA_DIR / "sensai"
 """The Dojo's saved SensAI chats. They are the user's and not a job's, so running a job again keeps them and any job can continue one."""
 
+LIBRARIES_DIR: Final[Path] = DATA_DIR / "libraries"
+"""Where the Dojo looks for the user's own copies of the libraries it would fetch from a CDN, unless `dojo.library_folder` names another folder."""
+
 DOCS_SITES_DIR: Final[Path] = CACHE_DIR / "docs"
 """The docs sites `mujoco-mojo docs build` builds, a folder for each version (`v2.8.6`)."""
 

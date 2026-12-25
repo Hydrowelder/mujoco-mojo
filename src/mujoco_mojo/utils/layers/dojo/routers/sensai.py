@@ -287,6 +287,9 @@ class ChatRequest(BaseModel):
     controls: list[PageControl] = Field(default_factory=list)
     """The buttons, links and fields of that page, which Tutorial Mode builds a tour from."""
 
+    diagrams: bool = False
+    """Whether the browser can draw a mermaid block, which it knows by reaching the CDN mermaid comes from."""
+
 
 # ---------------------------------------------------------------------------
 # undo - cheap, deterministic, client-side history pop; no LLM involved
@@ -574,6 +577,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         max_requests=settings.sensai.max_requests,
         max_versus_trials=settings.sensai.max_versus_trials,
         features=settings.sensai.features,
+        diagrams=body.diagrams,
     )
 
     model = build_fallback_model()

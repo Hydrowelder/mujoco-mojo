@@ -132,6 +132,12 @@ fallback-version = "0.0.0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mujoco_mojo"]
+# the Dojo serves its built `dist/`, and only the dev server, run from a checkout, reads the sources
+exclude = ["/src/mujoco_mojo/utils/layers/dojo/templates/static/ts"]
+
+[tool.hatch.build.targets.sdist]
+# the docs' images and videos are most of the archive, and nothing is built from them
+exclude = ["/docs/**/*.gif", "/docs/**/*.mp4", "/docs/**/*.png", "/docs/**/*.jpg"]
 
 [tool.ruff]
 exclude = ["typings", "scripts/templating/sensor_template.py"]

@@ -1,12 +1,18 @@
-// MathJax, which plotly needs to draw math (KaTeX makes no SVG), fetched the first time a plot has some. it is a
-// classic <script> that vite.config.ts copies from its npm package, since it sets up its own global
+// MathJax, which plotly needs to draw math (KaTeX makes no SVG), fetched from the jsDelivr CDN the first time there
+// is some. it is 2 MB and only typesets math, which shows as typed without it
 
-import { added } from "./add-element";
+import { cdnScript } from "./cdn";
 import { fetchedOnce } from "./fetched-once";
 
-export const MATHJAX_SCRIPT = "/mojo-static/dist/vendored/mathjax-tex-svg.js";
+// to move to another version, change both, as in mermaid-loader.ts. this build holds its own glyphs
+export const MATHJAX_SCRIPT = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js";
+export const MATHJAX_INTEGRITY = "sha384-KKWa9jJ1MZvssLeOoXG6FiOAZfAgmzsIIfw8BXwI9+kYm0lPCbC6yTQPBC00F1/L";
+
+const script = cdnScript(MATHJAX_SCRIPT, MATHJAX_INTEGRITY);
 
 export const loadMathJax = fetchedOnce(async () => {
+  // asked first, so a plot is not left waiting on a network that never answers
+  await script.reach();
   // MathJax reads its settings from this global and then builds itself into it
   const settings = {
     // only plotly typesets: left on, MathJax would rewrite every `$` pair on the page
@@ -16,11 +22,9 @@ export const loadMathJax = fetchedOnce(async () => {
     tex: { packages: { "[-]": ["require", "autoload"] } },
   };
   window.MathJax = settings;
-  const script = Object.assign(document.createElement("script"), { src: MATHJAX_SCRIPT });
   try {
-    await added(script, MATHJAX_SCRIPT);
+    await script.add();
   } catch (error) {
-    script.remove();
     // plotly would take the bare settings for an unsupported MathJax
     delete window.MathJax;
     throw error;

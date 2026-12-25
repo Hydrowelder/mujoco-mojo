@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // a script tag the loader made, which a test settles by hand
-type Tag = EventTarget & { src: string; remove(): void };
+type Tag = EventTarget & { src: string; integrity?: string; remove(): void };
 
 // a stand-in for the page that keeps the tags added to its head and loads nothing, as litegraph-loader.test.ts has
 let head: Tag[];
@@ -21,6 +21,8 @@ beforeEach(() => {
   };
   vi.stubGlobal("document", { createElement, head: { appendChild: (tag: Tag) => head.push(tag) } });
   vi.stubGlobal("window", page);
+  // the CDN answers and the user has no copy of their own
+  vi.stubGlobal("fetch", vi.fn((address: string) => Promise.resolve({ ok: !address.startsWith("/"), status: 200 })));
 });
 
 afterEach(() => {
@@ -31,13 +33,17 @@ afterEach(() => {
 // a fresh copy of the loader, since it remembers a load that worked
 const freshLoader = () => import("./mathjax-loader");
 
+// the tag is added once the CDN has answered
+const tagAdded = () => vi.waitFor(() => expect(head).toHaveLength(1));
+
 describe("loadMathJax", () => {
   it("configures MathJax before its script runs, and waits for it to start", async () => {
-    const { loadMathJax, MATHJAX_SCRIPT } = await freshLoader();
+    const { loadMathJax, MATHJAX_SCRIPT, MATHJAX_INTEGRITY } = await freshLoader();
     let done = false;
     const loading = loadMathJax().then(() => (done = true));
+    await tagAdded();
 
-    expect(head.map((t) => t.src)).toEqual([MATHJAX_SCRIPT]);
+    expect(head.map((t) => [t.src, t.integrity])).toEqual([[MATHJAX_SCRIPT, MATHJAX_INTEGRITY]]);
     expect(page.MathJax).toEqual({
       startup: { typeset: false },
       tex: { packages: { "[-]": ["require", "autoload"] } },
@@ -56,12 +62,29 @@ describe("loadMathJax", () => {
   it("takes off a script that failed, with its settings, so the next call tries again", async () => {
     const { loadMathJax } = await freshLoader();
     const first = loadMathJax();
+    await tagAdded();
     head[0]!.dispatchEvent(new Event("error"));
     await expect(first).rejects.toThrow("could not load");
     expect(head).toEqual([]);
     expect("MathJax" in page).toBe(false);
 
     void loadMathJax();
-    expect(head).toHaveLength(1);
+    await tagAdded();
+  });
+
+  it("adds nothing when the CDN cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    const { loadMathJax } = await freshLoader();
+
+    await expect(loadMathJax()).rejects.toThrow("offline");
+
+    expect(head).toEqual([]);
+    expect("MathJax" in page).toBe(false);
+  });
+
+  it("names the version and the hash of the file it takes from the CDN", async () => {
+    const { MATHJAX_SCRIPT, MATHJAX_INTEGRITY } = await freshLoader();
+    expect(MATHJAX_SCRIPT).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/mathjax@\d+\.\d+\.\d+\//);
+    expect(MATHJAX_INTEGRITY).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
   });
 });
