@@ -6,6 +6,7 @@ import {
   isPlotlyPrefix,
   markAllRead,
   newNotification,
+  notificationText,
   notifierMessage,
   parseNotifications,
   plotlyLogMessage,
@@ -70,6 +71,16 @@ describe("newNotification", () => {
 
   it("passes the type through", () => {
     expect(newNotification("a", "weird", false, 1, 0).type).toBe("weird");
+  });
+});
+
+describe("notificationText", () => {
+  it("gives the local date and time, the severity and the message", () => {
+    // made from local parts, so the answer is the same in any time zone
+    const timestamp = new Date(2026, 0, 5, 9, 7, 3).getTime();
+    expect(notificationText(entry(1, { type: "error", message: "Trial 4 failed", timestamp }))).toBe(
+      "2026-01-05 09:07:03 [ERROR] Trial 4 failed",
+    );
   });
 });
 

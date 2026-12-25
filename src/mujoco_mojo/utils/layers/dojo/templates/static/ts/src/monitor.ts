@@ -250,7 +250,8 @@ function monitor() {
           clearInterval(interval);
           return;
         }
-        for (const shot of confettiShots(plan, timeLeft, Math.random)) {
+        const height = document.documentElement.clientHeight;
+        for (const shot of confettiShots(plan, timeLeft, Math.random, height)) {
           void confetti({ ...defaults, ...shot });
         }
       }, plan.intervalMs);

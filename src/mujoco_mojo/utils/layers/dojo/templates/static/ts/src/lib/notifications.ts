@@ -49,6 +49,16 @@ export function newNotification(
   };
 }
 
+// what copying a notification gives: when it came in local time, how severe, and what
+// it said, on one line as a log would have it
+export function notificationText(entry: NotificationEntry): string {
+  const at = new Date(entry.timestamp);
+  const two = (n: number): string => String(n).padStart(2, "0");
+  const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  const time = `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+  return `${date} ${time} [${entry.type.toUpperCase()}] ${entry.message}`;
+}
+
 // puts the entry first, in place, and drops the oldest past the limit
 export function prependNotification(
   list: NotificationEntry[],

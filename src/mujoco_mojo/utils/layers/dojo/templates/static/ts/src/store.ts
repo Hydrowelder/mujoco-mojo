@@ -25,6 +25,7 @@ import {
   isPlotlyPrefix,
   markAllRead,
   newNotification,
+  notificationText,
   notifierMessage,
   parseNotifications,
   plotlyLogMessage,
@@ -684,6 +685,10 @@ document.addEventListener("alpine:init", () => {
       );
       if (!(this.notifOpen)) (this.unreadCount)++;
       this._saveNotifications();
+    },
+
+    copyNotification(entry: NotificationEntry) {
+      return this.copyText(notificationText(entry));
     },
 
     openNotifications() {

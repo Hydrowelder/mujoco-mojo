@@ -83,7 +83,8 @@
   /* border-line gives the thumb a crisp edge regardless of what's behind
      it, rather than relying on fill-color contrast alone. */
   .toggle-thumb {
-    @apply absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white border border-line shadow transition-transform;
+    /* a pixel from each edge: inside its border the track is 2px smaller than w-10 h-6 */
+    @apply absolute top-px left-px w-5 h-5 rounded-full bg-white border border-line shadow transition-transform;
   }
   .toggle-thumb-on {
     @apply translate-x-4;

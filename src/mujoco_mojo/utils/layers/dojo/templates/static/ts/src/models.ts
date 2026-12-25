@@ -737,6 +737,7 @@ export interface DojoStore extends SettingsPanelState {
   addNotification(message: string, type: "success" | "error" | "info"): void;
   openNotifications(): void;
   clearNotifications(): void;
+  copyNotification(entry: NotificationEntry): Promise<boolean>;
   dialog: {
     show: boolean;
     title: string;

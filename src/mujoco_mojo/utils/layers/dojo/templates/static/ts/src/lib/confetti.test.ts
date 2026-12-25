@@ -13,6 +13,7 @@ describe("confettiPlan", () => {
       themeName: "Standard Mojo",
       isSpecial: false,
       isSnow: false,
+      drops: false,
       duration: 3000,
       colors: ["#06b6d4", "#3b82f6", "#22c55e"],
       ticks: 100,
@@ -41,7 +42,7 @@ describe("confettiPlan", () => {
   });
 
   it("falls slowly for a snow theme", () => {
-    expect(confettiPlan({ isSnow: true })).toMatchObject({ isSnow: true, isSpecial: false, gravity: 0.4, ticks: 100, scalar: 1, intervalMs: 250 });
+    expect(confettiPlan({ isSnow: true })).toMatchObject({ isSnow: true, isSpecial: false, gravity: 0.4, ticks: 100, scalar: 1, intervalMs: 100 });
   });
 
   it("is special and snowy when a theme is both", () => {
@@ -63,7 +64,15 @@ describe("confettiShots", () => {
     expect(confettiShots(snow, 2000, seq(0.2, 0.7))).toHaveLength(1);
     expect(shot).toMatchObject({ particleCount: 1, startVelocity: 0 });
     expect(shot!["drift"]).toBeCloseTo(-0.45);
-    expect(shot!["origin"]).toEqual({ x: 0.7, y: -0.2 });
+    expect(shot!["origin"]).toEqual({ x: 0.7, y: -100 / 1080 });
+  });
+
+  it.each([600, 1080, 2160])("fades a flake by the same amount over a window %i pixels tall", (height) => {
+    const [shot] = confettiShots(snow, 1, seq(0.5), height) as Array<Record<string, any>>;
+    expect(shot!["origin"].y * height).toBeCloseTo(-100);
+    // the tick it has fallen past the bottom on, at the library's `gravity * 3` pixels a tick
+    const crossed = (height + 200) / (snow.gravity * 3);
+    expect(1 - crossed / shot!["ticks"]).toBeCloseTo(1 / 3, 2);
   });
 
   it("drifts either way and starts above the top of the screen", () => {
@@ -71,7 +80,16 @@ describe("confettiShots", () => {
     const [right] = confettiShots(snow, 1, seq(1, 1)) as Array<Record<string, any>>;
     expect(left!["drift"]).toBe(-0.75);
     expect(right!["drift"]).toBe(0.75);
-    expect(left!["origin"].y).toBe(-0.2);
+    expect(left!["origin"].y).toBe(-100 / 1080);
+  });
+
+  it("drops one speeding piece at a time straight down for a theme that drops", () => {
+    const plan = confettiPlan({ emojis: ["🍎"], drops: true });
+    expect(plan.intervalMs).toBe(100);
+    const shots = confettiShots(plan, 2000, seq(0.3)) as Array<Record<string, any>>;
+    expect(shots).toHaveLength(1);
+    expect(shots[0]).toMatchObject({ particleCount: 1, angle: 270, spread: 0, gravity: 0, origin: { x: 0.3, y: -0.05 } });
+    expect(shots[0]!["decay"]).toBeGreaterThan(1);
   });
 
   it("fires three bursts for an ordinary theme", () => {

@@ -18,6 +18,8 @@ export interface HolidayTheme {
   emojis?: string[];
   colors?: string[];
   isSnow?: boolean;
+  // pieces drop from the top one at a time, speeding up as they fall
+  drops?: boolean;
   audioUrl?: string;
 }
 
@@ -169,8 +171,26 @@ export function holidayTheme(now: Date): HolidayTheme {
       colors: ["#ffcc00", "#ffffff"],
     };
   }
+  // R.U.R., the play that named the robot, opened on this day in 1921
+  if (m === 0 && d === 25) {
+    return { name: "Robot Day", emojis: ["🤖", "⚙️"] };
+  }
+  // mujoco-mojo 1.0.0 was released on this day in 2026
+  if (m === 1 && d === 4) {
+    return { name: "Mojo's Birthday", emojis: ["🎂", "🦾"] };
+  }
   if (m === 2 && d === 14) {
     return { name: "Pi Day", emojis: ["π", "🥧"], colors: ["#ff9900"] };
+  }
+  if (m === 3 && d === 12) {
+    return { name: "Yuri's Night", emojis: ["🚀", "🌍"] };
+  }
+  if (m === 6 && d === 20) {
+    return { name: "Apollo 11", emojis: ["🌕", "👨‍🚀"] };
+  }
+  // born on Christmas by the calendar of his time. ahead of the snow to win the day
+  if (m === 11 && d === 25) {
+    return { name: "Newton's Birthday", emojis: ["🍎", "🪐"], drops: true };
   }
   if (m === 2 && d === 17) {
     return {

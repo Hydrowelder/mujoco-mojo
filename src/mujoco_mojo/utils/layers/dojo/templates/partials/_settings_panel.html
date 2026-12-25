@@ -701,7 +701,7 @@
          cross axis (width here) by default, not the main axis (height) -
          without this, the outer h-[85vh] wrapper was fixed but this actual
          visible card still shrank to its own content underneath it. -->
-    <div class="bg-surface rounded-2xl shadow-2xl ring-2 ring-accent-500 flex flex-col overflow-hidden h-full">
+    <div class="relative bg-surface rounded-2xl shadow-2xl ring-2 ring-accent-500 flex flex-col overflow-hidden h-full">
 
       <!-- header -->
       <!-- border-line (not border-subtle) in light mode for the header/
@@ -710,7 +710,7 @@
            fine (--color-subtle is slate-700 there), so its dark: override
            keeps that exact value rather than changing the shared token,
            which would also affect every other page using border-subtle. -->
-      <div class="flex items-center justify-between px-6 py-4 border-b border-line dark:border-subtle shrink-0">
+      <div class="relative z-40 flex items-center justify-between px-6 py-4 border-b border-line dark:border-subtle shrink-0">
         <div>
           <p class="text-base font-black uppercase tracking-widest text-ink-strong">Settings</p>
           <p class="text-xs text-ink-muted mt-0.5">Global MuJoCo Mojo configuration</p>
@@ -738,7 +738,7 @@
       </div>
 
       <!-- localhost banner -->
-      <div x-show="!$store.dojo.settingsLoading && !$store.dojo.settingsIsLocalhost"
+      <div x-show="!$store.dojo.settingsIsLocalhost"
            class="mx-6 mt-4 px-4 py-3 rounded-lg border border-warning-400 dark:border-warning-500/50 bg-warning-50 dark:bg-warning-900/20 flex items-center justify-between gap-3 shrink-0">
         <p class="text-xs text-warning-700 dark:text-warning-300 leading-relaxed">
           Settings can only be changed from the machine running Dojo. You're viewing this over the
@@ -755,9 +755,11 @@
            class="mx-6 mt-4 px-4 py-3 rounded-lg border border-danger-400 dark:border-danger-500/50 bg-danger-50 dark:bg-danger-900/20 text-xs text-danger-700 dark:text-danger-300 shrink-0"
            x-text="$store.dojo.settingsError"></div>
 
-      <!-- loading -->
-      <div x-show="$store.dojo.settingsLoading"
-           class="px-6 py-10 flex flex-col items-center gap-3 text-sm font-mono text-ink-muted">
+      <!-- loading: covers all but the header while the settings are fetched, and for a moment after (delay-300),
+           so the rows, switches and color wheels are drawn underneath before they are seen -->
+      <div role="status"
+           class="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-surface text-sm font-mono text-ink-muted"
+           :class="$store.dojo.settingsLoading ? 'visible opacity-100' : 'invisible opacity-0 transition-[opacity,visibility] delay-300'">
         <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
         Loading settings...
       </div>
@@ -770,7 +772,7 @@
            match survived in auto-expands regardless of its own collapsed
            state (see the :class bindings below), so a hit is never hidden
            inside a still-collapsed section. -->
-      <div x-show="!$store.dojo.settingsLoading && $store.dojo.settingsSections.length > 0"
+      <div x-show="$store.dojo.settingsSections.length > 0"
            class="px-6 pt-4 shrink-0">
         <div class="relative">
           <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted pointer-events-none"
@@ -812,8 +814,7 @@
            independent vertical scrollbars from spilling into each other;
            each gets min-h-0 for the same flex:1+overflow:auto reason
            documented below. -->
-      <div x-show="!$store.dojo.settingsLoading"
-           class="flex-1 min-h-0 flex overflow-hidden">
+      <div class="flex-1 min-h-0 flex overflow-hidden">
         <!-- nav -->
         <div class="w-44 shrink-0 min-h-0 overflow-y-auto custom-scrollbar border-r border-line dark:border-subtle py-2 px-2 space-y-0.5">
           <template x-for="group in $store.dojo.settingsSections"
