@@ -9,13 +9,22 @@
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
 - Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
-- `Proximity.calc_time` gives how long a pair's latest calculation took
+- `Mesh.new_from_cad` makes a mesh from a STEP, IGES or BREP file, or an OpenCASCADE shape, with the new `cad` extra
+- `Color.random_between` picks a color between two or three others, the same one for the same `seed`
+- A geom's `can_collide_with` tells whether its collision masks let it collide with another
 - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
 - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
 - `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
+- Proximity
+    - `calc_time` gives how long a pair's latest calculation took, and `request` can log it
+    - A `CONVEX_HULL` `coarse_method` with a `coarse_dist_max`, so a surface method only runs once the hulls are close
+    - A `CAD_TO_CAD` method measures the CAD shapes two meshes were made from, exact but much slower
+    - A volume can be a `Body`, for a shape made of several meshes
+    - `name` names a pair, and `label` writes text at the middle of its clearance line
 - SensAI
     - SensAI builds a new signal in the Signal Lab from a description of it, changes the lab that is open, makes and uses templates, checks labs for problems, and offers to move saved labs
     - Its lab and plot edits appear as it makes them, and stay when you stop it
+    - It draws mermaid diagrams in its replies, as do Signal Lab notes, with mermaid fetched from a CDN
     - A Continue button on its reply goes on after a message runs out of model requests
     - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
 - Signal Lab nodes
@@ -44,7 +53,12 @@
 
 ### Changed
 
+- Proximity
+    - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
+    - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
+    - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
 - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+- Clearance lines, traces, and load arrows are only worked out on the steps that draw them
 - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
 - The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
@@ -52,10 +66,24 @@
 - The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
 - The Signal Lab's canvas, nodes, and menus follow the light theme
 - A danger confirmation in the Dojo is confirmed by holding its button or Enter, and the button fills as you hold
+- The Dojo fetches the library that draws `$...$` math from a CDN, or takes your own copy from the folder named by `dojo.library_folder`
+- The downloads are smaller: the wheel no longer carries the Dojo's TypeScript sources and tests, nor the source archive the docs' images and videos
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
+
+### Removed
+
+- **Breaking:** the `mesh-decomp` extra, since CoACD now comes with the `cad` extra
 
 ### Fixed
 
+- Proximity
+    - `VERTEX_TO_FACE` and `FACE_TO_FACE` no longer rebuild their meshes every step, which made `FACE_TO_FACE` far slower
+    - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
+    - Reading a pair between steps no longer makes the next step log the old distance
+    - A geom, site or body can be measured against one of another kind with the same name
+- Trials no longer overwrite each other's files in the shared `assets` folder
+- The Monitor no longer shows a partly loaded job while its status is being re-read
+- Another process can no longer read a half written settings or asset file
 - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting
