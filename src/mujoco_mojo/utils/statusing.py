@@ -635,8 +635,10 @@ class JobStatus(MojoBaseModel):
 
     def clear_cache(self) -> None:
         """Wipes the internal trial cache to force a full disk re-scan."""
-        self._cache.clear()
-        self._timed_seen = None
+        with self._lock:
+            # a new dictionary, since another thread may be reading the old one
+            self._cache = {}
+            self._timed_seen = None
 
     @property
     def total_elapsed(self) -> timedelta:
@@ -762,14 +764,14 @@ class JobStatus(MojoBaseModel):
         Args:
             n_proc: Number of worker threads used to scan trial status files.
             progress_callback: Optional callback invoked with scan progress (0-100).
-            force_refetch: If `True`, clears the cache before scanning so every trial is re-read from disk.
+            force_refetch: If `True`, every trial is re-read from disk into a new cache, which takes the place of the old one once the scan is done.
             persist: If `True` (default), writes the refreshed status back to `workdir/JOB_STATUS_FNAME`. Read-only consumers (e.g. the Dojo monitor) should pass `False` so they don't overwrite the file the run owner manages.
             start_from_trials: If `True`, moves `start_time` forward to when the earliest trial began (see `_move_start_to_first_trial`). For jobs whose trials are run by other processes, since the file's own start is when the job was set up, not when it ran.
 
         """
         with self._refresh_lock:
-            if force_refetch:
-                self.clear_cache()
+            # a forced scan fills a cache of its own, so that another thread sees all of the old one or all of the new one
+            cache = {} if force_refetch else self._cache
 
             max_workers = max(1, n_proc)
 
@@ -777,8 +779,7 @@ class JobStatus(MojoBaseModel):
             needed_tns = [
                 tn
                 for tn in self.trial_nums
-                if tn not in self._cache
-                or self._cache[tn].completion == Completion.INCOMPLETE
+                if tn not in cache or cache[tn].completion == Completion.INCOMPLETE
             ]
 
             if not needed_tns:
@@ -811,7 +812,7 @@ class JobStatus(MojoBaseModel):
                     # update the cache immediately
                     if status is not None:
                         with self._lock:
-                            self._cache[tn] = status
+                            cache[tn] = status
 
                     # broadcast status
                     completed_count += 1
@@ -821,6 +822,8 @@ class JobStatus(MojoBaseModel):
 
             # post calculations
             with self._lock:
+                if force_refetch:
+                    self._cache = cache
                 self._timed_seen = None
                 if start_from_trials:
                     self._move_start_to_first_trial()

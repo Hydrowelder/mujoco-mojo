@@ -1,8 +1,8 @@
-import contextlib
 import logging
 import os
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import mujoco
 import pytest
@@ -42,17 +42,10 @@ def test_copy_asset_ignores_prefer_symlinks_on_non_posix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """prefer_symlinks is silently ignored off POSIX; a normal copy is made instead."""
-    monkeypatch.setattr("mujoco_mojo.mjcf.dependency_path.os.name", "nt")
-    # os.name is a single process-wide attribute, so patching it also fools
-    # filelock's own platform check when it builds its lock path - on Python
-    # 3.13+, pathlib refuses to instantiate a WindowsPath while actually
-    # running on POSIX, which crashes FileLock.acquire() before copy_asset's
-    # own prefer_symlinks branch (the thing this test cares about) is even
-    # reached. copy_asset's lock is an implementation detail unrelated to
-    # that branch, so it's stubbed out here rather than genuinely exercised.
+    # only the module's own `os`, since pathlib goes by the real `os.name` too
     monkeypatch.setattr(
-        "mujoco_mojo.mjcf.dependency_path.FileLock",
-        lambda *_args, **_kwargs: contextlib.nullcontext(),
+        "mujoco_mojo.mjcf.dependency_path.os",
+        SimpleNamespace(name="nt", path=os.path),
     )
 
     source = tmp_path / "source.txt"
@@ -81,35 +74,62 @@ def test_copy_asset_creates_symlink_when_prefer_symlinks_and_posix(
     assert dest.resolve() == source.resolve()
 
 
-@requires_posix
-def test_copy_asset_relinks_when_symlink_target_changes(tmp_path: Path) -> None:
-    """A symlink already at dest pointing elsewhere is replaced, not left stale."""
-    old_source = tmp_path / "old.txt"
-    old_source.write_text("old")
-    new_source = tmp_path / "new.txt"
-    new_source.write_text("new")
+@pytest.mark.parametrize(
+    "prefer_symlinks", [False, pytest.param(True, marks=requires_posix)]
+)
+def test_copy_asset_leaves_what_holds_something_else(
+    tmp_path: Path, prefer_symlinks: bool
+) -> None:
+    """Every trial of a job shares the bundle, so an asset that another one may be using is never replaced."""
+    first = tmp_path / "first.txt"
+    first.write_text("first")
+    second = tmp_path / "second.txt"
+    second.write_text("other")
     dest = tmp_path / "bundle" / "asset.txt"
 
-    copy_asset(old_source, dest, prefer_symlinks=True)
-    copy_asset(new_source, dest, prefer_symlinks=True)
+    assert copy_asset(first, dest, prefer_symlinks=prefer_symlinks) == dest
+    beside = copy_asset(second, dest, prefer_symlinks=prefer_symlinks)
 
-    assert dest.is_symlink()
-    assert dest.resolve() == new_source.resolve()
+    assert beside != dest
+    assert beside.name == dest.name
+    assert beside.parent.parent == dest.parent
+    assert beside.read_text() == "other"
+    assert dest.read_text() == "first"
+    assert beside.is_symlink() == prefer_symlinks
+    # asking again finds each where it is
+    assert copy_asset(first, dest, prefer_symlinks=prefer_symlinks) == dest
+    assert copy_asset(second, dest, prefer_symlinks=prefer_symlinks) == beside
 
 
-@requires_posix
-def test_copy_asset_replaces_real_file_with_symlink(tmp_path: Path) -> None:
-    """A real, non-symlinked file already at dest (e.g. from a copy-mode bundle) is replaced with a symlink."""
+def test_copy_asset_leaves_no_draft_behind(tmp_path: Path) -> None:
     source = tmp_path / "source.txt"
     source.write_text("hello")
-    dest = tmp_path / "bundle" / "source.txt"
-    dest.parent.mkdir(parents=True)
-    dest.write_text("stale copy")
+    bundle = tmp_path / "bundle"
 
-    copy_asset(source, dest, prefer_symlinks=True)
+    copy_asset(source, bundle / "source.txt")
 
-    assert dest.is_symlink()
-    assert dest.resolve() == source.resolve()
+    assert sorted(p.name for p in bundle.iterdir() if p.suffix != ".lock") == [
+        "source.txt"
+    ]
+
+
+def test_models_bundled_in_turn_each_keep_their_own_mesh(tmp_path: Path) -> None:
+    """Trials whose meshes differ but share a file name each point at their own."""
+    bundle = tmp_path / "bundle"
+    files: list[Path] = []
+    for trial, content in enumerate(("first", "second")):
+        source = tmp_path / f"trial_{trial}" / "part.obj"
+        source.parent.mkdir()
+        source.write_text(content)
+        model = Mujoco(assets=[Asset(meshes=[Mesh(file=DepPath(source))])])
+
+        model.bundle_assets(bundle, Path("assets"))
+
+        file = model.assets[0].meshes[0].file
+        assert file is not None
+        files.append(bundle / file.relative_to("assets"))
+
+    assert [file.read_text() for file in files] == ["first", "second"]
 
 
 # --- compiler directories (meshdir, texturedir, assetdir, strippath) ---

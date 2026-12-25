@@ -1,14 +1,36 @@
 import json
+import os
 import threading
 from pathlib import Path
 
-from mujoco_mojo.base import MojoBaseModel
+import pytest
+
+from mujoco_mojo.base import MojoBaseModel, whole_file
 
 
 class Payload(MojoBaseModel):
     """What the tests write."""
 
     text: str
+
+
+@pytest.mark.skipif(os.name != "posix", reason="links and file modes are POSIX ones")
+def test_whole_file_writes_through_a_link_and_keeps_the_permissions(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "kept" / "settings.toml"
+    target.parent.mkdir()
+    target.write_text("old")
+    target.chmod(0o600)
+    link = tmp_path / "settings.toml"
+    link.symlink_to(target)
+
+    with whole_file(link) as draft:
+        draft.write_text("new")
+
+    assert link.is_symlink()
+    assert target.read_text() == "new"
+    assert target.stat().st_mode & 0o777 == 0o600
 
 
 class TestDumpToPath:

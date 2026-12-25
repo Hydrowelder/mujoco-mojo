@@ -28,11 +28,14 @@ flowchart TD
     E --> F{Do they all share one hash?}
     F -->|Yes, true duplicates| D
     F -->|No, two or more distinct contents| G[One destination per distinct-content group, nested under its source folder name]
-    D --> H{Symlinking enabled? POSIX only}
-    G --> H
-    H -->|Yes| J[Symlink destination to source, skipping if already linked correctly]
-    H -->|No| K[Copy destination from source, skipping if it already matches on disk]
-    J --> I[Model is updated to point at each destination]
+    D --> L{Destination already holds something else?}
+    G --> L
+    L -->|Yes| M[Move the destination into a subfolder named by a hash]
+    L -->|No| H{Symlinking enabled? POSIX only}
+    M --> H
+    H -->|Yes| J[Symlink to the source, unless the link is already there]
+    H -->|No| K[Copy the source, unless the same content is already there]
+    J --> I[Model is updated to point at where each file ended up]
     K --> I
 ```
 
@@ -49,6 +52,21 @@ assets/
 ```
 
 Both files are kept, both are copied correctly, and your model's geoms are updated to point at the right one. You never need to rename your source files or reorganize your project to avoid this.
+
+## Files Already in the Folder
+
+Every trial of a job bundles into the same assets folder, so a file of the same name with different content may already be there, for example when your generator builds a different mesh for each trial. Mojo never replaces it. The new file goes into a subfolder named by a hash, and only that trial's model points at it:
+
+``` text linenums="0" title=""
+assets/
+├── part.obj
+└── 7d793037a0760186574b0282f2f435e7/
+    └── part.obj
+```
+
+The same applies to a folder left from an earlier run. Old files are not removed, so the models that use them still load what they were made with, and the folder can grow from run to run.
+
+If your generator writes mesh files itself, give each trial its own path, such as a folder per trial number. Trials running in parallel that write the same file can still pick up each other's geometry.
 
 ## Avoiding Duplicate Copies
 
@@ -72,11 +90,11 @@ Bundled files are written with explicit paths relative to the XML. Once anything
 
 ## Symlinking Instead of Copying
 
-By default Mojo copies the actual bytes of every dependency file into the bundle. Setting `assets.symlink = true` in your project settings switches the last step from a copy to a symlink pointing back at the original source file instead.
+By default Mojo copies the actual bytes of every dependency file into the bundle. Setting `general.symlink = true` in your project settings switches the last step from a copy to a symlink pointing back at the original source file instead.
 
 - **POSIX only.** This setting is only honored on Linux and macOS. Windows does not reliably allow unprivileged symlink creation, so the setting is silently ignored there and a normal copy is always made.
 - **The trade-off.** A symlink is instant no matter how large the source file is, since there is no data to move and no hash to compute. In exchange, the bundle stops being self-contained and immutable: moving or sharing the bundle directory without also bringing its original source files leaves every link dangling, and editing a source file _after_ bundling silently changes every previously-bundled trial that still links to it.
-- **The "already correct" check changes too.** Instead of comparing file size and content hash like the copy path does, Mojo only checks whether the destination is already a symlink pointing at exactly this source. If it is, nothing happens. If it is anything else, a plain file, a symlink to somewhere else, or missing entirely, it is replaced with a fresh symlink.
+- **The "already correct" check changes too.** Instead of comparing file size and content hash like the copy path does, Mojo only checks whether the destination is already a symlink pointing at exactly this source. If it is, nothing happens, and if nothing is there the link is made. Anything else, a plain file or a symlink to somewhere else, is left alone and the link goes into a subfolder, as described in [Files Already in the Folder](#files-already-in-the-folder).
 
 !!! warning
 
@@ -86,4 +104,4 @@ By default Mojo copies the actual bytes of every dependency file into the bundle
 
 !!! success
 
-    You now know how Mojo turns a tree of scattered `DepPath` references into one assets folder: destinations are decided up front, true duplicates collapse to a single copy or link, and genuine conflicts are nested by source folder so nothing is silently overwritten.
+    You now know how Mojo turns a tree of scattered `DepPath` references into one assets folder: destinations are decided up front, true duplicates collapse to a single copy or link, genuine conflicts are nested by source folder, and a file already in the folder is never replaced, so nothing is silently overwritten.

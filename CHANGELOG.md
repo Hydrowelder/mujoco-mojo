@@ -78,6 +78,9 @@
     - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
     - Reading a pair between steps no longer makes the next step log the old distance
     - A geom, site or body can be measured against one of another kind with the same name
+- Trials no longer overwrite each other's files in the shared `assets` folder
+- The Monitor no longer shows a partly loaded job while its status is being re-read
+- Another process can no longer read a half written settings or asset file
 - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
 - SensAI's resize handle no longer thins beside your messages
 - Reloaded applies the Studio `show_view_gizmo` setting

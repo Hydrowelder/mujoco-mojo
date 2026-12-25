@@ -26,7 +26,7 @@ from filelock import FileLock
 from numpydantic import NDArray
 from pydantic import Field, field_validator, model_validator
 
-from mujoco_mojo.base import MojoBaseModel
+from mujoco_mojo.base import MojoBaseModel, whole_file
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mojo_model import MojoModel
 from mujoco_mojo.stochas import (
@@ -1182,9 +1182,8 @@ class MojoRunner:
                 saved.update_many(d for d in dists.values() if d.name not in saved)
                 dists = saved
             dists.to_tables(stochas_dir)
-            tmp = stochas_dir / "dists.tmp.json"
-            tmp.write_text(dists.model_dump_json(), encoding="utf-8")
-            tmp.replace(dists_json_path)
+            with whole_file(dists_json_path) as draft:
+                draft.write_text(dists.model_dump_json(), encoding="utf-8")
 
     def _execute_trial_subprocess(
         self, trial_num: int, seed: int | None, overrides_payload: dict[str, Any]

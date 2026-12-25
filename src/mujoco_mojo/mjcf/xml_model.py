@@ -569,7 +569,7 @@ class XMLModel(MojoBaseModel):
         Returns:
             Whether any asset was bundled.
 
-        Two different source files sharing a basename (e.g. textures/wood/texture.png and textures/steel/texture.png) are disambiguated by nesting them under real parent directory names; byte-identical files sharing a basename are treated as duplicates and collapse to one destination/one copy. This only covers collisions discovered within this call - a pre-existing, unrelated file already in target_dir from an earlier bundle_assets() call keeps the existing warn-and-overwrite behavior.
+        Two different source files sharing a basename (e.g. textures/wood/texture.png and textures/steel/texture.png) are disambiguated by nesting them under real parent directory names; byte-identical files sharing a basename are treated as duplicates and collapse to one destination/one copy. A file already in target_dir with other content, such as one from an earlier call or another trial, is left as it is, and this model's file goes to a folder of its own beside it.
 
         """
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -588,13 +588,20 @@ class XMLModel(MojoBaseModel):
         for source, dest in plan.destinations.items():
             first_source_for_dest.setdefault(dest, source)
 
+        # where each one ended up, which is not where it was planned when that holds something else
+        landed: dict[Path, Path] = {}
         for dest, source in first_source_for_dest.items():
-            copy_asset(
+            copied = copy_asset(
                 source,
                 target_dir / dest,
                 known_checksum=plan.source_checksums.get(source),
                 prefer_symlinks=prefer_symlinks,
             )
+            landed[dest] = copied.relative_to(target_dir)
 
-        apply_asset_destinations(slots, plan.destinations, rel_to_xml)
+        apply_asset_destinations(
+            slots,
+            {source: landed[dest] for source, dest in plan.destinations.items()},
+            rel_to_xml,
+        )
         return True

@@ -1,5 +1,5 @@
+import shutil
 import tempfile
-import threading
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -8,7 +8,6 @@ from pathlib import Path
 from filelock import FileLock
 from pydantic import BaseModel, ConfigDict
 
-_IO_LOCK = threading.Lock()
 _REPLACE_ATTEMPTS = 20
 _REPLACE_WAIT = 0.05
 
@@ -31,12 +30,15 @@ class MojoBaseModel(BaseModel):
 
 @contextmanager
 def whole_file(path: Path) -> Generator[Path]:
-    """Gives a draft to write in place of `path`, which is moved over it when the block ends, so a reader sees the old file or the new one, never a half written one."""
+    """Gives a draft to write in place of `path`, which is moved over it when the block ends, so a reader sees the old file or the new one, never a half written one. As when writing to `path` itself, a link is written through and a file that was there keeps its permissions."""
+    target = path.resolve()
     # a folder of its own, so that writers need no lock and the draft keeps the name's suffix
-    with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
         draft = Path(scratch) / path.name
         yield draft
-        _replace(draft, path)
+        if target.exists():
+            shutil.copymode(target, draft)
+        _replace(draft, target)
 
 
 def _replace(source: Path, destination: Path) -> None:

@@ -61,7 +61,7 @@ def read_shape(path: Path) -> TopoDS_Shape:
         logger.error(msg)
         raise ValueError(msg)
 
-    # trials may run as threads, and OpenCASCADE's IGES readers share state, so files are read one at a time
+    # one file at a time, since OpenCASCADE's IGES readers share state and a caller's threads may get here together
     with _READER_LOCK:
         if suffix in (".brep", ".brp"):
             shape = TopoDS_Shape()

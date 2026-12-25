@@ -43,6 +43,7 @@ from pydantic_settings import (
 )
 from tomlkit.items import Table
 
+from mujoco_mojo.base import whole_file
 from mujoco_mojo.meta import (
     CONFIG_DIR,
     LEGACY_DIR,
@@ -1560,7 +1561,8 @@ def _write_value(path: Path, parts: list[str], value: Any) -> None:
                 node[part] = tomlkit.table()
             node = node[part]
         node[parts[-1]] = value
-        path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+        with whole_file(path) as draft:
+            draft.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
 class MujocoMojoSettings(BaseSettings):
@@ -1678,14 +1680,14 @@ class MujocoMojoSettings(BaseSettings):
     @classmethod
     def set_project_value(cls, key: str, value: Any) -> Path:
         """
-        Sets a single dotted-path setting (e.g. "assets.symlink") in the project-local settings file, creating any intermediate tables as needed, without touching anything else already there.
+        Sets a single dotted-path setting (e.g. "general.symlink") in the project-local settings file, creating any intermediate tables as needed, without touching anything else already there.
 
         `key.split(".")` is ambiguous for a free-form group like `slurm` (a `RootModel[dict[str, ...]]`), whose own keys legitimately contain literal dots (e.g. `"sbatch.account"`) - `"slurm.sbatch.account"` must set that one flat key, not descend two more table levels. Resolved by walking the *declared field types* (not the current data) until a `RootModel` field is reached; everything after that point is rejoined into a single literal key instead of split further.
 
         Validated by overlaying the new value onto the full currently-effective settings (project + global + env + defaults) and calling `model_validate` on the result - `model_config` forbids extra fields on every fixed-shape settings group, so a typo'd leaf and a wrong-typed value both raise `pydantic.ValidationError` before anything is written. The *validated and re-dumped* leaf value is what actually gets persisted, not the raw `value` argument, so e.g. the CLI's loosely-typed input string `"true"` for a `bool` field is written to TOML as a real boolean, not a quoted string. Only that one changed leaf is written into the project file, keeping it a small, deliberate diff rather than a full mirror of every setting - contrast with `save()`, which always persists every field (correct for the global file, wrong here).
 
         Args:
-            key: Dotted path, e.g. "sensai.max_requests", "assets.symlink", or "slurm.sbatch.account".
+            key: Dotted path, e.g. "sensai.max_requests", "general.symlink", or "slurm.sbatch.account".
             value: The value to set, already parsed to its target Python type.
 
         Returns:
@@ -1827,7 +1829,8 @@ class MujocoMojoSettings(BaseSettings):
                         del data["sensai"]["search_model"]
                     _merge_into_toml(doc, data, type(self))
 
-                toml_path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+                with whole_file(toml_path) as draft:
+                    draft.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
         self.write_schema_files(directory)
         return toml_path

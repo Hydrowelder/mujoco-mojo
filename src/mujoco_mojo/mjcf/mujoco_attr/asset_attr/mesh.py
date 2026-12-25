@@ -307,7 +307,7 @@ class MeshBase(XMLModel, ABC):
         # prepare the CoACD mesh
         coacd_mesh = coacd.Mesh(t_mesh.vertices, t_mesh.faces)
 
-        # decompose, one at a time, since CoACD runs outside Python's global lock and trials may run as threads
+        # decompose, one at a time, since CoACD runs outside Python's global lock and a caller's threads may get here together
         with _COACD_LOCK:
             result = coacd.run_coacd(
                 mesh=coacd_mesh,

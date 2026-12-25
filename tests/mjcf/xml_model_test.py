@@ -376,9 +376,10 @@ def test_bundle_assets_threads_symlink_setting_to_copy_asset(
     calls: list[bool] = []
 
     def _fake_copy_asset(
-        source, dest_file, known_checksum=None, prefer_symlinks=False
-    ) -> None:
+        source, dest_file: Path, known_checksum=None, prefer_symlinks=False
+    ) -> Path:
         calls.append(prefer_symlinks)
+        return dest_file
 
     monkeypatch.setattr(xml_model_module, "copy_asset", _fake_copy_asset)
 

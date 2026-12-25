@@ -329,6 +329,28 @@ class TestTheElapsedTimeOfAFinishedJob:
         assert job.is_done
         assert job.elapsed == finished
 
+    def test_a_forced_refresh_keeps_the_old_trials_until_it_is_done(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The Dojo reads a job's trials from other threads while it forces a re-read, which must not show them a partly loaded job."""
+        job = bare_job(tmp_path, 3)
+        for trial_num, began, took in ((0, 0, 10.0), (1, 5, 30.0), (2, 8, 4.0)):
+            self.write(job, trial_num, began, took)
+        job.refresh_from_disk(persist=False)
+
+        real_read = TrialStatus.model_validate_json
+        done_during_scan: list[int] = []
+
+        def read(text: str) -> TrialStatus:
+            done_during_scan.append(job.n_done)
+            return real_read(text)
+
+        monkeypatch.setattr(TrialStatus, "model_validate_json", staticmethod(read))
+        job.refresh_from_disk(force_refetch=True, persist=False)
+
+        assert done_during_scan == [3, 3, 3]
+        assert job.n_done == 3
+
     def test_a_refresh_that_follows_another_still_works(self, tmp_path: Path) -> None:
         job = bare_job(tmp_path, 2)
         for trial_num, began, took in ((0, 0, 10.0), (1, 5, 30.0)):

@@ -15,15 +15,20 @@ flowchart TD
     F --> J[(AssetPlan.destinations)]
     I --> J
     J --> K[copy_asset per unique destination]
-    K --> L[(files under target_dir)]
+    K --> O{Destination holds something else?}
+    O -->|no| P[keep destination]
+    O -->|yes| Q[move to parent/hash/basename]
+    P --> L[(files under target_dir)]
+    Q --> L
     C --> M[apply_asset_destinations]
-    J --> M
+    L -->|where each one landed| M
     M --> N[(model attributes rewritten)]
 ```
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 from dataclasses import dataclass, field
@@ -33,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from filelock import FileLock
 from pydantic import GetCoreSchemaHandler
 
+from mujoco_mojo.base import whole_file
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.utils import get_checksum
 
@@ -246,32 +252,57 @@ def compute_asset_destinations(slots: list[AssetSlot]) -> AssetPlan:
     return AssetPlan(destinations=destinations, source_checksums=source_checksums)
 
 
-def _link_asset(source: Path, dest_file: Path) -> None:
+def _link_asset(source: Path, dest_file: Path) -> Path:
     """
-    Points `dest_file` at `source` with a symlink, replacing whatever is currently there if it does not already point at `source`.
+    Symlinks `dest_file` to `source`, or, if something else is at `dest_file`, a file of the same name in a folder for this source.
 
-    Skips the copy path's size/hash comparison entirely: checking whether an existing symlink already targets `source` is a single, cheap path comparison, so there is no expensive work here to shortcut around.
+    Nothing is hashed, since a link either points at `source` or it does not.
 
     Args:
         source: Absolute path of the file to link to.
         dest_file: Destination path within the bundle's target directory.
 
-    """
-    if dest_file.is_symlink():
-        if dest_file.resolve() == source:
-            logger.debug(
-                f"Dependency asset {source} is already symlinked at {dest_file}."
-            )
-            return
-        dest_file.unlink()
-    elif dest_file.exists():
-        logger.warning(
-            f"Asset file {source} already in assets bundle. Old file will be replaced with a symlink."
-        )
-        dest_file.unlink()
+    Returns:
+        Where the link is.
 
-    logger.debug(f"Symlinking dependency asset from {source} to {dest_file}")
-    dest_file.symlink_to(source)
+    Raises:
+        FileExistsError: If something else is in the folder for this source too.
+
+    """
+    folder = hashlib.md5(str(source).encode()).hexdigest()
+    own = dest_file.parent / folder / dest_file.name
+
+    for link in (dest_file, own):
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            # making a link fails if anything is there, so trials that arrive together cannot replace each other's
+            link.symlink_to(source)
+        except FileExistsError:
+            if not (link.is_symlink() and link.resolve() == source):
+                continue
+        logger.debug(f"Dependency asset {source} is symlinked at {link}")
+        return link
+
+    msg = f"Cannot link to {source}, since {own} holds something else"
+    raise FileExistsError(msg)
+
+
+def _copy(source: Path, dest_file: Path) -> None:
+    """Copies `source` to `dest_file`, which appears only once it is whole."""
+    logger.debug(f"Copying dependency asset from {source} to {dest_file}")
+    dest_file.parent.mkdir(parents=True, exist_ok=True)
+    with whole_file(dest_file) as draft:
+        shutil.copy2(source, draft)
+
+
+def _same_content(source: Path, file: Path, checksum: str) -> bool:
+    """Whether `file` holds what `source` does, where `checksum` is that of `source`."""
+    # size first, so that most differences cost no hashing
+    return (
+        file.is_file()
+        and file.stat().st_size == source.stat().st_size
+        and get_checksum(file) == checksum
+    )
 
 
 def copy_asset(
@@ -279,13 +310,13 @@ def copy_asset(
     dest_file: Path,
     known_checksum: str | None = None,
     prefer_symlinks: bool = False,
-) -> None:
+) -> Path:
     """
-    Copies `source` to `dest_file`, skipping the copy if `dest_file` already holds identical content.
+    Copies `source` to `dest_file`, or, if `dest_file` holds something else, to a file of the same name in a folder for this content.
 
-    Creates `dest_file`'s parent directories first, since a destination may be nested to resolve a same-basename conflict. Compares `source` only against whatever already sits at `dest_file` - it does not know or care whether that pre-existing file came from this bundling pass or an earlier, separate one, so a genuine mismatch there keeps the existing behavior: warn and overwrite.
+    Nothing already there is overwritten, since every trial of a job shares the bundle and another one may be using it, whether it was bundled by this pass or an earlier one.
 
-    If `prefer_symlinks` is set and the current platform is POSIX, `dest_file` is symlinked to `source` instead of copied, and the size/hash comparison below is skipped entirely - see `_link_asset`. Windows does not reliably allow unprivileged symlink creation, so `prefer_symlinks` is ignored there and a normal copy is always made.
+    If `prefer_symlinks` is set and the current platform is POSIX, a symlink to `source` is made instead of a copy - see `_link_asset`. Windows does not reliably allow unprivileged symlink creation, so `prefer_symlinks` is ignored there and a normal copy is always made.
 
     Args:
         source: Absolute path of the file to copy.
@@ -293,39 +324,32 @@ def copy_asset(
         known_checksum: `get_checksum(source)` if already computed by the caller, to avoid rehashing the source; computed on demand if `None`.
         prefer_symlinks: Requests a symlink instead of a copy. See `MujocoMojoSettings.general.symlink`.
 
+    Returns:
+        Where the asset is, which is `dest_file` unless that held something else.
+
     """
     dest_file.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = dest_file.with_suffix(dest_file.suffix + ".lock")
+    if prefer_symlinks and os.name == "posix":
+        return _link_asset(source, dest_file)
 
-    with FileLock(lock_path):
-        if prefer_symlinks and os.name == "posix":
-            _link_asset(source, dest_file)
-            return
+    if not os.path.lexists(dest_file):
+        # only the first trials to need a file wait here
+        with FileLock(dest_file.with_suffix(dest_file.suffix + ".lock")):
+            if not os.path.lexists(dest_file):
+                _copy(source, dest_file)
+                return dest_file
 
-        needs_update = True
-        if dest_file.exists():
-            same_size = source.stat().st_size == dest_file.stat().st_size
-            if same_size:
-                src_checksum = (
-                    known_checksum
-                    if known_checksum is not None
-                    else get_checksum(source)
-                )
-                if src_checksum == get_checksum(dest_file):
-                    needs_update = False
-                    logger.debug(
-                        f"Dependency asset {source} was already in the shared asset directory {dest_file.parent} "
-                        "(as identified by filename and MD5 hash) so the file will be skipped from being copied."
-                    )
+    checksum = known_checksum if known_checksum is not None else get_checksum(source)
+    if _same_content(source, dest_file, checksum):
+        logger.debug(f"Dependency asset {source} is already at {dest_file}")
+        return dest_file
 
-            if needs_update:
-                logger.warning(
-                    f"Asset file {source} already in assets bundle. Old file will be overwritten."
-                )
-
-        if needs_update:
-            logger.debug(f"Copying dependency asset from {source} to {dest_file}")
-            shutil.copy2(source, dest_file)
+    own = dest_file.parent / checksum / dest_file.name
+    logger.info(f"{dest_file} holds other content, so {source} goes to {own}")
+    if not _same_content(source, own, checksum):
+        # no lock, since anyone else writing here writes the same bytes
+        _copy(source, own)
+    return own
 
 
 def apply_asset_destinations(
