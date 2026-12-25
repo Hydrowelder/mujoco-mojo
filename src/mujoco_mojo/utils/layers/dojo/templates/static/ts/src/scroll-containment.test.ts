@@ -55,10 +55,8 @@ describe("the scrollers that sit over the page do not scroll it when they reach 
     expect(box).toContain("overscroll-contain");
   });
 
-  it("the distributions list, which the popup over it lets the wheel through to", () => {
-    const [list, ...rest] = tagsWith(distributions, "max-h-96 overflow-y-auto");
-    expect(rest).toEqual([]);
-    expect(list).toContain("overscroll-contain");
+  it("but not the distributions table, a part of the page that hands the wheel on at its ends", () => {
+    expect(distributions).not.toContain("overscroll");
   });
 
   it("the lists of the checkbox filters, as on the distributions' columns", () => {

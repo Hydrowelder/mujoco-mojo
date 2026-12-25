@@ -166,6 +166,7 @@ import {
   shouldRunPlayback,
   snappedTime,
 } from "./lib/media";
+import { nextPicker, nextSlice, noPickerRows, whenIdle, type Picker } from "./lib/picker-build";
 import { trialDataUrl, unseenFilterErrors } from "./lib/trial-data";
 import {
   chunked,
@@ -577,6 +578,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     // --- UI / MENU STATES ---
     theme: "dark",
+    pickerRows: noPickerRows(),
     xMenuOpen: false,
     xSearch: "",
     // how every signal picker's search box reads what is typed, and whether it
@@ -1396,6 +1398,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     mediaMiniplayerOpen: localStorage.getItem("mojo:media:mini") === "1",
     mediaIsScrubbable: false,
     _gifConvertStatus: "none" as "none" | "loading" | "ready" | "failed",
+    // held back until the trial's data is in, so a large animation does not slow the plot's requests
+    mediaCanLoad: false,
+    // the file the player has something of to show
+    _mediaShown: null as string | null,
     _mediaRafId: null as number | null,
     _mediaFpsMap: {} as Record<string, number | null>,
     _mediaMtimeMap: {} as Record<string, number>,
@@ -1526,6 +1532,26 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         }
       }
       return result;
+    },
+
+    async _buildPickers() {
+      const isOpen: Record<Picker, () => boolean> = {
+        y: () => this.yMenuOpen,
+        x: () => this.xMenuOpen,
+        refFrame: () => this.refFrameMenuOpen,
+        refFrameOrigin: () => this.refFrameOriginMenuOpen,
+        nodeCol: () => this.nodePickingColumn !== null,
+        nodeQuat: () => this.nodePickingQuat !== null,
+        nodeOrigin: () => this.nodePickingOrigin !== null,
+      };
+      for (;;) {
+        await whenIdle();
+        const picker = nextPicker(this.pickerRows, (p) => isOpen[p]());
+        if (!picker) return;
+        // the y picker lists only what the reference frame allows
+        const rows = this.getColumnVisibleRows(picker, picker === "y" ? (col) => this.isFrameSelectable(col) : undefined);
+        this.pickerRows[picker] = nextSlice(this.pickerRows[picker], rows.length);
+      }
     },
 
     async trickleFetch(
@@ -2276,7 +2302,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       this._mediaFrameInterval = frameInterval(fps);
     },
 
+    mediaLoading(): boolean {
+      return !!this.selectedMedia && this._mediaShown !== this.selectedMedia;
+    },
+
     _onVideoLoaded() {
+      this._mediaShown = this.selectedMedia;
       const video = document.getElementById(
         "media-video-player",
       ) as HTMLVideoElement | null;
@@ -2289,8 +2320,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     _onVideoError() {
+      // a gif that would not convert is still loading, as itself
       if (this.selectedMedia?.toLowerCase().endsWith(".gif")) {
         this._gifConvertStatus = "failed";
+      } else {
+        this._mediaShown = this.selectedMedia;
       }
     },
 
@@ -2418,7 +2452,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           const ctx = canvas.getContext("2d");
           if (ctx) {
             const vEl = srcEl as HTMLVideoElement;
-            if (miniFrameReady(isGif, vEl.readyState)) {
+            if (miniFrameReady(!useVideo, vEl.readyState)) {
               ctx.drawImage(
                 srcEl,
                 0,
@@ -3001,6 +3035,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.notify(msg, "error");
       } finally {
         this.loading = false;
+        this.mediaCanLoad = true;
+        void this._buildPickers();
         (Alpine.store("dojo") as DojoStore).startGlobalSync();
         (Alpine.store("dojo") as DojoStore).setPageReady(true);
       }
@@ -3286,6 +3322,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           }
         const sel = (file ?? "").toLowerCase();
         this._gifConvertStatus = sel.endsWith(".gif") ? "loading" : "none";
+        this._mediaShown = null;
         this._applySelectedMediaFps();
         this._updateIsScrubbable();
         this._renderFrameMarkers();

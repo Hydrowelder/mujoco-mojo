@@ -30,7 +30,7 @@
          button is flex-1 (not w-full) so it still absorbs the full click
          area of everything BUT the controls themselves. -->
         <div class="flex items-center justify-between px-2">
-            {{ expander_header("Animation", classes="flex-1", icon="M10 8.5v7l6-3.5-6-3.5zM21 12a9 9 0 11-18 0 9 9 0 0118 0z") }}
+            {{ expander_header("Animation", classes="flex-1", icon="M10 8.5v7l6-3.5-6-3.5zM11.5 11v2l1.7-1zM21 12a9 9 0 11-18 0 9 9 0 0118 0z") }}
 
             <div class="flex items-center gap-2 shrink-0">
                 <!-- miniplayer toggle -->
@@ -73,13 +73,13 @@
                              // every time the selection changes. ch is exact here since
                              // .dropdown-trigger/.dropdown-option are both font-mono -
                              // every character really is the same width, so this needs
-                             // no JS text measurement. +3rem covers the button's own
-                             // padding, the label/chevron gap, the chevron itself, and
-                             // the border - see dropdown-trigger-sm/dropdown-chevron in
-                             // inputs.css for those exact values.
+                             // no JS text measurement. +4.5rem covers the button's own
+                             // padding, the loading spinner, the label/chevron gap, the
+                             // chevron itself, and the border - see dropdown-trigger-sm/
+                             // dropdown-chevron in inputs.css for those exact values.
                              get triggerWidth() {
                                  const maxLen = Math.max(0, ...mediaFiles.map(f => f.length));
-                                 return `min(16rem, calc(${maxLen}ch + 3rem))`;
+                                 return `min(16rem, calc(${maxLen}ch + 4.5rem))`;
                              },
                          }"
                          :style="`width: ${triggerWidth}`">
@@ -90,6 +90,8 @@
                                 class="dropdown-trigger-sm">
                             <span class="truncate"
                                   x-text="selectedMedia"></span>
+                            <span x-show="mediaLoading()"
+                                  class="w-3 h-3 shrink-0 border-2 border-accent-500 border-t-transparent rounded-full animate-spin"></span>
                             <svg class="dropdown-chevron"
                                  :class="mediaSelectOpen ? 'rotate-180' : ''"
                                  fill="none"
@@ -157,24 +159,7 @@
                             </button>
                         </div>
 
-                        <!-- gif conversion status notices -->
-                        <span x-show="selectedMedia && !isVideo(selectedMedia) && _gifConvertStatus === 'loading'"
-                              class="flex items-center gap-1 text-sm text-ink-muted italic">
-                            <svg class="w-3.5 h-3.5 animate-spin shrink-0"
-                                 fill="none"
-                                 viewBox="0 0 24 24">
-                                <circle class="opacity-25"
-                                        cx="12"
-                                        cy="12"
-                                        r="10"
-                                        stroke="currentColor"
-                                        stroke-width="4" />
-                                <path class="opacity-75"
-                                      fill="currentColor"
-                                      d="M4 12a8 8 0 018-8v4l3-3-3-3v4a8 8 0 100 16v-4l-3 3 3 3v-4a8 8 0 01-8-8z" />
-                            </svg>
-                            preparing scrub...
-                        </span>
+                        <!-- gif conversion failure notice -->
                         <span x-show="selectedMedia && !isVideo(selectedMedia) && _gifConvertStatus === 'failed'"
                               class="flex items-center gap-1 text-sm text-warning-500 dark:text-warning-400 italic">
                             <svg class="w-3.5 h-3.5 shrink-0"
@@ -263,20 +248,27 @@
                     </div>
                 </template>
 
+                <!-- placeholder until the animation has loaded -->
+                <div x-show="mediaLoading()"
+                     role="status"
+                     class="flex aspect-video max-h-120 w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface-inset text-sm font-mono text-ink-muted">
+                    <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
+                    Loading animation...
+                </div>
+
                 <!-- video player: shown for mp4/webm, and for any gif once WebM conversion is ready.
              preload="metadata" ensures the browser loads duration/dimensions even when hidden,
-             which is necessary for the gif-to-webm conversion flow. -->
+             which is necessary for the gif-to-webm conversion flow. a source is null, not
+             empty, while it waits: an empty one raises an error, which would fail the conversion. -->
                 <video id="media-video-player"
                        data-tour="Animation player"
                        data-about="Shows the trial's video of the simulation"
                        data-tour-when=""
-                       x-show="isVideo(selectedMedia) || (selectedMedia?.toLowerCase().endsWith('.gif') && _gifConvertStatus === 'ready')"
+                       x-show="!mediaLoading() && (isVideo(selectedMedia) || _gifConvertStatus === 'ready')"
                        preload="metadata"
-                       :src="isVideo(selectedMedia)
-                     ? _mediaFileUrl(selectedMedia)
-                     : selectedMedia?.toLowerCase().endsWith('.gif')
-                         ? _mediaFileUrl(selectedMedia, '/as-webm')
-                         : ''"
+                       :src="mediaCanLoad && selectedMedia
+                     ? _mediaFileUrl(selectedMedia, isVideo(selectedMedia) ? '' : '/as-webm')
+                     : null"
                        :controls="mediaScrubMode === 'play'"
                        loop
                        muted
@@ -286,10 +278,12 @@
                        style="max-height: 480px; object-fit: contain;">
                 </video>
 
-                <!-- gif display: shown only while WebM conversion is not yet ready -->
+                <!-- gif display: only for one that would not convert, since a gif is many times its video's size -->
                 <img id="media-gif-player"
-                     x-show="selectedMedia && !isVideo(selectedMedia) && _gifConvertStatus !== 'ready'"
-                     :src="selectedMedia && !isVideo(selectedMedia) ? _mediaFileUrl(selectedMedia) : ''"
+                     x-show="!mediaLoading() && _gifConvertStatus === 'failed'"
+                     :src="mediaCanLoad && _gifConvertStatus === 'failed' ? _mediaFileUrl(selectedMedia) : null"
+                     @load="_mediaShown = selectedMedia"
+                     @error="_mediaShown = selectedMedia"
                      alt=""
                      class="w-full rounded-lg" />
 

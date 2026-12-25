@@ -317,7 +317,7 @@
          boundary a pointer crosses (unlike click, it doesn't just bubble
          from one target) - putting it here too would fight each field's
          own hint as the mouse moves between them. -->
-    <button @mousedown.prevent="$store.dojo.toggleSettingsSection(sub.path)"
+    <button @mousedown.prevent="$event.button === 0 && $store.dojo.toggleSettingsSection(sub.path)"
             @mouseenter="$store.dojo.showSettingsHint(sub.description)"
             @mouseleave="$store.dojo.hideSettingsHint()"
             @focus="$store.dojo.showSettingsHint(sub.description)"
@@ -873,7 +873,7 @@
                        every ancestor boundary a pointer crosses, so a
                        wrapper-level trigger here would fight each field's
                        own hint as the mouse moves between them. -->
-                  <button @mousedown.prevent="$store.dojo.toggleSettingsSection(group.path)"
+                  <button @mousedown.prevent="$event.button === 0 && $store.dojo.toggleSettingsSection(group.path)"
                           @mouseenter="$store.dojo.showSettingsHint(group.description)"
                           @mouseleave="$store.dojo.hideSettingsHint()"
                           @focus="$store.dojo.showSettingsHint(group.description)"

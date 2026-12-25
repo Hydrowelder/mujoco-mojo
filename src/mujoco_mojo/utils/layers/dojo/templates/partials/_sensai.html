@@ -733,7 +733,7 @@
 
                 <!-- header: the name, when it was sent, and the copy button. the name and time are the toggle, and its chevron is hidden for single-line messages -->
                 <div class="flex items-center gap-1">
-                  <button @mousedown.prevent="toggle()"
+                  <button @mousedown.prevent="$event.button === 0 && toggle()"
                           @keydown.enter.prevent="toggle()"
                           @keydown.space.prevent="toggle()"
                           class="flex items-center gap-1.5 text-xs font-mono text-ink-muted px-1 transition-colors"

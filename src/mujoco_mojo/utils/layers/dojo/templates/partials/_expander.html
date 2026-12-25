@@ -6,7 +6,7 @@
 <button type="button"
         class="expander-header text-xl text-accent-500 tracking-tight hover:text-accent-400{% if classes %} {{ classes }}{% endif %}"
         :aria-expanded="open"
-        @mousedown.prevent="toggle()"
+        @mousedown.prevent="$event.button === 0 && toggle()"
         @keydown.enter.prevent="toggle()"
         @keydown.space.prevent="toggle()">
     <span class="flex items-center gap-2">

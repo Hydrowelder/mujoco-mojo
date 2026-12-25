@@ -49,7 +49,9 @@ describe("every strip that scrolls sideways lets the wheel scroll it", () => {
     expect(rest).toEqual([]);
     expect(ribbon).toMatch(/\sx-hscroll\.contain[\s>=]/);
     // and a sideways swipe at their end does not carry on to the page either
-    expect(ribbon).toMatch(/class="[^"]*\boverscroll-contain\b/);
+    expect(ribbon).toMatch(/class="[^"]*\boverscroll-x-contain\b/);
+    // up and down is left alone, or an empty bar would stop the page scrolling
+    expect(ribbon).not.toMatch(/class="[^"]*\boverscroll(-y)?-contain\b/);
   });
 
   it("keeps the open tab of the shared tab strip (the plot tabs and the Lab's) in view", () => {

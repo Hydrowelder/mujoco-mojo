@@ -69,6 +69,7 @@
     - It has the theme selector
 - Dojo
     - The whole page changes theme at one speed
+    - Page loading should be snappier
     - The table of contents starts open in fullscreen too, and SensAI starts open and pinned except on small screens
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold

@@ -255,8 +255,8 @@ describe("a message's header row holds its name, when it was sent, and its copy 
   });
 
   it("has the toggle first and the copy button after it, beside the name and time", () => {
-    expect(row.indexOf('@mousedown.prevent="toggle()"')).toBeGreaterThan(-1);
-    expect(row.indexOf('@click="copy(msg.content)"')).toBeGreaterThan(row.indexOf('@mousedown.prevent="toggle()"'));
+    expect(row.indexOf('@mousedown.prevent="$event.button === 0 && toggle()"')).toBeGreaterThan(-1);
+    expect(row.indexOf('@click="copy(msg.content)"')).toBeGreaterThan(row.indexOf('@mousedown.prevent="$event.button === 0 && toggle()"'));
     expect(row).toContain("notifTimeAgo(msg.ts");
     expect(row).toContain("'You' : 'SensAI'");
   });
@@ -270,7 +270,7 @@ describe("a message's header row holds its name, when it was sent, and its copy 
   it("is a button of its own, so copying does not open or close the message", () => {
     const copyAt = template.lastIndexOf("<button", template.indexOf('@click="copy(msg.content)"'));
     const copy = elementAt(copyAt);
-    const toggleAt = template.lastIndexOf("<button", template.indexOf('@mousedown.prevent="toggle()"'));
+    const toggleAt = template.lastIndexOf("<button", template.indexOf('@mousedown.prevent="$event.button === 0 && toggle()"'));
     const toggle = elementAt(toggleAt);
 
     expect(copy).not.toContain("toggle()");

@@ -10,7 +10,6 @@ export interface ConfettiPlan {
   // a holiday theme with its own emoji
   isSpecial: boolean;
   isSnow: boolean;
-  drops: boolean;
   // how long the celebration lasts, in ms
   duration: number;
   colors: string[];
@@ -38,19 +37,17 @@ function snowTicks(gravity: number, viewHeight: number): number {
 export function confettiPlan(theme: Partial<HolidayTheme>): ConfettiPlan {
   const isSpecial = !!theme.emojis;
   const isSnow = theme.isSnow ?? false;
-  const drops = theme.drops ?? false;
   return {
     themeName: theme.name ?? "Standard Mojo",
     isSpecial,
     isSnow,
-    drops,
     duration: 3000,
     colors: theme.colors ?? ["#06b6d4", "#3b82f6", "#22c55e"],
     ticks: isSpecial ? 200 : 100,
     scalar: isSpecial ? 5 : 1,
     gravity: isSnow ? 0.4 : isSpecial ? 0.4 : 1.2,
-    // snow and drops start one piece a time, so they need to start them often
-    intervalMs: isSnow || drops ? 100 : isSpecial ? 400 : 250,
+    // snow starts one flake a time, so it needs to start them often
+    intervalMs: isSnow ? 100 : isSpecial ? 400 : 250,
   };
 }
 
@@ -73,21 +70,6 @@ export function confettiShots(
         ticks: snowTicks(plan.gravity, viewHeight),
         // the library takes a fraction of the window's height
         origin: { x: rand(), y: -SNOW_MARGIN_PX / viewHeight },
-      },
-    ];
-  }
-  if (plan.drops) {
-    return [
-      {
-        particleCount: 1,
-        // straight down. a decay over 1 makes a piece speed up as it goes
-        angle: 270,
-        spread: 0,
-        startVelocity: 1,
-        decay: 1.03,
-        gravity: 0,
-        ticks: 220,
-        origin: { x: rand(), y: -0.05 },
       },
     ];
   }

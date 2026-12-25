@@ -250,16 +250,10 @@ describe("holidayTheme", () => {
     [1, 4, "Mojo's Birthday"],
     [3, 12, "Yuri's Night"],
     [6, 20, "Apollo 11"],
-    [11, 25, "Newton's Birthday"],
   ])("marks month %i day %i as %s, and only that day", (month, day, name) => {
     expect(on(month, day)).toBe(name);
     expect(on(month, day - 1)).not.toBe(name);
     expect(on(month, day + 1)).not.toBe(name);
-  });
-
-  it("drops the apples on Newton's birthday, in the middle of the snow", () => {
-    expect(holidayTheme(new Date(2026, 11, 25))).toMatchObject({ drops: true });
-    expect(holidayTheme(new Date(2026, 11, 25)).isSnow).toBeUndefined();
   });
 
   it("runs Halloween from October 25 to November 1", () => {

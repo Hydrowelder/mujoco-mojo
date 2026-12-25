@@ -3557,9 +3557,11 @@ describe("opening and closing a message", () => {
   it("is in the page: the header toggles it, the bubble opens on a click and is measured and styled by the component, with no fixed limit left", () => {
     const template = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
 
-    for (const handler of ["@mousedown.prevent", "@keydown.enter.prevent", "@keydown.space.prevent"]) {
+    for (const handler of ["@keydown.enter.prevent", "@keydown.space.prevent"]) {
       expect(template).toContain(`${handler}="toggle()"`);
     }
+    // the left button only
+    expect(template).toContain('@mousedown.prevent="$event.button === 0 && toggle()"');
     expect(template).toContain('x-ref="bubble"');
     expect(template).toContain(':style="bubbleStyle"');
     expect(template).toContain("transition-[max-height] duration-300");

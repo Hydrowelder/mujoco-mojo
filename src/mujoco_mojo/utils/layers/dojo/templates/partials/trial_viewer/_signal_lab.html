@@ -4363,7 +4363,7 @@
 
             <!-- filtered column list -->
             <div class="flex-1 overflow-y-auto custom-scrollbar min-h-0">
-                <template x-for="row in getColumnVisibleRows('nodeCol')"
+                <template x-for="row in getColumnVisibleRows('nodeCol').slice(0, pickerRows.nodeCol)"
                           :key="row.key">
                     <div class="expander-body-wrap duration-100 ease-out"
                          :class="!row.hidden ? 'expander-open' : ''">
@@ -4451,7 +4451,7 @@
 
             <!-- filtered quaternion base list -->
             <div class="flex-1 overflow-y-auto custom-scrollbar min-h-0">
-                <template x-for="row in getColumnVisibleRows('nodeQuat')"
+                <template x-for="row in getColumnVisibleRows('nodeQuat').slice(0, pickerRows.nodeQuat)"
                           :key="row.key">
                     <div class="expander-body-wrap duration-100 ease-out"
                          :class="!row.hidden ? 'expander-open' : ''">
@@ -4536,7 +4536,7 @@
 
             <!-- filtered origin (position) vector list -->
             <div class="flex-1 overflow-y-auto custom-scrollbar min-h-0">
-                <template x-for="row in getColumnVisibleRows('nodeOrigin')"
+                <template x-for="row in getColumnVisibleRows('nodeOrigin').slice(0, pickerRows.nodeOrigin)"
                           :key="row.key">
                     <div class="expander-body-wrap duration-100 ease-out"
                          :class="!row.hidden ? 'expander-open' : ''">

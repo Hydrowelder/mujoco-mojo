@@ -13,7 +13,6 @@ describe("confettiPlan", () => {
       themeName: "Standard Mojo",
       isSpecial: false,
       isSnow: false,
-      drops: false,
       duration: 3000,
       colors: ["#06b6d4", "#3b82f6", "#22c55e"],
       ticks: 100,
@@ -81,15 +80,6 @@ describe("confettiShots", () => {
     expect(left!["drift"]).toBe(-0.75);
     expect(right!["drift"]).toBe(0.75);
     expect(left!["origin"].y).toBe(-100 / 1080);
-  });
-
-  it("drops one speeding piece at a time straight down for a theme that drops", () => {
-    const plan = confettiPlan({ emojis: ["🍎"], drops: true });
-    expect(plan.intervalMs).toBe(100);
-    const shots = confettiShots(plan, 2000, seq(0.3)) as Array<Record<string, any>>;
-    expect(shots).toHaveLength(1);
-    expect(shots[0]).toMatchObject({ particleCount: 1, angle: 270, spread: 0, gravity: 0, origin: { x: 0.3, y: -0.05 } });
-    expect(shots[0]!["decay"]).toBeGreaterThan(1);
   });
 
   it("fires three bursts for an ordinary theme", () => {

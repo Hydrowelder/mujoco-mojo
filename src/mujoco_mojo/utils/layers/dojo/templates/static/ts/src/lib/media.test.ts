@@ -347,18 +347,18 @@ describe("miniResizeSize", () => {
 });
 
 describe("miniUsesVideo", () => {
-  it("copies from the video for a video, or a gif that has been converted", () => {
+  it("copies from the video for a video, or a gif that has not failed to convert", () => {
     expect(miniUsesVideo(false, "none")).toBe(true);
-    expect(miniUsesVideo(true, "ready")).toBe(true);
+    for (const status of ["none", "loading", "ready"]) expect(miniUsesVideo(true, status)).toBe(true);
   });
 
-  it("copies from the gif image until it has been converted", () => {
-    for (const status of ["none", "loading", "failed"]) expect(miniUsesVideo(true, status)).toBe(false);
+  it("copies from the gif image once converting it has failed", () => {
+    expect(miniUsesVideo(true, "failed")).toBe(false);
   });
 });
 
 describe("miniFrameReady", () => {
-  it("is always ready for a gif", () => {
+  it("is always ready for an image", () => {
     expect(miniFrameReady(true, 0)).toBe(true);
     expect(miniFrameReady(true, undefined)).toBe(true);
   });

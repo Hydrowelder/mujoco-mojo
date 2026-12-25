@@ -121,7 +121,7 @@
                     </template>
 
                     <div class="max-h-80 overflow-y-auto custom-scrollbar" data-tour-skip>
-                        <template x-for="row in getColumnVisibleRows('x')"
+                        <template x-for="row in getColumnVisibleRows('x').slice(0, pickerRows.x)"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
                                  :class="!row.hidden ? 'expander-open' : ''">
@@ -810,7 +810,7 @@
                          stripped at the source), so there's no suffix-chip row
                          here the way the X/Y-axis trees have one. -->
                     <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1" data-tour-skip>
-                        <template x-for="row in getColumnVisibleRows('refFrame')"
+                        <template x-for="row in getColumnVisibleRows('refFrame').slice(0, pickerRows.refFrame)"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
                                  :class="!row.hidden ? 'expander-open' : ''">
@@ -902,7 +902,7 @@
                          stripped at the source), so there's no suffix-chip row
                          here the way the X/Y-axis trees have one. -->
                     <div class="max-h-48 overflow-y-auto custom-scrollbar border-t border-subtle pt-1" data-tour-skip>
-                        <template x-for="row in getColumnVisibleRows('refFrameOrigin')"
+                        <template x-for="row in getColumnVisibleRows('refFrameOrigin').slice(0, pickerRows.refFrameOrigin)"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
                                  :class="!row.hidden ? 'expander-open' : ''">
@@ -1036,7 +1036,7 @@
                     </template>
 
                     <div class="max-h-80 overflow-y-auto custom-scrollbar border-b border-t border-subtle py-2" data-tour-skip>
-                        <template x-for="row in getColumnVisibleRows('y', (col) => isFrameSelectable(col))"
+                        <template x-for="row in getColumnVisibleRows('y', (col) => isFrameSelectable(col)).slice(0, pickerRows.y)"
                                   :key="row.key">
                             <div class="expander-body-wrap duration-100 ease-out"
                                  :class="!row.hidden ? 'expander-open' : ''">
@@ -1126,7 +1126,7 @@
                  data-tour="Signal chips"
                  data-about="Shows each plotted signal, to open its settings, move it or take it off"
                  @scroll="checkScroll()"
-                 class="flex items-center h-10 gap-1 overflow-x-auto overscroll-contain touch-pan-x whitespace-nowrap custom-scrollbar transition-all"
+                 class="flex items-center h-10 gap-1 overflow-x-auto overscroll-x-contain touch-pan-x whitespace-nowrap custom-scrollbar transition-all"
                  :style="`
             mask-image: linear-gradient(
                 to right,
@@ -2040,7 +2040,7 @@
          @keydown.window="if (!$event.ctrlKey && !$event.metaKey) dismissSignalTip()"
          @scroll.window.capture="dismissSignalTip()"
          :style="signalTip ? `left:${signalTip.left}px;top:${signalTip.top}px;max-width:${signalTip.maxWidth}px;${signalTip.flip ? 'translate:-100%;' : ''}` : ''"
-         class="panel p-2! fixed z-800 w-max max-h-64 overflow-y-auto custom-scrollbar text-xs text-ink-body leading-relaxed break-words [&_b]:text-ink-strong"
+         class="panel p-2! fixed z-800 w-max max-h-64 overflow-y-auto custom-scrollbar text-xs text-ink-body leading-relaxed wrap-break-word [&_b]:text-ink-strong"
          style="display:none;"
          x-html="signalTip?.html ?? ''"></div>
 </template>

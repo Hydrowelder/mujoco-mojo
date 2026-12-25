@@ -201,13 +201,13 @@ export function miniResizeSize(
   return { width: newW, height: newH };
 }
 
-// the miniplayer copies from the video, or from the gif image until the gif
-// has been converted to a video
+// the miniplayer copies from the video, or from the gif image once the gif
+// has failed to convert to one, since only then is the image loaded
 export function miniUsesVideo(isGif: boolean, gifStatus: string): boolean {
-  return !isGif || gifStatus === "ready";
+  return !isGif || gifStatus !== "failed";
 }
 
-// a frame is worth drawing once a video has enough data (a gif always is)
-export function miniFrameReady(isGif: boolean, readyState: number | undefined): boolean {
-  return isGif || readyState === undefined || readyState >= 2;
+// a frame is worth drawing once a video has enough data (an image always is)
+export function miniFrameReady(isImage: boolean, readyState: number | undefined): boolean {
+  return isImage || readyState === undefined || readyState >= 2;
 }
