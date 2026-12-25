@@ -20,6 +20,7 @@ import {
   type OpenLab,
 } from "./lib/sensai-lab";
 import {
+  DEFAULT_OPEN_QUERY,
   DOCK_QUERY,
   MAX_TABS,
   applyToolEvent,
@@ -158,6 +159,8 @@ function sensai() {
     // the place it holds the list at
     _holdPlace: null as number | null,
     atBottom: true,
+    // the side the chat being shown slides in from, cleared once it has
+    slide: "" as "" | "left" | "right",
     // whether the list keeps up with what a running request adds to it: so once it is
     // at its end, and no longer once it is scrolled up (see keepsFollowing)
     following: true,
@@ -261,7 +264,11 @@ function sensai() {
       this.input = this.activeTab?.draft ?? "";
       // writes the chats back, which also retires the history from before tabs
       this._saveTabs();
-      this.pinned = loadPinned();
+      // open and pinned until the user says otherwise, except on a small screen, or a browser on another machine,
+      // which SensAI refuses
+      const openByDefault =
+        window.__mojoSensaiLocal === true && (window.matchMedia?.(DEFAULT_OPEN_QUERY).matches ?? false);
+      this.pinned = loadPinned(openByDefault);
       this.width = loadWidth(SENSAI_WIDTH);
       applyWidth(SENSAI_WIDTH, this.width);
       const stopDock = new AbortController();
@@ -288,6 +295,13 @@ function sensai() {
         const el = (this as unknown as AlpineMagics).$refs["inputArea"];
         if (el) this.resize(el);
       });
+      // opened before the first await, so the panel is drawn with the page, in the room base.html held for it, and
+      // does not slide in once the server has answered
+      this.enabled = window.__mojoSensaiEnabled ?? null;
+      if (this.enabled && loadOpen(openByDefault)) {
+        this.open = true;
+        this._makeRoom();
+      }
       try {
         const resp = await fetch("/sensai/config");
         if (resp.ok) {
@@ -303,10 +317,13 @@ function sensai() {
 
       // the window is as it was left, unless SensAI is turned off, when it is
       // neither shown nor animated (the saved choice is kept for when it is on)
-      if (this.enabled !== false && loadOpen()) {
+      if (this.enabled !== false && loadOpen(openByDefault)) {
         this.open = true;
         this._makeRoom();
         this._showWindow(this.activeTab?.scrollTop !== undefined);
+      } else {
+        this.open = false;
+        this._makeRoom();
       }
 
       // the rest of a tour that led to this page
@@ -625,6 +642,8 @@ function sensai() {
       if (from) from.draft = this.input;
       this._rememberPlace();
       this.renamingId = null;
+      const at = (chat: string) => this.tabs.findIndex((t) => t.id === chat);
+      this.slide = at(id) > at(this.activeId) ? "right" : "left";
       this.activeId = id;
       this._showActiveTab();
       this._focusInput();
@@ -730,6 +749,8 @@ function sensai() {
       this.tabs = next.tabs;
       if (next.activeChanged) {
         this.renamingId = null;
+        // the chat that was to the right has taken the closed one's place
+        this.slide = next.tabs.findIndex((t) => t.id === next.nextActiveId) >= idx ? "right" : "left";
         this.activeId = next.nextActiveId;
         this._showActiveTab();
         this._focusInput();

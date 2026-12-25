@@ -32,7 +32,7 @@
     <div class="flex flex-col sm:flex-row sm:flex-wrap items-end sm:items-center justify-end gap-3 w-full sm:w-auto ml-auto">
         <!-- help menu -->
         <div class="relative group hidden md:block mr-1">
-            <div class="cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150">
+            <div class="cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors">
                 <svg class="w-5 h-5"
                      fill="none"
                      stroke="currentColor"
@@ -53,7 +53,8 @@
                 <div class="space-y-3 font-mono text-sm">
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Warp to Next / Prev</span>
-                        <span class="flex gap-1 items-center">
+                        <span class="flex gap-1 items-center"
+                              :title="isMac ? 'Command+Left arrow / Command+Right arrow' : 'Ctrl+Left arrow / Ctrl+Right arrow'">
                             <kbd x-text="isMac ? '⌘' : 'Ctrl'"></kbd>
                             <span x-show="!isMac"
                                   class="text-ink-secondary">+</span>
@@ -64,11 +65,12 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Focus on Warp Box</span>
-                        <kbd>/</kbd>
+                        <kbd title="Slash">/</kbd>
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Inrc. / Decr. Warp Trial</span>
-                        <span class="flex gap-1">
+                        <span class="flex gap-1"
+                              title="Up arrow / Down arrow">
                             <kbd>↑</kbd>
                             <span class="text-ink-secondary">/</span>
                             <kbd>↓</kbd>
@@ -76,11 +78,11 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Dismiss / Cancel All</span>
-                        <kbd>Esc</kbd>
+                        <kbd title="Escape">Esc</kbd>
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Execute Warp</span>
-                        <kbd>Enter</kbd>
+                        <kbd title="Enter">Enter</kbd>
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Add Note on Plot</span>
@@ -107,7 +109,8 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Save Profile / Lab</span>
-                        <span class="flex gap-1">
+                        <span class="flex gap-1"
+                              :title="isMac ? 'Command+S' : 'Ctrl+S'">
                             <kbd x-text="isMac ? '⌘' : 'Ctrl'"></kbd>
                             <span x-show="!isMac"
                                   class="text-ink-secondary">+</span>
@@ -116,7 +119,8 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Undo</span>
-                        <span class="flex gap-1">
+                        <span class="flex gap-1"
+                              :title="isMac ? 'Command+Z' : 'Ctrl+Z'">
                             <kbd x-text="isMac ? '⌘' : 'Ctrl'"></kbd>
                             <span x-show="!isMac"
                                   class="text-ink-secondary">+</span>
@@ -125,7 +129,8 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-ink-secondary">Redo</span>
-                        <span class="flex gap-1">
+                        <span class="flex gap-1"
+                              :title="isMac ? 'Command+Shift+Z' : 'Ctrl+Y'">
                             <kbd x-text="isMac ? '⌘' : 'Ctrl'"></kbd>
                             <span x-show="!isMac"
                                   class="text-ink-secondary">+</span>

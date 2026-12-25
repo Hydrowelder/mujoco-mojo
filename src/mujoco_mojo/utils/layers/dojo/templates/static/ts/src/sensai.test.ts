@@ -57,6 +57,7 @@ type SensAI = {
   exchanges: Array<{ start: number; messages: SensAIMessage[]; last: boolean }>;
   atBottom: boolean;
   maxTabs: number;
+  slide: string;
   runningId: string | null;
   queue: string[];
   hasNewResponse: boolean;
@@ -467,6 +468,26 @@ describe("the chats", () => {
 
     s.closeTab(first(s).id);
     expect(box.focus).toHaveBeenCalledTimes(3);
+  });
+
+  it("slide in from the side their tab is on", async () => {
+    const s = await boot();
+    expect(s.slide).toBe("");
+
+    s.newTab();
+    expect(s.slide).toBe("right");
+
+    s.switchTab(first(s).id);
+    expect(s.slide).toBe("left");
+
+    // closing the first brings the second into its place from the right
+    s.closeTab(first(s).id);
+    expect(s.slide).toBe("right");
+
+    // and closing the last shows the one before it
+    s.newTab();
+    s.closeTab(second(s).id);
+    expect(s.slide).toBe("left");
   });
 
   it("show the messages of whichever chat is open", async () => {

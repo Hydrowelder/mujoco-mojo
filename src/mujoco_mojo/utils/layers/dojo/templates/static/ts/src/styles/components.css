@@ -13,18 +13,18 @@
   }
   /* the scale makes a hovered card its own layer, which paints in page order and so under a sidebar docked after it, hiding a tooltip that reaches over the sidebar. raising it keeps its tooltips on top */
   .card-hover {
-    @apply transition-all duration-300 hover:relative hover:z-10 hover:scale-[1.02] hover:shadow-lg cursor-default;
+    @apply transition-all hover:relative hover:z-10 hover:scale-[1.02] hover:shadow-lg cursor-default;
   }
 
   /* ── Trial number badges ───────────────────────────────────────────── */
   .badge-success {
-    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
+    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
   }
   .badge-failure {
-    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
+    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
   }
   .badge-error {
-    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all duration-200 cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
+    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
   }
   .badge-disabled {
     @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;

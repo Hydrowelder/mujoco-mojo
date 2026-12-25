@@ -61,7 +61,7 @@
   /* same secondary-button treatment as every other neutral button (see
      btn-secondary below) plus its own vertical icon-tile layout. */
   .sidebar-btn {
-    @apply w-14 aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-all duration-200 btn-secondary;
+    @apply w-14 aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-all btn-secondary;
   }
 
   /* ── Toggle switch (boolean on/off) ───────────────────────────────── */
@@ -111,7 +111,13 @@
 button {
   cursor: pointer;
   touch-action: manipulation;
-  transition: all 0.2s ease;
+  /* colors at the page's pace, movement quicker, so a press still feels immediate */
+  transition:
+    all var(--fade-duration) ease,
+    transform 0.2s ease,
+    translate 0.2s ease,
+    scale 0.2s ease,
+    rotate 0.2s ease;
 }
 
 /* without this, a disabled button (e.g. undo/redo with no history left)

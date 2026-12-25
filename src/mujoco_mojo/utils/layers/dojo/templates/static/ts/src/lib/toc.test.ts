@@ -64,6 +64,7 @@ function section(title: string, drawn = true): HTMLElement {
 const dojoStore = {
   tocDocked: false,
   isFullscreen: false,
+  isPageReady: true,
   changelogOpen: false,
   settingsOpen: false,
   dialog: { show: false },
@@ -111,6 +112,7 @@ beforeEach(() => {
   Object.assign(dojoStore, {
     tocDocked: false,
     isFullscreen: false,
+    isPageReady: true,
     changelogOpen: false,
     settingsOpen: false,
     dialog: { show: false },
@@ -214,22 +216,26 @@ describe("tableOfContents", () => {
     expect(document.documentElement.style.getPropertyValue("--dock-left")).toBe("");
   });
 
-  it("starts collapsed in fullscreen, so the page keeps its whole width", () => {
+  it("is shown in fullscreen too until it is collapsed there, which is remembered apart from the other choice", () => {
     twoSections();
     dojoStore.isFullscreen = true;
     const toc = boot();
-    expect([toc.beside, toc.open, dojoStore.tocDocked]).toEqual([true, false, false]);
+    expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
+    toc.toggle();
+    expect([toc.open, dojoStore.tocDocked]).toEqual([false, false]);
+    expect(localStorage.getItem(FULLSCREEN_COLLAPSED_KEY)).toBe("1");
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+    expect(boot().open).toBe(false);
   });
 
-  it("moves the page aside in fullscreen when the user opens it, and remembers that apart from the other choice", () => {
-    twoSections();
-    dojoStore.isFullscreen = true;
+  it("keeps the room the first paint held while the page is still drawing its sections", () => {
+    dojoStore.isPageReady = false;
+    dojoStore.tocDocked = true;
     const toc = boot();
-    toc.toggle();
-    expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
-    expect(localStorage.getItem(FULLSCREEN_COLLAPSED_KEY)).toBe("0");
-    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
-    expect(boot().open).toBe(true);
+    expect(dojoStore.tocDocked).toBe(true);
+    dojoStore.isPageReady = true;
+    toc.refresh();
+    expect(dojoStore.tocDocked).toBe(false);
   });
 
   it("has a choice for fullscreen and one for the page out of it, each kept as it was left", () => {
@@ -237,15 +243,15 @@ describe("tableOfContents", () => {
     const toc = boot();
     expect(toc.open).toBe(true);
     setFullscreen(true);
-    expect([toc.open, dojoStore.tocDocked]).toEqual([false, false]);
-    toc.toggle();
     expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
+    toc.toggle();
+    expect([toc.open, dojoStore.tocDocked]).toEqual([false, false]);
     setFullscreen(false);
     expect([toc.open, dojoStore.tocDocked]).toEqual([true, true]);
     toc.toggle();
     expect(toc.open).toBe(false);
     setFullscreen(true);
-    expect(toc.open).toBe(true);
+    expect(toc.open).toBe(false);
     setFullscreen(false);
     expect(toc.open).toBe(false);
   });
@@ -372,7 +378,6 @@ describe("escape", () => {
     twoSections();
     dojoStore.isFullscreen = true;
     const toc = boot();
-    toc.toggle();
     pressEscape();
     expect(toc.open).toBe(true);
     expect(leaveFullscreen).toHaveBeenCalledOnce();

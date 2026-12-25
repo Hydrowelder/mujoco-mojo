@@ -139,6 +139,21 @@ h1 {
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* while the theme changes (lib/theme.ts) the page fades as one picture. every element's own transition is held, or
+   each would arrive at its new color in its own time, and so is every transition name, or the named elements would be
+   drawn over whatever covers them */
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
+  view-transition-name: none !important;
+}
+
+html[data-theme-switching]::view-transition-old(root),
+html[data-theme-switching]::view-transition-new(root) {
+  animation-duration: var(--fade-duration);
+}
+
 /* --- 2. Global Defaults & Utilities --- */
 html {
   background-color: var(--color-canvas);
@@ -163,8 +178,52 @@ html {
 }
 
 /* Prevents Alpine.js elements from flickering before they load */
-[x-cloak] {
+[x-cloak]:not([x-cloak="keep"]) {
   display: none !important;
+}
+
+/* one that holds its place until Alpine has started, so nothing around it moves when it shows */
+[x-cloak="keep"] {
+  visibility: hidden !important;
+}
+
+/* the sidebars' entrance as a page loads. store.ts removes data-arriving once it has played, so showing one again
+   replays nothing */
+@media (prefers-reduced-motion: no-preference) {
+  [data-arriving] .arrive {
+    animation: arrive 300ms ease-out backwards;
+    animation-delay: calc(var(--arrive-order, 0) * 40ms);
+  }
+
+  /* another chat of SensAI's comes in from the side its tab is on */
+  [data-slide="left"] :is(.sensai-exchange, .chat-slide) {
+    animation: slide-from-left 250ms ease-out backwards;
+  }
+
+  [data-slide="right"] :is(.sensai-exchange, .chat-slide) {
+    animation: slide-from-right 250ms ease-out backwards;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 -1rem;
+  }
+}
+
+@keyframes slide-from-left {
+  from {
+    opacity: 0;
+    translate: -3rem 0;
+  }
+}
+
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    translate: 3rem 0;
+  }
 }
 
 /* --- 3. The Mojo Logo Style (The "Backing Tile") --- */
@@ -174,7 +233,9 @@ html {
   border-radius: 0.75rem;
   background-color: var(--color-surface);
   filter: drop-shadow(0 4px 3px color-mix(in srgb, var(--color-scrim) 7%, transparent));
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    all var(--fade-duration) cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 10;
 }
 
@@ -240,6 +301,12 @@ kbd {
   border-radius: 4px;
   box-shadow: 0 2px 0 var(--color-kbd-shadow);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* a tooltip that lists shortcuts is there to be read, so its keys are larger than the hint beside a box */
+.tooltip-panel kbd {
+  padding: 3px 6px;
+  font-size: 0.8125rem;
 }
 
 /* --- 6. Number Inputs (hide native browser spin arrows) --- */
@@ -352,7 +419,7 @@ html[data-dock-right] body {
   width: 2px;
   translate: -50% 0;
   background: transparent;
-  transition: background-color 150ms;
+  transition: background-color var(--fade-duration);
 }
 
 .dock-edge:hover::after,

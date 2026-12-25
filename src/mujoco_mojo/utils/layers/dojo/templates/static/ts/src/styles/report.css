@@ -85,7 +85,7 @@ body {
     @apply border-b-0;
   }
   .report tbody tr {
-    @apply transition-colors duration-150;
+    @apply transition-colors;
   }
   .report tbody tr:hover td {
     @apply bg-accent-500/5;

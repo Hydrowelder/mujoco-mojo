@@ -78,7 +78,7 @@ keywords = [
 
 [project.optional-dependencies]
 cad = ["cadquery-ocp-novtk>=8.0.1.1", "coacd>=1.0.7"]
-docs =["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
+docs = ["mkdocstrings[python]>=1.0.6", "zensical>=0.1.7"]
 examples = ["mink>=1.4.0"]
 optimize = [
     "a2wsgi>=1.10.0",
@@ -137,7 +137,12 @@ exclude = ["/src/mujoco_mojo/utils/layers/dojo/templates/static/ts"]
 
 [tool.hatch.build.targets.sdist]
 # the docs' images and videos are most of the archive, and nothing is built from them
-exclude = ["/docs/**/*.gif", "/docs/**/*.mp4", "/docs/**/*.png", "/docs/**/*.jpg"]
+exclude = [
+    "/docs/**/*.gif",
+    "/docs/**/*.mp4",
+    "/docs/**/*.png",
+    "/docs/**/*.jpg",
+]
 
 [tool.ruff]
 exclude = ["typings", "scripts/templating/sensor_template.py"]
@@ -154,6 +159,7 @@ select = [
     "RUF",
     "E",
     "F",
+    # "S",
     "W",
     "UP",
 ] # some suggest using "ALL"

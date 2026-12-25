@@ -17,6 +17,7 @@ import { tableOfContents } from "./lib/toc";
 import { announceResize } from "./lib/dock";
 import { pageScrollX, pageScrollY } from "./lib/page-scroll";
 import { searchOffer } from "./lib/search-offer";
+import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/theme";
 import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
 import { installSideScroll } from "./lib/wheel-scroll";
@@ -116,6 +117,9 @@ window.mojoWrapText = wrapText;
 // a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
 installNumberStep(document);
 
+// how long after a page is ready its sidebars can still play their entrance (styles/main.css)
+const ARRIVE_MS = 1000;
+
 // escape in a text box leaves the box, on every page (lib/escape-guard.ts). Morph's inline script asks `isTextBox`
 // for the dashboard it frames
 installEscapeGuard(() => !!(Alpine.store("dojo") as DojoStore | undefined)?.dialog.show);
@@ -173,9 +177,15 @@ document.addEventListener("alpine:init", () => {
       localStorage.getItem("mojo_fullscreen"),
       !!window.__mojoDefaultToFullscreen,
     ),
+    theme: savedTheme(),
+    setTheme(choice: ThemeChoice) {
+      this.theme = choice;
+      chooseTheme(choice);
+    },
     overlayCount: 0,
-    tocDocked: false,
-    sensaiDocked: false,
+    // base.html may already hold a sidebar's room, which these have to agree with to be able to give it back
+    tocDocked: document.documentElement.style.getPropertyValue("--dock-left") !== "",
+    sensaiDocked: document.documentElement.style.getPropertyValue("--dock-right") !== "",
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,
@@ -491,6 +501,8 @@ document.addEventListener("alpine:init", () => {
         setTimeout(() => {
           this.isPageReady = true;
           this.stopLoadingMessages();
+          // late enough for sections drawn now to have arrived in the sidebar too
+          setTimeout(() => document.documentElement.removeAttribute("data-arriving"), ARRIVE_MS);
         }, remaining);
       } else {
         this.loadStartTime = Date.now();
@@ -858,3 +870,9 @@ document.addEventListener("alpine:init", () => {
 // <script type="module"> on the page (main.js included) has finished
 // executing, guaranteeing those globals are already in place.
 document.addEventListener("DOMContentLoaded", () => Alpine.start());
+
+// the sidebar frames drawn with the first paint (partials/_sidebar_frames.html) go as the real sidebars show, in a
+// microtask so that Alpine has uncloaked those first and nothing is painted between the two
+document.addEventListener("alpine:initialized", () =>
+  queueMicrotask(() => document.querySelectorAll("[data-sidebar-frame]").forEach((frame) => frame.remove())),
+);

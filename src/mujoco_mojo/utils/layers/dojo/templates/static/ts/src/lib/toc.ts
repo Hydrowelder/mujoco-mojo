@@ -3,8 +3,7 @@
 // beside the sidebar's own, lives here too.
 //
 // the sidebar sits beside the page, shown unless collapsed, and moves the page aside. fullscreen keeps its own saved
-// choice, which starts collapsed so that going fullscreen still gives the page the whole width, and docks beside the
-// page when the user opens it. only a narrow window has no width to give, so there it opens over the page
+// choice, so it can be hidden there alone. only a narrow window has no width to give, so there it opens over the page
 
 import type { DojoStore } from "../models";
 import type { AlpineMagics } from "../types/global";
@@ -99,8 +98,8 @@ const dojo = (): DojoStore => Alpine.store("dojo") as DojoStore;
 // where the choice to collapse the sidebar is saved, which is not the same in fullscreen
 const collapsedKey = (): string => (dojo().isFullscreen ? FULLSCREEN_COLLAPSED_KEY : COLLAPSED_KEY);
 
-// the saved choice for the page as it is now. a fullscreen page starts with the sidebar collapsed
-const savedCollapsed = (): boolean => loadFlag(collapsedKey(), dojo().isFullscreen);
+// the saved choice for the page as it is now, shown when there is none
+const savedCollapsed = (): boolean => loadFlag(collapsedKey());
 
 export function tableOfContents() {
   return {
@@ -151,6 +150,7 @@ export function tableOfContents() {
         { signal: stop.signal },
       );
       (this as unknown as AlpineMagics).$watch("$store.dojo.isFullscreen", () => this._relayout());
+      (this as unknown as AlpineMagics).$watch("$store.dojo.isPageReady", () => this._schedule());
       // in the capture phase, which also hears the body when it is what scrolls
       window.addEventListener(
         "scroll",
@@ -212,6 +212,8 @@ export function tableOfContents() {
     _makeRoom() {
       const store = dojo();
       const docked = this.beside && this.open && this.available;
+      // a loading page may not have drawn its sections yet, so the room base.html held for the sidebar stays
+      if (!docked && this.beside && this.open && !store.isPageReady) return;
       if (store.tocDocked === docked) return;
       store.tocDocked = docked;
       // the width is the variable that sizes the sidebar, so a drag on its edge moves the page without more than that

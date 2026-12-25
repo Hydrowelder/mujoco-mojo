@@ -407,7 +407,7 @@
     background: var(--color-well);
     opacity: 0.85;
     cursor: pointer;
-    transition: color 0.15s, opacity 0.15s;
+    transition: color var(--fade-duration), opacity 0.15s;
   }
 
   .sensai-cm-copy:hover,
@@ -431,6 +431,7 @@
      window too narrow for that has it over the page, where a click elsewhere or Escape closes it unless it is pinned -->
 <div x-data="sensai()"
      x-show="enabled !== false"
+     x-cloak
      @keydown.escape.window="if (open) dismiss()"
      @click.away="dismiss()"
      data-tour-skip
@@ -544,7 +545,7 @@
     </div>
 
     <!-- chats: one tab each, with its own messages -->
-    <div class="shrink-0 flex items-stretch border-b border-subtle min-h-9">
+    <div class="arrive shrink-0 flex items-stretch border-b border-subtle min-h-9">
       <div x-hscroll
            x-reveal-active="activeId"
            class="flex items-stretch overflow-x-auto overflow-y-hidden overscroll-contain custom-scrollbar flex-1 min-w-0 px-1 gap-0.5">
@@ -693,14 +694,17 @@
     </div>
 
     <!-- message list -->
-    <div class="relative flex-1 min-h-0">
+    <div class="arrive relative flex-1 min-h-0"
+         style="--arrive-order: 1">
       <div x-ref="messages"
            @scroll="onScroll($el)"
-           class="h-full overflow-y-auto overscroll-contain scrollbar-wide px-3 pb-3">
+           :data-slide="slide"
+           @animationend="if ($event.animationName.startsWith('slide-from-')) slide = ''"
+           class="h-full overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-wide px-3 pb-3">
 
         <!-- empty state -->
         <div x-show="messages.length === 0 && !isBusy(activeId)"
-             class="h-full flex flex-col items-center justify-center gap-2 text-center py-8">
+             class="chat-slide h-full flex flex-col items-center justify-center gap-2 text-center py-8">
           <svg class="w-7 h-7 text-icon-faint"
                fill="none"
                stroke="currentColor"
@@ -990,7 +994,8 @@
     <!-- input area -->
     <!-- the box and its button are as tall as the SensAI button beside them (h-11), and the bottom padding puts
          them level with it: with the context line, their foot is as far from the window's as its is -->
-    <div class="pl-3 pr-20 pt-2 pb-0.5 border-t border-subtle shrink-0">
+    <div class="pl-3 pr-20 pt-2 pb-0.5 border-t border-subtle shrink-0 arrive"
+         style="--arrive-order: 2">
       <!-- how far indexing the docs for search by meaning has got -->
       <div x-data="mojoIndexProgress()"
            x-init="follow(open); $watch('open', (value) => follow(value))"
@@ -1085,7 +1090,7 @@
           class="btn relative w-11 h-11 rounded-full shadow-lg flex items-center justify-center"
           :class="open ? 'btn-primary' : 'btn-secondary'"
           title="SensAI">
-    <svg class="w-5 h-5 transition-colors duration-200"
+    <svg class="w-5 h-5 transition-colors"
          :fill="hasNewResponse && !open ? 'currentColor' : 'none'"
          :class="hasNewResponse && !open ? 'text-accent-500' : ''"
          stroke="currentColor"

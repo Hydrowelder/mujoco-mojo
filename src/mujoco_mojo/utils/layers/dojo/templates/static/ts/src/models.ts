@@ -31,6 +31,7 @@ import type { SettingsPanelState } from "./lib/settings-panel";
 import type { ColumnMetadata } from "./lib/column-metadata.generated";
 import type { SignalSummary } from "./lib/signal-description";
 import type { VersusState } from "./lib/plot-profile";
+import type { ThemeChoice } from "./lib/theme";
 
 export type { ColumnMetadata, TransformType } from "./lib/column-metadata.generated";
 
@@ -659,6 +660,9 @@ export interface DojoStore extends SettingsPanelState {
 
   isPageReady: boolean;
   isFullscreen: boolean;
+  // the theme chosen in the picker (lib/theme.ts)
+  theme: ThemeChoice;
+  setTheme(choice: ThemeChoice): void;
   overlayCount: number;
   // whether the page keeps room beside itself for the table of contents sidebar (lib/toc.ts)
   tocDocked: boolean;

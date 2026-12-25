@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<!-- data-arriving plays the sidebars' entrance, and store.ts removes it so nothing replays -->
+<html lang="en" data-arriving>
 
 <head>
   <title>{% block title %}Mojo{% endblock %}</title>
@@ -81,11 +82,48 @@
     window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
     window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
     window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
+
+    // what the layout check below needs from the server: whether this page lists sections, whether SensAI is on, and
+    // whether this browser may use it (only the machine running the Dojo may)
+    window.__mojoHasSections = {{ 'true' if page_name is defined else 'false' }};
+    window.__mojoSensaiEnabled = {{ 'true' if sensai_available and sensai_enabled() else 'false' }};
+    window.__mojoSensaiLocal = {{ 'true' if request is defined and is_localhost(request) else 'false' }};
+  </script>
+  <script id="first-layout">
+    // 2. BLOCKING LAYOUT CHECK: the saved sidebar widths, and the room docked sidebars will take, so the first paint
+    // already has the page's final width. lib/toc.ts and sensai.ts take over once they start, and
+    // first-layout.test.ts keeps this in step with them
+    (() => {
+      const root = document.documentElement;
+      const read = (key) => localStorage.getItem(key);
+      const flag = (key, fallback) => (read(key) === null ? fallback : read(key) === '1');
+      const fits = (query) => window.matchMedia(query).matches;
+
+      for (const [key, variable] of [['mojo-toc-width', '--toc-width'], ['mojo-sensai-width', '--sensai-width']]) {
+        const px = Number(read(key));
+        if (Number.isFinite(px) && px > 0) root.style.setProperty(variable, `${px}px`);
+      }
+
+      const saved = read('mojo_fullscreen');
+      const fullscreen = saved === null ? !!window.__mojoDefaultToFullscreen : saved === 'true';
+      const collapsedKey = fullscreen ? 'mojo-toc-collapsed-fullscreen' : 'mojo-toc-collapsed';
+      if (window.__mojoHasSections && fits('(min-width: 64rem)') && !flag(collapsedKey, false)) {
+        root.style.setProperty('--dock-left', 'var(--toc-room)');
+      }
+
+      if (window.__mojoSensaiEnabled && fits('(min-width: 80rem)') && flag('sensai-open', !!window.__mojoSensaiLocal)) {
+        root.style.setProperty('--dock-right', 'var(--sensai-room)');
+        root.setAttribute('data-dock-right', '');
+      }
+
+      window.__mojoFullscreen = fullscreen;
+    })();
   </script>
   {% block extra_head %}{% endblock %}
 </head>
 
-<body class="min-h-screen bg-canvas transition-colors duration-300">
+<body class="min-h-screen bg-canvas transition-colors">
+  {% include "partials/_sidebar_frames.html" %}
   <!-- sync progress -->
   <div class="fixed top-0 left-0 w-full h-1.5 z-450 bg-transparent pointer-events-none"
        x-data
@@ -106,9 +144,13 @@
   </div>
 
   <!-- header and main page contents. data-dock-room (styles/main.css, lib/dock.ts) keeps them clear of the sidebars docked beside the page -->
+  {# the layout's classes hang off data-dock-room, which the script sets for the first paint: classes bound by Alpine
+     would leave the page at the window's full width until it started #}
   <div x-data
-       :class="$store.dojo.isFullscreen ? 'w-full px-4 py-4' : 'max-w-6xl mx-auto p-4 md:p-8'"
+       class="p-4 data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:data-[dock-room=centered]:p-8"
+       data-dock-room="centered"
        :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
+    <script>if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';</script>
     <!-- wraps by its own width, not the window's: a docked sidebar narrows the page without changing the window -->
     <header class="w-full flex flex-wrap justify-between items-end border-b border-line pb-6 mb-4 gap-6">
       <!-- logo, title, and nav selection -->
@@ -118,11 +160,12 @@
              target="_blank"
              class="logo-link shrink-0 transition-transform duration-300 active:scale-95">
 
-            <img src="/mojo-static/light-logo.svg"
+            {# in the page itself, so the logo is there with the first paint and not a request later #}
+            <img src="{{ inline_svg('light-logo.svg') }}"
                  alt="Mojo Logo"
                  class="logo-style dark:hidden w-10 h-10 md:w-12 md:h-12 p-1.5 object-contain block" />
 
-            <img src="/mojo-static/dark-logo.svg"
+            <img src="{{ inline_svg('dark-logo.svg') }}"
                  alt="Mojo Logo"
                  class="logo-style hidden dark:block w-10 h-10 md:w-12 md:h-12 p-1.5 object-contain" />
 
@@ -171,7 +214,9 @@
       <div x-data
            class="w-full md:w-auto md:basis-90 md:grow md:max-w-max min-w-0 ml-auto flex flex-col gap-3 items-stretch">
         <!-- control buttons: refresh · mute · theme · fullscreen -->
-        <div class="flex flex-wrap items-center gap-2">
+        {# their colors and labels come from Alpine, so the row holds its place unseen until they are there #}
+        <div class="flex flex-wrap items-center gap-2"
+             x-cloak="keep">
           {% if status_code is not defined %}
 
           <!-- auto refresh toggle button -->
@@ -217,54 +262,7 @@
           {% endif %}
 
           <!-- theme selector -->
-          <div x-data="{ theme: localStorage.theme || 'system', setTheme(val) { this.theme = val; if (val === 'system') { localStorage.removeItem('theme'); document.documentElement.classList.toggle('dark', window.matchMedia('(prefers-color-scheme: dark)').matches); } else { localStorage.theme = val; document.documentElement.classList.toggle('dark', val === 'dark'); } } }"
-               class="bg-well border border-line rounded-lg shadow-sm flex h-9 p-1">
-            <!-- set to light -->
-            <button @click="setTheme('light')"
-                    class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-                    :class="theme === 'light' ? 'bg-chip shadow-sm text-warning-500' : 'text-ink-secondary'"
-                    title="Light Mode">
-              <svg class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   viewBox="0 0 24 24">
-                <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2" />
-              </svg>
-            </button>
-            <!-- set to system -->
-            <button @click="setTheme('system')"
-                    class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-                    :class="theme === 'system' ? 'bg-chip shadow-sm text-accent-500' : 'text-ink-secondary'"
-                    title="Follow System Theme">
-              <svg class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   viewBox="0 0 24 24">
-                <path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2" />
-              </svg>
-            </button>
-            <!-- set to dark -->
-            <button @click="setTheme('dark')"
-                    class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-                    :class="theme === 'dark' ? 'bg-chip shadow-sm text-info-400' : 'text-ink-secondary'"
-                    title="Dark Mode">
-              <svg class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   viewBox="0 0 24 24">
-                <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2" />
-              </svg>
-            </button>
-          </div>
+          {% include "partials/_theme_picker.html" %}
 
           {% if status_code is not defined %}
           <!-- notification bell -->
@@ -436,14 +434,14 @@
         <div class="card p-3 space-y-1 w-full">
           <div class="flex items-center gap-2">
             <span class="text-sm uppercase font-black text-ink-secondary w-auto">Owner</span>
-            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
+            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
                data-copy="{{ owner }}"
                title="Click to copy"
                @click="$store.dojo.copyText($el.dataset.copy, 'Owner copied')">{{ owner }}</p>
           </div>
           <div class="flex items-center gap-2">
             <span class="text-sm uppercase font-black text-ink-secondary w-auto">Workdir</span>
-            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150"
+            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
                style="direction: rtl"
                data-copy="{{ job_status_path }}"
                title="{{ job_status_path }} (click to copy: pastes as a file path so editors like VS Code can jump straight to it)"
@@ -508,13 +506,15 @@
   </div>
 
   <footer x-data
-          class="mt-6 py-6 border-t border-line flex flex-row-reverse justify-between items-center text-sm text-ink-muted font-mono"
-          :class="$store.dojo.isFullscreen ? 'w-full px-4' : 'max-w-6xl mx-auto px-8'"
+          class="mt-6 py-6 px-4 border-t border-line flex flex-row-reverse justify-between items-center text-sm text-ink-muted font-mono data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl data-[dock-room=centered]:px-8"
+          data-dock-room="centered"
           :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
+    <script>if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';</script>
     <div class="flex items-center gap-3"
-         x-data>
+         x-data
+         x-cloak="keep">
       <!-- combined connection + sync pill -->
-      <div class="flex items-center bg-control/50 rounded-full border transition-all duration-300"
+      <div class="flex items-center bg-control/50 rounded-full border transition-all"
            :class="$store.dojo.isConnected ? 'border-success-500/30' : 'border-danger-500/30'"
            :title="$store.dojo.isConnected ? 'Dojo Link Active' : 'Dojo Link Severed'">
 
@@ -524,16 +524,16 @@
             <span x-show="$store.dojo.isConnected"
                   x-cloak
                   class="absolute inline-flex h-2 w-2 rounded-full bg-success-400 opacity-75 animate-ping"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 transition-colors duration-500"
+            <span class="relative inline-flex rounded-full h-2 w-2 transition-colors"
                   :class="$store.dojo.isConnected ? 'bg-success-500' : 'bg-danger-500 shadow-[0_0_8px_color-mix(in_srgb,var(--color-danger-500)_50%,transparent)]'"></span>
           </div>
-          <span class="text-xs uppercase font-black tracking-widest transition-colors duration-500"
+          <span class="text-xs uppercase font-black tracking-widest transition-colors"
                 :class="$store.dojo.isConnected ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'"
                 x-text="$store.dojo.isConnected ? 'Live' : 'Down'"></span>
         </div>
 
         <!-- divider -->
-        <div class="w-px h-3.5 shrink-0 transition-colors duration-300"
+        <div class="w-px h-3.5 shrink-0 transition-colors"
              :class="$store.dojo.isConnected ? 'bg-success-500/25' : 'bg-danger-500/25'"></div>
 
         <!-- sync segment -->
@@ -563,7 +563,7 @@
            role="button"
            tabindex="0"
            @keydown.enter="$store.dojo.openChangelog()"
-           class="flex items-center bg-control/50 rounded-full border border-line hover:border-accent-500/50 transition-colors duration-300 cursor-pointer text-ink-muted hover:text-ink-strong"
+           class="flex items-center bg-control/50 rounded-full border border-line hover:border-accent-500/50 transition-colors cursor-pointer text-ink-muted hover:text-ink-strong"
            :title="$store.dojo.changelogUpdateAvailable
                      ? `Update available: v${$store.dojo.changelogLatestVersion}`
                      : `What's Changed (v{{ mojo_version }})`">
@@ -611,7 +611,7 @@
        x-transition:leave-start="opacity-100 translate-y-0"
        x-transition:leave-end="opacity-0 -translate-y-12"
        class="fixed top-10 left-1/2 -translate-x-1/2 z-1000 pointer-events-none">
-    <div class="flex items-center gap-3 px-6 py-3 rounded-full border shadow-2xl transition-colors duration-300"
+    <div class="flex items-center gap-3 px-6 py-3 rounded-full border shadow-2xl transition-colors"
          :class="{
            'bg-accent-500 border-accent-500 text-white': $store.dojo.globalToast.type === 'success',
            'bg-danger-500 border-danger-500 text-white': $store.dojo.globalToast.type === 'error',

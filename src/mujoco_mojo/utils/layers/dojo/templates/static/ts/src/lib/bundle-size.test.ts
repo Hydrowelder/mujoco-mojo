@@ -15,8 +15,9 @@ const PAGES: Record<string, { files: string[]; budgetKb: number }> = {
   monitor: { files: [...SHARED, "monitor.js"], budgetKb: 640 },
   // raised from 200 for the input distributions section, whose chart still loads on first use, and from 210 for the
   // column tooltips, which show a description as markdown, and from 215 for SensAI putting a lab it built into the
-  // Signal Lab's tabs from any page, and from 218 for the Lab's link outline token in main.css
-  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 219 },
+  // Signal Lab's tabs from any page, from 218 for the Lab's link outline token in main.css, and from 219 for the
+  // layout the first paint takes before Alpine starts
+  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 220 },
   "trial viewer": { files: [...SHARED, "trial-viewer.js"], budgetKb: 670 },
 };
 

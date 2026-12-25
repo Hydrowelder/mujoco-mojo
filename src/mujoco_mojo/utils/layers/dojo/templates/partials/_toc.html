@@ -2,14 +2,15 @@
      fixed bottom-left that mirrors SensAI's bottom-right (lib/toc.ts). only a page with sections to jump between has it.
      the button back to the top of the page sits beside that one, on any page -->
 <div x-data="tableOfContents()"
-     x-show="$store.dojo.isPageReady && (available || scrolled)"
+     x-show="$store.dojo.tocDocked || ($store.dojo.isPageReady && (available || scrolled))"
      x-cloak
      @click.away="dismiss()"
      class="fixed bottom-6 left-6 z-400 flex gap-2">
 
   <!-- the sidebar, with the buttons on top of its foot. styles/main.css keeps room of the same width beside the page.
        only over the page is it see-through: beside it there is nothing behind to show, and redrawing flickers -->
-  <nav x-show="available && open"
+  <!-- docked is shown from the start, before the page has drawn the sections it will list -->
+  <nav x-show="$store.dojo.tocDocked || (available && open)"
        x-transition:enter="transition ease-out duration-200"
        x-transition:enter-start="-translate-x-full"
        x-transition:enter-end="translate-x-0"
@@ -41,7 +42,8 @@
     <ul class="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-wide p-1.5 space-y-0.5">
       <template x-for="(title, i) in titles"
                 :key="title">
-        <li>
+        <li class="arrive"
+            :style="'--arrive-order: ' + i">
           <button type="button"
                   @click="jump(title)"
                   :aria-current="title === current ? 'location' : false"
@@ -69,7 +71,8 @@
     <a href="https://hydrowelder.github.io/mujoco-mojo/"
        target="_blank"
        rel="noopener"
-       class="shrink-0 flex items-center gap-2.5 px-4 py-3 border-t border-subtle text-base font-bold text-ink-secondary hover:text-accent-500">
+       style="--arrive-order: 6"
+       class="arrive shrink-0 flex items-center gap-2.5 px-4 py-3 border-t border-subtle text-base font-bold text-ink-secondary hover:text-accent-500">
       <svg class="w-5 h-5 shrink-0"
            fill="none"
            stroke="currentColor"
@@ -85,7 +88,7 @@
 
   <!-- FAB button. no `card`, whose white background would win over btn-primary's fill and hide the icon -->
   <button type="button"
-          x-show="available"
+          x-show="$store.dojo.tocDocked || available"
           @click="toggle()"
           :aria-expanded="open"
           class="btn relative w-11 h-11 rounded-full shadow-lg flex items-center justify-center"

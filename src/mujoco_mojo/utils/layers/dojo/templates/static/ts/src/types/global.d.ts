@@ -42,6 +42,11 @@ declare global {
     __mojoDefaultLabSort?: string;
     __mojoDefaultLabSortDir?: string;
     __mojoFormatLabOnSave?: boolean;
+    // seeded by base.html for its own layout check and for sensai.ts, which needs both before it has asked the server
+    __mojoSensaiEnabled?: boolean;
+    __mojoSensaiLocal?: boolean;
+    __mojoHasSections?: boolean;
+    __mojoFullscreen?: boolean;
     formatTimeAgo(seconds: number): string;
     notifTimeAgo(timestamp: number, tick?: number): string;
     themeColor(name: string): string;

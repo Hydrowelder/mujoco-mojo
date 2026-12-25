@@ -1,3 +1,5 @@
+import base64
+import functools
 import ipaddress
 import json
 import os
@@ -140,6 +142,15 @@ def asset_url(name: str) -> str:
     return f"/{entries[name]}"
 
 
+@functools.cache
+def inline_svg(name: str) -> str:
+    """One of the docs' SVG assets as a `data:` URL, for an image that should be there with a page's first paint."""
+    encoded = base64.b64encode((DOCS_ASSETS_DIR / name).read_bytes()).decode()
+    return f"data:image/svg+xml;base64,{encoded}"
+
+
+template_globals["inline_svg"] = inline_svg
+
 # base.html and the page templates build their <script>/<link> URLs with asset(), and
 # add Vite's client (what reloads the page on an edit) when vite_dev is set
 template_globals["asset"] = asset_url
@@ -155,6 +166,11 @@ def is_localhost(request: Request) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+# base.html holds the SensAI sidebar's room for the first paint, so it has to know ahead of the page's own /sensai/config request whether there will be a sidebar and whose browser this is
+template_globals["sensai_enabled"] = lambda: MujocoMojoSettings().sensai.enabled
+template_globals["is_localhost"] = is_localhost
 
 
 def set_globals(

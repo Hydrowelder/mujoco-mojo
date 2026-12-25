@@ -10,7 +10,7 @@
 
 ## The chat sidebar
 
-Press the sparkle button to open the chat, a sidebar down the right of the window. The page stays where it is while it has room beside the sidebar and moves over only as far as it needs to, so opening the chat does not shuffle a plot that already fits. Drag the sidebar's left edge to make it wider or narrower, or double-click the edge to put its width back. In a window narrower than 80 rem there is no room beside the page, so the chat opens over it instead.
+Press the sparkle button to open the chat, a sidebar down the right of the window. The page stays where it is while it has room beside the sidebar and moves over only as far as it needs to, so opening the chat does not shuffle a plot that already fits. Drag the sidebar's left edge to make it wider or narrower, or double-click the edge to put its width back. In a window narrower than 80 rem there is no room beside the page, so the chat opens over it instead. Once SensAI is turned on, the chat starts open and pinned on the machine running the Dojo, except in narrow windows (mobile), and your browser remembers when you close or unpin it.
 
 Type and press ++enter++ (++shift+enter++ for a new line). While it works, the chat shows what it is doing, and the reply follows. SensAI knows which page you are on, so you can ask what a feature "on this page" does, and on a trial's page which trial you are looking at, so you can ask why "this trial" failed.
 

@@ -34,7 +34,7 @@
             <p class="text-ink-secondary text-xs font-black uppercase tracking-widest"
                x-text="stat.label"></p>
             <div class="relative group">
-              <svg class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors duration-150"
+              <svg class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors"
                    fill="none"
                    stroke="currentColor"
                    stroke-width="2"
@@ -51,7 +51,7 @@
             </div>
           </div>
           <!-- one element for each character, keyed by its place and value, so only a digit that changed is drawn again and flips -->
-          <p class="text-3xl font-black transition-colors duration-300"
+          <p class="text-3xl font-black transition-colors"
              :class="stat.color"
              :aria-label="stat.value">
             <template x-for="(character, place) in Array.from(stat.value)"

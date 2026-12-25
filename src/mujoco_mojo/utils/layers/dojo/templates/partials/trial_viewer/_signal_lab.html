@@ -3349,7 +3349,7 @@
 
         <!-- what the keys and the mouse do, as in the trial page's header -->
         <div class="relative group hidden md:block shrink-0">
-            <div class="cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors duration-150">
+            <div class="cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors">
                 <svg class="w-5 h-5"
                      fill="none"
                      stroke="currentColor"
@@ -3391,12 +3391,19 @@
                     ] %}
                     <div class="flex justify-between items-center gap-3">
                         <span class="text-ink-secondary">{{ does }}</span>
-                        <kbd class="shrink-0" x-text="isMac ? '{{ mac }}' : '{{ keys }}'"></kbd>
+                        {# the mac's key symbols spelled out, for the hover text #}
+                        {% set spelled = mac | replace('⇧ ', 'Shift+') | replace('⌘', 'Command+') | replace('⇧', 'Shift+') | replace('⌥', 'Option+') | replace('⌃', 'Control+') | replace('⌫', 'Delete') %}
+                        <kbd class="shrink-0"
+                             :title="isMac ? '{{ spelled }}' : '{{ keys }}'"
+                             x-text="isMac ? '{{ mac }}' : '{{ keys }}'"></kbd>
                     </div>
                     {% endfor %}
                 </div>
             </div>
         </div>
+
+        <!-- the page's theme selector, which the lab covers -->
+        {% include "partials/_theme_picker.html" %}
 
         <!-- close: always visible, pinned to the right (shrink-0) -->
         <button @click="labOpen = false"

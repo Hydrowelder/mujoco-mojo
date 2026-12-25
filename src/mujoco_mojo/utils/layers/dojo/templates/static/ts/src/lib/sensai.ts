@@ -455,6 +455,9 @@ export function chatHistory(
 // a narrower one has it open over the page
 export const DOCK_QUERY = "(min-width: 80rem)";
 
+// a window at least this wide is not a phone's or a tablet's, so the sidebar starts open and pinned in it
+export const DEFAULT_OPEN_QUERY = "(min-width: 64rem)";
+
 // which Dojo page an address is, by the keys the server knows (utils/sensai/pages.py), or null for any other
 export function dojoPage(pathname: string): string | null {
   const [section, rest] = pathname.split("/").filter(Boolean);
@@ -743,9 +746,9 @@ export function saveSensAITabs(tabs: SensAITab[], activeId: string): void {
 }
 
 // whether the window was pinned open last time, so the choice survives going
-// to another page; unpinned when nothing is saved or storage cannot be read
-export function loadPinned(): boolean {
-  return loadFlag(PINNED_KEY);
+// to another page; `fallback` when nothing is saved or storage cannot be read
+export function loadPinned(fallback = false): boolean {
+  return loadFlag(PINNED_KEY, fallback);
 }
 
 export function savePinned(pinned: boolean): void {
@@ -753,10 +756,10 @@ export function savePinned(pinned: boolean): void {
 }
 
 // whether the window was open last time, so it is as it was left when a page is
-// loaded or another page is opened; closed when nothing is saved or storage
+// loaded or another page is opened; `fallback` when nothing is saved or storage
 // cannot be read
-export function loadOpen(): boolean {
-  return loadFlag(OPEN_KEY);
+export function loadOpen(fallback = false): boolean {
+  return loadFlag(OPEN_KEY, fallback);
 }
 
 export function saveOpen(open: boolean): void {

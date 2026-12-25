@@ -18,7 +18,15 @@
    during this file's Tailwind v4 migration (confirmed by inspecting the
    compiled output: they were simply missing). `static` forces every
    variable declared here into the output unconditionally. */
+/* how long colors take to change, on hover and across the whole page on a theme change. this is the one place to set it.
+   movement (sidebars sliding, sections opening, things growing under the pointer) keeps its own, quicker timings. a
+   template uses a bare `transition`, `transition-colors` or `transition-all`, and a stylesheet the variable */
+:root {
+  --fade-duration: 400ms;
+}
+
 @theme static {
+  --default-transition-duration: var(--fade-duration);
   /* the shipped roboto (see fonts.css) ahead of tailwind's own stack, which stays as the fallback for a character the shipped font does not hold */
   --font-sans: "Roboto Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 

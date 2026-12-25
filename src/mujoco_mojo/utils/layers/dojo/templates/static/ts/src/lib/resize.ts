@@ -59,7 +59,7 @@ export function attachVerticalResizeHandle(
   // toggle until something (a mouseenter/mouseleave) happened to re-run
   // themeColor() and overwrite it.
   grip.style.cssText =
-    "width:36px;height:4px;border-radius:2px;background:var(--color-line);transition:background 150ms,width 150ms;pointer-events:none;";
+    "width:36px;height:4px;border-radius:2px;background:var(--color-line);transition:background var(--fade-duration),width 150ms;pointer-events:none;";
   handle.appendChild(grip);
   handle.addEventListener("mouseenter", () => {
     grip.style.background = "var(--color-accent-500)";
