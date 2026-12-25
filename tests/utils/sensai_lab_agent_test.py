@@ -920,3 +920,42 @@ def test_a_graph_that_cannot_be_read_does_not_fail_the_message(
     data, _ = chat(client, monkeypatch, BUILD, lab)
 
     assert data["lab_update"]["tab_id"] is None
+
+
+def test_both_agents_are_given_the_open_note_with_its_line_breaks(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "# About\n\n```mermaid\ngraph LR\n  a --> b\n```"
+    note = {"id": 1, "type": "Display/note", "properties": {"text": text}}
+    lab = {"tab_id": "t1", "name": "mine", "graph": {"nodes": [note]}, "note": 1}
+    told: list[str] = []
+
+    def look(messages: list[ModelMessage]) -> ModelResponse:
+        last = messages[-1]
+        assert isinstance(last, ModelRequest)
+        told.append(last.instructions or "")
+        return call("ask_lab_agent", request="proofread this note")(messages)
+
+    script = Scripted([look, say("Done.")], [say("Fine.")])
+    monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
+    response = client.post(
+        "/sensai/chat",
+        json={"message": "proofread this", "all_columns": COLUMNS, "lab": lab},
+    )
+
+    assert response.status_code == 200
+    for instructions in (told[0], script.shown[0]):
+        assert "note node n1 open in its editor" in instructions
+        assert f"<note>\n{text}\n</note>" in instructions
+
+
+@pytest.mark.parametrize("open_id", [None, 7])
+def test_nothing_is_said_of_a_note_that_is_not_open_or_not_there(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, open_id: int | None
+) -> None:
+    note = {"id": 1, "type": "Display/note", "properties": {"text": "hello"}}
+    lab = {"tab_id": "t1", "name": "mine", "graph": {"nodes": [note]}, "note": open_id}
+
+    _, script = chat(client, monkeypatch, [say("Fine.")], lab)
+
+    assert "open in its editor" not in script.shown[0]

@@ -192,7 +192,7 @@
 {# a heading of the table of an input's draws, which orders its rows and shows which way #}
 {% macro draw_heading(sort, label) %}
 <button type="button"
-        class="inline-flex items-center gap-1 font-bold cursor-pointer hover:text-accent-500"
+        class="inline-flex items-center gap-1 font-black cursor-pointer hover:text-accent-500"
         data-tour="Sort draws by {{ 'value' if sort == 'byValue' else 'trial' }}"
         data-about="Orders the table of an input's draws by {{ 'the value drawn' if sort == 'byValue' else 'trial number' }}"
         @click="sortInputRows({{ sort }})">
@@ -648,32 +648,33 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                  data-about="Plots each trial's score with the best so far. Dragging zooms in and clicking a point opens its trial"
                  class="w-full h-80"></div>
             {# the rate of each stretch of the trials in view (lib/score-trend.ts) #}
-            <div class="overflow-x-auto custom-scrollbar"
+            <div class="data-table-frame"
                  data-tour="Rates of improvement"
                  data-about="Says how fast the score is changing over each stretch of trials, and whether that is within the noise"
                  data-tour-when="once there are enough trials for a rate"
                  x-show="stretchRows.length > 0"
                  x-cloak>
-                <table class="row-table w-full text-sm font-mono">
+                <table class="data-table"
+                       x-columns="mosaic-rates">
                     <thead>
-                        <tr class="text-left text-ink-secondary">
-                            <th class="py-1 pr-4 whitespace-nowrap">Trial numbers {{ field_help_icon("trendHelp.trials", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">
+                        <tr>
+                            <th class="whitespace-nowrap">Trial numbers {{ field_help_icon("trendHelp.trials", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">
                                 <span x-text="`Change in ${shownScoreLabel()} per 100 trials`"></span>
                                 {{ field_help_icon("trendHelp.rate", teleport=True, large=True) }}
                             </th>
-                            <th class="py-1 w-1/2 whitespace-nowrap">Meaning {{ field_help_icon("trendHelp.meaning", teleport=True, large=True) }}</th>
+                            <th class="w-1/2 whitespace-nowrap">Meaning {{ field_help_icon("trendHelp.meaning", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
                     <tbody data-tour-skip>
                         <template x-for="row in stretchRows"
                                   :key="row.trials">
                             <tr class="text-ink-body">
-                                <td class="py-1.5 pr-4 tabular-nums whitespace-nowrap"
+                                <td class="tabular-nums whitespace-nowrap"
                                     x-text="row.trials"></td>
-                                <td class="py-1.5 pr-4 tabular-nums whitespace-nowrap"
+                                <td class="tabular-nums whitespace-nowrap"
                                     x-text="row.rate"></td>
-                                <td class="py-1.5 text-ink-secondary"
+                                <td class="text-ink-secondary"
                                     x-text="row.verdict"></td>
                             </tr>
                         </template>
@@ -857,23 +858,24 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </div>
             </div>
 
-            <div class="overflow-auto max-h-96 custom-scrollbar"
+            <div class="data-table-frame max-h-96"
                  data-tour="Draws table"
                  data-about="Lists every trial with the value it drew of the picked input and how unusual that is"
                  x-ref="inputList">
-                <table class="row-table w-full text-sm font-mono">
-                    <thead class="sticky top-0 z-10 bg-surface">
-                        <tr class="text-left text-ink-secondary">
-                            <th class="py-1 pr-4">{{ draw_heading("''", "'Trial'") }}</th>
-                            <th class="py-1 pr-4">{{ draw_heading("byValue", "columnLabel(shownInput()?.key)") }}</th>
-                            <th class="py-1 whitespace-nowrap">Stat {{ field_help_icon("drawHelp.stat", teleport=True, large=True) }}</th>
+                <table class="data-table"
+                       x-columns="mosaic-draws">
+                    <thead>
+                        <tr>
+                            <th>{{ draw_heading("''", "'Trial'") }}</th>
+                            <th>{{ draw_heading("byValue", "columnLabel(shownInput()?.key)") }}</th>
+                            <th class="whitespace-nowrap">Stat {{ field_help_icon("drawHelp.stat", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
                     <tbody data-tour-skip>
                         <template x-for="row in inputPage().items"
                                   :key="row.trial">
                             <tr class="text-ink-body">
-                                <td class="py-1.5 pr-4 whitespace-nowrap">
+                                <td class="whitespace-nowrap">
                                     <a :href="`/mosaic/${row.trial}`"
                                        class="px-2"
                                        :class="`badge-${row.outcome}`"
@@ -881,9 +883,9 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                     <span class="ml-2 text-ink-muted"
                                           x-show="row.nominal">nominal</span>
                                 </td>
-                                <td class="py-1.5 pr-4 tabular-nums wrap-anywhere"
+                                <td class="tabular-nums wrap-anywhere"
                                     x-text="valueText(row.value)"></td>
-                                <td class="py-1.5 tabular-nums whitespace-nowrap"
+                                <td class="tabular-nums whitespace-nowrap"
                                     :class="Math.abs(row.z_score ?? 0) > 2 ? 'text-warning-600 dark:text-warning-400' : ''"
                                     x-text="statText(row)"></td>
                             </tr>
@@ -931,19 +933,20 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 </template>
             </dl>
 
-            <div class="overflow-x-auto custom-scrollbar"
+            <div class="data-table-frame"
                  data-tour="Requirements table"
                  data-about="Gives each requirement's passes, failures and verdict, and how many trials meeting it takes">
-                <table class="row-table w-full text-sm font-mono">
+                <table class="data-table"
+                       x-columns="mosaic-requirements">
                     <thead>
-                        <tr class="text-left text-ink-secondary">
-                            <th class="py-1 pr-4">Requirement</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Trials {{ field_help_icon("requirementHelp().trials", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Passed {{ field_help_icon("requirementHelp().passed", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Failed {{ field_help_icon("requirementHelp().failed", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">At least {{ field_help_icon("requirementHelp().atLeast", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Verdict {{ field_help_icon("requirementHelp().verdict", teleport=True, large=True) }}</th>
-                            <th class="py-1 whitespace-nowrap">To meet it {{ field_help_icon("requirementHelp().more", teleport=True, large=True) }}</th>
+                        <tr>
+                            <th>Requirement</th>
+                            <th class="whitespace-nowrap">Trials {{ field_help_icon("requirementHelp().trials", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Passed {{ field_help_icon("requirementHelp().passed", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Failed {{ field_help_icon("requirementHelp().failed", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">At least {{ field_help_icon("requirementHelp().atLeast", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Verdict {{ field_help_icon("requirementHelp().verdict", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">To meet it {{ field_help_icon("requirementHelp().more", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
                     <tbody data-tour-skip>
@@ -951,36 +954,36 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                   :key="rate.requirement">
                             <tr class="text-ink-body">
                                 {# what sits beside a name or a count is at the right of its cell, so it lines up down the table #}
-                                <td class="py-2 pr-8 font-bold">
+                                <td class="font-bold">
                                     <div class="flex items-start justify-between gap-3">
                                         <span class="wrap-anywhere"
                                               x-text="rate.requirement"></span>
                                         {{ requirement_settings_icon("requirementSettingRows(rate.checks)", align_left=True) }}
                                     </div>
                                 </td>
-                                <td class="py-2 pr-4 whitespace-nowrap tabular-nums"
+                                <td class="whitespace-nowrap tabular-nums"
                                     x-text="countedText(rate)"></td>
-                                <td class="py-2 pr-8 whitespace-nowrap tabular-nums">
+                                <td class="whitespace-nowrap tabular-nums">
                                     <div class="flex items-baseline justify-between gap-3">
                                         <span x-text="passedText(rate)"></span>
                                         <span class="text-ink-muted"
                                               x-text="passesNeededText(rate)"></span>
                                     </div>
                                 </td>
-                                <td class="py-2 pr-8 whitespace-nowrap tabular-nums">
+                                <td class="whitespace-nowrap tabular-nums">
                                     <div class="flex items-baseline justify-between gap-3">
                                         <span x-text="failedText(rate)"></span>
                                         <span class="text-ink-muted"
                                               x-text="allowedText(rate)"></span>
                                     </div>
                                 </td>
-                                <td class="py-2 pr-4 tabular-nums"
+                                <td class="tabular-nums"
                                     x-text="leastText(rate.lower_bound)"></td>
-                                <td class="py-2 pr-4 whitespace-nowrap">
+                                <td class="whitespace-nowrap">
                                     <span :class="verdictOf(rate).chip"
                                           x-text="verdictOf(rate).text"></span>
                                 </td>
-                                <td class="py-2 whitespace-nowrap tabular-nums"
+                                <td class="whitespace-nowrap tabular-nums"
                                     x-text="moreText(rate)"></td>
                             </tr>
                         </template>
@@ -1182,22 +1185,24 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                      class="h-96 w-full"></div>
                 <p class="text-sm text-ink-muted"
                    x-text="selectedPair?.nominal ? 'Click a point to open its trial. The star is the nominal trial, which the correlation does not count.' : 'Click a point to open its trial.'"></p>
-                <div class="overflow-x-auto custom-scrollbar space-y-1"
+                <div class="space-y-1"
                      data-tour="Fit equations"
                      data-about="Gives each fitted curve's equation, its R² and where it reaches the metric's limits"
                      data-tour-when="once a curve is drawn"
                      x-show="fits().length > 0">
                     {# the icons teleport their text to the body, since this box would clip it #}
-                    <table class="row-table w-full text-sm font-mono">
+                    <div class="data-table-frame">
+                    <table class="data-table"
+                           x-columns="mosaic-fits">
                         <thead>
-                            <tr class="text-left text-ink-secondary">
-                                <th class="py-1 pr-4 whitespace-nowrap">Fit {{ field_help_icon("fitHelp.fit", teleport=True, large=True) }}</th>
-                                <th class="py-1 pr-4 whitespace-nowrap">Equation {{ field_help_icon("fitHelp.equation", teleport=True, large=True) }}</th>
-                                <th class="py-1 pr-4 whitespace-nowrap">R² {{ field_help_icon("fitHelp.r2", teleport=True, large=True) }}</th>
-                                <th class="py-1 pr-4 whitespace-nowrap">Adjusted R² {{ field_help_icon("fitHelp.adjusted_r2", teleport=True, large=True) }}</th>
-                                <th class="py-1 pr-4 whitespace-nowrap"
+                            <tr>
+                                <th class="whitespace-nowrap">Fit {{ field_help_icon("fitHelp.fit", teleport=True, large=True) }}</th>
+                                <th class="whitespace-nowrap">Equation {{ field_help_icon("fitHelp.equation", teleport=True, large=True) }}</th>
+                                <th class="whitespace-nowrap">R² {{ field_help_icon("fitHelp.r2", teleport=True, large=True) }}</th>
+                                <th class="whitespace-nowrap">Adjusted R² {{ field_help_icon("fitHelp.adjusted_r2", teleport=True, large=True) }}</th>
+                                <th class="whitespace-nowrap"
                                     x-show="currentPin()">Free R² {{ field_help_icon("fitHelp.free_r2", teleport=True, large=True) }}</th>
-                                <th class="py-1 whitespace-nowrap">Reaches {{ field_help_icon("fitHelp.reaches", teleport=True, large=True) }}</th>
+                                <th class="whitespace-nowrap">Reaches {{ field_help_icon("fitHelp.reaches", teleport=True, large=True) }}</th>
                             </tr>
                         </thead>
                         <tbody data-tour-skip>
@@ -1205,27 +1210,27 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                       :key="fit.kind">
                                 <tr class="align-top text-ink-body"
                                     :class="isBestFit(fit, 'adjusted_r2') ? 'row-picked' : ''">
-                                    <td class="py-1 pr-4 font-bold whitespace-nowrap">
+                                    <td class="font-bold whitespace-nowrap">
                                         <span class="inline-block w-3 h-1 mr-1.5 align-middle rounded"
                                               :style="`background-color: var(--color-fit-${fit.kind})`"></span><span x-text="fitLabel(fit.kind)"></span>
                                     </td>
-                                    <td class="py-1 pr-4 whitespace-nowrap text-base"
+                                    <td class="whitespace-nowrap text-base"
                                         :title="fit.equation"><span x-effect="showMath($el, fit.tex)"></span></td>
                                     {# the highest of each score is filled in #}
-                                    <td class="py-1 pr-4 tabular-nums">
+                                    <td class="tabular-nums">
                                         <span class="inline-block rounded px-1.5 -mx-1.5"
                                               :class="isBestFit(fit, 'r2') ? 'bg-accent-500 text-white font-bold' : ''"
                                               x-text="r2Text(fit.r2)"></span>
                                     </td>
-                                    <td class="py-1 pr-4 tabular-nums">
+                                    <td class="tabular-nums">
                                         <span class="inline-block rounded px-1.5 -mx-1.5"
                                               :class="isBestFit(fit, 'adjusted_r2') ? 'bg-accent-500 text-white font-bold' : ''"
                                               x-text="r2Text(fit.adjusted_r2)"></span>
                                     </td>
-                                    <td class="py-1 pr-4 tabular-nums"
+                                    <td class="tabular-nums"
                                         x-show="currentPin()"
                                         x-text="r2Text(fit.free_r2)"></td>
-                                    <td class="py-1">
+                                    <td>
                                         <template x-for="crossing in fit.crossings"
                                                   :key="crossing.level">
                                             <div class="whitespace-nowrap"
@@ -1238,6 +1243,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             </template>
                         </tbody>
                     </table>
+                    </div>
                     <p class="text-sm text-ink-muted">The best score in each R² column is filled in. To pick a curve, go by adjusted R²: its best row is shaded. The fits use the same trials as the correlation.</p>
                 </div>
             </div>
@@ -1348,49 +1354,50 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 <div class="grid gap-6 xl:grid-cols-2"
                      data-tour="Formula terms"
                      data-about="Gives each input's effect in the formula and how much each term added explains">
-                    <div class="overflow-x-auto custom-scrollbar">
-                        <table class="row-table w-full text-sm font-mono">
+                    <div class="data-table-frame self-start">
+                        <table class="data-table"
+                               x-columns="mosaic-rule-effects">
                             <thead>
-                                <tr class="text-left text-ink-secondary">
-                                    <th class="py-1 pr-4">Input</th>
-                                    <th class="py-1 pr-4 whitespace-nowrap">Low to high {{ field_help_icon("ruleHelp.range", teleport=True, large=True) }}</th>
-                                    <th class="py-1 pr-4 whitespace-nowrap">Effect {{ field_help_icon("ruleHelp.effect", teleport=True, large=True) }}</th>
-                                    <th class="py-1 whitespace-nowrap">Same effect as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
+                                <tr>
+                                    <th>Input</th>
+                                    <th class="whitespace-nowrap">Low to high {{ field_help_icon("ruleHelp.range", teleport=True, large=True) }}</th>
+                                    <th class="whitespace-nowrap">Effect {{ field_help_icon("ruleHelp.effect", teleport=True, large=True) }}</th>
+                                    <th class="whitespace-nowrap">Same effect as {{ field_help_icon("ruleHelp.matches", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
                             <tbody data-tour-skip>
                                 <template x-for="effect in ruleReport?.rule?.effects ?? []"
                                           :key="effect.input">
                                     <tr class="text-ink-body">
-                                        <td class="py-1 pr-4 font-bold"
+                                        <td class="font-bold"
                                             x-text="effect.input"></td>
-                                        <td class="py-1 pr-4 tabular-nums whitespace-nowrap"
+                                        <td class="tabular-nums whitespace-nowrap"
                                             x-text="rangeText(effect)"></td>
-                                        <td class="py-1 pr-4 tabular-nums"
+                                        <td class="tabular-nums"
                                             x-text="effectText(effect)"></td>
-                                        <td class="py-1 tabular-nums whitespace-nowrap"
+                                        <td class="tabular-nums whitespace-nowrap"
                                             x-text="matchesText(effect, ruleReport?.rule?.effects[0]?.input ?? '')"></td>
                                     </tr>
                                 </template>
                             </tbody>
                         </table>
                     </div>
-                    {# a rule between the two tables when they are side by side, so they do not read as one #}
-                    <div class="overflow-x-auto custom-scrollbar xl:border-l xl:border-line xl:dark:border-subtle xl:pl-6">
-                        <table class="row-table w-full text-sm font-mono">
+                    <div class="data-table-frame self-start">
+                        <table class="data-table"
+                               x-columns="mosaic-rule-terms">
                             <thead>
-                                <tr class="text-left text-ink-secondary">
-                                    <th class="py-1 pr-4">Term, in the order added</th>
-                                    <th class="py-1 w-1/2 whitespace-nowrap">Accounted for so far {{ field_help_icon("ruleHelp.soFar", teleport=True, large=True) }}</th>
+                                <tr>
+                                    <th>Term, in the order added</th>
+                                    <th class="w-1/2 whitespace-nowrap">Accounted for so far {{ field_help_icon("ruleHelp.soFar", teleport=True, large=True) }}</th>
                                 </tr>
                             </thead>
                             <tbody data-tour-skip>
                                 <template x-for="step in ruleReport?.rule?.steps ?? []"
                                           :key="step.term">
                                     <tr class="text-ink-body">
-                                        <td class="py-1 pr-4 text-base"
+                                        <td class="text-base"
                                             :title="step.term"><span x-effect="showMath($el, step.tex)"></span></td>
-                                        <td class="py-1">
+                                        <td>
                                             {% call value_bar("percentText(step.explained)", "percentText(step.explained)") %}
                                             <span class="h-full bg-accent-500"
                                                   :style="`width: ${percentText(step.explained)}`"></span>
@@ -1526,12 +1533,14 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <span class="inline-block w-3 h-3 rounded-sm bg-chip/30 border border-control"></span>Unexplained
                     </span>
                 </div>
-                <table class="row-table w-full text-sm font-mono">
+                <div class="data-table-frame">
+                <table class="data-table"
+                       x-columns="mosaic-pairs">
                     <thead>
-                        <tr class="text-left text-ink-secondary">
-                            <th class="py-1 pr-4">Inputs</th>
-                            <th class="py-1 pr-4 w-1/2 whitespace-nowrap">Explained together {{ field_help_icon("pairHelp.together", teleport=True, large=True) }}</th>
-                            <th class="py-1 whitespace-nowrap">
+                        <tr>
+                            <th>Inputs</th>
+                            <th class="w-1/2 whitespace-nowrap">Explained together {{ field_help_icon("pairHelp.together", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">
                                 <span x-text="(pairRanking?.size ?? 2) === 2 ? 'Best alone' : 'Without the last'"></span>
                                 {{ field_help_icon("(pairRanking?.size ?? 2) === 2 ? pairHelp.alone : pairHelp.smaller", teleport=True, large=True) }}
                             </th>
@@ -1543,7 +1552,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <tr class="row-clickable text-ink-body cursor-pointer"
                                 :class="isOpenRow(row) ? 'row-picked' : ''"
                                 @click="openMap(row)">
-                                <td class="py-1.5 pr-4">
+                                <td>
                                     <button type="button"
                                             class="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-bold text-left cursor-pointer"
                                             :aria-pressed="isOpenRow(row)">
@@ -1564,8 +1573,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                         </template>
                                     </button>
                                 </td>
-                                <td class="py-1.5 pr-4"
-                                    :title="row.group && !row.waiting ? groupTitle(row.group) : ''">
+                                <td :title="row.group && !row.waiting ? groupTitle(row.group) : ''">
                                     {% call value_bar("percentText(row.group ? groupTotal(row.group) : 0)", "row.group && !row.waiting ? groupTotal(row.group).toFixed(3) : ''") %}
                                     <template x-for="(part, i) in row.group ? groupBar(row.group) : []"
                                               :key="i">
@@ -1577,7 +1585,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                           x-show="row.waiting > 0"></span>
                                     {% endcall %}
                                 </td>
-                                <td class="py-1.5 tabular-nums whitespace-nowrap">
+                                <td class="tabular-nums whitespace-nowrap">
                                     <span x-show="!row.waiting"
                                           x-text="row.group ? groupWithoutLast(row.group).toFixed(3) : ''"></span>
                                     <span class="inline-block h-3.5 w-10 rounded bg-chip/50 animate-pulse align-middle"
@@ -1589,6 +1597,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         </template>
                     </tbody>
                 </table>
+                </div>
                 <p class="text-sm text-ink-muted"
                    x-show="rankingNote(pairRanking)"
                    x-text="`${rankingNote(pairRanking)} Hover over a bar for its numbers.`"></p>
@@ -1683,17 +1692,18 @@ percentage, text_expr the number, and the caller's elements are the filled parts
             </p>
             {{ share_inputs() }}
 
-            <div class="overflow-x-auto custom-scrollbar"
+            <div class="data-table-frame"
                  data-tour="Metric bounds table"
                  data-about="Gives what nearly every possible trial stays under and over for each metric. Clicking a metric shows its histogram">
-                <table class="row-table w-full text-sm font-mono">
+                <table class="data-table"
+                       x-columns="mosaic-bounds">
                     <thead>
-                        <tr class="text-left text-ink-secondary">
-                            <th class="py-1 pr-4">Metric</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Limits {{ field_help_icon("boundHelp().limits", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Stays under {{ field_help_icon("boundHelp().under", teleport=True, large=True) }}</th>
-                            <th class="py-1 pr-4 whitespace-nowrap">Stays over {{ field_help_icon("boundHelp().over", teleport=True, large=True) }}</th>
-                            <th class="py-1 whitespace-nowrap">Trials {{ field_help_icon("boundHelp().trials", teleport=True, large=True) }}</th>
+                        <tr>
+                            <th>Metric</th>
+                            <th class="whitespace-nowrap">Limits {{ field_help_icon("boundHelp().limits", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Stays under {{ field_help_icon("boundHelp().under", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Stays over {{ field_help_icon("boundHelp().over", teleport=True, large=True) }}</th>
+                            <th class="whitespace-nowrap">Trials {{ field_help_icon("boundHelp().trials", teleport=True, large=True) }}</th>
                         </tr>
                     </thead>
                     <tbody data-tour-skip>
@@ -1702,24 +1712,24 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             <tr class="row-clickable text-ink-body cursor-pointer"
                                 :class="boundsChoice.metric === bound.column.key ? 'row-picked' : ''"
                                 @click="toggleHistogram(bound.column.key)">
-                                <td class="py-1.5 pr-4">
+                                <td>
                                     <button type="button"
                                             class="font-bold text-left cursor-pointer hover:text-accent-500"
                                             :aria-pressed="boundsChoice.metric === bound.column.key"
                                             x-text="bound.column.label"></button>
                                 </td>
-                                <td class="py-1.5 pr-4 whitespace-nowrap"
+                                <td class="whitespace-nowrap"
                                     x-text="limitText(bound)"></td>
                                 {# the chips of the trial tiles, colored by what is shown of each #}
                                 <template x-for="side in ['under', 'over']"
                                           :key="side">
-                                    <td class="py-1.5 pr-4 whitespace-nowrap tabular-nums">
+                                    <td class="whitespace-nowrap tabular-nums">
                                         <span :class="bound[side] === null ? 'text-ink-muted' : boundChip(bound, side)"
                                               :title="bound[side] === null ? '' : chipTitles[boundChip(bound, side)]"
                                               x-text="boundText(bound[side], bounds.needed)"></span>
                                     </td>
                                 </template>
-                                <td class="py-1.5 tabular-nums whitespace-nowrap"
+                                <td class="tabular-nums whitespace-nowrap"
                                     x-text="trialsText(bound)"></td>
                             </tr>
                         </template>

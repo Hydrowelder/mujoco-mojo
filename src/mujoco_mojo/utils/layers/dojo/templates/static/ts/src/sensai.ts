@@ -1,6 +1,6 @@
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
-import { addCopyButton } from "./lib/code-block";
+import { hydrateMarkdown, initCodeBlocks, loadCodeView } from "./lib/markdown-view";
 import { fetchedOnce } from "./lib/fetched-once";
 import { renderMath } from "./lib/math";
 import { renderMarkdown } from "./lib/markdown";
@@ -1416,43 +1416,7 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 // ---------------------------------------------------------------------------
 
 
-// the read-only code view, with CodeMirror, fetched the first time a reply has a code block
-const loadCodeView = fetchedOnce(() => import("./lib/code-view"));
 const loadTour = fetchedOnce(() => import("./lib/tour"));
-
-// turns each code block placeholder in `container` that has not been done into a read-only editor with a copy
-// button, and says whether it did any (so the message can be measured again). each is marked at once, so two calls
-// close together do not both do it, and the marks are taken off if CodeMirror could not be fetched, which leaves
-// the placeholders for a later call to try again
-async function initSensAICodeBlocks(container: HTMLElement): Promise<boolean> {
-  const blocks = [...container.querySelectorAll<HTMLElement>(".sensai-cm-block:not([data-cm-init])")];
-  if (blocks.length === 0) return false;
-  for (const el of blocks) el.setAttribute("data-cm-init", "1");
-  let codeView: Awaited<ReturnType<typeof loadCodeView>>;
-  try {
-    codeView = await loadCodeView();
-  } catch {
-    for (const el of blocks) el.removeAttribute("data-cm-init");
-    return false;
-  }
-  const diagrams: Promise<void>[] = [];
-  for (const el of blocks) {
-    try {
-      const code = decodeURIComponent(el.getAttribute("data-code") ?? "");
-      const rawLang = el.getAttribute("data-lang");
-      const lang = rawLang ? decodeURIComponent(rawLang) : "";
-      codeView.showCode(el, code, lang);
-      addCopyButton(el, code, (text) => (Alpine.store("dojo") as DojoStore).copyText(text, "Code copied"));
-      // a mermaid block shows its source until the diagram takes its place, and keeps it when there can be none
-      if (lang.trim().toLowerCase() === "mermaid") {
-        // SensAI is on every page, so the drawing code comes with the first diagram
-        diagrams.push(import("./lib/mermaid").then(({ showDiagram }) => showDiagram(el, code)).catch(() => {}));
-      }
-    } catch { /* the block's data-code or data-lang is malformed */ }
-  }
-  await Promise.all(diagrams);
-  return true;
-}
 
 // the editor in a tool call's request or result box. the template calls `show` again when the text changes, so the
 // view is replaced, and only the latest call may draw, since CodeMirror arrives after the first one
@@ -1481,7 +1445,7 @@ function sensaiToolText() {
 
 window.sensaiToolText = sensaiToolText;
 window.renderMarkdown = renderMarkdown;
-window.initSensAICodeBlocks = initSensAICodeBlocks;
+window.initSensAICodeBlocks = initCodeBlocks;
 window.initSensAIMath = renderMath;
 
 // ---------------------------------------------------------------------------
@@ -1560,12 +1524,7 @@ function sensaiMsgData(role: string, isLastUser = false) {
     hydrate(isLastUser = false) {
       const self = this as unknown as SensAIMsgState & AlpineMagics & { measure(last: boolean): void };
       self.measure(isLastUser);
-      void initSensAICodeBlocks(self.$el).then((built) => {
-        if (built) self.measure(isLastUser);
-      });
-      void renderMath(self.$el).then((typeset) => {
-        if (typeset) self.measure(isLastUser);
-      });
+      hydrateMarkdown(self.$el, () => self.measure(isLastUser));
     },
     // copies a message's own text (the markdown of a reply, not its rendering)
     async copy(text: string) {

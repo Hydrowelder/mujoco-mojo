@@ -219,6 +219,12 @@ lab_agent.instructions(users_words)
 
 
 @lab_agent.instructions
+def _open_note(ctx: RunContext[SensAIDeps]) -> str:
+    """The note the user is editing, so "this note" is told from the others."""
+    return ctx.deps.open_note() or ""
+
+
+@lab_agent.instructions
 def _diagrams(ctx: RunContext[SensAIDeps]) -> str:
     """That a note can hold a diagram, when the browser can draw one."""
     return DIAGRAMS if ctx.deps.diagrams else ""

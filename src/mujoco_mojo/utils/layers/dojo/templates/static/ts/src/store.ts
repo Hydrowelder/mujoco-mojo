@@ -21,6 +21,7 @@ import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/theme";
 import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
 import { installSideScroll } from "./lib/wheel-scroll";
+import { installColumns } from "./lib/table-columns";
 import {
   isPlotlyPrefix,
   markAllRead,
@@ -131,6 +132,11 @@ window.mojoIsTextBox = isTextBox;
 document.addEventListener("alpine:init", () => {
   Alpine.directive("hscroll", (el, { modifiers }, { cleanup }) =>
     installSideScroll(el, cleanup, modifiers),
+  );
+
+  // `x-columns="<saved name>"` on a data table lets its columns be resized (lib/table-columns.ts)
+  Alpine.directive("columns", (el, { expression }, { cleanup }) =>
+    installColumns(el as HTMLTableElement, expression, cleanup),
   );
 
   // `x-hold="<expression>"` on a danger button runs the expression only once the button has been held, filling

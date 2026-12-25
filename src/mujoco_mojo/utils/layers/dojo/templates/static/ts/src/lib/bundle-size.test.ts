@@ -17,8 +17,9 @@ const PAGES: Record<string, { files: string[]; budgetKb: number }> = {
   // column tooltips, which show a description as markdown, and from 215 for SensAI putting a lab it built into the
   // Signal Lab's tabs from any page, from 218 for the Lab's link outline token in main.css, from 219 for the
   // layout the first paint takes before Alpine starts, and from 220 for the sidebars' entrance and copying a
-  // notification
-  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 221 },
+  // notification, and from 221 for the data tables' resizable columns and the styles of rendered markdown,
+  // which moved into main.css from the page's own html
+  "trial list": { files: [...SHARED, "mosaic.js"], budgetKb: 224 },
   "trial viewer": { files: [...SHARED, "trial-viewer.js"], budgetKb: 670 },
 };
 

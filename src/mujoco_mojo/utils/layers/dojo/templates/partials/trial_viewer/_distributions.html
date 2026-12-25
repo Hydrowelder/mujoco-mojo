@@ -7,6 +7,26 @@
 {% from 'partials/_expander.html' import expander_header %}
 {% from 'partials/trial_viewer/_macros.html' import dist_type_badge, facet_filter %}
 
+{# a column's name, which sorts by it when pressed #}
+{% macro sort_header(label, key) %}
+<button type="button"
+        @click="toggleDistSort('{{ key }}')"
+        class="flex items-center gap-1 font-black whitespace-nowrap hover:text-ink-body transition-colors">
+    {{ label }}
+    <svg x-show="distSortKey === '{{ key }}'"
+         class="w-3 h-3 transition-transform shrink-0"
+         :class="distSortAsc ? '' : 'rotate-180'"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="3"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M19 9l-7 7-7-7" />
+    </svg>
+</button>
+{% endmacro %}
+
 <div class="expander-section"
      data-toc="Distributions"
      @mojo-reveal="if (!open) toggle()"
@@ -31,326 +51,143 @@
              :class="open ? 'expander-open' : ''">
             <div class="expander-body">
 
-                <div x-ref="distTable"
-                     data-tour="Distributions table"
+                <div data-tour="Distributions table"
                      data-about="Lists each random input with what this trial drew, sorted by its headers and filtered under them. The pointer on a row's chart icon shows the shape of its distribution with the draw marked"
-                     class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 text-sm font-mono overflow-x-auto min-w-0">
+                     class="data-table-frame max-h-112">
+                    <table class="data-table"
+                           x-columns="dists">
+                        <thead>
+                            <tr>
+                                <th data-col="name"
+                                    data-width="180">{{ sort_header("Name", "name") }}</th>
+                                <th data-col="category"
+                                    data-width="100">{{ sort_header("Category", "category") }}</th>
+                                <th data-col="dist_type"
+                                    data-width="148">{{ sort_header("Type", "dist_type") }}</th>
+                                <th data-col="units"
+                                    data-width="70">Units</th>
+                                <th data-col="nominal"
+                                    data-width="88">{{ sort_header("Nominal", "nominal") }}</th>
+                                <th data-col="sampled"
+                                    data-width="96">{{ sort_header("Sampled", "sampled_value") }}</th>
+                                <th data-fill
+                                    data-width="88">{{ sort_header("Stat", "stat") }}</th>
+                                <!-- over the rows' chart icons -->
+                                <th data-width="40"
+                                    data-fixed
+                                    class="w-10"></th>
+                            </tr>
+                            <tr class="data-table-filters">
+                                <!-- name text filter -->
+                                <td>
+                                    <div class="px-1 py-1">
+                                        <input type="text"
+                                               size="1"
+                                               data-tour="Filter name"
+                                               data-about="Narrows the table to the inputs with that in their name"
+                                               x-model="distFilterName"
+                                               placeholder="Filter name…"
+                                               class="w-full bg-well border border-control rounded-md px-2 py-1 text-xs font-mono text-ink-strong focus:outline-none focus:border-accent-400 dark:focus:border-accent-600" />
+                                    </div>
+                                </td>
+                                <!-- category multiselect -->
+                                <td>
+                                    {{ facet_filter("distCategories", "distFilterCategories", "distCategoryCounts",
+                                                    toggle="toggleDistCategoryFilter(cat)", pick_all="selectAllDistCategories()",
+                                                    pick_none="deselectAllDistCategories()", noun="categories", item="cat") }}
+                                </td>
+                                <!-- type multiselect -->
+                                <td>
+                                    {{ facet_filter("distTypes", "distFilterTypes", "distTypeCounts",
+                                                    toggle="toggleDistTypeFilter(type)", pick_all="selectAllDistTypes()",
+                                                    pick_none="deselectAllDistTypes()", noun="types", item="type",
+                                                    label="type.replace(/_/g, ' ')", width="w-52") }}
+                                </td>
+                                <!-- units multiselect -->
+                                <td>
+                                    {{ facet_filter("distUnits", "distFilterUnits", "distUnitCounts",
+                                                    toggle="toggleDistUnitFilter(unit)", pick_all="selectAllDistUnits()",
+                                                    pick_none="deselectAllDistUnits()", noun="units", item="unit",
+                                                    label="unit === 'unset' ? '—' : unit", width="w-36") }}
+                                </td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                                <td></td>
+                            </tr>
+                        </thead>
+                        <tbody data-tour-skip>
+                            <template x-for="entry in filteredDists"
+                                      :key="entry.name">
+                                <tr data-dist-row
+                                    class="cursor-default whitespace-nowrap">
+                                    <td class="text-ink-strong"
+                                        :title="entry.name"
+                                        x-text="entry.name"></td>
+                                    <td class="text-ink-secondary"
+                                        x-text="entry.category"></td>
+                                    <td>{{ dist_type_badge("entry") }}</td>
+                                    <td class="text-ink-muted"
+                                        x-text="entry.units === 'unset' ? '—' : entry.units"></td>
+                                    <td class="text-right text-ink-secondary"
+                                        x-text="entry.nominal !== null ? fmtSigFig(entry.nominal) : (entry.nominal_label ?? '—')"></td>
+                                    <td class="text-right font-semibold"
+                                        :title="fmtSampled(entry)"
+                                        :class="(entry.sampled_values || entry.sampled_labels || entry.sampled_permutations)
+                                        ? 'text-icon-strong'
+                                        : 'text-ink-disabled'"
+                                        x-text="fmtSampled(entry)"></td>
+                                    <!-- stat: z-score or percentile -->
+                                    <td class="text-right">
+                                        <template x-if="entry.z_score !== null">
+                                            <span :class="Math.abs(entry.z_score) > 2
+                                              ? 'text-warning-600 dark:text-warning-400'
+                                              : 'text-ink-secondary'"
+                                                  x-text="(entry.z_score >= 0 ? '+' : '') + entry.z_score.toFixed(2) + 'σ'"></span>
+                                        </template>
+                                        <template x-if="entry.z_score === null && entry.percentile !== null">
+                                            <span class="text-ink-muted"
+                                                  x-text="fmtPercentile(entry.percentile)"></span>
+                                        </template>
+                                        <template x-if="entry.z_score === null && entry.percentile === null">
+                                            <span class="text-icon-faint">—</span>
+                                        </template>
+                                    </td>
+                                    <!-- the icon that shows the distribution's chart -->
+                                    <td class="px-1! text-center">
+                                        <button type="button"
+                                                x-show="hasDistTooltip(entry)"
+                                                :aria-label="`Distribution of ${entry.name}`"
+                                                @mouseenter="showDistTooltip($event, entry)"
+                                                @mouseleave="hideDistTooltip()"
+                                                @focus="showDistTooltip($event, entry)"
+                                                @blur="hideDistTooltip()"
+                                                class="p-1 align-middle cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors">
+                                            <svg class="w-4 h-4"
+                                                 fill="none"
+                                                 stroke="currentColor"
+                                                 viewBox="0 0 24 24">
+                                                <path stroke-linecap="round"
+                                                      stroke-linejoin="round"
+                                                      stroke-width="2.5"
+                                                      d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
 
-                    <!-- column headers -->
-                    <div class="flex items-stretch border-b border-subtle bg-well dark:bg-well/50 text-xs font-black tracking-wider text-ink-muted min-w-max w-full">
-
-                        <button data-distcol-header="name"
-                                @click="toggleDistSort('name')"
-                                :style="{ width: distColWidths.name + 'px' }"
-                                class="shrink-0 flex items-center gap-1 text-left px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Name
-                            <svg x-show="distSortKey === 'name'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'name')"
-                             @dblclick="autoFitDistColumn('name')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button data-distcol-header="category"
-                                @click="toggleDistSort('category')"
-                                :style="{ width: distColWidths.category + 'px' }"
-                                class="shrink-0 flex items-center gap-1 text-left px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Category
-                            <svg x-show="distSortKey === 'category'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'category')"
-                             @dblclick="autoFitDistColumn('category')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button data-distcol-header="dist_type"
-                                @click="toggleDistSort('dist_type')"
-                                :style="{ width: distColWidths.dist_type + 'px' }"
-                                class="shrink-0 flex items-center gap-1 text-left px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Type
-                            <svg x-show="distSortKey === 'dist_type'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'dist_type')"
-                             @dblclick="autoFitDistColumn('dist_type')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button data-distcol-header="units"
-                                :style="{ width: distColWidths.units + 'px' }"
-                                class="shrink-0 flex items-center gap-1 text-left px-3 py-1.5">
-                            Units
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'units')"
-                             @dblclick="autoFitDistColumn('units')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button data-distcol-header="nominal"
-                                @click="toggleDistSort('nominal')"
-                                :style="{ width: distColWidths.nominal + 'px' }"
-                                class="shrink-0 flex items-center text-left gap-1 px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Nominal
-                            <svg x-show="distSortKey === 'nominal'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'nominal')"
-                             @dblclick="autoFitDistColumn('nominal')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button data-distcol-header="sampled"
-                                @click="toggleDistSort('sampled_value')"
-                                :style="{ width: distColWidths.sampled + 'px' }"
-                                class="shrink-0 flex items-center text-left gap-1 px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Sampled
-                            <svg x-show="distSortKey === 'sampled_value'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <div class="w-1.5 shrink-0 cursor-col-resize relative group"
-                             @mousedown="startDistColResize($event, 'sampled')"
-                             @dblclick="autoFitDistColumn('sampled')">
-                            <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px group-hover:w-0.5 bg-track group-hover:bg-accent-500 transition-colors">
-                            </div>
-                        </div>
-
-                        <button @click="toggleDistSort('stat')"
-                                class="flex-1 min-w-0 flex items-center text-left gap-1 px-3 py-1.5 hover:text-ink-body transition-colors">
-                            Stat
-                            <svg x-show="distSortKey === 'stat'"
-                                 class="w-3 h-3 transition-transform shrink-0"
-                                 :class="distSortAsc ? '' : 'rotate-180'"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="3"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                        <!-- over the rows' chart icons -->
-                        <div class="w-10 shrink-0"></div>
-                    </div>
-
-                    <!-- filter row (aligned to columns) -->
-                    <div class="flex items-stretch border-b border-subtle bg-well/50 dark:bg-well/30 min-w-max w-full">
-
-                        <!-- name text filter -->
-                        <div :style="{ width: distColWidths.name + 'px' }"
-                             class="shrink-0 px-1 py-1">
-                            <input type="text"
-                                   data-tour="Filter name"
-                                   data-about="Narrows the table to the inputs with that in their name"
-                                   x-model="distFilterName"
-                                   placeholder="Filter name…"
-                                   class="w-full bg-well border border-control rounded-md px-2 py-1 text-xs font-mono text-ink-strong focus:outline-none focus:border-accent-400 dark:focus:border-accent-600" />
-                        </div>
-                        <div class="w-1.5 shrink-0"></div>
-
-                        <!-- category multiselect -->
-                        <div :style="{ width: distColWidths.category + 'px' }"
-                             class="shrink-0 overflow-hidden">
-                            {{ facet_filter("distCategories", "distFilterCategories", "distCategoryCounts",
-                                            toggle="toggleDistCategoryFilter(cat)", pick_all="selectAllDistCategories()",
-                                            pick_none="deselectAllDistCategories()", noun="categories", item="cat") }}
-                        </div>
-                        <div class="w-1.5 shrink-0"></div>
-
-                        <!-- type multiselect -->
-                        <div :style="{ width: distColWidths.dist_type + 'px' }"
-                             class="shrink-0 overflow-hidden">
-                            {{ facet_filter("distTypes", "distFilterTypes", "distTypeCounts",
-                                            toggle="toggleDistTypeFilter(type)", pick_all="selectAllDistTypes()",
-                                            pick_none="deselectAllDistTypes()", noun="types", item="type",
-                                            label="type.replace(/_/g, ' ')", width="w-52") }}
-                        </div>
-                        <div class="w-1.5 shrink-0"></div>
-
-                        <!-- units multiselect -->
-                        <div :style="{ width: distColWidths.units + 'px' }"
-                             class="shrink-0 overflow-hidden">
-                            {{ facet_filter("distUnits", "distFilterUnits", "distUnitCounts",
-                                            toggle="toggleDistUnitFilter(unit)", pick_all="selectAllDistUnits()",
-                                            pick_none="deselectAllDistUnits()", noun="units", item="unit",
-                                            label="unit === 'unset' ? '—' : unit", width="w-36") }}
-                        </div>
-                        <div class="w-1.5 shrink-0"></div>
-
-                        <!-- nominal, sampled, stat: empty spacers -->
-                        <div :style="{ width: distColWidths.nominal + 'px' }"
-                             class="shrink-0"></div>
-                        <div class="w-1.5 shrink-0"></div>
-                        <div :style="{ width: distColWidths.sampled + 'px' }"
-                             class="shrink-0"></div>
-                        <div class="w-1.5 shrink-0"></div>
-                        <div class="flex-1 min-w-0"></div>
-                        <div class="w-10 shrink-0"></div>
-                    </div>
-
-                    <!-- rows -->
-                    <div class="divide-y divide-subtle dark:divide-subtle/60 max-h-96 overflow-y-auto custom-scrollbar min-w-max" data-tour-skip>
-                        <template x-for="entry in filteredDists"
-                                  :key="entry.name">
-                            <div data-dist-row
-                                 class="flex items-center hover:bg-chip dark:hover:bg-chip/40 transition-colors cursor-default min-w-max">
-
-                                <!-- name -->
-                                <span data-distcol-content="name"
-                                      :style="{ width: distColWidths.name + 'px' }"
-                                      class="shrink-0 px-3 py-2 text-ink-strong truncate"
-                                      :title="entry.name"
-                                      x-text="entry.name"></span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- category -->
-                                <span data-distcol-content="category"
-                                      :style="{ width: distColWidths.category + 'px' }"
-                                      class="shrink-0 px-3 py-2 text-ink-secondary truncate"
-                                      x-text="entry.category"></span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- type badge -->
-                                <span :style="{ width: distColWidths.dist_type + 'px' }"
-                                      class="shrink-0 px-3 py-2 overflow-hidden">
-                                    {{ dist_type_badge("entry", column="dist_type") }}
-                                </span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- units -->
-                                <span data-distcol-content="units"
-                                      :style="{ width: distColWidths.units + 'px' }"
-                                      class="shrink-0 px-3 py-2 text-ink-muted truncate"
-                                      x-text="entry.units === 'unset' ? '—' : entry.units"></span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- nominal -->
-                                <span data-distcol-content="nominal"
-                                      :style="{ width: distColWidths.nominal + 'px' }"
-                                      class="shrink-0 px-3 py-2 text-right text-ink-secondary"
-                                      x-text="entry.nominal !== null ? fmtSigFig(entry.nominal) : (entry.nominal_label ?? '—')"></span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- sampled -->
-                                <span data-distcol-content="sampled"
-                                      :style="{ width: distColWidths.sampled + 'px' }"
-                                      class="shrink-0 px-3 py-2 text-right font-semibold truncate"
-                                      :title="fmtSampled(entry)"
-                                      :class="(entry.sampled_values || entry.sampled_labels || entry.sampled_permutations)
-                                  ? 'text-icon-strong'
-                                  : 'text-ink-disabled'"
-                                      x-text="fmtSampled(entry)"></span>
-                                <div class="w-1.5 shrink-0"></div>
-
-                                <!-- stat: z-score or percentile (flex-1, last column) -->
-                                <span class="flex-1 min-w-0 px-3 py-2 text-right">
-                                    <template x-if="entry.z_score !== null">
-                                        <span :class="Math.abs(entry.z_score) > 2
-                                          ? 'text-warning-600 dark:text-warning-400'
-                                          : 'text-ink-secondary'"
-                                              x-text="(entry.z_score >= 0 ? '+' : '') + entry.z_score.toFixed(2) + 'σ'"></span>
-                                    </template>
-                                    <template x-if="entry.z_score === null && entry.percentile !== null">
-                                        <span class="text-ink-muted"
-                                              x-text="fmtPercentile(entry.percentile)"></span>
-                                    </template>
-                                    <template x-if="entry.z_score === null && entry.percentile === null">
-                                        <span class="text-icon-faint">—</span>
-                                    </template>
-                                </span>
-
-                                <!-- the icon that shows the distribution's chart -->
-                                <span class="w-10 shrink-0 flex justify-center">
-                                    <button type="button"
-                                            x-show="hasDistTooltip(entry)"
-                                            :aria-label="`Distribution of ${entry.name}`"
-                                            @mouseenter="showDistTooltip($event, entry)"
-                                            @mouseleave="hideDistTooltip()"
-                                            @focus="showDistTooltip($event, entry)"
-                                            @blur="hideDistTooltip()"
-                                            class="p-1 cursor-help text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors">
-                                        <svg class="w-4 h-4"
-                                             fill="none"
-                                             stroke="currentColor"
-                                             viewBox="0 0 24 24">
-                                            <path stroke-linecap="round"
-                                                  stroke-linejoin="round"
-                                                  stroke-width="2.5"
-                                                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        </svg>
-                                    </button>
-                                </span>
-
-                            </div>
-                        </template>
-
-                        <!-- empty states -->
-                        <div x-show="dists.length === 0"
-                             class="px-4 py-6 text-center text-ink-muted">
-                            No distribution data available.
-                        </div>
-                        <div x-show="dists.length > 0 && filteredDists.length === 0"
-                             class="px-4 py-6 text-center text-ink-muted">
-                            No distributions match the current filter.
-                        </div>
-                    </div>
+                            <!-- empty states -->
+                            <tr class="data-table-empty"
+                                x-show="dists.length === 0">
+                                <td colspan="8">No distribution data available.</td>
+                            </tr>
+                            <tr class="data-table-empty"
+                                x-show="dists.length > 0 && filteredDists.length === 0">
+                                <td colspan="8">No distributions match the current filter.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
                 <!-- legend -->

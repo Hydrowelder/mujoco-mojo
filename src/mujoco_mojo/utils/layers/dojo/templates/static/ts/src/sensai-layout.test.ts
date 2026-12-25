@@ -59,8 +59,9 @@ describe("the list is flush with the top, so a question that sticks there has no
 });
 
 describe("the question stuck to the top, which is the panel's own color from its top edge and fades out softly below", () => {
-  // the declarations of every rule in the page's style that names `selector` among its selectors
-  const css = template.replace(/\/\*[\s\S]*?\*\//g, "");
+  // the declarations of every rule in the page's style that names `selector` among its selectors. the style tag
+  // becomes a brace, or it would be read as part of the first rule's selector
+  const css = template.replace("<style>", "}").replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = (selector: string): string[] =>
     [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, selectors]) => selectors!.split(",").some((s) => s.trim() === selector))
@@ -298,8 +299,11 @@ describe("a message's header row holds its name, when it was sent, and its copy 
   });
 });
 
-// the declarations of every rule in the page's style block whose selector list has `selector` in it, comments left out
-const css = template.replace(/\/\*[\s\S]*?\*\//g, "");
+// the declarations of every rule that styles the chat and has `selector` in its selector list, comments left out: the
+// page's own style block and the stylesheet for rendered markdown
+const markdownCss = readFileSync(resolve(import.meta.dirname, "styles/rendered-markdown.css"), "utf-8");
+// the style tag becomes a brace, or it would be read as part of the first rule's selector
+const css = `${markdownCss}\n${template.replace("<style>", "}")}`.replace(/\/\*[\s\S]*?\*\//g, "");
 const declarations = (selector: string): string => {
   const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selectors]) =>
     selectors!.split(",").some((s) => s.trim() === selector),
@@ -308,56 +312,28 @@ const declarations = (selector: string): string => {
   return found.map(([, , body]) => body!).join("\n");
 };
 
-describe("a table in a reply has a border around every cell and a recessed header", () => {
-  it("is drawn in the code block's own two theme colors, so it follows light and dark mode", () => {
-    const cells = declarations(".sensai-md td");
+describe("a table in a reply is the Dojo's data table", () => {
+  it("is as wide as it needs, up to the bubble, with room above and below", () => {
+    const frame = declarations(".sensai-md .data-table-frame");
 
-    expect(declarations(".sensai-md th")).toContain("border: 1px solid var(--color-subtle);");
-    expect(cells).toContain("border: 1px solid var(--color-subtle);");
-    expect(declarations(".sensai-md th")).toContain("background: var(--color-well);");
-    expect(declarations(".sensai-cm-block")).toContain("border: 1px solid var(--color-subtle);");
-    expect(declarations(".sensai-cm-block")).toContain("background: var(--color-well);");
+    expect(frame).toContain("width: fit-content;");
+    expect(frame).toContain("max-width: 100%;");
+    expect(frame).toContain("margin: 0.5rem 0;");
   });
 
-  it("has no color of its own that is not a theme token", () => {
-    const rules = ["table", "th", "td"].map((tag) => declarations(`.sensai-md ${tag}`)).join("\n");
-
-    expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
+  it("has a header that does not stick, so it cannot cover the pinned question", () => {
+    expect(declarations(".sensai-md .data-table thead")).toContain("position: static;");
   });
 
-  it("collapses the borders, so two cells share one line and not a double one", () => {
-    expect(declarations(".sensai-md table")).toContain("border-collapse: collapse;");
+  it("aligns a column as the markdown says", () => {
+    expect(declarations('.sensai-md .data-table [align="right"]')).toContain("text-align: right;");
   });
 
-  it("gives the cells room, and the header more weight than the rows", () => {
-    expect(declarations(".sensai-md td")).toContain("padding: 0.25rem 0.625rem;");
-    expect(declarations(".sensai-md th")).toContain("padding: 0.25rem 0.625rem;");
-    expect(declarations(".sensai-md th")).toContain("font-weight: 600;");
-  });
-
-  it("is a block as wide as its table, up to the bubble, that scrolls sideways when the table is wider", () => {
-    const table = declarations(".sensai-md table");
-
-    expect(table).toContain("display: block;");
-    expect(table).toContain("width: max-content;");
-    expect(table).toContain("max-width: 100%;");
-    expect(table).toContain("overflow-x: auto;");
-  });
-
-  it("has room above and below it, as a code block does", () => {
-    expect(declarations(".sensai-md table")).toContain("margin: 0.5rem 0;");
-  });
-
-  it("left-aligns a header that has no alignment of its own, and leaves one that has to its align attribute", () => {
-    expect(declarations(".sensai-md th:not([align])")).toContain("text-align: left;");
-    // a rule on every header would beat the align attribute, which is only a hint to the browser
-    expect(declarations(".sensai-md th")).not.toContain("text-align");
-  });
-
-  it("is written by marked with the pieces these rules name", () => {
+  it("is written by marked in its frame, with the pieces these rules name", () => {
     const html = renderMarkdown("| Job | Trials |\n| --- | ---: |\n| a | 200 |\n");
 
-    expect(html).toContain("<table>");
+    expect(html).toContain('<div class="data-table-frame"><table class="data-table">');
+    expect(html).toContain("</table></div>");
     expect(html).toContain("<th>Job</th>");
     expect(html).toContain('<th align="right">Trials</th>');
     expect(html).toContain('<td align="right">200</td>');

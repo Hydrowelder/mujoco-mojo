@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // sunken surface being the same slate as the bubble it sits in
 
 const THEME = readFileSync(resolve(import.meta.dirname, "theme.css"), "utf-8");
-const CHAT = readFileSync(resolve(import.meta.dirname, "../../../../partials/_sensai.html"), "utf-8");
+const CHAT = readFileSync(resolve(import.meta.dirname, "rendered-markdown.css"), "utf-8");
 
 // the text between the braces of the block that starts at `opener`
 function block(css: string, opener: string): string {
@@ -108,7 +108,7 @@ describe("the copy button", () => {
   });
 
   it("uses no color that is written out, in the block's rules or the button's", () => {
-    const css = CHAT.slice(CHAT.indexOf(".sensai-cm-block {"), CHAT.indexOf("</style>"));
+    const css = CHAT.slice(CHAT.indexOf(".sensai-cm-block {"));
 
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/\brgba?\(/);

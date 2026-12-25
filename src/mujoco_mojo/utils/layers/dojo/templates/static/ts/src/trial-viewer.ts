@@ -43,13 +43,11 @@ import {
 import { decodeShareConfig, encodeShareConfig, extractShareBlob } from "./lib/share-link";
 import {
   filterLogEntries,
-  fittedLogColumnWidth,
   formatLogTime,
   logLevelClass,
   logLevelsOf,
   logSourceFull,
   logSourceShort,
-  resizedLogColumnWidth,
 } from "./lib/log-entries";
 import { paddedRange, selectVsDatasets } from "./lib/plot-range";
 import { validatePlotConfig } from "./lib/config-validate";
@@ -355,11 +353,12 @@ import {
   type TrashedLab,
 } from "./lib/lab-list";
 import { labPicker } from "./lib/lab-picker";
+import { noteEditor } from "./lib/note-editor";
 import { labHover } from "./lib/lab-hover";
 import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
 import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
-import { drawNoteText } from "./lib/note-draw";
+import { forwardColumnHandles, noteLayer } from "./lib/note-layer";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
@@ -458,7 +457,10 @@ const _peek = wirePeek(() => window.mojoLabSerialize?.());
 // draws it over the canvas, in screen pixels
 function drawWirePeek(ctx: CanvasRenderingContext2D, canvas: LabCanvas, trialId: string) {
   const now = performance.now();
-  const peek = _peek.at(hoveredWire(canvas), now, trialId);
+  const wire = hoveredWire(canvas);
+  // the wait, the spinner and the answer all need frames while the pointer rests
+  if (wire) canvas.dirty_canvas = true;
+  const peek = _peek.at(wire, now, trialId);
   if (!peek) return;
   drawPeek(
     ctx,
@@ -1339,30 +1341,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       | "sampled_value"
       | "stat",
     distSortAsc: true,
-    distColWidths: ((): Record<
-      "name" | "category" | "dist_type" | "units" | "nominal" | "sampled",
-      number
-    > => {
-      try {
-        const saved = localStorage.getItem("mojo:dists:col-widths");
-        if (saved) {
-          return JSON.parse(saved) as Record<
-            "name" | "category" | "dist_type" | "units" | "nominal" | "sampled",
-            number
-          >;
-        }
-      } catch {
-        // ignore malformed storage
-      }
-      return {
-        name: 180,
-        category: 100,
-        dist_type: 148,
-        units: 70,
-        nominal: 88,
-        sampled: 88,
-      };
-    })(),
 
     // --- TRIAL LOGS ---
     logFilename: null as string | null,
@@ -1373,17 +1351,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     logLevelMenuOpen: false,
     logFilterMessage: "" as string,
     logFilterRegex: false,
-    logColWidths: ((): Record<"time" | "level" | "source", number> => {
-      try {
-        const saved = localStorage.getItem("mojo:trial-logs:col-widths");
-        if (saved) return JSON.parse(saved) as Record<"time" | "level" | "source", number>;
-      } catch {
-        // ignore malformed storage
-      }
-      return { time: 176, level: 96, source: 160 };
-    })(),
-    _logColResize: null as { col: "time" | "level" | "source" } | null,
-    _logMeasureCanvas: null as HTMLCanvasElement | null,
 
     // --- MEDIA PLAYER ---
     mediaFiles: [] as string[],
@@ -1939,85 +1906,6 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
     },
 
-    _persistDistColWidths() {
-      try {
-        localStorage.setItem(
-          "mojo:dists:col-widths",
-          JSON.stringify(this.distColWidths),
-        );
-      } catch {
-        // ignore storage errors
-      }
-    },
-
-    startDistColResize(
-      e: MouseEvent,
-      col: "name" | "category" | "dist_type" | "units" | "nominal" | "sampled",
-    ) {
-      e.preventDefault();
-      const startX = e.clientX;
-      const startWidth = this.distColWidths[col];
-      const MIN: Record<typeof col, number> = {
-        name: 80,
-        category: 68,
-        dist_type: 96,
-        units: 48,
-        nominal: 64,
-        sampled: 64,
-      };
-      const onMove = (ev: MouseEvent) => {
-        this.distColWidths[col] = Math.max(
-          MIN[col],
-          startWidth + (ev.clientX - startX),
-        );
-      };
-      const onUp = () => {
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        this._persistDistColWidths();
-      };
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-    },
-
-    autoFitDistColumn(
-      col: "name" | "category" | "dist_type" | "units" | "nominal" | "sampled",
-    ) {
-      const container = this.$refs.distTable;
-      if (!container) return;
-      const headerEl = container.querySelector<HTMLElement>(
-        `[data-distcol-header="${col}"]`,
-      );
-      if (!headerEl) return;
-      // header: canvas-measure the label text + room for the sort chevron
-      let width =
-        this._measureTextWidth(headerEl.textContent?.trim() ?? "", headerEl) +
-        20;
-      // per-column total horizontal padding: outer cell px-3 = 24px;
-      // dist_type badge adds its own px-1.5 (12px) on top, so 36px total
-      const PADDING: Record<typeof col, number> = {
-        name: 24,
-        category: 24,
-        dist_type: 36,
-        units: 24,
-        nominal: 24,
-        sampled: 24,
-      };
-      const pad = PADDING[col];
-      // read rendered text from every content cell — handles all formatting
-      // (uppercase CSS, toPrecision, em-dash substitution) without a switch
-      for (const cell of container.querySelectorAll<HTMLElement>(
-        `[data-distcol-content="${col}"]`,
-      )) {
-        width = Math.max(
-          width,
-          this._measureTextWidth((cell.innerText ?? "").trim(), cell) + pad,
-        );
-      }
-      this.distColWidths[col] = Math.ceil(width);
-      this._persistDistColWidths();
-    },
-
     // -----------------------------------------------------------------------
     // Logs: sorting, filtering & styling
     // -----------------------------------------------------------------------
@@ -2050,90 +1938,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       else this.logFilterLevels.splice(idx, 1);
     },
 
-    _persistLogColWidths() {
-      try {
-        localStorage.setItem(
-          "mojo:trial-logs:col-widths",
-          JSON.stringify(this.logColWidths),
-        );
-      } catch {
-        // ignore storage errors
-      }
-    },
-
-    startLogColResize(e: MouseEvent, col: "time" | "level" | "source") {
-      e.preventDefault();
-      const startX = e.clientX;
-      const startWidth = this.logColWidths[col];
-      const onMove = (ev: MouseEvent) => {
-        this.logColWidths[col] = resizedLogColumnWidth(
-          col,
-          startWidth,
-          ev.clientX - startX,
-        );
-      };
-      const onUp = () => {
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        this._persistLogColWidths();
-      };
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-    },
-
     fmtSigFig: formatSigFig,
     fmtSampled: formatSampled,
     fmtPercentile: formatPercentile,
-
-    _measureTextWidth(text: string, refEl: HTMLElement): number {
-      const canvas = (this._logMeasureCanvas ??=
-        document.createElement("canvas"));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return 0;
-      ctx.font = getComputedStyle(refEl).font;
-      return ctx.measureText(text).width;
-    },
-
-    autoFitLogColumn(col: "time" | "level" | "source") {
-      const container = this.$refs.logTable;
-      if (!container) return;
-
-      // text-overflow:ellipsis cells report their box size (not content size)
-      // via scrollWidth, so measure the actual text with a canvas instead.
-      const headerEl = container.querySelector<HTMLElement>(
-        `[data-logcol-header="${col}"]`,
-      );
-      if (!headerEl) return;
-      const contentEl = container.querySelector<HTMLElement>(
-        `[data-logcol-content="${col}"]`,
-      );
-
-      const headerWidth = this._measureTextWidth(
-        headerEl.textContent?.trim() ?? "",
-        headerEl,
-      );
-      const contentWidths: number[] = [];
-      if (contentEl) {
-        for (const entry of this.filteredLogEntries) {
-          let text: string;
-          switch (col) {
-            case "time":
-              text = this.formatLogTime(entry.timestamp);
-              break;
-            case "level":
-              text = entry.level;
-              break;
-            case "source":
-              text = this.logSourceShort(entry);
-              break;
-          }
-          contentWidths.push(this._measureTextWidth(text, contentEl));
-        }
-      }
-
-      this.logColWidths[col] = fittedLogColumnWidth(col, headerWidth, contentWidths);
-      this._persistLogColWidths();
-    },
 
     logSourceShort,
 
@@ -2738,7 +2545,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
       window.mojoLabTrim = { parseBox, equalsWidget };
       window.mojoLabGroups = { groupNodes, ungroupNode, isGroup };
-      window.mojoDrawNote = drawNoteText;
+      window.mojoNotes = { noteLayer, forwardColumnHandles };
       window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
 
       // bind video element handlers programmatically so `this` resolves to the
@@ -3085,6 +2892,11 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 }
                 // a text box takes it from here (lib/escape-guard.ts), so nothing on the page closes
                 if (isTextBox(targetEl)) break;
+                // a note's editor keeps its words and closes alone
+                if (window.mojoLabCloseNote?.()) {
+                  e.stopImmediatePropagation();
+                  break;
+                }
                 // the expanded Inspector closes alone, leaving the Lab open
                 if (this.labOpen && this.labExpandedNode !== null) {
                   this.closeLabInspector();
@@ -3132,6 +2944,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 break;
               }
               case "lab-save":
+                // what is typed in an open note is saved with the lab
+                window.mojoLabCommitNote?.();
                 this.saveOpenLab();
                 break;
               case "open-profiles":
@@ -3583,9 +3397,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
       window.addEventListener(LAB_READ_EVENT, (e) => {
         if (this.labOpen) this._saveTabs();
-        (e as CustomEvent<LabReadDetail>).detail.lab = openLabOf(
-          this.labTabs.find((t) => t.id === this.labActiveTabId),
-        );
+        const lab = openLabOf(this.labTabs.find((t) => t.id === this.labActiveTabId));
+        const note = window.mojoLabOpenNote?.();
+        (e as CustomEvent<LabReadDetail>).detail.lab = lab && note !== undefined ? { ...lab, note } : lab;
       });
 
       window.addEventListener(LAB_UPDATE_EVENT, (e) => {
@@ -5566,6 +5380,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (!this.labActiveTabId) return;
       const tab = this.labTabs.find((t) => t.id === this.labActiveTabId);
       if (!tab) return;
+      // what is typed in an open note is part of the lab
+      window.mojoLabCommitNote?.();
       // run any pending debounced undo-history snapshot first so the stack's
       // top entry matches exactly what we persist onto the tab
       window.mojoLabFlushSnapshot?.();
@@ -6909,6 +6725,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
 window.trialViewer = trialViewer;
 window.labPicker = labPicker;
+window.labNoteEditor = noteEditor;
 window.labHover = labHover;
 window.labVariablePicker = labVariablePicker;
 window.labLineage = labLineage;

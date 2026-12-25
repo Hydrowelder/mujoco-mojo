@@ -68,6 +68,13 @@ const blockMath: TokenizerAndRendererExtension = {
 
 const sensaiMarked = new Marked({
   extensions: [blockMath, inlineMath],
+  hooks: {
+    // the Dojo's data table (styles/main.css). raw html is escaped, so only a markdown table writes these tags
+    postprocess: (html: string) =>
+      html
+        .replaceAll("<table>", '<div class="data-table-frame"><table class="data-table">')
+        .replaceAll("</table>", "</table></div>"),
+  },
   renderer: {
     code({ text, lang }: Tokens.Code): string {
       const encoded = encodeURIComponent(text);
@@ -100,7 +107,7 @@ const sensaiMarked = new Marked({
 
 // a fenced code block becomes an empty placeholder div carrying its code (and
 // language) url-encoded, which initSensAICodeBlocks later turns into a
-// read-only code editor
-export function renderMarkdown(text: string): string {
-  return sensaiMarked.parse(text) as string;
+// read-only code editor. `breaks` keeps a single line end as one, for text typed into a box
+export function renderMarkdown(text: string, { breaks = false } = {}): string {
+  return sensaiMarked.parse(text, { breaks, async: false });
 }

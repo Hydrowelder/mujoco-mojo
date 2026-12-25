@@ -496,10 +496,10 @@ class TestNotes:
         assert note.inputs == [] and note.outputs == []
         assert note.properties["text"] == "Speed of a, smoothed.\nAsked for by Dana."
         assert run(draft) == before
-        assert (
-            f"n{note.id} (why) note text=Speed of a, smoothed. Asked for by Dana."
-            in describe_lab(draft)
-        )
+        # with its lines, since the agent writes a change to the text from what it reads here
+        listing = describe_lab(draft)
+        assert f"n{note.id} (why) note @(" in listing
+        assert "\n<text>\nSpeed of a, smoothed.\nAsked for by Dana.\n</text>" in listing
 
     def test_the_note_the_agent_is_shown_can_be_added(self) -> None:
         text = "Speed of box1 along x. The derivative of its position, then smoothed with alpha 0.05 to hide the solver jitter."

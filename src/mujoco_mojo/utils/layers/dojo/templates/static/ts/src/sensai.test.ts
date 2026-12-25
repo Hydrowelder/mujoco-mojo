@@ -2000,8 +2000,7 @@ describe("the code blocks of a reply", () => {
   });
 
   it("leaves no token class a block can produce without a color in the stylesheet, except plain names", async () => {
-    // the Jinja templates sit beside static/, not under it
-    const css = readFileSync(resolve(import.meta.dirname, "../../../partials/_sensai.html"), "utf-8");
+    const css = readFileSync(resolve(import.meta.dirname, "styles/rendered-markdown.css"), "utf-8");
     // names of variables and commands are meant to be the theme's ordinary text color
     const plain = new Set(["tok-variableName"]);
 

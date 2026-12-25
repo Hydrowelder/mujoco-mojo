@@ -150,7 +150,7 @@ declare global {
     >;
     mojoLabToggleBypass?(): void;
     mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
-    mojoDrawNote?: typeof import("../lib/note-draw").drawNoteText;
+    mojoNotes?: Pick<typeof import("../lib/note-layer"), "noteLayer" | "forwardColumnHandles">;
     // set by the script lib/mermaid-loader.ts fetches. only what the Dojo calls
     mermaid?: {
       initialize(config: object): void;
@@ -171,6 +171,14 @@ declare global {
     // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it
     labPicker(): object;
     labHover(): object;
+    // a note's editor (lib/note-editor.ts)
+    labNoteEditor(): object;
+    mojoLabCloseNote?(): boolean;
+    mojoLabCommitNote?(): void;
+    // the note open in it, and a note's words on the canvas (_signal_lab.html)
+    mojoLabOpenNote?(): number | undefined;
+    mojoLabNoteText?(id: number): string | undefined;
+    mojoLabSetNoteText?(id: number, text: string): void;
     mojoLabNodeList?(): import("../lib/lab-picker").LabPickerNode[];
     mojoLabAddNode?(
       type: string,

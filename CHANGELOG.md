@@ -35,7 +35,7 @@
         - An Expression node works out one line of math over its inputs
         - Select, Logic, Not, and Timing nodes
         - A Match node picks the signal whose case matches a selector
-        - A Note node documents a lab, with `$...$` math, and the Search labs box finds its words
+        - A Note node documents a lab in markdown with math, and the Search labs box finds its words
         - A Variable node gives the trial number, a named value or a metric as a signal
         - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
         - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
@@ -106,6 +106,7 @@
     - The Monitor no longer shows a partly loaded job while its status is being re-read
     - SensAI's resize handle no longer thins beside your messages
     - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
+    - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
 - Models
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped

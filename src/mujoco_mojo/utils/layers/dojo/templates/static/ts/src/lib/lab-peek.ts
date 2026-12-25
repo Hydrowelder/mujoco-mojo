@@ -154,6 +154,8 @@ export interface PeekCanvas {
 // and what placing the panel takes
 export interface LabCanvas extends PeekCanvas {
   canvas: { width: number; height: number };
+  // set to have the next frame painted
+  dirty_canvas: boolean;
   convertOffsetToCanvas(pos: ArrayLike<number>): ArrayLike<number>;
 }
 

@@ -368,31 +368,28 @@
         // the well a plot sits in, so a note is told from the nodes around it
         NoteNode.bgcolor = "node-well";
         NoteNode.prototype.editText = function () {
-            const canvas = LGraphCanvas.active_canvas;
-            if (!canvas) return;
-            canvas.prompt("Note", this.properties.text ?? "", (v) => {
-                this.properties.text = v;
-                mojoLabDeferredSnapshot();
-            }, null, true);
+            document.dispatchEvent(new CustomEvent("mojo:lab-note", { detail: { id: this.id } }));
         };
         NoteNode.prototype.onDblClick = function () { this.editText(); };
         NoteNode.prototype.onDrawForeground = function (ctx) {
             const text = this.properties.text || "";
             const H = LiteGraph.NODE_WIDGET_HEIGHT || 20;
-            const top = (this._editW?.last_y ?? 4) + H + 8;
-            if (!window.mojoDrawNote) return;
-            // the words and any `$...$` math, drawn by lib/note-draw.ts, which says how tall they came out
-            ctx.save();
-            const height = window.mojoDrawNote(ctx, text || "Double-click to write a note.", {
-                left: 16,
-                top,
-                width: this.size[0] - 32,
-                ink: themeColor(text ? "ink-strong" : "ink-secondary"),
-                onReady: () => { if (_lab.canvas) _lab.canvas.setDirty(true, true); },
+            const top = (this._editW?.last_y ?? 4) + H + 4;
+            if (!_lab.notes) return;
+            // the words are page elements under the canvas (lib/note-layer.ts), seen through the box cleared here
+            const { scale, offset } = _lab.canvas.ds;
+            const width = this.size[0] - 4;
+            const room = this.size[1] - top - 8;
+            ctx.clearRect(2, top, width, room);
+            const height = _lab.notes.show(this, text || "Double-click to write a note.", {
+                x: (this.pos[0] + 2 + offset[0]) * scale,
+                y: (this.pos[1] + top + offset[1]) * scale,
+                width,
+                height: room,
+                scale,
             });
-            ctx.restore();
             // only ever taller, so a size the user dragged out is kept
-            this.size[1] = Math.max(this.size[1], top + height + 8);
+            this.size[1] = Math.max(this.size[1], top + height + 12);
         };
         LiteGraph.registerNodeType("Display/note", NoteNode);
 
@@ -1229,6 +1226,8 @@
                 const wired = this.inputs.some((input) => input.name !== "x" && input.link != null);
                 window.mojoLabDrawInspector?.(ctx, box, _labInspections.get(this.id), this.properties,
                     wired ? "" : "Wire a signal in to see it here", wired && _labInspecting);
+                // the spinner turns
+                if (wired && _labInspecting) this.setDirtyCanvas(true, false);
             };
             LiteGraph.registerNodeType("Display/inspector", InspectorNode);
         })();
@@ -1424,7 +1423,7 @@
 
     // ── Lab canvas management ─────────────────────────────────────────────────
     // Stored outside Alpine so LiteGraph objects are never proxied.
-    const _lab = { graph: null, canvas: null, ro: null };
+    const _lab = { graph: null, canvas: null, ro: null, notes: null };
 
     // Cached Alpine context - updated by mojoLabSetContext so helpers can re-read it.
     let _labContext = { cols: [], schemas: [], currentName: '' };
@@ -1671,14 +1670,33 @@
         }));
     };
 
+    // ── notes ─────────────────────────────────────────────────────────────────
+    const _labNoteNode = (id) => {
+        const node = _lab.graph?.getNodeById(id);
+        return node?.type === "Display/note" ? node : null;
+    };
+    // what a note says, or undefined when there is no such note
+    window.mojoLabNoteText = (id) => {
+        const node = _labNoteNode(id);
+        return node ? node.properties.text ?? "" : undefined;
+    };
+    window.mojoLabSetNoteText = (id, text) => {
+        const node = _labNoteNode(id);
+        if (!node) return;
+        node.properties.text = text;
+        node.setDirtyCanvas(true, true);
+        mojoLabDeferredSnapshot();
+    };
+
     // ── inspectors ────────────────────────────────────────────────────────────
     // what the server found reaching each Inspector node, by node id
     let _labInspections = new Map();
-    // whether that is being asked for. the canvas redraws every frame, so the spinner needs nothing to turn it
+    // whether that is being asked for
     let _labInspecting = false;
 
     window.mojoLabSetInspecting = function (loading) {
         _labInspecting = loading;
+        _lab.canvas?.setDirty(true);
     };
 
     window.mojoLabShowVariables = function (values) {
@@ -1757,19 +1775,38 @@
             if (visible.some(isNote)) visible.splice(0, visible.length, ...visible.filter(isNote), ...visible.filter((n) => !isNote(n)));
             return visible;
         };
-        // the background is redrawn on every frame (`always_render_background`), so a note drawn there is never stale
+        // notes are drawn with the background, so a change to one has to mark that dirty
         const drawNode = canvas.drawNode;
         canvas.drawNode = function (node, ctx) {
             if (!isNote(node)) drawNode.call(this, node, ctx);
         };
         canvas.drawNotes = function (ctx) {
-            (this.graph?._nodes || []).filter(isNote).forEach((node) => {
+            const notes = (this.graph?._nodes || []).filter(isNote);
+            notes.forEach((node) => {
                 ctx.save();
                 ctx.translate(node.pos[0], node.pos[1]);
                 drawNode.call(this, node, ctx);
                 ctx.restore();
             });
+            // a collapsed note draws no words, so theirs go too
+            _lab.notes?.keep(new Set(notes.filter((n) => !n.flags?.collapsed)));
         };
+    }
+
+    // the layer under the canvas that holds the notes' words (lib/note-layer.ts)
+    function _labNoteLayer(canvas, canvasEl) {
+        const layer = document.getElementById("lab-notes");
+        if (!layer || !window.mojoNotes) return null;
+        layer.replaceChildren();
+        // a note is drawn with the background
+        const notes = window.mojoNotes.noteLayer(layer, () => canvas.setDirty(true, true));
+        window.mojoNotes.forwardColumnHandles(canvasEl, notes, (e) => {
+            const [x, y] = canvas.convertEventToCanvasOffset(e);
+            // the nodes over a note come first, since notes are drawn behind everything
+            const node = canvas.graph?.getNodeOnPos(x, y, canvas.visible_nodes);
+            return node?.type === "Display/note" ? node : null;
+        });
+        return notes;
     }
 
     // tells the page when the pointer rests on a node's "?", for the note (lib/lab-hover.ts)
@@ -2059,12 +2096,15 @@
             _labUsePicker(_lab.canvas);
             _labWatchHover(canvasEl);
             _labNotesBehind(_lab.canvas);
+            _lab.notes = _labNoteLayer(_lab.canvas, canvasEl);
 
             // Remove "Mode" from node menu (irrelevant LiteGraph execution mode).
             // Also inject "Save selection as Template" when 2+ nodes are selected.
             const _origMenu = LGraphCanvas.prototype.getNodeMenuOptions;
             LGraphCanvas.prototype.getNodeMenuOptions = function (node) {
-                const opts = _origMenu.call(this, node).filter((o) => !o || o.content !== "Mode");
+                // a note's only property is its text, which the menu would edit in a one line box
+                const opts = _origMenu.call(this, node).filter((o) => !o || (o.content !== "Mode"
+                    && !(o.content === "Properties" && node.type === "Display/note")));
                 const sel = Object.values(this.selected_nodes || {});
                 if (_labCanBypass(node)) {
                     opts.unshift({
@@ -2111,7 +2151,11 @@
             _lab.canvas.render_shadows = false;
             _lab.canvas.render_canvas_border = false;
             _lab.canvas.render_curved_connections = true;
-            _lab.canvas.always_render_background = true;
+            // a double click on a note opens its editor, not the library's side panel as well
+            const lab = _lab.canvas;
+            lab.onShowNodePanel = (node) => {
+                if (node.type !== "Display/note") lab.showShowNodePanel(node);
+            };
             _lab.canvas.onRenderBackground = _labDrawBackground;
             _labApplyTheme();
 
@@ -2236,7 +2280,9 @@
         const others = all.filter((n) => n.type !== "Display/note");
         if (!notes.length || !others.length) return;
         // a note grows to fit its text when it is drawn, so its room is worked out from the text
-        const heights = notes.map((n) => Math.max(n.size[1], 60 + 14 * Math.ceil(((n.properties.text || "").length * 6.5) / (n.size[0] - 32))));
+        const rows = (n) => (n.properties.text || "").split("\n")
+            .reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * 6.5) / (n.size[0] - 32))), 0);
+        const heights = notes.map((n) => Math.max(n.size[1], 60 + 14 * rows(n)));
         let x = Math.min(...others.map((n) => n.pos[0]));
         const y = Math.min(...others.map((n) => n.pos[1])) - Math.max(...heights) - 60;
         notes.forEach((n) => {
@@ -3906,6 +3952,10 @@
              $watch('labSchemas', (s) => { if (labOpen) mojoLabSetContext(columns, s, labName, signalDescriptions, signalEnums); });
              $watch('labName', (n) => { if (labOpen) mojoLabSetContext(columns, labSchemas, n, signalDescriptions, signalEnums); });
          ">
+        <!-- the notes' words, seen through the canvas above them (lib/note-layer.ts) -->
+        <div id="lab-notes"
+             data-tour-skip
+             class="absolute inset-0 overflow-hidden pointer-events-none"></div>
         <canvas id="lab-canvas"
                 data-tour="Lab canvas"
                 data-about="Holds the filter nodes and their wires; double click it to add a node"
@@ -4559,6 +4609,57 @@
                     </div>
                 </template>
                 {{ similar_signals('nodeOrigin', "selectNodeOrigin(row.item)", "false", ":x", empty="No matching vectors...") }}
+            </div>
+        </div>
+    </div>
+
+    <!-- ── a note's editor, its markdown beside how the note will look ── -->
+    <div x-data="labNoteEditor()"
+         x-init="$watch('labActiveTabId', () => cancel())"
+         x-show="open"
+         x-effect="if (!labOpen) save()"
+         @mojo:lab-note.document="show($event.detail)"
+         @mojo:lab-changed.document="reload()"
+         data-tour="Note editor"
+         data-about="Writes the markdown of a Note node beside how it will look"
+         data-tour-when="after double clicking a Note node or pressing its Edit text"
+         class="fixed inset-y-0 left-0 right-(--dock-right,0px) z-600 flex items-center justify-center p-4 bg-scrim/80 backdrop-blur-sm"
+         style="display:none;">
+        <div class="@container panel w-full max-w-6xl h-160 max-h-full flex flex-col gap-3">
+            <p class="pb-2 border-b border-subtle shrink-0 text-sm font-black uppercase text-ink-strong tracking-widest">Note</p>
+            <!-- side by side when the panel, which SensAI's sidebar narrows, has the width -->
+            <div class="flex flex-col @2xl:flex-row flex-1 min-h-0 gap-3">
+                <textarea x-ref="box"
+                          x-model="text"
+                          @input="preview()"
+                          @keydown.ctrl.enter.prevent="save()"
+                          @keydown.meta.enter.prevent="save()"
+                          data-tour="Note text"
+                          data-about="Holds the words of the note, in markdown with math and mermaid diagrams"
+                          aria-label="Note text"
+                          placeholder="Markdown, with $math$, tables and mermaid diagrams"
+                          spellcheck="true"
+                          class="flex-1 min-w-0 min-h-0 resize-none p-3 bg-well border border-control rounded font-mono text-sm text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-accent-500"></textarea>
+                <div data-tour="Note preview"
+                     data-about="Shows the note as the canvas will draw it"
+                     class="flex-1 min-w-0 min-h-0 overflow-auto p-3 bg-node-well border border-subtle rounded text-sm text-ink-strong">
+                    <div x-ref="preview"
+                         data-tour-skip
+                         class="sensai-md wrap-break-word"></div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <p class="mr-auto text-sm text-ink-muted">Ctrl+Enter or ⌘+Enter saves.</p>
+                <button type="button"
+                        @click="cancel()"
+                        data-tour="Cancel note"
+                        data-about="Closes the editor and drops what was typed"
+                        class="btn btn-secondary text-sm font-bold uppercase">Cancel</button>
+                <button type="button"
+                        @click="save()"
+                        data-tour="Save note"
+                        data-about="Puts the words on the note and closes the editor"
+                        class="btn btn-primary text-sm font-bold uppercase">Save</button>
             </div>
         </div>
     </div>

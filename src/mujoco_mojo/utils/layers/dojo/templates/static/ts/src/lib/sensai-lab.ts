@@ -34,6 +34,8 @@ export interface OpenLab {
   tab_id: string;
   name: string;
   graph: object | null;
+  // the note node whose editor is open
+  note?: number;
 }
 
 // a lab as a reply carries it; tab_id is null for one that is not in a tab yet

@@ -23,7 +23,7 @@ from mujoco_mojo.settings import MujocoMojoSettings, SensAISettings
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.sensai import build_fallback_model, usage_limits
 from mujoco_mojo.utils.sensai.agents.docs import docs_agent, progress_label
-from mujoco_mojo.utils.sensai.errors import error_message
+from mujoco_mojo.utils.sensai.errors import close_abandoned_streams, error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.sensai.tool_trace import EventHandler
@@ -180,25 +180,31 @@ def ask(
                 streamed.new_messages(),
             )
 
+    async def answer() -> tuple[str, list[ModelMessage], list[ModelMessage]] | str:
+        """The answer, or why there is none, as words: holding the error would keep its streams open."""
+        try:
+            result = await _until(run(), stop)
+        except WorkStopped:
+            raise
+        except UsageLimitExceeded:
+            result = f"SensAI stopped after {settings.max_requests} model requests without finishing. Try asking about one thing at a time. The limit is sensai.max_requests in settings."
+        except Exception as exc:
+            # the traceback is for mojo.log: the pane already gets the reason, in one line
+            logger.warning(
+                "SensAI could not answer", exc_info=True, extra={"file_only": True}
+            )
+            result = f"No answer from the model.\n\n{error_message(exc)}"
+        # here, since the loop must still be running to close them
+        await close_abandoned_streams()
+        return result
+
     try:
-        output, messages, new = asyncio.run(_until(run(), stop))
+        result = asyncio.run(answer())
     except WorkStopped as exc:
         raise Stopped(written) from exc
-    except UsageLimitExceeded as exc:
-        raise NoAnswer(
-            _with_written(
-                f"SensAI stopped after {settings.max_requests} model requests without finishing. Try asking about one thing at a time. The limit is sensai.max_requests in settings.",
-                written,
-            )
-        ) from exc
-    except Exception as exc:
-        # the traceback is for mojo.log: the pane already gets the reason, in one line
-        logger.warning(
-            "SensAI could not answer", exc_info=True, extra={"file_only": True}
-        )
-        raise NoAnswer(
-            _with_written(f"No answer from the model.\n\n{error_message(exc)}", written)
-        ) from exc
+    if isinstance(result, str):
+        raise NoAnswer(_with_written(result, written))
+    output, messages, new = result
     conversation = anchored(conversation_only(messages), new)
     return Answer(
         text=output,

@@ -980,6 +980,7 @@ def describe_lab(
             named = f"{slot.label}=" if slot.label and node.kind == "expression" else ""
             feeds.append(f"{named}n{link.origin}{suffix}")
         line = f"{_ref(node.id, draft)} {node.kind}"
+        words = None
         if feeds:
             line += f"({', '.join(feeds)})"
         if node_type is None:
@@ -990,7 +991,9 @@ def describe_lab(
             values = _set_values(node, node_type)
             if node.bypassed:
                 line += " [bypassed, so it hands its first input straight on]"
-            # a line a node, so the lines of a Note's text are joined
+            # listed under the node as written: the agent writes a Note back from this, so joined lines would be lost
+            if node.kind == "note":
+                words = values.pop("text", None)
             line += "".join(
                 f" {key}={' '.join(value.split()) if isinstance(value, str) else value}"
                 for key, value in values.items()
@@ -1007,6 +1010,8 @@ def describe_lab(
         # where the node sits, so "the filter above the subtraction" can be told
         x, y = (round(v) for v in node.pos[:2]) if len(node.pos) >= 2 else (0, 0)
         lines.append(f"{line} @({x},{y})")
+        if words:
+            lines.append(f"<text>\n{words}\n</text>")
     return "\n".join(lines)
 
 

@@ -57,7 +57,7 @@ from mujoco_mojo.utils.sensai.compaction import (
     summarized,
 )
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
-from mujoco_mojo.utils.sensai.errors import error_message
+from mujoco_mojo.utils.sensai.errors import close_abandoned_streams, error_message
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
@@ -142,6 +142,9 @@ def _build_context_block(deps: SensAIDeps) -> str:
             f"Signal Lab: a lab is open ({len(deps.lab.graph.nodes)} nodes, "
             f"outputs: {', '.join(outputs) or 'none'})"
         )
+
+    if editing := deps.open_note():
+        lines.append(editing)
 
     if note := deps.open_trial_note():
         lines.append(note)
@@ -236,6 +239,9 @@ class OpenLab(BaseModel):
 
     graph: dict[str, Any] | None = None
     """The tab's lab as LiteGraph writes it, or None for one that was never opened. It is validated separately, so a graph that cannot be read does not fail the message."""
+
+    note: int | None = None
+    """The id of the note node whose editor is open, or None."""
 
 
 class ChatRequest(BaseModel):
@@ -570,6 +576,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         user_message=body.message,
         versus=body.versus,
         trial_num=body.trial_num,
+        note=body.lab.note if body.lab else None,
         page=body.page if body.page in DOJO_PAGES else None,
         controls=with_ui_map(with_settings(body.controls), body.page)
         if body.controls
@@ -635,13 +642,15 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # what the chat goes on from, with any summary made on the way; None when the run
         # never finished (the plot agent gave up), so the chat adds the exchange itself
         conversation: list[ModelMessage] | None = None
-        stream_exc: Exception | None = None
+        # why the run failed, as words: holding the error would keep its streams open
+        failure: str | None = None
+        over_limit = False
         # one count for the whole message: the specialists' runs add to it, and it is
         # what the request limit is checked against
         usage = RunUsage()
 
         async def _produce_text() -> None:
-            nonlocal accumulated, answering_model, conversation, stream_exc
+            nonlocal accumulated, answering_model, conversation, failure, over_limit
             try:
                 async with chat_agent.run_stream(
                     body.message,
@@ -686,19 +695,21 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     {"event": "text_delta", "data": json.dumps({"delta": accumulated})}
                 )
             except UsageLimitExceeded as exc:
-                stream_exc = exc
+                over_limit = True
                 logger.warning(
                     "SensAI chat stopped at the limit of %d model requests: %s",
                     deps.max_requests,
                     exc,
                 )
             except Exception as exc:
-                stream_exc = exc
+                failure = error_message(exc)
                 _warn_failed("SensAI could not answer", exc)
             finally:
                 logger.info("SensAI chat made %d model request(s).", usage.requests)
                 trace.finish()
                 await queue.put(None)
+            # a stopped message skips this, and the next one closes anything it left
+            await close_abandoned_streams()
 
         producer = asyncio.create_task(_produce_text())
         try:
@@ -718,21 +729,21 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # a run that failed is an error even when some text had already been sent: the
         # browser shows the text as it arrives, so a reply cut off after a word would
         # otherwise end as a finished reply that is one word long
-        if stream_exc is not None or not accumulated:
-            if isinstance(stream_exc, UsageLimitExceeded):
+        if over_limit or failure is not None or not accumulated:
+            if over_limit:
                 detail = _stopped_message(
                     capture.delegate, deps.max_requests, kept=bool(sent)
                 )
-            elif stream_exc and accumulated:
-                detail = f"The reply was cut off.\n\n{error_message(stream_exc)}"
-            elif stream_exc:
-                detail = f"No response from model.\n\n{error_message(stream_exc)}"
+            elif failure is not None and accumulated:
+                detail = f"The reply was cut off.\n\n{failure}"
+            elif failure is not None:
+                detail = f"No response from model.\n\n{failure}"
             else:
                 detail = "No response from model."
             if accumulated:
                 # what arrived stays with the error, since it can be most of an answer
                 detail += f"\n\nWhat the model had written:\n\n{accumulated}"
-            if sent and not isinstance(stream_exc, UsageLimitExceeded):
+            if sent and not over_limit:
                 detail += "\n\nWhat it had changed before then was kept."
             yield {
                 "event": "error",
@@ -740,7 +751,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     {
                         "detail": detail,
                         "tool_calls": _tool_calls(trace),
-                        "limit": isinstance(stream_exc, UsageLimitExceeded),
+                        "limit": over_limit,
                     }
                 ),
             }

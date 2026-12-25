@@ -84,7 +84,7 @@ describe("every strip that scrolls sideways lets the wheel scroll it", () => {
 
   it("does not mark the distributions table, which also scrolls the other way", () => {
     const distributions = read("trial_viewer/_distributions.html");
-    expect(strips(distributions).length).toBeGreaterThan(0);
+    expect(distributions).toContain("data-table-frame");
     expect(distributions).not.toContain("x-hscroll");
   });
 });

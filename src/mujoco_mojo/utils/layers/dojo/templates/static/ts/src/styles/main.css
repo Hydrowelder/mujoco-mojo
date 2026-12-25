@@ -7,6 +7,7 @@
 @import "./flap.css";
 @import "./inputs.css";
 @import "./markdown.css";
+@import "./rendered-markdown.css";
 @import "./overlay.css";
 @import "./tooltips.css";
 
@@ -71,34 +72,63 @@
   }
 }
 @layer components {
-  /* ── Tables with rounded rows (the Mosaic) ─────────────────────────── */
-  /* a row's color is on its cells, whose outer corners are rounded and padded. the line above a row is a
-     background and not a border, so the rounding trims it instead of bending it */
-  .row-table {
-    @apply border-separate border-spacing-0;
+  /* ── Data tables ───────────────────────────────────────────────────── */
+  /* a `.data-table` in a `.data-table-frame`, which is what scrolls, so the header can stick to its top.
+     `x-columns` makes the columns resizable (lib/table-columns.ts). borders are on the cells, since a
+     collapsed border would not move with a stuck header */
+  .data-table-frame {
+    @apply min-w-0 overflow-auto rounded-lg border border-subtle bg-surface dark:bg-surface/50;
   }
-  .row-table :is(th, td):first-child {
-    @apply pl-3;
+  .data-table {
+    @apply w-full border-separate border-spacing-0 text-left text-sm font-mono;
   }
-  .row-table :is(th, td):last-child {
-    @apply pr-3;
+  .data-table :is(th, td) {
+    @apply overflow-hidden text-ellipsis px-3;
   }
-  .row-table tbody td {
-    background-image: linear-gradient(var(--color-subtle), var(--color-subtle));
-    background-size: 100% 1px;
-    background-repeat: no-repeat;
+  .data-table thead {
+    @apply sticky top-0 z-10 bg-surface;
   }
-  .row-table tbody td:first-child {
-    @apply rounded-l-lg;
+  .data-table thead th {
+    @apply relative py-1.5 bg-well dark:bg-well/50 text-xs font-black tracking-wider text-ink-muted align-middle;
   }
-  .row-table tbody td:last-child {
-    @apply rounded-r-lg;
+  /* a help icon is taller than the header's text, so it sits below the baseline to center on the capitals */
+  .data-table thead th .cursor-help {
+    @apply align-[-0.3em];
   }
-  .row-table tbody tr.row-picked > td {
+  .data-table thead tr:last-child > * {
+    @apply border-b border-subtle;
+  }
+  /* a second header row, holding what filters the columns */
+  .data-table thead tr.data-table-filters > td {
+    @apply p-0 bg-well/50 dark:bg-well/30;
+  }
+  .data-table tbody td {
+    @apply py-1.5 transition-colors;
+  }
+  .data-table tbody tr + tr > td {
+    @apply border-t border-subtle dark:border-subtle/60;
+  }
+  .data-table tbody tr:hover > td {
+    @apply bg-chip dark:bg-chip/40;
+  }
+  .data-table tbody tr.row-picked > td {
     @apply bg-accent-500/10;
   }
-  .row-table tbody tr.row-clickable:hover > td {
+  .data-table tbody tr.row-clickable:hover > td {
     @apply bg-control;
+  }
+  .data-table tbody tr.data-table-empty > td {
+    @apply bg-transparent py-6 text-center text-ink-muted;
+  }
+  .col-handle {
+    @apply absolute inset-y-0 right-0 w-2 cursor-col-resize touch-none select-none;
+  }
+  .col-handle::after {
+    content: "";
+    @apply absolute inset-y-0 right-0 w-px bg-track transition-colors;
+  }
+  .col-handle:hover::after {
+    @apply w-0.5 bg-accent-500;
   }
 }
 

@@ -1,10 +1,26 @@
-"""A model provider's error as the message it carries, without the response around it."""
+"""What a model provider's failure leaves to deal with: its message, without the response around it, and the streams it leaves open."""
 
 from __future__ import annotations
 
+import asyncio
+import gc
+
 from pydantic_ai.exceptions import ModelAPIError
 
-__all__ = ["error_message"]
+__all__ = ["close_abandoned_streams", "error_message"]
+
+_CLOSE_SECONDS = 0.05
+
+
+async def close_abandoned_streams() -> None:
+    """
+    Closes the streams a failed model request leaves open. Call it once a message is over, holding none of its errors, since those keep the streams reachable.
+
+    pydantic-ai closes only the outermost stream of a Gemini reply, so the layers under a failed one stay, down to the connection, in a reference cycle until Python happens to collect it. Closed all at once as the event loop shuts down, they print `aclose(): asynchronous generator is already running`. A reply from a backup model leaves the first one's behind too.
+    """
+    gc.collect()
+    # collecting only hands each stream to the loop, which closes it in a task of its own
+    await asyncio.sleep(_CLOSE_SECONDS)
 
 
 def error_message(exc: BaseException) -> str:
