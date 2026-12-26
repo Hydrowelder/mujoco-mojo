@@ -132,6 +132,24 @@ repos:
         files: ^(docs/.*\.(md|py|js|css|svg)|src/mujoco_mojo/examples/.*\.py|mkdocs\.yml|CHANGELOG\.md|scripts/(generated/implemented_mjcf_tags\.md|gen_docs_source\.py|fix_smart_quotes\.py)|src/mujoco_mojo/utils/layers/cli\.py|src/mujoco_mojo/utils/layers/dojo/templates/static/dist/THIRD_PARTY_LICENSES\.md)$
         pass_filenames: false
         stages: [pre-push]
+  - repo: local
+    hooks:
+      - id: codeql
+        name: Scan with CodeQL
+        # before a push, since it takes a minute or two. needs the CodeQL CLI on PATH
+        entry: scripts/codeql.sh
+        language: system
+        files: \.(py|ts|js|html|ya?ml)$
+        pass_filenames: false
+        stages: [pre-push]
+      - id: sonarqube
+        name: Check the SonarQube quality gate
+        # needs docker, and `scripts/sonarqube.sh setup` once
+        entry: scripts/sonarqube.sh
+        language: system
+        files: \.(py|ts|js|html|css|sh|ya?ml|properties)$
+        pass_filenames: false
+        stages: [pre-push]
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
     rev: v0.16.6

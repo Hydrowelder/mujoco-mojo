@@ -1636,6 +1636,7 @@ async def get_trial_data(
             )
             data = _downsample(data, max_points, sharp)
 
+        # codeql[py/stack-trace-exposure] the page shows a bad filter's own message, never a traceback
         return {
             "columns": column_manifest,
             "data": data,

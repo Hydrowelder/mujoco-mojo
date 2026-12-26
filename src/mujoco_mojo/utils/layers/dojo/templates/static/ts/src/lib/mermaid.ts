@@ -71,6 +71,7 @@ export async function drawDiagram(source: string): Promise<Diagram | null> {
     mermaid.initialize(settings(isDarkTheme()));
     const { svg } = await mermaid.render(`mojo-mermaid-${++drawn}`, source);
     const holder = document.createElement("div");
+    // codeql[js/xss-through-dom] mermaid sanitizes the SVG at securityLevel "strict", which a diagram cannot change
     holder.innerHTML = svg;
     const element = holder.querySelector("svg");
     const [, , width = 0, height = 0] = (element?.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);

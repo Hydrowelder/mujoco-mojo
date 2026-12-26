@@ -85,8 +85,8 @@ describe("the layout of the first paint", () => {
       .join("");
     localStorage.setItem(OPEN_KEY, "0");
     run(...desktop);
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    new Function(/<script>([\s\S]*?)<\/script>/.exec(partial)![1]!)();
+    // codeql[js/bad-tag-filter] pulls the one script out of the Dojo's own template, filtering nothing
+    new Function(/<script>([\s\S]*?)<\/script>/.exec(partial)![1]!)(); // eslint-disable-line @typescript-eslint/no-implied-eval
     const left = [...document.querySelectorAll<HTMLElement>("[data-sidebar-frame]")];
     expect(left.map((frame) => frame.dataset["sidebarFrame"])).toEqual(["left"]);
   });
