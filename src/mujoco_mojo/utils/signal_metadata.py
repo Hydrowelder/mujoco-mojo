@@ -336,7 +336,8 @@ def _dimension_str_to_unit_string(
 def _resolve_dimension(
     meta: ColumnMetadata, base_units: tuple[str | None, ...]
 ) -> ColumnMetadata:
-    assert meta.dimension is not None
+    if meta.dimension is None:
+        raise ValueError("The column has no dimension")
     concrete = _dimension_str_to_unit_string(meta.dimension, base_units)
     return meta.model_copy(update={"unit": concrete})
 

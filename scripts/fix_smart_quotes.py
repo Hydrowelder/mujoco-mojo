@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -43,7 +44,10 @@ def fix_file(file_path: Path) -> bool:
 
 def stage_file(file_path: Path) -> None:
     """Stage the file in git."""
-    subprocess.run(["git", "add", str(file_path)], check=True)
+    git = shutil.which("git")
+    if git is None:
+        raise FileNotFoundError("git was not found on PATH")
+    subprocess.run([git, "add", str(file_path)], check=True)  # noqa: S603, git add on a file this hook rewrote
 
 
 # dist is the Dojo's build output, which CI checks is byte-for-byte a fresh build, and its license texts are copied as written

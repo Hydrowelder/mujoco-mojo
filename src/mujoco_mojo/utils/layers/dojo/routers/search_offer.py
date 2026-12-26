@@ -102,7 +102,8 @@ def _register(body: SignalsBody) -> SignalsRegistered:
         for name, meta in body.column_metadata.items()
     }
     key = hashlib.sha1(
-        json.dumps([body.columns, body.column_metadata], sort_keys=True).encode()
+        json.dumps([body.columns, body.column_metadata], sort_keys=True).encode(),
+        usedforsecurity=False,
     ).hexdigest()[:16]
     _REGISTERED.pop(key, None)
     _REGISTERED[key] = (body.columns, metadata)

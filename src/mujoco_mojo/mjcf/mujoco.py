@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
-from xml.etree import ElementTree
 from xml.etree.ElementTree import Element, ParseError
 
 import mujoco
 import numpy as np
+from defusedxml import ElementTree
 from pydantic import Field
 
 import mujoco_mojo.utils.utils as utils
@@ -365,7 +365,8 @@ class Mujoco(XMLModel):
         for key in self._keys():
             if not key.states:
                 continue
-            assert key.name is not None, "checked by Key.check_states"
+            if key.name is None:
+                raise ValueError("A key with states needs a name")
             key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, key.name)
             vectors = key.resolve(model)
             for vector, values in vectors.items():

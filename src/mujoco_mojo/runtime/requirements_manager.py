@@ -423,7 +423,8 @@ class RequirementsManager:
         satisfied_msgs: list[str] = []
 
         for spec in self._live_specs:
-            assert spec.every is not None
+            if spec.every is None:
+                raise RuntimeError("A live requirement has no `every`")
 
             if self._step_count % spec.every == 0:
                 if spec.name not in self._latched:
@@ -545,7 +546,8 @@ class RequirementsManager:
                 **config,
             )
 
-        assert outcome is not None
+        if outcome is None:
+            raise RuntimeError("The requirement was not evaluated")
         passed, message = outcome.passed, outcome.message
 
         # end of trial is the last chance to decide: a check that is still
@@ -630,7 +632,8 @@ class RequirementsManager:
             if verdict is not None:
                 results.append(verdict)
             if isinstance(spec, MetricSpec):
-                assert outcome is not None
+                if outcome is None:
+                    raise RuntimeError("The metric was not evaluated")
                 metric_results.append(
                     spec.result(
                         outcome.value,

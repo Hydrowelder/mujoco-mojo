@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,14 @@ from mujoco_mojo.utils.slurm import (
 )
 from mujoco_mojo.utils.defaults import NAMED_VALUES_FNAME
 from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus
+from mujoco_mojo.utils.utils import find_program
+
+
+@pytest.fixture(autouse=True)
+def _programs_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaves SLURM's programs under their own names, since the machine running the tests may have none of them and `subprocess.run` is faked."""
+    monkeypatch.setattr("mujoco_mojo.utils.runner.find_program", lambda name: name)
+    monkeypatch.setattr("mujoco_mojo.utils.slurm.find_program", lambda name: name)
 
 
 @pytest.fixture(autouse=True)
@@ -325,7 +334,7 @@ def test_prepare_persists_global_overrides_for_the_workers(tmp_path: Path) -> No
     assert job is not None
     assert job.has_overrides
     assert job.overrides_path.read_text() == overrides.model_dump_json()
-    assert f'--overrides "{job.overrides_path}"' in runner.slurm_worker_command(job)
+    assert f"--overrides {job.overrides_path}" in runner.slurm_worker_command(job)
 
 
 def test_prepare_only_queues_trials_that_are_not_done_when_resuming(
@@ -408,12 +417,9 @@ def test_a_failed_sbatch_is_reported_and_no_job_id_is_saved(
 def test_submit_without_sbatch_installed_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def missing(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if command[0] == "sbatch":
-            raise FileNotFoundError("sbatch")
-        return subprocess.CompletedProcess(command, 1, "", "")
-
-    monkeypatch.setattr(subprocess, "run", missing)
+    # the real lookup, on a machine with nothing on its PATH
+    monkeypatch.setattr("mujoco_mojo.utils.runner.find_program", find_program)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
     runner = _runner(tmp_path / "work")
 
     submission = runner.submit_slurm(SlurmConfig(), console=_console()[0])
@@ -472,11 +478,24 @@ def test_the_worker_command_passes_the_arguments_and_the_padding(
 
     command = runner.slurm_worker_command(job)
 
-    assert '--generator "sim.generate"' in command
-    assert '--arg "a"' in command
-    assert '--kwarg "mode=fast"' in command
+    assert "--generator sim.generate" in command
+    assert "--arg a" in command
+    assert "--kwarg mode=fast" in command
     assert "--padding 3" in command
     assert "--trial-num $SLURM_ARRAY_TASK_ID" in command
+
+
+def test_the_script_does_not_let_the_shell_expand_the_project_folder() -> None:
+    script = build_submission_script(
+        job_name="job",
+        array_range="0-1",
+        workdir=Path("/work"),
+        config=SlurmConfig(project_root=Path("/home/$(touch x)")),
+        worker_command="mujoco-mojo run single",
+    )
+
+    assert "cd '/home/$(touch x)'" in script
+    assert "export PYTHONPATH=$PYTHONPATH:'/home/$(touch x)'" in script
 
 
 # --- the wizard fills a config and uses the same code ---

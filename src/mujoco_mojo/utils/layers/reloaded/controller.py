@@ -1320,6 +1320,9 @@ class ReloadedController:
         if info is not None:
             for line in connection_lines(info):
                 self._log(line)
+            if info.warning is not None:
+                # the lines above already show it, so this is only for mojo.log
+                logger.warning(info.warning, extra={"file_only": True})
         self._emit_status()
 
     def shutdown(self) -> None:

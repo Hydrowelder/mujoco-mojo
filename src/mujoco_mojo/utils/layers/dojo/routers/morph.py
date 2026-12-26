@@ -12,7 +12,7 @@ logger = get_logger(__name__)
 
 router = APIRouter()
 
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 
 class WSGIPrefixRestorer:
@@ -29,6 +29,18 @@ class WSGIPrefixRestorer:
         if scope["type"] == "http":
             # Restore the prefix (e.g., /api) to the path
             scope["path"] = self.prefix + scope["path"]
+        await self.app(scope, receive, send)
+
+
+class PasswordGuard:
+    """ASGI middleware that asks for the Dojo's password in front of a mounted app, which the dependencies of a router never reach."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            shared.require_password(await shared.basic_auth(Request(scope)))
         await self.app(scope, receive, send)
 
 
@@ -71,5 +83,5 @@ def mount_optuna_engine(app: FastAPI, storage_url: str) -> None:
     optuna_wsgi = WSGIMiddleware(
         cast(WSGIApp, optuna_dashboard.wsgi(storage=storage_url))
     )
-    app.mount("/api", WSGIPrefixRestorer(optuna_wsgi, "/api"))
-    app.mount("/dashboard", WSGIPrefixRestorer(optuna_wsgi, "/dashboard"))
+    for prefix in ("/api", "/dashboard"):
+        app.mount(prefix, PasswordGuard(WSGIPrefixRestorer(optuna_wsgi, prefix)))

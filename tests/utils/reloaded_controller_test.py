@@ -17,6 +17,7 @@ from rich.text import Text
 
 import mujoco_mojo.runtime as rt
 from mujoco_mojo.stochas import NamedValue, NamedValueDict, ValueName
+from mujoco_mojo.utils.log import TerminalFilter
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 import mujoco_mojo.utils.layers.reloaded.watcher as watcher_module
 from mujoco_mojo.utils.layers.reloaded.backends.base import ConnectionInfo
@@ -96,6 +97,23 @@ def test_how_to_connect_is_said_right_after_the_start_message_and_the_help_hint(
     assert "http://localhost:8082/" in rest[0]
     assert "ssh -L 8082:localhost:8082 me@box" in rest[1]
     assert "Nobody checks who connects." in rest[2]
+
+
+def test_a_viewers_warning_is_logged_for_the_file_alone(
+    session: FakeSession, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    info = ConnectionInfo(url="http://localhost:1/", warning="Anyone can connect.")
+    controller = ReloadedController(
+        session, FakeBackend(info), watch_path=tmp_path, sink=EventLog()
+    )
+
+    controller.start()
+    controller.shutdown()
+
+    (record,) = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert record.getMessage() == "Anyone can connect."
+    # the log pane shows the line the controller sends it, and must not get this as well
+    assert not TerminalFilter().filter(record)
 
 
 def test_each_part_of_the_connection_is_left_out_when_there_is_none() -> None:

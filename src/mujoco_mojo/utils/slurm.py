@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from pydantic import Field, field_validator
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.statusing import JobStatus
+from mujoco_mojo.utils.utils import find_program
 
 __all__ = [
     "UNKNOWN_LIMIT",
@@ -270,9 +272,10 @@ def build_submission_script(
         directives.append(f"#SBATCH --partition={config.partition}")
     directives.extend(extra_sbatch_lines)
 
-    setup = [f"cd {config.project_root}"]
+    root = shlex.quote(str(config.project_root))
+    setup = [f"cd {root}"]
     if config.add_root_to_pythonpath:
-        setup.append(f"export PYTHONPATH=$PYTHONPATH:{config.project_root}")
+        setup.append(f"export PYTHONPATH=$PYTHONPATH:{root}")
     if extra_env_lines:
         setup.append("")
         setup.append(
@@ -306,8 +309,8 @@ def slurm_job_active(job_id: str) -> bool | None:
     Returns `None` when that can't be determined (no `squeue` on this machine, or it failed for another reason), so callers can carry on without the scheduler's opinion. A job SLURM has already forgotten counts as no longer active.
     """
     try:
-        result = subprocess.run(
-            ["squeue", "-h", "-j", job_id, "-o", "%T"],
+        result = subprocess.run(  # noqa: S603, a read-only SLURM query
+            [find_program("squeue"), "-h", "-j", job_id, "-o", "%T"],
             capture_output=True,
             text=True,
             timeout=30,

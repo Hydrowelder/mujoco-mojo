@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "cairosvg>=2.9.1",
+    "defusedxml>=0.7.1",
     "fastapi>=0.134.0",
     "filelock>=3.29.0",
     "jinja2>=3.1.6",
@@ -159,7 +160,7 @@ select = [
     "RUF",
     "E",
     "F",
-    # "S",
+    "S",
     "W",
     "UP",
 ] # some suggest using "ALL"
@@ -198,6 +199,13 @@ ignore = [
     "TD003",
     "FIX002", # too verbose descriptions of todos
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# asserts are the intended form in tests, the guides' examples and the shipped examples
+# tests also run generated code and programs, and use made-up secrets, addresses and temp paths
+"tests/**" = ["S101", "S102", "S104", "S105", "S107", "S108", "S110", "S301", "S311", "S603", "S606", "S607"]
+"docs/**" = ["S101"]
+"src/mujoco_mojo/examples/**" = ["S101"]
 
 [tool.pyright]
 stubPath = "./typings"

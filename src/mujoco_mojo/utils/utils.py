@@ -7,6 +7,7 @@ import importlib.util
 import math
 import os
 import random
+import shutil
 import socket
 import sys
 import threading
@@ -14,10 +15,10 @@ import time
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
-from xml.dom import minidom
 from xml.etree.ElementTree import tostring
 
 import numpy as np
+from defusedxml import minidom
 
 from mujoco_mojo.utils.log import get_logger
 
@@ -46,7 +47,8 @@ def norm(vector: np.ndarray) -> float:
 def to_pretty_xml(element) -> str:
     rough = tostring(element, "utf-8")
     reparsed = minidom.parseString(rough)
-    return reparsed.toprettyxml(indent="  ")
+    # defusedxml has no types, so what its document writes is unknown to the checker
+    return str(reparsed.toprettyxml(indent="  "))
 
 
 def is_empty_list(v: Any) -> bool:
@@ -57,7 +59,7 @@ def get_checksum(path: Path, retries: int = 5) -> str:
     """Returns MD5 hash of a file using a buffer to stay memory-efficient."""
     for i in range(retries):
         try:
-            hash_md5 = hashlib.md5()
+            hash_md5 = hashlib.md5(usedforsecurity=False)
             with open(path, "rb") as f:
                 for chunk in iter(lambda: f.read(1024 * 1024), b""):
                     hash_md5.update(chunk)
@@ -67,10 +69,35 @@ def get_checksum(path: Path, retries: int = 5) -> str:
                 msg = f"Failed to get checksum for {path} after {retries} attempts"
                 logger.error(msg)
                 raise
-            time.sleep(0.1 + random.uniform(0, 0.1))
+            time.sleep(0.1 + random.SystemRandom().uniform(0, 0.1))
     msg = "I have no clue how you got here, I didnt think that was possible..."
     logger.error(msg)
     raise Exception(msg)
+
+
+def find_program(name: str) -> str:
+    """
+    The full path of the program `name` on `PATH`, for starting it as a process.
+
+    Raises:
+        FileNotFoundError: If it is not on `PATH`.
+
+    """
+    if path := shutil.which(name):
+        return path
+    msg = f"{name} was not found on PATH"
+    raise FileNotFoundError(msg)
+
+
+def ffmpeg_file(path: Path) -> str:
+    """`path` as an `ffmpeg` argument that names a local file, so a name with a `:` in it is not read as a URL and one starting with `-` is not read as an option."""
+    return f"file:{path}"
+
+
+def make_executable(path: Path) -> None:
+    """Adds execute permission for everyone who can read `path`, leaving the rest of its mode as it is."""
+    mode = path.stat().st_mode
+    path.chmod(mode | ((mode & 0o444) >> 2))
 
 
 def write_dojo_script(workdir: Path) -> None:
@@ -83,11 +110,15 @@ def write_dojo_script(workdir: Path) -> None:
     dest.write_text(
         tmpl.joinpath("dojo.sh").read_text(encoding="utf-8"), encoding="utf-8"
     )
-    os.chmod(dest, 0o755)
+    make_executable(dest)
+
+
+X11_SOCKET_DIR = "/tmp/.X11-unix"  # noqa: S108, where X servers put their sockets
+"""The folder of the local X displays' sockets."""
 
 
 def display_listens(
-    display: str, socket_dir: str = "/tmp/.X11-unix", timeout: float = 0.5
+    display: str, socket_dir: str = X11_SOCKET_DIR, timeout: float = 0.5
 ) -> bool | None:
     """
     Whether something accepts connections on the X `display`, such as `:0` or `localhost:10.0`, or `None` for a display of a kind that is not checked here.
@@ -141,7 +172,7 @@ def _x_library_opens(display: str, timeout: float) -> bool:
 
 def display_answers(
     display: str,
-    socket_dir: str = "/tmp/.X11-unix",
+    socket_dir: str = X11_SOCKET_DIR,
     timeout: float = 0.5,
     open_timeout: float = 1.0,
 ) -> bool:

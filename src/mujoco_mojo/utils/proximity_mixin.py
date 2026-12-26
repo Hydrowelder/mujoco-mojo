@@ -104,11 +104,12 @@ class ProximityMixin(MojoBaseModel, ABC):
                 return
 
         self.trimesh(mj_model)
-        assert (
-            self._baked_mesh
-            and self._local_faces is not None
-            and self._local_verts is not None
-        )
+        if (
+            not self._baked_mesh
+            or self._local_faces is None
+            or self._local_verts is None
+        ):
+            raise RuntimeError("The mesh could not be read from the model")
 
         match proximity_type:
             case ProximityType.FACE_TO_FACE:

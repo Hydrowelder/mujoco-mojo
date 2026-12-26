@@ -1,5 +1,6 @@
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 from typing import Literal
 
@@ -93,6 +94,22 @@ def tone(seconds: float) -> np.ndarray:
 
 
 TWO_SECONDS = np.arange(20) / 10
+
+
+def test_a_file_name_with_a_colon_is_a_file_and_not_a_url(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with wave.open("take:1.wav", "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(RATE)
+        file.writeframes((tone(0.1) * 32767).astype("<i2").tobytes())
+
+    samples, rate = AudioTrack(source=Path("take:1.wav")).load()
+
+    assert rate == RATE
+    assert len(samples) == pytest.approx(0.1 * RATE, abs=1)
 
 
 @pytest.mark.parametrize("suffix", [".mp4", ".webm"])

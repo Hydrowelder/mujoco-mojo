@@ -14,6 +14,9 @@ logger = logging.getLogger(__name__)
 REPO_URL = HttpUrl(url=__url__)
 """Link to the remote repo for use with reporting elements."""
 
+ALL_INTERFACES: Final = "0.0.0.0"  # noqa: S104, bound only when passed as --host
+"""The address that opens a server to every network interface."""
+
 DOCS_SOURCE_DIR: Path = Path(__file__).parent / "docs_source"
 """The source of the documentation site that ships with the package: a copy of `mkdocs.yml` and the pages (`docs/`), without the images, and with each page's code includes already filled in. `scripts/gen_docs_source.py` writes it, `mujoco-mojo docs build` builds the site from it, `mujoco-mojo docs path` prints this folder, and SensAI reads the guides from it."""
 

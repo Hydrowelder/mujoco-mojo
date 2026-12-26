@@ -230,7 +230,8 @@ def _default_mismatch(
     if schema_kind == "optional" and python_kind == "required":
         return None
     if schema_kind == "literal" and python_kind == "literal":
-        assert schema_value is not None and python_value is not None
+        if schema_value is None or python_value is None:
+            raise ValueError("Both defaults are needed to compare them")
         if _literals_match(schema_value, python_value):
             return None
         return f'schema default "{schema_value}" != python default "{python_value}"'

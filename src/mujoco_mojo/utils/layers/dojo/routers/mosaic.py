@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import hashlib
 import json
 import math
 import re
+import shutil
 import socket
 import tempfile
 import time
 from collections.abc import Collection
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, get_args
 
@@ -47,6 +49,7 @@ from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import ffmpeg_file, find_program
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
 from .. import (
@@ -217,7 +220,7 @@ def _find_group_unit(unit_str: str) -> str | None:
                     continue
     except Exception:
         # a unit string read from a file can fail pint's parser in many ways, not only with its own errors
-        pass
+        logger.debug(f"Could not parse the unit {unit_str!r}", exc_info=True)
     return None
 
 
@@ -1483,8 +1486,8 @@ async def get_trial_data(
                 ).items():
                     for f in stack:
                         filter_reads.update(f.columns_read(col))
-            except Exception:
-                pass  # the full parse below reports it
+            except ValueError:
+                pass  # bad JSON or a bad filter, which the full parse below reports
         filter_reads -= set(requested)
         fetch_targets.extend(sorted(filter_reads & set(available_cols)))
 
@@ -1663,33 +1666,44 @@ def _read_file_fps(path: Path, mtime_ns: int, size: int) -> float | None:
                 duration_ms = float(img.info.get("duration", 100))
             return 1000.0 / max(duration_ms, 1.0)
     except Exception:
-        pass
+        logger.debug(f"Could not read the frame rate of {path}", exc_info=True)
     return None
+
+
+@cache
+def _webm_cache_dir() -> Path:
+    """This process's own folder in the system temp directory for converted GIFs, removed as it exits. Only this user can open it, so nobody else can put a video, or a link to another file, where one is about to be written."""
+    folder = Path(tempfile.mkdtemp(prefix="mujoco_mojo_webm_"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return folder
 
 
 def _gif_webm_cache_path(gif_path: Path) -> Path:
     """
-    Returns a stable path in the system temp directory for a GIF→WebM conversion.
+    Returns where the WebM converted from a GIF is kept, which is the same for as long as this process runs.
 
-    The cache key is the resolved path plus mtime so a changed GIF produces a new entry. The OS temp directory is cleaned up on reboot, keeping trial directories free of video blobs.
+    The cache key is the resolved path plus mtime so a changed GIF produces a new entry, and the temp directory keeps trial directories free of video blobs.
     """
     key = f"{gif_path.resolve()}:{gif_path.stat().st_mtime}"
     digest = hashlib.sha256(key.encode()).hexdigest()[:16]
-    cache_dir = Path(tempfile.gettempdir()) / "mujoco_mojo_webm"
-    cache_dir.mkdir(exist_ok=True)
-    return cache_dir / f"{digest}.webm"
+    return _webm_cache_dir() / f"{digest}.webm"
 
 
 def _convert_gif_to_webm_sync(gif_path: Path, webm_path: Path) -> None:
     """Converts a GIF to WebM (VP9) using ffmpeg directly. Blocking. Run in executor."""
     import subprocess
 
-    subprocess.run(
+    subprocess.run(  # noqa: S603, ffmpeg with local files only
         [
-            "ffmpeg",
+            find_program("ffmpeg"),
             "-y",
+            # read as a GIF whatever it holds, so a playlist under that name is refused
+            "-f",
+            "gif",
+            "-protocol_whitelist",
+            "file",
             "-i",
-            gif_path,
+            ffmpeg_file(gif_path),
             # ensure even dimensions (required by most codecs)
             "-vf",
             "scale=trunc(iw/2)*2:trunc(ih/2)*2",
@@ -1702,7 +1716,7 @@ def _convert_gif_to_webm_sync(gif_path: Path, webm_path: Path) -> None:
             "-an",  # no audio
             "-pix_fmt",
             "yuv420p",
-            webm_path,
+            ffmpeg_file(webm_path),
         ],
         check=True,
         capture_output=True,

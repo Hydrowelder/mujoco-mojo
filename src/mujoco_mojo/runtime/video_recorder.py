@@ -25,6 +25,7 @@ from mujoco_mojo.runtime.frame_labels import (
 )
 from mujoco_mojo.typing import CameraName, Vec3
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import ffmpeg_file, find_program
 from mujoco_mojo.visualization import ArrowConfig, LineConfig, Traceable
 
 if TYPE_CHECKING:
@@ -376,9 +377,8 @@ class VideoRecorder:
             if self._encoder_proc is None:
                 self._open_encoder()
             w, h = self._encode_size
-            assert (
-                self._encoder_proc is not None and self._encoder_proc.stdin is not None
-            )
+            if self._encoder_proc is None or self._encoder_proc.stdin is None:
+                raise RuntimeError("The video encoder is not running")
             self._encoder_proc.stdin.write(frame[:h, :w].tobytes())
         else:
             self._frames.append(frame)
@@ -513,9 +513,9 @@ class VideoRecorder:
             ]
 
         try:
-            self._encoder_proc = subprocess.Popen(
+            self._encoder_proc = subprocess.Popen(  # noqa: S603, ffmpeg with local files only
                 [
-                    "ffmpeg",
+                    find_program("ffmpeg"),
                     "-y",
                     "-f",
                     "rawvideo",
@@ -533,7 +533,7 @@ class VideoRecorder:
                     "-an",
                     "-pix_fmt",
                     "yuv420p",
-                    str(self.path),
+                    ffmpeg_file(self.path),
                 ],
                 stdin=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -548,10 +548,12 @@ class VideoRecorder:
 
     def _finish_encoding(self) -> None:
         """Closes the ffmpeg stdin pipe opened by `_open_encoder` and waits for it to finish writing `self.path`."""
-        assert self._encoder_proc is not None
+        if self._encoder_proc is None:
+            raise RuntimeError("The video encoder is not running")
         proc = self._encoder_proc
         try:
-            assert proc.stdin is not None
+            if proc.stdin is None:
+                raise RuntimeError("ffmpeg was started without an input pipe")
             proc.stdin.close()
             if proc.wait() != 0:
                 raise RuntimeError(

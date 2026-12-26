@@ -116,7 +116,8 @@ class Load(MojoBaseModel, ABC):
     def _private(self) -> dict[str, Any]:
         """The values of this load's private attributes by name. Reading one as an attribute goes through pydantic's slow `__getattr__`, about 20 times slower than this dict, which matters in what runs every timestep."""
         private = self.__pydantic_private__
-        assert private is not None
+        if private is None:
+            raise TypeError(f"{type(self).__name__} has no private attributes")
         return private
 
     @abstractmethod

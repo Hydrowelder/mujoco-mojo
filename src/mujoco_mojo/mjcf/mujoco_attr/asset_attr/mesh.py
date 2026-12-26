@@ -330,7 +330,8 @@ class MeshBase(XMLModel, ABC):
                 )
                 decomposed_mojo_meshes.append(part_mesh)
         else:
-            assert save_dir is not None  # this is checked at the top of the function
+            if save_dir is None:
+                raise ValueError("save_dir is required to write the parts")
             save_dir.mkdir(parents=True, exist_ok=True)
 
             # save meshes to dir
@@ -359,7 +360,8 @@ class MeshBase(XMLModel, ABC):
                 p = trimesh.Trimesh(vs, fs)
 
                 # a fresh trimesh always has color visuals, this narrows the type
-                assert isinstance(p.visual, trimesh.visual.ColorVisuals)
+                if not isinstance(p.visual, trimesh.visual.ColorVisuals):
+                    raise TypeError("The part has no color visuals")
                 p.visual.vertex_colors[:, :3] = (rng.random(3) * 255).astype(np.uint8)
                 scene.add_geometry(p)
             scene.export(save_preview)
@@ -444,7 +446,8 @@ class Mesh(MeshBase):
         if isinstance(mesh, trimesh.Scene):
             mesh = mesh.to_mesh()
 
-        assert isinstance(mesh, trimesh.Trimesh)
+        if not isinstance(mesh, trimesh.Trimesh):
+            raise TypeError(f"Expected a mesh, not {type(mesh).__name__}")
         mesh.process(validate=True)
         mesh.fill_holes()
 

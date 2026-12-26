@@ -409,7 +409,8 @@ class Proximity(MojoBaseModel):
         """What a `CONVEX_HULL` coarse method gives in place of `fine_method`, or `None` where `fine_method` has to run."""
         if self.coarse_method != ProximityType.CONVEX_HULL:
             return None
-        assert self.coarse_dist_max is not None
+        if self.coarse_dist_max is None:
+            raise ValueError("The CONVEX_HULL coarse method needs coarse_dist_max")
 
         # a hull is never further off than the surface inside it, so hulls further apart than `dist_max` rule out a closer surface
         result = self._measure_hull(state, self.coarse_dist_max)
@@ -442,8 +443,10 @@ class Proximity(MojoBaseModel):
         if volume_2._baked_query is None:
             volume_2.bake_proximity(state.model, ProximityType.VERTEX_TO_FACE)
 
-        assert volume_1._baked_query and volume_2._baked_query
-        assert volume_1._local_verts is not None and volume_2._local_verts is not None
+        if not volume_1._baked_query or not volume_2._baked_query:
+            raise RuntimeError("The volumes are not baked for vertex to face")
+        if volume_1._local_verts is None or volume_2._local_verts is None:
+            raise RuntimeError("The volumes have no vertices")
 
         # ========== BROADPHASE: Sphere-Sphere check ==========
         # find center to center to center distance and return early if broad phase
@@ -528,7 +531,8 @@ class Proximity(MojoBaseModel):
         if volume_2._baked_manager is None:
             volume_2.bake_proximity(state.model, ProximityType.FACE_TO_FACE)
 
-        assert volume_1._baked_manager and volume_2._baked_manager
+        if not volume_1._baked_manager or not volume_2._baked_manager:
+            raise RuntimeError("The volumes are not baked for face to face")
 
         # ========== BROADPHASE: Sphere-Sphere check ==========
 
@@ -558,7 +562,8 @@ class Proximity(MojoBaseModel):
         min_dist = max(0.0, min_dist)  # clip to zero
         data = result[1]
 
-        assert data
+        if not data:
+            raise RuntimeError("The distance query returned no contact data")
         p1 = data.point(volume_1._manager_key)
         p2 = data.point(volume_2._manager_key)
 
@@ -603,7 +608,8 @@ class Proximity(MojoBaseModel):
 
         shapes = []
         for volume in self._mesh_volumes():
-            assert volume._cad_shape is not None
+            if volume._cad_shape is None:
+                raise RuntimeError("A volume has no CAD shape")
             shapes.append(
                 placed(volume._cad_shape, volume.rt_xmat(state), volume.rt_pos(state))
             )
@@ -711,7 +717,8 @@ class Proximity(MojoBaseModel):
             if best is None or result[0] < best[0]:
                 best = result
 
-        assert best is not None
+        if best is None:
+            raise RuntimeError("There are no geom pairs to measure")
         return best
 
     def get_proximity(self, state: MjState) -> tuple[float, Vec3, Vec3, ProximityType]:

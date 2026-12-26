@@ -26,14 +26,14 @@ from rich.text import Text
 # get logger is not called at the top of this module since it MUST be called after setup_logger is run
 # but since setup_logger doesnt know its verbosity until runtime get_logger needs to be called AS NEEDED
 from mujoco_mojo.examples import EXAMPLES, ExampleName
-from mujoco_mojo.meta import home_relative
+from mujoco_mojo.meta import ALL_INTERFACES, home_relative
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.typing import Direction, Sampler, StudioGraphics, UserInterface
 from mujoco_mojo.utils.arguments import smart_parse, split_keyword
 from mujoco_mojo.utils.log import get_logger, setup_logger
 from mujoco_mojo.utils.statusing import ExecutionMode
-from mujoco_mojo.utils.utils import find_free_port, get_local_ip
+from mujoco_mojo.utils.utils import find_free_port, get_local_ip, make_executable
 from mujoco_mojo.utils.watching import WatchOutcome, watch_job
 
 from ..defaults import (
@@ -477,7 +477,7 @@ if True:
         typer.Option(
             "--host",
             "-h",
-            help="What host IP should be used to serve the process. For the browser viewer ([bold]-ui web[/bold]) of the Reloaded commands, [bold]127.0.0.1[/bold] keeps it to this machine and [bold]0.0.0.0[/bold] opens it to every network interface, with no authentication or encryption.",
+            help="What host IP should be used to serve the process. [bold]127.0.0.1[/bold] keeps the Dojo, the docs server and the browser viewer of Reloaded ([bold]-ui web[/bold]) to this machine. [bold]0.0.0.0[/bold] opens them to every network interface without encryption, and only the Dojo can ask for a password, so use it only on a network you trust.",
         ),
     ]
     PortType = Annotated[
@@ -747,9 +747,10 @@ def _prepare_runner(
 ) -> MojoRunner:
     from mujoco_mojo.utils.runner import MojoRunner
 
-    assert generator is not None, (
-        "Generator cannot be None to make a MojoRunner. Please contact a MuJoCo Mojo developer."
-    )
+    if generator is None:
+        raise RuntimeError(
+            "Generator cannot be None to make a MojoRunner. Please contact a MuJoCo Mojo developer."
+        )
 
     # proccess args and kwargs
     processed_args = [smart_parse(a) for a in args]
@@ -1180,7 +1181,7 @@ def docs_serve(
 
     port = find_free_port(host, port)
     connection_info = f"Local: [bold cyan u]http://127.0.0.1:{port}[/bold cyan u]"
-    if host == "0.0.0.0":
+    if host == ALL_INTERFACES:
         connection_info += (
             f"\nMobile: [bold cyan u]http://{get_local_ip()}:{port}[/bold cyan u]"
         )
@@ -1442,7 +1443,6 @@ def init_project(
 
     It also writes [bold cyan]post_process.py[/bold cyan], which plots the job's inputs and what it measured with Trendify, and [bold cyan]scripts/post_process.sh[/bold cyan], which runs the Trendify command line with it (an existing file of either name is left alone). The scripts run from the current directory wherever they are called from.
     """
-    import os
     from importlib.resources import files
 
     tmpl = files("mujoco_mojo.templates")
@@ -1477,8 +1477,8 @@ def init_project(
         tmpl.joinpath("reloaded.sh").read_text(encoding="utf-8"), encoding="utf-8"
     )
 
-    os.chmod(run_dest, 0o755)
-    os.chmod(reloaded_dest, 0o755)
+    make_executable(run_dest)
+    make_executable(reloaded_dest)
 
     # not among the conflicts above: a project often has one already, and it is the user's
     agents_dest = Path("AGENTS.md")
@@ -1499,7 +1499,7 @@ def init_project(
             tmpl.joinpath(dest.name).read_text(encoding="utf-8"), encoding="utf-8"
         )
         if dest.suffix == ".sh":
-            os.chmod(dest, 0o755)
+            make_executable(dest)
 
     shown = [py_dest, run_dest, reloaded_dest, *post_written]
     if agents_written:
@@ -2109,12 +2109,19 @@ def run_dojo(
 
     connection_info += f"Local: [bold cyan u]http://127.0.0.1:{port}[/bold cyan u]"
 
-    if host == "0.0.0.0":
+    if host == ALL_INTERFACES:
         connection_info += (
             f"\nMobile: [bold cyan u]http://{local_ip}:{port}[/bold cyan u]"
         )
-    else:
-        connection_info += "\n\n[dim]Tip: To view on other devices (and to make pages shareable), run with[/dim] [yellow]--host 0.0.0.0[/yellow]"
+        caution = (
+            "The password is sent unencrypted."
+            if password
+            else "There is no password; set one with --password."
+        )
+        warning = f"The Dojo is open to the network: anyone who can reach this port can see this job and change saved labs and plots. Only do this on a network you trust. {caution}"
+        connection_info += f"\n\n[bold yellow]{warning}[/bold yellow]"
+        # the panel shows it, so this is only for mojo.log
+        _logger.warning(warning, extra={"file_only": True})
 
     console.print(
         Panel(

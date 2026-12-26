@@ -196,7 +196,7 @@ async def get_trial_status(trial_num: int) -> TrialStatus:
                 text = await loop.run_in_executor(None, path.read_text)
                 status = TrialStatus.model_validate_json(text)
             except Exception:
-                pass
+                logger.debug(f"Could not read {path}", exc_info=True)
 
     if status is None:
         raise HTTPException(status_code=404, detail=f"Trial {trial_num} not found")

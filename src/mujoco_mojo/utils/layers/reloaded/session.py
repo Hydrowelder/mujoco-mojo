@@ -630,7 +630,8 @@ class MojoReloaded:
             start = time.time()
             with self._record_step(trial_status, "generating"):
                 if self.generator:
-                    assert gen_func
+                    if not gen_func:
+                        raise RuntimeError("There is no generator function to call")
                     # explicitly reset all stochas registries, then reinsert overrides
                     mojo_model = MojoModel()
                     mojo_model.named = NamedValueDict[NDArray]()
@@ -669,7 +670,8 @@ class MojoReloaded:
                         )
                         tmp.replace(stochas_dir / STOCHAS_DISTS_FNAME)
                 else:
-                    assert self.config_path
+                    if not self.config_path:
+                        raise RuntimeError("There is no generator and no saved model")
                     try:
                         mojo_model = MojoModel.model_validate_json(
                             self.config_path.read_text()
@@ -850,7 +852,8 @@ class MojoReloaded:
     ) -> None:
         """Scores a run that finished, and saves the model again, as the runner does, since the runtime can add named values."""
         if objective_func is not None:
-            assert runtime_manager.signal_manager is not None
+            if runtime_manager.signal_manager is None:
+                raise RuntimeError("The run has no signals to score")
             self.objective_score = self._score(
                 objective_func,
                 mojo_model,
@@ -955,7 +958,8 @@ class MojoReloaded:
 
     def _trial_xml_path(self) -> Path:
         """The file the current model was written to."""
-        assert self._current_trial_dir is not None
+        if self._current_trial_dir is None:
+            raise RuntimeError("No trial has been generated")
         return self._current_trial_dir / self.xml_name
 
     def _run_tui(

@@ -11,8 +11,8 @@ template_text = Path(__file__).with_name("sensor_template.py").read_text()
 sensor_attr_folder = (
     Path.cwd() / "src" / "mujoco_mojo" / "mjcf" / "mujoco_attr" / "sensor_attr"
 )
-assert sensor_attr_folder.is_dir()
-assert sensor_attr_folder.exists()
+if not sensor_attr_folder.is_dir():
+    raise NotADirectoryError(sensor_attr_folder)
 
 paths = [
     sensor_attr_folder / p

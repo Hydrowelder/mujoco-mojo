@@ -8,6 +8,7 @@ import math
 import multiprocessing
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -97,7 +98,7 @@ from mujoco_mojo.utils.statusing import (
     describe_args,
     describe_kwargs,
 )
-from mujoco_mojo.utils.utils import write_dojo_script
+from mujoco_mojo.utils.utils import find_program, write_dojo_script
 from mujoco_mojo.utils.watching import watch_job
 
 if TYPE_CHECKING:
@@ -809,8 +810,9 @@ class MojoRunner:
 
     def shared_argument_flags(self) -> str:
         """The `--arg` and `--kwarg` options that hand this runner's arguments to another `mujoco-mojo` process, such as a SLURM worker."""
-        flags = [f'--arg "{a}"' for a in self.args]
-        flags += [f'--kwarg "{k}={v}"' for k, v in self.kwargs.items()]
+        # quoted for the shell, so that a value reaches the other process as it is
+        flags = [f"--arg {shlex.quote(str(a))}" for a in self.args]
+        flags += [f"--kwarg {shlex.quote(f'{k}={v}')}" for k, v in self.kwargs.items()]
         return " ".join(flags)
 
     def validate_kwargs(self) -> None:
@@ -859,8 +861,8 @@ class MojoRunner:
 
         # 1. Try 'uv' first (since it's the modern standard)
         try:
-            result = subprocess.run(
-                ["uv", "pip", "freeze"], capture_output=True, text=True
+            result = subprocess.run(  # noqa: S603, a fixed uv command
+                [find_program("uv"), "pip", "freeze"], capture_output=True, text=True
             )
             if result.returncode == 0 and result.stdout:
                 req_path.write_text(result.stdout, encoding="utf-8")
@@ -877,7 +879,7 @@ class MojoRunner:
                 req_path.write_text(result.stdout, encoding="utf-8")
                 return
         except Exception:
-            pass
+            logger.debug("Could not record the installed packages", exc_info=True)
 
         # 3. Last resort: Record the Python version and basic info
         req_path.write_text(
@@ -939,12 +941,17 @@ class MojoRunner:
             for root, dirs, files in os.walk(path):
                 for d in dirs:
                     d_path = os.path.join(root, d)
+                    # chmod follows a link, to something that is not being removed
+                    if os.path.islink(d_path):
+                        continue
                     try:
                         os.chmod(d_path, os.stat(d_path).st_mode | stat.S_IRWXU)
                     except PermissionError:
                         pass  # move to rm -rf instead
                 for f in files:
                     f_path = os.path.join(root, f)
+                    if os.path.islink(f_path):
+                        continue
                     try:
                         os.chmod(f_path, os.stat(f_path).st_mode | stat.S_IWUSR)
                     except PermissionError:
@@ -959,7 +966,7 @@ class MojoRunner:
 
         # nuclear option!
         try:
-            subprocess.run(["rm", "-rf", str(path.resolve())], check=True)
+            subprocess.run([find_program("rm"), "-rf", str(path.resolve())], check=True)  # noqa: S603, rm on the resolved workdir
             logger.info(f"System rm -rf successfully cleared {path}")
         except subprocess.CalledProcessError as e:
             msg = f"Ultimate cleanup failure: {path} is being held by the system. Error: {e}"
@@ -1422,8 +1429,10 @@ class MojoRunner:
 
         A candidate with no run worth scoring gets the worst score. Nothing here needs the study, so it can run in a worker process.
         """
-        assert isinstance(self.config, OptimizerConfig)
-        assert self.objective
+        if not isinstance(self.config, OptimizerConfig):
+            raise TypeError("A candidate needs an optimizer config")
+        if not self.objective:
+            raise ValueError("An objective function is required for optimization")
         import mujoco_mojo.runtime as rt
 
         worst = (
@@ -1478,7 +1487,8 @@ class MojoRunner:
                 )
             )
 
-        assert status is not None
+        if status is None:
+            raise RuntimeError("The candidate was not evaluated")
         if self.config.evals_per_trial > 1 and metrics_by_eval:
             self._keep_mean_results(
                 status,
@@ -1534,7 +1544,8 @@ class MojoRunner:
             logger.exception(msg)
             raise ModuleNotFoundError(msg)
 
-        assert isinstance(self.config, OptimizerConfig)
+        if not isinstance(self.config, OptimizerConfig):
+            raise TypeError("Optimization needs an optimizer config")
         if self.runtime is None:
             msg = "A runtime function must be provided for optimization."
             logger.error(msg)
@@ -1756,8 +1767,8 @@ class MojoRunner:
     def get_slurm_partitions() -> tuple[list[str], str | None]:
         """Queries sinfo for available partitions and identifies the default."""
         try:
-            result = subprocess.run(
-                ["sinfo", "-h", "--format=%P"],
+            result = subprocess.run(  # noqa: S603, a read-only SLURM query
+                [find_program("sinfo"), "-h", "--format=%P"],
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -1780,7 +1791,7 @@ class MojoRunner:
 
                 return sorted(list(set(clean_partitions))), default_partition
         except Exception:
-            pass
+            logger.debug("Could not list the SLURM partitions", exc_info=True)
         return [], None
 
     @staticmethod
@@ -1812,8 +1823,8 @@ class MojoRunner:
         """Finds the MINIMUM RealMemory limit, normalized to MB."""
         try:
             # 1. Get nodes from partition
-            part_info = subprocess.run(
-                ["scontrol", "show", "partition", partition_name, "-o"],
+            part_info = subprocess.run(  # noqa: S603, a read-only SLURM query
+                [find_program("scontrol"), "show", "partition", partition_name, "-o"],
                 capture_output=True,
                 text=True,
             ).stdout
@@ -1822,8 +1833,8 @@ class MojoRunner:
                 return "<UNKNOWN>"
 
             # 2. Get node info (can handle ranges like c[1-2])
-            node_info = subprocess.run(
-                ["scontrol", "show", "node", node_match.group(1), "-o"],
+            node_info = subprocess.run(  # noqa: S603, a read-only SLURM query
+                [find_program("scontrol"), "show", "node", node_match.group(1), "-o"],
                 capture_output=True,
                 text=True,
             ).stdout
@@ -1837,7 +1848,7 @@ class MojoRunner:
                 return MojoRunner.format_bytes(min_mb)
 
         except Exception:
-            pass
+            logger.debug("Could not read the SLURM memory limit", exc_info=True)
 
         return "<UNKNOWN>"
 
@@ -1847,7 +1858,7 @@ class MojoRunner:
         try:
             # 1. Get the nodes in the partition
             part_cmd = ["scontrol", "show", "partition", partition_name, "-o"]
-            part_info = subprocess.run(part_cmd, capture_output=True, text=True).stdout
+            part_info = subprocess.run(part_cmd, capture_output=True, text=True).stdout  # noqa: S603, a read-only SLURM query
 
             node_match = re.search(r"\bNodes=(\S+)", part_info)
             if not node_match:
@@ -1855,7 +1866,7 @@ class MojoRunner:
 
             # 2. Get the node info
             node_cmd = ["scontrol", "show", "node", node_match.group(1), "-o"]
-            nodes_info = subprocess.run(node_cmd, capture_output=True, text=True).stdout
+            nodes_info = subprocess.run(node_cmd, capture_output=True, text=True).stdout  # noqa: S603, a read-only SLURM query
 
             # 3. Find all CPUTot values (The total physical/logical CPUs on the node)
             cpu_values = re.findall(r"\bCPUTot=(\d+)", nodes_info)
@@ -1865,7 +1876,7 @@ class MojoRunner:
                 return str(min(int(v) for v in cpu_values))
 
         except Exception:
-            pass
+            logger.debug("Could not read the SLURM CPU limit", exc_info=True)
 
         return "<UNKNOWN>"
 
@@ -1880,7 +1891,7 @@ class MojoRunner:
         try:
             # Get partition info
             part_cmd = ["scontrol", "show", "partition", partition_name, "-o"]
-            part_info = subprocess.run(part_cmd, capture_output=True, text=True).stdout
+            part_info = subprocess.run(part_cmd, capture_output=True, text=True).stdout  # noqa: S603, a read-only SLURM query
 
             # Look for MaxTime= followed by the time string (e.g., 1-00:00:00 or UNLIMITED)
             time_match = re.search(r"\bMaxTime=(\S+)", part_info)
@@ -1888,7 +1899,7 @@ class MojoRunner:
                 return str(time_match.group(1))
 
         except Exception:
-            pass
+            logger.debug("Could not read the SLURM time limit", exc_info=True)
 
         return "<UNKNOWN>"
 
@@ -1896,8 +1907,10 @@ class MojoRunner:
     def get_max_array_size() -> int:
         """Queries the global SLURM configuration for MaxArraySize."""
         try:
-            result = subprocess.run(
-                ["scontrol", "show", "config"], capture_output=True, text=True
+            result = subprocess.run(  # noqa: S603, a read-only SLURM query
+                [find_program("scontrol"), "show", "config"],
+                capture_output=True,
+                text=True,
             ).stdout
             match = re.search(r"MaxArraySize=(\d+)", result)
             return int(match.group(1)) if match else 1001
@@ -1978,16 +1991,23 @@ class MojoRunner:
 
     def slurm_worker_command(self, job: SlurmJob) -> str:
         """What each array task runs: one trial, picked by the array index, on a single process."""
-        runtime_flag = f'--runtime "{self.runtime_path}"' if self.runtime_path else ""
+        # every value is quoted, so that the shell expands nothing in a path or a name
+        runtime_flag = (
+            f"--runtime {shlex.quote(str(self.runtime_path))}"
+            if self.runtime_path
+            else ""
+        )
         seed_flag = f"--seed {self.seed}" if self.seed is not None else ""
         overrides_flag = (
-            f'--overrides "{job.overrides_path}"' if job.has_overrides else ""
+            f"--overrides {shlex.quote(str(job.overrides_path))}"
+            if job.has_overrides
+            else ""
         )
         return (
-            f"{self.slurm_mojo_command()} run single "
-            f'--generator "{self.generator_path}" '
+            f"{shlex.quote(str(self.slurm_mojo_command()))} run single "
+            f"--generator {shlex.quote(str(self.generator_path))} "
             f"{runtime_flag} {seed_flag} {overrides_flag} "
-            f'--workdir "{self.workdir.resolve()}" '
+            f"--workdir {shlex.quote(str(self.workdir.resolve()))} "
             f"{self.shared_argument_flags()} "
             f"--padding {self.config.padding_width} "  # name the trial folder like the orchestrator expects
             f"--trial-num $SLURM_ARRAY_TASK_ID "  # execute its own trial_num
@@ -2022,8 +2042,8 @@ class MojoRunner:
         """Runs `sbatch` on the script and, once it is accepted, saves the SLURM job id in `job_status.json` so the job can be looked up (and watched) later."""
         logger.info(f"Submitting {len(job.to_run)} trials...")
         try:
-            result = subprocess.run(
-                ["sbatch", "--parsable", str(script_path)],
+            result = subprocess.run(  # noqa: S603, sbatch on the script just written
+                [find_program("sbatch"), "--parsable", str(script_path)],
                 capture_output=True,
                 text=True,
             )

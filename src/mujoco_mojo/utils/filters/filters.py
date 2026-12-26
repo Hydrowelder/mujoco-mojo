@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from enum import StrEnum
+from enum import StrEnum, auto
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -78,46 +78,47 @@ __all__ = [
 
 
 class FilterType(StrEnum):
-    SCALE = "scale"
-    ABSOLUTE_VALUE = "absolute_value"
-    DERIVATIVE = "derivative"
-    INTEGRAL = "integral"
-    LOW_PASS = "low_pass"
-    HIGH_PASS = "high_pass"
-    CLIP = "clip"
-    ROLLING_MEAN = "rolling_mean"
-    TARING = "taring"
-    DEADBAND = "deadband"
-    WRAP = "wrap"
-    MEDIAN = "median"
-    NORMALIZE = "normalize"
-    SAVITZKY_GOLAY = "savitzky_golay"
-    FREQUENCY_FILTER = "frequency_filter"
-    GAUSSIAN = "gaussian"
-    HAMPEL = "hampel"
-    DETREND = "detrend"
-    ROLLING_STAT = "rolling_stat"
-    UNIT = "unit"
-    ROTATION = "rotation"
-    TRANSLATION = "translation"
-    LOG = "log"
-    EXP = "exp"
-    POWER = "power"
-    ROUND = "round"
-    TRIG = "trig"
-    SIGN = "sign"
-    COMPARISON = "comparison"
-    STAT_MAX = "stat_max"
-    STAT_MIN = "stat_min"
-    STAT_MEAN = "stat_mean"
-    STAT_MEDIAN = "stat_median"
-    STAT_MODE = "stat_mode"
-    STAT_STANDARD_DEVIATION = "stat_standard_deviation"
-    STAT_FIRST = "stat_first"
-    STAT_LAST = "stat_last"
-    SORT = "sort"
-    REVERSE = "reverse"
-    TRIM = "trim"
+    # each value, which is what gets saved, is the member's name in lowercase
+    SCALE = auto()
+    ABSOLUTE_VALUE = auto()
+    DERIVATIVE = auto()
+    INTEGRAL = auto()
+    LOW_PASS = auto()
+    HIGH_PASS = auto()
+    CLIP = auto()
+    ROLLING_MEAN = auto()
+    TARING = auto()
+    DEADBAND = auto()
+    WRAP = auto()
+    MEDIAN = auto()
+    NORMALIZE = auto()
+    SAVITZKY_GOLAY = auto()
+    FREQUENCY_FILTER = auto()
+    GAUSSIAN = auto()
+    HAMPEL = auto()
+    DETREND = auto()
+    ROLLING_STAT = auto()
+    UNIT = auto()
+    ROTATION = auto()
+    TRANSLATION = auto()
+    LOG = auto()
+    EXP = auto()
+    POWER = auto()
+    ROUND = auto()
+    TRIG = auto()
+    SIGN = auto()
+    COMPARISON = auto()
+    STAT_MAX = auto()
+    STAT_MIN = auto()
+    STAT_MEAN = auto()
+    STAT_MEDIAN = auto()
+    STAT_MODE = auto()
+    STAT_STANDARD_DEVIATION = auto()
+    STAT_FIRST = auto()
+    STAT_LAST = auto()
+    SORT = auto()
+    REVERSE = auto()
+    TRIM = auto()
 
 
 # which suffixes make up each kind of column a filter's field can name
@@ -919,9 +920,8 @@ class RotationFilter(BaseFilter):
                 ]
             )
         for base in point_bases:
-            assert (
-                origin is not None
-            )  # guaranteed above whenever point_bases is non-empty
+            if origin is None:  # read above whenever point_bases is non-empty
+                raise RuntimeError("Points cannot be moved without an origin")
             v_cols = [f"{base}:x", f"{base}:y", f"{base}:z"]
             if not all(c in df.columns for c in v_cols):
                 continue

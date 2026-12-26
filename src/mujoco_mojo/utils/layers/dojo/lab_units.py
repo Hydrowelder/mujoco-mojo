@@ -233,12 +233,11 @@ def _agreed(
 ) -> Measure | None:
     """The measure shared by the inputs of a sum or the like. A constant takes the others' measure."""
     known = [m for m, constant in zip(inputs, constants) if not constant]
-    if not known or any(m is None for m in known):
+    present = [m for m in known if m is not None]
+    if not present or len(present) != len(known):
         return None
-    first = known[0]
-    assert first is not None
-    for other in known[1:]:
-        assert other is not None
+    first = present[0]
+    for other in present[1:]:
         same = (
             first.dimensionality == other.dimensionality
             if first.unit is None or other.unit is None

@@ -535,6 +535,9 @@ class TestAnswering:
         monkeypatch.setattr(search_offer, "SEARCH_INDEX_LOG_FILE", log)
         # so the real command has nothing to download
         monkeypatch.setenv("MUJOCO_MOJO_SENSAI__SEARCH_MODEL", "none")
+        # a module planted where the command is started from, which must not be imported
+        (tmp_path / "typer.py").write_text("raise SystemExit(7)")
+        monkeypatch.chdir(tmp_path)
 
         process = search_offer.start_indexing()
 

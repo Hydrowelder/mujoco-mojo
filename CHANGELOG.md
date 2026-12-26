@@ -127,6 +127,10 @@
     - The release workflow's token is read-only by default, and only the publish job can write
     - PyPI releases carry a signed attestation of the workflow that built them
 - **Breaking:** the browser viewer of `reloaded` and `examples run` listened on every network interface, with no authentication, and now listens on this machine only; `--host 0.0.0.0` (or `general.default_host`) opens it to the network
+- The Dojo's `--password` did not cover the embedded Optuna dashboard, which anyone who could reach the port could read and change
+- The rest of the package now follows the flake8-bandit security rules (Ruff's `S` rules)
+    - XML that defines entities is refused
+    - Arguments and paths written into SLURM scripts are quoted
 
 ## [2.9.0] - 2026-12-14
 

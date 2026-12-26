@@ -7,7 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import Request, Response
+from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.types import Scope
@@ -155,6 +156,23 @@ template_globals["inline_svg"] = inline_svg
 # add Vite's client (what reloads the page on an edit) when vite_dev is set
 template_globals["asset"] = asset_url
 template_globals["vite_dev"] = VITE_DEV
+
+
+basic_auth = HTTPBasic(auto_error=False)
+
+
+def require_password(
+    credentials: HTTPBasicCredentials | None = Depends(basic_auth),
+) -> None:
+    """Refuses a request with a 401 unless it holds the Dojo's password or none is set. The username is not looked at."""
+    if not AUTH_PASSWORD:
+        return
+    if not credentials or credentials.password != AUTH_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect Mojo Password",
+            headers={"WWW-Authenticate": "Basic"},
+        )
 
 
 def is_localhost(request: Request) -> bool:

@@ -188,7 +188,7 @@ def test_shared_argument_flags_round_trip_through_the_cli_parser() -> None:
     )
 
     assert runner.shared_argument_flags() == (
-        '--arg "a" --arg "1.5" --kwarg "mode=fast" --kwarg "flag=False"'
+        "--arg a --arg 1.5 --kwarg mode=fast --kwarg flag=False"
     )
     # what the worker's `run single` will parse those back into
     assert smart_parse("1.5") == 1.5
@@ -196,6 +196,12 @@ def test_shared_argument_flags_round_trip_through_the_cli_parser() -> None:
         "mode": "fast",
         "flag": False,
     }
+
+
+def test_shared_argument_flags_are_not_expanded_by_the_shell() -> None:
+    runner = MojoRunner(generator=explicit, args=["$(touch x)"], kwargs={"mode": "a b"})
+
+    assert runner.shared_argument_flags() == ("--arg '$(touch x)' --kwarg 'mode=a b'")
 
 
 def test_shared_argument_flags_are_empty_without_arguments() -> None:

@@ -14,6 +14,7 @@ from pydantic import ConfigDict, Field, model_validator
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.typing import AudioSamples
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import ffmpeg_file, find_program
 
 logger = get_logger(__name__)
 
@@ -112,7 +113,8 @@ class AudioTrack(MojoBaseModel):
         if isinstance(self.source, Path):
             return _decode(self.source), _OUTPUT_RATE
 
-        assert self.sample_rate is not None
+        if self.sample_rate is None:
+            raise ValueError("Samples need a sample_rate")
         samples = self.source.astype(np.float32)
         return samples.reshape(len(samples), -1), self.sample_rate
 
@@ -124,9 +126,9 @@ def _file_channels(path: Path) -> int:
         logger.error(msg)
         raise ValueError(msg)
 
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603, ffmpeg with local files only
         [
-            "ffprobe",
+            find_program("ffprobe"),
             "-v",
             "error",
             "-select_streams",
@@ -135,7 +137,10 @@ def _file_channels(path: Path) -> int:
             "stream=channels",
             "-of",
             "csv=p=0",
-            str(path),
+            # a file from someone else could be a playlist that points elsewhere
+            "-protocol_whitelist",
+            "file",
+            ffmpeg_file(path),
         ],
         capture_output=True,
         text=True,
@@ -150,13 +155,15 @@ def _file_channels(path: Path) -> int:
 def _decode(path: Path) -> np.ndarray:
     """Reads an audio file into a `(samples, channels)` array at the output rate."""
     channels = _file_channels(path)
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603, ffmpeg with local files only
         [
-            "ffmpeg",
+            find_program("ffmpeg"),
             "-v",
             "error",
+            "-protocol_whitelist",
+            "file",
             "-i",
-            str(path),
+            ffmpeg_file(path),
             "-map",
             "0:a:0",
             "-ac",
@@ -256,14 +263,16 @@ def add_audio(
     clipped = False
 
     with tempfile.TemporaryFile() as log:
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603, ffmpeg with local files only
             [
-                "ffmpeg",
+                find_program("ffmpeg"),
                 "-y",
                 "-v",
                 "error",
+                "-protocol_whitelist",
+                "file",
                 "-i",
-                str(video),
+                ffmpeg_file(video),
                 "-f",
                 "f32le",
                 "-ar",
@@ -281,12 +290,13 @@ def add_audio(
                 "-c:a",
                 encoder,
                 *(["-movflags", "+faststart"] if suffix == ".mp4" else []),
-                str(output),
+                ffmpeg_file(output),
             ],
             stdin=subprocess.PIPE,
             stderr=log,
         )
-        assert proc.stdin is not None
+        if proc.stdin is None:
+            raise RuntimeError("ffmpeg was started without an input pipe")
         try:
             with proc.stdin:
                 for chunk in _mix(

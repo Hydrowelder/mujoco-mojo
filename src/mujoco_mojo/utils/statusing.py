@@ -426,7 +426,8 @@ class TrialStatus(MojoBaseModel):
         self._path.parent.mkdir(parents=True, exist_ok=True)
 
         # steps which are a completion state should not be updated further, they should be done
-        assert not isinstance(step, Completion), "Status of step was Completion"
+        if isinstance(step, Completion):
+            raise TypeError("Status of step was Completion")
 
         # configure the step status
         step.started = datetime.now(UTC)

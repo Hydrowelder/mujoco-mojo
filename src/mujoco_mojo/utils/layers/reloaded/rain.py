@@ -131,7 +131,7 @@ class MatrixRain(Widget):
 
     def __init__(self, rng: random.Random | None = None) -> None:
         super().__init__()
-        self._rng = rng or random.Random()
+        self._rng = rng or random.SystemRandom()
         self._rain: Rain | None = None
 
     def on_mount(self) -> None:

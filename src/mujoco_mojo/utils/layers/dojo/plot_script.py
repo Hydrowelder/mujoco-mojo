@@ -9,7 +9,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from mujoco_mojo.utils.filters.filters import (
     AnyFilter,
@@ -69,7 +69,8 @@ def _environment() -> Environment:
         trim_blocks=True,
         lstrip_blocks=True,
         keep_trailing_newline=True,
-        autoescape=False,
+        # HTML and XML only. what is rendered here is Python source, which escaping would break
+        autoescape=select_autoescape(default_for_string=False),
     )
 
 

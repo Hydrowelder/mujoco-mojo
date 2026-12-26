@@ -99,7 +99,8 @@ def runtime(
         df: mojo.utils.MojoDataFrame | None = None,
     ) -> float:
         """How fast the boxes move apart."""
-        assert df is not None
+        if df is None:
+            raise RuntimeError("The trial has no telemetry")
         return last_value(df, "Bodies/box2/xvelp:x") - last_value(
             df, "Bodies/box1/xvelp:x"
         )
@@ -116,7 +117,8 @@ def runtime(
         df: mojo.utils.MojoDataFrame | None = None,
     ) -> float:
         """How fast the uneven springs leave box 1 turning."""
-        assert df is not None
+        if df is None:
+            raise RuntimeError("The trial has no telemetry")
         return last_value(df, "Bodies/box1/xvelr:m")
 
     @runtime_manager.metric(
@@ -130,14 +132,16 @@ def runtime(
         df: mojo.utils.MojoDataFrame | None = None,
     ) -> float:
         """The kinetic energy the springs gave both boxes."""
-        assert df is not None
+        if df is None:
+            raise RuntimeError("The trial has no telemetry")
         return last_value(df, "Bodies/box1:ke_total") + last_value(
             df, "Bodies/box2:ke_total"
         )
 
     with runtime_manager as rm:
         handoff = mojo_model.get_user_data(base.Handoff)
-        assert mojo_model.mjcf.worldbody
+        if not mojo_model.mjcf.worldbody:
+            raise RuntimeError("The model has no worldbody")
 
         if (
             mojo_model.is_nominal

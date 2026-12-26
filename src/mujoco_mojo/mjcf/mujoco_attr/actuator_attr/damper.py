@@ -119,7 +119,10 @@ class ActuatorDamper(ActuatorBase):
             logger.error(msg)
             raise ValueError(msg)
 
-        assert isinstance(self.ctrlrange, np.ndarray)
+        if not isinstance(self.ctrlrange, np.ndarray):
+            msg = "ctrlrange is required"
+            logger.error(msg)
+            raise ValueError(msg)
         if any(self.ctrlrange < 0):
             msg = "ctrlrange cannot be negative"
             logger.error(msg)

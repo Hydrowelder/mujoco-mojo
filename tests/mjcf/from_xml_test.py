@@ -350,6 +350,14 @@ def test_xml_that_is_not_well_formed_is_refused() -> None:
         Mujoco.from_xml("<mujoco><worldbody></mujoco>")
 
 
+def test_xml_that_defines_entities_is_refused() -> None:
+    # entities that expand into each other are how a small file exhausts memory
+    with pytest.raises(ValueError, match="EntitiesForbidden"):
+        Mujoco.from_xml(
+            '<!DOCTYPE mujoco [<!ENTITY a "aaaa">]><mujoco model="&a;"></mujoco>'
+        )
+
+
 def test_the_root_has_to_be_a_mujoco_element() -> None:
     with pytest.raises(
         ValueError, match="Expected a <mujoco> element but found <body>"

@@ -2350,6 +2350,7 @@ name = "mujoco-mojo"
 source = { editable = "." }
 dependencies = [
     { name = "cairosvg" },
+    { name = "defusedxml" },
     { name = "fastapi" },
     { name = "filelock" },
     { name = "jinja2" },
@@ -2469,6 +2470,7 @@ requires-dist = [
     { name = "cmaes", marker = "extra == 'optimize'", specifier = ">=0.12.0" },
     { name = "coacd", marker = "extra == 'all'", specifier = ">=1.0.7" },
     { name = "coacd", marker = "extra == 'cad'", specifier = ">=1.0.7" },
+    { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "fastapi", specifier = ">=0.134.0" },
     { name = "filelock", specifier = ">=3.29.0" },
     { name = "griffelib", marker = "extra == 'all'", specifier = ">=2.0" },

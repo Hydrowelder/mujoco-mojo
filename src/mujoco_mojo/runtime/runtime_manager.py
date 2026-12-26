@@ -168,7 +168,8 @@ class RuntimeManager:
 
     def __exit__(self, exc_type, exc, tb):
         """Ensure all telemetry is flushed even if the simulation crashed. Also saves recordings"""
-        assert self._context_token is not None
+        if self._context_token is None:
+            raise RuntimeError("The runtime manager was exited without being entered")
         _current.reset(self._context_token)
         self._context_token = None
 
@@ -500,8 +501,8 @@ class RuntimeManager:
         return self.requirements.last_value(name_or_fn)
 
     def _evaluate_requirements(self) -> None:
-        assert self._mojo_model is not None
-        assert self._last_state is not None
+        if self._mojo_model is None or self._last_state is None:
+            raise RuntimeError("There is no finished run to evaluate")
         self.requirements.run_end_of_trial_evaluation(
             self._last_state,
             signal_manager=self.signal_manager,

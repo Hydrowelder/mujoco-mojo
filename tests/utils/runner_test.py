@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sqlite3
 import time
 from collections.abc import Generator
@@ -848,4 +849,21 @@ def test_force_remove_dir_reraises_for_unrelated_locked_file(tmp_path: Path) -> 
         run_mock.return_value = mock.Mock(returncode=0)
         MojoRunner.force_remove_dir(countdown_from=-1, path=tmp_path)
 
-    run_mock.assert_called_once_with(["rm", "-rf", str(tmp_path.resolve())], check=True)
+    run_mock.assert_called_once_with(
+        [shutil.which("rm"), "-rf", str(tmp_path.resolve())], check=True
+    )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="needs symbolic links")
+def test_force_remove_dir_leaves_what_a_link_points_at_alone(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep")
+    outside.chmod(0o400)
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    (workdir / "link").symlink_to(outside)
+
+    MojoRunner.force_remove_dir(countdown_from=-1, path=workdir)
+
+    assert not workdir.exists()
+    assert outside.stat().st_mode & 0o777 == 0o400

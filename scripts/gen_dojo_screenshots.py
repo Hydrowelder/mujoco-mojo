@@ -242,7 +242,7 @@ def free_port() -> int:
 def make_job(kind: Job, workdir: Path, env: dict[str, str]) -> None:
     """Runs the job that a shot group shows into `workdir`."""
     print(f"running the {kind} job into {workdir} ...", flush=True)
-    subprocess.run(
+    subprocess.run(  # noqa: S603, the sample job script
         [sys.executable, str(JOB_SCRIPT), kind, str(workdir)],
         env=env,
         cwd=workdir.parent,
@@ -283,7 +283,7 @@ def serve(workdir: Path, env: dict[str, str]) -> Generator[str]:
     """A Dojo on `workdir`, as its address. It is stopped when the block ends."""
     port = free_port()
     code = "from mujoco_mojo.utils.layers.cli import cli_app; cli_app()"
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S603, a Dojo on the sample job
         [
             sys.executable,
             "-c",
@@ -311,7 +311,7 @@ def serve(workdir: Path, env: dict[str, str]) -> Generator[str]:
                 )
             try:
                 with urllib.request.urlopen(
-                    f"{url}/monitor/api/status/job", timeout=2
+                    f"http://127.0.0.1:{port}/monitor/api/status/job", timeout=2
                 ) as response:
                     if response.status == 200:
                         break
@@ -660,7 +660,8 @@ def lab_graph(nodes: list[LabNode], wires: list[tuple[int, int, int, int]]) -> L
         links.append([link_id, start, out_slot, end, in_slot, "series"])
         outputs = by_id[start]["outputs"]
         inputs = by_id[end]["inputs"]
-        assert isinstance(outputs, list) and isinstance(inputs, list)
+        if not isinstance(outputs, list) or not isinstance(inputs, list):
+            raise TypeError("A node's ports are not lists")
         outputs[out_slot]["links"].append(link_id)
         inputs[in_slot]["link"] = link_id
     return {
@@ -1886,7 +1887,7 @@ def run_workers(
                 command += ["--theme", args.theme]
             if args.headed:
                 command.append("--headed")
-            workers.append((index, report, subprocess.Popen(command)))
+            workers.append((index, report, subprocess.Popen(command)))  # noqa: S603, this script's own workers
         failures: list[str] = []
         for index, report, process in workers:
             code = process.wait()

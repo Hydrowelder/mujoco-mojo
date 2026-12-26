@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 import mujoco_mojo.utils.layers.dojo.shared as shared
 from mujoco_mojo.__about__ import __version__
@@ -33,49 +32,9 @@ if not _sensai_installed:
         "SensAI is disabled: install it with `pip install mujoco-mojo[sensai]`."
     )
 
-security = HTTPBasic(auto_error=False)
 
-
-def validate_dojo_auth(
-    credentials: HTTPBasicCredentials = Depends(security),
-) -> str | None:
-    """
-    Checks the provided credentials against the CLI-provided password. Username is ignored (or set to 'mojo'), we just care about the password.
-    """
-    if not shared.AUTH_PASSWORD:
-        return None
-
-    if not credentials or credentials.password != shared.AUTH_PASSWORD:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect Mojo Password",
-            headers={"WWW-Authenticate": "Basic"},
-        )
-    return credentials.username
-
-
-def _cleanup_webm_cache(max_age_seconds: float = 86_400) -> None:
-    """
-    Removes stale GIF→WebM artefacts on startup.
-
-    Cleans two locations: the temp-dir cache (files older than `max_age_seconds`, default 24 h) and any legacy `.mojo_webm.webm` files left in trial directories from before the temp-dir migration.
-    """
-    import tempfile
-    import time
-    from pathlib import Path
-
-    # remove stale temp-dir cache entries
-    cache_dir = Path(tempfile.gettempdir()) / "mujoco_mojo_webm"
-    if cache_dir.is_dir():
-        now = time.time()
-        for f in cache_dir.iterdir():
-            try:
-                if now - f.stat().st_mtime > max_age_seconds:
-                    f.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-    # remove legacy in-tree cache files left by older versions of the code
+def _cleanup_webm_cache() -> None:
+    """Removes the `.mojo_webm.webm` files that older versions of Mojo left in trial directories."""
     job = shared.CURRENT_JOB
     if job and (trials_root := job.workdir / "trials").is_dir():
         for legacy in trials_root.rglob("*.mojo_webm.webm"):
@@ -87,7 +46,7 @@ def _cleanup_webm_cache(max_age_seconds: float = 86_400) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    # prune stale GIF→WebM cache files from previous sessions
+    # prune the WebM files older versions cached beside the trials
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, _cleanup_webm_cache)
 
@@ -186,7 +145,7 @@ async def not_found_exception_handler(request: Request, exc: HTTPException) -> R
     )
 
 
-dependencies = [Depends(validate_dojo_auth)]
+dependencies = [Depends(shared.require_password)]
 dojo_app.include_router(monitor.router, prefix="/monitor", dependencies=dependencies)
 dojo_app.include_router(mosaic.router, prefix="/mosaic", dependencies=dependencies)
 dojo_app.include_router(morph.router, prefix="/morph", dependencies=dependencies)

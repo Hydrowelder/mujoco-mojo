@@ -104,7 +104,8 @@ class ModelSpec(BaseModel):
     """How one vector is made from the tokens', for a model that does not give one itself."""
 
     max_tokens: int
-    pad_token: str
+    padding: str
+    """The tokenizer's text for the padding added to a short input."""
     pad_id: int
     query: str = _QUERY
     passage: str = _PASSAGE
@@ -120,7 +121,7 @@ MODELS: dict[SearchModel, ModelSpec] = {
             "tokenizer.json": "feeb83348dcb033bc6b9d2e1f7906ca9eb2d122845000c9416d894d7c2927149",
         },
         max_tokens=8192,
-        pad_token="[PAD]",
+        padding="[PAD]",
         pad_id=50283,
     ),
     SearchModel.ARCTIC_S: ModelSpec(
@@ -132,7 +133,7 @@ MODELS: dict[SearchModel, ModelSpec] = {
         },
         pooling="first",
         max_tokens=512,
-        pad_token="[PAD]",
+        padding="[PAD]",
         pad_id=0,
         query="Represent this sentence for searching relevant passages: {query}",
     ),
@@ -145,7 +146,7 @@ MODELS: dict[SearchModel, ModelSpec] = {
         },
         pooling="first",
         max_tokens=512,
-        pad_token="[PAD]",
+        padding="[PAD]",
         pad_id=0,
         query="Represent this sentence for searching relevant passages: {query}",
     ),
@@ -157,7 +158,7 @@ MODELS: dict[SearchModel, ModelSpec] = {
             "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
         },
         max_tokens=8192,
-        pad_token="[PAD]",
+        padding="[PAD]",
         pad_id=0,
         query="search_query: {query}",
         passage="search_document: {heading}\n{body}",
@@ -171,7 +172,7 @@ MODELS: dict[SearchModel, ModelSpec] = {
             "tokenizer.json": "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
         },
         max_tokens=2048,
-        pad_token="<pad>",
+        padding="<pad>",
         pad_id=0,
         query="task: search result | query: {query}",
         passage="title: {heading} | text: {body}",
@@ -466,7 +467,7 @@ def load_embedder(model: SearchModel) -> Embed:
                 max_tokens=spec.max_tokens,
                 pooling=spec.pooling,
                 pad_id=spec.pad_id,
-                pad_token=spec.pad_token,
+                pad_token=spec.padding,
             )
 
 

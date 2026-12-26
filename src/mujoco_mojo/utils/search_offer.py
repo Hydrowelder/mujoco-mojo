@@ -200,12 +200,20 @@ def stop_offering() -> None:
 
 def start_indexing() -> subprocess.Popen[bytes]:
     """Runs `mujoco-mojo docs index` in a process of its own, which goes on if this one exits. What it prints goes to `SEARCH_INDEX_LOG_FILE`."""
-    command = [sys.executable, "-m", "mujoco_mojo.utils.layers.cli", "docs", "index"]
+    # -P keeps the folder this was started from off the import path, which -m would put first
+    command = [
+        sys.executable,
+        "-P",
+        "-m",
+        "mujoco_mojo.utils.layers.cli",
+        "docs",
+        "index",
+    ]
     SEARCH_INDEX_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with SEARCH_INDEX_LOG_FILE.open("wb") as log:
         # its own group, so that Ctrl+C in this terminal does not stop it
         if sys.platform == "win32":
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603, this program started again
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=log,
@@ -213,7 +221,7 @@ def start_indexing() -> subprocess.Popen[bytes]:
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
             )
         else:
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603, this program started again
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=log,

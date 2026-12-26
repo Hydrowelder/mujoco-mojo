@@ -231,7 +231,8 @@ class SiteBase(XMLModel, ABC):
 
     def rt_vel(self, state: MjState) -> Vec6:
         """Returns the 6D velocity vector (ang, lin) in world coordinates."""
-        assert self._mjt_obj is not None
+        if self._mjt_obj is None:
+            raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
         res = np.zeros(6)  # 6 element buffer for angular, linear
         mujoco.mj_objectVelocity(
             state.model, state.data, self._mjt_obj, self.get_id(state.model), res, 0
@@ -261,8 +262,10 @@ class SiteBase(XMLModel, ABC):
         else:
             world_other = np.zeros(6)
 
-        assert isinstance(world_self, np.ndarray)
-        assert isinstance(world_other, np.ndarray)
+        if not isinstance(world_self, np.ndarray) or not isinstance(
+            world_other, np.ndarray
+        ):
+            raise TypeError("A site velocity is not an array")
         world_rel = world_self - world_other
 
         if relative_to is None:
@@ -403,7 +406,8 @@ class SiteBase(XMLModel, ABC):
 
         This reads `mjData.cacc`/`cdof_dot` under the hood (via `mj_objectAcceleration`), which require `mj_rnePostConstraint` to have run. This method calls `state.ensure_rne_post_constraint()` itself before reading, so it's always fresh.
         """
-        assert self._mjt_obj is not None
+        if self._mjt_obj is None:
+            raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
         state.ensure_rne_post_constraint()
         res = np.zeros(6)  # 6 element buffer for angular, linear
         mujoco.mj_objectAcceleration(

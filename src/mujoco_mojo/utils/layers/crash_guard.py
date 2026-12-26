@@ -156,7 +156,7 @@ def run_supervised(crash_path: Path) -> int | None:
     progress_in, progress_out = os.pipe()
     try:
         # the very command line, so the child is exactly what would have run
-        child = subprocess.Popen(
+        child = subprocess.Popen(  # noqa: S603, this program started again
             sys.orig_argv,
             env={**os.environ, SUPERVISED: "1", PROGRESS_FD: str(progress_out)},
             pass_fds=(progress_out,),

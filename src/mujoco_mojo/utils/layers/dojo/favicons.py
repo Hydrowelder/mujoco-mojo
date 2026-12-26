@@ -76,7 +76,8 @@ def _rasterize(svg_bytes: bytes, size: int) -> bytes:
     # cairosvg ships no type stubs; the omitted `write_to` param is what
     # actually guarantees `bytes` back at runtime (vs. `None` when writing
     # straight to a file instead) -- this narrows that for pyright.
-    assert isinstance(rendered, bytes)
+    if not isinstance(rendered, bytes):
+        raise TypeError("cairosvg did not return the image")
     return rendered
 
 

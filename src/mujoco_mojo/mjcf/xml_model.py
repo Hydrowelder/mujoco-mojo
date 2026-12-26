@@ -168,7 +168,8 @@ class XMLModel(MojoBaseModel):
     def _private(self) -> dict[str, Any]:
         """The private attributes by name. Reading one as `self._name` goes through pydantic's `__getattr__`, about twenty times slower than this dictionary, so a runtime accessor that runs every timestep reads them here."""
         private = self.__pydantic_private__
-        assert private is not None
+        if private is None:
+            raise TypeError(f"{type(self).__name__} has no private attributes")
         return private
 
     # kept from type checkers, which would read it as how every subclass is constructed

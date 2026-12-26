@@ -542,7 +542,8 @@ def _default_mismatch(
     if spec_kind == python_kind == "optional":
         return None
     if spec_kind == "literal" and python_kind == "literal":
-        assert spec_value is not None and python_value is not None
+        if spec_value is None or python_value is None:
+            raise ValueError("Both defaults are needed to compare them")
         if _literals_match(spec_value, python_value):
             return None
         return f'spec default "{spec_value}" != python default "{python_value}"'
@@ -716,7 +717,7 @@ def main() -> None:
     if len(sys.argv) > 1:
         text = Path(sys.argv[1]).read_text(encoding="utf-8")
     else:
-        response = requests.get(SPEC_URL)
+        response = requests.get(SPEC_URL, timeout=30)
         response.raise_for_status()
         text = response.text
 

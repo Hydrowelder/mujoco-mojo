@@ -10,8 +10,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig
+from mujoco_mojo.utils.log import get_logger
 
 __all__ = ["describe_plot", "describe_plots", "parse_plots"]
+
+logger = get_logger(__name__)
 
 # how many other plots are described, so a long session does not fill the prompt
 MAX_OTHER_PLOTS = 8
@@ -67,5 +70,5 @@ def parse_plots(raw: Sequence[Any]) -> list[PlotConfig]:
         try:
             plots.append(PlotConfig.model_validate(entry))
         except Exception:
-            continue
+            logger.debug("Left out a plot that could not be read", exc_info=True)
     return plots

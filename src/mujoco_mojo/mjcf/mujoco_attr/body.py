@@ -362,7 +362,8 @@ class Body(XMLModel):
 
         Requires `mj_rnePostConstraint` to have run; calls `state.ensure_rne_post_constraint()` before reading so the result is always current.
         """
-        assert self._mjt_obj is not None
+        if self._mjt_obj is None:
+            raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
         state.ensure_rne_post_constraint()
         res = np.zeros(6)
         mujoco.mj_objectAcceleration(

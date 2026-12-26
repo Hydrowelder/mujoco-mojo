@@ -168,11 +168,13 @@ class Inertial(XMLModel):
         """Returns the 3x3 inertia matrix reconstruction."""
         if self.using_diag:
             d = self.diaginertia
-            assert d is not None
+            if d is None:
+                raise ValueError("diaginertia is not set")
             return np.diag(d)
 
         f = self.fullinertia
-        assert f is not None
+        if f is None:
+            raise ValueError("fullinertia is not set")
 
         return np.array(
             [
@@ -428,8 +430,8 @@ class Inertial(XMLModel):
 
         # new CoM
         p1, p2 = self.pos.pos, other.pos.pos
-        assert isinstance(p1, np.ndarray)
-        assert isinstance(p2, np.ndarray)
+        if not isinstance(p1, np.ndarray) or not isinstance(p2, np.ndarray):
+            raise TypeError("An inertial position is not an array")
         pos_total = (m1 * p1 + m2 * p2) / m_total
 
         # sum inertias in the common body frame
@@ -467,8 +469,8 @@ class Inertial(XMLModel):
 
         # new CoM
         p1, p2 = self.pos.pos, other.pos.pos
-        assert isinstance(p1, np.ndarray)
-        assert isinstance(p2, np.ndarray)
+        if not isinstance(p1, np.ndarray) or not isinstance(p2, np.ndarray):
+            raise TypeError("An inertial position is not an array")
 
         pos_total = (m1 * p1 - m2 * p2) / m_total
 
@@ -607,5 +609,6 @@ class Inertial(XMLModel):
                     )
 
         # the attempts only run out by raising, so the loop ends with a valid inertial
-        assert instance is not None
+        if instance is None:
+            raise RuntimeError("No valid inertial was generated")
         return instance

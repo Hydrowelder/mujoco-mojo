@@ -123,11 +123,12 @@ def _parse_sections(body: str) -> list[ChangelogSection]:
 
 
 def _read_url(context: ssl.SSLContext | None) -> str:
-    req = urllib.request.Request(
-        CHANGELOG_URL, headers={"User-Agent": "mujoco-mojo-dojo"}
-    )
     with urllib.request.urlopen(
-        req, timeout=_FETCH_TIMEOUT_SECONDS, context=context
+        urllib.request.Request(
+            CHANGELOG_URL, headers={"User-Agent": "mujoco-mojo-dojo"}
+        ),
+        timeout=_FETCH_TIMEOUT_SECONDS,
+        context=context,
     ) as resp:
         if resp.status != 200:
             raise ValueError(f"Fetching {CHANGELOG_URL} returned status {resp.status}")

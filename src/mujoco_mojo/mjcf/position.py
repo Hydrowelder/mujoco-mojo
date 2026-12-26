@@ -61,26 +61,29 @@ class Pos(XMLModel):
     def __len__(self) -> int:
         return 3
 
+    def _array(self) -> np.ndarray:
+        """This position as an array, for the arithmetic below."""
+        if not isinstance(self.pos, np.ndarray):
+            raise TypeError("pos is not an array")
+        return self.pos
+
     def __add__(self, other: Pos | Vec3 | list[float] | tuple[float, ...]) -> Pos:
         """Adds another position or vecotr to this one."""
         other_val = (
             other.pos if isinstance(other, Pos) else np.asarray(other, dtype=float)
         )
-        assert isinstance(self.pos, np.ndarray)
-        return Pos(self.pos + other_val)
+        return Pos(self._array() + other_val)
 
     def __sub__(self, other: Pos | Vec3 | list[float] | tuple[float, ...]) -> Pos:
         """Subtracts another position or vector from this one."""
         other_val = (
             other.pos if isinstance(other, Pos) else np.asarray(other, dtype=float)
         )
-        assert isinstance(self.pos, np.ndarray)
-        return Pos(self.pos - other_val)
+        return Pos(self._array() - other_val)
 
     def __mul__(self, scalar: float, /) -> Pos:
         """Multiplies the position by a scalar."""
-        assert isinstance(self.pos, np.ndarray)
-        return Pos(self.pos * scalar)
+        return Pos(self._array() * scalar)
 
     def __rmul__(self, scalar: float) -> Pos:
         """Handles scalar * Pos (required for the m1 * p1 logic)."""
@@ -88,8 +91,7 @@ class Pos(XMLModel):
 
     def __truediv__(self, scalar: float) -> Pos:
         """Divides the position by a scalar."""
-        assert isinstance(self.pos, np.ndarray)
-        return Pos(self.pos / scalar)
+        return Pos(self._array() / scalar)
 
     def __array__(self, dtype=None, copy=None) -> np.ndarray:
         """Allows np.asarray(my_pos) to work seamlessly."""

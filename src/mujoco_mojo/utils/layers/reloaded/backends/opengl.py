@@ -53,7 +53,8 @@ class OpenGLBackend:
 
     def on_reload(self, state: MjState) -> None:
         viewer = self._viewer
-        assert viewer is not None
+        if viewer is None:
+            raise RuntimeError("The viewer is not open")
         sim = viewer._get_sim()
         if sim:
             if viewer.user_scn and state.data.time == 0.0:
@@ -67,8 +68,8 @@ class OpenGLBackend:
         self, state: MjState, arrows: list[ArrowConfig], lines: list[LineConfig]
     ) -> None:
         viewer = self._viewer
-        assert viewer is not None
-        assert viewer.user_scn
+        if viewer is None or not viewer.user_scn:
+            raise RuntimeError("The viewer is not open")
         # the viewer's GUI thread reads user_scn while rendering, so edits
         # must happen under the viewer lock. viewer.sync() locks internally,
         # so it stays outside to avoid nesting

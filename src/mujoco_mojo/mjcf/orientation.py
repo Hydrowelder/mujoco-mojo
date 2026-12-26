@@ -321,7 +321,8 @@ class Quat(OrientationBase):
         self, target_degrees: Angle, target_eulerseq: EulerSeq
     ) -> np.ndarray:
         # Quaternions don't care about degrees or eulerseq
-        assert isinstance(self.quat, np.ndarray)
+        if not isinstance(self.quat, np.ndarray):
+            raise TypeError("quat is not an array")
         return self.quat
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseQuat:
@@ -361,7 +362,8 @@ class AxisAngle(OrientationBase):
         axisangle = self.axisangle
         axis = axisangle[:3]
         angle = axisangle[3]
-        assert isinstance(axis, np.ndarray)
+        if not isinstance(axis, np.ndarray):
+            raise TypeError("axisangle is not an array")
 
         if self.is_degrees:
             angle = np.radians(angle)
@@ -394,7 +396,8 @@ class AxisAngle(OrientationBase):
             return self
 
         new_axisangle = self.axisangle
-        assert isinstance(new_axisangle, np.ndarray)
+        if not isinstance(new_axisangle, np.ndarray):
+            raise TypeError("axisangle is not an array")
         new_axisangle[3] = (
             np.degrees(new_axisangle[3])
             if angle == Angle.DEGREE
@@ -480,7 +483,8 @@ class Euler(OrientationBase):
     ) -> np.ndarray:
         # if everything is already a match return early
         if self.angle == target_degrees and self.eulerseq == target_eulerseq:
-            assert isinstance(self.euler, np.ndarray)
+            if not isinstance(self.euler, np.ndarray):
+                raise TypeError("euler is not an array")
             return self.euler
 
         # convert
@@ -548,7 +552,8 @@ class XYAxes(OrientationBase):
         from scipy.spatial.transform import Rotation as R
 
         vecs = self.xyaxes
-        assert isinstance(vecs, np.ndarray)
+        if not isinstance(vecs, np.ndarray):
+            raise TypeError("xyaxes is not an array")
         x = vecs[:3]
         y = vecs[3:]
 
@@ -567,7 +572,8 @@ class XYAxes(OrientationBase):
         self, target_degrees: Angle, target_eulerseq: EulerSeq | str
     ) -> np.ndarray:
         # XYAxes don't care about degrees or eulerseq
-        assert isinstance(self.xyaxes, np.ndarray)
+        if not isinstance(self.xyaxes, np.ndarray):
+            raise TypeError("xyaxes is not an array")
         return self.xyaxes
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseXYAxes:
@@ -602,7 +608,8 @@ class ZAxis(OrientationBase):
         from scipy.spatial.transform import Rotation as R
 
         z = self.zaxis
-        assert isinstance(z, np.ndarray)
+        if not isinstance(z, np.ndarray):
+            raise TypeError("zaxis is not an array")
         z = z / np.linalg.norm(z)
 
         # Choose arbitrary x-axis that's not colinear with z
@@ -622,7 +629,8 @@ class ZAxis(OrientationBase):
         self, target_degrees: Angle, target_eulerseq: EulerSeq | str
     ) -> np.ndarray:
         # ZAxis don't care about degrees or eulerseq
-        assert isinstance(self.zaxis, np.ndarray)
+        if not isinstance(self.zaxis, np.ndarray):
+            raise TypeError("zaxis is not an array")
         return self.zaxis
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseZAxis:

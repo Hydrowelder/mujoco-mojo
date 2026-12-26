@@ -289,7 +289,7 @@ def render(app: typer.Typer | None = None, program: str = "mujoco-mojo") -> str:
         return render_here(app, program)
     with tempfile.TemporaryDirectory() as home:
         page = Path(home) / "cli.md"
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603, this script started again
             [sys.executable, str(Path(__file__).resolve()), "--render-to", str(page)],
             cwd=home,
             env=clean_environment(home),

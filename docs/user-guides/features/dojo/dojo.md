@@ -72,7 +72,7 @@ Dojo isn't just a local tool; it is designed for the modern, distributed enginee
 Dojo is built on a "Share First" principle. By serving the dashboard on your local network, anyone with the URL can view the live progress of a Monte Carlo run.
 
 - **The Host Flag:** To make Dojo shareable or viewable on a mobile device, launch with `--host 0.0.0.0`. Mojo will automatically detect your local IP and provide a "Mobile URL" in the terminal.
-- **Basic Auth:** If you are sharing results on a public-facing server, use the `--password` flag (or the `dojo.password` setting). This enables a login screen where users can enter any username and your specified password to keep your data private.
+- **Password:** `--password` (or the `dojo.password` setting) makes the Dojo ask for a password, with any username. It keeps out someone who stumbles onto the port, but the Dojo serves plain HTTP, so anyone who can read the network traffic can read the password too, and nothing limits how often it can be guessed. Only use `--host 0.0.0.0` on a network you trust, and never on a server open to the internet. To reach the Dojo from another computer otherwise, leave it at the default host and forward the port over SSH (`ssh -L <port>:127.0.0.1:<port> you@server`), which encrypts the connection.
 - **Read-only settings:** the settings panel can only be changed from the machine running the Dojo. Anyone else who opens it sees the settings but cannot edit them.
 
 ### Responsive and Universal UI

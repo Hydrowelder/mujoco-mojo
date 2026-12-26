@@ -269,7 +269,7 @@ def _link_asset(source: Path, dest_file: Path) -> Path:
         FileExistsError: If something else is in the folder for this source too.
 
     """
-    folder = hashlib.md5(str(source).encode()).hexdigest()
+    folder = hashlib.md5(str(source).encode(), usedforsecurity=False).hexdigest()
     own = dest_file.parent / folder / dest_file.name
 
     for link in (dest_file, own):

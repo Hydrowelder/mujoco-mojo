@@ -47,6 +47,57 @@ jobs:
         # Explicitly tells uv which python version to use for the test environment;
         # --locked fails the job if uv.lock is out of date with pyproject.toml
         run: uv run --locked --python ${{ matrix.python-version }} --group dev --extra all pytest
+
+      - name: Run unit tests optimized
+        if: matrix.python-version == '3.14'
+        # library asserts are stripped, while pytest still runs the test modules' own.
+        # the variable reaches the xdist workers and subprocesses, and the ignored warning
+        # is pytest's notice about stripped asserts, which "error" would make fatal
+        env:
+          PYTHONOPTIMIZE: "1"
+        run: uv run --locked --python ${{ matrix.python-version }} --group dev --extra all pytest -W ignore::pytest.PytestConfigWarning
+  lint:
+    name: "Lint and type check"
+    runs-on: ubuntu-latest
+    env:
+      # the stubs are made by importing MuJoCo, which has no display here
+      MUJOCO_GL: egl
+      UV_PYTHON: "3.14"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install EGL/Mesa libraries for headless rendering
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libopengl0 libglx-mesa0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install the project
+        run: uv sync --locked --group dev --extra all
+
+      - name: Ruff check
+        run: uv run --no-sync ruff check .
+
+      - name: Generate the MuJoCo type stubs
+        # MuJoCo ships none and typings/ is not committed. see "MuJoCo Type Stubs" in CLAUDE.md
+        run: |
+          source .venv/bin/activate
+          for module in mujoco mujoco.viewer mujoco.studio mujoco.studio.dear_imgui.dear_imgui; do
+            pybind11-stubgen "$module" -o typings/ --numpy-array-wrap-with-annotated
+          done
+          python -c "import pathlib, shutil, mujoco.studio as s; shutil.copytree(pathlib.Path(s.__file__).parent, 'typings/mujoco/studio', ignore=shutil.ignore_patterns('*.so', '*.pyd', '__pycache__', 'assets'), dirs_exist_ok=True)"
+          python -c "import pathlib; pathlib.Path('typings/mujoco/studio/web/__init__.pyi').write_text('from mujoco.studio._studio import headless_ui as headless_ui, state_payload as state_payload')"
+
+      - name: Ty check
+        run: uv run --no-sync ty check
+
   frontend:
     name: "Frontend (types, lint, tests, build)"
     runs-on: ubuntu-latest
@@ -93,7 +144,7 @@ jobs:
           fi
   publish:
     name: "Build and Publish"
-    needs: [test, frontend]
+    needs: [test, lint, frontend]
     # ONLY run this job if the push was actually a tag
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest

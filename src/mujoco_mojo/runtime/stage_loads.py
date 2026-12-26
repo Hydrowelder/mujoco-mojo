@@ -174,7 +174,8 @@ class StagedLoads:
             return
 
         state = self.state
-        assert self.base is not None
+        if self.base is None:
+            raise RuntimeError("There is no saved state to restore")
         self.base.restore(state.data)
         with state.rk4_stage():
             for load in self.staged:

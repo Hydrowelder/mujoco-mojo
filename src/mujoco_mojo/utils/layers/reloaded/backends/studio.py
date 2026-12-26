@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 import mujoco
 
+from mujoco_mojo.meta import ALL_INTERFACES
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.settings import ReloadedStudioSettings
 from mujoco_mojo.typing import StudioGraphics, UserInterface
@@ -57,8 +58,6 @@ SETTLE_SECONDS = 0.5
 WEB_WARNING = "The browser viewer is open to the network and has no authentication or encryption: anyone who can reach this port can see and control it. Leave --host at 127.0.0.1 to keep it to this machine."
 LOOPBACK_HOST = "127.0.0.1"
 """The address that keeps the browser viewer to this machine, which is how it starts unless told otherwise."""
-ALL_INTERFACES = "0.0.0.0"
-"""The address that opens the browser viewer to every network interface."""
 DEFAULT_WEB_PORT = 8080
 """The first port tried for the browser viewer when none is given."""
 
@@ -252,7 +251,8 @@ class StudioBackend:
 
     def _wait_for_web_viewer(self, banner: io.StringIO) -> None:
         """Returns once the browser viewer accepts connections and has printed its box, or raises if it could not start. A port that is taken after all does not fail the launch, it fails the viewer's thread, which `is_running` reports."""
-        assert self._handle is not None and self._chosen_port is not None
+        if self._handle is None or self._chosen_port is None:
+            raise RuntimeError("The browser viewer has not been started")
         deadline = time.monotonic() + START_TIMEOUT
         up = False
         while time.monotonic() < deadline:
