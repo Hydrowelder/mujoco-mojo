@@ -130,7 +130,7 @@ const toneColor = (color: string): string => (/^[a-z]+$/.test(color) ? `var(--co
 export function inkOn(color: string): string | null {
   const found = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
   if (!found) return null;
-  const [red, green, blue] = found.slice(1).map((part) => parseInt(part, 16));
+  const [red, green, blue] = found.slice(1).map((part) => Number.parseInt(part, 16));
   const light = 0.299 * red! + 0.587 * green! + 0.114 * blue!;
   return light > 140 ? "var(--color-on-accent)" : "white";
 }
@@ -546,8 +546,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
     const ratio = (window.devicePixelRatio || 1) * Math.max(1, last?.view.scale ?? 1);
     for (const [id, view] of drawn) {
       const plot = view.plot;
-      const width = parseFloat(plot?.style.width ?? "0");
-      const height = parseFloat(plot?.style.height ?? "0");
+      const width = Number.parseFloat(plot?.style.width ?? "0");
+      const height = Number.parseFloat(plot?.style.height ?? "0");
       const context = plot?.getContext("2d");
       if (!plot || !context || !width || !height) continue;
       plot.width = Math.round(width * ratio);

@@ -139,7 +139,7 @@ export function frameMarkersPath(f: FrameMarkerInput): string {
   const [xMin, xMax] = f.range;
   const kStart = Math.max(0, Math.floor(xMin / f.interval));
   const kEnd = Math.ceil(
-    Math.min(isFinite(f.duration) ? f.duration : xMax, xMax) / f.interval,
+    Math.min(Number.isFinite(f.duration) ? f.duration : xMax, xMax) / f.interval,
   );
   let d = "";
   for (let k = kStart; k <= kEnd; k++) {
@@ -152,7 +152,7 @@ export function frameMarkersPath(f: FrameMarkerInput): string {
 // the video's length for the frame markers: its duration once it has loaded
 // and is finite, else Infinity.
 export function knownDuration(duration: number | undefined): number {
-  return duration && isFinite(duration) ? duration : Infinity;
+  return duration && Number.isFinite(duration) ? duration : Infinity;
 }
 
 // where the miniplayer goes while it is dragged: moved by the mouse, kept at

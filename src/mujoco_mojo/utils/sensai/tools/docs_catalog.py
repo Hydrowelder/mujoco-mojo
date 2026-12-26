@@ -43,7 +43,7 @@ __all__ = [
 SITE_URL = "https://hydrowelder.github.io/mujoco-mojo/"
 """Where the docs site is, which the docs links are built on."""
 
-_HEADING = re.compile(r"^(?P<hashes>#{1,6})\s+(?P<title>.+?)\s*#*\s*$")
+_HEADING = re.compile(r"^(?P<hashes>#{1,6})\s++(?P<title>\S.*)$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _ESCAPED = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~])")
 _WORD = re.compile(r"[a-z0-9]+")
@@ -164,8 +164,10 @@ def _split_sections(path: str, text: str) -> tuple[str, list[Section]]:
         level = len(found["hashes"])
         while stack and stack[-1][0] >= level:
             stack.pop()
+        # a heading may be closed with `#`s of its own
+        written = found["title"].rstrip().rstrip("#").rstrip()
         # `mujoco\_mojo` is how a heading writes the underscore in `mujoco_mojo`
-        heading = (level, _ESCAPED.sub(r"\1", found["title"]))
+        heading = (level, _ESCAPED.sub(r"\1", written))
         stack.append(heading)
         body = []
     close()

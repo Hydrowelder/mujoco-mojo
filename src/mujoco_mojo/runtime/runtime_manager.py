@@ -565,7 +565,7 @@ class RuntimeManager:
             state.begin_step()
             mujoco.mj_forward(state.model, state.data)
 
-            if state.data.time == 0.0 or self._start_sim_time == 0.0:
+            if state.data.time <= 0.0 or self._start_sim_time <= 0.0:
                 self._start_sim_time = state.data.time
                 self._start_wall_time = time.time()
 

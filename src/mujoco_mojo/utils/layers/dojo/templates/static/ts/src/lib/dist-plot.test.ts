@@ -340,6 +340,9 @@ describe("formatParam", () => {
     [0.5, "0.5"],
     [-3.5, "-3.5"],
     [999.9, "999.9"],
+    // rounds up to a whole number whose zeros are not ones to trim
+    [999.96, "1000"],
+    [-999.99, "-1000"],
     [0.01, "0.01"],
     [0.0123, "0.01230".replace(/0+$/, "")],
   ])("shows %s as %s", (v, expected) => {

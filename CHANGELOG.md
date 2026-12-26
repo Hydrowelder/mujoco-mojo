@@ -110,6 +110,8 @@
     - SensAI's resize handle no longer thins beside your messages
     - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
     - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
+    - A distribution parameter just under 1000 is no longer listed as 1
+    - SensAI no longer offers a tutorial that only opens a panel already open
 - Models
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped

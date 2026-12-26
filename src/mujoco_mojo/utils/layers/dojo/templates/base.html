@@ -789,6 +789,7 @@
 
           <!-- text input (prompt mode only) -->
           <input x-show="$store.dojo.dialog.showInput"
+                 :aria-label="$store.dojo.dialog.title"
                  x-model="$store.dojo.dialog.inputValue"
                  :placeholder="$store.dojo.dialog.inputPlaceholder"
                  x-ref="dialogInput"

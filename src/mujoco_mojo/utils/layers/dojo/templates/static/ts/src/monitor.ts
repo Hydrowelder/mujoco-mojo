@@ -24,6 +24,8 @@ import {
   type StatCard,
 } from "./lib/monitor-stats";
 
+const PLAIN_THEME: HolidayTheme = { name: "Standard Mojo" };
+
 function monitor() {
   return {
     status: {
@@ -217,7 +219,7 @@ function monitor() {
       return holidayTheme(new Date());
     },
 
-    fireConfetti(theme: HolidayTheme = { name: "Standard Mojo" }) {
+    fireConfetti(theme: HolidayTheme = PLAIN_THEME) {
       const plan = confettiPlan(theme);
 
       console.log(

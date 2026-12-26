@@ -20,13 +20,13 @@ export function collapseToTopKeys(view: EditorView): void {
   const { doc } = view.state;
   const effects: StateEffect<unknown>[] = [];
   // from the second line, past the opening brace of the document
-  for (let n = 2; n <= doc.lines; n++) {
+  let n = 2;
+  while (n <= doc.lines) {
     const line = doc.line(n);
     const range = foldable(view.state, line.from, line.to);
-    if (!range) continue;
-    effects.push(foldEffect.of(range));
-    // what is inside the fold stays as it is
-    n = doc.lineAt(range.to).number;
+    if (range) effects.push(foldEffect.of(range));
+    // what is inside a fold stays as it is, so the walk goes on after it
+    n = (range ? doc.lineAt(range.to).number : n) + 1;
   }
   if (effects.length > 0) view.dispatch({ effects });
 }

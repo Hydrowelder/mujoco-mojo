@@ -27,7 +27,8 @@ def test_the_committed_checklist_is_current(generator: ModuleType) -> None:
 
 def test_rendering_is_deterministic(generator: ModuleType) -> None:
     """A generated file that reordered itself between runs would churn the diff on every commit."""
-    assert generator.render() == generator.render()
+    first = generator.render()
+    assert generator.render() == first
 
 
 def test_each_element_is_expanded_only_where_it_is_first_reached(

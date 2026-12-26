@@ -57,7 +57,8 @@ const blockMath: TokenizerAndRendererExtension = {
   level: "block",
   start: (src) => src.search(/^\$\$[ \t]*$|^\$\$[^\n]*\$\$[ \t]*$/m),
   tokenizer(src) {
-    const found = /^\$\$[ \t]*\n?([\s\S]+?)\n?[ \t]*\$\$[ \t]*(?:\n|$)/.exec(src);
+    // the blanks around the formula are left to `trim`, since matching them too is quadratic on a long run
+    const found = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src);
     if (found?.[1]?.trim()) {
       return { type: "blockMath", raw: found[0], text: found[1].trim(), display: true };
     }
@@ -66,8 +67,30 @@ const blockMath: TokenizerAndRendererExtension = {
   renderer: (token) => `<p>${mathPlaceholder(String(token["text"]), true, token.raw.trim())}</p>\n`,
 };
 
+// a key combination written as text, such as Ctrl+G, is drawn as keys. it has to begin with a
+// modifier, so that a sum such as x+y stays as written. code is left alone
+const MODIFIER = "(?:Ctrl|Cmd|Shift|Alt|Option|Meta|⌘|⌃|⇧|⌥)";
+const KEY = "(?:Ctrl|Cmd|Shift|Alt|Enter|Tab|Escape|Esc|Delete|Del|Backspace|Space|click|drag|F\\d{1,2}|[A-Z0-9/])";
+const KEY_COMBO = new RegExp(`^${MODIFIER}(?:\\+${KEY})+(?![A-Za-z0-9])`);
+const COMBO_START = new RegExp(`(?<![A-Za-z0-9])${MODIFIER}\\+`);
+
+const keyCombo: TokenizerAndRendererExtension = {
+  name: "keyCombo",
+  level: "inline",
+  start: (src) => src.search(COMBO_START),
+  tokenizer(src) {
+    const found = KEY_COMBO.exec(src);
+    return found ? { type: "keyCombo", raw: found[0] } : undefined;
+  },
+  renderer: (token) =>
+    token.raw
+      .split("+")
+      .map((key) => `<kbd>${escapeHtml(key)}</kbd>`)
+      .join("+"),
+};
+
 const sensaiMarked = new Marked({
-  extensions: [blockMath, inlineMath],
+  extensions: [blockMath, inlineMath, keyCombo],
   hooks: {
     // the Dojo's data table (styles/main.css). raw html is escaped, so only a markdown table writes these tags
     postprocess: (html: string) =>

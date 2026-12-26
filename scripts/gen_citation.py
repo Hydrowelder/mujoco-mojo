@@ -2,7 +2,6 @@
 
 import json
 import re
-import sys
 import tomllib
 from pathlib import Path
 
@@ -33,16 +32,16 @@ def render(text: str, description: str, keywords: list[str]) -> str:
     return _KEYWORDS.sub(lambda _: listed, text, count=1)
 
 
-def main() -> int:
+def main() -> None:
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
     current = CITATION.read_text(encoding="utf-8")
     updated = render(current, project["description"], project["keywords"])
     if updated == current:
-        return 0
+        return
+    # the commit hook fails on a changed file, not on the exit status
     CITATION.write_text(updated, encoding="utf-8", newline="")
     print("Updated the abstract and keywords of CITATION.cff from pyproject.toml.")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

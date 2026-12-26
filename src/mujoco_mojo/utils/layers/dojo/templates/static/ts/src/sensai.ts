@@ -1342,7 +1342,7 @@ function sensai() {
       // has to be flush with it), so the space above a question is its exchange's.
       // the question is put at the very top, which is also where it sticks, so it
       // does not move when it goes from scrolling to stuck
-      const lead = exchange ? parseFloat(getComputedStyle(exchange).paddingTop) || 0 : 0;
+      const lead = exchange ? Number.parseFloat(getComputedStyle(exchange).paddingTop) || 0 : 0;
       const top = where
         ? promptScrollTop(list.getBoundingClientRect().top, list.scrollTop, where.getBoundingClientRect().top) + lead
         : list.scrollHeight;

@@ -843,9 +843,9 @@ export function collapseColorAlias(
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace("#", "");
   return {
-    r: parseInt(clean.substring(0, 2), 16) || 0,
-    g: parseInt(clean.substring(2, 4), 16) || 0,
-    b: parseInt(clean.substring(4, 6), 16) || 0,
+    r: Number.parseInt(clean.substring(0, 2), 16) || 0,
+    g: Number.parseInt(clean.substring(2, 4), 16) || 0,
+    b: Number.parseInt(clean.substring(4, 6), 16) || 0,
   };
 }
 

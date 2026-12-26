@@ -7,6 +7,7 @@ Each node output is given a pint unit, only a dimension, or nothing when it cann
 from __future__ import annotations
 
 import ast
+import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -152,7 +153,7 @@ def _scaled(node: LabNode, inputs: _Inputs) -> Measure | None:
         factor = float(node.properties.get("factor", 1.0))
     except (TypeError, ValueError):
         return None
-    return _keep(node, inputs) if factor == 1.0 else None
+    return _keep(node, inputs) if math.isclose(factor, 1.0) else None
 
 
 def _trig(node: LabNode, inputs: _Inputs) -> Measure | None:

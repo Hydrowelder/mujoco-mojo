@@ -934,7 +934,7 @@ export function composerSize(
   scrollHeight: number,
   lineHeightText: string,
 ): { height: string; overflowY: "hidden" | "auto" } {
-  const lineHeight = parseInt(lineHeightText, 10) || 20;
+  const lineHeight = Number.parseInt(lineHeightText, 10) || 20;
   const maxHeight = lineHeight * 6;
   return scrollHeight > maxHeight
     ? { height: maxHeight + "px", overflowY: "auto" }
@@ -958,7 +958,7 @@ export function messageLayout(
   lineHeightText: string,
   isLastUser = false,
 ): { single: boolean; open: boolean } {
-  const lh = parseFloat(lineHeightText) || 22;
+  const lh = Number.parseFloat(lineHeightText) || 22;
   const single = scrollHeight <= Math.ceil(lh * 2.5);
   return { single, open: single || role !== "user" || isLastUser };
 }

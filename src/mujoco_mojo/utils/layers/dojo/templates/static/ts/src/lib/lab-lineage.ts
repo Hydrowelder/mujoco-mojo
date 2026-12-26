@@ -1,6 +1,7 @@
 // which labs a lab is built from and which are built on it, and the Signal Lab's dialog that shows both
 
 import { sourceLab, type LabSchema } from "./lab";
+import { byCodeUnit } from "./sort";
 
 // what a lab takes from elsewhere: the signals it reads and the templates it holds
 export interface LineageRefs {
@@ -87,7 +88,7 @@ function walk(
       rows.push({
         name: other,
         depth,
-        outputs: [...link.outputs].sort(),
+        outputs: [...link.outputs].sort(byCodeUnit),
         template: link.template,
         missing: !schema,
         invalid: !!schema && !schema.valid,

@@ -45,6 +45,9 @@ class PageControl(BaseModel):
     page: str = ""
     """The Dojo page the templates say it is on, empty when only the browser listed it."""
 
+    opens: str = ""
+    """The panel pressing it opens, when the templates say."""
+
     @property
     def key(self) -> str:
         """How it is written in a tour: its name, after its area when it has one."""
@@ -148,7 +151,7 @@ def resolve_steps(
     The tour a model asked for, checked against the page's controls.
 
     Raises:
-        ValueError: With what to fix: the lists differ in length or are empty or too long, a control is not on the page, or the first one cannot be seen yet.
+        ValueError: With what to fix: the lists differ in length or are empty or too long, a control is not on the page, the first one cannot be seen yet, or every one only opens a panel that is open.
 
     """
     if len(names) != len(explanations):
@@ -162,6 +165,12 @@ def resolve_steps(
     # the browser works out how to reach a control the templates describe
     if not (found[0].shown or found[0].opener or found[0].page):
         msg = f'"{found[0].key}" is not showing yet, so the tour cannot start there. Start with the control that opens it.'
+        raise ValueError(msg)
+
+    open_panels = {control.area for control in controls if control.shown}
+    # a control inside the panel it is listed as opening is not what opens it
+    if all(c.opens in open_panels - {"", c.area} for c in found):
+        msg = f'The {found[-1].opens} is open already, so "{found[-1].key}" shows nothing new. Name the control in it that does what was asked, or call no_steps.'
         raise ValueError(msg)
 
     steps: list[TourStep] = []

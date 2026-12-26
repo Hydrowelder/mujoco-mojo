@@ -5,6 +5,7 @@
 // histograms of an input.
 
 import type { DistEntry } from "../models";
+import { trimZeros } from "./format";
 import { escapeHtml } from "./html";
 import { prettyUnit } from "./plot-text";
 import { themeColor, themeColorAlpha } from "./theme-colors";
@@ -264,7 +265,7 @@ export function formatParam(v: string | number | boolean): string {
   if (typeof v === "number") {
     return Math.abs(v) >= 1000 || (Math.abs(v) < 0.01 && v !== 0)
       ? v.toExponential(3)
-      : v.toPrecision(4).replace(/\.?0+$/, "");
+      : trimZeros(v.toPrecision(4));
   }
   return String(v);
 }

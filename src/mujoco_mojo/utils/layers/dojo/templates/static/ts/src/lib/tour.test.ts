@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DONE_MS,
   DONE_TEXTS,
+  RARE_DONE_CHANCE,
+  RARE_DONE_TEXT,
   FADE_MS,
   FOLLOW_MS,
   LOOK_MS,
@@ -442,16 +444,26 @@ describe("a tour to the trial viewer, which the header has no link to", () => {
 });
 
 describe("the last card", () => {
-  it("says one of several things, never the same one twice running", () => {
+  const finish = (): string | null => {
     document.body.innerHTML = '<button data-tour="Undo"></button>';
-    const said = Array.from({ length: 20 }, () => {
-      stop = startTour([{ name: "Undo", area: "", say: "Take it back." }], { shown });
-      click("button[data-tour]");
-      return document.querySelector(`#${TOUR_ID} p`)!.textContent;
-    });
+    stop = startTour([{ name: "Undo", area: "", say: "Take it back." }], { shown });
+    click("button[data-tour]");
+    return document.querySelector(`#${TOUR_ID} p`)!.textContent;
+  };
 
-    for (const text of said) expect(DONE_TEXTS).toContain(text);
+  it("says one of several things, never the same one twice running", () => {
+    const said = Array.from({ length: 20 }, finish);
+
+    for (const text of said) expect([...DONE_TEXTS, RARE_DONE_TEXT]).toContain(text);
     expect(said.every((text, i) => text !== said[i - 1])).toBe(true);
+  });
+
+  it("saves the joke for a rare roll", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(RARE_DONE_CHANCE);
+    expect(finish()).not.toBe(RARE_DONE_TEXT);
+    random.mockReturnValue(0);
+    expect(finish()).toBe(RARE_DONE_TEXT);
+    random.mockRestore();
   });
 });
 

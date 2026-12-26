@@ -5,6 +5,7 @@
 
 import type { LabTab } from "./lab-tabs";
 import { encodeNamePath } from "./name-path";
+import { byCodeUnit } from "./sort";
 import { newTabId } from "./tab-session";
 
 // the basics every page needs live in lab-tabs.ts, to keep their download small
@@ -124,8 +125,8 @@ export function resolveLabSchemas(
   // deduplicate and sort inputs/outputs for each lab.
   const schemas = all.map((lab) => ({
     ...lab,
-    signal_in_columns: [...new Set(lab.signal_in_columns)].sort(),
-    outputs: [...new Set(lab.outputs)].sort(),
+    signal_in_columns: [...new Set(lab.signal_in_columns)].sort(byCodeUnit),
+    outputs: [...new Set(lab.outputs)].sort(byCodeUnit),
     is_template: lab.is_template ?? false,
     template_inputs: lab.template_inputs ?? [],
     template_outputs: lab.template_outputs ?? [],
@@ -155,7 +156,7 @@ export function resolveLabSchemas(
       };
     }),
     // rebuild virtual Lab columns from scratch - removes stale entries from deleted labs.
-    columns: [...available].sort(),
+    columns: [...available].sort(byCodeUnit),
   };
 }
 
@@ -196,7 +197,7 @@ export function missingSignals(graph: object | null, columns: readonly string[])
     return typeof column === "string" && column ? [column] : [];
   });
   const known = new Set(columns);
-  return [...new Set(read)].filter((c) => !known.has(c)).sort();
+  return [...new Set(read)].filter((c) => !known.has(c)).sort(byCodeUnit);
 }
 
 export function makeBlankLabTab(): LabTab {

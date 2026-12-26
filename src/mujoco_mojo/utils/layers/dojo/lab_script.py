@@ -7,6 +7,7 @@ It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo a
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
@@ -412,7 +413,8 @@ class _Writer:
             args = [signal, f"time={_TIME}"]
             if (wrt := self._wired(node, 1)) is not None:
                 args.append(f"wrt={wrt}")
-            if (dt := float(properties.get("dt", 0.001)) or 0.001) != 0.001:
+            dt = float(properties.get("dt", 0.001)) or 0.001
+            if not math.isclose(dt, 0.001):
                 args.append(f"dt={literal(dt)}")
             return self.source.say(name, f"{_FILTERS}.calculus.{kind}", args)
 

@@ -132,12 +132,15 @@ export const baseLayout = (colors: ScoreColors) => ({
   hoverlabel: { bgcolor: colors.tooltipBg, font: { color: colors.tooltipFont, family: "monospace", size: 14 } },
 });
 
+// every score as it is, with no average or stretches drawn over them
+const PLAIN_VIEW: ScoreView = { label: SCORE_LABEL, average: null, stretches: [] };
+
 // `resets` counts the dropped zooms, so a redraw keeps the zoom until then
 export function scoreFigure(
   history: ScoreHistory,
   colors: ScoreColors,
   resets = 0,
-  view: ScoreView = { label: SCORE_LABEL, average: null, stretches: [] },
+  view: ScoreView = PLAIN_VIEW,
 ): { traces: object[]; layout: object } | null {
   if (history.scores.length === 0) return null;
   const steps = bestSteps(history);

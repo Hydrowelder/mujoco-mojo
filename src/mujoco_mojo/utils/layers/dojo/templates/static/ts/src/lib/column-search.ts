@@ -6,6 +6,8 @@
 // every function here takes the column list and search string explicitly, so
 // the component only has to say which list a given picker is searching.
 
+import { byCodeUnit } from "./sort";
+
 // smartSort's comparator - a module-level Intl.Collator instance, reused
 // across every call rather than passing {sensitivity: "base"} straight to
 // String.prototype.localeCompare on each pairwise comparison. The two look
@@ -148,7 +150,7 @@ export function toggleSearchSegment(
       ? items.filter((i) => i !== cleanSeg)
       : [...items, cleanSeg];
     suffixPart =
-      items.length > 1 ? `(${items.sort().join("|")})` : (items[0] ?? "");
+      items.length > 1 ? `(${items.sort(byCodeUnit).join("|")})` : (items[0] ?? "");
   } else {
     let parts = (pathPart ?? "").split("/").filter((p) => p !== "");
     const target = parts[depth] ?? "";
@@ -162,7 +164,7 @@ export function toggleSearchSegment(
       parts[depth] =
         items.length === 1
           ? (items[0] ?? "")
-          : `(${items.sort().join("|")})`;
+          : `(${items.sort(byCodeUnit).join("|")})`;
     }
     pathPart = parts.join("/");
     if (pathPart && pathPart.toLowerCase() !== "time") {

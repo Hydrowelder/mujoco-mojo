@@ -159,6 +159,7 @@
                  data-tour-when="the Find button is pressed"
                  class="card absolute right-0 top-full mt-2 w-80 p-1 z-50">
                 <input type="text"
+                       aria-label="Find node search"
                        x-ref="labFindBox"
                        x-model="labFindQuery"
                        @input="labFindIndex = 0; highlightFoundNode(labFindQuery ? labFindResults()[0]?.id : undefined)"
@@ -829,7 +830,7 @@
         <!-- the editor draws the nodes and wires into this (lib/lab-editor/) -->
         <div id="lab-canvas"
              data-tour="Lab canvas"
-             data-about="Holds the filter nodes and their wires; double click it to add a node"
+             data-about="Holds the filter nodes and their wires; double click it to add a node; Ctrl+drag over nodes to select them, then Ctrl+G groups them"
              tabindex="0"
              class="absolute inset-0 outline-none"></div>
 
@@ -1023,6 +1024,7 @@
                 </div>
                 <input x-ref="search"
                        x-model="query"
+                       aria-label="Node search"
                        data-tour="Node search"
                        data-about="Narrows the list to nodes that match by name, description or choice"
                        @input="search()"
@@ -1136,6 +1138,7 @@
                 </div>
                 <input x-ref="search"
                        x-model="query"
+                       aria-label="Variable search"
                        data-tour="Variable search"
                        data-about="Narrows the list to values that match by name or description"
                        @input="search()"
@@ -1636,7 +1639,7 @@
             <div class="relative shrink-0">
                 <input type="text"
                        x-model="search"
-                       placeholder="Filter templates…"
+                       placeholder="Filter templates…" aria-label="Filter templates"
                        class="w-full bg-well border border-control rounded px-2 pr-7 py-1.5 text-sm font-mono text-ink-strong placeholder-ink-disabled focus:outline-none focus:border-template-500" />
                 <button x-show="search"
                         type="button"

@@ -61,7 +61,7 @@ _HEADING_RE = re.compile(
     r"^##\s+\[(?P<version>\d+\.\d+\.\d+)\]\s*-\s*(?P<date>\S+)",
     re.MULTILINE,
 )
-_CATEGORY_RE = re.compile(r"^###\s+(?P<title>.+?)\s*$")
+_CATEGORY_RE = re.compile(r"^###\s++(?P<title>.*\S)")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _VERSION_PREFIX_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 

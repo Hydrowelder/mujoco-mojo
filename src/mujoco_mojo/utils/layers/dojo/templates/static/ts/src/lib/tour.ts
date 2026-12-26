@@ -45,9 +45,16 @@ export const DONE_TEXTS = [
   "Everything is good to go.",
   "You've completed all the steps.",
   "Steps completed.",
-  "Now you know kung fu.",
 ];
+// a joke wears thin quickly, so it is a rare one
+export const RARE_DONE_TEXT = "Now you know kung fu.";
+export const RARE_DONE_CHANCE = 0.02;
 let lastDoneText = "";
+
+const doneText = (): string =>
+  lastDoneText !== RARE_DONE_TEXT && Math.random() < RARE_DONE_CHANCE
+    ? RARE_DONE_TEXT
+    : pickNext(lastDoneText, DONE_TEXTS);
 
 const LOST_TEXT =
   "This control is not showing. Open the menu or panel it is in, or stop the tour if it has been removed.";
@@ -545,7 +552,7 @@ export function startTour(
     }
     ring.remove();
     count.textContent = "Done";
-    lastDoneText = pickNext(lastDoneText, DONE_TEXTS);
+    lastDoneText = doneText();
     say.textContent = lastDoneText;
     name.remove();
     lost.remove();

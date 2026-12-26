@@ -116,13 +116,26 @@ def map_controls(html: str, page: str) -> list[PageControl]:
     return list(found.values())
 
 
+def map_openers(html: str) -> dict[str, str]:
+    """The panel each control of `html` opens, by the control's name."""
+    return {
+        element.attributes["data-tour-opener"]: element.attributes["data-tour-area"]
+        for element in elements(html)
+        if element.attributes.get("data-tour-opener")
+        and element.attributes.get("data-tour-area")
+    }
+
+
 def with_ui_map(controls: Sequence[PageControl], page: str | None) -> list[PageControl]:
     """The controls of a page, with what the templates say: those of `page` are told what they do, and every other described control is added."""
     found = list(controls)
     listed = {(control.area, control.name): at for at, control in enumerate(found)}
     # the page asked from goes first, so that its control wins one of the same name elsewhere
+    openers: dict[str, str] = {}
     for mapped in sorted(MAPPED_PAGES, key=lambda other: other != page):
-        for control in map_controls(render_page(mapped), mapped):
+        html = render_page(mapped)
+        openers |= map_openers(html)
+        for control in map_controls(html, mapped):
             at = listed.get((control.area, control.name))
             if at is None:
                 listed[(control.area, control.name)] = len(found)
@@ -131,4 +144,9 @@ def with_ui_map(controls: Sequence[PageControl], page: str | None) -> list[PageC
                 found[at] = found[at].model_copy(
                     update={"about": control.about, "page": mapped}
                 )
-    return found
+    return [
+        control.model_copy(update={"opens": openers[control.name]})
+        if control.name in openers
+        else control
+        for control in found
+    ]

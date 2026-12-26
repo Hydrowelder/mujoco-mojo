@@ -176,10 +176,10 @@ export function evalMathExpr(expr: string): number | null {
   const s = String(expr ?? "").trim();
   if (!s) return null;
   const n = Number(s);
-  if (isFinite(n)) return n;
+  if (Number.isFinite(n)) return n;
   try {
     const result = parse(tokenize(s));
-    if (isFinite(result)) return result;
+    if (Number.isFinite(result)) return result;
   } catch {
     // not an expression - fall through
   }

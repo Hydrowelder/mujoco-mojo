@@ -34,66 +34,63 @@ async def broadcast_updates() -> None:
     synced_connections: set[asyncio.Queue[str]] = set()
 
     while True:
-        try:
-            job = shared.CURRENT_JOB
-            if not job or not ACTIVE_CONNECTIONS:
-                await asyncio.sleep(AUTOREFRESH_PERIOD)
-                continue
+        job = shared.CURRENT_JOB
+        if not job or not ACTIVE_CONNECTIONS:
+            await asyncio.sleep(AUTOREFRESH_PERIOD)
+            continue
 
-            if new_job := await loop.run_in_executor(None, job.reload_if_new_run):
-                shared.CURRENT_JOB = job = new_job
+        if new_job := await loop.run_in_executor(None, job.reload_if_new_run):
+            shared.CURRENT_JOB = job = new_job
 
-            new_listeners = ACTIVE_CONNECTIONS - synced_connections
+        new_listeners = ACTIVE_CONNECTIONS - synced_connections
 
-            if job.is_done and not new_listeners:
-                # Job is finished and everyone has already had at least one
-                # catch-up. Keep resending the final state cheaply (no disk
-                # refresh, no progress bar) so a client that missed the
-                # earlier "final" message - e.g. a dropped SSE frame - still
-                # gets it on a later tick.
-                await _emit_to_all(
-                    {
-                        "type": "final",
-                        "status": await loop.run_in_executor(None, job.to_monitor_json),
-                    }
-                )
-            else:
-                # 1. Start event for the progress bar
-                await _emit_to_all({"type": "start", "total": job.n_trial})
+        if job.is_done and not new_listeners:
+            # Job is finished and everyone has already had at least one
+            # catch-up. Keep resending the final state cheaply (no disk
+            # refresh, no progress bar) so a client that missed the
+            # earlier "final" message - e.g. a dropped SSE frame - still
+            # gets it on a later tick.
+            await _emit_to_all(
+                {
+                    "type": "final",
+                    "status": await loop.run_in_executor(None, job.to_monitor_json),
+                }
+            )
+        else:
+            # 1. Start event for the progress bar
+            await _emit_to_all({"type": "start", "total": job.n_trial})
 
-                # 2. Only perform the heavy disk scan if the job is actually active
-                last_reported = [0]
+            # 2. Only perform the heavy disk scan if the job is actually active
+            last_reported = [0]
 
-                def sync_reporter(pct: float) -> None:
-                    if pct >= last_reported[0] + 5 or pct >= 100:
-                        last_reported[0] = int(pct // 5) * 5
-                        asyncio.run_coroutine_threadsafe(
-                            _emit_to_all({"type": "progress", "value": pct}), loop
-                        )
+            def sync_reporter(pct: float) -> None:
+                if pct >= last_reported[0] + 5 or pct >= 100:
+                    last_reported[0] = int(pct // 5) * 5
+                    asyncio.run_coroutine_threadsafe(
+                        _emit_to_all({"type": "progress", "value": pct}), loop
+                    )
 
-                await loop.run_in_executor(
-                    None,
-                    functools.partial(
-                        job.refresh_from_disk,
-                        progress_callback=sync_reporter,
-                        persist=False,
-                    ),
-                )
+            await loop.run_in_executor(
+                None,
+                functools.partial(
+                    job.refresh_from_disk,
+                    progress_callback=sync_reporter,
+                    persist=False,
+                ),
+            )
 
-                # 3. Always send the "final" state to everyone
-                # worked out off the event loop: with thousands of trials it takes a good part of a second, which held up every other request, the page's connection check among them
-                final_data = await loop.run_in_executor(None, job.to_monitor_json)
-                await _emit_to_all({"type": "progress", "value": 100})
-                await _emit_to_all({"type": "final", "status": final_data})
+            # 3. Always send the "final" state to everyone
+            # worked out off the event loop: with thousands of trials it takes a good part of a second, which held up every other request, the page's connection check among them
+            final_data = await loop.run_in_executor(None, job.to_monitor_json)
+            await _emit_to_all({"type": "progress", "value": 100})
+            await _emit_to_all({"type": "final", "status": final_data})
 
-                # Mark everyone as synced
-                synced_connections.update(ACTIVE_CONNECTIONS)
+            # Mark everyone as synced
+            synced_connections.update(ACTIVE_CONNECTIONS)
 
-            # Cleanup synced set when clients disconnect
-            synced_connections &= ACTIVE_CONNECTIONS
+        # Cleanup synced set when clients disconnect
+        synced_connections &= ACTIVE_CONNECTIONS
 
-        except asyncio.CancelledError:
-            break
         await asyncio.sleep(AUTOREFRESH_PERIOD)
 
 

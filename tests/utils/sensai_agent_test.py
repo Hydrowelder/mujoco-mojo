@@ -2661,6 +2661,31 @@ class TestChatRoute:
         }
         await asyncio.wait_for(app(scope, receive, send), 5)
 
+    def test_a_finished_chat_request_is_left_to_close_its_streams(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        closed: list[bool] = []
+
+        async def slow_close() -> None:
+            await asyncio.sleep(0.05)
+            closed.append(True)
+
+        async def stream(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            yield "Done."
+
+        monkeypatch.setattr(sensai_router, "close_abandoned_streams", slow_close)
+        monkeypatch.setattr(
+            sensai_router,
+            "build_fallback_model",
+            lambda: FunctionModel(stream_function=stream),
+        )
+
+        client.post("/sensai/chat", json={"message": "hi"})
+
+        assert closed == [True]
+
     def test_a_chat_request_the_browser_drops_stops_the_model(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:

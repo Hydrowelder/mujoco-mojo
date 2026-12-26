@@ -52,16 +52,16 @@ class _Child:
     many: bool
 
 
-def _leaves(annotation: Any) -> tuple[Any, ...]:
+def _leaves(annotation: Any) -> list[Any]:
     """The types an annotation allows, with `Annotated`, unions and `None` removed. Lists and tuples are kept whole."""
     origin = get_origin(annotation)
     if origin is Annotated:
         return _leaves(get_args(annotation)[0])
     if origin in (Union, types.UnionType):
-        return tuple(leaf for arg in get_args(annotation) for leaf in _leaves(arg))
+        return [leaf for arg in get_args(annotation) for leaf in _leaves(arg)]
     if annotation is type(None):
-        return ()
-    return (annotation,)
+        return []
+    return [annotation]
 
 
 def _models(annotation: Any) -> tuple[type[XMLModel], ...]:

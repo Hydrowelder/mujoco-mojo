@@ -1,0 +1,487 @@
+{#
+    the filter stack of a plotted signal, shared by the x-axis filter panel and each y signal's settings
+    (_series_panel.html). both edit a draft called `temp` and set `isDirty`, and differ only in what is passed in
+#}
+{% from 'partials/trial_viewer/_macros.html' import grouped_options, field_help_icon, filter_col_value %}
+
+{# the Add button and its list of filter types. `open` and `expanded` name the page's own state, `add_args` is what
+addFilterToTemp takes, and `width` sizes the list #}
+{% macro filter_add_menu(open, expanded, add_args, width) %}
+<div class="relative"
+     @click.away="{{ open }} = false">
+    <button @click="{{ open }} = !{{ open }}"
+            data-tour="Add filter"
+            data-about="Lists the filters that can be added"
+            class="btn-secondary flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-mono font-bold">
+        <svg class="w-3 h-3"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="3"
+                  d="M12 4v16m8-8H4" />
+        </svg>
+        Add
+    </button>
+    <div x-show="{{ open }}"
+         data-tour="Filter types"
+         data-about="Adds the filter picked from the list"
+         data-tour-when="after pressing Add filter"
+         x-transition
+         class="absolute right-0 top-full mt-1 {{ width }} bg-surface border border-line rounded-lg shadow-2xl z-700 max-h-72 overflow-y-auto custom-scrollbar">
+        <template x-for="group in groupedFilterSchemas"
+                  :key="group.category">
+            <div>
+                <div class="px-3 py-1 text-sm font-bold uppercase tracking-widest text-ink-muted bg-well sticky top-0"
+                     x-text="group.category"></div>
+                <template x-for="schema in group.schemas"
+                          :key="schema.type">
+                    <button @click="addFilterToTemp({{ add_args }}); isDirty = true; {{ open }} = false; {{ expanded }} = (temp.filters ?? []).length - 1"
+                            :disabled="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation')"
+                            :class="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-control'"
+                            class="w-full text-left px-3 py-2.5 border-b last:border-none border-subtle">
+                        <span class="block text-xs font-mono font-black text-accent-500 uppercase mb-0.5"
+                              x-text="schema.type.replace(/_/g, ' ')"></span>
+                        <span class="block text-xs text-ink-secondary leading-snug"
+                              x-text="schema.description"></span>
+                        <span x-show="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation')"
+                              class="block text-xs text-danger-500 font-mono mt-0.5">Only one per stack (use the Lab for
+                            multiple)</span>
+                    </button>
+                </template>
+            </div>
+        </template>
+    </div>
+</div>
+{% endmacro %}
+
+{# the filters in the stack, each with its controls and parameters. `expanded` names the state holding the open one,
+`column` is the expression for the filtered signal, `axis` and `area` name the controls for the tutorial, and `whose`
+is how their descriptions call the filter. the parameter dropdowns are teleported so no scrolling list clips them #}
+{% macro filter_entries(expanded, column, axis, area, whose) %}
+<template x-for="(f, fi) in (temp.filters ?? [])"
+          :key="fi">
+    <div class="rounded-md border transition-all"
+         :class="f.enabled !== false ? 'border-control bg-well dark:bg-well/30' : 'border-subtle opacity-40'">
+        <!-- header row -->
+        <div class="flex items-center gap-1.5 px-2 py-1.5">
+            <!-- reorder -->
+            <div class="flex flex-col shrink-0">
+                <button @click="moveFilterInTemp(temp, fi, -1); isDirty = true" aria-label="Move filter up"
+                        data-tour="Move filter up"
+                        data-about="Applies the filter earlier than the one above it"
+                        :disabled="fi === 0"
+                        class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-end justify-center">
+                    <svg class="w-3 h-3"
+                         fill="none"
+                         stroke="currentColor"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="3"
+                              d="M5 15l7-7 7 7" />
+                    </svg>
+                </button>
+                <button @click="moveFilterInTemp(temp, fi, 1); isDirty = true" aria-label="Move filter down"
+                        data-tour="Move filter down"
+                        data-about="Applies the filter later than the one below it"
+                        :disabled="fi >= (temp.filters ?? []).length - 1"
+                        class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-start justify-center">
+                    <svg class="w-3 h-3"
+                         fill="none"
+                         stroke="currentColor"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="3"
+                              d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
+            </div>
+            <!-- type badge -->
+            <span class="text-xs font-mono font-black px-1.5 py-0.5 rounded bg-accent-500/10 text-accent-500 dark:text-accent-400 uppercase shrink-0"
+                  x-text="f.type.replace(/_/g, ' ')"></span>
+            <!-- param summary -->
+            <span class="flex-1 text-xs font-mono text-ink-secondary truncate min-w-0"
+                  x-text="getFilterSummary(f)"></span>
+            <!-- expand params -->
+            <button @click="{{ expanded }} = ({{ expanded }} === fi) ? null : fi" aria-label="Filter settings"
+                    data-tour="Filter settings"
+                    data-about="Shows the values the filter takes"
+                    data-tour-when="for a filter with settings"
+                    x-show="(getFilterSchema(f.type)?.params ?? []).length > 0"
+                    :class="{{ expanded }} === fi ? 'text-accent-500' : 'text-ink-secondary'"
+                    class="hover:text-accent-500 transition-colors shrink-0">
+                <svg class="w-3.5 h-3.5 transition-transform"
+                     :class="{{ expanded }} === fi ? 'rotate-180' : ''"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="3"
+                          d="M19 9l-7 7-7-7" />
+                </svg>
+            </button>
+            <!-- enable toggle -->
+            <button @click="f.enabled = (f.enabled !== false) ? false : true; isDirty = true" aria-label="Turn filter on or off"
+                    data-tour="Turn filter on or off"
+                    data-about="Keeps the filter in the stack but skips it when off"
+                    :class="f.enabled !== false ? 'text-accent-500' : 'text-ink-disabled'"
+                    :title="f.enabled !== false ? 'Disable filter' : 'Enable filter'"
+                    class="transition-colors shrink-0">
+                <svg class="w-3.5 h-3.5"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor">
+                    <circle cx="12"
+                            cy="12"
+                            r="5"
+                            :fill="f.enabled !== false ? 'currentColor' : 'none'"
+                            stroke-width="2" />
+                </svg>
+            </button>
+            <!-- duplicate -->
+            <button @click="duplicateFilterInTemp(temp, fi); isDirty = true; {{ expanded }} = fi + 1" aria-label="Duplicate filter"
+                    data-tour="Duplicate filter"
+                    data-about="Adds a copy of the filter below it"
+                    title="Duplicate filter"
+                    class="text-ink-secondary hover:text-accent-500 transition-colors shrink-0">
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
+                    <rect x="9"
+                          y="9"
+                          width="13"
+                          height="13"
+                          rx="2"
+                          stroke-width="2" />
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="2"
+                          d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+                </svg>
+            </button>
+            <!-- delete -->
+            <button @click="removeFilterFromTemp(temp, fi); isDirty = true; if({{ expanded }} === fi) {{ expanded }} = null" aria-label="Remove filter"
+                    data-tour="Remove filter"
+                    data-about="Takes the filter out of the stack"
+                    class="text-ink-secondary hover:text-danger-500 transition-colors shrink-0">
+                <svg class="w-3.5 h-3.5"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="3"
+                          d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+        <!-- param editor -->
+        <div x-show="{{ expanded }} === fi"
+             data-tour="Filter parameters"
+             data-about="Sets the values the filter takes"
+             data-tour-when="after pressing Filter settings"
+             x-transition
+             class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
+            <template x-for="param in (getFilterSchema(f.type)?.params ?? [])"
+                      :key="param.name">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-mono text-ink-secondary uppercase tracking-wide w-20 shrink-0"
+                          x-text="param.name"></span>
+                    {{ field_help_icon("plotFilterFieldHelp(f.type, param.name)", teleport=True) }}
+                    <template x-if="param.type === 'int'">
+                        <input type="text"
+                               :value="f[param.name]" :aria-label="param.name"
+                               @keydown="!/^[0-9]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
+                               @change="setFilterParamOnTemp(temp, fi, param.name, parseInt($event.target.value)); isDirty = true"
+                               inputmode="numeric"
+                               class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right" />
+                    </template>
+                    <template x-if="param.type === 'float'">
+                        <input type="text"
+                               :value="f[param.name]" :aria-label="param.name"
+                               @keydown.enter.prevent="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v ?? ''; } else $event.target.select()"
+                               @blur="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
+                               class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right"
+                               title="Supports arithmetic: e.g. 180/pi, sqrt(2), sin(0.5)" />
+                    </template>
+                    {{ filter_col_value() }}
+                    <template x-if="param.type === 'bool'">
+                        <input type="checkbox"
+                               :checked="f[param.name]" :aria-label="param.name"
+                               @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.checked); isDirty = true"
+                               class="rounded accent-accent-500 w-4 h-4" />
+                    </template>
+                    <!-- UnitFilter dropdowns for fromUnit / toUnit -->
+                    <template x-if="param.type === 'string' && f.type === 'unit'"
+                              data-tour-when="for a filter that takes a unit">
+                        <div class="flex-1"
+                             x-data="{ uOpen: false, uCoords: { top: 0, left: 0, width: 0 } }"
+                             @click.away="uOpen = false">
+                            <button x-ref="uBtn"
+                                    data-tour="{{ axis }} filter unit"
+                                    data-about="Picks the unit {{ whose }} converts"
+                                    @click="const r = $refs.uBtn.getBoundingClientRect(); uCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; uOpen = !uOpen"
+                                    class="dropdown-trigger-sm">
+                                <span class="text-xs"
+                                      x-text="f[param.name] || '- select -'"></span>
+                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                     :class="uOpen ? 'rotate-180' : ''"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          stroke-width="3"
+                                          d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <template x-teleport="body">
+                                <div x-show="uOpen"
+                                     data-tour="Unit choices"
+                                     data-about="Lists the units the filter can convert between"
+                                     data-tour-area="{{ area }}"
+                                     data-tour-opener="{{ axis }} filter unit"
+                                     data-tour-when="after pressing a filter's unit"
+                                     x-transition
+                                     @click.stop
+                                     @click.away="uOpen = false"
+                                     :style="`position:absolute;top:${uCoords.top}px;left:${uCoords.left}px;width:14rem;`"
+                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800 max-h-72 overflow-y-auto custom-scrollbar"
+                                     style="display:none;">
+                                    <button @click="setFilterParamOnTemp(temp, fi, param.name, ''); isDirty = true; uOpen = false"
+                                            class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control">
+                                        - select -
+                                    </button>
+                                    {{ grouped_options("getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[" ~ column ~ "]?.dimension)", "units", "unit",
+                                                       active="f[param.name] === unit",
+                                                       pick="setFilterParamOnTemp(temp, fi, param.name, unit); isDirty = true; uOpen = false",
+                                                       size="text-xs") }}
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <!-- regular string input for non-unit params -->
+                    <template x-if="param.type === 'string' && f.type !== 'unit'">
+                        <input type="text"
+                               :value="f[param.name]" :aria-label="param.name"
+                               @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
+                               class="input-field flex-1 px-2 py-1 text-xs" />
+                    </template>
+                    <!-- select dropdown for enum params -->
+                    <template x-if="param.type === 'select'">
+                        <select :value="f[param.name]" :aria-label="param.name"
+                                @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
+                                class="input-field flex-1 px-2 py-1 text-xs">
+                            <template x-for="opt in (param.options ?? [])"
+                                      :key="opt">
+                                <option :value="opt"
+                                        :selected="f[param.name] === opt"
+                                        x-text="opt"></option>
+                            </template>
+                        </select>
+                    </template>
+                    <!-- column reference dropdown -->
+                    <template x-if="param.type === 'col'"
+                              data-tour-when="for a filter that takes a signal">
+                        <div class="flex-1 relative"
+                             x-data="{ cOpen: false, cSearch: '', cCoords: { top: 0, left: 0, width: 0 } }"
+                             @click.away="cOpen = false">
+                            <button x-ref="cBtn"
+                                    data-tour="{{ axis }} filter signal"
+                                    data-about="Picks the signal {{ whose }} works against"
+                                    @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; cOpen = !cOpen"
+                                    class="dropdown-trigger-sm">
+                                <span class="text-xs truncate"
+                                      x-text="f[param.name] || '- none -'"></span>
+                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                     :class="cOpen ? 'rotate-180' : ''"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          stroke-width="3"
+                                          d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <template x-teleport="body">
+                                <div x-show="cOpen"
+                                     data-tour="Signal choices"
+                                     data-about="Lists the signals the filter can work against"
+                                     data-tour-area="{{ area }}"
+                                     data-tour-opener="{{ axis }} filter signal"
+                                     data-tour-when="after pressing a filter's signal"
+                                     x-transition
+                                     @click.stop
+                                     @click.away="cOpen = false"
+                                     :style="`position:absolute;top:${cCoords.top}px;left:${cCoords.left}px;width:14rem;`"
+                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     style="display:none;">
+                                    <div class="p-1.5 border-b border-subtle">
+                                        <input type="text"
+                                               x-model="cSearch" aria-label="Filter signals"
+                                               placeholder="Filter..."
+                                               class="input-field w-full px-2 py-1 text-xs" />
+                                    </div>
+                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                        <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; cOpen = false"
+                                                :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                            - none (use dt) -
+                                        </button>
+                                        <template x-for="c in [...columns.filter(c => !cSearch || c.toLowerCase().includes(cSearch.toLowerCase()))].sort((a,b) => a==='time' ? -1 : b==='time' ? 1 : 0)"
+                                                  :key="c">
+                                            <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; cOpen = false"
+                                                    :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    x-text="c">
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <template x-if="param.type === 'quat_col'"
+                              data-tour-when="for a filter that takes a quaternion">
+                        <div class="flex-1 relative"
+                             x-data="{ qOpen: false, qSearch: '', qCoords: { top: 0, left: 0, width: 0 } }"
+                             @click.away="qOpen = false">
+                            <button x-ref="qBtn"
+                                    data-tour="{{ axis }} filter quaternion"
+                                    data-about="Picks the quaternion {{ whose }} rotates by"
+                                    @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; qOpen = !qOpen"
+                                    class="dropdown-trigger-sm">
+                                <span class="text-xs truncate"
+                                      x-text="f[param.name] || '- select -'"></span>
+                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                     :class="qOpen ? 'rotate-180' : ''"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          stroke-width="3"
+                                          d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <template x-teleport="body">
+                                <div x-show="qOpen"
+                                     data-tour="Quaternion choices"
+                                     data-about="Lists the quaternions the filter can rotate by"
+                                     data-tour-area="{{ area }}"
+                                     data-tour-opener="{{ axis }} filter quaternion"
+                                     data-tour-when="after pressing a filter's quaternion"
+                                     x-transition
+                                     @click.stop
+                                     @click.away="qOpen = false"
+                                     :style="`position:absolute;top:${qCoords.top}px;left:${qCoords.left}px;width:14rem;`"
+                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     style="display:none;">
+                                    <div class="p-1.5 border-b border-subtle">
+                                        <input type="text"
+                                               x-model="qSearch" aria-label="Filter orientations"
+                                               placeholder="Filter..."
+                                               class="input-field w-full px-2 py-1 text-xs" />
+                                    </div>
+                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                        <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; qOpen = false"
+                                                :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                            - none (no rotation) -
+                                        </button>
+                                        <template x-for="c in availableQuats.filter(c => !qSearch || c.toLowerCase().includes(qSearch.toLowerCase()))"
+                                                  :key="c">
+                                            <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; qOpen = false"
+                                                    :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    x-text="c">
+                                            </button>
+                                        </template>
+                                        <p x-show="availableQuats.length === 0"
+                                           class="px-3 py-2 text-xs font-mono italic text-ink-secondary">
+                                            No quaternions available</p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <template x-if="param.type === 'vec_col'"
+                              data-tour-when="for a filter that takes a vector">
+                        <div class="flex-1 relative"
+                             x-data="{ oOpen: false, oSearch: '', oCoords: { top: 0, left: 0, width: 0 } }"
+                             @click.away="oOpen = false">
+                            <button x-ref="oBtn"
+                                    data-tour="{{ axis }} filter vector"
+                                    data-about="Picks the vector {{ whose }} measures from"
+                                    @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; oOpen = !oOpen"
+                                    class="dropdown-trigger-sm">
+                                <span class="text-xs truncate"
+                                      x-text="f[param.name] || '- none -'"></span>
+                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                     :class="oOpen ? 'rotate-180' : ''"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          stroke-width="3"
+                                          d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                            <template x-teleport="body">
+                                <div x-show="oOpen"
+                                     data-tour="Vector choices"
+                                     data-about="Lists the vectors the filter can measure from"
+                                     data-tour-area="{{ area }}"
+                                     data-tour-opener="{{ axis }} filter vector"
+                                     data-tour-when="after pressing a filter's vector"
+                                     x-transition
+                                     @click.stop
+                                     @click.away="oOpen = false"
+                                     :style="`position:absolute;top:${oCoords.top}px;left:${oCoords.left}px;width:14rem;`"
+                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     style="display:none;">
+                                    <div class="p-1.5 border-b border-subtle">
+                                        <input type="text"
+                                               x-model="oSearch" aria-label="Filter origins"
+                                               placeholder="Filter..."
+                                               class="input-field w-full px-2 py-1 text-xs" />
+                                    </div>
+                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                        <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; oOpen = false"
+                                                :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
+                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                            - none (no translation) -
+                                        </button>
+                                        <template x-for="c in rotateableVectors.filter(c => !oSearch || c.toLowerCase().includes(oSearch.toLowerCase()))"
+                                                  :key="c">
+                                            <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; oOpen = false"
+                                                    :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
+                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    x-text="c">
+                                            </button>
+                                        </template>
+                                        <p x-show="rotateableVectors.length === 0"
+                                           class="px-3 py-2 text-xs font-mono italic text-ink-secondary">
+                                            No vectors available</p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </div>
+</template>
+<p x-show="(temp.filters ?? []).length === 0"
+   class="text-xs font-mono italic text-ink-secondary text-center py-2 border border-dashed border-control rounded-md">
+    No filters - raw signal
+</p>
+{% endmacro %}

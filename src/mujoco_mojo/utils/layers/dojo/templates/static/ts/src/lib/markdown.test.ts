@@ -134,6 +134,20 @@ describe("renderMarkdown", () => {
       expect(renderMarkdown("<javascript:alert(1)>")).toBe("<p>javascript:alert(1)</p>\n");
     });
 
+    it("draws a key combination as keys, also in bold", () => {
+      expect(renderMarkdown("Press **Ctrl+G** or Ctrl+Shift+G.")).toBe(
+        "<p>Press <strong><kbd>Ctrl</kbd>+<kbd>G</kbd></strong> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>.</p>\n",
+      );
+      expect(renderMarkdown("⌘+click")).toBe("<p><kbd>⌘</kbd>+<kbd>click</kbd></p>\n");
+    });
+
+    it("leaves code, sums and words that only look like keys as written", () => {
+      expect(renderMarkdown("`Ctrl+G`")).toBe('<p><code class="md-inline-code">Ctrl+G</code></p>\n');
+      for (const text of ["x+y", "Alt+titude", "XCtrl+G", "Shift + enter the value"]) {
+        expect(renderMarkdown(text), text).not.toContain("<kbd>");
+      }
+    });
+
     it("keeps an autolink and a bare web address", () => {
       expect(renderMarkdown("<https://a.b>")).toBe(`<p><a href="https://a.b"${NEW_TAB}>https://a.b</a></p>\n`);
       expect(renderMarkdown("www.example.com")).toBe(

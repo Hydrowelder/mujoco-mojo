@@ -1,6 +1,7 @@
 // what is wrong with the open lab, as the server finds it (dojo/lab_problems.py), for its nodes and the toolbar list
 
 import type { LabSchema } from "./lab";
+import { byCodeUnit } from "./sort";
 
 // how long the canvas has to be left alone before it is looked at
 export const PROBLEM_WAIT_MS = 600;
@@ -31,7 +32,7 @@ export function problemKey(graph: object, trialId: string, schemas: LabSchema[])
   const { nodes = [], links = [] } = graph as SerializedGraph;
   return JSON.stringify([
     trialId,
-    schemas.map((s) => `${s.name}:${s.revision}`).sort(),
+    schemas.map((s) => `${s.name}:${s.revision}`).sort(byCodeUnit),
     // an expression reads an input by the name it was renamed to
     nodes.map((n) => [n.id, n.type, n.properties, n.inputs?.map((i) => [i.link, i.label]), !!n.flags?.bypass]),
     links,

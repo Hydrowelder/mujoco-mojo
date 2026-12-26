@@ -1307,9 +1307,9 @@ class JobStatus(MojoBaseModel):
             return None
         rows = []
         for row in summary:
-            if row["pass_rate"] == 1.0:
+            if row["pass_rate"] >= 1.0:
                 icon = "✅"
-            elif row["pass_rate"] == 0.0:
+            elif row["pass_rate"] <= 0.0:
                 icon = "❌"
             else:
                 icon = "⚠️"

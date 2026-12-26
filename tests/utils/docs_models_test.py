@@ -37,7 +37,8 @@ def test_the_committed_models_are_current(generator: ModuleType) -> None:
 def test_rendering_is_deterministic(generator: ModuleType) -> None:
     """A model that changed between runs would make the staleness check fail on every push."""
     for name in generator.EXAMPLES:
-        assert generator.render(name) == generator.render(name)
+        first = generator.render(name)
+        assert generator.render(name) == first
 
 
 def test_the_models_stand_on_their_own(generator: ModuleType) -> None:

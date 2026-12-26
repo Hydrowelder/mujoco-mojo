@@ -39,6 +39,7 @@ describe("what a control is called", () => {
     page('<label>Hover <button title="Reset to default"></button></label><button id="pick">Closest</button>');
     expect(controlName(document.getElementById("pick")!)).toBe("Hover");
     expect(only('<span class="field-label">Sort by</span><div><button>Trial number</button></div>')).toBe("Sort by");
+    expect(only('<span data-caption>Gridlines</span><button>Major</button>')).toBe("Gridlines");
     expect(only('<label>Show Spikes</label><div><button class="toggle"></button></div>')).toBe("Show Spikes");
   });
 

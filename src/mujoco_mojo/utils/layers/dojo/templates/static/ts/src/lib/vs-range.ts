@@ -9,13 +9,13 @@ export interface TrialBounds {
 
 // the number in a trial id such as `trial_007`
 export function trialNumber(id: string): number {
-  return parseInt(id.split("_").pop() ?? "");
+  return Number.parseInt(id.split("_").pop() ?? "");
 }
 
 // shared by every vs-range preset so "the actual set of trial numbers that
 // exist" has exactly one computation. null when there are none
 export function trialBounds(allTrials: string[]): TrialBounds | null {
-  const nums = allTrials.map(trialNumber).filter((n) => !isNaN(n));
+  const nums = allTrials.map(trialNumber).filter((n) => !Number.isNaN(n));
   if (!nums.length) return null;
   return { min: Math.min(...nums), max: Math.max(...nums) };
 }

@@ -314,9 +314,12 @@ def _format_filter_error(exc: Exception) -> str:
     m = re.match(r"Value error, Unknown unit definition: '(.+?)' is not defined", msg)
     if m:
         return f"Unknown unit '{m.group(1)}'"
-    m = re.match(r"Value error, Incompatible units: (.+?) and (.+?) \(", msg)
-    if m:
-        return f"Incompatible units: {m.group(1)} → {m.group(2)}"
+    units = msg.removeprefix("Value error, Incompatible units: ")
+    if units != msg:
+        source, found_and, rest = units.partition(" and ")
+        target, found_dimensions, _ = rest.partition(" (")
+        if found_and and found_dimensions:
+            return f"Incompatible units: {source} → {target}"
 
     # ── Generic model validator (custom @model_validator) ─────────────────
     if msg.startswith("Value error, "):
@@ -336,7 +339,9 @@ def _format_filter_error(exc: Exception) -> str:
         return "Unknown filter type - check filter configuration"
 
     # ── Fallback: clean up the raw Pydantic message ───────────────────────
-    clean = re.sub(r"\s*\[type=\w+.*?\]\s*$", "", msg).strip()
+    clean = msg.strip()
+    if clean.endswith("]"):
+        clean = clean.partition("[type=")[0].strip()
     clean = clean.removeprefix("Value error,").strip()
     return (
         f"{prefix}{clean}"

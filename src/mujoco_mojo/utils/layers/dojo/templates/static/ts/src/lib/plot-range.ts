@@ -14,7 +14,7 @@ export function selectVsDatasets(
   const pinnedSet = new Set(pinned);
   const selected: Dataset[] = [];
   Object.entries(vsDatasets).forEach(([vsId, dataset]) => {
-    const n = parseInt(vsId.split("_").pop() ?? "");
+    const n = Number.parseInt(vsId.split("_").pop() ?? "");
     if ((n >= start && n <= end) || pinnedSet.has(n)) selected.push(dataset);
   });
   return selected;

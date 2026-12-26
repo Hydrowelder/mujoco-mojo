@@ -35,7 +35,7 @@ _IMAGE_INLINE = re.compile(r"!\[(?P<alt>[^\]]*)\]\([^)]*\)(?:\{[^}]*\})?")
 _LINK_ATTRS = re.compile(r"(\]\([^)]*\))\{[^}]*\}")
 _AUTOREF = re.compile(r"\[(?P<text>[^\]]+)\]\[[\w.]+\]")
 """A cross-reference to the API reference, `[text][package.module.Name]`, which only the site can follow: the text is what a reader sees."""
-_ICON = re.compile(r"\s*:(?:material|fontawesome|octicons|simple)-[a-z0-9-]+:")
+_ICON = re.compile(r":(?:material|fontawesome|octicons|simple)-[a-z0-9-]+:")
 _ICON_WORDS = {":material-check:": "yes", ":material-close:": "no"}
 """Icons that are all a table cell says, so a reader without them needs the word."""
 _KEYS = re.compile(r"\+\+(?P<keys>[a-z0-9][a-z0-9-]*(?:\+[a-z0-9-]+)*)\+\+")
@@ -102,7 +102,9 @@ def _clean_prose(lines: list[str]) -> list[str]:
         )
         for icon, word in _ICON_WORDS.items():
             line = line.replace(icon, word)
-        out.append(_ICON.sub("", line))
+        # an icon goes with the blanks before it, which a pattern for both would read over and over
+        *before, last = _ICON.split(line)
+        out.append("".join(part.rstrip() for part in before) + last)
     return out
 
 

@@ -57,7 +57,7 @@ class OpenGLBackend:
             raise RuntimeError("The viewer is not open")
         sim = viewer._get_sim()
         if sim:
-            if viewer.user_scn and state.data.time == 0.0:
+            if viewer.user_scn and state.data.time <= 0.0:
                 # ensure the custom visual layer is wiped on every model reload
                 with viewer.lock():
                     viewer.user_scn.ngeom = 0

@@ -123,6 +123,7 @@ import {
   type TreeSortDirection,
 } from "./lib/tree";
 import { themeColor, themeColorAlpha } from "./lib/theme-colors";
+import { byCodeUnit } from "./lib/sort";
 import {
   newTabId,
   loadTabsFromStorage,
@@ -368,6 +369,7 @@ import {
 } from "./lib/resize";
 import { collectSchemaDiagnostics } from "./lib/schema-validate";
 import { createToastMixin } from "./lib/toast";
+import { slowLoadMessage, whenSlow } from "./lib/slow-load";
 import type { AlpineMagics } from "./types/global";
 import type {
   Annotation,
@@ -749,6 +751,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     xAxisFilterFingerprint: "[]" as string,
     // deduplicates filter error toasts so VS mode (N parallel fetches) shows each error once
     _shownFilterErrors: new Set<string>(),
+    _warnedSlowLoad: false,
     // in-progress signal editor edits that survive closing/reopening the panel
     signalDrafts: {} as Record<
       string,
@@ -1234,7 +1237,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async deleteLabFolder(path: string) {
       window.mojoLabFlushSnapshot?.();
       // it takes the empty folders in it along, which undo has to make again, outermost first
-      const held = this.labFolders.filter((f) => f === path || f.startsWith(`${path}/`)).sort();
+      const held = this.labFolders.filter((f) => f === path || f.startsWith(`${path}/`)).sort(byCodeUnit);
       if (!(await this._deleteLabFolder(path))) return;
       this._recordFileStep(
         async () => {
@@ -1496,6 +1499,15 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         }
       }
       return result;
+    },
+
+    // for a load the user is waiting on. the notice is given once, so it does not nag
+    _timedLoad<T>(load: Promise<T>): Promise<T> {
+      return whenSlow(load, () => {
+        if (this._warnedSlowLoad) return;
+        this._warnedSlowLoad = true;
+        this.notify(slowLoadMessage(this.vs.enabled || this.vsDraft.enabled), "info");
+      });
     },
 
     async _buildPickers() {
@@ -1793,7 +1805,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     get currentTrialNum(): number {
-      return parseInt(this.trialId.split("_").pop() ?? "0");
+      return Number.parseInt(this.trialId.split("_").pop() ?? "0");
     },
 
     // same success/failure/error outcome classification vsChipClass() uses
@@ -2038,7 +2050,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           "media-video-player",
         ) as HTMLVideoElement | null;
         const plotEl = plotAreaEl();
-        if (video && plotEl && video.duration > 0 && !isNaN(video.duration)) {
+        if (video && plotEl && video.duration > 0 && !Number.isNaN(video.duration)) {
           const fullLayout = plotEl._fullLayout;
           if (fullLayout) {
             const [xMin, xMax] = fullLayout.xaxis.range;
@@ -2142,8 +2154,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       if (!wrapper) return;
       const startX = e.clientX;
       const startY = e.clientY;
-      const startLeft = parseInt(wrapper.style.left) || 8;
-      const startTop = parseInt(wrapper.style.top) || 8;
+      const startLeft = Number.parseInt(wrapper.style.left) || 8;
+      const startTop = Number.parseInt(wrapper.style.top) || 8;
       const card = wrapper.parentElement;
       if (canvas) canvas.style.cursor = "grabbing";
       const onMove = (ev: MouseEvent) => {
@@ -2504,9 +2516,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         ? "dark"
         : "light";
       const currentNum = trialNumber(this.trialId);
-      this.warpId = isNaN(currentNum) ? null : currentNum;
+      this.warpId = Number.isNaN(currentNum) ? null : currentNum;
       // tells SensAI which trial is being looked at, before anything else loads
-      (Alpine.store("dojo") as DojoStore).trialNum = isNaN(currentNum) ? null : currentNum;
+      (Alpine.store("dojo") as DojoStore).trialNum = Number.isNaN(currentNum) ? null : currentNum;
       void this.fetchTrialStatus();
       void this.fetchTrialLogs();
       void this.fetchMediaFiles();
@@ -2611,8 +2623,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       try {
         const initialCols = activeColumns(this.config);
         const fetchedUnitSystem = this.config.displayUnitSystem;
-        const response = await this.fetchTrialData(this.trialId, initialCols);
-        this.columns = response.columns.all.sort();
+        const response = await this._timedLoad(this.fetchTrialData(this.trialId, initialCols));
+        this.columns = response.columns.all.sort(byCodeUnit);
         this.rotateableVectors = response.columns.rotatable_vectors ?? [];
         this.columnMetadata = response.columns.column_metadata ?? {};
         this._publishColumnManifest();
@@ -2812,7 +2824,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             const video = document.getElementById(
               "media-video-player",
             ) as HTMLVideoElement | null;
-            if (!video || !video.duration || isNaN(video.duration)) return;
+            if (!video || !video.duration || Number.isNaN(video.duration)) return;
             const fullLayout = plotEl._fullLayout;
             if (!fullLayout) return;
             const rect = plotEl.getBoundingClientRect();
@@ -3244,7 +3256,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             if (this.data) delete this.data[col];
           });
           this.vsDatasets = {};
-          const resp = await this.fetchTrialData(this.trialId, plan.colsToRefetch);
+          const resp = await this._timedLoad(this.fetchTrialData(this.trialId, plan.colsToRefetch));
           this.data = { ...(this.data ?? {}), ...resp.data };
           if (this.vs.enabled) await this.syncVsRange();
         }
@@ -3266,7 +3278,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         );
         if (uncached.length > 0) {
           try {
-            const resp = await this.fetchTrialData(this.trialId, uncached);
+            const resp = await this._timedLoad(this.fetchTrialData(this.trialId, uncached));
             this.data = { ...(this.data ?? {}), ...resp.data };
           } catch {
             // non-critical: the trace stays empty until the background loader gets to it
@@ -3547,7 +3559,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           (_id, n) => n === currentNum,
         );
 
-        await Promise.all(
+        await this._timedLoad(Promise.all(
           targetIds.map(async (id) => {
             const existing = this.vsDatasets[id];
             if (vsNeedsFetch(existing, activeCols)) {
@@ -3558,7 +3570,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
               };
             }
           }),
-        );
+        ));
 
         this.vsDatasets = { ...this.vsDatasets };
         this.vs.range = [start, end];

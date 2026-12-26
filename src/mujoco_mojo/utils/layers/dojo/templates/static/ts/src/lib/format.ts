@@ -1,5 +1,13 @@
 import type { DistEntry } from "../models";
 
+// a decimal without the zeros that end its fraction, and without the point when none is left
+export function trimZeros(text: string): string {
+  // an exponent's zeros are part of the number
+  if (!text.includes(".") || text.includes("e")) return text;
+  // the lookbehind starts the match at the first zero of a run only, so a long run is read once
+  return text.replace(/(?<!0)0+$/, "").replace(/\.$/, "");
+}
+
 // Formats a number like Python's `g` format: regular decimal notation for
 // "normal" magnitudes, scientific notation for very small/large values, with
 // trailing zeros trimmed.
@@ -10,11 +18,10 @@ export function formatNum(value: number | null | undefined, sigDigits = 4): stri
 
   const abs = Math.abs(value);
   if (abs < 1e-4 || abs >= 10 ** sigDigits) {
-    return value
-      .toExponential(Math.max(sigDigits - 1, 0))
-      .replace(/\.?0+e/, "e");
+    const [mantissa = "", exponent = ""] = value.toExponential(Math.max(sigDigits - 1, 0)).split("e");
+    return `${trimZeros(mantissa)}e${exponent}`;
   }
-  return parseFloat(value.toPrecision(sigDigits)).toString();
+  return Number.parseFloat(value.toPrecision(sigDigits)).toString();
 }
 
 // Inserts a zero-width space after every "/" and ":" so long signal/frame
@@ -50,7 +57,7 @@ export function formatSigFig(v: number | null): string {
   const abs = Math.abs(v);
   const exp = Math.floor(Math.log10(abs));
   if (exp < -4 || exp >= 4) return v.toExponential(3);
-  return parseFloat(v.toPrecision(4)).toString();
+  return Number.parseFloat(v.toPrecision(4)).toString();
 }
 
 // formats every drawn value for a dist table row, regardless of whether it

@@ -304,7 +304,7 @@
                     @dblclick.stop="startRename(tab.id)"></span>
             </template>
             <template x-if="renamingId === tab.id">
-              <input x-ref="tabNameInput"
+              <input x-ref="tabNameInput" aria-label="Chat name"
                      :value="tab.title"
                      @click.stop
                      @dblclick.stop

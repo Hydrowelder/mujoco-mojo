@@ -238,7 +238,7 @@
                             <div class="flex items-center bg-surface-inset border border-inset rounded-md shadow-sm px-2 py-0.5">
                                 <input type="text"
                                        inputmode="decimal"
-                                       :value="mediaPlaybackRate"
+                                       :value="mediaPlaybackRate" aria-label="Playback speed"
                                        @change="mediaIsScrubbable && (mediaPlaybackRate = Math.max(0.1, Math.min(8, parseFloat($event.target.value) || 1)))"
                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                        :disabled="!mediaIsScrubbable"

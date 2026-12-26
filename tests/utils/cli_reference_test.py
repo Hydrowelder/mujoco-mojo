@@ -401,6 +401,5 @@ class TestRules:
         assert page.startswith("<!-- Written by scripts/gen_cli_reference.py")
 
     def test_rendering_is_deterministic(self, generator: ModuleType) -> None:
-        assert generator.render(small_app(), program="demo") == generator.render(
-            small_app(), program="demo"
-        )
+        first = generator.render(small_app(), program="demo")
+        assert generator.render(small_app(), program="demo") == first

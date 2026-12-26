@@ -64,7 +64,7 @@ function caption(el: Element): string {
   const beside = Array.from(el.parentElement?.children ?? []).filter((c) => c.tagName === "BUTTON");
   if (el.tagName === "BUTTON" && beside.length > 1) return "";
   const before = el.previousElementSibling ?? el.parentElement?.previousElementSibling;
-  return before?.matches("label, .field-label") ? faceText(before) : "";
+  return before?.matches("label, .field-label, [data-caption]") ? faceText(before) : "";
 }
 
 function ownLabel(el: Element): string {

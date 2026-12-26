@@ -1,3 +1,4 @@
+import math
 from typing import Self
 
 import numpy as np
@@ -30,10 +31,10 @@ class GoalMouth(BaseModel):
         """How fast the ball closes on the middle of the goal, or 0 when it is moving away or its heading would cross the goal line outside the mouth."""
         to_goal = np.array(self.center) - position[:2]
         distance = norm(to_goal)
-        if distance == 0.0:
+        if distance <= 0.0:
             return 0.0
         speed = float(np.dot(velocity[:2], to_goal)) / distance
-        if speed <= 0.0 or velocity[self.through] == 0.0:
+        if speed <= 0.0 or math.isclose(velocity[self.through], 0.0, abs_tol=1e-12):
             return 0.0
         # where the ball would cross the goal line if it kept its heading
         time = (self.center[self.through] - position[self.through]) / velocity[

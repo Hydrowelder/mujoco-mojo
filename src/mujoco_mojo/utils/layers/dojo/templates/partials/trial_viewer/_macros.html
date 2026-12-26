@@ -332,9 +332,9 @@ tracking-widest styling every caller's <label> already has - CSS
     });
 })">
             <div class="flex items-center justify-between mb-1">
-                <label class="text-sm font-bold text-ink-secondary uppercase tracking-tight flex items-center gap-1">{{ label }}
+                <span data-caption class="text-sm font-bold text-ink-secondary uppercase tracking-tight flex items-center gap-1">{{ label }}
                     {% if help_expr %}{{ field_help_icon(help_expr) }}{% endif %}
-                </label>
+                </span>
                 <div class="flex gap-1.5">
                     <template x-for="color in plotColors"
                               :key="color">

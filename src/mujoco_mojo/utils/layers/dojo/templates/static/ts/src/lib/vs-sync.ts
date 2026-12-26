@@ -50,7 +50,7 @@ export function vsTargetIds(
 ): string[] {
   const pinnedSet = new Set(pinned);
   return allTrials.filter((id) => {
-    const n = parseInt(id.split("_").pop() ?? "");
+    const n = Number.parseInt(id.split("_").pop() ?? "");
     return ((n >= start && n <= end) || pinnedSet.has(n)) && !exclude(id, n);
   });
 }
@@ -149,7 +149,7 @@ export function vsChipClass(
   errorTrialNums: number[],
   failureTrialNums: number[],
 ): string {
-  const tn = parseInt(trialIdOfChip.split("_").pop() ?? "0");
+  const tn = Number.parseInt(trialIdOfChip.split("_").pop() ?? "0");
   if (trialIdOfChip === currentTrialId)
     return "border-accent-500 text-accent-500 dark:text-accent-400 cursor-default";
   const ring = pinned.includes(tn) ? " ring-2 ring-accent-500" : "";

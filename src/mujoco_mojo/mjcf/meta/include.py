@@ -11,10 +11,6 @@ from mujoco_mojo.utils.log import get_logger
 
 logger = get_logger(__name__)
 
-msg = "The Include class is not implemented. There is no plan to implement as its functionality is duplicated by Attach and that of Python itself. Please contact a MuJoCo Mojo developer."
-logger.error(msg)
-raise NotImplementedError(msg)
-
 __all__ = ["Include"]
 
 
@@ -32,3 +28,9 @@ class Include(XMLModel):
 
     file: DepPath
     """The name of the XML file to be included. The file location is relative to the directory of the main MJCF file. If the file is not in the same directory, it should be prefixed with a relative path."""
+
+
+# the class above is here for the reference to document, and cannot be imported
+msg = "The Include class is not implemented. There is no plan to implement as its functionality is duplicated by Attach and that of Python itself. Please contact a MuJoCo Mojo developer."
+logger.error(msg)
+raise NotImplementedError(msg)

@@ -16,10 +16,6 @@ from mujoco_mojo.utils.utils import is_empty_list
 
 logger = get_logger(__name__)
 
-msg = "The Replicate class is not implemented. There is no plan to implement as its functionality is duplicated by that of Python itself. Please contact a MuJoCo Mojo developer."
-logger.error(msg)
-raise NotImplementedError(msg)
-
 __all__ = ["Replicate"]
 
 
@@ -70,8 +66,8 @@ class Replicate(XMLModel):
 
     tag = "replicate"
 
-    attributes = ("count", "childclass", "pos", "orientation")
-    children = ("replicatations",)
+    attributes = ("count", "sep", "pos", "orientation")
+    children = ("replications",)
 
     count: PositiveInt
     """The number of replicas. Must be positive."""
@@ -90,3 +86,9 @@ class Replicate(XMLModel):
         exclude_if=is_empty_list,
     )
     """Replications assigned to Replicate."""
+
+
+# the class above is here for the reference to document, and cannot be imported
+msg = "The Replicate class is not implemented. There is no plan to implement as its functionality is duplicated by that of Python itself. Please contact a MuJoCo Mojo developer."
+logger.error(msg)
+raise NotImplementedError(msg)

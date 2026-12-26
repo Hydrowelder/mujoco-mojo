@@ -712,14 +712,17 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
             await close_abandoned_streams()
 
         producer = asyncio.create_task(_produce_text())
+        finished = False
         try:
             while True:
                 item = await queue.get()
                 if item is None:
+                    finished = True
                     break
                 yield item
         finally:
-            if not producer.done():
+            # a finished one may still be closing its streams, which is left to it
+            if not finished and not producer.done():
                 # the browser went away, which is how its Stop button and closing a chat end a message
                 logger.info("SensAI chat was stopped before it finished.")
                 producer.cancel()

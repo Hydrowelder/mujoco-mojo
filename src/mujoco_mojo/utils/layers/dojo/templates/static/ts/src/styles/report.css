@@ -3,13 +3,13 @@
    `source(none)` stops Tailwind scanning the whole project, so the utilities it generates are the ones applied below
    and the ones in the two files named next */
 @import "tailwindcss" source(none);
-@source "../report.ts";
-@source "../../../../../../../report_html.py";
 @import "./fonts.css";
 @import "./theme.css";
 @import "./components.css";
 @import "./expander.css";
 @import "./markdown.css";
+@source "../report.ts";
+@source "../../../../../../../report_html.py";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

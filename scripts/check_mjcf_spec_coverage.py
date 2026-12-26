@@ -83,7 +83,7 @@ ANCHOR_RE = re.compile(r"^\.\. _[\w-]+:\s*$")
 # stays pinned to whatever element preceded them, and any shared `:at:` blocks inside get
 # misattributed to that element instead of being ignored
 GENERIC_UNDERLINE_RE = re.compile(r"^[\^~]{3,}\s*$")
-ATTR_LINE_RE = re.compile(r"^:at:`(?P<rest>.+)`\s*(?::\s*:at-val:`.*`)?\s*$")
+ATTR_LINE_RE = re.compile(r"^:at:`(?P<rest>.+)`\s*$")
 # only match names immediately preceded by the `:at:` role marker, so prose lines that
 # happen to start with `:at:`something`` but reference other roles later (e.g. `:el:`general``)
 # don't get misread as also declaring an attribute named "general"
@@ -676,12 +676,13 @@ def _annotation_tags(annotation: Any) -> set[str]:
     """The tags of every element class a field's annotation allows, with the subclasses of a base class."""
     from mujoco_mojo.mjcf.xml_model import XMLModel
 
-    def subclasses(cls: type[XMLModel]) -> list[type[XMLModel]]:
-        return [cls, *(s for sub in cls.__subclasses__() for s in subclasses(sub))]
-
     tags: set[str] = set()
     if isinstance(annotation, type) and issubclass(annotation, XMLModel):
-        tags |= {t for cls in subclasses(annotation) if (t := getattr(cls, "tag", ""))}
+        # grows while it is walked, so subclasses of subclasses are reached
+        classes: list[type[XMLModel]] = [annotation]
+        for cls in classes:
+            classes.extend(cls.__subclasses__())
+        tags |= {t for cls in classes if (t := getattr(cls, "tag", ""))}
     for arg in get_args(annotation):
         tags |= _annotation_tags(arg)
     return tags

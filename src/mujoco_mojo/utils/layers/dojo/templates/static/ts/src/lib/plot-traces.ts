@@ -180,7 +180,7 @@ export function primaryTraces(
 
 // the trial number at the end of a trial id like `run_12`
 function trialNumber(id: string, fallback: string): number {
-  return parseInt(id.split("_").pop() ?? fallback);
+  return Number.parseInt(id.split("_").pop() ?? fallback);
 }
 
 // the versus traces: for each comparison trial inside the range (or pinned),

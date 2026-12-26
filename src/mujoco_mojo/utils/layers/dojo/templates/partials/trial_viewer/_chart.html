@@ -137,7 +137,7 @@
                                 <input type="text"
                                        data-tour="Shared link"
                                        data-about="Takes a link someone shared, to add its plot"
-                                       x-model="mergeLinkDraft"
+                                       x-model="mergeLinkDraft" aria-label="Shared link"
                                        @keydown.enter="addTabFromShareLink(mergeLinkDraft)"
                                        placeholder="Paste a shared link…"
                                        class="input-text flex-1" />
@@ -205,10 +205,10 @@
                                      data-about="Draws major, minor or no gridlines on the plot"
                                      class="space-y-1 relative"
                                      x-data="{ open: false }">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Gridlines
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Gridlines
                                         {{ field_help_icon("plotFieldHelp('grid')") }}
                                         {{ field_reset_icon('grid') }}
-                                    </label>
+                                    </span>
 
                                     <!-- .capture (here and on every other dropdown-trigger in this
                                          popover): the popover's own outer wrapper has @click.stop,
@@ -260,10 +260,10 @@
                                      data-about="Draws the signals as lines, markers or both"
                                      class="space-y-1 relative"
                                      x-data="{ open: false }">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Mode
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Mode
                                         {{ field_help_icon("plotFieldHelp('lineMode')") }}
                                         {{ field_reset_icon('lineMode') }}
-                                    </label>
+                                    </span>
 
                                     <button @click="open = !open"
                                             @click.away.capture="open = false"
@@ -310,10 +310,10 @@
                                      data-about="Sets how a line runs from one sample to the next"
                                      :class="config.lineMode === 'markers' ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
 
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Interpolation
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Interpolation
                                         {{ field_help_icon("plotFieldHelp('interp')") }}
                                         {{ field_reset_icon('interp') }}
-                                    </label>
+                                    </span>
 
                                     <button @click="open = !open"
                                             @click.away.capture="open = false"
@@ -355,10 +355,10 @@
                                      data-about="Sets what the pointer reads out over the plot"
                                      class="space-y-1 relative"
                                      x-data="{ open: false }">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Hover
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Hover
                                         {{ field_help_icon("plotFieldHelp('hover')") }}
                                         {{ field_reset_icon('hover') }}
-                                    </label>
+                                    </span>
 
                                     <button @click="open = !open"
                                             @click.away.capture="open = false"
@@ -403,10 +403,10 @@
                                      data-about="Places the legend on the plot or hides it"
                                      class="space-y-1 relative"
                                      x-data="{ open: false }">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Legend
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Legend
                                         {{ field_help_icon("plotFieldHelp('legendPos')") }}
                                         {{ field_reset_icon('legendPos') }}
-                                    </label>
+                                    </span>
 
                                     <button @click="open = !open"
                                             @click.away.capture="open = false"
@@ -446,10 +446,10 @@
                                 <div data-tour="Show Spikes"
                                      data-about="Drops guide lines from the hovered point to the axes"
                                      class="space-y-1">
-                                    <label class="field-label">Show Spikes
+                                    <span data-caption class="field-label">Show Spikes
                                         {{ field_help_icon("plotFieldHelp('showSpike')") }}
                                         {{ field_reset_icon('showSpike') }}
-                                    </label>
+                                    </span>
                                     <div class="field-card justify-center transition-all"
                                          :class="config.hover === 'none' ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
                                         <button type="button"
@@ -475,10 +475,10 @@
                                 <div data-tour="Plot Type"
                                      data-about="Switches the plot between Cartesian and polar"
                                      class="space-y-1">
-                                    <label class="field-label">Plot Type
+                                    <span data-caption class="field-label">Plot Type
                                         {{ field_help_icon("plotFieldHelp('plotType')") }}
                                         {{ field_reset_icon('plotType') }}
-                                    </label>
+                                    </span>
                                     <div class="field-card">
                                         <button @click="config.plotType = 'cartesian'; saveAndRender()"
                                                 data-tour="Cartesian plot"
@@ -561,17 +561,18 @@
                                 <!-- max points: number input with data length as placeholder -->
                                 <div data-tour="Max Points"
                                      data-about="Limits how many samples each signal draws"
-                                     class="space-y-1 min-w-0">
-                                    <label class="field-label">Max Points
+                                     class="flex flex-col space-y-1 min-w-0">
+                                    <span data-caption class="field-label">Max Points
                                         {{ field_help_icon("plotFieldHelp('maxPoints')") }}
                                         {{ field_reset_icon('maxPoints') }}
-                                    </label>
-                                    <div class="field-card min-w-0">
+                                    </span>
+                                    <!-- centered against the plot type card beside it -->
+                                    <div class="flex-1 flex items-center min-w-0">
                                         <div class="input-number-wrap relative w-full">
                                             <input type="text"
                                                    inputmode="numeric"
                                                    :placeholder="dataLength || ''"
-                                                   :value="config.maxPoints ?? ''"
+                                                   :value="config.maxPoints ?? ''" aria-label="Max Points"
                                                    :class="config.maxPoints !== null ? 'pr-5' : ''"
                                                    @change="
                                                    const v = parseInt($event.target.value);
@@ -605,10 +606,10 @@
                                  data-about="Shows every signal in one unit system, or as recorded"
                                  class="space-y-1 relative"
                                  x-data="{ open: false }">
-                                <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Display Units
+                                <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Display Units
                                     {{ field_help_icon("plotFieldHelp('displayUnitSystem')") }}
                                     {{ field_reset_icon('displayUnitSystem') }}
-                                </label>
+                                </span>
                                 <button @click="open = !open"
                                         @click.away.capture="open = false"
                                         class="dropdown-trigger">
@@ -669,10 +670,10 @@
                                          data-about="Makes the x-axis linear or logarithmic"
                                          class="space-y-1 relative"
                                          x-data="{ open: false }">
-                                        <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Scale
+                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Scale
                                             {{ field_help_icon("plotFieldHelp('xScale')") }}
                                             {{ field_reset_icon('xScale') }}
-                                        </label>
+                                        </span>
                                         <button @click="open = !open"
                                                 @click.away.capture="open = false"
                                                 class="dropdown-trigger">
@@ -706,7 +707,7 @@
 
                                             <div class="input-number-wrap ml-auto w-20">
                                                 <input type="text"
-                                                       x-model.number="config.xLogBase"
+                                                       x-model.number="config.xLogBase" aria-label="X log base"
                                                        @change="saveAndRender()"
                                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                                        inputmode="decimal"
@@ -720,10 +721,10 @@
                                          data-about="Makes the y-axis linear or logarithmic"
                                          class="space-y-1 relative"
                                          x-data="{ open: false }">
-                                        <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Scale
+                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Scale
                                             {{ field_help_icon("plotFieldHelp('yScale')") }}
                                             {{ field_reset_icon('yScale') }}
-                                        </label>
+                                        </span>
                                         <button @click="open = !open"
                                                 @click.away.capture="open = false"
                                                 class="dropdown-trigger">
@@ -757,7 +758,7 @@
 
                                             <div class="input-number-wrap ml-auto w-20">
                                                 <input type="text"
-                                                       x-model.number="config.yLogBase"
+                                                       x-model.number="config.yLogBase" aria-label="Y log base"
                                                        @change="saveAndRender()"
                                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                                        inputmode="decimal"
@@ -772,16 +773,16 @@
                                     <div data-tour="X-Range"
                                          data-about="Sets where the x-axis starts and ends"
                                          class="space-y-1">
-                                        <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Range
+                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Range
                                             {{ field_help_icon("plotFieldHelp('rangeX')") }}
                                             {{ field_reset_icon('rangeX') }}
-                                        </label>
+                                        </span>
                                         <div class="flex items-center gap-1.5">
                                             <div class="input-number-wrap flex-1">
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. -pi, sqrt(2)"
-                                                       :value="rangeBoundValue('x', 'min')"
+                                                       :value="rangeBoundValue('x', 'min')" aria-label="X minimum"
                                                        @change="setRangeBound('x', 'min', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -790,7 +791,7 @@
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. pi, sqrt(2)"
-                                                       :value="rangeBoundValue('x', 'max')"
+                                                       :value="rangeBoundValue('x', 'max')" aria-label="X maximum"
                                                        @change="setRangeBound('x', 'max', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -800,16 +801,16 @@
                                     <div data-tour="Y-Range"
                                          data-about="Sets where the y-axis starts and ends"
                                          class="space-y-1">
-                                        <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Range
+                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Range
                                             {{ field_help_icon("plotFieldHelp('rangeY')") }}
                                             {{ field_reset_icon('rangeY') }}
-                                        </label>
+                                        </span>
                                         <div class="flex items-center gap-1.5">
                                             <div class="input-number-wrap flex-1">
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. -pi, sqrt(2)"
-                                                       :value="rangeBoundValue('y', 'min')"
+                                                       :value="rangeBoundValue('y', 'min')" aria-label="Y minimum"
                                                        @change="setRangeBound('y', 'min', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -818,7 +819,7 @@
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. pi, sqrt(2)"
-                                                       :value="rangeBoundValue('y', 'max')"
+                                                       :value="rangeBoundValue('y', 'max')" aria-label="Y maximum"
                                                        @change="setRangeBound('y', 'max', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -831,10 +832,10 @@
                                     <div data-tour="Equal Axes"
                                          data-about="Gives a unit the same length on both axes"
                                          class="space-y-1">
-                                        <label class="field-label">Equal Axes
+                                        <span data-caption class="field-label">Equal Axes
                                             {{ field_help_icon("plotFieldHelp('equalAspect')") }}
                                             {{ field_reset_icon('equalAspect') }}
-                                        </label>
+                                        </span>
                                         <div class="field-card justify-center transition-all"
                                              :class="config.plotType === 'polar' || config.xScale !== config.yScale ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
                                             <button type="button"
@@ -859,14 +860,14 @@
                                 <div data-tour="Main Plot Title"
                                      data-about="Writes a title over the plot"
                                      class="space-y-1">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Main Plot
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Main Plot
                                         Title
                                         {{ field_help_icon("plotFieldHelp('title')") }}
                                         {{ field_reset_icon('title') }}
-                                    </label>
+                                    </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.title"
+                                               x-model.lazy="config.title" aria-label="Title"
                                                placeholder="Untitled Plot"
                                                class="input-text pr-8" />
 
@@ -895,14 +896,14 @@
                                 <div data-tour="X-Axis Title"
                                      data-about="Writes the label under the x-axis"
                                      class="space-y-1">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">X-Axis
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">X-Axis
                                         Label
                                         {{ field_help_icon("plotFieldHelp('xAxisTitle')") }}
                                         {{ field_reset_icon('xAxisTitle') }}
-                                    </label>
+                                    </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.xAxisTitle"
+                                               x-model.lazy="config.xAxisTitle" aria-label="X-axis label"
                                                :placeholder="config.xAxis.col"
                                                class="input-text pr-8" />
 
@@ -931,14 +932,14 @@
                                 <div data-tour="Y-Axis Title"
                                      data-about="Writes the label beside the y-axis"
                                      class="space-y-1">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Y-Axis
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Y-Axis
                                         Label
                                         {{ field_help_icon("plotFieldHelp('yAxisTitle')") }}
                                         {{ field_reset_icon('yAxisTitle') }}
-                                    </label>
+                                    </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.yAxisTitle"
+                                               x-model.lazy="config.yAxisTitle" aria-label="Y-axis label"
                                                placeholder="Y-Axis Label"
                                                class="input-text pr-8" />
 
@@ -1052,25 +1053,25 @@
                                 </p>
 
                                 <div class="flex items-center gap-2 mb-2">
-                                    <label class="text-xs font-mono text-ink-muted flex items-center gap-1">X:
+                                    <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1">X:
                                         {{ field_help_icon("plotDefFieldHelp('Annotation', 'x')") }}
-                                    </label>
+                                    </span>
                                     <div class="input-number-wrap flex-1">
                                         <input type="number"
                                                step="any"
-                                               :value="annDraft.x"
+                                               :value="annDraft.x" aria-label="X"
                                                @change="annDraft.x = evalMathExpr($event.target.value) ?? annDraft.x"
                                                @keydown.enter="saveAnnotation()"
                                                @keydown.escape="cancelAnnDraft()"
                                                class="input-number" />
                                     </div>
-                                    <label class="text-xs font-mono text-ink-muted flex items-center gap-1">Y:
+                                    <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1">Y:
                                         {{ field_help_icon("plotDefFieldHelp('Annotation', 'y')") }}
-                                    </label>
+                                    </span>
                                     <div class="input-number-wrap flex-1">
                                         <input type="number"
                                                step="any"
-                                               :value="annDraft.y"
+                                               :value="annDraft.y" aria-label="Y"
                                                @change="annDraft.y = evalMathExpr($event.target.value) ?? annDraft.y"
                                                @keydown.enter="saveAnnotation()"
                                                @keydown.escape="cancelAnnDraft()"
@@ -1078,12 +1079,12 @@
                                     </div>
                                 </div>
 
-                                <label class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Text:
+                                <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Text:
                                     {{ field_help_icon("plotDefFieldHelp('Annotation', 'text')") }}
-                                </label>
+                                </span>
                                 <input type="text"
                                        x-ref="annInput"
-                                       x-model="annDraft.text"
+                                       x-model="annDraft.text" aria-label="Text"
                                        @keydown.enter="saveAnnotation()"
                                        @keydown.escape="cancelAnnDraft()"
                                        placeholder="Enter note..."
@@ -1327,14 +1328,14 @@
                                 <div class="grid grid-cols-2 gap-2">
                                     <div x-show="shapeDraft.type === 'vline' || shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <label class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
+                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
                                             <span x-text="shapeDraft.type === 'rect' ? 'X0:' : 'X:'"></span>
                                             {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'x0')") }}
-                                        </label>
+                                        </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.x0"
+                                                   :value="shapeDraft.x0" :aria-label="shapeDraft.type === 'rect' ? 'X0' : 'X'"
                                                    @change="shapeDraft.x0 = evalMathExpr($event.target.value) ?? shapeDraft.x0"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1343,14 +1344,14 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'hline' || shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <label class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
+                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
                                             <span x-text="shapeDraft.type === 'rect' ? 'Y0:' : 'Y:'"></span>
                                             {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'y0')") }}
-                                        </label>
+                                        </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.y0"
+                                                   :value="shapeDraft.y0" :aria-label="shapeDraft.type === 'rect' ? 'Y0' : 'Y'"
                                                    @change="shapeDraft.y0 = evalMathExpr($event.target.value) ?? shapeDraft.y0"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1359,13 +1360,13 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <label class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">X1:
+                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">X1:
                                             {{ field_help_icon("plotDefFieldHelp('RectShape', 'x1')") }}
-                                        </label>
+                                        </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.x1"
+                                                   :value="shapeDraft.x1" aria-label="X1"
                                                    @change="shapeDraft.x1 = evalMathExpr($event.target.value) ?? shapeDraft.x1"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1374,13 +1375,13 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <label class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">Y1:
+                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">Y1:
                                             {{ field_help_icon("plotDefFieldHelp('RectShape', 'y1')") }}
-                                        </label>
+                                        </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.y1"
+                                                   :value="shapeDraft.y1" aria-label="Y1"
                                                    @change="shapeDraft.y1 = evalMathExpr($event.target.value) ?? shapeDraft.y1"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1392,9 +1393,9 @@
                                 <!-- line style -->
                                 <div class="space-y-1 relative"
                                      x-data="{ dOpen: false }">
-                                    <label class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Line Style
+                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Line Style
                                         {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'dash')") }}
-                                    </label>
+                                    </span>
                                     <button @click="dOpen = !dOpen"
                                             @click.away="dOpen = false"
                                             class="dropdown-trigger-sm">
@@ -1422,11 +1423,11 @@
                                     </div>
                                 </div>
 
-                                <label class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Label:
+                                <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Label:
                                     {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'label')") }}
-                                </label>
+                                </span>
                                 <input type="text"
-                                       x-model="shapeDraft.label"
+                                       x-model="shapeDraft.label" aria-label="Shape label"
                                        placeholder="Add a label..."
                                        @keydown.enter="saveShape()"
                                        @keydown.escape="cancelShapeDraft()"
@@ -1670,7 +1671,7 @@
                                        data-tour="Profile name"
                                        data-about="Names the profile to save, with folder/name for a folder"
                                        type="text"
-                                       x-model="profileNameDraft"
+                                       x-model="profileNameDraft" aria-label="Profile name"
                                        @keydown.tab.prevent="accept()"
                                        @keydown.enter.stop="saveProfile()"
                                        @keydown.escape.stop="profileNameDraft = ''"

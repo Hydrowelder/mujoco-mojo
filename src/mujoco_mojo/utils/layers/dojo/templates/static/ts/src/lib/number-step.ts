@@ -2,6 +2,8 @@
 // `data-max`; holding shift goes ten steps at a time. it is for the `input-number` boxes that are `type="text"`, since
 // they take typed values and cannot use the browser's own stepping
 
+import { trimZeros } from "./format";
+
 const BIG_STEP = 10;
 
 export interface StepOptions {
@@ -36,7 +38,7 @@ export function steppedValue(
   const places = Math.max(decimals(step), decimals(from));
   const moved = from + direction * step * (big ? BIG_STEP : 1);
   const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, moved));
-  return clamped.toFixed(places).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return trimZeros(clamped.toFixed(places));
 }
 
 const readNumber = (el: HTMLElement, name: string): number | undefined => {

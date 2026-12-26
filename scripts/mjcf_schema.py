@@ -258,23 +258,24 @@ def fetch_schema(ref: str | None = None) -> str:
 # ---------------------------------------------------------------------------------------------
 
 _ENUM_HEADER_RE = re.compile(
-    r"^enum\s+(?P<name>\w+)(?:\s*:\s*(?P<ctype>\w+))?\s*\{\s*(?:#\s*(?P<comment>.*))?$"
+    r"^enum\s+(?P<name>\w+)(?:\s*:\s*(?P<ctype>\w+))?\s*\{\s*(?:#\s*+(?P<comment>.*))?$"
 )
 _ENUM_MEMBER_RE = re.compile(
-    r'^\s*(?P<key>"[^"]*"|\S+)\s*=\s*(?P<value>\S+)\s*(?:#\s*(?P<comment>.*))?$'
+    r'^\s*(?P<key>"[^"]*"|[^\s=]+)\s*=\s*(?P<value>[^\s#]++)\s*+(?:#\s*+(?P<comment>.*))?$'
 )
 _GROUP_HEADER_RE = re.compile(
-    r"^group\s+(?P<name>\w+)(?P<variant>\s+variant)?\s*\{\s*(?:#\s*.*)?$"
+    r"^group\s+(?P<name>\w+)(?P<variant>\s+variant)?\s*\{\s*(?:#.*)?$"
 )
 _ELEMENT_HEADER_RE = re.compile(
     r"^element\s+(?P<name>\w+)(?:\s*:\s*(?P<struct>\w+))?"
-    r"(?:\s*\((?P<facets>[^)]*)\))?\s*\{\s*(?:#\s*(?P<comment>.*))?$"
+    r"(?:\s*\((?P<facets>[^)]*)\))?\s*\{\s*(?:#\s*+(?P<comment>.*))?$"
 )
 _USE_RE = re.compile(r"^\s*use\s+(?P<name>\w+)\s*$")
 _SET_RE = re.compile(r"^\s*set\s+(?P<field>\w+)\s*=\s*(?P<value>\S+)\s*$")
-_CHILD_RE = re.compile(r"^\s*child\s+(?P<name>\w+)\s+(?P<card>[?!*R])\s*(?:#\s*.*)?$")
+_CHILD_RE = re.compile(r"^\s*child\s+(?P<name>\w+)\s+(?P<card>[?!*R])\s*(?:#.*)?$")
+# `rest` may end in blanks, which `_parse_constraint` splits away
 _CONSTRAINT_RE = re.compile(
-    r"^\s*(?P<kind>exclusive|together|requires|oneof)\s+(?P<rest>[^#]+?)\s*(?:#.*)?$"
+    r"^\s*(?P<kind>exclusive|together|requires|oneof)\s++(?P<rest>[^#]++)(?:#.*)?$"
 )
 _ATTR_RE = re.compile(
     r"^\s*(?P<name>\w+)\s*:\s*(?P<type>[^=(#]+?)\s*"

@@ -215,6 +215,31 @@ def test_another_page_is_offered_the_controls_of_a_mapped_one() -> None:
     assert not histogram.shown
 
 
+LAB_TRIGGER = PageControl(name="Open Signal Lab", area="Plot", shown=True)
+
+
+def test_a_tour_that_only_opens_an_open_panel_is_refused() -> None:
+    canvas = PageControl(name="Lab canvas", area="Signal Lab", shown=True)
+    controls = with_ui_map([LAB_TRIGGER, canvas], "trial_viewer")
+
+    with pytest.raises(ValueError, match="open already"):
+        resolve_steps(controls, ["Plot > Open Signal Lab"], ["Open the Lab."])
+    steps = resolve_steps(
+        controls,
+        ["Plot > Open Signal Lab", "Signal Lab > Lab canvas"],
+        ["Open the Lab.", "Group the nodes."],
+    )
+    assert [s.name for s in steps] == ["Open Signal Lab", "Lab canvas"]
+
+
+def test_a_tour_may_open_a_panel_that_is_closed() -> None:
+    controls = with_ui_map([LAB_TRIGGER], "trial_viewer")
+
+    steps = resolve_steps(controls, ["Plot > Open Signal Lab"], ["Open the Lab."])
+
+    assert [s.name for s in steps] == ["Open Signal Lab"]
+
+
 @pytest.mark.parametrize("asked_from", [*sorted(MAPPED_PAGES), "morph"])
 def test_each_control_is_listed_once(asked_from: str) -> None:
     keys = [c.key for c in with_ui_map([], asked_from)]

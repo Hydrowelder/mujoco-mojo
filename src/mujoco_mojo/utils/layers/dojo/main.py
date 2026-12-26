@@ -55,15 +55,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     # start the monitor background broadcast task
     broadcast_task = asyncio.create_task(monitor.broadcast_updates())
-    yield
-
-    # cleanup on shutdown
-    broadcast_task.cancel()
-
     try:
-        await broadcast_task
-    except asyncio.CancelledError:
-        pass
+        yield
+    finally:
+        broadcast_task.cancel()
+        # `wait` does not raise the task's own cancellation, so one aimed at the shutdown still gets through
+        await asyncio.wait([broadcast_task])
+        if not broadcast_task.cancelled():
+            broadcast_task.result()
 
 
 dojo_app = FastAPI(title="MuJoCo Mojo Dojo", lifespan=lifespan)

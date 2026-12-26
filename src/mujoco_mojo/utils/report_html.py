@@ -21,7 +21,7 @@ apply();
 dark.addEventListener("change", apply);"""
 
 _ALERT = re.compile(
-    r"<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*?)</p>\s*</blockquote>",
+    r"<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*+(.*?)</p>\s*</blockquote>",
     re.DOTALL,
 )
 """A GitHub alert, such as `> [!WARNING]` over the lines of its text, as markdown-it renders it: a quote that begins with the kind in brackets."""

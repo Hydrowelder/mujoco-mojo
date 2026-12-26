@@ -206,9 +206,11 @@ def _inline(text: str, anchors: set[str], links: dict[str, str]) -> str:
         r":ref:`(?:(?P<label>[^`<]+)<)?(?P<target>[^`<>]+)>?`", reference, text
     )
     text = re.sub(r":math:`([^`]+)`", r"$\1$", text)
-    text = re.sub(r":doc:`([^`<]+?)\s*(?:<[^`>]+>)?`", r"\1", text)
+    text = re.sub(r":doc:`([^`<]++)(?:<[^`>]+>)?`", lambda m: m[1].rstrip(), text)
     text = re.sub(r":[\w-]+:`([^`]+)`", r"`\1`", text)
-    text = re.sub(r"`([^`<]+?)\s*<([^`>]+)>`__?", r"[\1](\2)", text)
+    text = re.sub(
+        r"`([^`<]++)<([^`>]+)>`__?", lambda m: f"[{m[1].rstrip()}]({m[2]})", text
+    )
     text = re.sub(r"``(.+?)``", r"`\1`", text)
     text = re.sub(r"\|[-*?!@]\||\|br\|", "", text)
     return text.replace("\\ ", "")

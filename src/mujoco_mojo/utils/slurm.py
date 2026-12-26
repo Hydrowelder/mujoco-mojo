@@ -37,7 +37,7 @@ logger = get_logger(__name__)
 UNKNOWN_LIMIT = "<UNKNOWN>"
 """What the limit lookups return when SLURM cannot say."""
 
-_MEMORY_SIZE = re.compile(r"\s*(\d+(?:\.\d+)?|\.\d+)\s*([KMGTP]?)B?\s*")
+_MEMORY_SIZE = re.compile(r"(\d+(?:\.\d+)?|\.\d+)\s*+([KMGTP]?)B?")
 
 
 # --- parsing SLURM's own formats ---
@@ -45,7 +45,7 @@ _MEMORY_SIZE = re.compile(r"\s*(\d+(?:\.\d+)?|\.\d+)\s*([KMGTP]?)B?\s*")
 
 def normalize_to_mb(mem_str: str) -> int:
     """Converts SLURM memory strings (e.g., '1000', '1G', '1024M', '125.9G') to integer MB, or 0 if the string isn't a recognizable size. Decimal values are supported, and a bare number is MB like it is for SLURM."""
-    match = _MEMORY_SIZE.fullmatch(mem_str.upper())
+    match = _MEMORY_SIZE.fullmatch(mem_str.strip().upper())
     if not match:
         return 0
 

@@ -11,7 +11,21 @@ import {
   formatTimeAgo,
   notifTimeAgo,
   relativeTime,
+  trimZeros,
 } from "./format";
+
+describe("trimZeros", () => {
+  it.each([
+    ["1.500", "1.5"],
+    ["100.00", "100"],
+    ["100", "100"],
+    ["0.000", "0"],
+    ["-2.0", "-2"],
+    ["1.5e+300", "1.5e+300"],
+  ])("writes %s as %s", (text, expected) => {
+    expect(trimZeros(text)).toBe(expected);
+  });
+});
 
 describe("formatNum", () => {
   it("shows a dash for null and undefined", () => {

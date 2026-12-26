@@ -3,12 +3,13 @@
 // order. a facet's selection is a list of the values ticked, or null for "all"
 
 import type { DistEntry } from "../models";
+import { byCodeUnit } from "./sort";
 
 export type DistSortKey = "name" | "category" | "dist_type" | "nominal" | "sampled_value" | "stat";
 
 // the distinct values, alphabetical: the options a facet's dropdown offers
 export function distinctSorted(values: string[]): string[] {
-  return Array.from(new Set(values)).sort();
+  return Array.from(new Set(values)).sort(byCodeUnit);
 }
 
 // signal counts per dropdown option, shown right-justified next to each

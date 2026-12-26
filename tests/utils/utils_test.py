@@ -19,7 +19,8 @@ def test_get_checksum_is_deterministic(tmp_path: Path) -> None:
     """Calling get_checksum() twice on the same file returns identical hashes."""
     f = tmp_path / "data.bin"
     f.write_bytes(b"determinism check")
-    assert get_checksum(f) == get_checksum(f)
+    first = get_checksum(f)
+    assert get_checksum(f) == first
 
 
 def test_get_checksum_differs_for_different_content(tmp_path: Path) -> None:

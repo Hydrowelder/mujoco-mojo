@@ -204,6 +204,7 @@
                 <div class="input-number-wrap input-field-canvas">
                     <input type="text"
                            data-warp-input
+                           aria-label="Trial number"
                            data-tour="Trial number"
                            data-about="Type a trial's number and press Enter to open it"
                            x-model.number="warpId"
@@ -461,7 +462,7 @@
                     <input type="range"
                            :min="fMin"
                            :max="fMax"
-                           x-model.number="vsDraft.range[0]"
+                           x-model.number="vsDraft.range[0]" aria-label="Start trial"
                            class="absolute left-0 w-full appearance-none bg-transparent pointer-events-none z-20 accent-accent-500
                                   [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:cursor-pointer
                                   [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:cursor-pointer">
@@ -469,7 +470,7 @@
                     <input type="range"
                            :min="fMin"
                            :max="fMax"
-                           x-model.number="vsDraft.range[1]"
+                           x-model.number="vsDraft.range[1]" aria-label="End trial"
                            class="absolute left-0 w-full appearance-none bg-transparent pointer-events-none z-30 accent-accent-500
                                   [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:cursor-pointer
                                   [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:cursor-pointer">
@@ -480,20 +481,20 @@
                      data-tour="Range start and end"
                      data-about="Type the first and last trial of the range compared with">
                     <div class="space-y-1">
-                        <label class="text-sm font-bold text-ink-secondary">START</label>
+                        <span class="text-sm font-bold text-ink-secondary" data-caption>START</span>
                         <div class="input-number-wrap input-field-canvas">
                             <input type="text"
-                                   x-model.number="vsDraft.range[0]"
+                                   x-model.number="vsDraft.range[0]" aria-label="Start trial"
                                    @keydown="!/^[0-9]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                    inputmode="numeric"
                                    class="input-number" />
                         </div>
                     </div>
                     <div class="space-y-1">
-                        <label class="text-sm font-bold text-ink-secondary">END</label>
+                        <span class="text-sm font-bold text-ink-secondary" data-caption>END</span>
                         <div class="input-number-wrap input-field-canvas">
                             <input type="text"
-                                   x-model.number="vsDraft.range[1]"
+                                   x-model.number="vsDraft.range[1]" aria-label="End trial"
                                    @keydown="!/^[0-9]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                    inputmode="numeric"
                                    class="input-number" />
