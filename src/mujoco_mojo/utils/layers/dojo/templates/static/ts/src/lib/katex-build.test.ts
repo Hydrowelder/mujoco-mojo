@@ -8,8 +8,14 @@ import { describe, expect, it } from "vitest";
 const dist = resolve(import.meta.dirname, "../../../dist");
 const config = readFileSync(resolve(import.meta.dirname, "../../vite.config.ts"), "utf-8");
 const pageScript = readFileSync(resolve(dist, "sensai.js"), "utf-8");
-// what SensAI and the Mosaic both typeset with, which the build keeps in a script they share
-const mathScript = readFileSync(resolve(dist, "assets/math.js"), "utf-8");
+const scripts = [dist, resolve(dist, "assets")].flatMap((folder) =>
+  readdirSync(folder)
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => resolve(folder, name)),
+);
+// what SensAI and the Mosaic both typeset with, found by what it does since the build names the scripts they share
+const mathScript =
+  scripts.map((script) => readFileSync(script, "utf-8")).find((text) => /import\(`\.\/katex\.js`\)/.test(text)) ?? "";
 
 describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () => {
   it("is one script, fetched when there is math to show and not with the page", () => {
@@ -18,13 +24,11 @@ describe("the built KaTeX, which the Dojo serves from /mojo-static/dist/", () =>
     expect(mathScript).toMatch(/import\(`\.\/katex\.js`\)/);
     expect(mathScript).not.toMatch(/from\s*[`"']\.\/katex\.js/);
     // and none of the other bundles hold it, whatever the build named the ones they share
-    const scripts = [dist, resolve(dist, "assets")].flatMap((folder) =>
-      readdirSync(folder)
-        .filter((name) => name.endsWith(".js") && name !== "katex.js")
-        .map((name) => resolve(folder, name)),
-    );
     expect(scripts.length).toBeGreaterThan(10);
-    for (const script of scripts) expect(readFileSync(script, "utf-8"), script).not.toContain("KaTeX parse error");
+    for (const script of scripts) {
+      if (script.endsWith("katex.js")) continue;
+      expect(readFileSync(script, "utf-8"), script).not.toContain("KaTeX parse error");
+    }
   });
 
   it("brings no fonts with it", () => {
