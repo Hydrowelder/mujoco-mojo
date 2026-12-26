@@ -214,8 +214,10 @@ import {
 } from "./lib/config-change";
 import { paddingLength, sharedLinkDecision, withoutSharedParam } from "./lib/boot";
 import { notifierText, popupCoords, relayoutRanges, scrubTime } from "./lib/plot-events";
+import { TOUR_ID } from "./lib/tour";
 import {
   anyPanelOpen,
+  closeLabPopup,
   isTextInputTarget,
   shortcutsFor,
   stepPlaybackRate,
@@ -271,10 +273,8 @@ import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from
 import { copyScriptTip, labScriptUrl, refusalMessage } from "./lib/lab-script";
 import { drawInspector, type Box } from "./lib/inspector-plot";
 import { drawSpinner } from "./lib/canvas-spinner";
-import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder } from "./lib/lab-wiring";
-import { equalsWidget, parseBox, signalEnums } from "./lib/lab-trim";
-import { groupNodes, isGroup, ungroupNode } from "./lib/lab-group";
-import { drawPeek, hoveredWire, wirePeek, type LabCanvas } from "./lib/lab-peek";
+import { signalEnums } from "./lib/lab-trim";
+import { drawPeek, hoveredWire, wirePeek, type PeekSpot } from "./lib/lab-peek";
 import {
   EXPANDED_POINTS,
   NODE_POINTS,
@@ -326,7 +326,7 @@ import "./lib/color-picker";
 // types only: CodeMirror itself is fetched by the editors that use it (loadCodeMirror)
 import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
 import { loadCodeMirror } from "./lib/codemirror-loader";
-import { loadLiteGraph } from "./lib/litegraph-loader";
+import { labReady, loadLab } from "./lib/lab-loader";
 import type { PlotUpdateDetail } from "./lib/sensai";
 import { labLineage } from "./lib/lab-lineage";
 import { rememberClosed, reopenClosed, type ClosedLabTab } from "./lib/lab-closed";
@@ -358,7 +358,6 @@ import { labHover } from "./lib/lab-hover";
 import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
 import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
 import { loadMathJax } from "./lib/mathjax-loader";
-import { forwardColumnHandles, noteLayer } from "./lib/note-layer";
 import { plotHasMath, typesetPlot } from "./lib/plot-text";
 import { showLabel } from "./lib/show-label";
 import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
@@ -455,17 +454,14 @@ function drawNodeInspector(
 const _peek = wirePeek(() => window.mojoLabSerialize?.());
 
 // draws it over the canvas, in screen pixels
-function drawWirePeek(ctx: CanvasRenderingContext2D, canvas: LabCanvas, trialId: string) {
+function drawWirePeek(ctx: CanvasRenderingContext2D, spot: PeekSpot, trialId: string) {
   const now = performance.now();
-  const wire = hoveredWire(canvas);
-  // the wait, the spinner and the answer all need frames while the pointer rests
-  if (wire) canvas.dirty_canvas = true;
-  const peek = _peek.at(wire, now, trialId);
+  const peek = _peek.at(hoveredWire(spot), now, trialId);
   if (!peek) return;
   drawPeek(
     ctx,
-    canvas.convertOffsetToCanvas(canvas.over_link_center!._pos),
-    canvas.canvas,
+    spot.at,
+    spot.room,
     peek,
     {
       lines: PLOT_COLORS,
@@ -874,7 +870,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     labOpen: localStorage.getItem("mojo:lab:open") === "1",
     labGraph: null as object | null,
     // _signal_lab.html waits for this before it builds the lab
-    loadLiteGraph,
+    loadLab,
+    labReady,
     labName: "" as string,
     labTabs: [] as LabTab[],
     labActiveTabId: null as string | null,
@@ -2541,12 +2538,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this._labFiles.undone = [];
       };
       window.mojoLabDrawInspector = drawNodeInspector;
-      window.mojoLabWireNode = wireNewNode;
-      window.mojoLabWiring = { pullOut, isLoose, wireUnder, toggleBypass };
-      window.mojoLabTrim = { parseBox, equalsWidget };
-      window.mojoLabGroups = { groupNodes, ungroupNode, isGroup };
-      window.mojoNotes = { noteLayer, forwardColumnHandles };
-      window.mojoLabDrawPeek = (ctx, canvas) => drawWirePeek(ctx, canvas, this.trialId);
+      window.mojoLabDrawPeek = (ctx, spot) => drawWirePeek(ctx, spot, this.trialId);
+      // the editor provides the lab's functions, so it is fetched before anything can ask them to change a tab.
+      // a failure here shows when the lab is opened, which tries again
+      void loadLab().catch(() => {});
 
       // bind video element handlers programmatically so `this` resolves to the
       // trialViewer component — template @event handlers in nested x-data scopes
@@ -2881,8 +2876,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   ?.focus();
                 break;
               case "escape": {
-                // the Lab's pickers and lineage dialog close first and alone
+                // what is half done on the Lab's canvas is given up, and its windows close, first and alone
                 if (
+                  (this.labOpen && (window.mojoLabCancel?.() || closeLabPopup(this))) ||
                   window.mojoLabClosePicker?.() ||
                   window.mojoLabCloseVariables?.() ||
                   window.mojoLabCloseLineage?.()
@@ -2890,6 +2886,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   e.stopImmediatePropagation();
                   break;
                 }
+                // a tour takes the key alone, listening after this one (lib/tour.ts)
+                if (document.getElementById(TOUR_ID)) break;
                 // a text box takes it from here (lib/escape-guard.ts), so nothing on the page closes
                 if (isTextBox(targetEl)) break;
                 // a note's editor keeps its words and closes alone
@@ -2944,8 +2942,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                 break;
               }
               case "lab-save":
-                // what is typed in an open note is saved with the lab
-                window.mojoLabCommitNote?.();
+                // in a note's editor the key saves the note, as its Save button does, and not the lab
+                if (window.mojoLabCloseNote?.()) break;
                 this.saveOpenLab();
                 break;
               case "open-profiles":
@@ -5559,25 +5557,35 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
 
     // the nodes of the canvas that the search matches, with what each is set to for a second line
-    labFindResults(): { id: number; title: string; kind: string; detail: string }[] {
+    labFindResults(): { id: number; title: string; kind: string; detail: string; color?: string }[] {
       return findNodes(window.mojoLabCanvasNodes?.() ?? [], this.labFindQuery)
         .slice(0, FIND_LIMIT)
-        .map((node) => ({ id: node.id, title: node.title, kind: kindOf(node.type), detail: node.text }));
+        .map((node) => ({ id: node.id, title: node.title, kind: kindOf(node.type), detail: node.text, color: node.color }));
     },
 
     openLabFind() {
       this.labFindOpen = true;
       this.labFindIndex = 0;
-      void this.$nextTick(() => {
-        const box = this.$refs["labFindBox"] as HTMLInputElement | undefined;
-        box?.focus();
-        box?.select();
-      });
+      // Alpine shows the panel a frame late, and a hidden box takes no focus
+      void this.$nextTick(() =>
+        requestAnimationFrame(() => {
+          const box = this.$refs["labFindBox"] as HTMLInputElement | undefined;
+          box?.focus();
+          box?.select();
+        }),
+      );
     },
 
     moveLabFind(step: number) {
       const count = this.labFindResults().length;
-      if (count) this.labFindIndex = (this.labFindIndex + step + count) % count;
+      if (!count) return;
+      this.labFindIndex = (this.labFindIndex + step + count) % count;
+      this.highlightFoundNode(this.labFindResults()[this.labFindIndex]?.id);
+    },
+
+    // shows where a found node is, leaving the view where it is
+    highlightFoundNode(id?: number) {
+      window.mojoLabHighlightNode?.(id ?? null);
     },
 
     // goes to a node of the list, the chosen one by default, and puts the panel away
@@ -5985,7 +5993,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     selectNodeColumn(col: string) {
       if (this.nodePickingColumn !== null) {
-        // Defined in _signal_lab.html - updates the LiteGraph node property
+        // the editor's, which sets the node's property
         if (typeof window.mojoLabSelectNodeColumn === "function") {
           window.mojoLabSelectNodeColumn(this.nodePickingColumn, col);
         }
@@ -5996,7 +6004,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     selectNodeQuat(base: string) {
       if (this.nodePickingQuat !== null) {
-        // Defined in _signal_lab.html - updates the LiteGraph node property
+        // the editor's, which sets the node's property
         if (typeof window.mojoLabSelectNodeQuat === "function") {
           window.mojoLabSelectNodeQuat(this.nodePickingQuat, base);
         }
@@ -6007,7 +6015,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     selectNodeOrigin(base: string) {
       if (this.nodePickingOrigin !== null) {
-        // Defined in _signal_lab.html - updates the LiteGraph node property
+        // the editor's, which sets the node's property
         if (typeof window.mojoLabSelectNodeOrigin === "function") {
           window.mojoLabSelectNodeOrigin(this.nodePickingOrigin, base);
         }

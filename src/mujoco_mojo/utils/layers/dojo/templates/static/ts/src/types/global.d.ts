@@ -98,11 +98,28 @@ declare global {
       value: string | null | undefined,
       choices: Record<string, string>,
     ): string | null | undefined;
-    // `text` wrapped at spaces into at most `maxLines` lines of at most
-    // `maxChars` characters (lib/signal-description.ts), for the Signal In
-    // node's description readout
-    mojoWrapText(text: string, maxChars: number, maxLines: number): string[];
-    // Signal Lab - defined in _signal_lab.html, called from trial-viewer.ts
+    // Signal Lab - what the template and the page call, set by lib/lab-editor/bridge.ts once the editor is fetched
+    mojoLabInit?(
+      canvas: HTMLElement,
+      columns: string[],
+      saved: unknown,
+      viewport?: { scale: number; offset: [number, number] } | null,
+    ): void;
+    mojoLabSetContext?(
+      columns: string[],
+      schemas: import("../lib/lab").LabSchema[],
+      currentName: string,
+      descriptions?: Record<string, string>,
+      enums?: Record<string, import("../lib/enum-axes").EnumMap>,
+    ): void;
+    mojoLabSetActiveHistoryTab?(tabId: string | null): void;
+    mojoLabArrangeNew?(tab: { arrange?: boolean } | undefined): void;
+    mojoLabOpenPicker?(
+      event?: { clientX: number; clientY: number } | null,
+      link?: { from?: { node: number; slot: number }; to?: { node: number; slot: number } },
+    ): void;
+    mojoLabIsCyclicInput?(column: string): boolean;
+    // what a picker chose for a node
     mojoLabSelectNodeColumn?(nodeId: number, col: string): void;
     mojoLabSelectNodeQuat?(nodeId: number, base: string): void;
     mojoLabSelectNodeOrigin?(nodeId: number, base: string): void;
@@ -128,6 +145,8 @@ declare global {
     mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
     mojoLabNodeTitle?(nodeId: number): string;
     mojoLabRevealNode?(nodeId: number): void;
+    // points a node out without going to it, or none
+    mojoLabHighlightNode?(nodeId: number | null): void;
     // the nodes on the canvas, for finding one
     mojoLabCanvasNodes?(): import("../lib/lab-find").FindableNode[];
     // the Inspector nodes: their data from the server, how each plot is set to look, and the drawing of one
@@ -143,14 +162,7 @@ declare global {
       loading: boolean,
     ): void;
     mojoLabSetInspecting?(loading: boolean): void;
-    mojoLabWireNode?: typeof import("../lib/lab-wiring").wireNewNode;
-    mojoLabWiring?: Pick<
-      typeof import("../lib/lab-wiring"),
-      "pullOut" | "isLoose" | "wireUnder" | "toggleBypass"
-    >;
     mojoLabToggleBypass?(): void;
-    mojoLabGroups?: Pick<typeof import("../lib/lab-group"), "groupNodes" | "ungroupNode" | "isGroup">;
-    mojoNotes?: Pick<typeof import("../lib/note-layer"), "noteLayer" | "forwardColumnHandles">;
     // set by the script lib/mermaid-loader.ts fetches. only what the Dojo calls
     mermaid?: {
       initialize(config: object): void;
@@ -158,24 +170,20 @@ declare global {
     };
     mojoLabGroup?(): void;
     mojoLabUngroup?(): void;
-    mojoLabTrim: Pick<
-      typeof import("../lib/lab-trim"),
-      "parseBox" | "equalsWidget"
-    >;
     mojoLabDrawPeek?(
       ctx: CanvasRenderingContext2D,
-      canvas: import("../lib/lab-peek").LabCanvas,
+      spot: import("../lib/lab-peek").PeekSpot,
     ): void;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
-    // the Add Node picker: what it lists and adds (_signal_lab.html), and closing it
+    // the Add Node picker: what it lists and adds (lib/lab-picker.ts), and closing it
     labPicker(): object;
     labHover(): object;
     // a note's editor (lib/note-editor.ts)
     labNoteEditor(): object;
     mojoLabCloseNote?(): boolean;
     mojoLabCommitNote?(): void;
-    // the note open in it, and a note's words on the canvas (_signal_lab.html)
+    // the note open in it, and a note's words on the canvas
     mojoLabOpenNote?(): number | undefined;
     mojoLabNoteText?(id: number): string | undefined;
     mojoLabSetNoteText?(id: number, text: string): void;
@@ -186,6 +194,8 @@ declare global {
       place: import("../lib/lab-picker").LabPickerPlace,
     ): void;
     mojoLabClosePicker?(): boolean;
+    // gives up what is half done on the canvas, saying whether there was anything
+    mojoLabCancel?(): boolean;
     // the open trial's values for Variable nodes, and the dialog that picks one (lib/lab-variables.ts)
     mojoLabVariables?: Map<string, import("../lib/lab-variables").LabVariable> | null;
     mojoLabShowVariables?(values: Map<string, import("../lib/lab-variables").LabVariable> | null): void;
@@ -219,7 +229,7 @@ declare global {
       placeholder?: string;
       value?: string;
     }): Promise<string | null>;
-    // Baseline bridge: _signal_lab.html never caches its own copy of "what does
+    // Baseline bridge: the editor never caches its own copy of "what does
     // clean look like" - it always reads/writes the active tab's LabTab.savedState
     // (the single source of truth, owned by trial-viewer.ts) through these.
     mojoLabGetBaseline?(): string | null;

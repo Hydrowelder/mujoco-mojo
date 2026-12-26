@@ -238,7 +238,7 @@ class OpenLab(BaseModel):
     """The name the tab shows."""
 
     graph: dict[str, Any] | None = None
-    """The tab's lab as LiteGraph writes it, or None for one that was never opened. It is validated separately, so a graph that cannot be read does not fail the message."""
+    """The tab's lab in the JSON it is saved as, or None for one that was never opened. It is validated separately, so a graph that cannot be read does not fail the message."""
 
     note: int | None = None
     """The id of the note node whose editor is open, or None."""

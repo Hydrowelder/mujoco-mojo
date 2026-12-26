@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // a script tag the loader made, which a test settles by hand
 type Tag = EventTarget & { src: string; integrity?: string; remove(): void };
 
-// a stand-in for the page that keeps the tags added to its head and loads nothing, as litegraph-loader.test.ts has
+// a stand-in for the page that keeps the tags added to its head and loads nothing
 let head: Tag[];
 let page: { MathJax?: unknown };
 

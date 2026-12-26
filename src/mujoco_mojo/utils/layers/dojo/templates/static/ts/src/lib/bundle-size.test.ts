@@ -58,12 +58,13 @@ describe("what each Dojo page downloads, gzipped", () => {
     expect(pageFiles(["monitor.js"]).some((file) => file.startsWith("assets/"))).toBe(true);
   });
 
-  // CodeMirror (a SensAI reply with code, the JSON editor, a signal's metadata) and LiteGraph (the Signal Lab) are
-  // fetched on first use (lib/codemirror-loader.ts, lib/litegraph-loader.ts): a static import of either brings it back
-  it.each(Object.entries(PAGES))("loads neither CodeMirror nor LiteGraph with the %s", (_, { files }) => {
+  // CodeMirror (a SensAI reply with code, the JSON editor, a signal's metadata) and the Signal Lab's editor are
+  // fetched on their own (lib/codemirror-loader.ts, lib/lab-loader.ts): a static import of either brings it back
+  it.each(Object.entries(PAGES))("loads neither CodeMirror nor the Lab's editor with the %s", (_, { files }) => {
     const loaded = pageFiles(files);
-    expect(loaded).not.toContain("assets/codemirror.js");
-    expect(loaded.filter((file) => /litegraph/i.test(file))).toEqual([]);
-    expect(existsSync(join(dist, "assets/codemirror.js"))).toBe(true);
+    for (const chunk of ["assets/codemirror.js", "assets/bridge.js"]) {
+      expect(loaded).not.toContain(chunk);
+      expect(existsSync(join(dist, chunk))).toBe(true);
+    }
   });
 });

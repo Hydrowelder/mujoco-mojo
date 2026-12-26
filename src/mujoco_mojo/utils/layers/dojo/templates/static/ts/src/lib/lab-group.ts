@@ -1,5 +1,5 @@
-// grouping nodes of the Signal Lab into one node, and taking one apart again. both work on the graph as LiteGraph
-// serializes it, so they can be tested without a canvas; the page loads the result back, as undo does.
+// grouping nodes of the Signal Lab into one node, and taking one apart again. both work on the graph as it is
+// saved, so they can be tested without a canvas; the page loads the result back, as undo does.
 //
 // a group is a Template node that holds its own graph and has no saved name, which the executor, the units and
 // the script writer already run. the held graph has a Template In for each signal that came into the nodes and a
@@ -13,8 +13,11 @@ export interface LabNodeJson {
   title?: string;
   flags?: Record<string, unknown>;
   mode?: number;
-  inputs?: { name: string; type?: string; link: number | null }[];
-  outputs?: { name: string; type?: string; links: number[] | null }[];
+  // `label` is what the user renamed the slot to
+  inputs?: { name: string; type?: string; link: number | null; label?: string }[];
+  outputs?: { name: string; type?: string; links: number[] | null; label?: string }[];
+  // LiteGraph's number for a box, round or card corner
+  shape?: number;
   properties?: Record<string, unknown>;
   widgets_values?: unknown[];
   [key: string]: unknown;

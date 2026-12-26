@@ -20,9 +20,9 @@ Press **Lab** beside the trial's name in the header of a [Mosaic](mosaic.md) tri
 
 ## Building a graph
 
-A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, and select a node and press ++delete++ to remove it.
+A lab is a graph. Signals flow from left to right through **nodes**, joined by wires. **Double-click** an empty spot of the canvas to add a node there, **scroll** to zoom and **drag** the background to pan. Drag from one node's output dot to another's input dot to wire them, or click one and then the other, and select a node and press ++delete++ to remove it.
 
-The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it, so does a word from what the choice does (`greater` finds **Compare** set to `gt`), and a node answers to other names too, so `if` finds **Select**. Where [a search model is chosen](../sensai/sensai.md#searching-your-signals), nodes close in meaning to what you typed are listed after those, under **RAG search**. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. Right-click **Add Node** and the **Add** button open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
+The list that opens shows the nodes by group, with the groups down its left side to jump between, and for the one you point at, what it does, what inputs it takes and what its settings mean. Type to search by name or by what a node does. A choice such as `median` or `arcsin` finds the node already set to it, so does a word from what the choice does (`greater` finds **Compare** set to `gt`), and a node answers to other names too, so `if` finds **Select**. Where [a search model is chosen](../sensai/sensai.md#searching-your-signals), nodes close in meaning to what you typed are listed after those, under **RAG search**. Move with ++arrow-up++ and ++arrow-down++, and press ++enter++ to add. The canvas's right-click menu and the add button at its bottom left open the same list. Dropping a wire on empty canvas lets go of it, which is how you disconnect one. Hold ++shift++ as you drop it to open the list instead, and the new node is wired to it.
 
 <figure markdown="span">
     ![Adding a node](../../../assets/user-guides/light-signal-lab-add-node.jpg#only-light){ width="85%" height="auto" }
@@ -64,9 +64,15 @@ To put a node into a wire, drag it over the wire and let go once the wire lights
 
 To try a lab without one of its nodes, select it and press ++ctrl+slash++ (++cmd+slash++ on a Mac), or choose **Bypass** from its menu. A bypassed node is drawn faded and hands its first input straight on, with its wires and settings left as they are. Press the keys again to bring it back. Nodes that make something new, such as Compare, Select, FFT and templates, cannot be bypassed.
 
+### Arranging the canvas
+
+Right-click a node, a wire's middle dot, a frame's title or the empty canvas for what you can do there. A node can be renamed, colored, given another shape, collapsed to its title bar, or pinned so it cannot be moved by accident. Drag its bottom right corner to resize it, and double-click the corner to fit it to what it holds. ++alt++ and drag (++option++ on a Mac) drags out a copy. Several selected nodes can be lined up with **Align**.
+
+A frame is a titled box for marking out part of a lab, added with **Add Frame** from the empty canvas's menu. Moving a frame takes the nodes inside it along, and holding ++ctrl++ (++cmd++ on a Mac) as you drag moves the frame alone. The same menu turns on **Snap to grid**, which moves and resizes in steps of the grid, and shows or hides the minimap. The minimap draws the whole lab with the part on screen marked: click or drag on it to go there, and scroll over it to zoom about that spot.
+
 ### Expressions
 
-An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. To use a clearer name, right-click an input's dot and choose **Rename Slot**: an input renamed `speed` can be written `speed` or still by its letter. A new name has no spaces and is not `t`, `pi`, `e`, another input's letter or the name of another input. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
+An **Expression** node works out one line of math, such as `sqrt(a^2 + b^2) / c`, in place of several arithmetic nodes. Its inputs are named `a`, `b`, `c` and so on, a new one appearing as you wire the last (`e` is skipped, since it is the constant), and `t` is the trial's time, so `sin(2*pi*5*t)` needs nothing wired. To use a clearer name, double-click an input's dot, or right-click it and choose **Rename slot**: an input renamed `speed` can be written `speed` or still by its letter. A new name has no spaces and is not `t`, `pi`, `e`, another input's letter or the name of another input. It takes `+ - * / %`, powers with `^`, parentheses, `pi`, `e`, comparisons that give 1 or 0, and the functions the number boxes take, such as `abs`, `sqrt`, `atan2`, `min` and `max`. It is math only and cannot run code. A sample is missing where an input it reads is missing or the result is not a number, such as after dividing by zero.
 
 ### Variables
 
@@ -153,17 +159,16 @@ SensAI does not save labs or plot their outputs. It can add an FFT, or an Inspec
 | Button          | What it does                                                                            |
 | :-------------- | :-------------------------------------------------------------------------------------- |
 | **Save**        | Saves the lab you are on (++ctrl+s++, ++cmd+s++ on a Mac).                              |
-| **Add**         | Opens the list of nodes, and adds one in the middle of the canvas.                      |
 | **Revalidate**  | Checks again that every signal the lab reads exists in this trial.                      |
 | **Copy script** | Copies the lab as Python (see [Copying a lab as a script](#copying-a-lab-as-a-script)). |
-| **Fit**         | Zooms the canvas to show the whole graph (++ctrl+shift+f++).                            |
-| **Format**      | Lays the nodes out in tidy columns (++shift+alt+f++).                                   |
 | **Lineage**     | Shows what the lab is built from and what uses it.                                      |
 | **Find**        | Searches the open lab's nodes (++ctrl+f++, ++cmd+f++ on a Mac).                         |
 
+The three round buttons at the bottom left of the canvas add a node, zoom to show the whole graph (++ctrl+shift+f++, ++cmd+shift+f++ on a Mac) and lay the nodes out in tidy columns (++shift+alt+f++, ++shift+option+f++ on a Mac).
+
 Turn on the `dojo.format_lab_on_save` setting to have a lab formatted each time you save it.
 
-The round button at the bottom left shows or hides the **Saved labs** list, which is where labs are made, opened and organized.
+The round list button in the bottom left corner shows or hides the **Saved labs** list, which is where labs are made, opened and organized.
 
 ++ctrl+z++ and ++ctrl+y++ undo and redo, as everywhere in the Dojo (++cmd+z++ and ++cmd+shift+z++ on a Mac). In the Lab they also take back what you did in the **Saved labs** list: making, copying, renaming, moving, deleting and restoring labs and folders. Whatever you changed last, in the list or on the canvas, is undone first. This history lasts until you reload the page.
 
@@ -264,11 +269,11 @@ A template node holds a copy of the template as it was when you picked it, so pi
 
 To tidy a busy lab, select some nodes and press ++ctrl+g++ (++cmd+g++ on a Mac), or choose **Group** from a node's menu. The nodes become one **Group** node with an input for each signal that came in and an output for each wire that left, and it keeps the wires it had. The group is saved in the lab's own file, so it needs no name and nothing else to save. Signal Outs and Inspectors stay outside a group, since they make a lab's outputs and show its signals.
 
-To change what is inside, press **Ungroup** on the node, or ++ctrl+shift+g++, edit the nodes where they are and group them again. A group counts for everything a lab does with its nodes: it runs, gets its units and is written out by **Copy script** like the nodes it holds.
+To change what is inside, choose **Ungroup** from its menu, or press ++ctrl+shift+g++, edit the nodes where they are and group them again. A group counts for everything a lab does with its nodes: it runs, gets its units and is written out by **Copy script** like the nodes it holds.
 
 ### Notes
 
-A **Note** node holds a few sentences for whoever reads the lab next, such as what a part of it is for or why a cutoff was chosen. Put one beside the nodes it is about. Double-click it, or press **Edit text**, to write in it, and it grows to show what you wrote. A note can hold math between dollar signs, such as `$\omega = 2\pi f$` in a sentence, or between double ones for a formula on a line of its own. It shows as typed for a moment the first time, while the math is drawn. A note can also hold a [mermaid](https://mermaid.js.org/) diagram, written between a `` ```mermaid `` line and a `` ``` `` line. Math and diagrams need an internet connection, or [your own copies](dojo.md#offline-first-reliability) of the libraries that draw them, and without either the note shows what you typed. Nothing is wired to a note and it changes nothing the lab makes. Arranging the nodes, including when the setting that does it on save is on, leaves notes where you put them.
+A **Note** node holds a few sentences for whoever reads the lab next, such as what a part of it is for or why a cutoff was chosen. Put one beside the nodes it is about. Double-click it, or press **Edit text**, to write in it, save with ++ctrl+s++ (++cmd+s++ on a Mac), and it grows to show what you wrote. A note can hold math between dollar signs, such as `$\omega = 2\pi f$` in a sentence, or between double ones for a formula on a line of its own. It shows as typed for a moment the first time, while the math is drawn. A note can also hold a [mermaid](https://mermaid.js.org/) diagram, written between a `` ```mermaid `` line and a `` ``` `` line. Math and diagrams need an internet connection, or [your own copies](dojo.md#offline-first-reliability) of the libraries that draw them, and without either the note shows what you typed. Nothing is wired to a note and it changes nothing the lab makes. Arranging the nodes, including when the setting that does it on save is on, leaves notes where you put them.
 
 **Find** reads a note's text, and so does the **Search labs** box of the saved labs list, so typing a word from a note finds the lab that holds it, including a note inside a group. SensAI can add a note when you ask it to document a lab.
 

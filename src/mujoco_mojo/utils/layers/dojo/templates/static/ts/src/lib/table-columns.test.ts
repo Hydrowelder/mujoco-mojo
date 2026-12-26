@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { draggedWidth, installColumns, installTables, MIN_COL_PX, MIN_FILL_PX, readWidths, widthsKey } from "./table-columns";
+import {
+  draggedWidth,
+  headingName,
+  installColumns,
+  installTables,
+  MIN_COL_PX,
+  MIN_FILL_PX,
+  readWidths,
+  widthsKey,
+} from "./table-columns";
 
 beforeEach(() => {
   localStorage.clear();
@@ -131,6 +140,16 @@ describe("installColumns", () => {
     expect(table.querySelectorAll(".col-handle")).toHaveLength(2);
     expect(header(table, 0).style.width).toBe("140px");
     expect(localStorage.length).toBe(0);
+  });
+
+  it("keeps a rendered table's widths under its headings when asked", () => {
+    const table = makeTable();
+    table.classList.add("data-table");
+
+    installTables(document.body, headingName);
+    drag(table, 0, 40);
+
+    expect(readWidths(localStorage.getItem(widthsKey("note:Name|Unit|Rest")))["name"]).toBe(140);
   });
 
   it("takes its handles away again", () => {

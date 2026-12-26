@@ -1,0 +1,790 @@
+/* the Signal Lab's canvas (lib/lab-editor/): HTML nodes and SVG wires in a layer that is panned and zoomed as one.
+   the sizes here are the ones geometry.ts works with, so a port is where its wire ends */
+
+.lab-editor {
+  /* the grid's three levels, whose spacing and strength follow the zoom (viewport.ts, gridLevels) */
+  --lab-line-0: color-mix(in srgb, var(--color-node-grid) var(--lab-grid-strength-0), transparent);
+  --lab-line-1: color-mix(in srgb, var(--color-node-grid-major) var(--lab-grid-strength-1), transparent);
+  --lab-line-2: color-mix(in srgb, var(--color-node-grid-major) var(--lab-grid-strength-2), transparent);
+  position: absolute;
+  inset: 0;
+  /* not `hidden`, which focusing or scrolling to a control past the edge would still scroll */
+  overflow: clip;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--color-node-canvas);
+  /* the two thicker lines through 0,0, drawn once each over the grid. solid, or the grid line under one shows through
+     as a stripe down its middle */
+  --lab-axis: var(--color-node-grid-major);
+  background-image:
+    linear-gradient(var(--lab-axis), var(--lab-axis)),
+    linear-gradient(var(--lab-axis), var(--lab-axis)),
+    linear-gradient(to right, var(--lab-line-2) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lab-line-2) 1px, transparent 1px),
+    linear-gradient(to right, var(--lab-line-1) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lab-line-1) 1px, transparent 1px),
+    linear-gradient(to right, var(--lab-line-0) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lab-line-0) 1px, transparent 1px);
+  background-size:
+    3px 100%,
+    100% 3px,
+    var(--lab-grid-2) 100%,
+    100% var(--lab-grid-2),
+    var(--lab-grid-1) 100%,
+    100% var(--lab-grid-1),
+    var(--lab-grid-0) 100%,
+    100% var(--lab-grid-0);
+  background-position:
+    calc(var(--lab-grid-x) - 1px) 0,
+    0 calc(var(--lab-grid-y) - 1px),
+    var(--lab-grid-x) var(--lab-grid-y),
+    var(--lab-grid-x) var(--lab-grid-y),
+    var(--lab-grid-x) var(--lab-grid-y),
+    var(--lab-grid-x) var(--lab-grid-y),
+    var(--lab-grid-x) var(--lab-grid-y),
+    var(--lab-grid-x) var(--lab-grid-y);
+  background-repeat: no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat, repeat;
+}
+
+/* ── minimap ── */
+
+/* above the page's SensAI button, which floats over this corner while its window is closed */
+.lab-minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 88px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-node-bg) 92%, transparent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--color-scrim) 30%, transparent);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.lab-minimap[hidden] {
+  display: none;
+}
+
+html[data-dock-right] .lab-minimap {
+  bottom: 12px;
+}
+
+.lab-minimap svg {
+  display: block;
+}
+
+.lab-map-frame {
+  opacity: 0.3;
+}
+
+/* an outline, since a dark tone on the dark map is hard to make out */
+.lab-map-node {
+  stroke: var(--color-ink-muted);
+  stroke-width: 0.75;
+}
+
+.lab-map-selected {
+  stroke: var(--color-accent-500);
+  stroke-width: 1.5;
+}
+
+.lab-map-found {
+  fill: none;
+  stroke: var(--color-accent-500);
+  stroke-width: 2.5;
+}
+
+.lab-map-view {
+  fill: color-mix(in srgb, var(--color-accent-500) 10%, transparent);
+  stroke: var(--color-accent-500);
+  stroke-width: 1.5;
+}
+
+.lab-map-zoom {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-secondary);
+  pointer-events: none;
+}
+
+.lab-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.lab-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* a node's place among the others stays within its layer */
+  isolation: isolate;
+}
+
+.lab-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font: italic 13px monospace;
+  color: var(--color-ink-muted);
+}
+
+.lab-hint[hidden],
+.lab-select[hidden] {
+  display: none;
+}
+
+.lab-select {
+  position: absolute;
+  border: 1px solid var(--color-ink-strong);
+  background: color-mix(in srgb, var(--color-accent-500) 12%, transparent);
+  pointer-events: none;
+}
+
+.lab-peek {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+/* ── nodes ── */
+
+.lab-node {
+  --lab-radius: 8px;
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--color-node-bg);
+  border-radius: var(--lab-radius);
+  /* a node's body can be the canvas's own color, so it is lifted off it */
+  --lab-lift: 0 4px 12px color-mix(in srgb, var(--color-scrim) 22%, transparent);
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    var(--lab-lift);
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+  cursor: move;
+}
+
+.lab-node[data-shape="box"] {
+  --lab-radius: 0px;
+}
+
+.lab-node[data-shape="card"] {
+  border-radius: var(--lab-radius) 0;
+}
+
+.lab-node.lab-selected {
+  box-shadow:
+    0 0 0 2px var(--color-accent-500),
+    var(--lab-lift);
+}
+
+.lab-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--lab-tone);
+  border-radius: var(--lab-radius) var(--lab-radius) 0 0;
+  font-size: 13px;
+  color: var(--lab-title-ink, var(--color-node-title));
+  white-space: nowrap;
+}
+
+.lab-node[data-shape="card"] .lab-title {
+  border-radius: var(--lab-radius) 0 0 0;
+}
+
+.lab-collapsed .lab-title {
+  border-radius: var(--lab-radius);
+}
+
+.lab-selected .lab-title {
+  color: var(--lab-title-ink, var(--color-node-title-selected));
+}
+
+.lab-title-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-fold {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 35%, transparent);
+  cursor: pointer;
+}
+
+.lab-help {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--color-ink-muted);
+  border-radius: 50%;
+  color: var(--color-ink-muted);
+  font: bold 10px/12px sans-serif;
+  cursor: help;
+}
+
+.lab-pin {
+  font-size: 10px;
+}
+
+.lab-problem {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-warning-500);
+  color: var(--color-slate-900);
+  font: bold 12px/16px sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.lab-marked > .lab-problem {
+  display: block;
+}
+
+.lab-bypassed > .lab-body,
+.lab-bypassed > .lab-rows {
+  opacity: 0.35;
+}
+
+.lab-bypassed > .lab-title {
+  opacity: 0.55;
+}
+
+/* the signal going straight past, along the first slot's row */
+.lab-bypassed:not(.lab-collapsed)::after {
+  content: "";
+  position: absolute;
+  top: 43px;
+  right: 10px;
+  left: 10px;
+  border-top: 2px dashed var(--color-accent-500);
+  pointer-events: none;
+}
+
+/* ── ports ── */
+
+.lab-port {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  cursor: crosshair;
+}
+
+.lab-port::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--color-ink-muted);
+}
+
+.lab-port.lab-wired::before {
+  background: var(--color-accent-500);
+}
+
+.lab-port:hover::before,
+.lab-port.lab-armed::before {
+  inset: 2px;
+  background: var(--color-accent-400);
+}
+
+.lab-port.lab-armed {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-accent-500);
+}
+
+.lab-port-name {
+  position: absolute;
+  line-height: 20px;
+  margin-top: -10px;
+  white-space: nowrap;
+}
+
+.lab-port-name-output {
+  transform: translateX(-100%);
+}
+
+/* ── settings ── */
+
+.lab-rows {
+  position: absolute;
+  right: 0;
+  left: 0;
+  padding: 0 16px;
+}
+
+.lab-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+}
+
+.lab-label {
+  flex: none;
+  color: var(--color-ink-secondary);
+}
+
+.lab-scrub {
+  cursor: ew-resize;
+}
+
+/* a node's buttons and switches are the Dojo's own (styles/buttons.css), cut down to a row's height */
+.lab-pick,
+.lab-action {
+  height: 20px;
+  padding-block: 0;
+  line-height: 18px;
+}
+
+.lab-pick {
+  flex: none;
+}
+
+.lab-action {
+  width: 100%;
+}
+
+.lab-toggle {
+  width: 36px;
+  height: 20px;
+  margin-left: auto;
+}
+
+/* as far from each edge, and as far to travel, as the full-size one */
+.lab-toggle .toggle-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+/* a drop-down is the Dojo's own (styles/inputs.css, .dropdown-trigger-sm), cut down to a row's height */
+.lab-choice {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.lab-choice-text {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* boxes to type in are the Dojo's own (styles/inputs.css), cut down to a row's height */
+.lab-text,
+.lab-number {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+}
+
+/* a long name is cut off where the node is narrower than it */
+.lab-text {
+  text-overflow: ellipsis;
+}
+
+.lab-text,
+.lab-number .input-number {
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: text;
+  user-select: text;
+}
+
+.lab-number .input-number {
+  min-width: 0;
+}
+
+.lab-font {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  font-size: 12px;
+  color: var(--color-ink-secondary);
+}
+
+.lab-description,
+.lab-line {
+  height: 14px;
+  overflow: hidden;
+  font: 10px/14px monospace;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.lab-description {
+  font-style: italic;
+  text-align: left;
+}
+
+.lab-line-warn {
+  font-style: italic;
+  color: var(--color-node-warn-text);
+}
+
+.lab-line-detail {
+  color: var(--color-node-warn-detail);
+}
+
+.lab-line-note {
+  font-style: italic;
+  color: var(--color-ink-muted);
+}
+
+.lab-plot {
+  position: absolute;
+  background: var(--color-node-well);
+}
+
+.lab-editor .lab-note {
+  cursor: move;
+}
+
+.lab-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--color-ink-muted) 45%, transparent) 50%);
+  border-radius: 0 0 var(--lab-radius, 4px) 0;
+}
+
+/* ── frames ── */
+
+/* a frame's unseen handles, straddling its sides and corners */
+.lab-edge {
+  position: absolute;
+}
+
+.lab-edge[data-resize="n"],
+.lab-edge[data-resize="s"] {
+  right: 8px;
+  left: 8px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.lab-edge[data-resize="e"],
+.lab-edge[data-resize="w"] {
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.lab-edge[data-resize="ne"],
+.lab-edge[data-resize="nw"],
+.lab-edge[data-resize="sw"] {
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.lab-edge[data-resize="nw"] {
+  cursor: nwse-resize;
+}
+
+.lab-edge[data-resize^="n"] {
+  top: -4px;
+}
+
+.lab-edge[data-resize^="s"] {
+  bottom: -4px;
+}
+
+.lab-edge[data-resize$="w"] {
+  left: -4px;
+}
+
+.lab-edge[data-resize$="e"] {
+  right: -4px;
+}
+
+.lab-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--lab-tone);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lab-tone) 18%, transparent);
+}
+
+.lab-frame.lab-selected {
+  border: 2px solid var(--color-accent-500);
+}
+
+.lab-frame-title {
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--color-node-title);
+  cursor: move;
+}
+
+/* ── wires ── */
+
+.lab-wires {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lab-wire-edge,
+.lab-wire-line {
+  fill: none;
+}
+
+.lab-wire-edge {
+  stroke: var(--color-node-link-border);
+  stroke-width: 5;
+}
+
+.lab-wire-line {
+  stroke: var(--color-accent-500);
+  stroke-width: 3;
+}
+
+.lab-wire-middle {
+  fill: var(--color-accent-500);
+  stroke: transparent;
+  stroke-width: 4;
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.lab-wire-wrt .lab-wire-line,
+.lab-wire-wrt .lab-wire-middle {
+  stroke: var(--color-event-link);
+}
+
+.lab-wire-wrt .lab-wire-middle {
+  fill: var(--color-event-link);
+}
+
+.lab-wire-cyclic .lab-wire-line {
+  stroke: var(--color-warning-600);
+}
+
+.lab-wire-cyclic .lab-wire-middle {
+  fill: var(--color-warning-600);
+}
+
+.lab-wire-lit .lab-wire-line {
+  stroke: var(--color-node-link-highlight);
+}
+
+.lab-wire-lit .lab-wire-middle {
+  fill: var(--color-node-link-highlight);
+}
+
+.lab-wire-drop .lab-wire-line {
+  stroke: var(--color-accent-500);
+  stroke-width: 7;
+}
+
+.lab-wire-new {
+  stroke: var(--color-accent-400);
+  stroke-dasharray: 6 4;
+}
+
+/* over a slot it would join */
+.lab-wire-new.lab-wire-snapped {
+  stroke: var(--color-accent-500);
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+
+/* Shift held over empty canvas, where letting go adds a node */
+.lab-wire-plus circle {
+  fill: var(--color-accent-500);
+}
+
+.lab-wire-plus path {
+  stroke: var(--color-on-accent);
+  stroke-width: 2.5;
+}
+
+/* ── where the wire being made would go ── */
+
+/* a glow past the outline, to tell it from a selected node. Find points a node out the same way */
+.lab-node.lab-drop-node,
+.lab-node.lab-found {
+  box-shadow:
+    0 0 0 2px var(--color-accent-500),
+    0 0 0 7px color-mix(in srgb, var(--color-accent-500) 30%, transparent);
+}
+
+.lab-port.lab-drop {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--color-accent-500),
+    0 0 0 7px color-mix(in srgb, var(--color-accent-500) 35%, transparent);
+}
+
+.lab-port.lab-drop::before {
+  inset: 2px;
+  background: var(--color-accent-400);
+}
+
+/* ── menus, which are the Dojo's .dropdown-panel and .dropdown-option placed by the pointer or a box ── */
+
+.lab-menu {
+  position: fixed;
+  /* over the Lab's overlay and its dialogs */
+  z-index: 700;
+  width: max-content;
+  min-width: 10rem;
+  max-width: 20rem;
+  max-height: 70vh;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.lab-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.lab-menu-more {
+  margin-left: auto;
+}
+
+/* the item whose list is open beside it */
+.lab-menu-open {
+  background: var(--color-control);
+}
+
+.lab-menu-icon {
+  width: 24px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  /* as the toolbar draws its own */
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* room between an item's label and its keys, which are drawn as the shortcuts list's are (main.css, kbd) */
+.lab-menu-keys {
+  margin-left: auto;
+  padding-left: 1rem;
+}
+
+.lab-menu-dot {
+  width: 12px;
+  height: 12px;
+  /* as wide as a drawn icon, so the labels line up */
+  margin: 0 6px;
+  flex: none;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+}
+
+.lab-menu-rule {
+  height: 4px;
+  background: var(--color-well);
+}
+
+/* ── color picker ── */
+
+.lab-panel {
+  max-width: none;
+  padding: 0.75rem;
+}
+
+.lab-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 200px;
+}
+
+.lab-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.lab-swatches button {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.lab-swatches button.lab-current {
+  box-shadow: 0 0 0 2px var(--color-accent-500);
+}
+
+.lab-wheel {
+  display: flex;
+  justify-content: center;
+}
+
+.lab-code {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lab-code > span:first-child {
+  position: absolute;
+  left: 0.75rem;
+  font: 0.875rem var(--font-mono);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+.lab-sample {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border: 1px solid var(--color-inset);
+  border-radius: 6px;
+}

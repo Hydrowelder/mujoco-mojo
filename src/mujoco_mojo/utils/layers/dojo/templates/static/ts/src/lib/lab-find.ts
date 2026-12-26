@@ -3,10 +3,12 @@
 export interface FindableNode {
   id: number;
   title: string;
-  // LiteGraph's type, `Category/name`
+  // the node's type, `Category/name`
   type: string;
   // what it is set to, as one line: the signal it reads, its label, its expression
   text: string;
+  // the color it shows in, as CSS
+  color?: string;
 }
 
 // how many are listed

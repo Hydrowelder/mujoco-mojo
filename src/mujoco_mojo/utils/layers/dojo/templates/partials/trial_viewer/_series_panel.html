@@ -483,7 +483,7 @@
                                             <template x-if="param.type === 'select'">
                                                 <select :value="f[param.name]"
                                                         @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
-                                                        class="input-field flex-1 px-2 py-1 text-xs bg-surface">
+                                                        class="input-field flex-1 px-2 py-1 text-xs">
                                                     <template x-for="opt in (param.options ?? [])"
                                                               :key="opt">
                                                         <option :value="opt"
@@ -1798,7 +1798,7 @@
                                                                 <template x-if="param.type === 'select'">
                                                                     <select :value="f[param.name]"
                                                                             @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
-                                                                            class="input-field flex-1 px-2 py-1 text-xs bg-surface">
+                                                                            class="input-field flex-1 px-2 py-1 text-xs">
                                                                         <template x-for="opt in (param.options ?? [])"
                                                                                   :key="opt">
                                                                             <option :value="opt"

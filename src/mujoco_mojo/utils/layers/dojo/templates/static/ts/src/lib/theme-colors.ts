@@ -1,6 +1,6 @@
 // reads Dojo's design tokens (theme.css) at runtime, resolving each
 // `--color-*` custom property to a plain hex string. Canvas/SVG consumers
-// (Plotly, LiteGraph, raw style strings) can't parse `var(--color-x)`
+// (Plotly, canvas drawing, raw style strings) can't parse `var(--color-x)`
 // directly, so this is the one place they resolve a token instead of each
 // re-typing the palette's hex values independently.
 
@@ -50,6 +50,15 @@ export function themeColor(name: string): string {
     .getPropertyValue(`--color-${name}`)
     .trim();
   return resolveToHex(raw);
+}
+
+/**
+ * any CSS color as a hex string, a token written as `var(--color-{name})`
+ * included.
+ */
+export function cssColorHex(color: string): string {
+  const token = /^var\(--color-([\w-]+)\)$/.exec(color)?.[1];
+  return token ? themeColor(token) : resolveToHex(color);
 }
 
 /**

@@ -1,8 +1,11 @@
 <!-- ══════════════════════════════════════════════════════════════════
          SIGNAL LAB  ·  _signal_lab.html
-         LiteGraph-powered node editor for building filter graphs.
+         Node editor for building filter graphs (lib/lab-editor/).
          Opened via the "Lab" sidebar button; overlays the full viewport.
          ══════════════════════════════════════════════════════════════════ -->
+
+<!-- the node types the editor draws from (lib/lab-loader.ts) -->
+<script type="application/json" id="lab-editor-nodes">{{ lab_editor_types | tojson }}</script>
 
 <script>
     // script-level (not just mojoLabRegisterNodes-local) since the per-node
@@ -3184,23 +3187,6 @@
                 </svg>
                 <span class="hidden sm:inline">Save</span>
             </button>
-            <!-- add a node -->
-            <button @click="mojoLabOpenPicker()"
-                    data-tour="Add node"
-                    data-about="Opens the list of nodes, with what each one does"
-                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
-                    title="Add node (or double-click the canvas)">
-                <svg class="w-3.5 h-3.5"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                <span class="hidden sm:inline">Add</span>
-            </button>
             <!-- revalidate -->
             <button @click="refreshLabValidation()"
                     data-tour="Revalidate"
@@ -3239,43 +3225,6 @@
                     <span class="hidden sm:inline">Copy script</span>
                 </button>
             </span>
-            <!-- fit view -->
-            <button @click="mojoLabFitView()"
-                    data-tour="Fit view"
-                    data-about="Zooms the canvas so every node shows"
-                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
-                    :title="isMac ? 'Fit (⌘⇧F)' : 'Fit (Ctrl+Shift+F)'">
-                <svg class="w-3.5 h-3.5"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                </svg>
-                <span class="hidden sm:inline">Fit</span>
-            </button>
-            <!-- auto-arrange -->
-            <button @click="mojoLabArrange()"
-                    data-tour="Format nodes"
-                    data-about="Lays the nodes out tidily from left to right"
-                    class="btn btn-secondary text-sm font-bold uppercase flex items-center gap-1.5 shrink-0"
-                    :title="isMac ? 'Format (⇧⌥F)' : 'Format (Shift+Alt+F)'">
-                <svg class="w-3.5 h-3.5"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M3 6h18M3 12h18M3 18h18" />
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M17 3l4 3-4 3" />
-                </svg>
-                <span class="hidden sm:inline">Format</span>
-            </button>
             <!-- lineage -->
             <button @click="$dispatch('mojo:lab-lineage')"
                     data-tour="Lab lineage"
@@ -3297,6 +3246,7 @@
 
         <!-- find a node: outside the scrolling buttons, which would cut the list off -->
         <div class="relative shrink-0"
+             x-effect="if (!labFindOpen) highlightFoundNode()"
              @click.outside="labFindOpen = false">
             <button @click="labFindOpen ? labFindOpen = false : openLabFind()"
                     data-tour="Find node"
@@ -3324,7 +3274,7 @@
                 <input type="text"
                        x-ref="labFindBox"
                        x-model="labFindQuery"
-                       @input="labFindIndex = 0"
+                       @input="labFindIndex = 0; highlightFoundNode(labFindQuery ? labFindResults()[0]?.id : undefined)"
                        @keydown.enter.prevent="revealFoundNode()"
                        @keydown.arrow-down.prevent="moveLabFind(1)"
                        @keydown.arrow-up.prevent="moveLabFind(-1)"
@@ -3334,14 +3284,20 @@
                        class="input-text"
                        placeholder="Find a node..."
                        aria-label="Find a node" />
-                <div class="max-h-80 overflow-y-auto mt-1">
+                <div class="max-h-80 overflow-y-auto mt-1"
+                     @mouseleave="highlightFoundNode()">
                     <template x-for="(found, index) in labFindResults()" :key="found.id">
                         <button @click="revealFoundNode(found.id)"
-                                @mousemove="labFindIndex = index"
+                                @mousemove="labFindIndex = index; highlightFoundNode(found.id)"
                                 data-tour-skip
                                 class="block w-full text-left rounded px-2 py-1.5 text-sm cursor-pointer"
                                 :class="index === labFindIndex ? 'bg-surface-sunken' : ''">
-                            <span class="block font-bold text-ink-strong truncate" x-text="found.title"></span>
+                            <span class="flex items-center gap-2">
+                                <span class="size-2.5 shrink-0 rounded-full border border-line"
+                                      x-show="found.color"
+                                      :style="{ background: found.color }"></span>
+                                <span class="font-bold text-ink-strong truncate" x-text="found.title"></span>
+                            </span>
                             <span class="block text-ink-secondary truncate"
                                   x-text="found.detail || found.kind"></span>
                         </button>
@@ -3409,39 +3365,69 @@
                           d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m0 4h.01" />
                 </svg>
             </div>
-            <div class="tooltip-panel right-0 w-80">
+            <!-- it stays open while its search box is being typed in -->
+            <div class="tooltip-panel group-focus-within:tooltip-shown right-0 w-160 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain"
+                 data-shortcuts
+                 data-tour-skip>
                 <p class="text-sm font-black uppercase text-ink-muted mb-3 tracking-widest border-b border-subtle pb-1">
                     Keyboard Shortcuts</p>
-                <div class="space-y-3 font-mono text-sm">
+                <input type="text"
+                       class="input-text mb-3"
+                       placeholder="Search shortcuts…"
+                       aria-label="Search shortcuts"
+                       data-shortcut-search>
+                <p class="text-sm text-ink-muted"
+                   data-shortcut-none
+                   hidden>No shortcut matches</p>
+                <div class="columns-2 gap-x-8 font-mono text-sm">
                     <!-- what it does, the keys, and the keys on a mac -->
-                    {% for does, keys, mac in [
-                        ('Add a node', 'Right-click', 'Right-click'),
-                        ('Add a wired node', 'Shift+drop wire', '⇧ drop wire'),
-                        ('Zoom / pan', 'Scroll / drag', 'Scroll / drag'),
-                        ('Save lab', 'Ctrl+S', '⌘S'),
-                        ('Undo', 'Ctrl+Z', '⌘Z'),
-                        ('Redo', 'Ctrl+Y', '⌘⇧Z'),
-                        ('Copy / paste nodes', 'Ctrl+C / V', '⌘C / V'),
-                        ('Select all nodes', 'Ctrl+A', '⌃A'),
-                        ('Remove nodes', 'Del', 'Del'),
-                        ('Bypass nodes', 'Ctrl+/', '⌘/'),
-                        ('Pull a node out of its wires', 'Shift+drag', '⇧ drag'),
-                        ('Format', 'Shift+Alt+F', '⇧⌥F'),
-                        ('Fit view', 'Ctrl+Shift+F', '⌘⇧F'),
-                        ('Find a node', 'Ctrl+F', '⌘F'),
-                        ('Group the selected nodes', 'Ctrl+G', '⌘G'),
-                        ('Ungroup', 'Ctrl+Shift+G', '⌘⇧G'),
-                        ('Reopen a closed tab', 'Shift+Alt+T', '⇧⌥T'),
-                        ('Rename in the list', 'F2', 'F2'),
-                        ('Delete in the list', 'Del', '⌘⌫'),
+                    {% for heading, shortcuts in [
+                        ('Nodes', [
+                            ('Add a node', 'Right-click', 'Right-click'),
+                            ('Add a wired node', 'Shift+drop wire', '⇧ drop wire'),
+                            ('Pull a node out of its wires', 'Shift+drag', '⇧ drag'),
+                            ('Fit a node to its contents', 'Double-click corner', 'Double-click corner'),
+                            ('Bypass nodes', 'Ctrl+/', '⌘/'),
+                            ('Remove nodes', 'Del', 'Del'),
+                            ('Group the selected nodes', 'Ctrl+G', '⌘G'),
+                            ('Ungroup', 'Ctrl+Shift+G', '⌘⇧G'),
+                        ]),
+                        ('Selection and clipboard', [
+                            ('Select all nodes', 'Ctrl+A', '⌃A'),
+                            ('Copy / paste nodes', 'Ctrl+C / V', '⌘C / V'),
+                            ('Paste with inputs still wired', 'Ctrl+Shift+V', '⌘⇧V'),
+                        ]),
+                        ('Canvas', [
+                            ('Zoom / pan', 'Scroll / drag', 'Scroll / drag'),
+                            ('Fit view', 'Ctrl+Shift+F', '⌘⇧F'),
+                            ('Format', 'Shift+Alt+F', '⇧⌥F'),
+                            ('Find a node', 'Ctrl+F', '⌘F'),
+                            ('Move a frame without its nodes', 'Ctrl+drag', '⌘drag'),
+                        ]),
+                        ('Lab', [
+                            ('Save lab', 'Ctrl+S', '⌘S'),
+                            ('Undo', 'Ctrl+Z', '⌘Z'),
+                            ('Redo', 'Ctrl+Y', '⌘⇧Z'),
+                            ('Reopen a closed tab', 'Shift+Alt+T', '⇧⌥T'),
+                            ('Rename in the list', 'F2', 'F2'),
+                            ('Delete in the list', 'Del', '⌘⌫'),
+                        ]),
                     ] %}
-                    <div class="flex justify-between items-center gap-3">
-                        <span class="text-ink-secondary">{{ does }}</span>
-                        {# the mac's key symbols spelled out, for the hover text #}
-                        {% set spelled = mac | replace('⇧ ', 'Shift+') | replace('⌘', 'Command+') | replace('⇧', 'Shift+') | replace('⌥', 'Option+') | replace('⌃', 'Control+') | replace('⌫', 'Delete') %}
-                        <kbd class="shrink-0"
-                             :title="isMac ? '{{ spelled }}' : '{{ keys }}'"
-                             x-text="isMac ? '{{ mac }}' : '{{ keys }}'"></kbd>
+                    <div class="break-inside-avoid space-y-3 pb-4"
+                         data-shortcut-group>
+                        <p class="field-label"
+                           data-shortcut-heading>{{ heading }}</p>
+                        {% for does, keys, mac in shortcuts %}
+                        <div class="flex justify-between items-center gap-3"
+                             data-shortcut>
+                            <span class="text-ink-secondary">{{ does }}</span>
+                            {# the mac's key symbols spelled out, for the hover text #}
+                            {% set spelled = mac | replace('⇧ ', 'Shift+') | replace('⌘', 'Command+') | replace('⇧', 'Shift+') | replace('⌥', 'Option+') | replace('⌃', 'Control+') | replace('⌫', 'Delete') %}
+                            <kbd class="shrink-0"
+                                 :title="isMac ? '{{ spelled }}' : '{{ keys }}'"
+                                 x-text="isMac ? '{{ mac }}' : '{{ keys }}'"></kbd>
+                        </div>
+                        {% endfor %}
                     </div>
                     {% endfor %}
                 </div>
@@ -3916,7 +3902,7 @@
          @focus.window="if (labOpen) loadLabSchemas()"
          @mojo:lab-open.document="loadLabInNewTab($event.detail.name)"
          @mojo:lab-plot.document="plotLabOutput($event.detail.label)"
-         @mojo:lab-activate-tab.document="loadLiteGraph().then(() => $nextTick(() => {
+         @mojo:lab-activate-tab.document="loadLab().then(() => $nextTick(() => {
              const el = document.getElementById('lab-canvas');
              const tab = labTabs.find(t => t.id === labActiveTabId);
              mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
@@ -3929,9 +3915,9 @@
          })).catch(() => { labLoading = false; $store.dojo.toast('Could not load the Signal Lab. Check the connection and open it again.', 'error'); })"
          x-init="
              const _labInitCanvas = () => {
-                 // LiteGraph is missing until the first load, and again after one that failed
-                 labLoading = !window.LiteGraph;
-                 loadLiteGraph().then(() => $nextTick(() => {
+                 // the canvas is missing until the first load, and again after one that failed
+                 labLoading = !labReady();
+                 loadLab().then(() => $nextTick(() => {
                      const el = document.getElementById('lab-canvas');
                      const tab = labTabs.find(t => t.id === labActiveTabId);
                      mojoLabSetActiveHistoryTab(tab ? tab.id : labActiveTabId);
@@ -3949,20 +3935,75 @@
                  if (open) { _labInitCanvas(); loadLabSchemas(); }
              });
              if (labOpen) _labInitCanvas();
-             $watch('labSchemas', (s) => { if (labOpen) mojoLabSetContext(columns, s, labName, signalDescriptions, signalEnums); });
-             $watch('labName', (n) => { if (labOpen) mojoLabSetContext(columns, labSchemas, n, signalDescriptions, signalEnums); });
+             // either can change before the editor has been fetched
+             $watch('labSchemas', (s) => { if (labOpen) window.mojoLabSetContext?.(columns, s, labName, signalDescriptions, signalEnums); });
+             $watch('labName', (n) => { if (labOpen) window.mojoLabSetContext?.(columns, labSchemas, n, signalDescriptions, signalEnums); });
          ">
-        <!-- the notes' words, seen through the canvas above them (lib/note-layer.ts) -->
-        <div id="lab-notes"
-             data-tour-skip
-             class="absolute inset-0 overflow-hidden pointer-events-none"></div>
-        <canvas id="lab-canvas"
-                data-tour="Lab canvas"
-                data-about="Holds the filter nodes and their wires; double click it to add a node"
-                tabindex="0"
-                class="absolute inset-0 outline-none"
-                @change="labGraph = mojoLabSerialize()">
-        </canvas>
+        <!-- the editor draws the nodes and wires into this (lib/lab-editor/) -->
+        <div id="lab-canvas"
+             data-tour="Lab canvas"
+             data-about="Holds the filter nodes and their wires; double click it to add a node"
+             tabindex="0"
+             class="absolute inset-0 outline-none"></div>
+
+        <!-- the canvas's own buttons, clear of the saved labs' round one while that list is hidden -->
+        <div class="absolute bottom-6 z-5 flex items-center gap-2"
+             :class="labListOpen ? 'left-6' : 'left-20'">
+            <button type="button"
+                    @click="mojoLabOpenPicker()"
+                    data-tour="Add node"
+                    data-about="Opens the list of nodes, with what each one does"
+                    aria-label="Add node"
+                    title="Add node (or double-click the canvas)"
+                    class="btn btn-secondary w-11 h-11 rounded-full shadow-lg flex items-center justify-center">
+                <svg class="w-5 h-5 shrink-0"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+            </button>
+            <button type="button"
+                    @click="mojoLabFitView()"
+                    data-tour="Fit view"
+                    data-about="Zooms the canvas so every node shows"
+                    aria-label="Fit view"
+                    :title="isMac ? 'Fit (⌘⇧F)' : 'Fit (Ctrl+Shift+F)'"
+                    class="btn btn-secondary w-11 h-11 rounded-full shadow-lg flex items-center justify-center">
+                <svg class="w-5 h-5 shrink-0"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+            </button>
+            <button type="button"
+                    @click="mojoLabArrange()"
+                    data-tour="Format nodes"
+                    data-about="Lays the nodes out tidily from left to right"
+                    aria-label="Format nodes"
+                    :title="isMac ? 'Format (⇧⌥F)' : 'Format (Shift+Alt+F)'"
+                    class="btn btn-secondary w-11 h-11 rounded-full shadow-lg flex items-center justify-center">
+                <svg class="w-5 h-5 shrink-0"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M3 6h18M3 12h18M3 18h18" />
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M17 3l4 3-4 3" />
+                </svg>
+            </button>
+        </div>
 
         <div x-show="labLoading" class="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
@@ -4303,7 +4344,7 @@
                                     @change="setLabInspectorLook({ style: $event.target.value })"
                                     data-tour="Inspector style"
                                     data-about="Draws lines, points or both"
-                                    class="w-full h-8 px-2 bg-well border border-control rounded text-ink-strong focus:outline-none focus:border-accent-500">
+                                    class="input-field w-full h-8 px-2">
                                 <option value="lines">Lines</option>
                                 <option value="points">Points</option>
                                 <option value="both">Lines and points</option>
@@ -4632,8 +4673,6 @@
                 <textarea x-ref="box"
                           x-model="text"
                           @input="preview()"
-                          @keydown.ctrl.enter.prevent="save()"
-                          @keydown.meta.enter.prevent="save()"
                           data-tour="Note text"
                           data-about="Holds the words of the note, in markdown with math and mermaid diagrams"
                           aria-label="Note text"
@@ -4649,7 +4688,8 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                <p class="mr-auto text-sm text-ink-muted">Ctrl+Enter or ⌘+Enter saves.</p>
+                <p class="mr-auto text-sm text-ink-muted"
+                   x-text="isMac ? '⌘S saves.' : 'Ctrl+S saves.'"></p>
                 <button type="button"
                         @click="cancel()"
                         data-tour="Cancel note"

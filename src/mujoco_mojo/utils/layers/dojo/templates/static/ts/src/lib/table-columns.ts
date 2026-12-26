@@ -117,8 +117,11 @@ export function installColumns(table: HTMLTableElement, name: string, cleanup: (
       apply();
       const startX = event.clientX;
       const startWidth = widths[id] ?? header.offsetWidth;
+      // a table drawn scaled, as on a zoomed canvas, takes the pointer's travel in its own pixels
+      const seen = header.getBoundingClientRect().width;
+      const scale = seen && header.offsetWidth ? seen / header.offsetWidth : 1;
       const move = (moved: PointerEvent) => {
-        widths[id] = draggedWidth(startWidth, moved.clientX - startX);
+        widths[id] = draggedWidth(startWidth, (moved.clientX - startX) / scale);
         apply();
       };
       const up = () => {
@@ -143,10 +146,17 @@ export function installColumns(table: HTMLTableElement, name: string, cleanup: (
   cleanup(() => handles.forEach((handle) => handle.remove()));
 }
 
-// the tables of rendered markdown, whose widths are not kept since the next one has other columns
-export function installTables(container: Element): void {
+// the tables of rendered markdown. their widths are not kept, since the next one has other columns, unless `nameOf`
+// gives the table a name to keep them under
+export function installTables(container: Element, nameOf: (table: HTMLTableElement) => string = () => ""): void {
   for (const table of container.querySelectorAll<HTMLTableElement>("table.data-table:not([data-columns])")) {
     table.setAttribute("data-columns", "");
-    installColumns(table, "", () => {});
+    installColumns(table, nameOf(table), () => {});
   }
 }
+
+// a table known by the words of its headings, which stay while its rows change
+export const headingName = (table: HTMLTableElement): string =>
+  `note:${headersOf(table)
+    .map((header) => header.textContent.trim())
+    .join("|")}`;

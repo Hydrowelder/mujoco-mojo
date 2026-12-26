@@ -43,9 +43,14 @@ export async function initCodeBlocks(container: HTMLElement): Promise<boolean> {
   return true;
 }
 
-// `grown` is called after each part that makes the text taller than it first was
-export function hydrateMarkdown(container: HTMLElement, grown: () => void): void {
-  installTables(container);
+// `grown` is called after each part that makes the text taller than it first was, and `tableName` says what each
+// table's column widths are kept under, if they are
+export function hydrateMarkdown(
+  container: HTMLElement,
+  grown: () => void,
+  tableName?: (table: HTMLTableElement) => string,
+): void {
+  installTables(container, tableName);
   void initCodeBlocks(container).then((built) => {
     if (built) grown();
   });

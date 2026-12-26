@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isLoose, pullOut, toggleBypass, wireNewNode, wireUnder, type Wire, type WireNode } from "./lab-wiring";
 
-// nodes that wire as LiteGraph's do: an input takes one wire, and a node whose inputs grow
+// nodes that wire as the graph's do: an input takes one wire, and a node whose inputs grow
 // drops its trailing empty ones when a wire is taken off
 function makeGraph() {
   const links: Record<number, Wire> = {};

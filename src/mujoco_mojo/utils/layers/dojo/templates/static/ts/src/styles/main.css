@@ -333,8 +333,10 @@ kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* a tooltip that lists shortcuts is there to be read, so its keys are larger than the hint beside a box */
-.tooltip-panel kbd {
+/* a tooltip that lists shortcuts, and the Signal Lab's menus, are there to be read, so their keys are larger than
+   the hint beside a box */
+.tooltip-panel kbd,
+.lab-menu kbd {
   padding: 3px 6px;
   font-size: 0.8125rem;
 }

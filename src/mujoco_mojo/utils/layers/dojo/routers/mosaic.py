@@ -88,7 +88,7 @@ from ..correlations import (
     trial_columns,
     trial_values,
 )
-from ..lab_graph import LabGraph, node_catalog
+from ..lab_graph import LabGraph, editor_catalog
 from ..plot_config import PlotConfig as _PlotConfig
 from ..trial_dists import (
     dist_entry,
@@ -717,8 +717,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
             "next_id": next_id,
             "external_url": f"http://{server_ip}:{port}",
             "show_quick_filters": MujocoMojoSettings().dojo.show_quick_filters,
-            "column_metadata_fields": _column_metadata_fields(),
-            "lab_node_types": node_catalog(),
+            "lab_editor_types": editor_catalog(),
         },
     )
 
@@ -1092,7 +1091,7 @@ async def list_labs() -> list[dict[str, Any]]:
 
 @router.get("/api/lab/{name:path}")
 async def get_lab(name: str, response: Response) -> Any:
-    """Return the raw LiteGraph JSON for a saved lab, with its revision in the `X-Lab-Revision` header."""
+    """Return the raw JSON of a saved lab, with its revision in the `X-Lab-Revision` header."""
     path = _resolve_lab_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Lab not found")
@@ -1105,7 +1104,7 @@ async def get_lab(name: str, response: Response) -> Any:
 async def save_lab(
     name: str, request: Request, create: bool = False, expect: str | None = None
 ) -> dict[str, str]:
-    """Save a LiteGraph graph JSON as a named lab. With `create` it has to be a new one, and with `expect` it has to still be at that revision."""
+    """Save a graph's JSON as a named lab. With `create` it has to be a new one, and with `expect` it has to still be at that revision."""
     cl = request.headers.get("content-length")
     if cl and int(cl) > _LAB_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Lab payload too large")
@@ -1355,30 +1354,6 @@ async def move_lab(move: _LabMove) -> _LabMoved:
             for n in labs
         },
     )
-
-
-def _column_metadata_fields() -> list[dict[str, Any]]:
-    """
-    Describes the fields `ColumnMetadata` declares, for the Lab's Signal Out node.
-
-    Generated from the model's own JSON schema on every page render, so the node's fields cannot drift from the model. A field with a fixed set of values carries `options` (a combo in the UI); anything else is free text.
-    """
-    schema = ColumnMetadata.model_json_schema()
-    defs = schema.get("$defs", {})
-    fields: list[dict[str, Any]] = []
-    for name, prop in schema["properties"].items():
-        variants = [v for v in prop.get("anyOf", [prop]) if v.get("type") != "null"]
-        variant = variants[0] if variants else {}
-        if "$ref" in variant:
-            variant = defs[variant["$ref"].rsplit("/", 1)[-1]]
-        fields.append(
-            {
-                "name": name,
-                "description": prop.get("description", ""),
-                "options": variant.get("enum"),
-            }
-        )
-    return fields
 
 
 @lru_cache(maxsize=128)

@@ -520,7 +520,9 @@ export function startTour(
     anchor = drawn;
     if (drawn !== scrolledTo) {
       scrolledTo = drawn;
-      drawn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      // a canvas that pans, such as the Signal Lab's, takes this and brings the control into view itself
+      const reveal = new view.CustomEvent("mojo:tour-reveal", { bubbles: true, cancelable: true });
+      if (drawn.dispatchEvent(reveal)) drawn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
     place();
   };

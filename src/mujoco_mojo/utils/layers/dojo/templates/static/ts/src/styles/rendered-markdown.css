@@ -277,8 +277,8 @@
   height: 0.875rem;
 }
 
-/* a Signal Lab note, in a layer under the canvas (lib/note-layer.ts). nothing in it takes the pointer, so what
-   would scroll or be pressed is shown whole or left out */
+/* a Signal Lab note on the canvas (lib/note-text.ts). it is moved by its words, so what would scroll or be
+   pressed is shown whole or left out */
 .lab-note {
   position: absolute;
   top: 0;

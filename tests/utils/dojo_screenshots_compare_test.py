@@ -353,7 +353,7 @@ def test_the_base_plot_has_no_note_and_no_shape(shots: ModuleType) -> None:
 
 
 def test_the_lab_graph_is_wired_consistently(shots: ModuleType) -> None:
-    """LiteGraph loads a link from the node it leaves, the node it enters, and its own list, which must all agree."""
+    """A link is saved on the node it leaves, on the node it enters and in the graph's own list, which must all agree."""
     graph = shots.LAB_GRAPH
     nodes = {node["id"]: node for node in graph["nodes"]}
 

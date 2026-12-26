@@ -10,7 +10,6 @@ import {
   settingsDropdown,
 } from "./lib/settings-panel";
 import { themeColor } from "./lib/theme-colors";
-import { wrapText } from "./lib/signal-description";
 import { HOLD_MS, installHoldButton } from "./lib/hold-button";
 import { installRevealActive } from "./lib/tab-reveal";
 import { tableOfContents } from "./lib/toc";
@@ -74,6 +73,7 @@ import type {
 // import as well is harmless, not a double-registration.
 import type { VersusState } from "./lib/plot-profile";
 import { installNumberStep } from "./lib/number-step";
+import { installShortcutSearch } from "./lib/shortcut-search";
 import { installEscapeGuard, isTextBox } from "./lib/escape-guard";
 import "./lib/color-picker";
 
@@ -112,12 +112,9 @@ window.mojoResolveColorHex = resolveColorHex;
 window.mojoIsHexColor = isHexColor;
 window.mojoCollapseColorAlias = collapseColorAlias;
 
-// the Signal Lab's inline script (_signal_lab.html) is not bundled either, and
-// the Signal In node wraps a signal's description with this
-window.mojoWrapText = wrapText;
-
 // a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
 installNumberStep(document);
+installShortcutSearch(document);
 
 // how long after a page is ready its sidebars can still play their entrance (styles/main.css)
 const ARRIVE_MS = 1000;

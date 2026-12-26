@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   anyPanelOpen,
+  closeLabPopup,
   isTextInputTarget,
   shortcutsFor,
   stepPlaybackRate,
   type KeyInfo,
+  type LabPopups,
   type PanelState,
   type ShortcutAction,
   type ShortcutContext,
@@ -271,6 +273,35 @@ describe("isTextInputTarget", () => {
     for (const tagName of ["DIV", "BUTTON", "BODY", "A", "input"]) {
       expect(isTextInputTarget({ tagName, isContentEditable: false })).toBe(false);
     }
+  });
+});
+
+describe("closeLabPopup", () => {
+  const shut = (): LabPopups => ({
+    nodePickingColumn: null,
+    nodePickingQuat: null,
+    nodePickingOrigin: null,
+    nodePickingTemplate: null,
+    labFindOpen: false,
+    labProblemsOpen: false,
+  });
+
+  it("is false with nothing open, so escape goes on to close the lab", () => {
+    expect(closeLabPopup(shut())).toBe(false);
+  });
+
+  it.each([
+    { nodePickingColumn: 3 },
+    { nodePickingQuat: 3 },
+    { nodePickingOrigin: 3 },
+    { nodePickingTemplate: 3 },
+    { labFindOpen: true },
+    { labProblemsOpen: true },
+  ])("closes %o", (open) => {
+    const state = { ...shut(), ...open };
+
+    expect(closeLabPopup(state)).toBe(true);
+    expect(state).toEqual(shut());
   });
 });
 

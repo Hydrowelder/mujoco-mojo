@@ -1,11 +1,10 @@
 """
 Lab graph executor.
 
-Takes a LiteGraph-serialised graph (from graph.serialize() in the browser)
-and executes it against a Polars DataFrame, returning the output series keyed
-by their Signal Out labels.
+Takes a saved lab's graph and executes it against a Polars DataFrame, returning
+the output series keyed by their Signal Out labels.
 
-LiteGraph link format:
+Link format:
     links: [[link_id, from_node_id, from_slot, to_node_id, to_slot, type], ...]
 """
 
@@ -167,7 +166,7 @@ FILTER_NODES = {
 
 class LabExecutor:
     """
-    Execute a LiteGraph filter graph against a Polars DataFrame.
+    Execute a lab's filter graph against a Polars DataFrame.
 
     Usage::
 
@@ -244,7 +243,7 @@ class LabExecutor:
 
     @staticmethod
     def _bare_type(node: dict[str, Any]) -> str:
-        """Strip the LiteGraph category prefix, e.g. 'Signal/signal_in' → 'signal_in'."""
+        """Strip the category prefix, e.g. 'Signal/signal_in' → 'signal_in'."""
         return str(node.get("type", "")).split("/")[-1]
 
     @classmethod

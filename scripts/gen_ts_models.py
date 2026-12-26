@@ -8,10 +8,12 @@ Run from the repo root:
 Writes:
     src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
     src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
+    src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/lab-editor/catalog.generated.ts (from lab_graph.py's editor_catalog)
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import textwrap
@@ -25,6 +27,7 @@ TS_OUT = (
     / "plot-config.generated.ts"
 )
 TS_COLUMN_METADATA_OUT = TS_OUT.with_name("column-metadata.generated.ts")
+TS_LAB_CATALOG_OUT = TS_OUT.parent / "lab-editor" / "catalog.generated.ts"
 
 # ---------------------------------------------------------------------------
 # JSON Schema → TypeScript converter
@@ -278,6 +281,29 @@ def main() -> None:
     print(f"Written → {TS_OUT.relative_to(ROOT)}")
 
     write_column_metadata_types()
+    write_lab_catalog()
+
+
+def write_lab_catalog() -> None:
+    """Emit the Signal Lab's node catalog, which the editor's tests build nodes from."""
+    from mujoco_mojo.utils.layers.dojo.lab_graph import editor_catalog
+
+    header = textwrap.dedent("""\
+        // ============================================================
+        // AUTO-GENERATED - do not edit manually.
+        // Source: src/mujoco_mojo/utils/layers/dojo/lab_graph.py
+        // Regenerate: python scripts/gen_ts_models.py
+        // ============================================================
+
+        // only tests import this. the page is handed the catalog by the server
+        import type { NodeSpec } from "./catalog";
+
+    """)
+    body = json.dumps(editor_catalog(), indent=2, ensure_ascii=False)
+    TS_LAB_CATALOG_OUT.write_text(
+        f"{header}export const LAB_CATALOG: NodeSpec[] = {body};\n", encoding="utf-8"
+    )
+    print(f"Written → {TS_LAB_CATALOG_OUT.relative_to(ROOT)}")
 
 
 def write_column_metadata_types() -> None:

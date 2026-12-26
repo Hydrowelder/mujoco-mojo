@@ -17,7 +17,7 @@ describe("THIRD_PARTY_LICENSES.md, the list of the packages whose code ships in 
   });
 
   it("lists what reaches dist/ without being bundled", () => {
-    for (const name of ["litegraph.js", "@fontsource-variable/roboto", "tailwindcss"]) {
+    for (const name of ["@fontsource-variable/roboto", "tailwindcss"]) {
       expect(rows.some((row) => row.startsWith(`| [${name}](`))).toBe(true);
     }
   });

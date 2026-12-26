@@ -1,49 +1,34 @@
-// the Signal Lab's canvas follows the theme: its tokens have a color for each, and the
-// committed LiteGraph reads its settings where it used to have two colors of its own
+// the Signal Lab's canvas follows the theme: its tokens have a color for each
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { LAB_CATALOG } from "./lab-editor/catalog.generated";
+
 const read = (path: string): string => readFileSync(resolve(import.meta.dirname, path), "utf-8");
 
 const theme = read("../styles/theme.css");
-const lab = read("../../../../partials/trial_viewer/_signal_lab.html");
+const editor = read("../styles/lab-editor.css");
 const darkAt = theme.indexOf("\n.dark {");
 const tokens = (css: string): string[] => [...css.matchAll(/--color-(node-[a-z-]+):/g)].map((found) => found[1]!);
 const light = tokens(theme.slice(0, darkAt));
 const dark = tokens(theme.slice(darkAt));
 
-// the dark theme keeps LiteGraph's own canvas, so these are only read in the light one
-const LIGHT_ONLY = ["node-canvas", "node-grid", "node-grid-major"];
-
 describe("the Lab's theme tokens", () => {
   it("has a dark color for every light one", () => {
-    expect([...dark].sort()).toEqual(light.filter((name) => !LIGHT_ONLY.includes(name)).sort());
+    expect([...dark].sort()).toEqual([...light].sort());
   });
 
-  it("defines every token the Lab's template names", () => {
-    const named = [...lab.matchAll(/"(node-[a-z-]+)"/g)].map((found) => found[1]!);
+  it("defines every token the editor's stylesheet names", () => {
+    const named = [...editor.matchAll(/var\(--color-(node-[a-z-]+)\)/g)].map((found) => found[1]!);
+
     expect(named.length).toBeGreaterThan(0);
     expect(named.filter((name) => !light.includes(name))).toEqual([]);
   });
-});
 
-describe("the committed LiteGraph", () => {
-  const litegraph = read("../../../dist/vendored/litegraph.js");
+  it("has a color for every kind of node, and for one with something wrong", () => {
+    const named = [...LAB_CATALOG.map((spec) => `node-${spec.tone}`), "node-warn"];
 
-  it("fills a button widget with the widget color", () => {
-    expect(litegraph).toMatch(/ctx\.strokeStyle = outline_color;\s*ctx\.fillStyle = background_color;/);
-  });
-
-  it("outlines a link with the theme's link border color", () => {
-    expect(litegraph).toMatch(/LiteGraph\.LINK_BORDER_COLOR;\s*ctx\.stroke\(\);/);
-  });
-
-  it("draws the links of the selected node in the theme's highlight color", () => {
-    expect(litegraph).toMatch(/highlighted_links\[link\.id\]\) \{\s*color = LiteGraph\.LINK_HIGHLIGHT_COLOR;/);
-  });
-
-  it("outlines a drag selection with the node outline color", () => {
-    expect(litegraph).toMatch(/LiteGraph\.NODE_BOX_OUTLINE_COLOR;\s*ctx\.strokeRect\(\s*this\.dragging_rectangle/);
+    expect(named.filter((name) => !light.includes(name))).toEqual([]);
   });
 });

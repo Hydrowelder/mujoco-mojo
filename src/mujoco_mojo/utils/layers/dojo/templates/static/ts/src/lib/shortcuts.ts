@@ -161,6 +161,32 @@ export function anyPanelOpen(s: PanelState): boolean {
   );
 }
 
+// the Lab's own windows that escape closes before the Lab: the pickers a node opens, holding its id, and the toolbar's
+// drop-downs
+export interface LabPopups {
+  nodePickingColumn: number | null;
+  nodePickingQuat: number | null;
+  nodePickingOrigin: number | null;
+  nodePickingTemplate: number | null;
+  labFindOpen: boolean;
+  labProblemsOpen: boolean;
+}
+
+// closes whichever of them is open, and says whether one was
+export function closeLabPopup(s: LabPopups): boolean {
+  const open = !!(
+    s.labFindOpen ||
+    s.labProblemsOpen ||
+    s.nodePickingColumn !== null ||
+    s.nodePickingQuat !== null ||
+    s.nodePickingOrigin !== null ||
+    s.nodePickingTemplate !== null
+  );
+  s.nodePickingColumn = s.nodePickingQuat = s.nodePickingOrigin = s.nodePickingTemplate = null;
+  s.labFindOpen = s.labProblemsOpen = false;
+  return open;
+}
+
 // the next slower (`<`) or faster (`>`) playback speed from the presets, or
 // undefined when already at the end
 export function stepPlaybackRate(

@@ -49,6 +49,7 @@
         - Resting on the middle of a wire plots the signal on it
         - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
         - A lab can be copied as Python, and a plot's Trendify script includes the labs it uses
+        - A minimap, snap to grid, and a double-click on a node's corner to fit it to its contents
 - Filters
     - Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
@@ -62,6 +63,7 @@
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
     - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
 - Signal Lab
+    - A new node editor of the Dojo's own replaces LiteGraph, smaller to load, themed like the rest of the Dojo, and opening saved labs as before
     - Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
     - The trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
     - The Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, the shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
@@ -97,6 +99,7 @@
 - Signal Lab
     - A lab is no longer called circular when a lab it reads just can't run on the trial
     - Long chains of labs run much faster
+    - A color chosen for a node is no longer lost when its lab is reopened
     - Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
 - Filters
     - Derivative and Integral use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step

@@ -52,9 +52,26 @@
 }
 
 /* Also @utility (not @layer components): .dropdown-trigger-sm below needs
-   to @apply this one to build its smaller variant on top of it. */
+   to @apply this one to build its smaller variant on top of it. It is filled
+   and edged as .input-field is, so a drop-down matches the box beside it. */
 @utility dropdown-trigger {
-  @apply w-full flex items-center justify-between gap-2 bg-well border border-control rounded-lg p-2 text-sm font-mono text-ink-strong transition-all hover:bg-control hover:border-accent-500 hover:text-accent-500 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply w-full flex items-center justify-between gap-2 bg-track dark:bg-surface-inset border border-inset rounded-lg p-2 text-sm font-mono text-ink-strong transition-all hover:bg-control hover:border-accent-500 hover:text-accent-500 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+/* an unticked checkbox is filled as the other inputs are, where the browser's own is white in either theme. a ticked
+   one is left to the browser and its accent color. outside the layers, so no utility on a checkbox paints over it */
+input[type="checkbox"]:not(:checked, :indeterminate) {
+  appearance: none;
+  @apply bg-track dark:bg-surface-inset border border-inset;
+}
+
+/* the size and corners the browser gives its own, which one it is not drawing needs said. a class still overrides */
+@layer base {
+  input[type="checkbox"] {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    border-radius: 0.1875rem;
+  }
 }
 
 @layer components {

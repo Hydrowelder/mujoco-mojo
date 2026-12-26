@@ -1,7 +1,7 @@
-"""Tests for the Pydantic models of a Signal Lab graph (`dojo/lab_graph.py`), and that they describe the nodes `_signal_lab.html` registers."""
+"""Tests for the Pydantic models of a Signal Lab graph (`dojo/lab_graph.py`), and the node catalogs made from them."""
 
+import json
 import math
-import re
 from pathlib import Path
 from typing import Any
 
@@ -13,35 +13,18 @@ from pydantic import ValidationError
 
 from mujoco_mojo.utils.layers.dojo import lab_graph
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
-from mujoco_mojo.utils.layers.dojo.lab_graph import NODE_TYPES, LabGraph, node_catalog
+from mujoco_mojo.utils.layers.dojo.lab_graph import (
+    LEGACY_NODE_TYPES,
+    NODE_TYPES,
+    LabGraph,
+    editor_catalog,
+    node_catalog,
+)
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
-from mujoco_mojo.utils.signal_metadata import ColumnMetadata
-
-TEMPLATE = (
-    Path(lab_graph.__file__).parent / "templates/partials/trial_viewer/_signal_lab.html"
-).read_text(encoding="utf-8")
-
-# nodes written out one by one, and the class or factory that defines each
-_HAND_WRITTEN = {
-    "signal_in": "SignalInNode",
-    "signal_out": "SignalOutNode",
-    "constant": "ConstantNode",
-    "variable": "VariableNode",
-    "rotation": "RotationNode",
-    "translation": "TranslationNode",
-    "compare": "CompareNode",
-    "expression": "ExpressionNode",
-    "across_signals": "AcrossSignalsNode",
-    "derivative": "DerivativeNode",
-    "integral": "IntegralNode",
-    "fft": "FftNode",
-    "inspector": "InspectorNode",
-    "note": "NoteNode",
-}
 
 
 def graph() -> dict[str, Any]:
-    """A lab as LiteGraph writes it: a signal, scaled, then named."""
+    """A saved lab: a signal, scaled, then named."""
     return {
         "last_node_id": 3,
         "last_link_id": 2,
@@ -91,7 +74,7 @@ def graph() -> dict[str, Any]:
 
 
 class TestLabGraph:
-    def test_a_saved_lab_is_read_and_keeps_what_only_litegraph_uses(self) -> None:
+    def test_a_saved_lab_is_read_and_keeps_what_only_the_editor_uses(self) -> None:
         dumped = LabGraph.model_validate(graph()).model_dump(mode="json")
 
         assert dumped["version"] == 0.4
@@ -253,94 +236,36 @@ def test_the_picker_is_given_the_docs_and_keywords() -> None:
     assert catalog["Signal/constant"]["keywords"] == []
 
 
-def _body(name: str) -> str:
-    """The function that defines a hand-written node, up to where its title is set."""
-    start = TEMPLATE.index(f"function {name}()")
-    return TEMPLATE[start : TEMPLATE.index(f"{name}.title", start)]
+class TestTheEditorCatalog:
+    def test_the_copy_the_frontend_tests_use_is_current(self) -> None:
+        generated = (
+            Path(lab_graph.__file__).parent
+            / "templates/static/ts/src/lib/lab-editor/catalog.generated.ts"
+        ).read_text(encoding="utf-8")
+        body = generated.split("LAB_CATALOG: NodeSpec[] = ", 1)[1].rstrip().rstrip(";")
 
+        # run `python scripts/gen_ts_models.py` when this fails
+        assert json.loads(body) == json.loads(json.dumps(editor_catalog()))
 
-def _factory_params() -> dict[str, tuple[str, list[str]]]:
-    """Each node made by `reg`: its category and the names of its parameters."""
-    found: dict[str, tuple[str, list[str]]] = {
-        name: (category, re.findall(r'name:\s*"(\w+)"', params))
-        for name, params, category in re.findall(
-            r'reg\("(\w+)",\s*"[^"]*",\s*\[(.*?)\],\s*C_\w+,\s*"(\w+)"\)',
-            TEMPLATE,
-            re.DOTALL,
-        )
-    }
-    trig = TEMPLATE[TEMPLATE.index('[["sin", "Sin"]') :]
-    trig = trig[: trig.index("].forEach")]
-    for name in re.findall(r'\["(\w+)",', trig):
-        found[name] = ("Trigonometry", [])
-    return found
-
-
-def _legacy() -> list[str]:
-    """The types the template still registers for older labs, and offers to nobody."""
-    block = re.search(r"const LEGACY_NODES = \[(.*?)\];", TEMPLATE, re.DOTALL)
-    assert block
-    found: list[str] = re.findall(r'"(\w+/\w+)"', block[1])
-    return found
-
-
-def _registered() -> set[str]:
-    """Every LiteGraph type the template registers, template ports and references aside."""
-    keys: set[str] = {
-        key
-        for key in re.findall(r'LiteGraph\.registerNodeType\("(\w+/\w+)"[,)]', TEMPLATE)
-        if not key.startswith("Template/")
-    }
-    keys |= {f"{category}/{name}" for name, (category, _) in _factory_params().items()}
-    keys |= {f"Comparison/{n}" for n in re.findall(r'makeCmp\("(\w+)"', TEMPLATE)}
-    keys |= {f"Arithmetic/{n}" for n in re.findall(r'makeArith\("(\w+)"', TEMPLATE)}
-    return keys
-
-
-class TestTheNodesMatchTheTemplate:
-    def test_every_offered_node_is_described_and_no_other(self) -> None:
-        offered = _registered() - set(_legacy())
+    def test_it_draws_every_node_and_offers_only_the_current_ones(self) -> None:
+        offered = {node["type"]: node["offered"] for node in editor_catalog()}
 
         assert offered == {
-            node.key
-            for node in NODE_TYPES.values()
-            if not node.key.startswith("Template/")
+            **{node.key: True for node in NODE_TYPES.values()},
+            **{node.key: False for node in LEGACY_NODE_TYPES.values()},
         }
 
-    def test_the_template_nodes_hold_what_their_models_say(self) -> None:
-        template_types = {
-            node.key for node in NODE_TYPES.values() if node.key.startswith("Template/")
-        }
-        assert template_types == set(re.findall(r'"(Template/\w+)"', TEMPLATE))
-        # the ports, and the properties SensAI writes
-        assert 'this.properties = { name: "", graph: null };' in TEMPLATE
-        assert 'this.properties = { label: "" };' in TEMPLATE
+    def test_a_setting_is_drawn_as_its_type_says(self) -> None:
+        catalog = {node["type"]: node for node in editor_catalog()}
+        out = {s["name"]: s for s in catalog["Signal/signal_out"]["settings"]}
 
-    def test_every_node_of_an_older_lab_is_still_registered(self) -> None:
-        assert set(_legacy()) <= _registered()
+        # a map is typed as text, whatever it holds
+        assert out["enumeration_map"]["widget"] == "text"
+        assert out["transform_type"]["widget"] == "choice"
+        assert out["label"]["default"] == ""
 
-    def test_a_filter_node_has_the_settings_its_widgets_have(self) -> None:
-        legacy = {key.split("/")[-1] for key in _legacy()}
-        for name, (_, params) in _factory_params().items():
-            if name not in legacy:
-                assert list(NODE_TYPES[name].fields) == params, name
 
-    @pytest.mark.parametrize("name", sorted(_HAND_WRITTEN))
-    def test_a_hand_written_node_has_the_same_inputs_and_settings(
-        self, name: str
-    ) -> None:
-        body = _body(_HAND_WRITTEN[name])
-        properties = re.search(r"this\.properties = \{([^}]*)\}", body)
-        fields = re.findall(r"(\w+):", properties[1]) if properties else []
-        if name == "signal_out":
-            # the metadata widgets are made from ColumnMetadata when the page renders
-            fields += list(ColumnMetadata.model_fields)
-
-        assert list(NODE_TYPES[name].fields) == fields
-        assert list(NODE_TYPES[name].inputs) == re.findall(
-            r'this\.addInput\("(\w+)"', body
-        )
-
+class TestTheNodeModels:
     def test_every_setting_is_documented_for_the_agent(self) -> None:
         for node in NODE_TYPES.values():
             assert node.description, node.name

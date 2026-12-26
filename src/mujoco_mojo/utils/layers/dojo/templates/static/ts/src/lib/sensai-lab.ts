@@ -98,7 +98,7 @@ function nodeCount(graph: object | null): number {
 }
 
 // what a person can change about a lab. pan, zoom and the colors and sizes
-// LiteGraph works out again on loading are left out, and so are the positions
+// the editor works out again on loading are left out, and so are the positions
 // when `positions` is false, which a lab being laid out again moves on its own.
 export function labSignature(graph: object | null, positions = true): string {
   const { nodes = [], links = [], groups = [] } = (graph ?? {}) as GraphShape;
@@ -109,7 +109,7 @@ export function labSignature(graph: object | null, positions = true): string {
         n.id,
         n.type,
         n.title ?? "",
-        // LiteGraph writes a position as a list or as a typed array's keys
+        // a saved position is a list, or a typed array's keys in an older lab
         positions ? Object.values(n.pos ?? {}).map((v) => Math.round(Number(v))) : null,
         Object.entries(n.properties ?? {}).sort(([a], [b]) => a.localeCompare(b)),
         !!n.flags?.bypass,

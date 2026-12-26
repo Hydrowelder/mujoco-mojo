@@ -1,7 +1,7 @@
 // the editor of a Signal Lab note: its markdown in a large box beside how the note will look. SensAI can be
 // used beside it, so the node is looked up by its id each time, since a change to the lab replaces the nodes
 
-import { renderNote } from "./note-layer";
+import { renderNote } from "./note-text";
 
 // how long typing rests before the preview is drawn again, so a diagram is not redrawn on every key
 export const PREVIEW_WAIT_MS = 300;

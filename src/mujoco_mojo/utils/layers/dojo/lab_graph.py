@@ -1,14 +1,15 @@
 """
-The Signal Lab's graph, in the JSON that LiteGraph writes (`graph.serialize()` in the browser).
+The Signal Lab's graph, in the JSON a lab is saved as, which is the shape of a LiteGraph graph.
 
-`LabGraph`, `LabNode` and `LabLink` describe its structure. `NODE_TYPES` describes the nodes that can be built outside the browser: the inputs each has and the settings it accepts. The nodes themselves are registered by hand in `_signal_lab.html`, and a test keeps the two in step.
+`LabGraph`, `LabNode` and `LabLink` describe its structure. `NODE_TYPES` describes each node: the inputs it has, the settings it accepts and how it is drawn. The Lab's editor builds its nodes from this (`editor_catalog`), so a new node needs nothing of its own in the browser.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import Enum
-from typing import Any, Literal, Self, get_args, get_origin
+from types import UnionType
+from typing import Annotated, Any, Literal, Self, Union, get_args, get_origin
 
 from pydantic import (
     BaseModel,
@@ -25,6 +26,7 @@ from mujoco_mojo.utils.filters.expression import INPUT_NAMES
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 __all__ = [
+    "LEGACY_NODE_TYPES",
     "NODE_TYPES",
     "LabGraph",
     "LabInput",
@@ -32,6 +34,8 @@ __all__ = [
     "LabNode",
     "LabOutput",
     "NodeType",
+    "Widget",
+    "editor_catalog",
     "is_bypassed",
     "node_catalog",
 ]
@@ -75,7 +79,7 @@ class LabOutput(BaseModel):
 
 
 class LabNode(BaseModel):
-    """One node. Fields that only LiteGraph reads are kept as they are."""
+    """One node. Fields that only the editor reads are kept as they are."""
 
     model_config = _OPEN
 
@@ -83,7 +87,7 @@ class LabNode(BaseModel):
     """The node's number, unique in its graph."""
 
     type: str
-    """The LiteGraph type, `Category/name`."""
+    """The node's type, `Category/name`."""
 
     pos: list[float] = Field(default_factory=lambda: [0.0, 0.0])
     """Where the node is on the canvas, `[x, y]`."""
@@ -101,7 +105,7 @@ class LabNode(BaseModel):
     """The node's settings, as the model of its `NodeType` describes them."""
 
     flags: dict[str, Any] = Field(default_factory=dict)
-    """LiteGraph's own marks on the node, to which the Lab adds `bypass`."""
+    """Marks on the node, such as `collapsed` and `bypass`."""
 
     @property
     def bypassed(self) -> bool:
@@ -111,7 +115,7 @@ class LabNode(BaseModel):
     @field_validator("pos", "size", mode="before")
     @classmethod
     def _pair_from_typed_array(cls, value: Any) -> Any:
-        # LiteGraph sometimes holds these in a typed array, which JSON writes as {"0": x, "1": y}
+        # a lab saved from a typed array holds these as {"0": x, "1": y}
         if isinstance(value, dict):
             return [value[key] for key in sorted(value, key=int)]
         return value
@@ -125,7 +129,7 @@ class LabNode(BaseModel):
 class LabLink(
     RootModel[tuple[int, int, int, int, int, str | int]],
 ):
-    """A link, written by LiteGraph as `[id, from_node, from_slot, to_node, to_slot, type]`."""
+    """A link, saved as `[id, from_node, from_slot, to_node, to_slot, type]`."""
 
     @property
     def id(self) -> int:
@@ -387,13 +391,55 @@ _MAKES_NEW = (
 )
 
 
+Tone = Literal["src", "sink", "filt", "calc", "util", "math", "trig", "comp", "tmpl"]
+"""The color category of a node, which is the theme's `--color-node-<tone>` token."""
+
+WidgetKind = Literal[
+    "number",
+    "toggle",
+    "choice",
+    "text",
+    "signal",
+    "variable",
+    "quaternion",
+    "origin",
+    "template",
+    "hidden",
+]
+"""How a setting is drawn on a node. `hidden` settings are edited somewhere else."""
+
+NodeAction = Literal["plot", "expand", "edit_note", "open_lab"]
+"""A button a node has besides its settings."""
+
+
+class Widget(BaseModel):
+    """How the Lab draws one setting on a node, where the setting's type does not say enough."""
+
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    kind: WidgetKind | None = Field(default=None)
+    """The kind of widget, or None to go by the setting's type."""
+
+    min: float | None = Field(default=None)
+    """The lowest value of a number."""
+
+    max: float | None = Field(default=None)
+    """The highest value of a number. With `min` as well, the number is a slider."""
+
+    step: float | None = Field(default=None)
+    """How much one step changes a number."""
+
+    precision: int | None = Field(default=None)
+    """The decimal places of a number."""
+
+
 class NodeType(BaseModel):
     """A node that can be built: where it sits in the Add Node menu, what feeds it and what can be set."""
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 
     key: str
-    """The LiteGraph type, `Category/name`."""
+    """The type as a graph names it, `Category/name`."""
 
     description: str
     """What the node does, in a sentence."""
@@ -427,6 +473,32 @@ class NodeType(BaseModel):
 
     keywords: tuple[str, ...] = Field(default=())
     """Other words someone looking for the node may type, such as `if` for a Select. The picker searches them."""
+
+    title: str = Field(default="")
+    """The node's heading on the canvas, made from its name when not given."""
+
+    tone: Tone = Field(default="filt")
+    """The node's color category."""
+
+    width: int = Field(default=200)
+    """How wide a new node is."""
+
+    widgets: dict[str, Widget] = Field(default_factory=dict)
+    """How settings are drawn, by field, for those whose type does not say enough."""
+
+    actions: tuple[NodeAction, ...] = Field(default=())
+    """The node's buttons besides its settings."""
+
+    slot_prefix: str = Field(default="x")
+    """What the Lab calls a repeated input past `slot_names`, followed by its position."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _title_from_key(cls, data: Any) -> Any:
+        if isinstance(data, dict) and not data.get("title"):
+            name = data["key"].split("/")[-1]
+            return {**data, "title": name.replace("_", " ").title()}
+        return data
 
     @property
     def name(self) -> str:
@@ -463,16 +535,43 @@ def _summary(model: type[BaseModel]) -> str:
 
 
 def _filter(
-    key: str, settings: type[BaseModel], fields: tuple[str, ...] = ()
+    key: str,
+    settings: type[BaseModel],
+    fields: tuple[str, ...] = (),
+    widgets: dict[str, Widget] | None = None,
+    tone: Tone = "filt",
+    title: str = "",
 ) -> NodeType:
     """A one-in, one-out filter node, described by its filter's docstring."""
     return NodeType(
-        key=key, description=_summary(settings), settings=settings, fields=fields
+        key=key,
+        description=_summary(settings),
+        settings=settings,
+        fields=fields,
+        widgets=widgets or {},
+        tone=tone,
+        title=title,
     )
 
 
-def _plain(key: str, description: str, inputs: tuple[str, ...]) -> NodeType:
-    return NodeType(key=key, description=description, inputs=inputs)
+def _arithmetic(key: str, description: str, title: str) -> NodeType:
+    return NodeType(
+        key=key,
+        description=description,
+        inputs=_PAIR,
+        title=title,
+        tone="math",
+        width=140,
+    )
+
+
+# widgets that more than one node draws the same way
+_WHOLE = Widget(min=1, step=1, precision=0)
+_FRACTION = Widget(min=0.001, max=1, step=0.01)
+_FREQUENCY = Widget(min=0.001, step=0.5)
+_BASE = Widget(min=1e-9, step=0.1)
+_TENTHS = Widget(step=0.1)
+_HIDDEN = Widget(kind="hidden")
 
 
 class TemplatePortSettings(BaseModel):
@@ -504,6 +603,10 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=(),
             settings=SignalInSettings,
             fields=("column",),
+            tone="src",
+            width=240,
+            widgets={"column": Widget(kind="signal")},
+            actions=("open_lab",),
         ),
         NodeType(
             key="Signal/signal_out",
@@ -511,6 +614,8 @@ NODE_TYPES: dict[str, NodeType] = {
             has_output=False,
             settings=SignalOutSettings,
             fields=("label", *ColumnMetadata.model_fields),
+            tone="sink",
+            actions=("plot",),
         ),
         NodeType(
             key="Signal/constant",
@@ -518,6 +623,9 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=(),
             settings=ConstantSettings,
             fields=("value",),
+            tone="math",
+            width=180,
+            widgets={"value": _TENTHS},
         ),
         NodeType(
             key="Signal/variable",
@@ -525,30 +633,96 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=(),
             settings=VariableSettings,
             fields=("name",),
+            tone="math",
+            width=220,
+            widgets={"name": Widget(kind="variable")},
         ),
-        _filter("Smoothing/low_pass", filters.LowPassFilter, ("alpha",)),
-        _filter("Smoothing/high_pass", filters.HighPassFilter, ("alpha",)),
         _filter(
-            "Smoothing/rolling_mean", filters.RollingMeanFilter, ("window", "center")
+            "Smoothing/low_pass",
+            filters.LowPassFilter,
+            ("alpha",),
+            {"alpha": _FRACTION},
         ),
-        _filter("Smoothing/median", filters.RollingMedianFilter, ("window",)),
+        _filter(
+            "Smoothing/high_pass",
+            filters.HighPassFilter,
+            ("alpha",),
+            {"alpha": _FRACTION},
+        ),
+        _filter(
+            "Smoothing/rolling_mean",
+            filters.RollingMeanFilter,
+            ("window", "center"),
+            {"window": _WHOLE},
+        ),
+        _filter(
+            "Smoothing/median",
+            filters.RollingMedianFilter,
+            ("window",),
+            {"window": _WHOLE},
+        ),
         _filter(
             "Smoothing/savitzky_golay",
             filters.SavitzkyGolayFilter,
             ("window", "order"),
+            {"window": Widget(min=3, step=2, precision=0), "order": _WHOLE},
+            title="Savitzky-Golay",
         ),
-        _filter("Smoothing/gaussian", filters.GaussianFilter, ("width",)),
-        _filter("Smoothing/hampel", filters.HampelFilter, ("window", "sigmas")),
-        _filter("Smoothing/detrend", filters.DetrendFilter, ("order",)),
-        _filter("Arithmetic/scale", filters.ScaleFilter, ("factor", "offset")),
+        _filter(
+            "Smoothing/gaussian",
+            filters.GaussianFilter,
+            ("width",),
+            {"width": Widget(min=0.0001, step=0.01)},
+        ),
+        _filter(
+            "Smoothing/hampel",
+            filters.HampelFilter,
+            ("window", "sigmas"),
+            {
+                "window": Widget(min=3, step=1, precision=0),
+                "sigmas": Widget(min=0.1, step=0.5),
+            },
+        ),
+        _filter(
+            "Smoothing/detrend",
+            filters.DetrendFilter,
+            ("order",),
+            {"order": Widget(min=0, max=10, step=1, precision=0)},
+        ),
+        _filter(
+            "Arithmetic/scale",
+            filters.ScaleFilter,
+            ("factor", "offset"),
+            {"factor": _TENTHS, "offset": _TENTHS},
+        ),
         _filter("Arithmetic/absolute_value", filters.AbsoluteValueFilter),
-        _filter("Arithmetic/log", filters.LogFilter, ("base",)),
-        _filter("Arithmetic/exp", filters.ExpFilter, ("base",)),
-        _filter("Arithmetic/power", filters.PowerFilter, ("exponent",)),
-        _filter("Trigonometry/trig", filters.TrigFilter, ("func",)),
-        _filter("Comparison/sign", filters.SignFilter),
+        _filter(
+            "Arithmetic/log",
+            filters.LogFilter,
+            ("base",),
+            {"base": _BASE},
+            tone="math",
+        ),
+        _filter(
+            "Arithmetic/exp",
+            filters.ExpFilter,
+            ("base",),
+            {"base": _BASE},
+            tone="math",
+        ),
+        _filter(
+            "Arithmetic/power",
+            filters.PowerFilter,
+            ("exponent",),
+            {"exponent": _TENTHS},
+            tone="math",
+        ),
+        _filter("Trigonometry/trig", filters.TrigFilter, ("func",), tone="trig"),
+        _filter("Comparison/sign", filters.SignFilter, tone="comp"),
         NodeType(
             key="Comparison/compare",
+            tone="comp",
+            width=180,
             description="1 where a is greater than, less than or equal to b, as the operator says, else 0.",
             inputs=_PAIR,
             settings=CompareSettings,
@@ -564,13 +738,31 @@ NODE_TYPES: dict[str, NodeType] = {
             ),
         ),
         _filter("Bounding/clip", filters.ClipFilter, ("min", "max")),
-        _filter("Bounding/deadband", filters.DeadbandFilter, ("threshold",)),
-        _filter("Bounding/wrap", filters.WrapFilter, ("lb", "ub")),
-        _filter("Bounding/taring", filters.TaringFilter),
-        _filter("Bounding/normalize", filters.NormalizeFilter),
-        _filter("Bounding/round", filters.RoundFilter, ("method", "decimals")),
+        _filter(
+            "Bounding/deadband",
+            filters.DeadbandFilter,
+            ("threshold",),
+            {"threshold": Widget(min=0, step=0.001)},
+        ),
+        _filter(
+            "Bounding/wrap",
+            filters.WrapFilter,
+            ("lb", "ub"),
+            {"lb": _TENTHS, "ub": _TENTHS},
+        ),
+        _filter("Bounding/taring", filters.TaringFilter, tone="util"),
+        _filter("Bounding/normalize", filters.NormalizeFilter, tone="util"),
+        _filter(
+            "Bounding/round",
+            filters.RoundFilter,
+            ("method", "decimals"),
+            {"decimals": Widget(min=0, step=1, precision=0)},
+            tone="util",
+        ),
         NodeType(
             key="Bounding/trim",
+            tone="comp",
+            width=220,
             description="Keeps the signal from start to end, in seconds, and where the condition equals a value or is not zero. The rest is missing.",
             inputs=("signal", "condition"),
             optional_inputs=1,
@@ -579,6 +771,8 @@ NODE_TYPES: dict[str, NodeType] = {
         ),
         NodeType(
             key="Logic/select",
+            tone="comp",
+            width=180,
             description="An if/else for each sample: `then` where the condition is not zero, and `else` where it is zero.",
             inputs=("condition", "then", "else"),
             keywords=(
@@ -594,6 +788,8 @@ NODE_TYPES: dict[str, NodeType] = {
         ),
         NodeType(
             key="Logic/match",
+            tone="comp",
+            width=220,
             description="A match/case for each sample: the first signal after the selector where the selector equals the first case, the next where it equals the second, and so on, else `otherwise`.",
             inputs=("selector", "a", "b"),
             repeats=True,
@@ -604,6 +800,7 @@ NODE_TYPES: dict[str, NodeType] = {
         ),
         NodeType(
             key="Logic/logic",
+            tone="comp",
             description="1 where every input, any input or an odd number of inputs is not zero, as the operator says, else 0.",
             inputs=_PAIR,
             repeats=True,
@@ -613,6 +810,7 @@ NODE_TYPES: dict[str, NodeType] = {
         ),
         NodeType(
             key="Logic/not",
+            tone="comp",
             description="1 where the signal is zero, else 0.",
             keywords=("invert", "negate", "boolean", "flip"),
         ),
@@ -621,6 +819,8 @@ NODE_TYPES: dict[str, NodeType] = {
             description="1 from the first time the signal is not zero, once it has been so for some seconds, or only when it turns so, as the mode says.",
             settings=TimingSettings,
             fields=("mode", "seconds"),
+            tone="comp",
+            widgets={"seconds": Widget(min=0, step=1)},
             keywords=("latch", "debounce", "hold", "edge", "trigger", "delay"),
         ),
         NodeType(
@@ -628,6 +828,7 @@ NODE_TYPES: dict[str, NodeType] = {
             description="Reduces one signal over the whole trial to one value, the same at every sample. It does not combine several signals, which across_signals does.",
             settings=OverTimeSettings,
             fields=("statistic",),
+            tone="math",
         ),
         NodeType(
             key="Statistics/across_signals",
@@ -636,22 +837,34 @@ NODE_TYPES: dict[str, NodeType] = {
             repeats=True,
             settings=AcrossSignalsSettings,
             fields=("statistic",),
+            tone="math",
         ),
         _filter(
             "Statistics/rolling_stat",
             filters.RollingStatFilter,
             ("statistic", "window", "center"),
+            {"window": Widget(min=2, step=1, precision=0)},
+            title="Rolling Statistic",
         ),
-        _filter("Ordering/sort", filters.SortFilter, ("descending",)),
-        _filter("Ordering/reverse", filters.ReverseFilter),
+        _filter("Ordering/sort", filters.SortFilter, ("descending",), tone="math"),
+        _filter("Ordering/reverse", filters.ReverseFilter, tone="math"),
         NodeType(
             key="Vector/rotation",
+            tone="calc",
+            width=220,
+            widgets={
+                "quat_col": Widget(kind="quaternion"),
+                "origin_col": Widget(kind="origin"),
+            },
             description=f"{_summary(filters.RotationFilter)} Its input has to be a signal itself, ending in :x, :y or :z.",
             settings=filters.RotationFilter,
             fields=("quat_col", "invert", "origin_col"),
         ),
         NodeType(
             key="Vector/translation",
+            tone="calc",
+            width=220,
+            widgets={"origin_col": Widget(kind="origin")},
             description=f"{_summary(filters.TranslationFilter)} Its input has to be a signal itself, ending in :x, :y or :z.",
             settings=filters.TranslationFilter,
             fields=("origin_col", "subtract"),
@@ -665,19 +878,25 @@ NODE_TYPES: dict[str, NodeType] = {
             slot_names=INPUT_NAMES,
             settings=ExpressionSettings,
             fields=("expression",),
+            tone="math",
+            width=220,
         ),
-        _plain("Arithmetic/add", "a + b.", _PAIR),
-        _plain("Arithmetic/subtract", "a - b.", _PAIR),
-        _plain("Arithmetic/multiply", "a * b.", _PAIR),
-        _plain("Arithmetic/divide", "a / b.", _PAIR),
+        _arithmetic("Arithmetic/add", "a + b.", "Add  (a + b)"),
+        _arithmetic("Arithmetic/subtract", "a - b.", "Subtract  (a - b)"),
+        _arithmetic("Arithmetic/multiply", "a * b.", "Multiply  (a \u00d7 b)"),
+        _arithmetic("Arithmetic/divide", "a / b.", "Divide  (a ÷ b)"),
         NodeType(
             key="Calculus/derivative",
+            tone="calc",
+            width=160,
             description=f"{_summary(filters.DerivativeFilter)} Of signal with respect to wrt, which is time unless given.",
             inputs=("signal", "wrt"),
             optional_inputs=1,
         ),
         NodeType(
             key="Calculus/integral",
+            tone="calc",
+            width=160,
             description=f"{_summary(filters.IntegralFilter)} Of signal over wrt, which is time unless given.",
             inputs=("signal", "wrt"),
             optional_inputs=1,
@@ -686,9 +905,17 @@ NODE_TYPES: dict[str, NodeType] = {
             "Frequency/frequency_filter",
             filters.FrequencyFilter,
             ("mode", "cutoff", "upper", "order", "zero_phase"),
+            {
+                "cutoff": _FREQUENCY,
+                "upper": _FREQUENCY,
+                "order": Widget(min=1, max=10, step=1, precision=0),
+            },
         ),
         NodeType(
             key="Frequency/fft",
+            title="FFT",
+            tone="calc",
+            width=220,
             description="The amplitude and frequency of each wave in a signal, as two outputs.",
             settings=FftSettings,
             fields=("window", "remove_mean"),
@@ -711,6 +938,11 @@ NODE_TYPES: dict[str, NodeType] = {
             settings=InspectorSettings,
             fields=tuple(InspectorSettings.model_fields),
             unwired_inputs=1,
+            tone="util",
+            width=360,
+            widgets=dict.fromkeys(InspectorSettings.model_fields, _HIDDEN),
+            actions=("expand",),
+            slot_prefix="signal",
             keywords=(
                 "plot",
                 "graph",
@@ -729,6 +961,10 @@ NODE_TYPES: dict[str, NodeType] = {
             has_output=False,
             settings=NoteSettings,
             fields=("text",),
+            tone="util",
+            width=260,
+            widgets={"text": _HIDDEN},
+            actions=("edit_note",),
             keywords=(
                 "comment",
                 "documentation",
@@ -745,6 +981,8 @@ NODE_TYPES: dict[str, NodeType] = {
             inputs=(),
             settings=TemplatePortSettings,
             fields=("label",),
+            tone="tmpl",
+            width=180,
         ),
         NodeType(
             key="Template/template_out",
@@ -752,6 +990,8 @@ NODE_TYPES: dict[str, NodeType] = {
             has_output=False,
             settings=TemplatePortSettings,
             fields=("label",),
+            tone="tmpl",
+            width=180,
         ),
         NodeType(
             key="Template/template_ref",
@@ -760,10 +1000,79 @@ NODE_TYPES: dict[str, NodeType] = {
             repeats=True,
             settings=TemplateSettings,
             fields=("name",),
+            title="Template",
+            tone="tmpl",
+            widgets={"name": Widget(kind="template")},
+            actions=("open_lab",),
         ),
     )
 }
-"""Every node that can be built, by its name. Nodes that older labs hold, such as `stat_mean`, are not here: they still run."""
+"""Every node that can be built, by its name. Nodes that older labs hold, such as `stat_mean`, are in `LEGACY_NODE_TYPES`: they still run."""
+
+
+def _legacy(
+    key: str, title: str, tone: Tone, inputs: tuple[str, ...] = ("signal",)
+) -> NodeType:
+    return NodeType(
+        key=key, description="", title=title, tone=tone, inputs=inputs, width=180
+    )
+
+
+LEGACY_NODE_TYPES: dict[str, NodeType] = {
+    node.name: node
+    for node in (
+        *(
+            _legacy(f"Trigonometry/{name}", title, "trig")
+            for name, title in (
+                ("sin", "Sin"),
+                ("cos", "Cos"),
+                ("tan", "Tan"),
+                ("asin", "Arcsin"),
+                ("acos", "Arccos"),
+                ("atan", "Arctan"),
+                ("sinh", "Sinh"),
+                ("cosh", "Cosh"),
+                ("tanh", "Tanh"),
+                ("degrees", "Degrees (rad→°)"),
+                ("radians", "Radians (°→rad)"),
+            )
+        ),
+        *(
+            _legacy(f"Comparison/{name}", title, "comp", _PAIR)
+            for name, title in (
+                ("gt", "Greater Than  (a > b)"),
+                ("gte", "Grt. or Equal  (a >= b)"),
+                ("lt", "Less Than  (a < b)"),
+                ("lte", "Less or Equal  (a <= b)"),
+                ("eq", "Equal  (a == b)"),
+                ("neq", "Not Equal  (a != b)"),
+            )
+        ),
+        *(
+            _legacy(f"Statistics/stat_{name}", title, "math")
+            for name, title in (
+                ("max", "Max"),
+                ("min", "Min"),
+                ("mean", "Mean"),
+                ("median", "Median"),
+                ("mode", "Mode"),
+                ("standard_deviation", "Standard Deviation"),
+                ("first", "First"),
+                ("last", "Last"),
+            )
+        ),
+        NodeType(
+            key="Arithmetic/norm",
+            description="",
+            title="Norm  ‖x‖₂",
+            tone="math",
+            inputs=("x0", "x1"),
+            repeats=True,
+            width=180,
+        ),
+    )
+}
+"""Nodes that older labs hold, by name. They open and run, but are not offered."""
 
 
 CHOICE_DOCS: dict[tuple[str, str], dict[str, str]] = {
@@ -861,35 +1170,83 @@ def is_bypassed(kind: str, flags: Mapping[str, Any] | None) -> bool:
     )
 
 
+def _holds(annotation: Any, kind: type) -> bool:
+    """Whether an annotation is `kind`, looking through `Optional` and `Annotated`."""
+    # a container's arguments say what is in it, not what the setting is
+    if get_origin(annotation) in (Union, UnionType, Annotated):
+        return any(_holds(arg, kind) for arg in get_args(annotation))
+    return annotation is kind
+
+
+def _widget_kind(node_type: NodeType, field: str) -> WidgetKind:
+    annotation = node_type.settings.model_fields[field].annotation
+    if node_type.choices(field):
+        return "choice"
+    if _holds(annotation, bool):
+        return "toggle"
+    if _holds(annotation, int) or _holds(annotation, float):
+        return "number"
+    return "text"
+
+
 def _setting(node_type: NodeType, field: str) -> dict[str, Any]:
     info = node_type.settings.model_fields[field]
     default = info.get_default(call_default_factory=True)
+    widget = node_type.widgets.get(field, Widget())
+    kind = widget.kind or _widget_kind(node_type, field)
+    if default is PydanticUndefined:
+        default = None
+    # a box of text starts empty, not missing
+    if default is None and kind not in ("number", "hidden"):
+        default = ""
     return {
         "name": field,
         "description": info.description or "",
-        "default": None
-        if default is PydanticUndefined
-        else to_jsonable_python(default),
+        "default": to_jsonable_python(default),
         "choices": list(node_type.choices(field)),
         "choice_docs": node_type.choice_docs(field),
+        "widget": kind,
+        "min": widget.min,
+        "max": widget.max,
+        "step": widget.step,
+        "precision": widget.precision,
+    }
+
+
+def _entry(node: NodeType) -> dict[str, Any]:
+    return {
+        "type": node.key,
+        "title": node.title,
+        "tone": node.tone,
+        "width": node.width,
+        "description": node.description,
+        "keywords": list(node.keywords),
+        "inputs": list(node.inputs),
+        "outputs": list(node.output_names) if node.has_output else [],
+        "names": list(node.slot_names),
+        "prefix": node.slot_prefix,
+        "required": node.min_inputs,
+        "repeats": node.repeats,
+        "bypass": node.bypassable,
+        "actions": list(node.actions),
+        "settings": [_setting(node, field) for field in node.fields],
     }
 
 
 def node_catalog() -> list[dict[str, Any]]:
-    """What the Lab's Add Node picker shows of each node: the same descriptions SensAI reads, as plain data."""
+    """What each node does, takes and can be set to, as plain data, for searching the nodes and SensAI."""
     return [
-        {
-            "type": node.key,
-            "description": node.description,
-            "keywords": list(node.keywords),
-            "inputs": list(node.inputs),
-            "names": list(node.slot_names),
-            "required": node.min_inputs,
-            "repeats": node.repeats,
-            "bypass": node.bypassable,
-            "settings": [_setting(node, field) for field in node.fields],
-        }
+        _entry(node)
         for node in NODE_TYPES.values()
-        # the picker offers the template nodes itself, with their ports
+        # template nodes are found through their templates
         if not node.key.startswith("Template/")
+    ]
+
+
+def editor_catalog() -> list[dict[str, Any]]:
+    """Everything the Lab's editor needs to draw any node, `offered` being whether it can be added."""
+    return [
+        {**_entry(node), "offered": offered}
+        for types, offered in ((NODE_TYPES, True), (LEGACY_NODE_TYPES, False))
+        for node in types.values()
     ]

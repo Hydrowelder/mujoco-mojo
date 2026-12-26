@@ -554,7 +554,7 @@ def lab_node(
     inputs: tuple[str, ...] = (),
     outputs: tuple[str, ...] = (),
 ) -> LabNode:
-    """One node in LiteGraph's own format. The wires are filled in by `lab_graph`, and the Lab restores each widget from `properties` when it loads the graph."""
+    """One node as a lab saves it. The wires are filled in by `lab_graph`, and the Lab draws each setting from `properties` when it loads the graph."""
     node: LabNode = {
         "id": node_id,
         "type": kind,
@@ -693,7 +693,7 @@ LAB_GRAPH: LabGraph = lab_graph(
     ],
     [(1, 0, 2, 0), (2, 0, 3, 0), (2, 0, 4, 1)],
 )
-"""The graph of that lab, in LiteGraph's own format: Signal In (`Bodies/box1/xvelp:m`, the speed in meters per second), Scale (a factor of 100) and Signal Out (labeled `speed_cm_s`), with an Inspector drawing the scaled speed and a Note saying why. A tab that holds it is what the Lab opens on."""
+"""The graph of that lab, as it is saved: Signal In (`Bodies/box1/xvelp:m`, the speed in meters per second), Scale (a factor of 100) and Signal Out (labeled `speed_cm_s`), with an Inspector drawing the scaled speed and a Note saying why. A tab that holds it is what the Lab opens on."""
 
 SMOOTHING_GRAPH: LabGraph = lab_graph(
     [
@@ -1343,13 +1343,11 @@ def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
     # off the button, which would stay drawn as pressed
     page.mouse.move(700, 850)
     page.wait_for_timeout(800)
-    # LiteGraph's timing readout in the corner changes on every frame, so it would differ in every shot
-    page.evaluate("_lab.canvas.show_info = false; _lab.canvas.setDirty(true, true)")
     # what Format laid out is the lab as shown, so its tab does not carry the mark of unsaved changes
     page.evaluate(
         "window.mojoLabRebaseline(); window.mojoLabOnDirtyChange(window.mojoLabHasUnsavedChanges())"
     )
-    # the canvas draws the nodes a moment after the overlay opens, and an Inspector its plot once the server has run the lab
+    # an Inspector draws its plot once the server has run the lab
     page.wait_for_timeout(2500)
 
 

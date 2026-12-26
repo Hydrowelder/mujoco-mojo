@@ -37,8 +37,8 @@ export interface WireEnd {
   slot: number;
 }
 
-// connect() that survives an input already taken. LiteGraph unplugs it itself, but a node whose
-// inputs grow may then drop empty slots, the wanted one among them, and LiteGraph fails on that
+// connect() that survives an input already taken: unplugging it first may drop the empty slots of a node
+// whose inputs grow, the wanted one among them, so they are put back
 function feed(from: WireEnd, to: WireNode, slot: number): unknown {
   // a node with no such output takes nothing away
   if (from.node.outputs?.[from.slot] && to.inputs?.[slot]?.link != null && to.disconnectInput) {

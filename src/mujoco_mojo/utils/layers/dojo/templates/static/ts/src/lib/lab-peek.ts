@@ -17,7 +17,7 @@ const WIDTH = 280;
 const HEIGHT = 180;
 const FOOTER = 18;
 const GAP = 12;
-// how far the pointer may be from the dot and still be on it, in canvas units
+// how far the pointer may be from the dot and still be on it, in graph units
 const REACH = 6;
 
 const LOOK: InspectorLook = {
@@ -145,27 +145,21 @@ export function wirePeek(serialize: () => object | null | undefined) {
   };
 }
 
-// the parts of LiteGraph's canvas the hover is read from
-export interface PeekCanvas {
-  over_link_center: { origin_id: number; origin_slot: number; _pos: ArrayLike<number> } | null;
-  graph_mouse: ArrayLike<number>;
+// a wire's middle dot the pointer went onto, and the room there is for the panel
+export interface PeekSpot {
+  wire: Wire;
+  // where the dot and the pointer are, in graph units
+  dot: ArrayLike<number>;
+  pointer: ArrayLike<number>;
+  // where the dot is on the screen, and the size of what is drawn on
+  at: ArrayLike<number>;
+  room: { width: number; height: number };
 }
 
-// and what placing the panel takes
-export interface LabCanvas extends PeekCanvas {
-  canvas: { width: number; height: number };
-  // set to have the next frame painted
-  dirty_canvas: boolean;
-  convertOffsetToCanvas(pos: ArrayLike<number>): ArrayLike<number>;
-}
-
-// the wire whose dot the pointer is on. LiteGraph keeps the last one after the pointer moves onto a node
-export function hoveredWire(canvas: PeekCanvas): Wire | null {
-  const link = canvas.over_link_center;
-  if (!link) return null;
-  const off = (axis: number) => Math.abs(canvas.graph_mouse[axis]! - link._pos[axis]!);
-  if (off(0) > REACH || off(1) > REACH) return null;
-  return { origin: link.origin_id, slot: link.origin_slot };
+// the wire of a spot while the pointer is still on its dot, which scrolling can move out from under it
+export function hoveredWire({ wire, dot, pointer }: Pick<PeekSpot, "wire" | "dot" | "pointer">): Wire | null {
+  const off = (axis: number) => Math.abs(pointer[axis]! - dot[axis]!);
+  return off(0) > REACH || off(1) > REACH ? null : wire;
 }
 
 // the lowest and highest value of what was found, with its unit, or nothing

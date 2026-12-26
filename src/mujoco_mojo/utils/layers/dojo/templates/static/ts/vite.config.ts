@@ -50,25 +50,8 @@ function watchTemplates(): Plugin {
   };
 }
 
-// the file with LF line endings, which is how git keeps it. litegraph.js's npm build has CRLF
-// on some lines, so a copy left as it is differs from the committed one on any checkout that
-// has no `core.autocrlf` (CI's), and the check that `static/dist` is current fails on it
+// the text with LF line endings, which is how git keeps it, so a fresh build matches the committed one
 const withLf = (content: string): string => content.replace(/\r\n/g, "\n");
-
-// colors LiteGraph writes into its drawing code instead of reading from its settings, which
-// a light theme needs: a button widget's fill, the outline of a drag selection and of a link
-function themeableLiteGraph(content: string): string {
-  const patches: [RegExp, string][] = [
-    [/(this\.highlighted_links\[link\.id\]\) \{\s*color = )"#FFF";/, "$1LiteGraph.LINK_HIGHLIGHT_COLOR;"],
-    [/(ctx\.strokeStyle = )"rgba\(0,0,0,0\.5\)";(\s*ctx\.stroke\(\);\s*\}\s*ctx\.lineWidth = this\.connections_width)/, "$1LiteGraph.LINK_BORDER_COLOR;$2"],
-    [/(ctx\.strokeStyle = outline_color;\s*ctx\.fillStyle = )"#222";/, "$1background_color;"],
-    [/(ctx\.strokeStyle = )"#FFF";(\s*ctx\.strokeRect\(\s*this\.dragging_rectangle)/, "$1LiteGraph.NODE_BOX_OUTLINE_COLOR;$2"],
-  ];
-  return patches.reduce((text, [find, replacement]) => {
-    if (!find.test(text)) throw new Error(`litegraph.js no longer has ${String(find)}`);
-    return text.replace(find, replacement);
-  }, withLf(content));
-}
 
 // the list Vite writes of the packages it bundled (build.license), which thirdPartyLicenses() reads
 const BUNDLED_LICENSES = "bundled-licenses.json";
@@ -76,7 +59,6 @@ const BUNDLED_LICENSES = "bundled-licenses.json";
 // packages whose code reaches dist/ without passing through the bundler, so Vite's list misses them
 const UNBUNDLED = [
   "@fontsource-variable/roboto", // inlined into main.css as a data url
-  "litegraph.js", // copied into vendored/
   "tailwindcss", // its base styles are in main.css
 ];
 
@@ -201,27 +183,10 @@ export default defineConfig({
     },
     watchTemplates(),
     thirdPartyLicenses(),
-    // litegraph.js's npm build is a bare global-assigning IIFE with no
-    // module exports (verified: `(function(global) { var LiteGraph =
-    // (global.LiteGraph = {...}) })(this)`), so it can't be bundled via
-    // `import` the way the other libraries are -- it's copied as-is into
-    // the build output and loaded via a classic <script> tag instead, same
-    // as it was vendored before, just npm-managed for version tracking now.
     viteStaticCopy({
       targets: [
-        {
-          src: "node_modules/litegraph.js/build/litegraph.js",
-          dest: "vendored",
-          rename: { stripBase: true },
-          transform: themeableLiteGraph,
-        },
-        {
-          src: "node_modules/litegraph.js/css/litegraph.css",
-          dest: "vendored",
-          rename: { stripBase: true },
-        },
         // marks static/dist/ as a package for hatchling's wheel build to
-        // pick up, matching static/__init__.py and static/vendored/__init__.py
+        // pick up, matching static/__init__.py
         {
           src: "static-pkg/__init__.py",
           dest: ".",

@@ -47,11 +47,24 @@
                 </svg>
             </div>
 
-            <div class="tooltip-panel right-0 md:left-0 md:right-auto w-80">
+            <!-- it stays open while its search box is being typed in -->
+            <div class="tooltip-panel group-focus-within:tooltip-shown right-0 md:left-0 md:right-auto w-80 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain"
+                 data-shortcuts
+                 data-tour-skip>
                 <p class="text-sm font-black uppercase text-ink-muted mb-3 tracking-widest border-b border-subtle pb-1">
                     Keyboard Shortcuts</p>
-                <div class="space-y-3 font-mono text-sm">
-                    <div class="flex justify-between items-center">
+                <input type="text"
+                       class="input-text mb-3"
+                       placeholder="Search shortcuts…"
+                       aria-label="Search shortcuts"
+                       data-shortcut-search>
+                <p class="text-sm text-ink-muted"
+                   data-shortcut-none
+                   hidden>No shortcut matches</p>
+                <div class="font-mono text-sm">
+                <div class="space-y-3 pb-4" data-shortcut-group>
+                    <p class="field-label" data-shortcut-heading>Trials</p>
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Warp to Next / Prev</span>
                         <span class="flex gap-1 items-center"
                               :title="isMac ? 'Command+Left arrow / Command+Right arrow' : 'Ctrl+Left arrow / Ctrl+Right arrow'">
@@ -63,11 +76,11 @@
                             <kbd>→</kbd>
                         </span>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Focus on Warp Box</span>
                         <kbd title="Slash">/</kbd>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Inrc. / Decr. Warp Trial</span>
                         <span class="flex gap-1"
                               title="Up arrow / Down arrow">
@@ -76,15 +89,14 @@
                             <kbd>↓</kbd>
                         </span>
                     </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-ink-secondary">Dismiss / Cancel All</span>
-                        <kbd title="Escape">Esc</kbd>
-                    </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Execute Warp</span>
                         <kbd title="Enter">Enter</kbd>
                     </div>
-                    <div class="flex justify-between items-center">
+                </div>
+                <div class="space-y-3 pb-4" data-shortcut-group>
+                    <p class="field-label" data-shortcut-heading>Plot and editing</p>
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Add Note on Plot</span>
                         <span class="flex items-center gap-1 text-ink-muted">
                             <svg class="w-4 h-4"
@@ -107,7 +119,7 @@
                             <span class="text-xs">Middle Click</span>
                         </span>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Save Profile / Lab</span>
                         <span class="flex gap-1"
                               :title="isMac ? 'Command+S' : 'Ctrl+S'">
@@ -117,7 +129,7 @@
                             <kbd>S</kbd>
                         </span>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Undo</span>
                         <span class="flex gap-1"
                               :title="isMac ? 'Command+Z' : 'Ctrl+Z'">
@@ -127,7 +139,7 @@
                             <kbd>Z</kbd>
                         </span>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div class="flex justify-between items-center" data-shortcut>
                         <span class="text-ink-secondary">Redo</span>
                         <span class="flex gap-1"
                               :title="isMac ? 'Command+Shift+Z' : 'Ctrl+Y'">
@@ -138,6 +150,14 @@
                             <kbd x-text="isMac ? 'Z' : 'Y'"></kbd>
                         </span>
                     </div>
+                </div>
+                <div class="space-y-3" data-shortcut-group>
+                    <p class="field-label" data-shortcut-heading>General</p>
+                    <div class="flex justify-between items-center" data-shortcut>
+                        <span class="text-ink-secondary">Dismiss / Cancel All</span>
+                        <kbd title="Escape">Esc</kbd>
+                    </div>
+                </div>
                 </div>
             </div>
         </div>

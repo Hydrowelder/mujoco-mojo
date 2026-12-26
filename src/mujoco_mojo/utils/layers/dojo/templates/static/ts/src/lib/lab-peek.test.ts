@@ -114,15 +114,11 @@ describe("wirePeek", () => {
 });
 
 describe("hoveredWire", () => {
-  const link = { origin_id: 2, origin_slot: 0, _pos: [100, 50] };
+  const spot = { wire: { origin: 2, slot: 0 }, dot: [100, 50] };
 
   it("is the wire whose dot the pointer is on", () => {
-    expect(hoveredWire({ over_link_center: link, graph_mouse: [103, 48] })).toEqual({
-      origin: 2,
-      slot: 0,
-    });
-    expect(hoveredWire({ over_link_center: link, graph_mouse: [140, 50] })).toBeNull();
-    expect(hoveredWire({ over_link_center: null, graph_mouse: [100, 50] })).toBeNull();
+    expect(hoveredWire({ ...spot, pointer: [103, 48] })).toEqual({ origin: 2, slot: 0 });
+    expect(hoveredWire({ ...spot, pointer: [140, 50] })).toBeNull();
   });
 });
 

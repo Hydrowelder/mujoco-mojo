@@ -1,8 +1,7 @@
 // how a signal's `description` (the optional text a column's metadata carries)
 // is shown: the hover tooltip of the signal pickers, and the readout under the
 // Signal Lab's Signal In node. everything here is pure so it can be tested
-// without a component, and the Lab's inline script (which is not bundled) gets
-// `wrapText` through `window.mojoWrapText`.
+// without a component.
 
 import { escapeHtml } from "./html";
 import { renderMarkdown } from "./markdown";
