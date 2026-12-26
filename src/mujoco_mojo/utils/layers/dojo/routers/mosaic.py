@@ -102,6 +102,7 @@ from ..plot_config import PlotProfile as _PlotProfile
 from ..plot_config import PlotProfileTab as _PlotProfileTab
 from ..trial_log import find_log_file, parse_log_file
 from ..unit_conversions import UnitConversions, unit_conversions
+from ..validation import validation_summary
 
 logger = get_logger(__name__)
 
@@ -965,14 +966,14 @@ async def get_profile(name: str) -> dict[str, Any]:
     path = _resolve_profile_path(name)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Profile not found")
+    # the page names the profile in front of what is sent
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         profile = _parse_profile(data, name)
-    except (json.JSONDecodeError, ValidationError) as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Profile '{name}' failed validation and cannot be loaded: {exc}",
-        ) from exc
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=validation_summary(exc)) from exc
     return profile.model_dump()
 
 
@@ -1012,7 +1013,7 @@ async def save_profile(
     except ValidationError as exc:
         raise HTTPException(
             status_code=422,
-            detail=f"Invalid profile payload: {exc}",
+            detail=validation_summary(exc),
         ) from exc
     try:
         path = _resolve_profile_path(name)
@@ -1120,7 +1121,9 @@ async def save_lab(
     try:
         LabGraph.model_validate(body)
     except ValidationError as e:
-        raise HTTPException(status_code=422, detail=f"Not a lab graph: {e}") from e
+        raise HTTPException(
+            status_code=422, detail=f"Not a lab graph: {validation_summary(e)}"
+        ) from e
     path = _resolve_lab_path(name)
     if create:
         # cleaning the name would otherwise call it `lab`, or take a folder for it

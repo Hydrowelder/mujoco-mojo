@@ -357,7 +357,7 @@ Type a name in the save box and press **Save** or ++enter++ (++ctrl+s++ is the s
 
 **Loading a profile**
 
-Click **Load** next to any profile in the list. If the profile references signals, axes, or reference frames that do not exist in the current trial it will be rejected with an error toast rather than silently applying an invalid configuration. Profiles that are incompatible with the current trial are marked with a warning icon in the list, and **Hide invalid** hides them.
+Click **Load** next to any profile in the list. Its plot tabs replace the open ones, and ++ctrl+z++ or ++cmd+z++ brings back what a tab held before. If there were more tabs than the profile has, **Reopen** brings back the others. If the profile references signals, axes, or reference frames that do not exist in the current trial, it still loads and a notice says which of them won't plot. Those profiles are marked with a warning icon in the list, and **Hide invalid** hides them.
 
 **Searching and sorting profiles**
 

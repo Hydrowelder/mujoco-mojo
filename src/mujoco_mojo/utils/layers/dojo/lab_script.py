@@ -38,6 +38,7 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import (
     TimingSettings,
 )
 from mujoco_mojo.utils.layers.dojo.script_source import literal, nest
+from mujoco_mojo.utils.layers.dojo.validation import validation_summary
 from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 __all__ = [
@@ -77,19 +78,13 @@ def _clean(properties: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in properties.items() if v not in (None, "")}
 
 
-def _why(exc: ValidationError) -> str:
-    return "; ".join(
-        f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()
-    )
-
-
 def _built[M: BaseModel](node: LabNode, model: type[M]) -> M:
     """The settings of `node` as `model`, or a refusal that says what is wrong."""
     try:
         return model(**_clean(node.properties))
     except ValidationError as exc:
         raise LabScriptError(
-            f"n{node.id} ({node.kind}) has a setting that is not valid, {_why(exc)}."
+            f"n{node.id} ({node.kind}) has a setting that is not valid, {validation_summary(exc)}."
         ) from None
 
 
@@ -428,7 +423,7 @@ class _Writer:
                 filt = cls(**_clean(properties))
             except ValidationError as exc:
                 raise LabScriptError(
-                    f"n{node.id} ({kind}) has a setting that is not valid, {_why(exc)}."
+                    f"n{node.id} ({kind}) has a setting that is not valid, {validation_summary(exc)}."
                 ) from None
         given = filt.model_dump(
             mode="json",

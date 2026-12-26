@@ -97,6 +97,7 @@ from mujoco_mojo.utils.layers.dojo.lab_graph import (
     TimingSettings,
     is_bypassed,
 )
+from mujoco_mojo.utils.layers.dojo.validation import validation_summary
 from mujoco_mojo.utils.layers.dojo.lab_variables import (
     TRIAL_NUMBER,
     variable_column,
@@ -232,10 +233,7 @@ class LabExecutor:
     def _skip(self, reason: str | Exception) -> None:
         """Notes why the node being run is passing its input through."""
         if isinstance(reason, ValidationError):
-            reason = "; ".join(
-                f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
-                for error in reason.errors()
-            )
+            reason = validation_summary(reason)
         if self.running is not None:
             self.passed_through[self.running] = str(reason)
 

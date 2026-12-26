@@ -143,9 +143,11 @@ describe("renderMarkdown", () => {
 
     it("leaves code, sums and words that only look like keys as written", () => {
       expect(renderMarkdown("`Ctrl+G`")).toBe('<p><code class="md-inline-code">Ctrl+G</code></p>\n');
-      for (const text of ["x+y", "Alt+titude", "XCtrl+G", "Shift + enter the value"]) {
+      for (const text of ["x+y", "Alt+titude", "XCtrl+G", "press XCtrl+G", "Ctrl+dragging", "Shift + enter the value"]) {
         expect(renderMarkdown(text), text).not.toContain("<kbd>");
       }
+      expect(renderMarkdown("(Ctrl+/)")).toBe("<p>(<kbd>Ctrl</kbd>+<kbd>/</kbd>)</p>\n");
+      expect(renderMarkdown("see https://a.b/Ctrl+G")).not.toContain("<kbd>");
     });
 
     it("keeps an autolink and a bare web address", () => {

@@ -830,7 +830,7 @@
         <!-- the editor draws the nodes and wires into this (lib/lab-editor/) -->
         <div id="lab-canvas"
              data-tour="Lab canvas"
-             data-about="Holds the filter nodes and their wires; double click it to add a node; Ctrl+drag over nodes to select them, then Ctrl+G groups them"
+             data-about="Holds the filter nodes and their wires; double click it to add a node, and right-click a node for its menu"
              tabindex="0"
              class="absolute inset-0 outline-none"></div>
 
@@ -889,6 +889,23 @@
                     <path stroke-linecap="round"
                           stroke-linejoin="round"
                           d="M17 3l4 3-4 3" />
+                </svg>
+            </button>
+            <button type="button"
+                    @click="mojoLabGroup()"
+                    data-tour="Group nodes"
+                    data-about="Turns the selected nodes into one group node. Select them first: hold Ctrl (Cmd on a Mac) and drag a box around them on the canvas, or Shift+click each. Right-clicking a selected node offers Group too"
+                    aria-label="Group nodes"
+                    :title="isMac ? 'Group selected nodes (⌘G)' : 'Group selected nodes (Ctrl+G)'"
+                    class="btn btn-secondary w-11 h-11 rounded-full shadow-lg flex items-center justify-center">
+                <svg class="w-5 h-5 shrink-0"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M3 3h18v18H3zM7 7h4v4H7zM13 13h4v4h-4z" />
                 </svg>
             </button>
         </div>

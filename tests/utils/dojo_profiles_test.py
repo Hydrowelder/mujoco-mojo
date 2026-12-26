@@ -80,6 +80,17 @@ def test_a_name_that_sanitizes_to_a_stored_one_is_a_conflict(
     assert response.json() == {"detail": {"name": stored}}
 
 
+def test_a_profile_that_cannot_be_loaded_says_only_what_is_wrong(
+    client: TestClient,
+) -> None:
+    (mosaic._get_profiles_dir() / "old.json").write_text('{"refFrame": ""}')
+
+    response = client.get("/mosaic/api/profiles/old")
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "refFrame: Input should be a valid tuple"}
+
+
 def test_a_refused_save_leaves_the_stored_profile_as_it_was(
     client: TestClient,
 ) -> None:

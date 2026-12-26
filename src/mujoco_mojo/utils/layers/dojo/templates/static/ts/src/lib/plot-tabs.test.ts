@@ -16,6 +16,7 @@ import {
   persistablePlotTabs,
   pushClosedPlotTabs,
   reopenPlotTab,
+  replacePlotTabs,
   type PlotTab,
 } from "./plot-tabs";
 
@@ -266,6 +267,47 @@ describe("reopenPlotTab", () => {
     expect(reopened.closedAtIndex).toBeUndefined();
     expect(reopened.id).toBe("c");
     expect(entry.closedAtIndex).toBe(2);
+  });
+});
+
+describe("replacePlotTabs", () => {
+  const titled = (id: string, title: string, over: Partial<PlotTab> = {}) => tab(id, { config: config({ title }), ...over });
+  const titles = (t: PlotTab) => t.historyStack.map((s) => (JSON.parse(s) as PlotConfig).title);
+
+  it("lets undo go back from a loaded tab to unsaved changes in the tab it replaced", () => {
+    const first = JSON.stringify(config({ title: "first" }));
+    const old = titled("a", "edited", { historyStack: [first], historyIndex: 0 });
+    const [loaded] = replacePlotTabs([old], [titled("p", "profile")], 50).tabs;
+    expect(titles(loaded!)).toEqual(["first", "edited", "profile"]);
+    expect(loaded!.historyIndex).toBe(2);
+    expect(loaded!.id).toBe("p");
+    expect(old.historyStack).toEqual([first]);
+  });
+
+  it("records a tab that was never opened", () => {
+    const [loaded] = replacePlotTabs([titled("a", "unopened")], [titled("p", "profile")], 50).tabs;
+    expect(titles(loaded!)).toEqual(["unopened", "profile"]);
+  });
+
+  it("adds no step when a profile holds what is already there", () => {
+    const [loaded] = replacePlotTabs([titled("a", "same")], [titled("p", "same")], 50).tabs;
+    expect(titles(loaded!)).toEqual(["same"]);
+  });
+
+  it("leaves tabs the profile adds with no history", () => {
+    const { tabs, dropped } = replacePlotTabs([titled("a", "old")], [titled("p", "one"), titled("q", "two")], 50);
+    expect(tabs[1]!.historyStack).toEqual([]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("hands back the tabs with no replacement as closed ones", () => {
+    const previous = [titled("a", "one"), titled("b", "two", { data: { time: [0] } }), titled("c", "three")];
+    const { tabs, dropped } = replacePlotTabs(previous, [titled("p", "profile")], 50);
+    expect(tabs).toHaveLength(1);
+    expect(dropped.map((t) => [t.id, t.closedAtIndex, t.data])).toEqual([
+      ["b", 1, null],
+      ["c", 2, null],
+    ]);
   });
 });
 

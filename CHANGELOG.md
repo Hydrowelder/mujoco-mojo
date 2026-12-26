@@ -112,6 +112,8 @@
     - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
     - A distribution parameter just under 1000 is no longer listed as 1
     - SensAI no longer offers a tutorial that only opens a panel already open
+    - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
+    - Loading a profile can be undone, so it no longer discards unsaved plots
 - Models
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped

@@ -69,17 +69,15 @@ const blockMath: TokenizerAndRendererExtension = {
 
 // a key combination written as text, such as Ctrl+G, is drawn as keys. it has to begin with a
 // modifier, so that a sum such as x+y stays as written. code is left alone
-const MODIFIER = "(?:Ctrl|Cmd|Shift|Alt|Option|Meta|⌘|⌃|⇧|⌥)";
-const KEY = "(?:Ctrl|Cmd|Shift|Alt|Enter|Tab|Escape|Esc|Delete|Del|Backspace|Space|click|drag|F\\d{1,2}|[A-Z0-9/])";
-const KEY_COMBO = new RegExp(`^${MODIFIER}(?:\\+${KEY})+(?![A-Za-z0-9])`);
-const COMBO_START = new RegExp(`(?<![A-Za-z0-9])${MODIFIER}\\+`);
+const KEY_COMBO = /^(?:Ctrl|Cmd|Shift|Alt|Option|⌘|⌃|⇧|⌥)(?:\+(?:[A-Z][A-Za-z\d]*|[\d/]|click|drag))+(?!\w)/;
 
 const keyCombo: TokenizerAndRendererExtension = {
   name: "keyCombo",
   level: "inline",
-  start: (src) => src.search(COMBO_START),
-  tokenizer(src) {
-    const found = KEY_COMBO.exec(src);
+  start: (src) => src.search(/(?<!\w)(?:Ctrl|Cmd|Shift|Alt|Option|⌘|⌃|⇧|⌥)\+/),
+  tokenizer(src, tokens) {
+    // `start` is given the text without its first character, so it cannot see one before a match
+    const found = !/\w$/.test(tokens.at(-1)?.raw ?? "") && KEY_COMBO.exec(src);
     return found ? { type: "keyCombo", raw: found[0] } : undefined;
   },
   renderer: (token) =>

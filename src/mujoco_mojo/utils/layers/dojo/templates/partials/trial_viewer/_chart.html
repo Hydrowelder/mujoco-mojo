@@ -1645,7 +1645,7 @@
                                             will be rejected to prevent an invalid plot state.
                                         </p>
                                         <p class="text-ink-muted italic">
-                                            Profiles with incompatible columns are marked with a <span class="text-warning-500 not-italic">⚠</span> warning icon.
+                                            Profiles that cannot be read or use signals this trial lacks are marked with a <span class="text-warning-500 not-italic">⚠</span> warning icon.
                                         </p>
                                     </div>
                                 </div>
@@ -1760,7 +1760,7 @@
                                                                :title="row.item.name"
                                                                x-text="row.name"></p>
                                                             <template x-if="profileWarnings[row.item.name]">
-                                                                <span :title="'Not in this trial: ' + (profileWarnings[row.item.name] || []).join(', ')"
+                                                                <span :title="profileWarnings[row.item.name]"
                                                                       class="text-warning-500 shrink-0 cursor-help">
                                                                     <svg class="w-3.5 h-3.5"
                                                                          fill="none"

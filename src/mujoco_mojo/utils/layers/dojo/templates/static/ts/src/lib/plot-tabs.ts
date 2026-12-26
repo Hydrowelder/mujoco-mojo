@@ -4,6 +4,7 @@
 // file is what is specific to a plot tab: its fields, when it counts as
 // unsaved, which columns it still needs, and the closed-tab history.
 
+import { pushSnapshot } from "./history";
 import type { PlotConfig } from "./plot-config.generated";
 import { newTabId } from "./tab-session";
 
@@ -106,6 +107,24 @@ export function closedPlotTabEntry(tab: PlotTab, closedAtIndex: number | undefin
 // most-recently-closed first, capped at MAX_CLOSED_PLOT_TABS
 export function pushClosedPlotTabs(closed: PlotTab[], newlyClosed: PlotTab[]): PlotTab[] {
   return [...newlyClosed, ...closed].slice(0, MAX_CLOSED_PLOT_TABS);
+}
+
+// swaps every open tab for `next`, as loading a profile does, without losing what was there:
+// each new tab carries on the undo history of the tab in its place, and the old tabs with no
+// new one come back as closed tabs
+export function replacePlotTabs(previous: PlotTab[], next: PlotTab[], maxHistory: number): { tabs: PlotTab[]; dropped: PlotTab[] } {
+  const tabs = next.map((tab, i) => {
+    const old = previous[i];
+    if (!old) return tab;
+    let history = { stack: old.historyStack, index: old.historyIndex };
+    // a tab that was never opened has no history, so its config is recorded first
+    for (const config of [old.config, tab.config]) {
+      history = pushSnapshot(history, JSON.stringify(config), maxHistory) ?? history;
+    }
+    return { ...tab, historyStack: history.stack, historyIndex: history.index };
+  });
+  const dropped = previous.slice(next.length).map((tab, i) => closedPlotTabEntry(tab, next.length + i));
+  return { tabs, dropped };
 }
 
 // where a reopened tab goes: back at the index it was closed from, or the

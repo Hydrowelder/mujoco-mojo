@@ -134,6 +134,17 @@ export function profileWarnings(profile: Partial<PlotProfile>, columns: string[]
   return w;
 }
 
+// what the badge of a saved profile says, from the answer to reading it: why it cannot be loaded,
+// or what it uses that this trial does not have. empty for a profile with neither
+export async function profileProblem(resp: Response, columns: string[]): Promise<string> {
+  if (!resp.ok) {
+    const body = (await resp.json().catch(() => ({}))) as { detail?: string };
+    return `Cannot be loaded: ${body.detail ?? `HTTP ${resp.status}`}`;
+  }
+  const missing = profileWarnings((await resp.json()) as Partial<PlotProfile>, columns);
+  return missing.length ? `Not in this trial: ${missing.join(", ")}` : "";
+}
+
 // what loading a profile reports as "won't plot until added to this trial".
 // Columns not present in this trial are tolerated: the profile still loads
 // (so it can be used as a starting point), but those signals won't plot until

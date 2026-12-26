@@ -267,7 +267,7 @@ A template node holds a copy of the template as it was when you picked it, so pi
 
 ### Groups
 
-To tidy a busy lab, select some nodes and press ++ctrl+g++ (++cmd+g++ on a Mac), or choose **Group** from a node's menu. The nodes become one **Group** node with an input for each signal that came in and an output for each wire that left, and it keeps the wires it had. The group is saved in the lab's own file, so it needs no name and nothing else to save. Signal Outs and Inspectors stay outside a group, since they make a lab's outputs and show its signals.
+To tidy a busy lab, select some nodes: hold ++ctrl++ (++cmd++ on a Mac) and drag a box around them on the canvas, or ++shift++ and click each one. Then right-click one of them and choose **Group**, press the **Group nodes** button at the bottom left, or press ++ctrl+g++ (++cmd+g++ on a Mac). The nodes become one **Group** node with an input for each signal that came in and an output for each wire that left, and it keeps the wires it had. The group is saved in the lab's own file, so it needs no name and nothing else to save. Signal Outs and Inspectors stay outside a group, since they make a lab's outputs and show its signals.
 
 To change what is inside, choose **Ungroup** from its menu, or press ++ctrl+shift+g++, edit the nodes where they are and group them again. A group counts for everything a lab does with its nodes: it runs, gets its units and is written out by **Copy script** like the nodes it holds.
 

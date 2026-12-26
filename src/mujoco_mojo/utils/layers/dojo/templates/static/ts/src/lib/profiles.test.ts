@@ -9,6 +9,7 @@ import {
   profileActiveIndex,
   profileFromFile,
   profileMissing,
+  profileProblem,
   profileUrl,
   profileWarnings,
   saveProfileRequest,
@@ -258,6 +259,22 @@ describe("profileActiveIndex", () => {
 
   it("is the first tab when none was saved", () => {
     expect(profileActiveIndex(at(undefined), 3)).toBe(0);
+  });
+});
+
+describe("profileProblem", () => {
+  const reply = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
+
+  it("says why a profile cannot be loaded", async () => {
+    const refused = reply({ detail: "refFrame: Input should be a valid tuple" }, 422);
+    expect(await profileProblem(refused, COLUMNS)).toBe("Cannot be loaded: refFrame: Input should be a valid tuple");
+    expect(await profileProblem(new Response("oops", { status: 500 }), COLUMNS)).toBe("Cannot be loaded: HTTP 500");
+  });
+
+  it("lists what the trial does not have, and is empty for a profile that fits", async () => {
+    const missing = profileOf([config("A", "time", ["gone"])]);
+    expect(await profileProblem(reply(missing), COLUMNS)).toBe('Not in this trial: A: "gone"');
+    expect(await profileProblem(reply(profileOf([config("A", "time", ["body:x"])])), COLUMNS)).toBe("");
   });
 });
 

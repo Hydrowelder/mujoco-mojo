@@ -145,6 +145,7 @@ import {
   persistablePlotTabs,
   pushClosedPlotTabs,
   reopenPlotTab,
+  replacePlotTabs,
   type PlotTab,
 } from "./lib/plot-tabs";
 import {
@@ -308,8 +309,8 @@ import {
   profileActiveIndex,
   profileFromFile,
   profileMissing,
+  profileProblem,
   profileUrl,
-  profileWarnings,
   saveProfileRequest,
   tabsFromProfile,
 } from "./lib/profiles";
@@ -641,7 +642,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     // --- PROFILES ---
     profiles: [] as Array<{ name: string; modified: number }>,
-    profileWarnings: {} as Record<string, string[]>,
+    // by profile name, only those with something wrong
+    profileWarnings: {} as Record<string, string>,
     profileSearch: localStorage.getItem("mojo:profile:search") ?? "",
     profilesOpen: false,
     // page-level (not a local x-data on the Profiles button) so the Ctrl+S
@@ -684,10 +686,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.profileSortMode === "modified" ? "input" : "alpha",
       );
     },
-    // a profile is invalid when loadProfiles() found it referencing columns/
-    // frames not present in this trial (profileWarnings, populated there)
+    // a profile is invalid when loadProfiles() could not read it, or found it
+    // using signals or frames this trial does not have (profileWarnings)
     get hasInvalidProfiles(): boolean {
-      return this.profiles.some((p) => (this.profileWarnings[p.name]?.length ?? 0) > 0);
+      return this.profiles.some((p) => !!this.profileWarnings[p.name]);
     },
     get profileVisibleRows(): TreeRow<{ name: string; modified: number }>[] {
       const q = this.profileSearch.toLowerCase();
@@ -697,7 +699,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.profileSearch,
         (p) => p.name.toLowerCase().includes(q),
         undefined,
-        (p) => (this.profileWarnings[p.name]?.length ?? 0) === 0,
+        (p) => !this.profileWarnings[p.name],
         this.hideInvalidProfiles,
       );
     },
@@ -4871,8 +4873,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // replaces every open tab with a profile's. `label` is what the notice calls it
     async _applyProfile(profile: PlotProfile, label: string) {
       const missing = profileMissing(profile, this.columns);
-      const newTabs = tabsFromProfile(profile);
+      this._snapshotActivePlotTab();
+      const { tabs: newTabs, dropped } = replacePlotTabs(this.plotTabs, tabsFromProfile(profile), this.maxHistory);
       const activeIndex = profileActiveIndex(profile, newTabs.length);
+      this.closedPlotTabs = pushClosedPlotTabs(this.closedPlotTabs, dropped);
+      this._persistClosedPlotTabs();
+      this.selectedPlotTabIds = [];
       this.plotTabs = newTabs;
       await this._activatePlotTab(newTabs[activeIndex]!.id);
       this._persistPlotTabs();
@@ -6397,15 +6403,12 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           modified: number;
         }>;
 
-        const warnings: Record<string, string[]> = {};
+        const warnings: Record<string, string> = {};
         await Promise.all(
           this.profiles.map(async (p) => {
             try {
-              const pr = await fetch(this._profileUrl(p.name));
-              if (!pr.ok) return;
-              const profile = (await pr.json()) as Partial<PlotProfile>;
-              const w = profileWarnings(profile, this.columns);
-              if (w.length) warnings[p.name] = w;
+              const problem = await profileProblem(await fetch(this._profileUrl(p.name)), this.columns);
+              if (problem) warnings[p.name] = problem;
             } catch {
               /* skip */
             }
