@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# analyzes the working tree with a SonarQube Community Build on this machine, and exits 1 when new code fails its quality gate. nothing leaves the machine.
+# analyzes the working tree with a SonarQube Community Build on this machine, and exits 1 when an open issue or unreviewed security hotspot touches a line this branch changes (scripts/changed_lines.sh). nothing leaves the machine.
 # usage: scripts/sonarqube.sh setup   once: starts the server, replaces the default password and makes a token
-#        scripts/sonarqube.sh
+#        scripts/sonarqube.sh         report on the changed lines
+#        scripts/sonarqube.sh --all   report on everything
 # needs docker, curl, jq and openssl. the dashboard is at http://127.0.0.1:9000
 # the server, its password and its token are the machine's, shared by every project that has this script and a sonar-project.properties
 set -euo pipefail
@@ -51,36 +52,79 @@ setup() {
     echo "set up. sign in at $url as admin, with the password in $secrets/admin-password" >&2
 }
 
+# every page of one of the server's lists, one item to a line. takes the API call and the name of the list
+search() {
+    local page=1 body
+    while :; do
+        body="$(as_admin "$(cat "$secrets/admin-password")" "$url/api/$1&ps=500&p=$page")" || {
+            echo "SonarQube refused api/$1: $body" >&2
+            exit 2
+        }
+        jq -c ".$2[]" <<<"$body"
+        if [ "$(jq ".paging.total <= $page * 500" <<<"$body")" = true ]; then
+            return
+        fi
+        page=$((page + 1))
+    done
+}
+
+# $1 is true to report on everything and not only the changed lines
 analyze() {
+    local all="$1" results
     if [ ! -s "$secrets/token" ]; then
         echo "run scripts/sonarqube.sh setup first" >&2
         exit 2
     fi
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    echo '{}' >"$work/changed.json"
+    if ! $all; then
+        "$repo/scripts/changed_lines.sh" >"$work/changed.json"
+        if [ "$(jq length "$work/changed.json")" = 0 ]; then
+            echo "nothing changed" >&2
+            return
+        fi
+    fi
+
+    # the whole project is analyzed either way, since a part of it would be taken for all of it
     start_server
-    log="$(mktemp)"
-    trap 'rm -f "$log"' EXIT
     SONAR_TOKEN="$(cat "$secrets/token")" docker run --rm --network host \
         -e SONAR_HOST_URL="$url" -e SONAR_TOKEN \
         -v "$repo:/usr/src:ro" -v sonar-scanner-cache:/opt/sonar-scanner/.sonar/cache \
-        sonarsource/sonar-scanner-cli -Dsonar.working.directory=/tmp/scannerwork >"$log" 2>&1 && {
-        echo "the quality gate passed: $url/dashboard?id=$project" >&2
-        return
-    }
-    if ! grep -q 'QUALITY GATE STATUS: FAILED' "$log"; then
-        tail -30 "$log" >&2
+        sonarsource/sonar-scanner-cli -Dsonar.working.directory=/tmp/scannerwork >"$work/log" 2>&1 ||
+        # the server's own gate has its own idea of new code, so failing it is not the answer here
+        grep -q 'QUALITY GATE STATUS: FAILED' "$work/log" || {
+        tail -30 "$work/log" >&2
         exit 2
+    }
+
+    search "issues/search?components=$project&resolved=false" issues >"$work/found"
+    search "hotspots/search?project=$project&status=TO_REVIEW" hotspots >>"$work/found"
+    results="$(jq -r --argjson all "$all" --slurpfile changed "$work/changed.json" '
+        def file: .component | sub("^[^:]*:"; "");
+        # a finding with no lines of its own is on its whole file
+        def touched:
+            (.textRange.startLine // .line // 1) as $first
+            | (.textRange.endLine // .line // 1000000000) as $last
+            | any($changed[0][file] // [] | .[]; .[0] <= $last and .[1] >= $first);
+        select($all or any(., .flows[]?.locations[]?; touched))
+        | "\(file):\(.line // 1) \(.rule // .ruleKey) \(.message)"
+    ' "$work/found")"
+
+    if [ -n "$results" ]; then
+        echo "$results"
+        echo "see $url/dashboard?id=$project" >&2
+        exit 1
     fi
-    echo "the quality gate failed: $url/dashboard?id=$project" >&2
-    as_admin "$(cat "$secrets/admin-password")" "$url/api/issues/search?components=$project&inNewCodePeriod=true&resolved=false&ps=100" |
-        jq -r '.issues[] | "\(.component | sub("^[^:]*:"; "")):\(.line // 1) \(.rule) \(.message)"'
-    exit 1
+    echo "nothing to report: $url/dashboard?id=$project" >&2
 }
 
 case "${1:-}" in
 setup) setup ;;
-"") analyze ;;
+"") analyze false ;;
+--all) analyze true ;;
 *)
-    echo "usage: scripts/sonarqube.sh [setup]" >&2
+    echo "usage: scripts/sonarqube.sh [setup | --all]" >&2
     exit 2
     ;;
 esac

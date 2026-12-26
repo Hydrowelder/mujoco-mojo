@@ -422,13 +422,24 @@
         </div>
 
         <!-- message list -->
-        <div class="arrive relative min-h-0 flex-1"
-             style="--arrive-order: 1">
+        <div class="relative min-h-0 flex-1">
+            <!-- unseen but laid out while a page loads, so that its contents can take their height. the spinner takes over
+             from the one in _sidebar_frames.html, so nothing around it may fade in -->
+            <div x-show="loadingChats"
+                 x-cloak
+                 role="status"
+                 aria-label="Loading the chat"
+                 class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div class="h-8 w-8 animate-spin rounded-full border-4 border-accent-500/20 border-t-accent-500"></div>
+            </div>
+
             <div x-ref="messages"
                  @scroll="onScroll($el)"
                  :data-slide="slide"
                  @animationend="if ($event.animationName.startsWith('slide-from-')) slide = ''"
-                 class="scrollbar-wide h-full overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3">
+                 class="arrive scrollbar-wide h-full overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3"
+                 style="--arrive-order: 1"
+                 :class="loadingChats && 'pointer-events-none opacity-0'">
 
                 <!-- empty state -->
                 <div x-show="messages.length === 0 && !isBusy(activeId)"

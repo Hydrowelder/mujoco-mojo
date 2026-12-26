@@ -114,9 +114,23 @@ export function chatFiles() {
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
 
+// whether the two hold the same chat. the record is compared part by part, since the server writes it in its own order
+function sameRecord(a: SensAITab, b: SensAITab): boolean {
+  const one = chatRecord(a, true);
+  const other = chatRecord(b, true);
+  return (
+    one.title === other.title &&
+    one.autoTitled === other.autoTitled &&
+    (one.job ?? "") === (other.job ?? "") &&
+    JSON.stringify([one.messages, one.context, one.contextUsage]) ===
+      JSON.stringify([other.messages, other.context, other.contextUsage])
+  );
+}
+
 // the chats to show once the saved ones are read: the browser's (`local`) in their order, brought up to date from the
 // files, then the ones only the files have, oldest first. one whose file is closed goes, and one with no file stays,
-// since it may not have been saved yet. a browser with nothing but an empty chat takes the saved ones in its place
+// since it may not have been saved yet. a browser with nothing but an empty chat takes the saved ones in its place. a
+// chat its file does not change is the same object, so that the page does not draw its messages again
 export function restoreTabs(
   local: SensAITab[],
   open: SensAITab[],
@@ -129,6 +143,7 @@ export function restoreTabs(
     if (inProgress(own.id)) return [own];
     const theirs = stored.get(own.id);
     if (!theirs) return ids.has(own.id) ? [] : [own];
+    if (sameRecord(own, theirs)) return [own];
     const { title, autoTitled, job, messages, context, contextUsage } = theirs;
     return [{ ...own, title, autoTitled, job, messages, context, contextUsage }];
   });

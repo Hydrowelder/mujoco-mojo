@@ -148,7 +148,7 @@ repos:
   - repo: local
     hooks:
       - id: codeql
-        name: Scan with CodeQL
+        name: Scan the branch's changes with CodeQL
         # before a push, since it takes a minute or two. needs the CodeQL CLI on PATH
         entry: scripts/codeql.sh
         language: system
@@ -156,7 +156,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
       - id: sonarqube
-        name: Check the SonarQube quality gate
+        name: Check the branch's changes with SonarQube
         # needs docker, and `scripts/sonarqube.sh setup` once
         entry: scripts/sonarqube.sh
         language: system

@@ -151,6 +151,12 @@ describe("restoreTabs", () => {
     expect(tabs[0]!.messages).toHaveLength(2);
   });
 
+  it("keeps the very same chat when its file changes nothing, so the page does not draw it again", () => {
+    const local = tab("a", ["hi"], { draft: "half", scrollTop: 7, autoTitled: undefined });
+    const tabs = restoreTabs([local], [tab("a", ["hi"], { job: "" })], new Set(["a"]), idle);
+    expect(tabs[0]).toBe(local);
+  });
+
   it("adds the chats only the job has, the oldest first", () => {
     const newer = tab("new", [], { messages: [{ role: "user", content: "x", ts: 20 }] });
     const older = tab("old", [], { messages: [{ role: "user", content: "x", ts: 10 }] });

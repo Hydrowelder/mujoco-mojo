@@ -1,6 +1,6 @@
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
-import { hydrateMarkdown, initCodeBlocks, loadCodeView } from "./lib/markdown-view";
+import { hydrateMarkdown, initCodeBlocks, loadCodeView, markdownBuilding } from "./lib/markdown-view";
 import { fetchedOnce } from "./lib/fetched-once";
 import { renderMath } from "./lib/math";
 import { renderMarkdown } from "./lib/markdown";
@@ -73,6 +73,8 @@ import {
   BUBBLE_SETTLE_MS,
   CONTINUE_MESSAGE,
   SCROLL_HOLD_MS,
+  LOAD_CAP_MS,
+  GLIDE_CAP_MS,
   STEP_REVEAL_MS,
   TABS_KEY,
   type EditStep,
@@ -158,6 +160,8 @@ function sensai() {
     _holdStop: null as (() => void) | null,
     // the place it holds the list at
     _holdPlace: null as number | null,
+    // the messages of a page just loaded are unseen, behind a spinner, until they are built and at their place
+    loadingChats: false,
     atBottom: true,
     // the side the chat being shown slides in from, cleared once it has
     slide: "" as "" | "left" | "right",
@@ -298,13 +302,19 @@ function sensai() {
       // opened before the first await, so the panel is drawn with the page, in the room base.html held for it, and
       // does not slide in once the server has answered
       this.enabled = window.__mojoSensaiEnabled ?? null;
+      let laidOut = false;
       if (this.enabled && loadOpen(openByDefault)) {
         this.open = true;
         this._makeRoom();
         // the chats are already drawn from the browser's own copy, so the list goes to its place now and not once
         // the server has answered
-        if (this.activeTab?.scrollTop !== undefined) this._layOutMessages(true);
+        if (this.activeTab?.scrollTop !== undefined) {
+          laidOut = true;
+          this.loadingChats = true;
+          this._layOutMessages(true);
+        }
       }
+      const drawn = this.activeTab;
       try {
         const resp = await fetch("/sensai/config");
         if (resp.ok) {
@@ -321,13 +331,20 @@ function sensai() {
       // the window is as it was left, unless SensAI is turned off, when it is
       // neither shown nor animated (the saved choice is kept for when it is on)
       if (this.enabled !== false && loadOpen(openByDefault)) {
-        // where the list has got to since, so that putting it back below does not undo a scroll made meanwhile
-        if (this.open && this.activeTab?.scrollTop !== undefined) this._rememberPlace();
-        this.open = true;
-        this._makeRoom();
-        this._showWindow(this.activeTab?.scrollTop !== undefined);
+        if (laidOut && this.open && this.activeTab === drawn) {
+          // already laid out, and the files changed nothing in it: doing it again would only make it jump
+          this.hasNewResponse = false;
+          this._startPlaceholder();
+        } else {
+          // where the list has got to since, so that putting it back below does not undo a scroll made meanwhile
+          if (this.open && this.activeTab?.scrollTop !== undefined) this._rememberPlace();
+          this.open = true;
+          this._makeRoom();
+          this._showWindow(this.activeTab?.scrollTop !== undefined);
+        }
       } else {
         this.open = false;
+        this.loadingChats = false;
         this._makeRoom();
       }
 
@@ -397,6 +414,7 @@ function sensai() {
       if (this.open) this._showWindow();
       else {
         this.historyOpen = false;
+        this.loadingChats = false;
         this._stopHold();
         this._stopPlaceholder();
       }
@@ -405,6 +423,7 @@ function sensai() {
     close() {
       this.open = false;
       this.historyOpen = false;
+      this.loadingChats = false;
       saveOpen(false);
       this._makeRoom();
       this._stopHold();
@@ -473,8 +492,26 @@ function sensai() {
       void magics.$nextTick(() => {
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
         // after the messages have laid themselves out, which changes the height of the list
-        if (putBack) void magics.$nextTick(() => this._restoreScroll());
+        if (!putBack) return;
+        void magics.$nextTick(() => (this.loadingChats ? void this._showOnceBuilt() : this._restoreScroll()));
       });
+    },
+
+    // waits for the code blocks, math and diagrams of a page just loaded, then puts the list at its place and shows it
+    async _showOnceBuilt() {
+      const list = (this as unknown as AlpineMagics).$refs["messages"];
+      const work = list ? markdownBuilding(list) : null;
+      // with nothing to build, the list goes to its place now and not a moment later
+      if (work) {
+        let timer: number | undefined;
+        const capped = new Promise<void>((resolve) => (timer = window.setTimeout(resolve, LOAD_CAP_MS)));
+        await Promise.race([work, capped]);
+        window.clearTimeout(timer);
+      }
+      // something else has shown the list since, and may have moved it
+      if (!this.loadingChats) return;
+      this.loadingChats = false;
+      this._restoreScroll(true);
     },
 
     // called by Alpine when the component is removed from the page
@@ -659,7 +696,8 @@ function sensai() {
     _rememberPlace() {
       const tab = this.activeTab;
       const list = (this as unknown as AlpineMagics).$refs["messages"];
-      if (tab && list) tab.scrollTop = this._holdPlace ?? list.scrollTop;
+      // while loading, the list is not at its place yet, and the saved one stands
+      if (tab && list && !this.loadingChats) tab.scrollTop = this._holdPlace ?? list.scrollTop;
     },
 
     // saves the open chat's place as the page goes, for the next one to put the list
@@ -682,6 +720,7 @@ function sensai() {
       // the old chat's hold goes at once: its contents are about to be replaced, and it
       // would put the list back at the old place against the new ones
       this._stopHold();
+      this.loadingChats = false;
       const tab = this.activeTab;
       this.input = tab?.draft ?? "";
       if (tab) tab.unread = false;
@@ -692,17 +731,25 @@ function sensai() {
     },
 
     // puts the list where the open chat left it (the top for one that was never
-    // scrolled), and keeps it there while the chat's contents take their final height
-    _restoreScroll() {
+    // scrolled), and keeps it there while the chat's contents take their final height.
+    // `smoothly` scrolls there from where the list is, for a page that has just loaded
+    _restoreScroll(smoothly = false) {
       const list = (this as unknown as AlpineMagics).$refs["messages"];
       if (!list) return;
       // a hold from putting it back before would otherwise be left watching
       this._stopHold();
       const place = rememberedScroll(this.activeTab);
-      this._putListAt(list, place);
+      const glides =
+        smoothly && place !== list.scrollTop && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (glides) {
+        const end = Math.min(place, list.scrollHeight - list.clientHeight);
+        this.atBottom = isAtBottom(list.scrollHeight, end, list.clientHeight);
+      } else {
+        this._putListAt(list, place);
+      }
       this.following = this.atBottom;
       this._lastScrollTop = list.scrollTop;
-      this._holdListAt(list, place);
+      this._holdListAt(list, place, glides);
     },
 
     // moves the list to `place` and says whether that is the bottom, which the scroll
@@ -717,12 +764,26 @@ function sensai() {
     // typeset once KaTeX has loaded), and every change above `place` moves what it points
     // at, so the list is put back at `place` whenever the contents change size. it is let
     // go when the user takes hold of it, when something else scrolls it, or after
-    // SCROLL_HOLD_MS, whichever is first
-    _holdListAt(list: HTMLElement, place: number) {
+    // SCROLL_HOLD_MS, whichever is first. `glides` scrolls there smoothly first, and the list is
+    // left alone until it has arrived
+    _holdListAt(list: HTMLElement, place: number, glides = false) {
+      let gliding = glides;
+      if (glides) list.scrollTo({ top: place, behavior: "smooth" });
       if (typeof ResizeObserver === "undefined") return;
-      const observer = new ResizeObserver(() => {
-        if (this._holdStop !== null && list.scrollTop !== place) this._putListAt(list, place);
-      });
+      const keep = () => {
+        if (!gliding && this._holdStop !== null && list.scrollTop !== place) this._putListAt(list, place);
+      };
+      const observer = new ResizeObserver(keep);
+      const arrived = () => {
+        gliding = false;
+        keep();
+      };
+      // a browser with no `scrollend` event, and a scroll that had nowhere to go, are left to the timer
+      let glideTimer: number | undefined;
+      if (glides) {
+        list.addEventListener("scrollend", arrived);
+        glideTimer = window.setTimeout(arrived, GLIDE_CAP_MS);
+      }
       for (const child of Array.from(list.children)) observer.observe(child);
       this._holdPlace = place;
       const release = () => this._stopHold();
@@ -730,10 +791,12 @@ function sensai() {
       // list from whatever inside it has focus)
       const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
       for (const name of userEvents) list.addEventListener(name, release, { passive: true });
-      const timer = window.setTimeout(release, SCROLL_HOLD_MS);
+      const timer = window.setTimeout(release, glides ? GLIDE_CAP_MS + SCROLL_HOLD_MS : SCROLL_HOLD_MS);
       this._holdStop = () => {
         observer.disconnect();
         for (const name of userEvents) list.removeEventListener(name, release);
+        if (glides) list.removeEventListener("scrollend", arrived);
+        window.clearTimeout(glideTimer);
         window.clearTimeout(timer);
         this._holdStop = null;
         this._holdPlace = null;
@@ -1240,6 +1303,7 @@ function sensai() {
 
     scrollToBottom() {
       this._stopHold();
+      this.loadingChats = false;
       const el = (this as unknown as AlpineMagics).$refs["messages"];
       if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       this.atBottom = true;
@@ -1343,6 +1407,7 @@ function sensai() {
     // top of the exchange it is in is used when there is one
     _scrollListTo(list: HTMLElement, prompt: HTMLElement | undefined) {
       this._stopHold();
+      this.loadingChats = false;
       const exchange = prompt?.closest<HTMLElement>(".sensai-exchange") ?? null;
       const where = exchange ?? prompt;
       // the list has no padding of its own above (a question that sticks to the top

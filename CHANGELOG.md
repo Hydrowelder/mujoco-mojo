@@ -115,7 +115,7 @@
     - SensAI no longer offers a tutorial that only opens a panel already open
     - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
     - Loading a profile can be undone, so it no longer discards unsaved plots
-    - SensAI returns to where you had scrolled as soon as a page loads, not at the top until the server answers
+    - As a page loads, SensAI shows a spinner until its messages are drawn, then scrolls to where you were without jumping
     - The distribution chart popup no longer opens underneath a docked SensAI
     - A screen reader now says how wide a sidebar is on its resize handle
     - The outlines inside correlation cells and tabs are drawn in their own color instead of gray

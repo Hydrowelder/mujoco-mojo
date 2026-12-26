@@ -864,7 +864,9 @@
                          data-tour="Lab canvas"
                          data-about="Holds the filter nodes and their wires; double click it to add a node, and right-click a node for its menu"
                          tabindex="0"
-                         class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-accent-500/30 focus-visible:ring-inset">
+                         class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-accent-500/30 focus-visible:ring-inset"
+                         {# unseen and not hidden, so that it can still take the focus #}
+                         :class="(labLoading || !labContextReady) && 'pointer-events-none opacity-0'">
                 </section>
 
                 <!-- the canvas's own buttons, clear of the saved labs' round one while that list is hidden -->
@@ -943,7 +945,7 @@
                     </button>
                 </div>
 
-                <div x-show="labLoading"
+                <div x-show="labLoading || !labContextReady"
                      class="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div class="h-8 w-8 animate-spin rounded-full border-4 border-accent-500 border-t-transparent">
                     </div>

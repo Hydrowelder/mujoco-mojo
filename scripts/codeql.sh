@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # runs the queries of GitHub's CodeQL default setup on what a commit of the working tree would hold.
-# usage: scripts/codeql.sh [python] [javascript] [actions] (all three when none is named)
-# prints each result and exits 1 when there is one. a result is left out when the line above it is a comment holding `codeql[rule-id]` and why it is fine, which GitHub's default setup does not read: dismiss the alert there too
+# usage: scripts/codeql.sh [--all] [python] [javascript] [actions] (all three when none is named)
+# prints each result that touches a line this branch changes (scripts/changed_lines.sh), or every one with --all, and exits 1 when there is one. a language with no changed file is not scanned. a result is left out when the line above it is a comment holding `codeql[rule-id]` and why it is fine, which GitHub's default setup does not read: dismiss the alert there too
 set -euo pipefail
 
 if ! command -v codeql >/dev/null; then
@@ -9,14 +9,32 @@ if ! command -v codeql >/dev/null; then
     exit 2
 fi
 
+all=false
+if [ "${1:-}" = --all ]; then
+    all=true
+    shift
+fi
+
 languages=("$@")
 if [ ${#languages[@]} -eq 0 ]; then
     languages=(python javascript actions)
 fi
 
+# the files CodeQL reads for each language
+declare -A sources=(
+    [python]='\.py$'
+    [javascript]='\.(ts|tsx|js|mjs|cjs|html)$'
+    [actions]='^\.github/.*\.ya?ml$'
+)
+
 repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+
+echo '{}' >"$work/changed.json"
+if ! $all; then
+    "$repo/scripts/changed_lines.sh" >"$work/changed.json"
+fi
 
 # committed and uncommitted files without the ignored ones, as a checkout would have them
 mkdir "$work/src"
@@ -24,6 +42,10 @@ mkdir "$work/src"
 
 found=0
 for language in "${languages[@]}"; do
+    if ! $all && ! jq -r 'keys[]' "$work/changed.json" | grep -E "${sources[$language]}" >/dev/null; then
+        echo "$language: nothing changed" >&2
+        continue
+    fi
     echo "scanning $language..." >&2
     queries=("$language-code-scanning.qls")
     # reads the `codeql[...]` comments. there is none for workflow files
@@ -38,7 +60,19 @@ for language in "${languages[@]}"; do
         tail -30 "$work/$language.log" >&2
         exit 2
     }
-    results="$(jq -r '.runs[].results[] | select((.suppressions // []) | length == 0) | .locations[0].physicalLocation as $at | "\($at.artifactLocation.uri):\($at.region.startLine) \(.ruleId) \(.message.text)"' "$work/$language.sarif")"
+    # a result touches the change when any place it names does, so a new source that reaches an old sink counts
+    results="$(jq -r --argjson all "$all" --slurpfile changed "$work/changed.json" '
+        def touched:
+            .physicalLocation as $at
+            | ($at.region.startLine // 1) as $first
+            | ($at.region.endLine // $first) as $last
+            | any($changed[0][$at.artifactLocation.uri // ""] // [] | .[]; .[0] <= $last and .[1] >= $first);
+        .runs[].results[]
+        | select((.suppressions // []) | length == 0)
+        | select($all or any(.locations[]?, .relatedLocations[]?, .codeFlows[]?.threadFlows[].locations[].location; touched))
+        | .locations[0].physicalLocation as $at
+        | "\($at.artifactLocation.uri):\($at.region.startLine) \(.ruleId) \(.message.text)"
+    ' "$work/$language.sarif")"
     if [ -n "$results" ]; then
         echo "$results"
         found=1

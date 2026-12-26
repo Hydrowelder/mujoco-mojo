@@ -158,6 +158,10 @@ export interface SensAITab {
 // final height after the chat is shown, and each change above that place moves what it
 // points at
 export const SCROLL_HOLD_MS = 1500;
+// the longest a page load keeps the messages unseen while their code blocks, math and diagrams are built
+export const LOAD_CAP_MS = 3000;
+// the longest a smooth scroll to a chat's place takes before the list is treated as having arrived
+export const GLIDE_CAP_MS = 1000;
 
 // where to put a chat's list when it comes back into view: where it was left, or the
 // top for a chat that was never scrolled or whose saved value is not a usable number

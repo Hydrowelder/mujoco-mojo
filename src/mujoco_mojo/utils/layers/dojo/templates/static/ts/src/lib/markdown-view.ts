@@ -43,6 +43,15 @@ export async function initCodeBlocks(container: HTMLElement): Promise<boolean> {
   return true;
 }
 
+// what is being built, with the element each was asked for
+const building = new Map<Promise<unknown>, HTMLElement>();
+
+// resolves once everything being built inside `root` is on the page, or null when nothing is
+export function markdownBuilding(root: HTMLElement): Promise<unknown> | null {
+  const work = [...building].filter(([, el]) => root.contains(el)).map(([promise]) => promise);
+  return work.length > 0 ? Promise.allSettled(work) : null;
+}
+
 // `grown` is called after each part that makes the text taller than it first was, and `tableName` says what each
 // table's column widths are kept under, if they are
 export function hydrateMarkdown(
@@ -51,10 +60,17 @@ export function hydrateMarkdown(
   tableName?: (table: HTMLTableElement) => string,
 ): void {
   installTables(container, tableName);
-  void initCodeBlocks(container).then((built) => {
-    if (built) grown();
-  });
-  void renderMath(container).then((typeset) => {
-    if (typeset) grown();
-  });
+  const work = Promise.all([
+    initCodeBlocks(container).then((built) => {
+      if (built) grown();
+    }),
+    renderMath(container).then((typeset) => {
+      if (typeset) grown();
+    }),
+  ]);
+  // a message with no code or math has nothing to wait for
+  if (!container.querySelector(".sensai-cm-block, .sensai-math")) return;
+  building.set(work, container);
+  const done = () => void building.delete(work);
+  void work.then(done, done);
 }

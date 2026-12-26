@@ -874,6 +874,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // --- FILTER LAB ---
     labOpen: localStorage.getItem("mojo:lab:open") === "1",
     labGraph: null as object | null,
+    // the canvas stays unseen until the trial's signals, variables and the saved labs are in, which its nodes are
+    // drawn from
+    labContextReady: false,
     // _signal_lab.html waits for this before it builds the lab
     loadLab,
     labReady,
@@ -2633,7 +2636,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.columnMetadata = response.columns.column_metadata ?? {};
         this._publishColumnManifest();
         this.data = response.data;
-        void this.loadLabSchemas();
+        void this.loadLabSchemas().then(() => this._showLabCanvas());
 
         const params = new URLSearchParams(window.location.search);
         const shared = params.get("v");
@@ -2851,6 +2854,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const msg = e instanceof Error ? e.message : String(e);
         this.errorState = msg.includes("not found") ? "not_found" : "empty";
         this.notify(msg, "error");
+        // there is nothing more to wait for
+        this._showLabCanvas();
       } finally {
         this.loading = false;
         this.mediaCanLoad = true;
@@ -5165,14 +5170,22 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       try {
         const values = await fetchVariables(this.trialId);
         window.mojoLabShowVariables?.(values);
-        if (values) await registerVariables(values);
+        // indexing them for the search can take a while, and nothing on the canvas waits for it
+        if (values) void registerVariables(values).catch(() => {});
       } catch {
         // offline - a Variable node shows no value
       }
     },
 
+    // once the context just set is on the canvas
+    _showLabCanvas() {
+      void this.$nextTick(() => {
+        this.labContextReady = true;
+      });
+    },
+
     async loadLabSchemas() {
-      void this._loadLabVariables();
+      const variables = this._loadLabVariables();
       try {
         const [resp, folders, trash] = await Promise.all([
           fetch("/mosaic/api/lab"),
@@ -5190,6 +5203,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         await this._followSavedElsewhere();
         // a saved lab this one reads may be different now
         this.checkLabProblems();
+        await variables;
       } catch {
         // Lab endpoint unavailable - silently ignore
       }

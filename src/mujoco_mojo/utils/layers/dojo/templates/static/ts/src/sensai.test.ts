@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { renderMarkdown } from "./lib/markdown";
-import { BUBBLE_SETTLE_MS, DOCK_QUERY, SCROLL_HOLD_MS, STEP_REVEAL_MS } from "./lib/sensai";
+import { BUBBLE_SETTLE_MS, DOCK_QUERY, GLIDE_CAP_MS, LOAD_CAP_MS, SCROLL_HOLD_MS, STEP_REVEAL_MS } from "./lib/sensai";
 import { KEY_STEP, SENSAI_WIDTH } from "./lib/sidebar-width";
 import { saveTour } from "./lib/tour-controls";
 import {
@@ -31,6 +31,14 @@ import {
   type SensAITour,
 } from "./lib/sensai";
 import type { VersusState } from "./lib/plot-profile";
+import type * as MarkdownView from "./lib/markdown-view";
+
+// what a loading page waits for before it shows the list, which a test can hold open
+const building = vi.hoisted(() => ({ done: null as Promise<void> | null }));
+vi.mock("./lib/markdown-view", async (original) => {
+  const real = await original<typeof MarkdownView>();
+  return { ...real, markdownBuilding: (root: HTMLElement) => building.done ?? real.markdownBuilding(root) };
+});
 
 // asking whether the CDN is there is a request of its own, which the fake fetch here would have to answer
 vi.mock("./lib/mermaid-loader", () => ({ canDrawDiagrams: () => Promise.resolve(false), loadMermaid: () => Promise.reject(new Error("none")) }));
@@ -56,6 +64,7 @@ type SensAI = {
   showExchange(from: HTMLElement): void;
   exchanges: Array<{ start: number; messages: SensAIMessage[]; last: boolean }>;
   atBottom: boolean;
+  loadingChats: boolean;
   maxTabs: number;
   slide: string;
   runningId: string | null;
@@ -2352,6 +2361,95 @@ describe("a chat remembers where its list was", () => {
 
       expect(view.list.scrollTo).toHaveBeenCalled();
     });
+
+    describe("while its messages are being built", () => {
+      let release = () => {};
+      beforeEach(() => {
+        // the server says SensAI is on as the page is drawn, so the window comes up with it
+        vi.stubGlobal("__mojoSensaiEnabled", true);
+        building.done = new Promise<void>((resolve) => (release = resolve));
+      });
+      afterEach(() => {
+        building.done = null;
+        vi.useRealTimers();
+      });
+
+      it("keeps them unseen, and scrolls smoothly to the place once they are done", async () => {
+        const view = await reload(420);
+        const s = booted.at(-1)!;
+        expect(s.loadingChats).toBe(true);
+        expect(view.list.scrollTo).not.toHaveBeenCalled();
+
+        release();
+        await settle();
+
+        expect(s.loadingChats).toBe(false);
+        expect(view.list.scrollTo).toHaveBeenCalledWith({ top: 420, behavior: "smooth" });
+        // left alone on the way there, and put on the place exactly once it has arrived
+        expect(view.log).toEqual([]);
+        view.list.dispatchEvent(new Event("scrollend"));
+        expect(view.now).toBe(420);
+      });
+
+      it("goes straight to the place for a reader who asked for less motion", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: query.includes("reduced-motion"),
+          addEventListener: () => undefined,
+        }));
+        const view = await reload(420);
+
+        release();
+        await settle();
+
+        expect(view.list.scrollTo).not.toHaveBeenCalled();
+        expect(view.now).toBe(420);
+      });
+
+      it("does not save the place of a list that is not there yet", async () => {
+        await reload(420);
+
+        window.dispatchEvent(new Event("pagehide"));
+
+        expect(loadSensAITabs().tabs[0]!.scrollTop).toBe(420);
+      });
+
+      it("does not wait for ever", async () => {
+        vi.useFakeTimers();
+        const view = await reload(420);
+
+        await vi.advanceTimersByTimeAsync(LOAD_CAP_MS);
+
+        expect(booted.at(-1)!.loadingChats).toBe(false);
+        // the clock has passed the smooth scroll's own limit too
+        await vi.advanceTimersByTimeAsync(GLIDE_CAP_MS);
+        expect(view.now).toBe(420);
+      });
+
+      it("leaves the list to whatever scrolls it meanwhile", async () => {
+        const view = await reload(420);
+        const s = booted.at(-1)!;
+
+        s.scrollToBottom();
+        release();
+        await settle();
+
+        expect(s.loadingChats).toBe(false);
+        expect(view.log).toEqual([]);
+        // the one scroll is the button's own
+        expect(view.list.scrollTo).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("is laid out once, when the server's answer changes nothing in it", async () => {
+      const laidOut = vi.fn();
+      window.addEventListener("sensai-remeasure", laidOut);
+      vi.stubGlobal("__mojoSensaiEnabled", true);
+
+      await reload(420);
+      window.removeEventListener("sensai-remeasure", laidOut);
+
+      expect(laidOut).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("is recorded on the chat that is left, and the list goes to the other one's own place", async () => {
@@ -2847,6 +2945,8 @@ describe("a page loaded with the SensAI window open", () => {
 
   function loading(): { s: SensAI; list: HTMLDivElement; done: Promise<void> } {
     const list = document.createElement("div");
+    // a smooth scroll that goes nowhere until the test says it has arrived
+    list.scrollTo = vi.fn();
     const s = make();
     booted.push(s);
     s.$watch = () => undefined;
@@ -2861,6 +2961,8 @@ describe("a page loaded with the SensAI window open", () => {
   it("puts the list back before the server has answered", async () => {
     const { list, done } = loading();
 
+    expect(list.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: "smooth" });
+    list.dispatchEvent(new Event("scrollend"));
     expect(list.scrollTop).toBe(300);
     answer();
     await done;
