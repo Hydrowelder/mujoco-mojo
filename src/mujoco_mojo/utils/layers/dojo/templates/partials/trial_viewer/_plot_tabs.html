@@ -7,7 +7,7 @@
          ══════════════════════════════════════════════════════════════════ -->
 
 {% from 'partials/trial_viewer/_macros.html' import tab_strip %}
-<div class="card px-2 py-0 w-full"
+<div class="card w-full px-2 py-0"
      data-toc="Plot"
      data-toc-icon="M3 3v18h18M7 14c2-5 4-5 6 0s4 4 6-1">
     <!-- same tab_strip() macro Signal Lab uses (_signal_lab.html), so both
@@ -25,23 +25,23 @@
          whole group if so, so both the close button and a middle-click
          (tab_strip's own listener) act on a selection the same way. -->
     {% call tab_strip('plotTabs', 'plotActiveTabId', 'tab.config.title', '_isPlotTabDirty(tab)', 'switchPlotTab', 'closePlotTab', 'reorderPlotTabs', 'mojo:plot-close-tab', 'newPlotTab', 'New plot tab', renamable=true, duplicate_fn='duplicatePlotTab', select_fn='selectPlotTab', selected_expr='selectedPlotTabIds.includes(tab.id)', math_names=true) %}
-        <button @click="reopenLastClosedPlotTab()"
-                data-tour="Reopen plot tab"
-                data-about="Brings back the plot tab closed last"
-                data-tour-when="after closing a plot tab"
-                x-show="closedPlotTabs.length > 0"
-                :title="closedPlotTabs.length > 0 ? `Reopen '${closedPlotTabs[0].config.title || 'untitled'}'` : ''"
-                class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">
-            <svg class="w-3 h-3"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span class="hidden sm:inline">Reopen</span>
-        </button>
+    <button @click="reopenLastClosedPlotTab()"
+            data-tour="Reopen plot tab"
+            data-about="Brings back the plot tab closed last"
+            data-tour-when="after closing a plot tab"
+            x-show="closedPlotTabs.length > 0"
+            :title="closedPlotTabs.length > 0 ? `Reopen '${closedPlotTabs[0].config.title || 'untitled'}'` : ''"
+            class="btn flex h-7 shrink-0 items-center gap-1 btn-secondary text-sm font-bold uppercase">
+        <svg class="h-3 w-3"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden sm:inline">Reopen</span>
+    </button>
     {% endcall %}
 </div>

@@ -23,7 +23,7 @@ body {
 
 @layer components {
   .report {
-    @apply mx-auto max-w-5xl px-6 py-10 space-y-6;
+    @apply mx-auto max-w-5xl space-y-6 px-6 py-10;
   }
 
   .report h1 {
@@ -32,11 +32,11 @@ body {
 
   /* the heading of a section the markdown has, until the script makes it an expander */
   .report h2 {
-    @apply text-xl font-black uppercase tracking-tight text-accent-500;
+    @apply text-xl font-black tracking-tight text-accent-500 uppercase;
   }
 
   .report strong {
-    @apply text-ink-strong font-bold;
+    @apply font-bold text-ink-strong;
   }
 
   .report a {
@@ -57,12 +57,12 @@ body {
   }
   .report .alert-warning,
   .report .alert-caution {
-    @apply bg-warning-100 dark:bg-warning-900/30 border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400;
+    @apply border-warning-400 bg-warning-100 text-warning-700 dark:border-warning-500/50 dark:bg-warning-900/30 dark:text-warning-400;
   }
   .report .alert-note,
   .report .alert-tip,
   .report .alert-important {
-    @apply bg-accent-100 dark:bg-accent-900/30 border-accent-400 dark:border-accent-500/50 text-accent-700 dark:text-accent-400;
+    @apply border-accent-400 bg-accent-100 text-accent-700 dark:border-accent-500/50 dark:bg-accent-900/30 dark:text-accent-400;
   }
   .report .alert strong {
     @apply text-inherit;
@@ -73,13 +73,13 @@ body {
     @apply overflow-x-auto;
   }
   .report table {
-    @apply w-full border-collapse text-sm font-mono;
+    @apply w-full border-collapse font-mono text-sm;
   }
   .report th {
-    @apply bg-well px-3 py-2 text-left text-xs font-black uppercase tracking-wider text-ink-muted border-b border-subtle whitespace-nowrap;
+    @apply border-b border-subtle bg-well px-3 py-2 text-left text-xs font-black tracking-wider whitespace-nowrap text-ink-muted uppercase;
   }
   .report td {
-    @apply px-3 py-2 border-b border-subtle align-top;
+    @apply border-b border-subtle px-3 py-2 align-top;
   }
   .report tbody tr:last-child td {
     @apply border-b-0;

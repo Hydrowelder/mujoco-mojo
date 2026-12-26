@@ -387,7 +387,11 @@ class AxisAngle(OrientationBase):
         val = np.array(self.axisangle, dtype=float)
         if self.angle != target_degrees:
             # re-calculate only the 4th element (the angle)
-            val[3] = np.degrees(val[3]) if target_degrees else np.radians(val[3])
+            val[3] = (
+                np.degrees(val[3])
+                if target_degrees == Angle.DEGREE
+                else np.radians(val[3])
+            )
         return val
 
     def with_angle(self, angle: Angle) -> Self:
@@ -395,9 +399,10 @@ class AxisAngle(OrientationBase):
         if angle == self.angle:
             return self
 
-        new_axisangle = self.axisangle
-        if not isinstance(new_axisangle, np.ndarray):
+        if not isinstance(self.axisangle, np.ndarray):
             raise TypeError("axisangle is not an array")
+        # a float copy: the original must not change, and an integer array would cut the result
+        new_axisangle = self.axisangle.astype(float)
         new_axisangle[3] = (
             np.degrees(new_axisangle[3])
             if angle == Angle.DEGREE
@@ -444,6 +449,12 @@ class AxisAngle(OrientationBase):
         return cls(axisangle=np.array([*axis, angle_val]), angle=DEFAULT_ANGLE)
 
 
+def _scipy_seq(seq: EulerSeq) -> EulerSeq:
+    """The member whose value SciPy reads as MuJoCo reads `seq`."""
+    # SciPy reads case the other way round from MuJoCo: uppercase is intrinsic there
+    return EulerSeq(seq.value.swapcase())
+
+
 class Euler(OrientationBase):
     """Rotation angles around three coordinate axes. The sequence of axes around which these rotations are applied is determined by the eulerseq attribute of compiler and is the same for the entire model."""
 
@@ -476,7 +487,9 @@ class Euler(OrientationBase):
     def to_rotation(self) -> R:
         from scipy.spatial.transform import Rotation as R
 
-        return R.from_euler(self.eulerseq, self.euler, degrees=self.is_degrees)
+        return R.from_euler(
+            _scipy_seq(self.eulerseq).value, self.euler, degrees=self.is_degrees
+        )
 
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq
@@ -489,7 +502,7 @@ class Euler(OrientationBase):
 
         # convert
         return self.to_rotation().as_euler(
-            target_eulerseq.value, degrees=target_degrees == Angle.DEGREE
+            _scipy_seq(target_eulerseq).value, degrees=target_degrees == Angle.DEGREE
         )
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseEuler:
@@ -505,7 +518,7 @@ class Euler(OrientationBase):
             return self
 
         rot = self.to_rotation()
-        new_euler = rot.as_euler(seq.value, degrees=self.is_degrees)
+        new_euler = rot.as_euler(_scipy_seq(seq).value, degrees=self.is_degrees)
         return self.model_copy(update={"euler": new_euler, "eulerseq": seq})
 
     def with_angle(self, angle: Angle) -> Self:
@@ -528,7 +541,7 @@ class Euler(OrientationBase):
         is_deg = DEFAULT_ANGLE == Angle.DEGREE
 
         # as_euler returns a NumPy array of 3 angles
-        angles = rot.as_euler(DEFAULT_EULERSEQ.value, degrees=is_deg)
+        angles = rot.as_euler(_scipy_seq(DEFAULT_EULERSEQ).value, degrees=is_deg)
 
         return cls(euler=angles, eulerseq=DEFAULT_EULERSEQ, angle=DEFAULT_ANGLE)
 

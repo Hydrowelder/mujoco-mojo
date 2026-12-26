@@ -124,6 +124,15 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Check the templates and styles are formatted
+        run: |
+          npm run format
+          if [ -n "$(git status --porcelain -- ../..)" ]; then
+            git status --short -- ../..
+            echo "::error::The templates or styles are not formatted. Run 'npm run format' in the ts directory and commit the result."
+            exit 1
+          fi
+
       - name: Lint
         run: npm run lint
 

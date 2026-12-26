@@ -4,7 +4,7 @@
    own names its icon with data-toc-icon on the section #}
 {% macro expander_header(title, classes="", icon="") %}
 <button type="button"
-        class="expander-header text-xl text-accent-500 tracking-tight hover:text-accent-400{% if classes %} {{ classes }}{% endif %}"
+        class="expander-header text-xl tracking-tight text-accent-500 hover:text-accent-400{% if classes %} {{ classes }}{% endif %}"
         :aria-expanded="open"
         @mousedown.prevent="$event.button === 0 && toggle()"
         @keydown.enter.prevent="toggle()"
@@ -21,7 +21,7 @@
                   d="M19 9l-7 7-7-7" />
         </svg>
         {% if icon %}
-        <svg class="w-6 h-6 shrink-0 pointer-events-none"
+        <svg class="pointer-events-none h-6 w-6 shrink-0"
              data-toc-icon
              fill="none"
              stroke="currentColor"

@@ -16,14 +16,27 @@ repos:
         stages: [pre-commit]
   - repo: local
     hooks:
+      - id: dojo-format
+        name: Format the Dojo's templates and styles
+        # js-beautify for the templates, Prettier for the stylesheets, then Tailwind's class
+        # order. It fails when it changed something: stage the result and commit again.
+        # Listed before the lint and the build, which should see the formatted files
+        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run format
+        language: system
+        files: ^src/mujoco_mojo/utils/layers/dojo/templates/([^/]+\.html|partials/.*\.html|static/ts/(src/styles/.*\.css|jsbeautify\.json|\.prettierrc\.json|tailwind-lint\.config\.js|package-lock\.json))$
+        pass_filenames: false
+        stages: [pre-commit]
+  - repo: local
+    hooks:
       - id: dojo-eslint
         name: Lint the Dojo frontend (ESLint)
         # system, not node: it needs the npm dependencies installed in the ts
         # directory (`npm install` there, see CLAUDE.md), the same as the type check
-        # and the tests, and only runs when the frontend's sources change
+        # and the tests, and only runs when the frontend's sources change. it lints the
+        # Tailwind classes of the templates and stylesheets too
         entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run lint
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/static/ts/(src/.*\.ts|eslint\.config\.js|tsconfig\.json|package-lock\.json)$
+        files: ^src/mujoco_mojo/utils/layers/dojo/templates/(static/ts/(src/.*\.(ts|css)|(eslint|tailwind-lint)\.config\.js|tsconfig\.json|package-lock\.json)|[^/]+\.html|partials/.*\.html)$
         pass_filenames: false
         stages: [pre-commit]
   - repo: local

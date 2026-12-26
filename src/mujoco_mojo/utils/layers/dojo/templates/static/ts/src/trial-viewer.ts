@@ -1754,7 +1754,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         const pos = tooltipPosition(
           row,
           { width, height: tooltip.offsetHeight },
-          { width: document.documentElement.clientWidth, height: window.innerHeight },
+          // the body ends at a docked sidebar, which would cover whatever was put past it
+          { width: document.body.clientWidth, height: window.innerHeight },
         );
         tooltip.style.left = `${pos.left}px`;
         tooltip.style.top = `${pos.top}px`;

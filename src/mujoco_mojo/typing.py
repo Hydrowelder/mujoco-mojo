@@ -378,32 +378,35 @@ class EulerSeq(StrEnum):
     zyz = "zyz"
     """Intrinsic proper Euler zyz sequence."""
 
+    # the extrinsic members differ from the intrinsic ones only by case, as in MuJoCo's eulerseq, which the scanner
+    # takes for a naming mistake (S1845). renaming them would break users' code
+
     # Extrinsic Tait-Bryan
-    XYZ = "XYZ"
+    XYZ = "XYZ"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan XYZ sequence"""
-    XZY = "XZY"
+    XZY = "XZY"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan XZY sequence"""
-    YXZ = "YXZ"
+    YXZ = "YXZ"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan YXZ sequence"""
-    YZX = "YZX"
+    YZX = "YZX"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan YZX sequence"""
-    ZXY = "ZXY"
+    ZXY = "ZXY"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan ZXY sequence"""
-    ZYX = "ZYX"
+    ZYX = "ZYX"  # NOSONAR(S1845)
     """Extrinsic Tait-Bryan ZYX sequence"""
 
     # Extrinsic Proper Euler
-    XYX = "XYX"
+    XYX = "XYX"  # NOSONAR(S1845)
     """Extrinsic proper Euler XYX"""
-    XZX = "XZX"
+    XZX = "XZX"  # NOSONAR(S1845)
     """Extrinsic proper Euler XZX"""
-    YXY = "YXY"
+    YXY = "YXY"  # NOSONAR(S1845)
     """Extrinsic proper Euler YXY"""
-    YZY = "YZY"
+    YZY = "YZY"  # NOSONAR(S1845)
     """Extrinsic proper Euler YZY"""
-    ZXZ = "ZXZ"
+    ZXZ = "ZXZ"  # NOSONAR(S1845)
     """Extrinsic proper Euler ZXZ"""
-    ZYZ = "ZYZ"
+    ZYZ = "ZYZ"  # NOSONAR(S1845)
     """Extrinsic proper Euler ZYZ"""
 
 

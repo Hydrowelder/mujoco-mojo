@@ -36,7 +36,7 @@ describe("the SensAI sidebar's markup", () => {
   // the one button opens and closes from the same corner, so the input area makes room beside itself and not below
   it("runs to the foot of the window, with the input area clear of the button's corner", () => {
     expect(panel()).not.toContain("pb-");
-    expect(sensai()).toContain('class="pl-3 pr-20 pt-2 pb-0.5 border-t border-subtle shrink-0 arrive"');
+    expect(sensai()).toContain('class="arrive shrink-0 border-t border-subtle pt-2 pr-20 pb-0.5 pl-3"');
     // the box and both buttons that take its side are as tall as the SensAI button; the box only at least so
     expect(tagWith(sensai(), 'x-ref="inputArea"')).toContain("min-h-11");
     for (const marker of ['@click="send()"', '@click="stop()"', 'title="SensAI"']) {

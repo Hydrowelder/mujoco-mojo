@@ -5,8 +5,8 @@
 {% block content %}
 <div class="flex flex-col items-center justify-center py-20 text-center"
      x-init="$store.dojo.setPageReady(true, true)">
-    <div class="p-6 bg-danger-500/10 rounded-full text-danger-500 mb-6 border border-danger-500/20 shadow-xl">
-        <svg class="w-16 h-16"
+    <div class="mb-6 rounded-full border border-danger-500/20 bg-danger-500/10 p-6 text-danger-500 shadow-xl">
+        <svg class="h-16 w-16"
              fill="none"
              stroke="currentColor"
              stroke-width="2"
@@ -23,18 +23,18 @@
         </svg>
     </div>
 
-    <h2 class="text-5xl font-black text-ink-strong dark:text-white uppercase tracking-tighter mb-2">
+    <h2 class="mb-2 text-5xl font-black tracking-tighter text-ink-strong uppercase dark:text-white">
         {{ title }}
     </h2>
 
-    <p class="text-ink-secondary font-mono text-lg max-w-md mx-auto mb-8">
+    <p class="mx-auto mb-8 max-w-md font-mono text-lg text-ink-secondary">
         {{ message }}
     </p>
 
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+    <div class="flex flex-col items-center justify-center gap-4 sm:flex-row">
         <button onclick="window.history.back()"
-                class="w-full sm:w-auto px-8 py-4 bg-control hover:bg-control text-ink-strong font-black uppercase tracking-widest rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2">
-            <svg class="w-5 h-5"
+                class="flex w-full items-center justify-center gap-2 rounded-xl bg-control px-8 py-4 font-black tracking-widest text-ink-strong uppercase transition-all hover:bg-control active:scale-95 sm:w-auto">
+            <svg class="h-5 w-5"
                  fill="none"
                  stroke="currentColor"
                  stroke-width="2.5"
@@ -47,7 +47,7 @@
         </button>
 
         <a href="/"
-           class="w-full sm:w-auto px-8 py-4 bg-accent-500 hover:bg-accent-600 text-white font-black uppercase tracking-widest rounded-xl shadow-lg shadow-accent-500/20 transition-all active:scale-95">
+           class="w-full rounded-xl bg-accent-500 px-8 py-4 font-black tracking-widest text-white uppercase shadow-lg shadow-accent-500/20 transition-all hover:bg-accent-600 active:scale-95 sm:w-auto">
             {{ button_text or 'Return to Dojo' }}
         </a>
     </div>

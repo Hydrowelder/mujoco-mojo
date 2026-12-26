@@ -3,34 +3,34 @@
 /* an @utility and not a plain class, so that the badges below can @apply it by name: v4 only treats @utility declarations
    as valid @apply targets */
 @utility badge {
-  @apply inline-flex items-center justify-center px-2 py-1 rounded-md font-mono text-sm;
+  @apply inline-flex items-center justify-center rounded-md px-2 py-1 font-mono text-sm;
 }
 
 @layer components {
   /* ── Surfaces ──────────────────────────────────────────────────────── */
   .card {
-    @apply bg-surface border border-line rounded-xl shadow-md;
+    @apply rounded-xl border border-line bg-surface shadow-md;
   }
   /* the scale makes a hovered card its own layer, which paints in page order and so under a sidebar docked after it, hiding a tooltip that reaches over the sidebar. raising it keeps its tooltips on top */
   .card-hover {
-    @apply transition-all hover:relative hover:z-10 hover:scale-[1.02] hover:shadow-lg cursor-default;
+    @apply cursor-default transition-all hover:relative hover:z-10 hover:scale-[1.02] hover:shadow-lg;
   }
 
   /* ── Trial number badges ───────────────────────────────────────────── */
   .badge-success {
-    @apply badge bg-success-100 dark:bg-success-900/30 border border-success-400 dark:border-success-500/50 text-success-700 dark:text-success-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-success-200 dark:hover:bg-success-800/50;
+    @apply badge origin-center cursor-pointer border border-success-400 bg-success-100 text-success-700 shadow-md transition-all hover:scale-110 hover:bg-success-200 hover:shadow-xl dark:border-success-500/50 dark:bg-success-900/30 dark:text-success-400 dark:hover:bg-success-800/50;
   }
   .badge-failure {
-    @apply badge bg-danger-100 dark:bg-danger-900/30 border border-danger-400 dark:border-danger-500/50 text-danger-700 dark:text-danger-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-danger-200 dark:hover:bg-danger-800/50;
+    @apply badge origin-center cursor-pointer border border-danger-400 bg-danger-100 text-danger-700 shadow-md transition-all hover:scale-110 hover:bg-danger-200 hover:shadow-xl dark:border-danger-500/50 dark:bg-danger-900/30 dark:text-danger-400 dark:hover:bg-danger-800/50;
   }
   .badge-error {
-    @apply badge bg-warning-100 dark:bg-warning-900/30 border border-warning-400 dark:border-warning-500/50 text-warning-700 dark:text-warning-400 transition-all cursor-pointer origin-center shadow-md hover:scale-110 hover:shadow-xl hover:bg-warning-200 dark:hover:bg-warning-800/50;
+    @apply badge origin-center cursor-pointer border border-warning-400 bg-warning-100 text-warning-700 shadow-md transition-all hover:scale-110 hover:bg-warning-200 hover:shadow-xl dark:border-warning-500/50 dark:bg-warning-900/30 dark:text-warning-400 dark:hover:bg-warning-800/50;
   }
   .badge-disabled {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-muted cursor-not-allowed opacity-60;
+    @apply badge cursor-not-allowed border border-control bg-well text-ink-muted opacity-60 dark:bg-well/50;
   }
   /* a number in the tiles' chip with no outcome to color it by, such as a bound on a metric without limits */
   .badge-plain {
-    @apply badge bg-well dark:bg-well/50 border border-control text-ink-body shadow-md;
+    @apply badge border border-control bg-well text-ink-body shadow-md dark:bg-well/50;
   }
 }

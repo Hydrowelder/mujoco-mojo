@@ -32,15 +32,15 @@
         <div class="flex items-center justify-between px-2">
             {{ expander_header("Animation", classes="flex-1", icon="M10 8.5v7l6-3.5-6-3.5zM11.5 11v2l1.7-1zM21 12a9 9 0 11-18 0 9 9 0 0118 0z") }}
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex shrink-0 items-center gap-2">
                 <!-- miniplayer toggle -->
                 <button @click="mediaMiniplayerOpen = !mediaMiniplayerOpen"
                         data-tour="Miniplayer"
                         data-about="Keeps a small copy of the animation on screen while you scroll"
                         :title="mediaMiniplayerOpen ? 'Close miniplayer' : 'Open miniplayer'"
-                        class="transition-colors btn aspect-square"
+                        class="btn aspect-square transition-colors"
                         :class="mediaMiniplayerOpen ? 'btn-primary' : 'btn-secondary'">
-                    <svg class="w-4 h-4"
+                    <svg class="h-4 w-4"
                          fill="none"
                          stroke="currentColor"
                          stroke-width="2"
@@ -84,14 +84,14 @@
                          }"
                          :style="`width: ${triggerWidth}`">
                         <button @click="mediaSelectOpen = !mediaSelectOpen"
-                        data-tour="Choose video"
-                        data-about="Picks which of the trial's animations plays"
+                                data-tour="Choose video"
+                                data-about="Picks which of the trial's animations plays"
                                 @click.away="mediaSelectOpen = false"
                                 class="dropdown-trigger-sm">
                             <span class="truncate"
                                   x-text="selectedMedia"></span>
                             <span x-show="mediaLoading()"
-                                  class="w-3 h-3 shrink-0 border-2 border-accent-500 border-t-transparent rounded-full animate-spin"></span>
+                                  class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-accent-500 border-t-transparent"></span>
                             <svg class="dropdown-chevron"
                                  :class="mediaSelectOpen ? 'rotate-180' : ''"
                                  fill="none"
@@ -106,7 +106,7 @@
                         <div x-show="mediaSelectOpen"
                              data-tour-skip
                              x-transition
-                             class="dropdown-panel max-h-52 overflow-y-auto custom-scrollbar">
+                             class="dropdown-panel custom-scrollbar max-h-52 overflow-y-auto">
                             <template x-for="f in mediaFiles"
                                       :key="f">
                                 <!-- break-all (not the default wrap-on-spaces) since a
@@ -122,7 +122,7 @@
                     </div>
                 </template>
                 <template x-if="mediaFiles.length === 1">
-                    <span class="text-sm font-mono text-ink-muted"
+                    <span class="font-mono text-sm text-ink-muted"
                           x-text="mediaFiles[0]"></span>
                 </template>
             </div>
@@ -137,15 +137,16 @@
                 <!-- controls row -->
                 <template x-if="selectedMedia"
                           data-tour-when="once a video is chosen">
-                    <div class="flex items-center gap-3 px-1 flex-wrap">
-                        <span class="text-sm font-bold uppercase tracking-widest text-ink-muted">Mode</span>
+                    <div class="flex flex-wrap items-center gap-3 px-1">
+                        <span class="text-sm font-bold tracking-widest text-ink-muted uppercase">Mode</span>
 
                         <!-- play / scrub toggle -->
-                        <div class="relative flex gap-1 p-1 bg-control/50 rounded-lg w-fit text-sm font-bold uppercase tracking-widest border border-control shadow-xl">
+                        <div
+                             class="relative flex w-fit gap-1 rounded-lg border border-control bg-control/50 p-1 text-sm font-bold tracking-widest uppercase shadow-xl">
                             <button @click="mediaScrubMode = 'play'"
                                     data-tour="Play mode"
                                     data-about="Plays the animation on its own"
-                                    class="relative z-10 px-3 py-1 rounded-md border transition-all "
+                                    class="relative z-10 rounded-md border px-3 py-1 transition-all "
                                     :class="mediaScrubMode === 'play' ? 'btn-primary' : 'btn-secondary'">
                                 Play
                             </button>
@@ -153,7 +154,7 @@
                                     data-tour="Scrub mode"
                                     data-about="Makes the animation follow the pointer over the plot"
                                     :disabled="!mediaIsScrubbable"
-                                    class="relative z-10 px-3 py-1 rounded-md border transition-all "
+                                    class="relative z-10 rounded-md border px-3 py-1 transition-all "
                                     :class="!mediaIsScrubbable ? 'opacity-40 cursor-not-allowed text-ink-muted' : mediaScrubMode === 'scrub' ? 'btn-primary' : 'btn-secondary'">
                                 Scrub
                             </button>
@@ -161,8 +162,8 @@
 
                         <!-- gif conversion failure notice -->
                         <span x-show="selectedMedia && !isVideo(selectedMedia) && _gifConvertStatus === 'failed'"
-                              class="flex items-center gap-1 text-sm text-warning-500 dark:text-warning-400 italic">
-                            <svg class="w-3.5 h-3.5 shrink-0"
+                              class="flex items-center gap-1 text-sm text-warning-500 italic dark:text-warning-400">
+                            <svg class="h-3.5 w-3.5 shrink-0"
                                  fill="currentColor"
                                  viewBox="0 0 20 20">
                                 <path fill-rule="evenodd"
@@ -181,7 +182,7 @@
                         <!-- plot line (play mode, scrubbable + time axis) -->
                         <label x-show="mediaScrubMode === 'play'"
                                data-tour-when=""
-                               class="flex items-center gap-1.5 ml-2 text-sm select-none"
+                               class="ml-2 flex items-center gap-1.5 text-sm select-none"
                                :class="mediaIsScrubbable && config.xAxis?.col === 'time'
                            ? 'text-ink-secondary cursor-pointer'
                            : 'text-ink-disabled opacity-50 cursor-not-allowed'"
@@ -224,7 +225,7 @@
                              data-tour-when="in Play mode"
                              class="flex items-center gap-1.5"
                              :class="mediaIsScrubbable ? '' : 'opacity-50 pointer-events-none'">
-                            <span class="text-sm font-bold uppercase tracking-widest text-ink-muted">Speed</span>
+                            <span class="text-sm font-bold tracking-widest text-ink-muted uppercase">Speed</span>
                             <div class="flex gap-1">
                                 <template x-for="preset in mediaSpeedPresets"
                                           :key="preset">
@@ -235,10 +236,12 @@
                                     </button>
                                 </template>
                             </div>
-                            <div class="flex items-center bg-surface-inset border border-inset rounded-md shadow-sm px-2 py-0.5">
+                            <div
+                                 class="flex items-center rounded-md border border-inset-line bg-surface-inset px-2 py-0.5 shadow-sm">
                                 <input type="text"
                                        inputmode="decimal"
-                                       :value="mediaPlaybackRate" aria-label="Playback speed"
+                                       :value="mediaPlaybackRate"
+                                       aria-label="Playback speed"
                                        @change="mediaIsScrubbable && (mediaPlaybackRate = Math.max(0.1, Math.min(8, parseFloat($event.target.value) || 1)))"
                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                        :disabled="!mediaIsScrubbable"
@@ -251,8 +254,9 @@
                 <!-- placeholder until the animation has loaded -->
                 <div x-show="mediaLoading()"
                      role="status"
-                     class="flex aspect-video max-h-120 w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface-inset text-sm font-mono text-ink-muted">
-                    <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
+                     class="flex aspect-video max-h-120 w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface-inset font-mono text-sm text-ink-muted">
+                    <div class="h-8 w-8 animate-spin rounded-full border-4 border-accent-500 border-t-transparent">
+                    </div>
                     Loading animation...
                 </div>
 

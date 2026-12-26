@@ -276,6 +276,31 @@ describe("making a wire", () => {
     expect(root().querySelector(".lab-wire-snapped")).not.toBeNull();
   });
 
+  // a press and release at a point of the canvas, which here is also the graph's
+  const clickAt = (target: Element, x: number, y: number, keys: PointerEventInit = {}) => {
+    for (const type of ["pointerdown", "pointerup", "click"]) {
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, pointerId: 1, ...keys }));
+    }
+  };
+
+  it("is completed by clicking the node it would join", () => {
+    const [source, sink] = add();
+
+    click(port(source, "output"));
+    clickAt(nodeEl(sink), 450, 20);
+
+    expect(graph().links).toMatchObject([[expect.any(Number), source, 0, sink, 0, expect.anything()]]);
+  });
+
+  it("is not completed by a click that picks nodes", () => {
+    const [source, sink] = add();
+
+    click(port(source, "output"));
+    clickAt(nodeEl(sink), 450, 20, { shiftKey: true });
+
+    expect(graph().links).toHaveLength(0);
+  });
+
   it("keeps waiting for the second click while the canvas is panned", () => {
     const [source, sink] = add();
 
@@ -294,6 +319,57 @@ describe("making a wire", () => {
     click(port(sink, "input"));
 
     expect(graph().links).toHaveLength(0);
+  });
+
+  // a wired Signal In and Signal Out, and a second Signal Out to move the wire to
+  function wired(): [number, number, number] {
+    const [source, sink] = add();
+    window.mojoLabAddNode!("Signal/signal_out", {}, { pos: [400, 300] });
+    // read before any press, which reorders the nodes
+    const other = graph().nodes[2]!.id;
+    click(port(source, "output"));
+    click(port(sink, "input"));
+    return [source, sink, other];
+  }
+  const joins = () => graph().links.map((link) => [link[1], link[3]]);
+
+  it("lifts a wire clicked at its input, and takes it off on empty canvas", () => {
+    const [source, sink] = wired();
+
+    click(port(sink, "input"));
+
+    expect(root().querySelector(".lab-wire-held")).not.toBeNull();
+    expect(joins()).toEqual([[source, sink]]);
+    click(root());
+    expect(joins()).toEqual([]);
+    window.mojoLabUndo!();
+    expect(joins()).toEqual([[source, sink]]);
+  });
+
+  it("moves a lifted wire in one step", () => {
+    const [source, sink, other] = wired();
+
+    click(port(sink, "input"));
+    click(port(other, "input"));
+
+    expect(joins()).toEqual([[source, other]]);
+    window.mojoLabUndo!();
+    expect(joins()).toEqual([[source, sink]]);
+  });
+
+  it("leaves a lifted wire as it was when put back or escaped", () => {
+    const [source, sink] = wired();
+    window.mojoLabRebaseline!();
+
+    click(port(sink, "input"));
+    clickAt(nodeEl(sink), 450, 20);
+    click(port(sink, "input"));
+    key("Escape");
+
+    expect(joins()).toEqual([[source, sink]]);
+    expect(root().querySelector(".lab-wire-held")).toBeNull();
+    window.mojoLabUndo!();
+    expect(joins()).toEqual([]);
   });
 
   it("opens the picker when let go on empty canvas with Shift", () => {
@@ -470,6 +546,22 @@ describe("stacking", () => {
     click(nodeEl(sink).querySelector(".lab-title")!);
     expect(lit()).toBe(1);
   });
+
+  it("lifts a selected node's wires over the nodes they do not join", () => {
+    const [source, sink] = add();
+    window.mojoLabAddNode!("Signal/signal_out", {}, { pos: [200, 0] });
+    const other = graph().nodes[2]!.id;
+    click(port(source, "output"));
+    click(port(sink, "input"));
+    click(nodeEl(sink).querySelector(".lab-title")!);
+
+    const depth = (el: Element) => Number((el as HTMLElement).style.zIndex);
+    const wire = root().querySelector(".lab-wire-lit")!.parentElement!;
+    expect(wire.parentElement).toBe(nodeEl(other).parentElement);
+    expect(depth(wire)).toBeGreaterThan(depth(nodeEl(other)));
+    expect(depth(nodeEl(sink))).toBeGreaterThan(depth(wire));
+    expect(depth(nodeEl(source))).toBeGreaterThan(depth(wire));
+  });
 });
 
 describe("pasting", () => {
@@ -536,6 +628,17 @@ describe("frames", () => {
 
     expect(framesOf(graph())[0]).toMatchObject({ bounding: [-10, -40, 300, 200] });
     expect(graph().nodes.map((n) => n.pos)).toEqual(before);
+  });
+
+  it("selects the nodes inside from its menu", () => {
+    const title = framed();
+    const [source, sink] = graph().nodes.map((n) => n.id);
+
+    contextMenu(title);
+    item("Select nodes inside").click();
+
+    expect(nodeEl(source!).classList).toContain("lab-selected");
+    expect(nodeEl(sink!).classList).not.toContain("lab-selected");
   });
 
   it("draws its title at the saved size, or LiteGraph's", () => {

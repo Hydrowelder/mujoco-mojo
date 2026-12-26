@@ -18,27 +18,27 @@
             {% call expander_header("Configuration", icon="M10 20l4-16M18 8l4 4-4 4M6 16l-4-4 4-4") %}
             <div class="flex items-center gap-3">
                 <span x-show="!isValidJson"
-                      class="text-base font-bold text-danger-500 font-mono flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-danger-500 animate-pulse"></span> Syntax Error
+                      class="flex items-center gap-1 font-mono text-base font-bold text-danger-500">
+                    <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-danger-500"></span> Syntax Error
                 </span>
 
                 <span x-show="isValidJson && !isValidConfig"
-                      class="text-base font-bold text-warning-500 font-mono flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-warning-500"></span> Config Error
+                      class="flex items-center gap-1 font-mono text-base font-bold text-warning-500">
+                    <span class="h-1.5 w-1.5 rounded-full bg-warning-500"></span> Config Error
                 </span>
 
                 <span x-show="isValidJson && isValidConfig"
-                      class="text-base font-bold text-success-500 font-mono flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-success-500"></span> Live
+                      class="flex items-center gap-1 font-mono text-base font-bold text-success-500">
+                    <span class="h-1.5 w-1.5 rounded-full bg-success-500"></span> Live
                 </span>
             </div>
             {% endcall %}
         </div>
 
         <template x-if="configErrors.length > 0 && isValidJson">
-            <div class="bg-warning-500/10 border border-warning-500/20 rounded-lg p-2 mx-1">
+            <div class="mx-1 rounded-lg border border-warning-500/20 bg-warning-500/10 p-2">
                 <template x-for="err in configErrors">
-                    <p class="text-sm font-mono text-warning-600 dark:text-warning-400 flex items-center gap-2">
+                    <p class="flex items-center gap-2 font-mono text-sm text-warning-600 dark:text-warning-400">
                         <span>→</span> <span x-text="err"></span>
                     </p>
                 </template>
@@ -72,7 +72,7 @@
                                 @click="setConfigTab('json')"
                                 data-tour="JSON tab"
                                 data-about="Shows the plot's configuration as JSON to edit"
-                                class="px-3 py-1 text-sm font-black uppercase rounded-lg transition-all"
+                                class="rounded-lg px-3 py-1 text-sm font-black uppercase transition-all"
                                 :class="configTab === 'json' ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : 'text-ink-muted hover:text-ink-strong'">
                             JSON
                         </button>
@@ -82,7 +82,7 @@
                                 @click="setConfigTab('python')"
                                 data-tour="Python tab"
                                 data-about="Shows the plot as a Python script that draws it with Trendify"
-                                class="px-3 py-1 text-sm font-black uppercase rounded-lg transition-all"
+                                class="rounded-lg px-3 py-1 text-sm font-black uppercase transition-all"
                                 :class="configTab === 'python' ? 'text-accent-500 bg-accent-100/50 dark:bg-chip/50' : 'text-ink-muted hover:text-ink-strong'">
                             Trendify (Python)
                         </button>
@@ -96,8 +96,8 @@
                                 data-about="Tidies the indentation of the JSON"
                                 data-tour-when="on the JSON tab"
                                 @click="configRaw = JSON.stringify(config, null, 4)"
-                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            <svg class="w-3.5 h-3.5"
+                                class="flex items-center gap-1.5 rounded-lg btn-secondary px-3 py-1.5 text-sm font-black uppercase shadow-sm transition-all">
+                            <svg class="h-3.5 w-3.5"
                                  fill="none"
                                  stroke="currentColor"
                                  stroke-width="2"
@@ -113,8 +113,8 @@
                                 @click="foldConfig(true)"
                                 data-tour="Collapse config"
                                 data-about="Folds every block of the configuration shown"
-                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            <svg class="w-3.5 h-3.5"
+                                class="flex items-center gap-1.5 rounded-lg btn-secondary px-3 py-1.5 text-sm font-black uppercase shadow-sm transition-all">
+                            <svg class="h-3.5 w-3.5"
                                  fill="none"
                                  stroke="currentColor"
                                  stroke-width="2"
@@ -130,8 +130,8 @@
                                 @click="foldConfig(false)"
                                 data-tour="Expand config"
                                 data-about="Unfolds every block of the configuration shown"
-                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            <svg class="w-3.5 h-3.5"
+                                class="flex items-center gap-1.5 rounded-lg btn-secondary px-3 py-1.5 text-sm font-black uppercase shadow-sm transition-all">
+                            <svg class="h-3.5 w-3.5"
                                  fill="none"
                                  stroke="currentColor"
                                  stroke-width="2"
@@ -147,8 +147,8 @@
                                 @click="configTab === 'json' ? copyRawConfig() : copyTrendifyScriptShown()"
                                 data-tour="Copy config"
                                 data-about="Copies the JSON or the Python script, whichever shows"
-                                class="btn-secondary flex items-center gap-1.5 px-3 py-1.5 text-sm font-black uppercase rounded-lg transition-all shadow-sm">
-                            <svg class="w-3.5 h-3.5"
+                                class="flex items-center gap-1.5 rounded-lg btn-secondary px-3 py-1.5 text-sm font-black uppercase shadow-sm transition-all">
+                            <svg class="h-3.5 w-3.5"
                                  fill="none"
                                  stroke="currentColor"
                                  stroke-width="2"
@@ -170,7 +170,7 @@
                      data-tour="JSON editor"
                      data-about="Edits the plot's configuration, which the plot follows as you type"
                      data-tour-when="on the JSON tab"
-                     class="relative overflow-hidden rounded-xl border border-inset shadow-2xl shadow-icon-strong/20 dark:shadow-none transition-all focus-within:border-accent-500/50">
+                     class="relative overflow-hidden rounded-xl border border-inset-line shadow-2xl shadow-icon-strong/20 transition-all focus-within:border-accent-500/50 dark:shadow-none">
 
                     <div x-ref="cmHost"
                          class="min-h-64"
@@ -183,7 +183,7 @@
                      data-tour-when="on the Python tab"
                      class="relative">
                     <p x-show="trendifyScriptError"
-                       class="mb-2 text-sm font-mono text-warning-600 dark:text-warning-400"
+                       class="mb-2 font-mono text-sm text-warning-600 dark:text-warning-400"
                        x-text="trendifyScriptError"></p>
                     <!-- the box holds the editor and, under it, the handle that drags its height -->
                     <div class="sensai-cm-block sensai-cm-tall"

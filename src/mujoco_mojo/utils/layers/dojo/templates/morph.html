@@ -12,12 +12,14 @@
         try {
             iframe.contentWindow.addEventListener('keydown', (e) => {
                 // a text box of the dashboard keeps its own escape
-                if (e.key === 'Escape' && !window.mojoIsTextBox(e.target)) Alpine.store('dojo').isFullscreen = false;
+                if (e.key === 'Escape' && !window.mojoIsTextBox(e.target)) Alpine.store('dojo')
+                    .isFullscreen = false;
             });
         } catch (e) {
             console.warn("Could not attach Escape listener to iframe (cross-origin).");
         }
     };
+
 </script>
 {% endblock %}
 
@@ -41,12 +43,12 @@
     <div class="transition-all duration-300 ease-in-out"
          :class="$store.dojo.isFullscreen ? 'fixed inset-0 z-100 bg-canvas' : 'relative w-full h-[calc(100vh-300px)] min-h-150'">
 
-        <div class="w-full h-full overflow-hidden border border-control shadow-2xl bg-white"
+        <div class="h-full w-full overflow-hidden border border-control bg-white shadow-2xl"
              :class="$store.dojo.isFullscreen ? 'rounded-none border-none' : 'rounded-2xl'">
 
             <iframe id="optuna-iframe"
                     src="/dashboard/"
-                    class="w-full h-full border-none"
+                    class="h-full w-full border-none"
                     onload="attachIframeListeners()"
                     title="Optuna Dashboard">
             </iframe>

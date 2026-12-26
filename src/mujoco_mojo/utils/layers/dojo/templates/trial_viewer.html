@@ -13,7 +13,7 @@
      @dragleave.prevent="$event.dataTransfer?.types.includes('Files') && dragCounter--"
      @dragover.prevent
      @drop.prevent="dragCounter = 0; handleDrop($event)"
-     class="space-y-4 relative">
+     class="relative space-y-4">
 
     {% include 'partials/trial_viewer/_overlays.html' %}
     {% include 'partials/trial_viewer/_header.html' %}

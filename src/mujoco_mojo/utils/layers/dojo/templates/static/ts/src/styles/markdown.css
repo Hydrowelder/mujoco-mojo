@@ -5,5 +5,5 @@
    what was the same long utility list copied in three places. an accent-tinted background and not a plain gray, so the
    whole chip reads as a value and not just its text */
 @utility md-inline-code {
-  @apply bg-accent-500/15 dark:bg-accent-400/15 text-accent-600 dark:text-accent-400 rounded px-1 font-mono text-[0.9em];
+  @apply rounded bg-accent-500/15 px-1 font-mono text-[0.9em] text-accent-600 dark:bg-accent-400/15 dark:text-accent-400;
 }

@@ -10,10 +10,10 @@
 {% macro sort_header(label, key) %}
 <button type="button"
         @click="toggleLogSort('{{ key }}')"
-        class="flex items-center gap-1 font-black whitespace-nowrap hover:text-ink-body transition-colors">
+        class="flex items-center gap-1 font-black whitespace-nowrap transition-colors hover:text-ink-body">
     {{ label }}
     <svg x-show="logSortKey === '{{ key }}'"
-         class="w-3 h-3 transition-transform shrink-0"
+         class="h-3 w-3 shrink-0 transition-transform"
          :class="logSortAsc ? '' : 'rotate-180'"
          fill="none"
          stroke="currentColor"
@@ -72,7 +72,7 @@
 
                                 <!-- criticality multiselect -->
                                 <td>
-                                    <div class="w-full px-1 py-1 relative"
+                                    <div class="relative w-full px-1 py-1"
                                          x-data="{ menuOpen: false, menuCoords: { top: 0, left: 0 } }"
                                          @click.away="menuOpen = false">
                                         <button x-ref="logLevelBtn"
@@ -80,14 +80,14 @@
                                                 data-tour="Filter log levels"
                                                 data-about="Picks which levels of message the log shows"
                                                 @click="const r = $refs.logLevelBtn.getBoundingClientRect(); menuCoords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; menuOpen = !menuOpen"
-                                                class="w-full flex items-center justify-between gap-2 bg-well border border-control rounded-md p-1.5 text-sm font-mono text-ink-strong">
+                                                class="flex w-full items-center justify-between gap-2 rounded-md border border-control bg-well p-1.5 font-mono text-sm text-ink-strong">
                                             <span class="truncate"
                                                   x-text="logFilterLevels.length === 0
                                                   ? 'All'
                                                   : logFilterLevels.length === 1
                                                       ? logFilterLevels[0]
                                                       : logFilterLevels.length + ' levels'"></span>
-                                            <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                            <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
                                                  :class="menuOpen ? 'rotate-180' : ''"
                                                  fill="none"
                                                  stroke="currentColor"
@@ -109,15 +109,17 @@
                                                  @click.stop
                                                  @click.away="menuOpen = false"
                                                  :style="`position:absolute; top:${menuCoords.top}px; left:${menuCoords.left}px;`"
-                                                 class="bg-surface border border-line rounded-lg shadow-2xl overflow-hidden z-350 w-40"
+                                                 class="z-350 w-40 overflow-hidden rounded-lg border border-line bg-surface shadow-2xl"
                                                  style="display:none;">
                                                 <template x-for="level in logLevels"
                                                           :key="level">
-                                                    <label class="dropdown-option flex items-center gap-2 cursor-pointer text-ink-strong hover:bg-chip">
+                                                    <label
+                                                           class="dropdown-option flex cursor-pointer items-center gap-2 text-ink-strong hover:bg-chip">
                                                         <input type="checkbox"
                                                                :checked="logFilterLevels.includes(level)"
+                                                               :aria-label="level"
                                                                @click.stop="toggleLogLevelFilter(level)"
-                                                               class="rounded text-accent-500 w-3 h-3 border-control accent-accent-500 bg-surface" />
+                                                               class="h-3 w-3 rounded border-control bg-surface text-accent-500 accent-accent-500" />
                                                         <span x-text="level"></span>
                                                     </label>
                                                 </template>
@@ -138,13 +140,13 @@
                                                data-about="Narrows the log to the messages with that in them"
                                                x-model="logFilterMessage"
                                                :placeholder="logFilterRegex ? 'Filter message (regex)…' : 'Filter message (contains)…'"
-                                               class="flex-1 min-w-0 bg-well border border-control rounded-lg px-2 py-1 text-xs font-mono text-ink-strong" />
+                                               class="min-w-0 flex-1 rounded-lg border border-control bg-well px-2 py-1 font-mono text-xs text-ink-strong" />
                                         <button @click="logFilterRegex = !logFilterRegex"
                                                 type="button"
                                                 data-tour="Message regular expression"
                                                 data-about="Reads the message filter as a regular expression"
                                                 :class="logFilterRegex ? 'bg-accent-500 text-white border-accent-500' : 'bg-well text-ink-secondary border-control'"
-                                                class="border rounded-lg px-1.5 py-1 text-xs font-mono transition-colors shrink-0"
+                                                class="shrink-0 rounded-lg border px-1.5 py-1 font-mono text-xs transition-colors"
                                                 title="Toggle regex matching for the message filter">
                                             .*
                                         </button>
@@ -164,19 +166,19 @@
 
                                     <!-- criticality -->
                                     <td class="whitespace-nowrap">
-                                        <span class="text-xs font-bold uppercase px-2 py-0.5 rounded-full"
+                                        <span class="rounded-full px-2 py-0.5 text-xs font-bold uppercase"
                                               :class="logLevelClass(entry.level)"
                                               x-text="entry.level"></span>
                                     </td>
 
                                     <!-- source file:line (click to copy full path:line) -->
                                     <td @click="copyToClipboard(logSourceFull(entry), 'Source location copied!')"
-                                        class="hidden lg:table-cell whitespace-nowrap text-ink-muted cursor-pointer hover:text-accent-500 hover:underline"
+                                        class="hidden cursor-pointer whitespace-nowrap text-ink-muted hover:text-accent-500 hover:underline lg:table-cell"
                                         :title="logSourceFull(entry) + ' (click to copy)'"
                                         x-text="logSourceShort(entry)"></td>
 
                                     <!-- message -->
-                                    <td class="text-ink-strong whitespace-pre-wrap wrap-break-word"
+                                    <td class="wrap-break-word whitespace-pre-wrap text-ink-strong"
                                         x-text="entry.message"></td>
                                 </tr>
                             </template>

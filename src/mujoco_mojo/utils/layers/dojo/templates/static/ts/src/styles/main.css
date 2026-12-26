@@ -45,27 +45,27 @@
    declarations as valid @apply targets, not arbitrary selectors, unlike
    v3's Play CDN runtime this project used before. */
 @utility panel {
-  @apply bg-surface border border-line rounded-xl shadow-2xl p-4;
+  @apply rounded-xl border border-line bg-surface p-4 shadow-2xl;
 }
 /* Block-level rendered markdown (the What's Changed modal's bullet lists) -
    Tailwind's preflight strips default <ul>/<ol> styling, and no existing
    spot renders block-level markdown, only inline text into a <p> (the
    settings panel's field-description hint bar). */
 @utility md-body {
-  @apply text-sm text-ink-secondary leading-relaxed;
+  @apply text-sm leading-relaxed text-ink-secondary;
 }
 @layer components {
   .md-body :where(ul) {
-    @apply list-disc pl-5 space-y-0.5 mb-1;
+    @apply mb-1 list-disc space-y-0.5 pl-5;
   }
   .md-body :where(ol) {
-    @apply list-decimal pl-5 space-y-0.5 mb-1;
+    @apply mb-1 list-decimal space-y-0.5 pl-5;
   }
   .md-body :where(code) {
     @apply md-inline-code;
   }
   .md-body :where(strong) {
-    @apply text-ink-strong font-bold;
+    @apply font-bold text-ink-strong;
   }
   .md-body :where(a) {
     @apply text-accent-500 hover:underline;
@@ -80,16 +80,16 @@
     @apply min-w-0 overflow-auto rounded-lg border border-subtle bg-surface dark:bg-surface/50;
   }
   .data-table {
-    @apply w-full border-separate border-spacing-0 text-left text-sm font-mono;
+    @apply w-full border-separate border-spacing-0 text-left font-mono text-sm;
   }
   .data-table :is(th, td) {
-    @apply overflow-hidden text-ellipsis px-3;
+    @apply overflow-hidden px-3 text-ellipsis;
   }
   .data-table thead {
     @apply sticky top-0 z-10 bg-surface;
   }
   .data-table thead th {
-    @apply relative py-1.5 bg-well dark:bg-well/50 text-xs font-black tracking-wider text-ink-muted align-middle;
+    @apply relative bg-well py-1.5 align-middle text-xs font-black tracking-wider text-ink-muted dark:bg-well/50;
   }
   /* a help icon is taller than the header's text, so it sits below the baseline to center on the capitals */
   .data-table thead th .cursor-help {
@@ -100,7 +100,7 @@
   }
   /* a second header row, holding what filters the columns */
   .data-table thead tr.data-table-filters > td {
-    @apply p-0 bg-well/50 dark:bg-well/30;
+    @apply bg-well/50 p-0 dark:bg-well/30;
   }
   .data-table tbody td {
     @apply py-1.5 transition-colors;
@@ -433,10 +433,7 @@ html[data-dock-right] body {
    by the right one, down to the left sidebar's edge, and is narrower than it is wide only when the window has no more
    room to give. with no sidebar this is the same as `mx-auto` with `max-w-6xl` */
 [data-dock-room="centered"] {
-  --page-left: max(
-    var(--dock-left, 0px),
-    min(calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width)))
-  );
+  --page-left: max(var(--dock-left, 0px), min(calc((100% + var(--dock-right, 0px) - var(--page-width)) / 2), calc(100% - var(--page-width))));
   margin-left: var(--page-left);
   margin-right: 0;
   max-width: min(var(--page-width), calc(100% - var(--page-left)));

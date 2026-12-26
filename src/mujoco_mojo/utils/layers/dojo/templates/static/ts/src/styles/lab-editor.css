@@ -17,15 +17,7 @@
   /* the two thicker lines through 0,0, drawn once each over the grid. solid, or the grid line under one shows through
      as a stripe down its middle */
   --lab-axis: var(--color-node-grid-major);
-  background-image:
-    linear-gradient(var(--lab-axis), var(--lab-axis)),
-    linear-gradient(var(--lab-axis), var(--lab-axis)),
-    linear-gradient(to right, var(--lab-line-2) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--lab-line-2) 1px, transparent 1px),
-    linear-gradient(to right, var(--lab-line-1) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--lab-line-1) 1px, transparent 1px),
-    linear-gradient(to right, var(--lab-line-0) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--lab-line-0) 1px, transparent 1px);
+  background-image: linear-gradient(var(--lab-axis), var(--lab-axis)), linear-gradient(var(--lab-axis), var(--lab-axis)), linear-gradient(to right, var(--lab-line-2) 1px, transparent 1px), linear-gradient(to bottom, var(--lab-line-2) 1px, transparent 1px), linear-gradient(to right, var(--lab-line-1) 1px, transparent 1px), linear-gradient(to bottom, var(--lab-line-1) 1px, transparent 1px), linear-gradient(to right, var(--lab-line-0) 1px, transparent 1px), linear-gradient(to bottom, var(--lab-line-0) 1px, transparent 1px);
   background-size:
     3px 100%,
     100% 3px,
@@ -549,10 +541,15 @@ html[data-dock-right] .lab-minimap {
   border: 2px solid var(--color-accent-500);
 }
 
+/* a frame is dragged and right-clicked by this band alone, so it is hatched to show where that is */
 .lab-frame-title {
+  --lab-hatch: color-mix(in srgb, var(--lab-tone) 35%, transparent);
   padding: 0 8px;
   overflow: hidden;
   white-space: nowrap;
+  border-radius: 3px 3px 0 0;
+  background-color: color-mix(in srgb, var(--lab-tone) 18%, transparent);
+  background-image: repeating-linear-gradient(45deg, var(--lab-hatch) 0 1px, transparent 1px 7px), repeating-linear-gradient(-45deg, var(--lab-hatch) 0 1px, transparent 1px 7px);
   color: var(--color-node-title);
   cursor: move;
 }
@@ -620,6 +617,10 @@ html[data-dock-right] .lab-minimap {
 .lab-wire-drop .lab-wire-line {
   stroke: var(--color-accent-500);
   stroke-width: 7;
+}
+
+.lab-wire-held {
+  display: none;
 }
 
 .lab-wire-new {
@@ -785,6 +786,6 @@ html[data-dock-right] .lab-minimap {
   width: 2.25rem;
   height: 2.25rem;
   flex: none;
-  border: 1px solid var(--color-inset);
+  border: 1px solid var(--color-inset-line);
   border-radius: 6px;
 }

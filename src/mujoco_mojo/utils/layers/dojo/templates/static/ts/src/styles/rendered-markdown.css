@@ -258,7 +258,9 @@
   background: var(--color-well);
   opacity: 0.85;
   cursor: pointer;
-  transition: color var(--fade-duration), opacity 0.15s;
+  transition:
+    color var(--fade-duration),
+    opacity 0.15s;
 }
 
 .sensai-cm-copy:hover,

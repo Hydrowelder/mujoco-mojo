@@ -62,7 +62,8 @@
      becoming accent-accent-500 for the native accent-color utility. */
   --color-subtle: var(--color-slate-200); /* card/panel outer borders, border-b/border-t/divide-y dividers: the largest single border cluster found */
   --color-control: var(--color-slate-300); /* form-control borders: inputs, dropdowns, checkboxes, segmented buttons */
-  --color-inset: var(--color-slate-300); /* pairs with --color-surface-inset below */
+  /* pairs with --color-surface-inset below. not named `inset`, which would color every `ring-inset` with it */
+  --color-inset-line: var(--color-slate-300);
 
   /* Background roles beyond canvas/surface/surface-sunken above. */
   --color-well: var(--color-slate-100); /* form-control/input fill ("well") */
@@ -304,7 +305,7 @@
 
   --color-subtle: var(--color-slate-700);
   --color-control: var(--color-slate-700);
-  --color-inset: var(--color-slate-800);
+  --color-inset-line: var(--color-slate-800);
 
   --color-well: var(--color-slate-900);
   --color-surface-inset: var(--color-slate-950);

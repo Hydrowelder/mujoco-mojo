@@ -25,7 +25,7 @@ import {
   type NodeLayout,
   type Point,
 } from "./geometry";
-import { framesOf, type LabGraphJson, type LabNodeJson } from "./graph";
+import { framesOf, type LabGraphJson, type LabLinkJson, type LabNodeJson } from "./graph";
 import type { GraphStatus, NodeStatus } from "./status";
 import { gridLevels, toGraph, type View } from "./viewport";
 
@@ -154,6 +154,10 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
   const wires = document.createElementNS(SVG, "svg");
   wires.classList.add("lab-wires");
   const nodes = element("div", "lab-layer");
+  // the selected nodes' wires, inside the nodes' layer so that they can lie over other nodes
+  const lifted = document.createElementNS(SVG, "svg");
+  lifted.classList.add("lab-wires");
+  nodes.append(lifted);
   const overlay = document.createElementNS(SVG, "svg");
   overlay.classList.add("lab-wires", "lab-drag-wire");
   world.append(frames, notes, wires, nodes, overlay);
@@ -177,6 +181,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
     }
   });
   let last: Scene | null = null;
+  // a wire lifted off its input, which is not drawn while the one being made stands in for it
+  let held: LabLinkJson | null = null;
   // the node pointed out by Find
   let found: number | null = null;
 
@@ -517,9 +523,10 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
   function drawWires(scene: Scene): void {
     const byId = new Map(scene.graph.nodes.map((n) => [n.id, n]));
     const made: SVGElement[] = [];
-    // the selected nodes' wires, drawn last so they lie over the others
     const lit: SVGElement[] = [];
-    for (const [id, from, fromSlot, to, toSlot, type] of scene.graph.links) {
+    const ends = new Set<number>();
+    for (const link of scene.graph.links) {
+      const [id, from, fromSlot, to, toSlot, type] = link;
       const source = byId.get(from);
       const target = byId.get(to);
       if (!source || !target) continue;
@@ -530,8 +537,12 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       group.dataset["link"] = String(id);
       if (type === "wrt") group.classList.add("lab-wire-wrt");
       if (scene.status.cyclicLinks.has(id)) group.classList.add("lab-wire-cyclic");
+      if (link === held) group.classList.add("lab-wire-held");
       const selected = scene.selection.has(from) || scene.selection.has(to);
-      if (selected) group.classList.add("lab-wire-lit");
+      if (selected) {
+        group.classList.add("lab-wire-lit");
+        ends.add(from).add(to);
+      }
       const middle = document.createElementNS(SVG, "circle");
       const [x, y] = wirePoint(a, b, 0.5);
       middle.setAttribute("class", "lab-wire-middle");
@@ -542,7 +553,15 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       group.append(path("lab-wire-edge", d), path("lab-wire-line", d), middle);
       (selected ? lit : made).push(group);
     }
-    wires.replaceChildren(...made, ...lit);
+    wires.replaceChildren(...made);
+    lifted.replaceChildren(...lit);
+    // other nodes go under the lit wires, and the nodes those wires join stay over them, so ports are not crossed
+    const top = scene.graph.nodes.length + 1;
+    lifted.style.zIndex = String(top);
+    for (const id of ends) {
+      const el = drawn.get(id)?.el;
+      if (el) el.style.zIndex = String(top + Number(el.style.zIndex));
+    }
   }
 
   function drawPlots(): void {
@@ -629,10 +648,16 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       el.querySelector(`.lab-port[data-side="${end.side}"][data-slot="${end.slot}"]`)?.classList.add("lab-drop");
     },
 
+    holdWire(link: LabLinkJson | null): void {
+      held = link;
+      root.querySelector(".lab-wire-held")?.classList.remove("lab-wire-held");
+      if (link) root.querySelector(`.lab-wire[data-link="${link[0]}"]`)?.classList.add("lab-wire-held");
+    },
+
     // the wire a dragged node would be spliced into
     markDrop(link: number | null): void {
-      wires.querySelector(".lab-wire-drop")?.classList.remove("lab-wire-drop");
-      if (link !== null) wires.querySelector(`[data-link="${link}"]`)?.classList.add("lab-wire-drop");
+      root.querySelector(".lab-wire-drop")?.classList.remove("lab-wire-drop");
+      if (link !== null) root.querySelector(`[data-link="${link}"]`)?.classList.add("lab-wire-drop");
     },
 
     // the box being dragged over the canvas to select, in the root's pixels

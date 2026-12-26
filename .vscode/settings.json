@@ -1,4 +1,16 @@
 {
+    // these match what `npm run format` does to the Dojo's templates and styles. without templating, saving a template
+    // splits a `{{ }}` inside a script
+    "html.format.templating": true,
+    "html.format.wrapAttributes": "force-aligned",
+    // guessing the indent size from the file reads aligned attributes as a 6 space indent
+    "[html]": {
+        "editor.detectIndentation": false,
+        "editor.tabSize": 4
+    },
+    "[css]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
     "xml.fileAssociations": [
         {
             "pattern": "**/*.xml",

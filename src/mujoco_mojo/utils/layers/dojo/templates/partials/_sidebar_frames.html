@@ -7,31 +7,33 @@
      aria-hidden="true"
      data-tour-skip
      class="toc-nav fixed inset-y-0 left-0 z-400 flex flex-col border-r border-line bg-[color-mix(in_srgb,var(--color-surface)_60%,var(--color-canvas))]">
-  <div class="px-4 py-4 border-b border-subtle shrink-0">
-    <span class="block truncate font-black uppercase tracking-wider text-lg text-ink-strong">{{ page_name | default("Contents") }}</span>
-  </div>
+    <div class="shrink-0 border-b border-subtle px-4 py-4">
+        <span
+              class="block truncate text-lg font-black tracking-wider text-ink-strong uppercase">{{ page_name | default("Contents") }}</span>
+    </div>
 </div>
 <div data-sidebar-frame="right"
      aria-hidden="true"
      data-tour-skip
      class="sensai-panel fixed inset-y-0 right-0 z-550 flex flex-col border-l border-line bg-surface">
-  <div class="flex items-center px-4 py-2 border-b border-subtle shrink-0">
-    <div class="flex items-center gap-2.5 h-9">
-      <svg class="w-4 h-4 text-accent-500 shrink-0"
-           fill="none"
-           stroke="currentColor"
-           viewBox="0 0 24 24">
-        <path stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="1.75"
-              d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
-      </svg>
-      <span class="font-black uppercase tracking-widest text-base text-ink-strong">SensAI</span>
+    <div class="flex shrink-0 items-center border-b border-subtle px-4 py-2">
+        <div class="flex h-9 items-center gap-2.5">
+            <svg class="h-4 w-4 shrink-0 text-accent-500"
+                 fill="none"
+                 stroke="currentColor"
+                 viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
+            </svg>
+            <span class="text-base font-black tracking-widest text-ink-strong uppercase">SensAI</span>
+        </div>
     </div>
-  </div>
 </div>
 <script>
-  for (const frame of document.querySelectorAll('[data-sidebar-frame]')) {
-    if (!document.documentElement.style.getPropertyValue(`--dock-${frame.dataset.sidebarFrame}`)) frame.remove();
-  }
+    for (const frame of document.querySelectorAll('[data-sidebar-frame]')) {
+        if (!document.documentElement.style.getPropertyValue(`--dock-${frame.dataset.sidebarFrame}`)) frame.remove();
+    }
+
 </script>

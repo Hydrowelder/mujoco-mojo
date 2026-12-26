@@ -6,15 +6,15 @@
 @layer components {
   /* ── Sizing ────────────────────────────────────────────────────────── */
   .btn {
-    @apply h-9 px-3 border rounded-lg flex items-center gap-2 shadow-sm;
+    @apply flex h-9 items-center gap-2 rounded-lg border px-3 shadow-sm;
   }
   .btn-icon {
-    @apply h-9 w-9 rounded-lg border flex items-center justify-center shadow-sm;
+    @apply flex h-9 w-9 items-center justify-center rounded-lg border shadow-sm;
   }
 
   /* ── Color variants ───────────────────────────────────────────────── */
   .btn-primary {
-    @apply bg-accent-500 text-white border-accent-600 shadow-inner;
+    @apply border-accent-600 bg-accent-500 text-white shadow-inner;
   }
   /* Solid destructive counterpart to .btn-primary - same filled/bordered/
      shadow-inner structure, danger's palette instead of accent's. The one
@@ -27,7 +27,7 @@
      that aren't buttons (status badges, inline text links) - those keep
      using the raw bg-danger-500/10 utility directly. */
   .btn-danger {
-    @apply bg-danger-600/20 border-2 border-danger-600 shadow-inner text-ink-secondary font-bold;
+    @apply border-2 border-danger-600 bg-danger-600/20 font-bold text-ink-secondary shadow-inner;
   }
   .dark .btn-danger {
     @apply text-white;
@@ -36,32 +36,32 @@
      confirm dialog), revealed left to right with an inline clip-path as it is
      held. Its layout is copied from the button by the script. */
   .hold-fill {
-    @apply absolute inset-0 pointer-events-none bg-danger-600 text-white font-bold;
+    @apply pointer-events-none absolute inset-0 bg-danger-600 font-bold text-white;
   }
   /* Warning counterpart, same structure - currently only the confirm
      dialog's warning variant uses this. */
   .btn-warning {
-    @apply bg-warning-600/20 border-2 border-warning-600 shadow-inner text-ink-secondary font-bold;
+    @apply border-2 border-warning-600 bg-warning-600/20 font-bold text-ink-secondary shadow-inner;
   }
   .dark .btn-warning {
     @apply text-white;
   }
   .btn-sound-on {
-    @apply bg-accent-50 dark:bg-accent-900/20 border-accent-500 text-accent-500;
+    @apply border-accent-500 bg-accent-50 text-accent-500 dark:bg-accent-900/20;
   }
 
   /* compact pill variant of .btn-secondary for inline list-row actions (e.g.
      the "Load" button on each saved profile) that don't need the full h-9
      header-button size */
   .btn-secondary-sm {
-    @apply btn-secondary text-xs px-2 py-1 rounded font-bold uppercase;
+    @apply rounded btn-secondary px-2 py-1 text-xs font-bold uppercase;
   }
 
   /* ── Sidebar action buttons (trial viewer) ────────────────────────── */
   /* same secondary-button treatment as every other neutral button (see
      btn-secondary below) plus its own vertical icon-tile layout. */
   .sidebar-btn {
-    @apply w-14 aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-all btn-secondary;
+    @apply flex aspect-square w-14 flex-col items-center justify-center gap-1 rounded-xl btn-secondary transition-all;
   }
 
   /* ── Toggle switch (boolean on/off) ───────────────────────────────── */
@@ -75,16 +75,16 @@
      since white-on-slate-900 already had good contrast and shouldn't
      change. */
   .toggle {
-    @apply relative w-10 h-6 rounded-full border transition-colors shrink-0 bg-control border-line dark:bg-well dark:border-line disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply relative h-6 w-10 shrink-0 rounded-full border border-line bg-control transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:border-line dark:bg-well;
   }
   .toggle-on {
-    @apply bg-accent-500 border-accent-600;
+    @apply border-accent-600 bg-accent-500;
   }
   /* border-line gives the thumb a crisp edge regardless of what's behind
      it, rather than relying on fill-color contrast alone. */
   .toggle-thumb {
     /* a pixel from each edge: inside its border the track is 2px smaller than w-10 h-6 */
-    @apply absolute top-px left-px w-5 h-5 rounded-full bg-white border border-line shadow transition-transform;
+    @apply absolute top-px left-px h-5 w-5 rounded-full border border-line bg-white shadow transition-transform;
   }
   .toggle-thumb-on {
     @apply translate-x-4;
@@ -100,7 +100,7 @@
    that uses it also needs a separate .btn/.btn-icon/border just to make
    the color visible. */
 @utility btn-secondary {
-  @apply border bg-well border-line text-ink-secondary hover:bg-control hover:border-accent-500 hover:text-accent-500;
+  @apply border border-line bg-well text-ink-secondary hover:border-accent-500 hover:bg-control hover:text-accent-500;
 }
 
 /* ── Standard button behavior (cursor, hover, active-state) ──────────── */

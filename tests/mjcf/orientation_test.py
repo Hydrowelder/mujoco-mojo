@@ -1,8 +1,73 @@
+import mujoco
 import numpy as np
 import pytest
 
 from mujoco_mojo.mjcf.orientation import AxisAngle, Euler, OrientationType, Quat, XYAxes
 from mujoco_mojo.typing import Angle, EulerSeq
+
+
+def mujoco_quat(euler: np.ndarray, eulerseq: EulerSeq) -> np.ndarray:
+    """The orientation MuJoCo compiles from `euler` angles in degrees."""
+    angles = " ".join(str(value) for value in euler)
+    xml = f'<mujoco><compiler angle="degree" eulerseq="{eulerseq.value}"/><worldbody><body euler="{angles}"><geom size="1"/></body></worldbody></mujoco>'
+    return mujoco.MjModel.from_xml_string(xml).body_quat[1]
+
+
+def same_rotation(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether two unit quaternions turn a body the same way, which either sign of one does."""
+    return bool(np.isclose(abs(np.dot(a, b)), 1.0, atol=1e-7))
+
+
+# three different angles about three axes, so an order or convention that is wrong cannot give the same rotation
+ANGLES = np.asarray([30.0, 40.0, 50.0])
+
+
+@pytest.mark.parametrize("seq", list(EulerSeq))
+def test_euler_means_what_mujoco_compiles(seq: EulerSeq) -> None:
+    quat = Euler(euler=ANGLES, eulerseq=seq).as_quat().quat
+
+    assert same_rotation(np.asarray(quat), mujoco_quat(ANGLES, seq))
+
+
+@pytest.mark.parametrize("seq", list(EulerSeq))
+def test_euler_from_a_rotation_compiles_back_to_it(seq: EulerSeq) -> None:
+    rotation = mujoco_quat(ANGLES, EulerSeq.xyz)
+
+    euler = Quat(quat=rotation).as_euler(seq=seq)
+
+    assert same_rotation(mujoco_quat(np.asarray(euler.euler), seq), rotation)
+
+
+@pytest.mark.parametrize("seq", list(EulerSeq))
+def test_euler_written_for_another_compiler_sequence(seq: EulerSeq) -> None:
+    value = Euler(euler=ANGLES, eulerseq=EulerSeq.xyz).get_xml_value(
+        target_degrees=Angle.DEGREE, target_eulerseq=seq
+    )
+
+    assert same_rotation(mujoco_quat(value, seq), mujoco_quat(ANGLES, EulerSeq.xyz))
+
+
+@pytest.mark.parametrize("target", list(Angle))
+@pytest.mark.parametrize("given", list(Angle))
+def test_axis_angle_is_written_in_the_compiler_unit(
+    given: Angle, target: Angle
+) -> None:
+    turn = {Angle.DEGREE: 90.0, Angle.RADIAN: np.pi / 2}
+    value = AxisAngle(
+        axisangle=np.asarray([0.0, 0.0, 1.0, turn[given]]), angle=given
+    ).get_xml_value(target_degrees=target, target_eulerseq=EulerSeq.xyz)
+
+    assert np.allclose(value, [0.0, 0.0, 1.0, turn[target]])
+
+
+def test_axis_angle_with_angle_leaves_the_original_alone() -> None:
+    # integers, which would cut 1.5708 to 1 if converted in place
+    original = AxisAngle(axisangle=np.asarray([0, 0, 1, 90]), angle=Angle.DEGREE)
+
+    converted = original.with_angle(Angle.RADIAN)
+
+    assert np.allclose(converted.axisangle, [0.0, 0.0, 1.0, np.pi / 2])
+    assert np.allclose(original.axisangle, [0.0, 0.0, 1.0, 90.0])
 
 
 def test_quat_identity() -> None:

@@ -15,14 +15,14 @@
             x-ref="unitButton"
             data-tour="Metric unit"
             data-about="A metric's number, which opens the units it can be shown in"
-            class="flex items-center gap-1 text-left font-bold tabular-nums wrap-break-word enabled:cursor-pointer enabled:hover:text-accent-500"
+            class="flex items-center gap-1 text-left font-bold wrap-break-word tabular-nums enabled:cursor-pointer enabled:hover:text-accent-500"
             :class="{{ value_class_expr }}"
             :disabled="!hasUnitMenu({{ metric_expr }})"
             :title="hasUnitMenu({{ metric_expr }}) ? 'Show in another unit' : ''"
             @click="const r = $refs.unitButton.getBoundingClientRect(); unitCoords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; unitOpen = !unitOpen">
         <span x-text="metricValueText({{ metric_expr }})"></span>
         <svg x-show="hasUnitMenu({{ metric_expr }})"
-             class="w-2.5 h-2.5 shrink-0"
+             class="h-2.5 w-2.5 shrink-0"
              fill="none"
              stroke="currentColor"
              viewBox="0 0 24 24">
@@ -46,10 +46,10 @@
              @click.away="unitOpen = false"
              @keydown.escape.window="unitOpen = false"
              :style="`position:absolute;top:${unitCoords.top}px;left:${unitCoords.left}px;width:14rem;`"
-             class="bg-surface border border-line rounded-lg shadow-2xl z-800 max-h-72 overflow-y-auto custom-scrollbar"
+             class="custom-scrollbar z-800 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl"
              style="display:none;">
             <button type="button"
-                    class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control cursor-pointer"
+                    class="w-full cursor-pointer border-b border-subtle px-3 py-1 text-left font-mono text-xs text-ink-muted italic hover:bg-control"
                     @click="pickUnit({{ metric_expr }}, recordedUnit({{ metric_expr }})); unitOpen = false"
                     x-text="`As recorded (${recordedUnit({{ metric_expr }})})`"></button>
             {{ grouped_options("metricUnitMenu(" ~ metric_expr ~ ")", "units", "unit",
@@ -74,7 +74,7 @@
             {% call expander_header("Trial Execution", icon="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z") %}
             <!-- completion badge -->
             <template x-if="trialStatus">
-                <span class="text-sm font-bold font-mono px-2 py-0.5 rounded-full"
+                <span class="rounded-full px-2 py-0.5 font-mono text-sm font-bold"
                       :class="{ 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400': trialStatus.completion === 'success', 'bg-danger-100 dark:bg-danger-900/50 text-danger-700 dark:text-danger-400': trialStatus.completion === 'failure' || trialStatus.completion === 'terminated', 'bg-warning-100 dark:bg-warning-900/50 text-warning-700 dark:text-warning-400': trialStatus.completion === 'error', 'bg-chip text-ink-secondary': trialStatus.completion === 'incomplete' }"
                       x-text="trialStatus.completion.toUpperCase()"></span>
             </template>
@@ -88,10 +88,11 @@
             <div class="expander-body space-y-4">
 
                 <!-- step timing table -->
-                <template x-if="trialStatus" data-tour-when="">
+                <template x-if="trialStatus"
+                          data-tour-when="">
                     <div data-tour="Step timing"
                          data-about="Shows when the trial's steps started and how long each took, and its score"
-                         class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 divide-y divide-subtle text-sm font-mono overflow-hidden">
+                         class="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-surface font-mono text-sm dark:bg-surface/50">
 
                         <!-- step rows -->
                         <template x-for="stepName in ['generating', 'solving']"
@@ -99,7 +100,7 @@
                             <div class="flex items-center gap-3 px-4 py-2.5">
 
                                 <!-- step indicator dot -->
-                                <span class="w-2 h-2 rounded-full shrink-0"
+                                <span class="h-2 w-2 shrink-0 rounded-full"
                                       :class="stepDotClass(stepName)">
                                 </span>
 
@@ -108,7 +109,7 @@
                                       x-text="stepName"></span>
 
                                 <!-- started date and time (local) -->
-                                <span class="flex-1 text-ink-body text-sm"
+                                <span class="flex-1 text-sm text-ink-body"
                                       x-text="trialStatus[stepName].started
                                   ? new Date(trialStatus[stepName].started).toLocaleString()
                                   : '—'">
@@ -129,10 +130,10 @@
                         <!-- the score an optimization's objective gave the trial -->
                         <template x-if="trialStatus.score !== null && trialStatus.score !== undefined">
                             <div class="flex items-center gap-3 px-4 py-2.5">
-                                <span class="w-2 h-2 rounded-full shrink-0 bg-accent-500"></span>
+                                <span class="h-2 w-2 shrink-0 rounded-full bg-accent-500"></span>
                                 <span class="w-24 text-ink-secondary">score</span>
-                                <span class="flex-1 text-ink-muted text-sm">objective</span>
-                                <span class="text-right text-sm text-ink-strong font-bold"
+                                <span class="flex-1 text-sm text-ink-muted">objective</span>
+                                <span class="text-right text-sm font-bold text-ink-strong"
                                       x-text="Number(trialStatus.score.toPrecision(6)).toString()"></span>
                             </div>
                         </template>
@@ -145,9 +146,10 @@
                           data-tour-when="when the job checks requirements or records metrics">
                     <div data-tour="Requirements"
                          data-about="Shows whether each requirement passed, the number behind it and the trial's other metrics">
-                        <div class="flex items-center justify-between px-2 mb-1.5">
-                            <span class="text-xs font-black uppercase text-ink-muted tracking-widest">Requirements</span>
-                            <span class="text-xs font-bold font-mono px-2 py-0.5 rounded-full"
+                        <div class="mb-1.5 flex items-center justify-between px-2">
+                            <span
+                                  class="text-xs font-black tracking-widest text-ink-muted uppercase">Requirements</span>
+                            <span class="rounded-full px-2 py-0.5 font-mono text-xs font-bold"
                                   x-show="trialStatus.requirements.length > 0"
                                   :class="trialStatus.requirements_passed
                               ? 'bg-success-100 dark:bg-success-900/50 text-success-700 dark:text-success-400'
@@ -155,23 +157,24 @@
                                   x-text="`${trialStatus.requirements.filter(r => r.passed).length}/${trialStatus.requirements.length} PASSED`"></span>
                         </div>
 
-                        <div class="rounded-lg border border-subtle bg-surface dark:bg-surface/50 divide-y divide-subtle text-sm font-mono overflow-hidden">
+                        <div
+                             class="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-surface font-mono text-sm dark:bg-surface/50">
 
                             <template x-for="req in trialStatus.requirements"
                                       :key="req.name">
                                 <div class="flex items-start gap-3 px-4 py-2.5">
 
                                     <!-- pass/fail indicator dot -->
-                                    <span class="w-2 h-2 rounded-full shrink-0 mt-1.5"
+                                    <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full"
                                           :class="req.passed ? 'bg-success-500' : 'bg-danger-500'">
                                     </span>
 
                                     <!-- requirement name -->
-                                    <span class="w-36 shrink-0 text-ink-strong font-bold wrap-break-word"
+                                    <span class="w-36 shrink-0 font-bold wrap-break-word text-ink-strong"
                                           x-text="req.name"></span>
 
                                     <!-- sim time the verdict was decided -->
-                                    <span class="w-20 shrink-0 text-ink-muted text-xs mt-0.5"
+                                    <span class="mt-0.5 w-20 shrink-0 text-xs text-ink-muted"
                                           :title="'Decided at simulation time ' + req.decided_at.toFixed(6) + 's'"
                                           x-text="`t=${req.decided_at.toFixed(3)}s`"></span>
 
@@ -198,14 +201,14 @@
                             <template x-for="metric in metricsWithoutRequirement()"
                                       :key="'metric:' + metric.name">
                                 <div class="flex items-start gap-3 px-4 py-2.5">
-                                    <span class="w-2 h-2 rounded-full shrink-0 mt-1.5 bg-control"></span>
-                                    <span class="w-36 shrink-0 text-ink-strong font-bold wrap-break-word"
+                                    <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-control"></span>
+                                    <span class="w-36 shrink-0 font-bold wrap-break-word text-ink-strong"
                                           x-text="metric.name"></span>
-                                    <span class="w-20 shrink-0 text-ink-muted text-xs mt-0.5">metric</span>
+                                    <span class="mt-0.5 w-20 shrink-0 text-xs text-ink-muted">metric</span>
                                     <span class="w-44 shrink-0 wrap-break-word">
                                         {{ metric_number("metric", "'text-ink-strong'") }}
                                     </span>
-                                    <span class="flex-1 text-sm text-ink-secondary wrap-break-word"
+                                    <span class="flex-1 text-sm wrap-break-word text-ink-secondary"
                                           x-text="metric.message"></span>
                                     <!-- keeps the columns level with the rows that have an info icon -->
                                     <span class="w-4 shrink-0"></span>

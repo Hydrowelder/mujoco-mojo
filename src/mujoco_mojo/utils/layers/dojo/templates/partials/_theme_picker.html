@@ -1,57 +1,57 @@
 {# light, the system's, or dark (lib/theme.ts), in the page's header and the Signal Lab's toolbar, which covers it #}
-<div class="bg-well border border-line rounded-lg shadow-sm flex h-9 p-1 shrink-0">
-  <!-- set to light -->
-  <button type="button"
-          @click="$store.dojo.setTheme('light')"
-          class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-          :class="$store.dojo.theme === 'light' ? 'bg-chip shadow-sm text-warning-500' : 'text-ink-secondary'"
-          data-tour="Light theme"
-          data-about="Shows the Dojo in light colors"
-          title="Light Mode">
-    <svg class="w-4 h-4"
-         fill="none"
-         stroke="currentColor"
-         viewBox="0 0 24 24">
-      <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2" />
-    </svg>
-  </button>
-  <!-- set to system -->
-  <button type="button"
-          @click="$store.dojo.setTheme('system')"
-          class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-          :class="$store.dojo.theme === 'system' ? 'bg-chip shadow-sm text-accent-500' : 'text-ink-secondary'"
-          data-tour="System theme"
-          data-about="Makes the Dojo light or dark as the system is"
-          title="Follow System Theme">
-    <svg class="w-4 h-4"
-         fill="none"
-         stroke="currentColor"
-         viewBox="0 0 24 24">
-      <path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2" />
-    </svg>
-  </button>
-  <!-- set to dark -->
-  <button type="button"
-          @click="$store.dojo.setTheme('dark')"
-          class="px-2 rounded-md transition-all hover:scale-110 active:scale-95"
-          :class="$store.dojo.theme === 'dark' ? 'bg-chip shadow-sm text-info-400' : 'text-ink-secondary'"
-          data-tour="Dark theme"
-          data-about="Shows the Dojo in dark colors"
-          title="Dark Mode">
-    <svg class="w-4 h-4"
-         fill="none"
-         stroke="currentColor"
-         viewBox="0 0 24 24">
-      <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2" />
-    </svg>
-  </button>
+<div class="flex h-9 shrink-0 rounded-lg border border-line bg-well p-1 shadow-sm">
+    <!-- set to light -->
+    <button type="button"
+            @click="$store.dojo.setTheme('light')"
+            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            :class="$store.dojo.theme === 'light' ? 'bg-chip shadow-sm text-warning-500' : 'text-ink-secondary'"
+            data-tour="Light theme"
+            data-about="Shows the Dojo in light colors"
+            title="Light Mode">
+        <svg class="h-4 w-4"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2" />
+        </svg>
+    </button>
+    <!-- set to system -->
+    <button type="button"
+            @click="$store.dojo.setTheme('system')"
+            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            :class="$store.dojo.theme === 'system' ? 'bg-chip shadow-sm text-accent-500' : 'text-ink-secondary'"
+            data-tour="System theme"
+            data-about="Makes the Dojo light or dark as the system is"
+            title="Follow System Theme">
+        <svg class="h-4 w-4"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2" />
+        </svg>
+    </button>
+    <!-- set to dark -->
+    <button type="button"
+            @click="$store.dojo.setTheme('dark')"
+            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            :class="$store.dojo.theme === 'dark' ? 'bg-chip shadow-sm text-info-400' : 'text-ink-secondary'"
+            data-tour="Dark theme"
+            data-about="Shows the Dojo in dark colors"
+            title="Dark Mode">
+        <svg class="h-4 w-4"
+             fill="none"
+             stroke="currentColor"
+             viewBox="0 0 24 24">
+            <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2" />
+        </svg>
+    </button>
 </div>

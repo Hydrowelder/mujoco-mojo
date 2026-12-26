@@ -4,190 +4,195 @@
 {% from 'partials/_expander.html' import collapsible %}
 <div x-data="monitor()"
      x-init="init()">
-  <!-- progress bar -->
-  <section class="expander-section"
-           data-toc="Overall Progress"
-           @mojo-reveal="if (!open) toggle()"
-           x-data="mojoExpander('mojo:monitor:progress:open')">
-    {% call collapsible("Overall Progress",
+    <!-- progress bar -->
+    <section class="expander-section"
+             data-toc="Overall Progress"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:monitor:progress:open')">
+        {% call collapsible("Overall Progress",
                         icon="M3 9a1 1 0 011-1h16a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1V9zM6 12h8",
                         badge="status.progress.toFixed(1) + '%'",
                         badge_classes="text-3xl font-black text-accent-500") %}
-    <div data-tour="Progress bar"
-         data-about="Fills with the share of trials that have finished, colored by how they ended"
-         class="w-full bg-surface rounded-full h-8 overflow-hidden border border-line shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-lg cursor-default">
-      <div class="h-full transition-all duration-500 shadow-[0_0_20px_color-mix(in_srgb,var(--color-success-500)_25%,transparent)]"
-           :style="`width: ${status.progress}%; background: ${progressGradient()}`"
-           :title="`${status.n_success} succeeded · ${status.n_failed} failed requirements · ${status.n_error} errored`"></div>
-    </div>
-
-    <!-- statistic cards -->
-    <div data-tour="Statistic cards"
-         data-about="Show how many trials succeeded, failed and errored, the time elapsed and the time remaining"
-         class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-    <template x-for="(stat, index) in stats"
-              :key="index">
-      <div class="card card-hover p-6 flex flex-col justify-between">
-
-        <div>
-          <div class="flex items-start justify-between mb-2">
-            <p class="text-ink-secondary text-xs font-black uppercase tracking-widest"
-               x-text="stat.label"></p>
-            <div class="relative group">
-              <svg class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors"
-                   fill="none"
-                   stroke="currentColor"
-                   stroke-width="2"
-                   viewBox="0 0 24 24">
-                <circle cx="12"
-                        cy="12"
-                        r="10" />
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M12 16v-4m0-4h.01" />
-              </svg>
-              <div class="tooltip-panel right-0 w-64 text-xs font-normal normal-case tracking-normal text-ink-body leading-relaxed"
-                   x-text="stat.tooltip"></div>
+        <div data-tour="Progress bar"
+             data-about="Fills with the share of trials that have finished, colored by how they ended"
+             class="h-8 w-full cursor-default overflow-hidden rounded-full border border-line bg-surface shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-lg">
+            <div class="h-full shadow-[0_0_20px_color-mix(in_srgb,var(--color-success-500)_25%,transparent)] transition-all duration-500"
+                 :style="`width: ${status.progress}%; background: ${progressGradient()}`"
+                 :title="`${status.n_success} succeeded · ${status.n_failed} failed requirements · ${status.n_error} errored`">
             </div>
-          </div>
-          <!-- one element for each character, keyed by its place and value, so only a digit that changed is drawn again and flips -->
-          <p class="text-3xl font-black transition-colors"
-             :class="stat.color"
-             :aria-label="stat.value">
-            <template x-for="(character, place) in Array.from(stat.value)"
-                      :key="place + ':' + character">
-              <span aria-hidden="true"
-                    class="whitespace-pre"
-                    :class="/\d/.test(character) ? 'flap-digit' : ''"
-                    x-text="character"></span>
+        </div>
+
+        <!-- statistic cards -->
+        <div data-tour="Statistic cards"
+             data-about="Show how many trials succeeded, failed and errored, the time elapsed and the time remaining"
+             class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            <template x-for="(stat, index) in stats"
+                      :key="index">
+                <div class="card card-hover flex flex-col justify-between p-6">
+
+                    <div>
+                        <div class="mb-2 flex items-start justify-between">
+                            <p class="text-xs font-black tracking-widest text-ink-secondary uppercase"
+                               x-text="stat.label"></p>
+                            <div class="group relative">
+                                <svg class="h-4 w-4 cursor-help text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="2"
+                                     viewBox="0 0 24 24">
+                                    <circle cx="12"
+                                            cy="12"
+                                            r="10" />
+                                    <path stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          d="M12 16v-4m0-4h.01" />
+                                </svg>
+                                <div class="tooltip-panel right-0 w-64 text-xs leading-relaxed font-normal tracking-normal text-ink-body normal-case"
+                                     x-text="stat.tooltip"></div>
+                            </div>
+                        </div>
+                        <!-- one element for each character, keyed by its place and value, so only a digit that changed is drawn again and flips -->
+                        <p class="text-3xl font-black transition-colors"
+                           :class="stat.color"
+                           :aria-label="stat.value">
+                            <template x-for="(character, place) in Array.from(stat.value)"
+                                      :key="place + ':' + character">
+                                <span aria-hidden="true"
+                                      class="whitespace-pre"
+                                      :class="/\d/.test(character) ? 'flap-digit' : ''"
+                                      x-text="character"></span>
+                            </template>
+                        </p>
+                    </div>
+
+                    <div class="mt-4 flex flex-col gap-1 border-t border-subtle pt-3 dark:border-subtle/50">
+                        <template x-if="stat.subValue">
+                            <p class="font-mono text-xs leading-tight tracking-tighter text-ink-muted uppercase"
+                               x-text="stat.subValue"></p>
+                        </template>
+                    </div>
+
+                </div>
             </template>
-          </p>
         </div>
+        {% endcall %}
+    </section>
 
-        <div class="mt-4 border-t border-subtle dark:border-subtle/50 pt-3 flex flex-col gap-1">
-          <template x-if="stat.subValue">
-            <p class="text-xs font-mono uppercase tracking-tighter text-ink-muted leading-tight"
-               x-text="stat.subValue"></p>
-          </template>
+    <!-- progress-over-time stacked histogram -->
+    <section class="expander-section"
+             data-toc="Progress Over Time"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:monitor:timeline:open')"
+             x-show="status.timeline && status.timeline.length > 0"
+             data-tour-when="once a trial has finished"
+             x-cloak>
+        {% call collapsible("Progress Over Time", icon="M3 3v18h18M7 17v-4M11 17V9M15 17v-6M19 17V7") %}
+        <div class="card p-4">
+            <div id="timeline-chart"
+                 data-tour="Progress chart"
+                 data-about="Stacks how many trials finished over time, by how they ended"
+                 class="h-64 w-full"></div>
         </div>
+        {% endcall %}
+    </section>
 
-      </div>
-    </template>
-    </div>
-    {% endcall %}
-  </section>
-
-  <!-- progress-over-time stacked histogram -->
-  <section class="expander-section"
-           data-toc="Progress Over Time"
-           @mojo-reveal="if (!open) toggle()"
-           x-data="mojoExpander('mojo:monitor:timeline:open')"
-           x-show="status.timeline && status.timeline.length > 0"
-           data-tour-when="once a trial has finished"
-           x-cloak>
-    {% call collapsible("Progress Over Time", icon="M3 3v18h18M7 17v-4M11 17V9M15 17v-6M19 17V7") %}
-    <div class="card p-4">
-      <div id="timeline-chart"
-           data-tour="Progress chart"
-           data-about="Stacks how many trials finished over time, by how they ended"
-           class="w-full h-64"></div>
-    </div>
-    {% endcall %}
-  </section>
-
-  <!-- success trials list -->
-  <section class="expander-section"
-           data-toc="Success Trials"
-           @mojo-reveal="if (!open) toggle()"
-           x-data="mojoExpander('mojo:monitor:success:open')"
-           x-show="status.success_tns && status.success_tns.length > 0"
-           data-tour-when="once a trial has succeeded"
-           x-cloak>
-    {% call collapsible("Success Trials",
+    <!-- success trials list -->
+    <section class="expander-section"
+             data-toc="Success Trials"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:monitor:success:open')"
+             x-show="status.success_tns && status.success_tns.length > 0"
+             data-tour-when="once a trial has succeeded"
+             x-cloak>
+        {% call collapsible("Success Trials",
                         icon="M22.9 3.7l-15.2 16.6-6.6-7.1",
                         badge="status.success_tns.length") %}
-    <div data-tour="Successful trials"
-         data-about="Lists the trials that succeeded; a trial's number opens it"
-         data-tour-page="trial_viewer"
-         class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
-        <template x-for="tn in status.success_tns"
-                  :key="tn">
-          <a :href="`/mosaic/trial_${String(tn).padStart(parseInt(status.padding_style) || 0, '0')}`"
-             class="badge-success"
-             x-text="String(tn).padStart(parseInt(status.padding_style) || 0, '0')">
-          </a>
-        </template>
-      </div>
-    </div>
-    {% endcall %}
-  </section>
+        <div data-tour="Successful trials"
+             data-about="Lists the trials that succeeded; a trial's number opens it"
+             data-tour-page="trial_viewer"
+             class="card custom-scrollbar max-h-60 overflow-y-auto p-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3"
+                 data-tour-skip>
+                <template x-for="tn in status.success_tns"
+                          :key="tn">
+                    <a :href="`/mosaic/trial_${String(tn).padStart(parseInt(status.padding_style) || 0, '0')}`"
+                       class="badge-success"
+                       x-text="String(tn).padStart(parseInt(status.padding_style) || 0, '0')">
+                    </a>
+                </template>
+            </div>
+        </div>
+        {% endcall %}
+    </section>
 
-  <!-- failed trials list -->
-  <section class="expander-section"
-           data-toc="Failed Trials"
-           @mojo-reveal="if (!open) toggle()"
-           x-data="mojoExpander('mojo:monitor:failed:open')"
-           x-show="status.failure_tns && status.failure_tns.length > 0"
-           data-tour-when="once a trial has failed"
-           x-cloak>
-    {% call collapsible("Failed Trials",
+    <!-- failed trials list -->
+    <section class="expander-section"
+             data-toc="Failed Trials"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:monitor:failed:open')"
+             x-show="status.failure_tns && status.failure_tns.length > 0"
+             data-tour-when="once a trial has failed"
+             x-cloak>
+        {% call collapsible("Failed Trials",
                         icon="M6 18L18 6M6 6l12 12",
                         badge="status.failure_tns.length") %}
-    <div data-tour="Trials that failed"
-         data-about="Lists the trials that failed a requirement; a trial's number opens it"
-         data-tour-page="trial_viewer"
-         class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
-        <template x-for="tn in status.failure_tns"
-                  :key="tn">
-          <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
-             class="badge-failure"
-             x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-          </a>
-        </template>
-      </div>
-    </div>
-    {% endcall %}
-  </section>
+        <div data-tour="Trials that failed"
+             data-about="Lists the trials that failed a requirement; a trial's number opens it"
+             data-tour-page="trial_viewer"
+             class="card custom-scrollbar max-h-60 overflow-y-auto p-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3"
+                 data-tour-skip>
+                <template x-for="tn in status.failure_tns"
+                          :key="tn">
+                    <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+                       class="badge-failure"
+                       x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
+                    </a>
+                </template>
+            </div>
+        </div>
+        {% endcall %}
+    </section>
 
-  <!-- error trials list -->
-  <section class="expander-section"
-           data-toc="Error Trials"
-           @mojo-reveal="if (!open) toggle()"
-           x-data="mojoExpander('mojo:monitor:error:open')"
-           x-show="status.error_tns && status.error_tns.length > 0"
-           data-tour-when="once a trial has errored"
-           x-cloak>
-    {% call collapsible("Error Trials",
+    <!-- error trials list -->
+    <section class="expander-section"
+             data-toc="Error Trials"
+             @mojo-reveal="if (!open) toggle()"
+             x-data="mojoExpander('mojo:monitor:error:open')"
+             x-show="status.error_tns && status.error_tns.length > 0"
+             data-tour-when="once a trial has errored"
+             x-cloak>
+        {% call collapsible("Error Trials",
                         icon="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z",
                         badge="status.error_tns.length") %}
-    <div data-tour="Trials that errored"
-         data-about="Lists the trials that raised an error; a trial's number opens it"
-         data-tour-page="trial_viewer"
-         class="card p-4 max-h-60 overflow-y-auto custom-scrollbar">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3" data-tour-skip>
-        <template x-for="tn in status.error_tns"
-                  :key="tn">
-          <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
-             class="badge-error"
-             x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
-          </a>
-        </template>
-      </div>
-    </div>
-    {% endcall %}
-  </section>
+        <div data-tour="Trials that errored"
+             data-about="Lists the trials that raised an error; a trial's number opens it"
+             data-tour-page="trial_viewer"
+             class="card custom-scrollbar max-h-60 overflow-y-auto p-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-3"
+                 data-tour-skip>
+                <template x-for="tn in status.error_tns"
+                          :key="tn">
+                    <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+                       class="badge-error"
+                       x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
+                    </a>
+                </template>
+            </div>
+        </div>
+        {% endcall %}
+    </section>
 
-  <!-- sound the bell. data-chime-enabled (dojo.chime, settings.py) is read
+    <!-- sound the bell. data-chime-enabled (dojo.chime, settings.py) is read
        by handleCompletion() (monitor.ts) to skip playing anything at all -
        both this and any holiday sound - when the user has disabled it
        globally, independent of the per-browser mute toggle. it has a src only
        for a custom sound (dojo.chime_source); without one, monitor.ts plays
        the chime made in the browser (lib/chime.ts). -->
-  <audio id="chime"
-         {% if chime_src %}src="{{ chime_src }}"{% endif %}
-         data-chime-enabled="{{ 'true' if chime_enabled else 'false' }}"></audio>
+    <audio id="chime"
+           {% if chime_src %}src="{{ chime_src }}"
+           {% endif %}
+           data-chime-enabled="{{ 'true' if chime_enabled else 'false' }}"></audio>
 </div>
 {% endblock %} {% block scripts %}
 <script type="module"

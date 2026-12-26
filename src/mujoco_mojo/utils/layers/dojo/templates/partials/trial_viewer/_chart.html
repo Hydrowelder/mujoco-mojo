@@ -9,40 +9,40 @@
 
 <div x-ref="chartRow"
      x-init="initChartResize($refs.chartRow); $watch('$store.dojo.isFullscreen', () => refitMainPlot()); $watch('$store.dojo.tocDocked', () => refitMainPlot()); $watch('$store.dojo.sensaiDocked', () => refitMainPlot())"
-     class="flex flex-row gap-4 items-stretch h-133">
+     class="flex h-133 flex-row items-stretch gap-4">
     <!-- ── PLOT AREA ────────────────────────────────────────────────── -->
-    <div class="card flex-1 rounded-2xl shadow-2xl p-2 relative">
+    <div class="card relative flex-1 rounded-2xl p-2 shadow-2xl">
         <div :class="(data && Object.keys(config.yAxes).length > 0) ? 'opacity-100' : 'opacity-0 pointer-events-none'"
              id="plot-area"
              data-tour="Plot"
              data-about="Draws the picked signals against the x-axis; a middle click on it drops a note"
              data-tour-when=""
-             class="w-full h-full transition-opacity duration-300">
+             class="h-full w-full transition-opacity duration-300">
         </div>
         <div x-show="data && columns.length > 0 && Object.keys(config.yAxes).length === 0"
-             class="absolute inset-0 flex items-center justify-center text-ink-muted font-mono text-base italic">
+             class="absolute inset-0 flex items-center justify-center font-mono text-base text-ink-muted italic">
             Select Y-axis signals to begin...</div>
         <div x-show="data && columns.length === 0"
              x-cloak
-             class="absolute inset-0 flex items-center justify-center bg-surface rounded-2xl text-ink-muted font-mono text-base italic">
+             class="absolute inset-0 flex items-center justify-center rounded-2xl bg-surface font-mono text-base text-ink-muted italic">
             There is no telemetry for this trial, so there is nothing to plot.</div>
         <template x-if="loading">
-            <div class="absolute inset-0 bg-canvas/80 backdrop-blur-sm flex items-center justify-center">
-                <div class="w-8 h-8 border-4 border-accent-500 border-t-transparent rounded-full animate-spin"></div>
+            <div class="absolute inset-0 flex items-center justify-center bg-canvas/80 backdrop-blur-sm">
+                <div class="h-8 w-8 animate-spin rounded-full border-4 border-accent-500 border-t-transparent"></div>
             </div>
         </template>
         <!-- miniplayer: wrapper controls position+size; canvas fills it; resize handle in corner -->
         <div id="mini-wrapper"
-             class="absolute z-20 group"
+             class="group absolute z-20"
              style="display:none; top:8px; left:8px; width:200px; height:112px;">
             <canvas id="mini-canvas"
-                    class="w-full h-full rounded-lg shadow-xl ring-1 ring-accent-500 bg-black"
+                    class="h-full w-full rounded-lg bg-black shadow-xl ring-1 ring-accent-500"
                     width="320"
                     height="180"
                     style="cursor:grab; display:block;"
                     @mousedown.prevent="_miniDragStart($event)">
             </canvas>
-            <div class="absolute bottom-0 right-0 w-5 h-5 rounded-br-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-se-resize"
+            <div class="absolute right-0 bottom-0 h-5 w-5 cursor-se-resize rounded-br-lg opacity-0 transition-opacity group-hover:opacity-100"
                  style="background:linear-gradient(135deg,transparent 40%,var(--color-accent-500) 0%);"
                  @mousedown.prevent.stop="_miniResizeStart($event)"
                  title="Drag to resize · Hold Shift to lock aspect ratio">
@@ -50,7 +50,7 @@
         </div>
         <!-- playback line overlay - positioned over the plot area, offset to match card's p-2 -->
         <div id="playback-line-overlay"
-             class="absolute inset-2 pointer-events-none overflow-hidden"
+             class="pointer-events-none absolute inset-2 overflow-hidden"
              style="display:none;">
             <div id="playback-line-el"
                  style="position:absolute;top:0;bottom:0;left:0;width:1.5px;background:var(--color-accent-500);"></div>
@@ -72,7 +72,7 @@
          render inside this box (Plot Config, Notes, Shapes, Profiles,
          Export) is now x-teleport'd to body with JS-computed position,
          specifically so they don't get clipped by this scroll container. -->
-    <div class="card flex flex-col gap-2 p-2 shrink-0 relative z-50 overflow-y-auto overflow-x-hidden custom-scrollbar">
+    <div class="card custom-scrollbar relative z-50 flex shrink-0 flex-col gap-2 overflow-x-hidden overflow-y-auto p-2">
         <!-- share: copy a link to the current tab, or paste one in to add
              it as a new tab (merges another link's plot into this session
              instead of replacing it, the way opening a ?v= link fresh does) -->
@@ -86,7 +86,7 @@
                         data-tour="Share"
                         data-about="Copies a link to this plot tab, or adds a tab from a link"
                         title="Share">
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          :class="shareOpen ? 'text-accent-500' : ''"
                          fill="none"
                          stroke="currentColor"
@@ -96,20 +96,23 @@
                               stroke-width="2"
                               d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
-                    <span class="text-xs font-black uppercase tracking-tighter">Share</span>
+                    <span class="text-xs font-black tracking-tighter uppercase">Share</span>
                 </button>
 
                 <template x-teleport="body">
-                    <div data-tour-area="Share" data-tour-opener="Share" x-show="shareOpen" data-tour-when=""
+                    <div data-tour-area="Share"
+                         data-tour-opener="Share"
+                         x-show="shareOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="shareOpen = false"
                          :style="`position:absolute;top:${shareCoords.top}px;left:${shareCoords.left}px;`"
-                         class="w-72 bg-surface border border-line rounded-xl shadow-2xl p-4 z-200 space-y-4"
+                         class="z-200 w-72 space-y-4 rounded-xl border border-line bg-surface p-4 shadow-2xl"
                          style="display:none;">
 
                         <div class="border-b border-subtle pb-1">
-                            <p class="text-base font-black uppercase text-ink-muted tracking-widest">
+                            <p class="text-base font-black tracking-widest text-ink-muted uppercase">
                                 Share</p>
                         </div>
 
@@ -118,12 +121,13 @@
                             <button @click="copyShareLink()"
                                     data-tour="Copy link to this tab"
                                     data-about="Copies a link that opens this plot"
-                                    class="btn btn-secondary w-full justify-center text-sm font-bold uppercase">
+                                    class="btn w-full justify-center btn-secondary text-sm font-bold uppercase">
                                 Copy link to this tab
                             </button>
-                            <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+                            <p class="mt-1.5 text-xs leading-relaxed text-ink-muted">
                                 Copies the current tab's plot only, not the whole workspace - use
-                                <span class="font-bold text-icon-strong dark:text-white">Profiles</span> to share every open tab at once.
+                                <span class="font-bold text-icon-strong dark:text-white">Profiles</span> to share every
+                                open tab at once.
                             </p>
                         </div>
 
@@ -131,13 +135,14 @@
 
                         <!-- paste: add as a new tab -->
                         <div>
-                            <p class="text-sm font-bold text-ink-secondary uppercase tracking-tight mb-1.5">
+                            <p class="mb-1.5 text-sm font-bold tracking-tight text-ink-secondary uppercase">
                                 Add tab from link</p>
                             <div class="flex gap-1.5">
                                 <input type="text"
                                        data-tour="Shared link"
                                        data-about="Takes a link someone shared, to add its plot"
-                                       x-model="mergeLinkDraft" aria-label="Shared link"
+                                       x-model="mergeLinkDraft"
+                                       aria-label="Shared link"
                                        @keydown.enter="addTabFromShareLink(mergeLinkDraft)"
                                        placeholder="Paste a shared link…"
                                        class="input-text flex-1" />
@@ -145,11 +150,11 @@
                                         data-tour="Add tab from link"
                                         data-about="Adds the pasted link's plot as a new tab"
                                         :disabled="!mergeLinkDraft.trim()"
-                                        class="btn btn-primary text-sm font-bold uppercase disabled:opacity-30 disabled:cursor-not-allowed shrink-0">
+                                        class="btn btn-primary shrink-0 text-sm font-bold uppercase disabled:cursor-not-allowed disabled:opacity-30">
                                     Add
                                 </button>
                             </div>
-                            <p class="text-xs text-ink-muted mt-1.5 leading-relaxed">
+                            <p class="mt-1.5 text-xs leading-relaxed text-ink-muted">
                                 Merges someone else's shared link into this session as a new tab,
                                 alongside whatever's already open here.
                             </p>
@@ -170,7 +175,7 @@
                         data-tour="Edit Plot Configuration"
                         data-about="Opens the plot editor for gridlines, lines, legend, scales, ranges and titles"
                         title="Edit Plot Configuration">
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          :class="plotConfigOpen ? 'text-accent-500' : ''"
                          fill="none"
                          stroke="currentColor"
@@ -180,32 +185,37 @@
                         <path d="M8 13l3-3 4 4 4-4v5H8v-2z"
                               fill="currentColor"></path>
                     </svg>
-                    <span class="text-xs font-black uppercase tracking-tighter">Plot</span>
+                    <span class="text-xs font-black tracking-tighter uppercase">Plot</span>
                 </button>
 
                 {% from 'partials/trial_viewer/_macros.html' import field_help_icon, field_reset_icon %}
                 <template x-teleport="body">
-                    <div data-tour-area="Plot configuration" data-tour-opener="Edit Plot Configuration" x-show="plotConfigOpen" data-tour-when=""
+                    <div data-tour-area="Plot configuration"
+                         data-tour-opener="Edit Plot Configuration"
+                         x-show="plotConfigOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="plotConfigOpen = false"
                          :style="`position:absolute;top:${plotConfigCoords.top}px;left:${plotConfigCoords.left}px;`"
-                         class="w-[calc(100vw-6rem)] sm:w-80 bg-surface border border-line rounded-xl shadow-2xl p-4 z-200"
+                         class="z-200 w-[calc(100vw-6rem)] rounded-xl border border-line bg-surface p-4 shadow-2xl sm:w-80"
                          style="display:none;">
 
-                        <p class="text-base font-black uppercase text-ink-muted mb-4 tracking-widest border-b border-subtle pb-1">
+                        <p
+                           class="mb-4 border-b border-subtle pb-1 text-base font-black tracking-widest text-ink-muted uppercase">
                             Plot Editor
                         </p>
 
                         <div class="space-y-4">
                             <!-- row 1 -->
-                            <div class="grid grid-cols-2 gap-3 max-h-64">
+                            <div class="grid max-h-64 grid-cols-2 gap-3">
                                 <!-- gridlines -->
                                 <div data-tour="Gridlines"
                                      data-about="Draws major, minor or no gridlines on the plot"
-                                     class="space-y-1 relative"
+                                     class="relative space-y-1"
                                      x-data="{ open: false }">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Gridlines
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Gridlines
                                         {{ field_help_icon("plotFieldHelp('grid')") }}
                                         {{ field_reset_icon('grid') }}
                                     </span>
@@ -229,7 +239,7 @@
                                         <span class="truncate"
                                               x-text="config.grid === 'all' ? 'Major + Minor' : (config.grid.charAt(0).toUpperCase() + config.grid.slice(1))"></span>
 
-                                        <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="open ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -250,7 +260,8 @@
                                                     :title="plotEnumOptionHelp('grid', opt)"
                                                     class="dropdown-option"
                                                     :class="config.grid === opt ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'">
-                                                <span x-text="opt === 'all' ? 'Major + Minor' : (opt.charAt(0).toUpperCase() + opt.slice(1))"></span>
+                                                <span
+                                                      x-text="opt === 'all' ? 'Major + Minor' : (opt.charAt(0).toUpperCase() + opt.slice(1))"></span>
                                             </button>
                                         </template>
                                     </div>
@@ -258,9 +269,10 @@
                                 <!-- linemode -->
                                 <div data-tour="Line mode"
                                      data-about="Draws the signals as lines, markers or both"
-                                     class="space-y-1 relative"
+                                     class="relative space-y-1"
                                      x-data="{ open: false }">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Mode
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Mode
                                         {{ field_help_icon("plotFieldHelp('lineMode')") }}
                                         {{ field_reset_icon('lineMode') }}
                                     </span>
@@ -272,7 +284,7 @@
                                         <span class="truncate"
                                               x-text="opts.lineModeLabel(config.lineMode)"></span>
 
-                                        <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="open ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -304,13 +316,14 @@
                             <!-- row 2 -->
                             <div class="grid grid-cols-2 gap-3">
                                 <!-- interpolation -->
-                                <div class="space-y-1 relative transition-opacity duration-300"
+                                <div class="relative space-y-1 transition-opacity duration-300"
                                      x-data="{ open: false }"
                                      data-tour="Interpolation"
                                      data-about="Sets how a line runs from one sample to the next"
                                      :class="config.lineMode === 'markers' ? 'opacity-30 cursor-not-allowed pointer-events-none' : ''">
 
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Interpolation
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Interpolation
                                         {{ field_help_icon("plotFieldHelp('interp')") }}
                                         {{ field_reset_icon('interp') }}
                                     </span>
@@ -323,7 +336,7 @@
                                         <span class="truncate"
                                               x-text="opts.interpLabel(config.interp)"></span>
 
-                                        <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="open ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -353,9 +366,10 @@
                                 <!-- hoverstyle -->
                                 <div data-tour="Hover"
                                      data-about="Sets what the pointer reads out over the plot"
-                                     class="space-y-1 relative"
+                                     class="relative space-y-1"
                                      x-data="{ open: false }">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Hover
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Hover
                                         {{ field_help_icon("plotFieldHelp('hover')") }}
                                         {{ field_reset_icon('hover') }}
                                     </span>
@@ -367,7 +381,7 @@
                                         <span class="truncate"
                                               x-text="opts.hoverLabel(config.hover)"></span>
 
-                                        <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="open ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -397,13 +411,14 @@
                             </div>
 
                             <!-- row 3 -->
-                            <div class="grid grid-cols-2 gap-3 items-end">
+                            <div class="grid grid-cols-2 items-end gap-3">
                                 <!-- legend location -->
                                 <div data-tour="Legend"
                                      data-about="Places the legend on the plot or hides it"
-                                     class="space-y-1 relative"
+                                     class="relative space-y-1"
                                      x-data="{ open: false }">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Legend
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Legend
                                         {{ field_help_icon("plotFieldHelp('legendPos')") }}
                                         {{ field_reset_icon('legendPos') }}
                                     </span>
@@ -415,7 +430,7 @@
                                         <span class="truncate"
                                               x-text="config.legendPos.charAt(0).toUpperCase() + config.legendPos.slice(1)"></span>
 
-                                        <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="open ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -446,7 +461,8 @@
                                 <div data-tour="Show Spikes"
                                      data-about="Drops guide lines from the hovered point to the axes"
                                      class="space-y-1">
-                                    <span data-caption class="field-label">Show Spikes
+                                    <span data-caption
+                                          class="field-label">Show Spikes
                                         {{ field_help_icon("plotFieldHelp('showSpike')") }}
                                         {{ field_reset_icon('showSpike') }}
                                     </span>
@@ -475,7 +491,8 @@
                                 <div data-tour="Plot Type"
                                      data-about="Switches the plot between Cartesian and polar"
                                      class="space-y-1">
-                                    <span data-caption class="field-label">Plot Type
+                                    <span data-caption
+                                          class="field-label">Plot Type
                                         {{ field_help_icon("plotFieldHelp('plotType')") }}
                                         {{ field_reset_icon('plotType') }}
                                     </span>
@@ -484,9 +501,9 @@
                                                 data-tour="Cartesian plot"
                                                 data-about="Draws the signals against an x-axis"
                                                 :title="plotEnumOptionHelp('plotType', 'cartesian') || 'Cartesian'"
-                                                class="relative z-10 flex-1 flex items-center justify-center p-1.5 rounded-md border transition-all"
+                                                class="relative z-10 flex flex-1 items-center justify-center rounded-md border p-1.5 transition-all"
                                                 :class="config.plotType !== 'polar' ? 'btn-primary' : 'btn-secondary'">
-                                            <svg class="w-4 h-4"
+                                            <svg class="h-4 w-4"
                                                  viewBox="0 0 20 20"
                                                  fill="none"
                                                  stroke="currentColor"
@@ -521,9 +538,9 @@
                                                 data-tour="Polar plot"
                                                 data-about="Draws the signals around a circle, with the x-axis as the angle"
                                                 :title="plotEnumOptionHelp('plotType', 'polar') || 'Polar'"
-                                                class="relative z-10 flex-1 flex items-center justify-center p-1.5 rounded-md border transition-all"
+                                                class="relative z-10 flex flex-1 items-center justify-center rounded-md border p-1.5 transition-all"
                                                 :class="config.plotType === 'polar' ? 'btn-primary' : 'btn-secondary'">
-                                            <svg class="w-4 h-4"
+                                            <svg class="h-4 w-4"
                                                  viewBox="0 0 20 20"
                                                  fill="none"
                                                  stroke="currentColor"
@@ -561,18 +578,20 @@
                                 <!-- max points: number input with data length as placeholder -->
                                 <div data-tour="Max Points"
                                      data-about="Limits how many samples each signal draws"
-                                     class="flex flex-col space-y-1 min-w-0">
-                                    <span data-caption class="field-label">Max Points
+                                     class="flex min-w-0 flex-col space-y-1">
+                                    <span data-caption
+                                          class="field-label">Max Points
                                         {{ field_help_icon("plotFieldHelp('maxPoints')") }}
                                         {{ field_reset_icon('maxPoints') }}
                                     </span>
                                     <!-- centered against the plot type card beside it -->
-                                    <div class="flex-1 flex items-center min-w-0">
+                                    <div class="flex min-w-0 flex-1 items-center">
                                         <div class="input-number-wrap relative w-full">
                                             <input type="text"
                                                    inputmode="numeric"
                                                    :placeholder="dataLength || ''"
-                                                   :value="config.maxPoints ?? ''" aria-label="Max Points"
+                                                   :value="config.maxPoints ?? ''"
+                                                   aria-label="Max Points"
                                                    :class="config.maxPoints !== null ? 'pr-5' : ''"
                                                    @change="
                                                    const v = parseInt($event.target.value);
@@ -584,8 +603,8 @@
                                             <button x-show="config.maxPoints !== null"
                                                     @click="config.maxPoints = null; saveAndRender()"
                                                     title="Remove limit"
-                                                    class="absolute right-0 inset-y-0 flex items-center px-1.5 text-ink-muted hover:text-ink-body transition-colors">
-                                                <svg class="w-3 h-3"
+                                                    class="absolute inset-y-0 right-0 flex items-center px-1.5 text-ink-muted transition-colors hover:text-ink-body">
+                                                <svg class="h-3 w-3"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      stroke-width="2.5"
@@ -604,9 +623,11 @@
                             <!-- display unit system -->
                             <div data-tour="Display Units"
                                  data-about="Shows every signal in one unit system, or as recorded"
-                                 class="space-y-1 relative"
+                                 class="relative space-y-1"
                                  x-data="{ open: false }">
-                                <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Display Units
+                                <span data-caption
+                                      class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Display
+                                    Units
                                     {{ field_help_icon("plotFieldHelp('displayUnitSystem')") }}
                                     {{ field_reset_icon('displayUnitSystem') }}
                                 </span>
@@ -615,7 +636,7 @@
                                         class="dropdown-trigger">
                                     <span class="truncate"
                                           x-text="config.displayUnitSystem ? config.displayUnitSystem.toUpperCase() : 'As logged'"></span>
-                                    <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                    <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                          :class="open ? 'rotate-180' : ''"
                                          fill="none"
                                          stroke="currentColor"
@@ -638,25 +659,25 @@
                                             :title="plotEnumOptionHelp('displayUnitSystem', 'si')"
                                             class="dropdown-option"
                                             :class="config.displayUnitSystem === 'si' ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'">
-                                        SI <span class="opacity-60 text-xs font-normal">m · kg · s</span>
+                                        SI <span class="text-xs font-normal opacity-60">m · kg · s</span>
                                     </button>
                                     <button @click="config.displayUnitSystem = 'cgs'; saveAndRender(); open = false"
                                             :title="plotEnumOptionHelp('displayUnitSystem', 'cgs')"
                                             class="dropdown-option"
                                             :class="config.displayUnitSystem === 'cgs' ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'">
-                                        CGS <span class="opacity-60 text-xs font-normal">cm · g · s</span>
+                                        CGS <span class="text-xs font-normal opacity-60">cm · g · s</span>
                                     </button>
                                     <button @click="config.displayUnitSystem = 'fps'; saveAndRender(); open = false"
                                             :title="plotEnumOptionHelp('displayUnitSystem', 'fps')"
                                             class="dropdown-option"
                                             :class="config.displayUnitSystem === 'fps' ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'">
-                                        FPS <span class="opacity-60 text-xs font-normal">ft · slug · s</span>
+                                        FPS <span class="text-xs font-normal opacity-60">ft · slug · s</span>
                                     </button>
                                     <button @click="config.displayUnitSystem = 'ips'; saveAndRender(); open = false"
                                             :title="plotEnumOptionHelp('displayUnitSystem', 'ips')"
                                             class="dropdown-option"
                                             :class="config.displayUnitSystem === 'ips' ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'">
-                                        IPS <span class="opacity-60 text-xs font-normal">in · slinch · s</span>
+                                        IPS <span class="text-xs font-normal opacity-60">in · slinch · s</span>
                                     </button>
                                 </div>
                             </div>
@@ -668,9 +689,10 @@
                                 <div class="grid grid-cols-2 gap-3">
                                     <div data-tour="X-Scale"
                                          data-about="Makes the x-axis linear or logarithmic"
-                                         class="space-y-1 relative"
+                                         class="relative space-y-1"
                                          x-data="{ open: false }">
-                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Scale
+                                        <span data-caption
+                                              class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">X-Scale
                                             {{ field_help_icon("plotFieldHelp('xScale')") }}
                                             {{ field_reset_icon('xScale') }}
                                         </span>
@@ -678,7 +700,7 @@
                                                 @click.away.capture="open = false"
                                                 class="dropdown-trigger">
                                             <span x-text="config.xScale === 'log' ? 'Log' : 'Linear'"></span>
-                                            <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                            <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                                  :class="open ? 'rotate-180' : ''"
                                                  fill="none"
                                                  stroke="currentColor"
@@ -707,7 +729,8 @@
 
                                             <div class="input-number-wrap ml-auto w-20">
                                                 <input type="text"
-                                                       x-model.number="config.xLogBase" aria-label="X log base"
+                                                       x-model.number="config.xLogBase"
+                                                       aria-label="X log base"
                                                        @change="saveAndRender()"
                                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                                        inputmode="decimal"
@@ -719,9 +742,10 @@
                                     <!-- y scale -->
                                     <div data-tour="Y-Scale"
                                          data-about="Makes the y-axis linear or logarithmic"
-                                         class="space-y-1 relative"
+                                         class="relative space-y-1"
                                          x-data="{ open: false }">
-                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Scale
+                                        <span data-caption
+                                              class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Y-Scale
                                             {{ field_help_icon("plotFieldHelp('yScale')") }}
                                             {{ field_reset_icon('yScale') }}
                                         </span>
@@ -729,7 +753,7 @@
                                                 @click.away.capture="open = false"
                                                 class="dropdown-trigger">
                                             <span x-text="config.yScale === 'log' ? 'Log' : 'Linear'"></span>
-                                            <svg class="w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200"
+                                            <svg class="h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200"
                                                  :class="open ? 'rotate-180' : ''"
                                                  fill="none"
                                                  stroke="currentColor"
@@ -758,7 +782,8 @@
 
                                             <div class="input-number-wrap ml-auto w-20">
                                                 <input type="text"
-                                                       x-model.number="config.yLogBase" aria-label="Y log base"
+                                                       x-model.number="config.yLogBase"
+                                                       aria-label="Y log base"
                                                        @change="saveAndRender()"
                                                        @keydown="!/^[0-9.]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                                        inputmode="decimal"
@@ -773,7 +798,8 @@
                                     <div data-tour="X-Range"
                                          data-about="Sets where the x-axis starts and ends"
                                          class="space-y-1">
-                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">X-Range
+                                        <span data-caption
+                                              class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">X-Range
                                             {{ field_help_icon("plotFieldHelp('rangeX')") }}
                                             {{ field_reset_icon('rangeX') }}
                                         </span>
@@ -782,16 +808,18 @@
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. -pi, sqrt(2)"
-                                                       :value="rangeBoundValue('x', 'min')" aria-label="X minimum"
+                                                       :value="rangeBoundValue('x', 'min')"
+                                                       aria-label="X minimum"
                                                        @change="setRangeBound('x', 'min', $event.target.value)"
                                                        class="input-number" />
                                             </div>
-                                            <span class="text-ink-muted text-xs">-</span>
+                                            <span class="text-xs text-ink-muted">-</span>
                                             <div class="input-number-wrap flex-1">
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. pi, sqrt(2)"
-                                                       :value="rangeBoundValue('x', 'max')" aria-label="X maximum"
+                                                       :value="rangeBoundValue('x', 'max')"
+                                                       aria-label="X maximum"
                                                        @change="setRangeBound('x', 'max', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -801,7 +829,8 @@
                                     <div data-tour="Y-Range"
                                          data-about="Sets where the y-axis starts and ends"
                                          class="space-y-1">
-                                        <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Y-Range
+                                        <span data-caption
+                                              class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Y-Range
                                             {{ field_help_icon("plotFieldHelp('rangeY')") }}
                                             {{ field_reset_icon('rangeY') }}
                                         </span>
@@ -810,16 +839,18 @@
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. -pi, sqrt(2)"
-                                                       :value="rangeBoundValue('y', 'min')" aria-label="Y minimum"
+                                                       :value="rangeBoundValue('y', 'min')"
+                                                       aria-label="Y minimum"
                                                        @change="setRangeBound('y', 'min', $event.target.value)"
                                                        class="input-number" />
                                             </div>
-                                            <span class="text-ink-muted text-xs">-</span>
+                                            <span class="text-xs text-ink-muted">-</span>
                                             <div class="input-number-wrap flex-1">
                                                 <input type="text"
                                                        placeholder="Auto"
                                                        title="Supports arithmetic: e.g. pi, sqrt(2)"
-                                                       :value="rangeBoundValue('y', 'max')" aria-label="Y maximum"
+                                                       :value="rangeBoundValue('y', 'max')"
+                                                       aria-label="Y maximum"
                                                        @change="setRangeBound('y', 'max', $event.target.value)"
                                                        class="input-number" />
                                             </div>
@@ -832,7 +863,8 @@
                                     <div data-tour="Equal Axes"
                                          data-about="Gives a unit the same length on both axes"
                                          class="space-y-1">
-                                        <span data-caption class="field-label">Equal Axes
+                                        <span data-caption
+                                              class="field-label">Equal Axes
                                             {{ field_help_icon("plotFieldHelp('equalAspect')") }}
                                             {{ field_reset_icon('equalAspect') }}
                                         </span>
@@ -852,7 +884,7 @@
                                 </div>
                             </div>
 
-                            <div class="border-t border-subtle dark:border-subtle/50 my-2"></div>
+                            <div class="my-2 border-t border-subtle dark:border-subtle/50"></div>
 
                             <!-- titles -->
                             <div class="space-y-3">
@@ -860,26 +892,29 @@
                                 <div data-tour="Main Plot Title"
                                      data-about="Writes a title over the plot"
                                      class="space-y-1">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Main Plot
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold tracking-tighter text-ink-secondary uppercase">Main
+                                        Plot
                                         Title
                                         {{ field_help_icon("plotFieldHelp('title')") }}
                                         {{ field_reset_icon('title') }}
                                     </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.title" aria-label="Title"
+                                               x-model.lazy="config.title"
+                                               aria-label="Title"
                                                placeholder="Untitled Plot"
                                                class="input-text pr-8" />
 
                                         <button x-show="config.title"
                                                 type="button"
                                                 @mousedown.prevent="config.title = ''"
-                                                    aria-label="Clear plot title"
+                                                aria-label="Clear plot title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
                                                 x-transition:enter-end="opacity-100">
-                                            <svg class="w-3 h-3"
+                                            <svg class="h-3 w-3"
                                                  fill="none"
                                                  stroke="currentColor"
                                                  viewBox="0 0 24 24">
@@ -896,26 +931,28 @@
                                 <div data-tour="X-Axis Title"
                                      data-about="Writes the label under the x-axis"
                                      class="space-y-1">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">X-Axis
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold tracking-tighter text-ink-secondary uppercase">X-Axis
                                         Label
                                         {{ field_help_icon("plotFieldHelp('xAxisTitle')") }}
                                         {{ field_reset_icon('xAxisTitle') }}
                                     </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.xAxisTitle" aria-label="X-axis label"
+                                               x-model.lazy="config.xAxisTitle"
+                                               aria-label="X-axis label"
                                                :placeholder="config.xAxis.col"
                                                class="input-text pr-8" />
 
                                         <button x-show="config.xAxisTitle"
                                                 type="button"
                                                 @mousedown.prevent="config.xAxisTitle = ''"
-                                                    aria-label="Clear x-axis title"
+                                                aria-label="Clear x-axis title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
                                                 x-transition:enter-end="opacity-100">
-                                            <svg class="w-3 h-3"
+                                            <svg class="h-3 w-3"
                                                  fill="none"
                                                  stroke="currentColor"
                                                  viewBox="0 0 24 24">
@@ -932,26 +969,28 @@
                                 <div data-tour="Y-Axis Title"
                                      data-about="Writes the label beside the y-axis"
                                      class="space-y-1">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase tracking-tighter flex items-center gap-1">Y-Axis
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold tracking-tighter text-ink-secondary uppercase">Y-Axis
                                         Label
                                         {{ field_help_icon("plotFieldHelp('yAxisTitle')") }}
                                         {{ field_reset_icon('yAxisTitle') }}
                                     </span>
                                     <div class="relative mb-2">
                                         <input type="text"
-                                               x-model.lazy="config.yAxisTitle" aria-label="Y-axis label"
+                                               x-model.lazy="config.yAxisTitle"
+                                               aria-label="Y-axis label"
                                                placeholder="Y-Axis Label"
                                                class="input-text pr-8" />
 
                                         <button x-show="config.yAxisTitle"
                                                 type="button"
                                                 @mousedown.prevent="config.yAxisTitle = ''"
-                                                    aria-label="Clear y-axis title"
+                                                aria-label="Clear y-axis title"
                                                 class="input-clear-btn"
                                                 x-transition:enter="transition duration-75"
                                                 x-transition:enter-start="opacity-0"
                                                 x-transition:enter-end="opacity-100">
-                                            <svg class="w-3 h-3"
+                                            <svg class="h-3 w-3"
                                                  fill="none"
                                                  stroke="currentColor"
                                                  viewBox="0 0 24 24">
@@ -970,8 +1009,8 @@
                                 <button @click="resetConfig()"
                                         data-tour="Reset to Defaults"
                                         data-about="Puts every plot setting back to its default"
-                                        class="btn btn-danger w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg font-bold text-sm uppercase tracking-widest transition-all">
-                                    <svg class="w-3 h-3"
+                                        class="btn btn-danger flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold tracking-widest uppercase transition-all">
+                                    <svg class="h-3 w-3"
                                          fill="none"
                                          stroke="currentColor"
                                          viewBox="0 0 24 24">
@@ -1002,7 +1041,7 @@
                         data-tour="Manage Notes"
                         data-about="Opens the notes editor for the notes pinned on the plot"
                         :title="config.plotType === 'polar' ? 'Notes not available in Polar mode' : 'Manage Notes'">
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          :class="annotationsOpen ? 'text-accent-500' : ''"
                          fill="none"
                          stroke="currentColor"
@@ -1016,26 +1055,30 @@
                               stroke-width="2"
                               d="M21 13V7a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h2.023c.3 0 .575.153.73.404l2.111 3.378a.15.15 0 0 0 .272 0l2.159-3.454c.127-.204.351-.328.592-.328H17a4 4 0 0 0 4-4z" />
                     </svg>
-                    <span class="text-xs font-black uppercase tracking-tighter">Notes</span>
+                    <span class="text-xs font-black tracking-tighter uppercase">Notes</span>
                 </button>
 
                 <template x-teleport="body">
-                    <div data-tour-area="Notes" data-tour-opener="Manage Notes" x-show="annotationsOpen" data-tour-when=""
+                    <div data-tour-area="Notes"
+                         data-tour-opener="Manage Notes"
+                         x-show="annotationsOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="if ($event.button !== 1) { annotationsOpen = false; annDraft = null; annEditIndex = null; }"
                          :style="`position:absolute;top:${annCoords.top}px;left:${annCoords.left}px;`"
-                         class="w-72 bg-surface border border-line rounded-xl shadow-2xl p-4 z-200"
+                         class="z-200 w-72 rounded-xl border border-line bg-surface p-4 shadow-2xl"
                          style="display:none;">
 
-                        <p class="text-base font-black uppercase text-ink-muted mb-4 tracking-widest border-b border-subtle pb-1">
+                        <p
+                           class="mb-4 border-b border-subtle pb-1 text-base font-black tracking-widest text-ink-muted uppercase">
                             Notes Editor
                         </p>
 
                         <!-- call to action -->
                         <div x-show="!config.annotations.length && !annDraft"
-                             class="py-12 px-4 text-center border-2 border-dashed border-subtle rounded-xl">
-                            <p class="text-sm font-bold text-ink-muted uppercase tracking-tight leading-relaxed">
+                             class="rounded-xl border-2 border-dashed border-subtle px-4 py-12 text-center">
+                            <p class="text-sm leading-relaxed font-bold tracking-tight text-ink-muted uppercase">
                                 No notes yet.<br>
                                 <span class="text-accent-500/80">Middle-click any point on the plot</span><br>
                                 to drop a new note.
@@ -1047,31 +1090,35 @@
                                   data-tour-when="after a middle click on the plot, or pressing a note's edit button">
                             <div data-tour="Note fields"
                                  data-about="Sets the note's position and text, then saves it"
-                                 class="mb-6 p-3 bg-accent-500/5 border border-accent-500/20 rounded-lg">
-                                <p class="text-sm font-bold text-accent-500 uppercase mb-2">
+                                 class="mb-6 rounded-lg border border-accent-500/20 bg-accent-500/5 p-3">
+                                <p class="mb-2 text-sm font-bold text-accent-500 uppercase">
                                     <span x-text="annEditIndex !== null ? 'Editing Note' : 'New Note'"></span>
                                 </p>
 
-                                <div class="flex items-center gap-2 mb-2">
-                                    <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1">X:
+                                <div class="mb-2 flex items-center gap-2">
+                                    <span data-caption
+                                          class="flex items-center gap-1 font-mono text-xs text-ink-muted">X:
                                         {{ field_help_icon("plotDefFieldHelp('Annotation', 'x')") }}
                                     </span>
                                     <div class="input-number-wrap flex-1">
                                         <input type="number"
                                                step="any"
-                                               :value="annDraft.x" aria-label="X"
+                                               :value="annDraft.x"
+                                               aria-label="X"
                                                @change="annDraft.x = evalMathExpr($event.target.value) ?? annDraft.x"
                                                @keydown.enter="saveAnnotation()"
                                                @keydown.escape="cancelAnnDraft()"
                                                class="input-number" />
                                     </div>
-                                    <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1">Y:
+                                    <span data-caption
+                                          class="flex items-center gap-1 font-mono text-xs text-ink-muted">Y:
                                         {{ field_help_icon("plotDefFieldHelp('Annotation', 'y')") }}
                                     </span>
                                     <div class="input-number-wrap flex-1">
                                         <input type="number"
                                                step="any"
-                                               :value="annDraft.y" aria-label="Y"
+                                               :value="annDraft.y"
+                                               aria-label="Y"
                                                @change="annDraft.y = evalMathExpr($event.target.value) ?? annDraft.y"
                                                @keydown.enter="saveAnnotation()"
                                                @keydown.escape="cancelAnnDraft()"
@@ -1079,22 +1126,24 @@
                                     </div>
                                 </div>
 
-                                <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Text:
+                                <span data-caption
+                                      class="mb-1 flex items-center gap-1 font-mono text-xs text-ink-muted">Text:
                                     {{ field_help_icon("plotDefFieldHelp('Annotation', 'text')") }}
                                 </span>
                                 <input type="text"
                                        x-ref="annInput"
-                                       x-model="annDraft.text" aria-label="Text"
+                                       x-model="annDraft.text"
+                                       aria-label="Text"
                                        @keydown.enter="saveAnnotation()"
                                        @keydown.escape="cancelAnnDraft()"
                                        placeholder="Enter note..."
                                        class="input-text" />
 
-                                <div class="flex justify-end gap-2 mt-2">
+                                <div class="mt-2 flex justify-end gap-2">
                                     <button @click="cancelAnnDraft()"
-                                            class="text-xs font-bold text-ink-muted hover:text-ink-body uppercase">Cancel</button>
+                                            class="text-xs font-bold text-ink-muted uppercase hover:text-ink-body">Cancel</button>
                                     <button @click="saveAnnotation()"
-                                            class="text-xs font-bold text-accent-500 hover:text-accent-600 uppercase"
+                                            class="text-xs font-bold text-accent-500 uppercase hover:text-accent-600"
                                             x-text="annEditIndex !== null ? 'Update' : 'Save'"></button>
                                 </div>
                             </div>
@@ -1103,25 +1152,26 @@
                         <!-- list view -->
                         <div data-tour="Notes list"
                              data-about="Lists the plot's notes, each to jump to, edit or delete; a middle click on the plot adds one"
-                             class="space-y-2 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
+                             class="custom-scrollbar max-h-80 space-y-2 overflow-y-auto pr-1">
                             <template x-for="(ann, index) in config.annotations"
                                       :key="index">
-                                <div class="group bg-well dark:bg-well/40 border border-subtle rounded-lg p-2.5 hover:border-accent-500/50 transition-colors cursor-pointer"
+                                <div class="group cursor-pointer rounded-lg border border-subtle bg-well p-2.5 transition-colors hover:border-accent-500/50 dark:bg-well/40"
                                      @click="jumpToAnnotation(ann)">
-                                    <div class="flex justify-between items-start gap-3">
+                                    <div class="flex items-start justify-between gap-3">
                                         <div class="flex-1">
-                                            <p class="text-sm font-bold text-ink-strong wrap-break-word"
+                                            <p class="text-sm font-bold wrap-break-word text-ink-strong"
                                                x-effect="showLabel($el, ann.text)"></p>
 
-                                            <p class="text-xs font-mono text-ink-muted mt-1"
+                                            <p class="mt-1 font-mono text-xs text-ink-muted"
                                                x-text="`X: ${formatNum(ann.x)} | Y: ${formatNum(ann.y)}`"></p>
                                         </div>
 
-                                        <div class="flex items-center gap-1 opacity-20 group-hover:opacity-100 transition-opacity">
+                                        <div
+                                             class="flex items-center gap-1 opacity-20 transition-opacity group-hover:opacity-100">
                                             <button @click.stop="startAnnEdit(index)"
-                                                        aria-label="Edit note"
-                                                    class="p-1 hover:text-accent-500 text-ink-muted">
-                                                <svg class="w-3.5 h-3.5"
+                                                    aria-label="Edit note"
+                                                    class="p-1 text-ink-muted hover:text-accent-500">
+                                                <svg class="h-3.5 w-3.5"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      viewBox="0 0 24 24">
@@ -1134,9 +1184,9 @@
                                                 </svg>
                                             </button>
                                             <button @click.stop="deleteAnnotation(index)"
-                                                        aria-label="Delete note"
-                                                    class="p-1 hover:text-danger-500 text-ink-muted">
-                                                <svg class="w-3 h-3 transition-transform hover:scale-110"
+                                                    aria-label="Delete note"
+                                                    class="p-1 text-ink-muted hover:text-danger-500">
+                                                <svg class="h-3 w-3 transition-transform hover:scale-110"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      viewBox="0 0 24 24">
@@ -1172,7 +1222,7 @@
                         data-about="Opens the shapes editor, to draw lines and boxes on the plot"
                         :title="config.plotType === 'polar' ? 'Shapes not available in Polar mode' : 'Manage Shapes'">
 
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          fill="none"
                          stroke="currentColor"
                          viewBox="0 0 24 24">
@@ -1206,32 +1256,36 @@
                         </g>
                     </svg>
 
-                    <span class="text-xs font-black uppercase tracking-tighter"
+                    <span class="text-xs font-black tracking-tighter uppercase"
                           x-text="placementMode ? placementMode : 'Shapes'"></span>
                 </button>
 
                 <template x-teleport="body">
-                    <div data-tour-area="Shapes" data-tour-opener="Manage Shapes" x-show="shapesOpen" data-tour-when=""
+                    <div data-tour-area="Shapes"
+                         data-tour-opener="Manage Shapes"
+                         x-show="shapesOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="shapesOpen = false"
                          :style="`position:absolute;top:${shapesCoords.top}px;left:${shapesCoords.left}px;`"
-                         class="w-72 bg-surface border border-line rounded-xl shadow-2xl p-4 z-200"
+                         class="z-200 w-72 rounded-xl border border-line bg-surface p-4 shadow-2xl"
                          style="display:none;">
 
-                        <p class="text-base font-black uppercase text-ink-muted mb-4 tracking-widest border-b border-subtle pb-1">
+                        <p
+                           class="mb-4 border-b border-subtle pb-1 text-base font-black tracking-widest text-ink-muted uppercase">
                             Shapes Editor
                         </p>
 
                         <!-- selector -->
-                        <div class="grid grid-cols-3 gap-2 mb-4">
+                        <div class="mb-4 grid grid-cols-3 gap-2">
                             <button @click="setPlacementMode('vline')"
                                     data-tour="V-Line"
                                     data-about="Adds a vertical line: press it, then click the plot"
-                                    class="py-2.5 flex flex-col items-center bg-well border rounded-lg transition-all group"
+                                    class="group flex flex-col items-center rounded-lg border bg-well py-2.5 transition-all"
                                     :class="placementMode === 'vline' ? 'border-accent-500 ring-1 ring-accent-500/20' : 'border-line hover:border-accent-500 hover:bg-control'">
 
-                                <svg class="w-5 h-5 mb-1 transition-colors"
+                                <svg class="mb-1 h-5 w-5 transition-colors"
                                      :class="placementMode === 'vline' ? 'text-accent-500' : 'text-ink-secondary group-hover:text-accent-500'"
                                      viewBox="0 0 24 24"
                                      fill="none"
@@ -1241,17 +1295,17 @@
                                           stroke-linecap="round" />
                                 </svg>
 
-                                <span class="text-sm font-mono font-bold uppercase tracking-tight"
+                                <span class="font-mono text-sm font-bold tracking-tight uppercase"
                                       :class="placementMode === 'vline' ? 'text-accent-500' : 'text-ink-secondary'">V-Line</span>
                             </button>
 
                             <button @click="setPlacementMode('hline')"
                                     data-tour="H-Line"
                                     data-about="Adds a horizontal line: press it, then click the plot"
-                                    class="py-2.5 flex flex-col items-center bg-well border rounded-lg transition-all group"
+                                    class="group flex flex-col items-center rounded-lg border bg-well py-2.5 transition-all"
                                     :class="placementMode === 'hline' ? 'border-accent-500 ring-1 ring-accent-500/20' : 'border-line hover:border-accent-500 hover:bg-control'">
 
-                                <svg class="w-5 h-5 mb-1 transition-colors"
+                                <svg class="mb-1 h-5 w-5 transition-colors"
                                      :class="placementMode === 'hline' ? 'text-accent-500' : 'text-ink-secondary group-hover:text-accent-500'"
                                      viewBox="0 0 24 24"
                                      fill="none"
@@ -1261,17 +1315,17 @@
                                           stroke-linecap="round" />
                                 </svg>
 
-                                <span class="text-sm font-mono font-bold uppercase tracking-tight"
+                                <span class="font-mono text-sm font-bold tracking-tight uppercase"
                                       :class="placementMode === 'hline' ? 'text-accent-500' : 'text-ink-secondary'">H-Line</span>
                             </button>
 
                             <button @click="setPlacementMode('rect')"
                                     data-tour="Rect"
                                     data-about="Adds a shaded box: press it, then click two corners on the plot"
-                                    class="py-2.5 flex flex-col items-center bg-well border rounded-lg transition-all group"
+                                    class="group flex flex-col items-center rounded-lg border bg-well py-2.5 transition-all"
                                     :class="placementMode === 'rect' ? 'border-accent-500 ring-1 ring-accent-500/20' : 'border-line hover:border-accent-500 hover:bg-control'">
 
-                                <svg class="w-5 h-5 mb-1 transition-colors"
+                                <svg class="mb-1 h-5 w-5 transition-colors"
                                      :class="placementMode === 'rect' ? 'text-accent-500' : 'text-ink-secondary group-hover:text-accent-500'"
                                      viewBox="0 0 24 24"
                                      fill="currentColor"
@@ -1285,7 +1339,7 @@
                                           stroke-width="2" />
                                 </svg>
 
-                                <span class="text-sm font-mono font-bold uppercase tracking-tight"
+                                <span class="font-mono text-sm font-bold tracking-tight uppercase"
                                       :class="placementMode === 'rect' ? 'text-accent-500' : 'text-ink-secondary'">Rect</span>
                             </button>
                         </div>
@@ -1296,9 +1350,9 @@
                                 data-about="Stops placing the shape"
                                 data-tour-when="while placing a shape"
                                 @click="placementMode = null; rectStart = null"
-                                class="w-full mb-4 p-2 bg-danger-500/10 hover:bg-danger-500 border border-danger-500/20 rounded-lg transition-all group flex items-center justify-center gap-2">
+                                class="group mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-danger-500/20 bg-danger-500/10 p-2 transition-all hover:bg-danger-500">
 
-                            <svg class="w-3 h-3 text-danger-500 group-hover:text-white transition-colors"
+                            <svg class="h-3 w-3 text-danger-500 transition-colors group-hover:text-white"
                                  fill="none"
                                  stroke="currentColor"
                                  viewBox="0 0 24 24">
@@ -1308,7 +1362,8 @@
                                       d="M6 18L18 6M6 6l12 12" />
                             </svg>
 
-                            <p class="text-sm font-black text-danger-500 group-hover:text-white uppercase tracking-widest transition-colors">
+                            <p
+                               class="text-sm font-black tracking-widest text-danger-500 uppercase transition-colors group-hover:text-white">
                                 Cancel <span x-text="placementMode"></span> Mode
                             </p>
                         </button>
@@ -1319,7 +1374,7 @@
                                   data-tour-when="after placing a shape on the plot, or pressing a shape's edit button">
                             <div data-tour="Shape fields"
                                  data-about="Sets the shape's color, position, line style and label, then saves it"
-                                 class="mb-6 p-3 bg-accent-500/5 border border-accent-500/20 rounded-lg space-y-3">
+                                 class="mb-6 space-y-3 rounded-lg border border-accent-500/20 bg-accent-500/5 p-3">
                                 <p class="text-sm font-bold text-accent-500 uppercase"
                                    x-text="shapeEditIndex !== null ? 'Edit Shape' : 'New Shape'"></p>
                                 {{ color_picker('shapeDraft.color', 'shapePicker', 'Color', width=240, help_expr="plotDefFieldHelp(shapeDefName(shapeDraft.type), 'color')") }}
@@ -1328,14 +1383,16 @@
                                 <div class="grid grid-cols-2 gap-2">
                                     <div x-show="shapeDraft.type === 'vline' || shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
+                                        <span data-caption
+                                              class="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">
                                             <span x-text="shapeDraft.type === 'rect' ? 'X0:' : 'X:'"></span>
                                             {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'x0')") }}
                                         </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.x0" :aria-label="shapeDraft.type === 'rect' ? 'X0' : 'X'"
+                                                   :value="shapeDraft.x0"
+                                                   :aria-label="shapeDraft.type === 'rect' ? 'X0' : 'X'"
                                                    @change="shapeDraft.x0 = evalMathExpr($event.target.value) ?? shapeDraft.x0"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1344,14 +1401,16 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'hline' || shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">
+                                        <span data-caption
+                                              class="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">
                                             <span x-text="shapeDraft.type === 'rect' ? 'Y0:' : 'Y:'"></span>
                                             {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'y0')") }}
                                         </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.y0" :aria-label="shapeDraft.type === 'rect' ? 'Y0' : 'Y'"
+                                                   :value="shapeDraft.y0"
+                                                   :aria-label="shapeDraft.type === 'rect' ? 'Y0' : 'Y'"
                                                    @change="shapeDraft.y0 = evalMathExpr($event.target.value) ?? shapeDraft.y0"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1360,13 +1419,15 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">X1:
+                                        <span data-caption
+                                              class="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">X1:
                                             {{ field_help_icon("plotDefFieldHelp('RectShape', 'x1')") }}
                                         </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.x1" aria-label="X1"
+                                                   :value="shapeDraft.x1"
+                                                   aria-label="X1"
                                                    @change="shapeDraft.x1 = evalMathExpr($event.target.value) ?? shapeDraft.x1"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1375,13 +1436,15 @@
                                     </div>
                                     <div x-show="shapeDraft.type === 'rect'"
                                          class="flex items-center gap-2">
-                                        <span data-caption class="text-xs font-mono text-ink-muted shrink-0 flex items-center gap-1">Y1:
+                                        <span data-caption
+                                              class="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">Y1:
                                             {{ field_help_icon("plotDefFieldHelp('RectShape', 'y1')") }}
                                         </span>
                                         <div class="input-number-wrap flex-1">
                                             <input type="number"
                                                    step="any"
-                                                   :value="shapeDraft.y1" aria-label="Y1"
+                                                   :value="shapeDraft.y1"
+                                                   aria-label="Y1"
                                                    @change="shapeDraft.y1 = evalMathExpr($event.target.value) ?? shapeDraft.y1"
                                                    @keydown.enter="saveShape()"
                                                    @keydown.escape="cancelShapeDraft()"
@@ -1391,16 +1454,19 @@
                                 </div>
 
                                 <!-- line style -->
-                                <div class="space-y-1 relative"
+                                <div class="relative space-y-1"
                                      x-data="{ dOpen: false }">
-                                    <span data-caption class="text-xs font-bold text-ink-secondary uppercase flex items-center gap-1">Line Style
+                                    <span data-caption
+                                          class="flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase">Line
+                                        Style
                                         {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'dash')") }}
                                     </span>
                                     <button @click="dOpen = !dOpen"
                                             @click.away="dOpen = false"
                                             class="dropdown-trigger-sm">
-                                        <span x-text="(shapeDraft.dash || 'solid').charAt(0).toUpperCase() + (shapeDraft.dash || 'solid').slice(1)"></span>
-                                        <svg class="w-3 h-3 text-icon-strong shrink-0 transition-transform duration-200"
+                                        <span
+                                              x-text="(shapeDraft.dash || 'solid').charAt(0).toUpperCase() + (shapeDraft.dash || 'solid').slice(1)"></span>
+                                        <svg class="h-3 w-3 shrink-0 text-icon-strong transition-transform duration-200"
                                              :class="dOpen ? 'rotate-180' : ''"
                                              fill="none"
                                              stroke="currentColor"
@@ -1423,20 +1489,22 @@
                                     </div>
                                 </div>
 
-                                <span data-caption class="text-xs font-mono text-ink-muted flex items-center gap-1 mb-1">Label:
+                                <span data-caption
+                                      class="mb-1 flex items-center gap-1 font-mono text-xs text-ink-muted">Label:
                                     {{ field_help_icon("plotDefFieldHelp(shapeDefName(shapeDraft.type), 'label')") }}
                                 </span>
                                 <input type="text"
-                                       x-model="shapeDraft.label" aria-label="Shape label"
+                                       x-model="shapeDraft.label"
+                                       aria-label="Shape label"
                                        placeholder="Add a label..."
                                        @keydown.enter="saveShape()"
                                        @keydown.escape="cancelShapeDraft()"
                                        class="input-text" />
                                 <div class="flex justify-end gap-2">
                                     <button @click="cancelShapeDraft()"
-                                            class="text-xs font-bold text-ink-muted hover:text-ink-body uppercase">Cancel</button>
+                                            class="text-xs font-bold text-ink-muted uppercase hover:text-ink-body">Cancel</button>
                                     <button @click="saveShape()"
-                                            class="text-xs font-bold text-accent-500 hover:text-accent-600 uppercase"
+                                            class="text-xs font-bold text-accent-500 uppercase hover:text-accent-600"
                                             x-text="shapeEditIndex !== null ? 'Update' : 'Save'"></button>
                                 </div>
                             </div>
@@ -1445,15 +1513,16 @@
                         <!-- list of shapes -->
                         <div data-tour="Shapes list"
                              data-about="Lists the plot's shapes, each to edit or delete"
-                             class="space-y-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                             class="custom-scrollbar max-h-64 space-y-2 overflow-y-auto pr-1">
                             <template x-for="(s, index) in config.shapes"
                                       :key="index">
-                                <div class="group bg-well dark:bg-well/40 border border-subtle rounded-lg p-2.5 transition-colors hover:border-accent-500/30">
-                                    <div class="flex justify-between items-start gap-3">
-                                        <div class="flex items-start gap-3 flex-1 min-w-0">
+                                <div
+                                     class="group rounded-lg border border-subtle bg-well p-2.5 transition-colors hover:border-accent-500/30 dark:bg-well/40">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="flex min-w-0 flex-1 items-start gap-3">
                                             <div class="mt-1 shrink-0"
                                                  :style="`color: ${s.color}`">
-                                                <svg class="w-4 h-4"
+                                                <svg class="h-4 w-4"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      viewBox="0 0 24 24">
@@ -1477,20 +1546,21 @@
                                                 </svg>
                                             </div>
                                             <div class="min-w-0">
-                                                <p class="text-sm font-bold text-ink-strong truncate"
+                                                <p class="truncate text-sm font-bold text-ink-strong"
                                                    x-effect="showLabel($el, s.label || s.type.toUpperCase())"></p>
-                                                <p class="text-xs font-mono text-ink-muted whitespace-nowrap"
+                                                <p class="font-mono text-xs whitespace-nowrap text-ink-muted"
                                                    x-text="s.type === 'vline' ? `X: ${formatNum(s.x0)}` :
            s.type === 'hline' ? `Y: ${formatNum(s.y0)}` :
            `${formatNum(s.x0)}, ${formatNum(s.y0)} → ${formatNum(s.x1)}, ${formatNum(s.y1)}`"></p>
                                             </div>
                                         </div>
 
-                                        <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div
+                                             class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                                             <button @click="startShapeEdit(index)"
-                                                        aria-label="Edit shape"
-                                                    class="p-1 hover:text-accent-500 text-ink-muted">
-                                                <svg class="w-3.5 h-3.5"
+                                                    aria-label="Edit shape"
+                                                    class="p-1 text-ink-muted hover:text-accent-500">
+                                                <svg class="h-3.5 w-3.5"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      viewBox="0 0 24 24">
@@ -1499,9 +1569,9 @@
                                                 </svg>
                                             </button>
                                             <button @click="deleteShape(index)"
-                                                        aria-label="Delete shape"
-                                                    class="p-1 hover:text-danger-500 text-ink-muted">
-                                                <svg class="w-3.5 h-3.5"
+                                                    aria-label="Delete shape"
+                                                    class="p-1 text-ink-muted hover:text-danger-500">
+                                                <svg class="h-3.5 w-3.5"
                                                      fill="none"
                                                      stroke="currentColor"
                                                      viewBox="0 0 24 24">
@@ -1529,7 +1599,7 @@
                     :disabled="historyIndex <= 0"
                     class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                     :title="isMac ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)'">
-                <svg class="w-5 h-5"
+                <svg class="h-5 w-5"
                      fill="none"
                      stroke="currentColor"
                      viewBox="0 0 24 24">
@@ -1538,7 +1608,7 @@
                           stroke-width="2"
                           d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
                 </svg>
-                <span class="text-xs font-black uppercase tracking-tighter">Undo</span>
+                <span class="text-xs font-black tracking-tighter uppercase">Undo</span>
             </button>
         </div>
 
@@ -1550,7 +1620,7 @@
                     :disabled="historyIndex >= historyStack.length - 1"
                     class="sidebar-btn disabled:opacity-40 disabled:hover:bg-well"
                     :title="isMac ? 'Redo (⌘⇧Z)' : 'Redo (Ctrl+Y)'">
-                <svg class="w-5 h-5"
+                <svg class="h-5 w-5"
                      fill="none"
                      stroke="currentColor"
                      viewBox="0 0 24 24">
@@ -1558,7 +1628,7 @@
                           stroke-linejoin="round"
                           stroke-width="2"
                           d="M21 10h-10a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-                </svg><span class="text-xs font-black uppercase tracking-tighter">Redo</span>
+                </svg><span class="text-xs font-black tracking-tighter uppercase">Redo</span>
             </button>
         </div>
 
@@ -1578,7 +1648,7 @@
                         data-tour="Saved Profiles"
                         data-about="Saves every plot tab under a name, or loads a saved set"
                         title="Saved Profiles">
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          :class="profilesOpen ? 'text-accent-500' : ''"
                          fill="none"
                          stroke="currentColor"
@@ -1592,26 +1662,29 @@
                               stroke-width="2"
                               d="M8 21v-5a2 2 0 012-2h4a2 2 0 012 2v5M8 7h8" />
                     </svg>
-                    <span class="text-xs font-black uppercase tracking-tighter">Profiles</span>
+                    <span class="text-xs font-black tracking-tighter uppercase">Profiles</span>
                 </button>
 
                 {% from 'partials/trial_viewer/_macros.html' import tree_folder_row, tree_expand_collapse_buttons, tree_indent_guides, tree_search_input, tree_sort_controls %}
                 <template x-teleport="body">
-                    <div data-tour-area="Profiles" data-tour-opener="Saved Profiles" x-show="profilesOpen" data-tour-when=""
+                    <div data-tour-area="Profiles"
+                         data-tour-opener="Saved Profiles"
+                         x-show="profilesOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="profilesOpen = false"
                          :style="`position:absolute;top:${profilesCoords.top}px;left:${profilesCoords.left}px;`"
-                         class="w-72 bg-surface border border-line rounded-xl shadow-2xl p-4 z-200"
+                         class="z-200 w-72 rounded-xl border border-line bg-surface p-4 shadow-2xl"
                          style="display:none;">
 
-                        <div class="flex items-center justify-between mb-4 border-b border-subtle pb-1">
-                            <p class="text-base font-black uppercase text-ink-muted tracking-widest">
+                        <div class="mb-4 flex items-center justify-between border-b border-subtle pb-1">
+                            <p class="text-base font-black tracking-widest text-ink-muted uppercase">
                                 Saved Profiles
                             </p>
 
-                            <div class="group cursor-help relative">
-                                <svg class="w-3.5 h-3.5 text-ink-muted group-hover:text-accent-500 dark:group-hover:text-accent-400 transition-colors"
+                            <div class="group relative cursor-help">
+                                <svg class="h-3.5 w-3.5 text-ink-muted transition-colors group-hover:text-accent-500 dark:group-hover:text-accent-400"
                                      fill="none"
                                      stroke="currentColor"
                                      viewBox="0 0 24 24">
@@ -1621,31 +1694,40 @@
                                           d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
 
-                                <div class="tooltip-panel right-0 bottom-full top-auto mt-0 mb-2 w-72">
-                                    <p class="text-sm font-black uppercase text-ink-muted mb-3 tracking-widest border-b border-subtle pb-1">
+                                <div class="tooltip-panel top-auto right-0 bottom-full mt-0 mb-2 w-72">
+                                    <p
+                                       class="mb-3 border-b border-subtle pb-1 text-sm font-black tracking-widest text-ink-muted uppercase">
                                         Saved Profiles
                                     </p>
-                                    <div class="space-y-2 text-xs text-ink-body leading-relaxed">
+                                    <div class="space-y-2 text-xs leading-relaxed text-ink-body">
                                         <p>
-                                            Profiles save <span class="font-bold text-icon-strong dark:text-white">every open plot
+                                            Profiles save <span class="font-bold text-icon-strong dark:text-white">every
+                                                open plot
                                                 tab</span>: selected signals, x-axis, display settings, zoom,
                                             annotations, and shapes for each one.
                                         </p>
                                         <p>
-                                            Use <code class="text-accent-500 font-mono">folder/name</code> to organise
-                                            profiles into sub-folders, e.g. <code class="text-accent-500 font-mono">arm-reach/baseline</code>. Folders are
+                                            Use <code class="font-mono text-accent-500">folder/name</code> to organise
+                                            profiles into sub-folders, e.g. <code
+                                                  class="font-mono text-accent-500">arm-reach/baseline</code>. Folders
+                                            are
                                             created automatically.
                                         </p>
                                         <p>
-                                            Profiles are stored globally in <code class="text-accent-500 font-mono">~/.mujoco-mojo/profiles/</code> and are
+                                            Profiles are stored globally in <code
+                                                  class="font-mono text-accent-500">~/.mujoco-mojo/profiles/</code> and
+                                            are
                                             available across all workdirs.
                                         </p>
                                         <p>
-                                            Loading a profile whose signals or axes are <span class="font-bold text-danger-500">not present in the current trial</span>
+                                            Loading a profile whose signals or axes are <span
+                                                  class="font-bold text-danger-500">not present in the current
+                                                trial</span>
                                             will be rejected to prevent an invalid plot state.
                                         </p>
                                         <p class="text-ink-muted italic">
-                                            Profiles that cannot be read or use signals this trial lacks are marked with a <span class="text-warning-500 not-italic">⚠</span> warning icon.
+                                            Profiles that cannot be read or use signals this trial lacks are marked with
+                                            a <span class="text-warning-500 not-italic">⚠</span> warning icon.
                                         </p>
                                     </div>
                                 </div>
@@ -1671,26 +1753,27 @@
                                        data-tour="Profile name"
                                        data-about="Names the profile to save, with folder/name for a folder"
                                        type="text"
-                                       x-model="profileNameDraft" aria-label="Profile name"
+                                       x-model="profileNameDraft"
+                                       aria-label="Profile name"
                                        @keydown.tab.prevent="accept()"
                                        @keydown.enter.stop="saveProfile()"
                                        @keydown.escape.stop="profileNameDraft = ''"
                                        placeholder="name or folder/name"
-                                       class="input-field flex-1 px-2 py-1.5" />
+                                       class="flex-1 input-field px-2 py-1.5" />
                                 <button @click="saveProfile()"
                                         data-tour="Save profile"
                                         data-about="Saves every open plot tab under that name"
                                         :disabled="!profileNameDraft.trim()"
-                                        class="btn btn-primary text-xs font-black uppercase tracking-wide disabled:opacity-40 disabled:cursor-not-allowed">
+                                        class="btn btn-primary text-xs font-black tracking-wide uppercase disabled:cursor-not-allowed disabled:opacity-40">
                                     Save
                                 </button>
                             </div>
                             <!-- directory suggestion hint - space always reserved -->
-                            <div class="mt-1 h-4.5 flex items-center gap-1.5 text-xs font-mono"
+                            <div class="mt-1 flex h-4.5 items-center gap-1.5 font-mono text-xs"
                                  data-tour-skip
                                  :class="suggestion ? 'visible' : 'invisible'">
                                 <button @click="accept()"
-                                        class="text-accent-500/40 hover:text-accent-500 truncate transition-colors"
+                                        class="truncate text-accent-500/40 transition-colors hover:text-accent-500"
                                         x-text="suggestion"></button>
                                 <kbd>Tab</kbd>
                             </div>
@@ -1719,12 +1802,12 @@
                                 {{ tree_expand_collapse_buttons('expandAllProfileFolders()', 'collapseAllProfileFolders()', "profileTreeRows.some(r => r.type === 'folder')") }}
                             </div>
                             <!-- filter suggestion hint - space always reserved -->
-                            <div class="mt-1 h-4.5 flex items-center gap-1.5 text-xs font-mono"
+                            <div class="mt-1 flex h-4.5 items-center gap-1.5 font-mono text-xs"
                                  data-tour-skip
                                  :class="searchSuggestion ? 'visible' : 'invisible'">
                                 <button type="button"
                                         @click="acceptSearch()"
-                                        class="text-accent-500/40 hover:text-accent-500 truncate transition-colors"
+                                        class="truncate text-accent-500/40 transition-colors hover:text-accent-500"
                                         x-text="searchSuggestion"></button>
                                 <kbd>Tab</kbd>
                             </div>
@@ -1736,7 +1819,7 @@
                              see tree_folder_row's comment in _macros.html for why. -->
                         <div data-tour="Profile list"
                              data-about="Lists the saved profiles, each to load or delete"
-                             class="max-h-80 overflow-y-auto overscroll-contain custom-scrollbar">
+                             class="custom-scrollbar max-h-80 overflow-y-auto overscroll-contain">
                             <template x-for="row in profileVisibleRows"
                                       :key="row.key">
                                 <div class="expander-body-wrap duration-100 ease-out"
@@ -1751,18 +1834,19 @@
                                             guide line (a flex sibling of this wrapper, not its descendant)
                                             stretch to the row's true full height instead of stopping short
                                             by the padding's own size at each row's top/bottom. #}
-                                            <div class="flex items-center gap-2 pr-2 rounded-lg hover:bg-chip dark:hover:bg-chip/50 group">
+                                            <div
+                                                 class="group flex items-center gap-2 rounded-lg pr-2 hover:bg-chip dark:hover:bg-chip/50">
                                                 {{ tree_indent_guides('row') }}
-                                                <div class="flex items-center gap-2 min-w-0 flex-1 py-2">
-                                                    <div class="flex-1 min-w-0 pl-1">
+                                                <div class="flex min-w-0 flex-1 items-center gap-2 py-2">
+                                                    <div class="min-w-0 flex-1 pl-1">
                                                         <div class="flex items-center gap-1.5">
-                                                            <p class="text-sm font-mono font-bold text-ink-strong truncate min-w-0"
+                                                            <p class="min-w-0 truncate font-mono text-sm font-bold text-ink-strong"
                                                                :title="row.item.name"
                                                                x-text="row.name"></p>
                                                             <template x-if="profileWarnings[row.item.name]">
                                                                 <span :title="profileWarnings[row.item.name]"
-                                                                      class="text-warning-500 shrink-0 cursor-help">
-                                                                    <svg class="w-3.5 h-3.5"
+                                                                      class="shrink-0 cursor-help text-warning-500">
+                                                                    <svg class="h-3.5 w-3.5"
                                                                          fill="none"
                                                                          stroke="currentColor"
                                                                          viewBox="0 0 24 24">
@@ -1774,17 +1858,18 @@
                                                                 </span>
                                                             </template>
                                                         </div>
-                                                        <p class="text-xs text-ink-muted font-mono"
-                                                           x-text="notifTimeAgo(row.item.modified, $store.dojo.notifTick)"></p>
+                                                        <p class="font-mono text-xs text-ink-muted"
+                                                           x-text="notifTimeAgo(row.item.modified, $store.dojo.notifTick)">
+                                                        </p>
                                                     </div>
                                                     <button @click="loadProfile(row.item.name)"
                                                             class="btn-secondary-sm shrink-0">
                                                         Load
                                                     </button>
                                                     <button @click="deleteProfile(row.item.name)"
-                                                    aria-label="Delete profile"
-                                                            class="text-ink-muted hover:text-danger-500 transition-colors shrink-0 opacity-0 group-hover:opacity-100">
-                                                        <svg class="w-3.5 h-3.5"
+                                                            aria-label="Delete profile"
+                                                            class="shrink-0 text-ink-muted opacity-0 transition-colors group-hover:opacity-100 hover:text-danger-500">
+                                                        <svg class="h-3.5 w-3.5"
                                                              fill="none"
                                                              stroke="currentColor"
                                                              viewBox="0 0 24 24">
@@ -1802,11 +1887,11 @@
                             </template>
 
                             <p x-show="profiles.length === 0"
-                               class="text-xs font-mono italic text-ink-disabled text-center py-4">
+                               class="py-4 text-center font-mono text-xs text-ink-disabled italic">
                                 No profiles saved yet
                             </p>
                             <p x-show="profiles.length > 0 && profileSearch && profileVisibleRows.every(r => r.hidden)"
-                               class="text-xs font-mono italic text-ink-disabled text-center py-4">
+                               class="py-4 text-center font-mono text-xs text-ink-disabled italic">
                                 No profiles match "<span x-text="profileSearch"></span>"
                             </p>
                         </div>
@@ -1840,7 +1925,7 @@
                         data-tour="Download Data or Image"
                         data-about="Exports the plot as an image, its data or a script"
                         title="Download Data or Image">
-                    <svg class="w-5 h-5"
+                    <svg class="h-5 w-5"
                          :class="downloadOpen ? 'text-accent-500' : ''"
                          fill="none"
                          stroke="currentColor"
@@ -1850,19 +1935,23 @@
                               stroke-width="2"
                               d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
-                    <span class="text-xs font-black uppercase tracking-tighter">Export</span>
+                    <span class="text-xs font-black tracking-tighter uppercase">Export</span>
                 </button>
 
                 <template x-teleport="body">
-                    <div data-tour-area="Download" data-tour-opener="Download Data or Image" x-show="downloadOpen" data-tour-when=""
+                    <div data-tour-area="Download"
+                         data-tour-opener="Download Data or Image"
+                         x-show="downloadOpen"
+                         data-tour-when=""
                          x-transition
                          @click.stop
                          @click.away="downloadOpen = false"
                          :style="`position:absolute;top:${downloadCoords.top}px;left:${downloadCoords.left}px;`"
-                         class="w-64 bg-surface border border-line rounded-xl shadow-2xl p-3 z-200"
+                         class="z-200 w-64 rounded-xl border border-line bg-surface p-3 shadow-2xl"
                          style="display:none;">
 
-                        <p class="text-base font-black uppercase text-ink-muted mb-3 tracking-widest border-b border-subtle pb-1">
+                        <p
+                           class="mb-3 border-b border-subtle pb-1 text-base font-black tracking-widest text-ink-muted uppercase">
                             Export Options</p>
 
                         <div class="space-y-1">
@@ -1872,9 +1961,10 @@
                                     data-about="Downloads the plot as a vector image"
                                     @mouseenter="hoveredExport = 'svg'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 SVG
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">INF</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">INF</span>
                             </button>
 
                             <button @click="downloadPlot('png', 1.5)"
@@ -1882,9 +1972,10 @@
                                     data-about="Downloads the plot as a 1080p image"
                                     @mouseenter="hoveredExport = 'png1080'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 PNG Image
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">1080p</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">1080p</span>
                             </button>
 
                             <button @click="downloadPlot('png', 3)"
@@ -1892,9 +1983,10 @@
                                     data-about="Downloads the plot as a 4K image"
                                     @mouseenter="hoveredExport = 'png4k'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 PNG High-DPI
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">4K</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">4K</span>
                             </button>
 
                             <button @click="downloadPlot('jpg', 1.5)"
@@ -1902,9 +1994,10 @@
                                     data-about="Downloads the plot as a smaller JPG image"
                                     @mouseenter="hoveredExport = 'jpg'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 JPG Compressed
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">1080p</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">1080p</span>
                             </button>
 
                             <div class="my-2 border-t border-subtle"></div>
@@ -1914,9 +2007,10 @@
                                     data-about="Downloads the plotted data as CSV, filters applied"
                                     @mouseenter="hoveredExport = 'csv'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 Filtered CSV
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">DATA</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">DATA</span>
                             </button>
 
                             <button @click="downloadJSON()"
@@ -1924,9 +2018,10 @@
                                     data-about="Downloads every plot tab's configuration as JSON, which can be dropped back on the page"
                                     @mouseenter="hoveredExport = 'json'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 Config JSON
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">CONFIG</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">CONFIG</span>
                             </button>
 
                             <button @click="copyTrendifyScript()"
@@ -1934,9 +2029,10 @@
                                     data-about="Copies a Python function that draws this plot"
                                     @mouseenter="hoveredExport = 'trendify'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 Trendify Script
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">PYTHON</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">PYTHON</span>
                             </button>
 
                             <button @click="downloadColumnManifest()"
@@ -1944,9 +2040,10 @@
                                     data-about="Downloads every signal of the trial with its unit and dimension"
                                     @mouseenter="hoveredExport = 'manifest'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 Column Manifest
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">COLUMNS</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">COLUMNS</span>
                             </button>
 
                             <button @click="downloadSensAIHistory(); downloadOpen = false"
@@ -1954,15 +2051,16 @@
                                     data-about="Downloads the SensAI chat"
                                     @mouseenter="hoveredExport = 'chat'"
                                     @mouseleave="hoveredExport = null"
-                                    class="w-full text-left px-2 py-1.5 text-xs font-mono font-bold btn btn-secondary flex items-center justify-between group">
+                                    class="btn group flex w-full items-center justify-between btn-secondary px-2 py-1.5 text-left font-mono text-xs font-bold">
                                 Chat History
-                                <span class="text-xs bg-well px-1 rounded text-ink-muted group-hover:text-accent-500">CHAT</span>
+                                <span
+                                      class="rounded bg-well px-1 text-xs text-ink-muted group-hover:text-accent-500">CHAT</span>
                             </button>
                             <!-- brief description of whichever export option is currently
                                  hovered, reserved at a fixed height so hovering different
                                  rows (longer/shorter descriptions) doesn't resize the panel -->
-                            <div class="mt-2 pt-2 border-t border-subtle min-h-8 flex items-center px-2">
-                                <p class="text-xs text-ink-muted leading-snug"
+                            <div class="mt-2 flex min-h-8 items-center border-t border-subtle px-2 pt-2">
+                                <p class="text-xs leading-snug text-ink-muted"
                                    x-text="exportDescriptions[hoveredExport] ?? ''"></p>
                             </div>
 

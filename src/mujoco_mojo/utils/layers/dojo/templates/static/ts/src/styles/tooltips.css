@@ -42,6 +42,8 @@
     visibility 0s linear calc(var(--tooltip-linger) + var(--tooltip-out));
 
   /* the pointer on it keeps it open, with no wait. one already gone takes no pointer */
+  /* Tailwind nests in `@utility`, which the scanner doesn't know */
+  /* stylelint-disable-next-line nesting-selector-no-missing-scoping-root */
   &:hover {
     --tooltip-wait: 0s;
     @apply tooltip-shown;
@@ -49,6 +51,7 @@
 
   /* hidden does not stop an SVG element with pointer-events: all, such as a Plotly chart's drag area,
      from being hovered, which would bring a closed tooltip back */
+  /* stylelint-disable-next-line nesting-selector-no-missing-scoping-root */
   &:not(:hover) svg * {
     pointer-events: none !important;
   }
@@ -67,15 +70,17 @@
 
   /* where one's display has just been set, there is no hidden state to move from */
   @starting-style {
+    /* stylelint-disable no-invalid-position-declaration */
     --tooltip-appear: 0;
     --tooltip-stay: 0;
     visibility: hidden;
+    /* stylelint-enable no-invalid-position-declaration */
   }
 }
 
 @layer components {
   /* add position and width classes per use */
   .tooltip-panel {
-    @apply panel tooltip-hidden group-hover:tooltip-shown absolute top-full mt-2 z-300;
+    @apply tooltip-hidden absolute top-full z-300 mt-2 panel group-hover:tooltip-shown;
   }
 }

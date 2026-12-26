@@ -16,7 +16,7 @@ import {
   type Point,
 } from "./geometry";
 import { icon, type IconName } from "./icons";
-import { findLink, findNode, framesOf, type LabNodeJson, type Slot } from "./graph";
+import { findLink, findNode, framesOf, type LabLinkJson, type LabNodeJson, type Slot } from "./graph";
 import { colorPanel } from "./color-panel";
 import { fontPanel } from "./font-panel";
 import type { MenuEntry, MenuPlace } from "./menu";
@@ -29,6 +29,8 @@ const PORT_REACH = 14;
 const HOVER_WAIT_MS = 250;
 const LONG_PRESS_MS = 500;
 const SCRUB_PIXELS = 4;
+// a node's controls, which work as themselves when pressed
+const CONTROLS = "input, textarea, a, .col-handle, .lab-choice, .lab-action, .lab-pick, .lab-toggle, .lab-fold, .lab-help";
 // LiteGraph's number for each shape, with its outline and title bar as drawn in the menu
 const SHAPES: [string, number, string][] = [
   ["Box", 1, "M2 2h20v14H2z"],
@@ -130,8 +132,9 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
   let drag: Drag | null = null;
   // where the pointer went down, to tell a click from a drag
   let down: Point = [0, 0];
-  // a port that was clicked, waiting for the one to wire it to
-  let armed: End | null = null;
+  // a port that was clicked, waiting for the one to wire it to. `off` is the wire that was lifted to make it wait,
+  // which stays in the graph until this one is put down
+  let armed: (End & { off?: LabLinkJson }) | null = null;
   let pointer: Point | null = null;
   let space = false;
   let hover: ReturnType<typeof setTimeout> | null = null;
@@ -220,17 +223,60 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
     if (!node || node.id === end.node) return null;
     if (side === "output") return node.outputs?.length ? { node: node.id, side, slot: 0 } : null;
     const inputs = node.inputs ?? [];
-    // an Inspector's first input is what its signals are plotted against
+    // an Inspector is deliberately the exception to taking the first free input: its first one, `x`, is what the
+    // signals are plotted against, so a signal dropped on it goes to a signal input and `x` is wired at its own port
     const first = kindOf(node.type) === "inspector" ? 1 : 0;
-    const free = inputs.findIndex((input, i) => i >= first && input.link == null);
+    // the input a lifted wire is still in counts as free, so putting it back on its node changes nothing
+    const free = inputs.findIndex((input, i) => i >= first && (input.link == null || input.link === armed?.off?.[0]));
     const slot = free >= 0 ? free : first;
     return inputs[slot] ? { node: node.id, side, slot } : null;
   }
 
-  function join(a: End, b: End): void {
+  function join(a: End, b: End, off?: Slot): void {
     if (a.side === b.side) return;
     const [from, to] = a.side === "output" ? [a, b] : [b, a];
-    editor.connect({ node: from.node, slot: from.slot }, { node: to.node, slot: to.slot });
+    editor.connect({ node: from.node, slot: from.slot }, { node: to.node, slot: to.slot }, off);
+  }
+
+  // the input a lifted wire is still in, unless the graph has changed under it
+  function liftedFrom(wire: LabLinkJson | undefined): Slot | undefined {
+    return wire && findLink(editor.graph(), wire[0]) === wire ? { node: wire[3], slot: wire[4] } : undefined;
+  }
+
+  // joins the waiting wire to `end`, taking it off where it was lifted from unless that is where it went back
+  function putDown(end: End): void {
+    const off = liftedFrom(armed!.off);
+    if (!(off && end.node === off.node && end.slot === off.slot)) join(armed!, end, off);
+    arm(null);
+  }
+
+  // gives up a waiting wire on empty canvas, which takes a lifted one off
+  function letGo(): void {
+    const off = liftedFrom(armed?.off);
+    if (off) editor.disconnect(off.node, off.slot);
+    arm(null);
+  }
+
+  // a click on a port waits for a second one. on a wired input it lifts that wire, as dragging from it would
+  function pickUp(end: End, at: Point): void {
+    const id = end.side === "input" ? findNode(editor.graph(), end.node)?.inputs?.[end.slot]?.link : null;
+    const wire = findLink(editor.graph(), id);
+    if (!wire) {
+      arm(end);
+      return;
+    }
+    arm({ node: wire[1], side: "output", slot: wire[2], off: wire });
+    aim(armed!, at, false);
+  }
+
+  // a click on a node while a wire waits joins the slot the preview shows. not for a drag of the node, a click that
+  // picks several nodes, or one on a control
+  function joinNode(event: MouseEvent, over: Element): void {
+    const at = local(event);
+    if (!armed || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (Math.hypot(at[0] - down[0], at[1] - down[1]) > SLOP || over.closest(`${CONTROLS}, [data-scrub], [data-resize]`)) return;
+    const landed = target(armed, toGraph(editor.transform(), at));
+    if (landed) putDown(landed);
   }
 
   const editNote = (id: number) => document.dispatchEvent(new CustomEvent("mojo:lab-note", { detail: { id } }));
@@ -254,8 +300,9 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
     editor.view.markPort(null);
   }
 
-  const arm = (end: End | null) => {
+  const arm = (end: typeof armed) => {
     armed = end;
+    editor.view.holdWire(end?.off ?? null);
     for (const port of root.querySelectorAll(".lab-armed")) port.classList.remove("lab-armed");
     if (!end) {
       dropAim();
@@ -404,6 +451,11 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
           );
         },
       },
+      {
+        label: "Select nodes inside",
+        icon: icon("selectAll"),
+        run: () => editor.select(editor.framed(framesOf(editor.graph())[index]!)),
+      },
       { label: "Remove frame", icon: icon("remove"), keys: combo("Del", "⌫"), run: () => editor.removeFrame(index) },
     ];
   }
@@ -518,9 +570,7 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
       return;
     }
     const scrub = over.closest<HTMLElement>("[data-scrub]");
-    // a control of a node works as itself
-    const control = "input, textarea, a, .col-handle, .lab-choice, .lab-action, .lab-pick, .lab-toggle, .lab-fold, .lab-help";
-    if (!scrub && over.closest(control)) {
+    if (!scrub && over.closest(CONTROLS)) {
       const node = nodeAt(over);
       if (node && !editor.selection.has(node.id)) editor.select([node.id]);
       return;
@@ -778,7 +828,7 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
       editor.commit();
     } else if (done.kind === "pan") {
       // a click on empty canvas lets a waiting wire go, and a pan does not
-      if (done.background && Math.hypot(at[0] - down[0], at[1] - down[1]) <= SLOP) arm(null);
+      if (done.background && Math.hypot(at[0] - down[0], at[1] - down[1]) <= SLOP) letGo();
     } else if (done.kind === "wire") {
       // a press that did not move is a click, which is handled as one below
       if (!done.moved) return;
@@ -841,10 +891,9 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
       // two clicks make a wire too. this waits for the click, since wiring redraws the port and a port that is
       // replaced while pressed is never clicked, which the tour waits for
       const end = over.closest(".lab-port") ? endAt(over) : null;
-      if (end && armed && armed.side !== end.side) {
-        join(armed, end);
-        arm(null);
-      } else if (end) arm(end);
+      if (end && armed && armed.side !== end.side) putDown(end);
+      else if (end) pickUp(end, graphPoint(event));
+      else if (armed && node) joinNode(event, over);
       const wire = over.closest(".lab-wire-middle") ? dataOf(over, "[data-link]", "link") : null;
       if (wire !== null) menu.open({ x: event.clientX, y: event.clientY }, wireMenu(wire, graphPoint(event)));
     },

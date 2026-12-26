@@ -12,8 +12,8 @@ addFilterToTemp takes, and `width` sizes the list #}
     <button @click="{{ open }} = !{{ open }}"
             data-tour="Add filter"
             data-about="Lists the filters that can be added"
-            class="btn-secondary flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors font-mono font-bold">
-        <svg class="w-3 h-3"
+            class="flex items-center gap-1 rounded-md btn-secondary px-2 py-1 font-mono text-xs font-bold transition-colors">
+        <svg class="h-3 w-3"
              fill="none"
              stroke="currentColor"
              viewBox="0 0 24 24">
@@ -29,24 +29,24 @@ addFilterToTemp takes, and `width` sizes the list #}
          data-about="Adds the filter picked from the list"
          data-tour-when="after pressing Add filter"
          x-transition
-         class="absolute right-0 top-full mt-1 {{ width }} bg-surface border border-line rounded-lg shadow-2xl z-700 max-h-72 overflow-y-auto custom-scrollbar">
+         class="absolute top-full right-0 mt-1 {{ width }} custom-scrollbar z-700 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl">
         <template x-for="group in groupedFilterSchemas"
                   :key="group.category">
             <div>
-                <div class="px-3 py-1 text-sm font-bold uppercase tracking-widest text-ink-muted bg-well sticky top-0"
+                <div class="sticky top-0 bg-well px-3 py-1 text-sm font-bold tracking-widest text-ink-muted uppercase"
                      x-text="group.category"></div>
                 <template x-for="schema in group.schemas"
                           :key="schema.type">
                     <button @click="addFilterToTemp({{ add_args }}); isDirty = true; {{ open }} = false; {{ expanded }} = (temp.filters ?? []).length - 1"
                             :disabled="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation')"
                             :class="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-control'"
-                            class="w-full text-left px-3 py-2.5 border-b last:border-none border-subtle">
-                        <span class="block text-xs font-mono font-black text-accent-500 uppercase mb-0.5"
+                            class="w-full border-b border-subtle px-3 py-2.5 text-left last:border-none">
+                        <span class="mb-0.5 block font-mono text-xs font-black text-accent-500 uppercase"
                               x-text="schema.type.replace(/_/g, ' ')"></span>
-                        <span class="block text-xs text-ink-secondary leading-snug"
+                        <span class="block text-xs leading-snug text-ink-secondary"
                               x-text="schema.description"></span>
                         <span x-show="schema.type === 'rotation' && (temp.filters ?? []).some(f => f.type === 'rotation')"
-                              class="block text-xs text-danger-500 font-mono mt-0.5">Only one per stack (use the Lab for
+                              class="mt-0.5 block font-mono text-xs text-danger-500">Only one per stack (use the Lab for
                             multiple)</span>
                     </button>
                 </template>
@@ -67,13 +67,14 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
         <!-- header row -->
         <div class="flex items-center gap-1.5 px-2 py-1.5">
             <!-- reorder -->
-            <div class="flex flex-col shrink-0">
-                <button @click="moveFilterInTemp(temp, fi, -1); isDirty = true" aria-label="Move filter up"
+            <div class="flex shrink-0 flex-col">
+                <button @click="moveFilterInTemp(temp, fi, -1); isDirty = true"
+                        aria-label="Move filter up"
                         data-tour="Move filter up"
                         data-about="Applies the filter earlier than the one above it"
                         :disabled="fi === 0"
-                        class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-end justify-center">
-                    <svg class="w-3 h-3"
+                        class="flex h-3.5 items-end justify-center text-ink-secondary transition-colors hover:text-accent-500 disabled:opacity-20">
+                    <svg class="h-3 w-3"
                          fill="none"
                          stroke="currentColor"
                          viewBox="0 0 24 24">
@@ -83,12 +84,13 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                               d="M5 15l7-7 7 7" />
                     </svg>
                 </button>
-                <button @click="moveFilterInTemp(temp, fi, 1); isDirty = true" aria-label="Move filter down"
+                <button @click="moveFilterInTemp(temp, fi, 1); isDirty = true"
+                        aria-label="Move filter down"
                         data-tour="Move filter down"
                         data-about="Applies the filter later than the one below it"
                         :disabled="fi >= (temp.filters ?? []).length - 1"
-                        class="text-ink-secondary hover:text-accent-500 disabled:opacity-20 transition-colors h-3.5 flex items-start justify-center">
-                    <svg class="w-3 h-3"
+                        class="flex h-3.5 items-start justify-center text-ink-secondary transition-colors hover:text-accent-500 disabled:opacity-20">
+                    <svg class="h-3 w-3"
                          fill="none"
                          stroke="currentColor"
                          viewBox="0 0 24 24">
@@ -100,20 +102,21 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                 </button>
             </div>
             <!-- type badge -->
-            <span class="text-xs font-mono font-black px-1.5 py-0.5 rounded bg-accent-500/10 text-accent-500 dark:text-accent-400 uppercase shrink-0"
+            <span class="shrink-0 rounded bg-accent-500/10 px-1.5 py-0.5 font-mono text-xs font-black text-accent-500 uppercase dark:text-accent-400"
                   x-text="f.type.replace(/_/g, ' ')"></span>
             <!-- param summary -->
-            <span class="flex-1 text-xs font-mono text-ink-secondary truncate min-w-0"
+            <span class="min-w-0 flex-1 truncate font-mono text-xs text-ink-secondary"
                   x-text="getFilterSummary(f)"></span>
             <!-- expand params -->
-            <button @click="{{ expanded }} = ({{ expanded }} === fi) ? null : fi" aria-label="Filter settings"
+            <button @click="{{ expanded }} = ({{ expanded }} === fi) ? null : fi"
+                    aria-label="Filter settings"
                     data-tour="Filter settings"
                     data-about="Shows the values the filter takes"
                     data-tour-when="for a filter with settings"
                     x-show="(getFilterSchema(f.type)?.params ?? []).length > 0"
                     :class="{{ expanded }} === fi ? 'text-accent-500' : 'text-ink-secondary'"
-                    class="hover:text-accent-500 transition-colors shrink-0">
-                <svg class="w-3.5 h-3.5 transition-transform"
+                    class="shrink-0 transition-colors hover:text-accent-500">
+                <svg class="h-3.5 w-3.5 transition-transform"
                      :class="{{ expanded }} === fi ? 'rotate-180' : ''"
                      fill="none"
                      stroke="currentColor"
@@ -125,13 +128,14 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                 </svg>
             </button>
             <!-- enable toggle -->
-            <button @click="f.enabled = (f.enabled !== false) ? false : true; isDirty = true" aria-label="Turn filter on or off"
+            <button @click="f.enabled = (f.enabled !== false) ? false : true; isDirty = true"
+                    aria-label="Turn filter on or off"
                     data-tour="Turn filter on or off"
                     data-about="Keeps the filter in the stack but skips it when off"
                     :class="f.enabled !== false ? 'text-accent-500' : 'text-ink-disabled'"
                     :title="f.enabled !== false ? 'Disable filter' : 'Enable filter'"
-                    class="transition-colors shrink-0">
-                <svg class="w-3.5 h-3.5"
+                    class="shrink-0 transition-colors">
+                <svg class="h-3.5 w-3.5"
                      viewBox="0 0 24 24"
                      fill="none"
                      stroke="currentColor">
@@ -143,12 +147,13 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                 </svg>
             </button>
             <!-- duplicate -->
-            <button @click="duplicateFilterInTemp(temp, fi); isDirty = true; {{ expanded }} = fi + 1" aria-label="Duplicate filter"
+            <button @click="duplicateFilterInTemp(temp, fi); isDirty = true; {{ expanded }} = fi + 1"
+                    aria-label="Duplicate filter"
                     data-tour="Duplicate filter"
                     data-about="Adds a copy of the filter below it"
                     title="Duplicate filter"
-                    class="text-ink-secondary hover:text-accent-500 transition-colors shrink-0">
-                <svg class="w-3.5 h-3.5"
+                    class="shrink-0 text-ink-secondary transition-colors hover:text-accent-500">
+                <svg class="h-3.5 w-3.5"
                      fill="none"
                      stroke="currentColor"
                      viewBox="0 0 24 24">
@@ -165,11 +170,12 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                 </svg>
             </button>
             <!-- delete -->
-            <button @click="removeFilterFromTemp(temp, fi); isDirty = true; if({{ expanded }} === fi) {{ expanded }} = null" aria-label="Remove filter"
+            <button @click="removeFilterFromTemp(temp, fi); isDirty = true; if({{ expanded }} === fi) {{ expanded }} = null"
+                    aria-label="Remove filter"
                     data-tour="Remove filter"
                     data-about="Takes the filter out of the stack"
-                    class="text-ink-secondary hover:text-danger-500 transition-colors shrink-0">
-                <svg class="w-3.5 h-3.5"
+                    class="shrink-0 text-ink-secondary transition-colors hover:text-danger-500">
+                <svg class="h-3.5 w-3.5"
                      fill="none"
                      stroke="currentColor"
                      viewBox="0 0 24 24">
@@ -186,35 +192,38 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
              data-about="Sets the values the filter takes"
              data-tour-when="after pressing Filter settings"
              x-transition
-             class="px-3 pb-2 pt-1 border-t border-subtle space-y-2">
+             class="space-y-2 border-t border-subtle px-3 pt-1 pb-2">
             <template x-for="param in (getFilterSchema(f.type)?.params ?? [])"
                       :key="param.name">
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-mono text-ink-secondary uppercase tracking-wide w-20 shrink-0"
+                    <span class="w-20 shrink-0 font-mono text-xs tracking-wide text-ink-secondary uppercase"
                           x-text="param.name"></span>
                     {{ field_help_icon("plotFilterFieldHelp(f.type, param.name)", teleport=True) }}
                     <template x-if="param.type === 'int'">
                         <input type="text"
-                               :value="f[param.name]" :aria-label="param.name"
+                               :value="f[param.name]"
+                               :aria-label="param.name"
                                @keydown="!/^[0-9]$/.test($event.key) && !['Backspace','Delete','ArrowLeft','ArrowRight','Tab','Enter'].includes($event.key) && $event.preventDefault()"
                                @change="setFilterParamOnTemp(temp, fi, param.name, parseInt($event.target.value)); isDirty = true"
                                inputmode="numeric"
-                               class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right" />
+                               class="min-w-0 flex-1 input-field px-2 py-1 text-right text-xs" />
                     </template>
                     <template x-if="param.type === 'float'">
                         <input type="text"
-                               :value="f[param.name]" :aria-label="param.name"
+                               :value="f[param.name]"
+                               :aria-label="param.name"
                                @keydown.enter.prevent="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; $event.target.value = v ?? ''; } else $event.target.select()"
                                @blur="const v = readFilterNumber($event.target.value, param.nullable); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
-                               class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right"
+                               class="min-w-0 flex-1 input-field px-2 py-1 text-right text-xs"
                                title="Supports arithmetic: e.g. 180/pi, sqrt(2), sin(0.5)" />
                     </template>
                     {{ filter_col_value() }}
                     <template x-if="param.type === 'bool'">
                         <input type="checkbox"
-                               :checked="f[param.name]" :aria-label="param.name"
+                               :checked="f[param.name]"
+                               :aria-label="param.name"
                                @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.checked); isDirty = true"
-                               class="rounded accent-accent-500 w-4 h-4" />
+                               class="h-4 w-4 rounded accent-accent-500" />
                     </template>
                     <!-- UnitFilter dropdowns for fromUnit / toUnit -->
                     <template x-if="param.type === 'string' && f.type === 'unit'"
@@ -229,7 +238,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                     class="dropdown-trigger-sm">
                                 <span class="text-xs"
                                       x-text="f[param.name] || '- select -'"></span>
-                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
                                      :class="uOpen ? 'rotate-180' : ''"
                                      fill="none"
                                      stroke="currentColor"
@@ -251,10 +260,10 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                      @click.stop
                                      @click.away="uOpen = false"
                                      :style="`position:absolute;top:${uCoords.top}px;left:${uCoords.left}px;width:14rem;`"
-                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800 max-h-72 overflow-y-auto custom-scrollbar"
+                                     class="custom-scrollbar z-800 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl"
                                      style="display:none;">
                                     <button @click="setFilterParamOnTemp(temp, fi, param.name, ''); isDirty = true; uOpen = false"
-                                            class="w-full text-left px-3 py-1 text-xs font-mono italic border-b border-subtle text-ink-muted hover:bg-control">
+                                            class="w-full border-b border-subtle px-3 py-1 text-left font-mono text-xs text-ink-muted italic hover:bg-control">
                                         - select -
                                     </button>
                                     {{ grouped_options("getUnitOptions(getFilterSchema('unit')?.unit_groups, param.name === 'toUnit' ? f['fromUnit'] : f['toUnit'], columnMetadata[" ~ column ~ "]?.dimension)", "units", "unit",
@@ -268,15 +277,17 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                     <!-- regular string input for non-unit params -->
                     <template x-if="param.type === 'string' && f.type !== 'unit'">
                         <input type="text"
-                               :value="f[param.name]" :aria-label="param.name"
+                               :value="f[param.name]"
+                               :aria-label="param.name"
                                @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
-                               class="input-field flex-1 px-2 py-1 text-xs" />
+                               class="flex-1 input-field px-2 py-1 text-xs" />
                     </template>
                     <!-- select dropdown for enum params -->
                     <template x-if="param.type === 'select'">
-                        <select :value="f[param.name]" :aria-label="param.name"
+                        <select :value="f[param.name]"
+                                :aria-label="param.name"
                                 @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value); isDirty = true"
-                                class="input-field flex-1 px-2 py-1 text-xs">
+                                class="flex-1 input-field px-2 py-1 text-xs">
                             <template x-for="opt in (param.options ?? [])"
                                       :key="opt">
                                 <option :value="opt"
@@ -288,7 +299,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                     <!-- column reference dropdown -->
                     <template x-if="param.type === 'col'"
                               data-tour-when="for a filter that takes a signal">
-                        <div class="flex-1 relative"
+                        <div class="relative flex-1"
                              x-data="{ cOpen: false, cSearch: '', cCoords: { top: 0, left: 0, width: 0 } }"
                              @click.away="cOpen = false">
                             <button x-ref="cBtn"
@@ -296,9 +307,9 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                     data-about="Picks the signal {{ whose }} works against"
                                     @click="const r = $refs.cBtn.getBoundingClientRect(); cCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; cOpen = !cOpen"
                                     class="dropdown-trigger-sm">
-                                <span class="text-xs truncate"
+                                <span class="truncate text-xs"
                                       x-text="f[param.name] || '- none -'"></span>
-                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
                                      :class="cOpen ? 'rotate-180' : ''"
                                      fill="none"
                                      stroke="currentColor"
@@ -320,25 +331,27 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                      @click.stop
                                      @click.away="cOpen = false"
                                      :style="`position:absolute;top:${cCoords.top}px;left:${cCoords.left}px;width:14rem;`"
-                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     class="z-800 rounded-lg border border-line bg-surface shadow-2xl"
                                      style="display:none;">
-                                    <div class="p-1.5 border-b border-subtle">
+                                    <div class="border-b border-subtle p-1.5">
                                         <input type="text"
-                                               x-model="cSearch" aria-label="Filter signals"
+                                               x-model="cSearch"
+                                               aria-label="Filter signals"
                                                placeholder="Filter..."
-                                               class="input-field w-full px-2 py-1 text-xs" />
+                                               class="w-full input-field px-2 py-1 text-xs" />
                                     </div>
-                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                    <div class="custom-scrollbar max-h-48 overflow-y-auto"
+                                         data-tour-skip>
                                         <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; cOpen = false"
                                                 :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
-                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                                class="w-full border-b border-subtle px-3 py-1.5 text-left font-mono text-xs italic">
                                             - none (use dt) -
                                         </button>
                                         <template x-for="c in [...columns.filter(c => !cSearch || c.toLowerCase().includes(cSearch.toLowerCase()))].sort((a,b) => a==='time' ? -1 : b==='time' ? 1 : 0)"
                                                   :key="c">
                                             <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; cOpen = false"
                                                     :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    class="w-full truncate border-b border-subtle px-3 py-1 text-left font-mono text-xs last:border-none"
                                                     x-text="c">
                                             </button>
                                         </template>
@@ -349,7 +362,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                     </template>
                     <template x-if="param.type === 'quat_col'"
                               data-tour-when="for a filter that takes a quaternion">
-                        <div class="flex-1 relative"
+                        <div class="relative flex-1"
                              x-data="{ qOpen: false, qSearch: '', qCoords: { top: 0, left: 0, width: 0 } }"
                              @click.away="qOpen = false">
                             <button x-ref="qBtn"
@@ -357,9 +370,9 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                     data-about="Picks the quaternion {{ whose }} rotates by"
                                     @click="const r = $refs.qBtn.getBoundingClientRect(); qCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; qOpen = !qOpen"
                                     class="dropdown-trigger-sm">
-                                <span class="text-xs truncate"
+                                <span class="truncate text-xs"
                                       x-text="f[param.name] || '- select -'"></span>
-                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
                                      :class="qOpen ? 'rotate-180' : ''"
                                      fill="none"
                                      stroke="currentColor"
@@ -381,30 +394,32 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                      @click.stop
                                      @click.away="qOpen = false"
                                      :style="`position:absolute;top:${qCoords.top}px;left:${qCoords.left}px;width:14rem;`"
-                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     class="z-800 rounded-lg border border-line bg-surface shadow-2xl"
                                      style="display:none;">
-                                    <div class="p-1.5 border-b border-subtle">
+                                    <div class="border-b border-subtle p-1.5">
                                         <input type="text"
-                                               x-model="qSearch" aria-label="Filter orientations"
+                                               x-model="qSearch"
+                                               aria-label="Filter orientations"
                                                placeholder="Filter..."
-                                               class="input-field w-full px-2 py-1 text-xs" />
+                                               class="w-full input-field px-2 py-1 text-xs" />
                                     </div>
-                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                    <div class="custom-scrollbar max-h-48 overflow-y-auto"
+                                         data-tour-skip>
                                         <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; qOpen = false"
                                                 :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
-                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                                class="w-full border-b border-subtle px-3 py-1.5 text-left font-mono text-xs italic">
                                             - none (no rotation) -
                                         </button>
                                         <template x-for="c in availableQuats.filter(c => !qSearch || c.toLowerCase().includes(qSearch.toLowerCase()))"
                                                   :key="c">
                                             <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; qOpen = false"
                                                     :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    class="w-full truncate border-b border-subtle px-3 py-1 text-left font-mono text-xs last:border-none"
                                                     x-text="c">
                                             </button>
                                         </template>
                                         <p x-show="availableQuats.length === 0"
-                                           class="px-3 py-2 text-xs font-mono italic text-ink-secondary">
+                                           class="px-3 py-2 font-mono text-xs text-ink-secondary italic">
                                             No quaternions available</p>
                                     </div>
                                 </div>
@@ -413,7 +428,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                     </template>
                     <template x-if="param.type === 'vec_col'"
                               data-tour-when="for a filter that takes a vector">
-                        <div class="flex-1 relative"
+                        <div class="relative flex-1"
                              x-data="{ oOpen: false, oSearch: '', oCoords: { top: 0, left: 0, width: 0 } }"
                              @click.away="oOpen = false">
                             <button x-ref="oBtn"
@@ -421,9 +436,9 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                     data-about="Picks the vector {{ whose }} measures from"
                                     @click="const r = $refs.oBtn.getBoundingClientRect(); oCoords = { top: r.bottom + window.mojoScrollY() + 2, left: r.left + window.mojoScrollX(), width: r.width }; oOpen = !oOpen"
                                     class="dropdown-trigger-sm">
-                                <span class="text-xs truncate"
+                                <span class="truncate text-xs"
                                       x-text="f[param.name] || '- none -'"></span>
-                                <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+                                <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
                                      :class="oOpen ? 'rotate-180' : ''"
                                      fill="none"
                                      stroke="currentColor"
@@ -445,30 +460,32 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
                                      @click.stop
                                      @click.away="oOpen = false"
                                      :style="`position:absolute;top:${oCoords.top}px;left:${oCoords.left}px;width:14rem;`"
-                                     class="bg-surface border border-line rounded-lg shadow-2xl z-800"
+                                     class="z-800 rounded-lg border border-line bg-surface shadow-2xl"
                                      style="display:none;">
-                                    <div class="p-1.5 border-b border-subtle">
+                                    <div class="border-b border-subtle p-1.5">
                                         <input type="text"
-                                               x-model="oSearch" aria-label="Filter origins"
+                                               x-model="oSearch"
+                                               aria-label="Filter origins"
                                                placeholder="Filter..."
-                                               class="input-field w-full px-2 py-1 text-xs" />
+                                               class="w-full input-field px-2 py-1 text-xs" />
                                     </div>
-                                    <div class="max-h-48 overflow-y-auto custom-scrollbar" data-tour-skip>
+                                    <div class="custom-scrollbar max-h-48 overflow-y-auto"
+                                         data-tour-skip>
                                         <button @click="setFilterParamOnTemp(temp, fi, param.name, null); isDirty = true; oOpen = false"
                                                 :class="!f[param.name] ? 'bg-accent-500 text-white font-bold' : 'text-ink-muted hover:bg-control'"
-                                                class="w-full text-left px-3 py-1.5 text-xs font-mono border-b border-subtle italic">
+                                                class="w-full border-b border-subtle px-3 py-1.5 text-left font-mono text-xs italic">
                                             - none (no translation) -
                                         </button>
                                         <template x-for="c in rotateableVectors.filter(c => !oSearch || c.toLowerCase().includes(oSearch.toLowerCase()))"
                                                   :key="c">
                                             <button @click="setFilterParamOnTemp(temp, fi, param.name, c); isDirty = true; oOpen = false"
                                                     :class="f[param.name] === c ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
-                                                    class="w-full text-left px-3 py-1 text-xs font-mono border-b last:border-none border-subtle truncate"
+                                                    class="w-full truncate border-b border-subtle px-3 py-1 text-left font-mono text-xs last:border-none"
                                                     x-text="c">
                                             </button>
                                         </template>
                                         <p x-show="rotateableVectors.length === 0"
-                                           class="px-3 py-2 text-xs font-mono italic text-ink-secondary">
+                                           class="px-3 py-2 font-mono text-xs text-ink-secondary italic">
                                             No vectors available</p>
                                     </div>
                                 </div>
@@ -481,7 +498,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
     </div>
 </template>
 <p x-show="(temp.filters ?? []).length === 0"
-   class="text-xs font-mono italic text-ink-secondary text-center py-2 border border-dashed border-control rounded-md">
+   class="rounded-md border border-dashed border-control py-2 text-center font-mono text-xs text-ink-secondary italic">
     No filters - raw signal
 </p>
 {% endmacro %}

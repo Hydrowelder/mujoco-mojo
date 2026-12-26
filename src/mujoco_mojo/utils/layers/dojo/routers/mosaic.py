@@ -709,7 +709,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
             "trial_id": trial_id,
             "prev_id": prev_id,
             "next_id": next_id,
-            "external_url": f"http://{server_ip}:{port}",
+            "external_url": f"http://{server_ip}:{port}",  # NOSONAR(S5332) the Dojo serves only http
             "show_quick_filters": MujocoMojoSettings().dojo.show_quick_filters,
             "lab_editor_types": editor_catalog(),
         },

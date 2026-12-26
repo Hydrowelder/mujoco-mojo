@@ -1,6 +1,7 @@
-{# the type of a distribution, colored by whether it is discrete. entry is an expression of the page #}
+{# the type of a distribution, colored by whether it is discrete. entry is an expression of the page. the badge cuts its
+own text, since an ellipsis takes the color of the element that cuts, which would otherwise be the cell's #}
 {% macro dist_type_badge(entry) %}
-<span class="px-1.5 py-0.5 rounded text-xs font-semibold uppercase tracking-wide whitespace-nowrap"
+<span class="inline-block max-w-full truncate rounded px-1.5 py-0.5 align-middle text-xs font-semibold tracking-wide uppercase"
       :class="{{ entry }}.is_discrete
       ? 'bg-secondary-100 dark:bg-secondary-900/40 text-secondary-700 dark:text-secondary-300'
       : 'bg-accent-100 dark:bg-accent-900/40 text-accent-700 dark:text-accent-300'"
@@ -17,15 +18,17 @@ place of the label's #}
 <template x-for="(group, at) in {{ groups }}"
           :key="at">
     <div data-tour-skip>
-        <div class="px-2 pt-1.5 pb-0.5 text-sm font-black uppercase text-ink-secondary tracking-widest bg-well sticky top-0"
+        <div class="sticky top-0 bg-well px-2 pt-1.5 pb-0.5 text-sm font-black tracking-widest text-ink-secondary uppercase"
              x-text="group.label"></div>
         <template x-for="{{ item }} in group.{{ items }}"
                   :key="{{ key or item }}">
             <button type="button"
-                    class="w-full text-left px-3 py-1 {{ size }} font-mono truncate border-b last:border-none border-subtle cursor-pointer"
+                    class="w-full px-3 py-1 text-left {{ size }} cursor-pointer truncate border-b border-subtle font-mono last:border-none"
                     :class="{{ active }} ? 'bg-accent-500 text-white font-bold' : 'text-ink-body hover:bg-control'"
                     {% if tip %}@mouseenter="{{ tip }}"
-                    @mouseleave="{{ untip }}"{% elif label %}:title="{{ label }}"{% endif %}
+                    @mouseleave="{{ untip }}"
+                    {% elif label %}:title="{{ label }}"
+                    {% endif %}
                     @click="{{ pick }}"
                     x-text="{{ label or item }}"></button>
         </template>
@@ -38,7 +41,7 @@ correlation matrix have. options, selected (null is all), counts, toggle, pick_a
 of the page. item names the loop's variable, which toggle and label use. noun is what the button counts, and width sizes
 the menu #}
 {% macro facet_filter(options, selected, counts, toggle, pick_all, pick_none, noun, item, label="", width="w-44") %}
-<div class="w-full px-1 py-1 relative"
+<div class="relative w-full px-1 py-1"
      data-tour="Filter by {{ noun }}"
      data-about="Narrows the list to the {{ noun }} you tick"
      x-data="{ open: false, coords: { top: 0, left: 0 } }"
@@ -46,13 +49,13 @@ the menu #}
     <button type="button"
             x-ref="facetButton"
             @click="const r = $refs.facetButton.getBoundingClientRect(); coords = { top: r.bottom + window.mojoScrollY() + 4, left: r.left + window.mojoScrollX() }; open = !open"
-            class="w-full inline-flex items-center justify-between gap-1 bg-well border border-control rounded-md px-1.5 py-1 text-xs font-mono text-ink-strong">
+            class="inline-flex w-full items-center justify-between gap-1 rounded-md border border-control bg-well px-1.5 py-1 font-mono text-xs text-ink-strong">
         <span class="truncate"
               x-text="{{ selected }} === null
               ? {{ options }}.length + ' {{ noun }}'
               : {{ selected }}.length === 1 ? (({{ item }}) => {{ label or item }})({{ selected }}[0])
               : {{ selected }}.length + ' / ' + {{ options }}.length"></span>
-        <svg class="w-2.5 h-2.5 shrink-0 transition-transform"
+        <svg class="h-2.5 w-2.5 shrink-0 transition-transform"
              :class="open ? 'rotate-180' : ''"
              fill="none"
              stroke="currentColor"
@@ -71,32 +74,35 @@ the menu #}
              data-tour-opener="Filter by {{ noun }}"
              data-tour-when="after pressing Filter by {{ noun }}"
              :style="`position:absolute; top:${coords.top}px; left:${coords.left}px;`"
-             class="bg-surface border border-line rounded-lg shadow-2xl overflow-hidden z-350 {{ width }}"
+             class="z-350 overflow-hidden rounded-lg border border-line bg-surface shadow-2xl {{ width }}"
              style="display:none;">
-            <div class="flex items-center gap-1 px-2 py-1 border-b border-subtle">
+            <div class="flex items-center gap-1 border-b border-subtle px-2 py-1">
                 <button type="button"
                         data-tour="Tick all {{ noun }}"
                         data-about="Ticks every one of the {{ noun }} in the list"
                         @click.stop="{{ pick_all }}"
-                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-accent-600 dark:text-accent-400 hover:bg-accent-500/10">
+                        class="flex-1 rounded px-1.5 py-0.5 text-xs font-bold tracking-wide text-accent-600 uppercase hover:bg-accent-500/10 dark:text-accent-400">
                     All
                 </button>
                 <button type="button"
                         data-tour="Untick all {{ noun }}"
                         data-about="Unticks every one of the {{ noun }} in the list"
                         @click.stop="{{ pick_none }}"
-                        class="flex-1 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wide text-danger-500 hover:bg-danger-500/10">
+                        class="flex-1 rounded px-1.5 py-0.5 text-xs font-bold tracking-wide text-danger-500 uppercase hover:bg-danger-500/10">
                     None
                 </button>
             </div>
-            <div class="max-h-56 overflow-y-auto overscroll-contain custom-scrollbar" data-tour-skip>
+            <div class="custom-scrollbar max-h-56 overflow-y-auto overscroll-contain"
+                 data-tour-skip>
                 <template x-for="{{ item }} in {{ options }}"
                           :key="{{ item }}">
-                    <label class="flex items-center gap-2 cursor-pointer px-3 py-1.5 text-sm font-mono text-ink-strong hover:bg-chip">
+                    <label
+                           class="flex cursor-pointer items-center gap-2 px-3 py-1.5 font-mono text-sm text-ink-strong hover:bg-chip">
                         <input type="checkbox"
                                :checked="{{ selected }} === null || {{ selected }}.includes({{ item }})"
+                               :aria-label="`${ {{ label or item }} } (${ {{ counts }}[{{ item }}] ?? 0 })`"
                                @click.stop="{{ toggle }}"
-                               class="rounded w-3 h-3 border-control accent-accent-500" />
+                               class="h-3 w-3 rounded border-control accent-accent-500" />
                         <span class="flex-1 truncate"
                               x-text="{{ label or item }}"></span>
                         <span class="text-xs text-ink-muted tabular-nums"
@@ -130,11 +136,11 @@ font-normal on the tooltip's own text counteracts the uppercase/
 tracking-widest styling every caller's <label> already has - CSS
     text-transform inherits into this icon's tooltip since it's nested
     inside that same label. #}
-    {# large (teleported icons only) is a bigger icon and panel, kept on screen: it stays inside the window's
+{# large (teleported icons only) is a bigger icon and panel, kept on screen: it stays inside the window's
     right edge and opens upward in the lower half. #}
-    {% macro field_help_icon(help_expr, teleport=False, large=False) %}
-    {% if teleport %}
-    {# Same icon/tooltip, but for a spot nested inside a scrolling ancestor
+{% macro field_help_icon(help_expr, teleport=False, large=False) %}
+{% if teleport %}
+{# Same icon/tooltip, but for a spot nested inside a scrolling ancestor
     (e.g. _series_panel.html's X-Axis filter panel, whose filter stack is a
     max-h-80 overflow-y-auto list) where the plain CSS version below gets
     clipped by that ancestor instead of floating over the whole popout - a
@@ -145,44 +151,44 @@ tracking-widest styling every caller's <label> already has - CSS
     their (click-toggled) dropdown panels - adapted here to a hover trigger
     since @mouseenter/@mouseleave replace peer-hover once the tooltip is no
     longer a CSS sibling of the icon. #}
-    <span class="cursor-help relative inline-flex"
-          x-show="{{ help_expr }}"
-          x-data="{ _tOpen: false, _tAbove: false, _tCoords: { top: 0, left: 0 } }"
-          @mouseenter="const r = $el.getBoundingClientRect(); _tAbove = {{ 'r.top > window.innerHeight / 2' if large else 'false' }}; _tCoords = { top: _tAbove ? r.top - 4 : r.bottom + 4, left: {{ 'Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 336))' if large else 'r.left' }} }; _tOpen = true"
-          @mouseleave="_tOpen = false">
-        <svg class="{{ 'w-4 h-4' if large else 'w-3 h-3' }} text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
-             fill="none"
-             stroke="currentColor"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2.5"
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <template x-teleport="body">
-            {# fixed, so one left hidden never makes the page longer. a click in it, as when selecting its text,
+<span class="relative inline-flex cursor-help"
+      x-show="{{ help_expr }}"
+      x-data="{ _tOpen: false, _tAbove: false, _tCoords: { top: 0, left: 0 } }"
+      @mouseenter="const r = $el.getBoundingClientRect(); _tAbove = {{ 'r.top > window.innerHeight / 2' if large else 'false' }}; _tCoords = { top: _tAbove ? r.top - 4 : r.bottom + 4, left: {{ 'Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 336))' if large else 'r.left' }} }; _tOpen = true"
+      @mouseleave="_tOpen = false">
+    <svg class="{{ 'w-4 h-4' if large else 'w-3 h-3' }} text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+         fill="none"
+         stroke="currentColor"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.5"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+    <template x-teleport="body">
+        {# fixed, so one left hidden never makes the page longer. a click in it, as when selecting its text,
             must not close the popover that holds the icon #}
-            <div :class="_tOpen ? 'tooltip-shown' : 'tooltip-hidden'"
-                 @click.stop
-                 :style="`top:${_tCoords.top}px;left:${_tCoords.left}px;translate:${_tAbove ? '0 -100%' : 'none'};`"
-                 class="panel fixed {{ 'w-80 text-sm' if large else 'w-56 text-xs' }} z-800 normal-case tracking-normal font-normal text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
-                 x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
-        </template>
-    </span>
-    {% else %}
-    {# peer-hover, so the icon alone opens it and not whatever surrounds the icon #}
-    <span class="cursor-help relative inline-flex"
-          x-show="{{ help_expr }}">
-        <svg class="peer w-3 h-3 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
-             fill="none"
-             stroke="currentColor"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2.5"
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        {# renderMarkdown() is the same shared $store.dojo helper the settings
+        <div :class="_tOpen ? 'tooltip-shown' : 'tooltip-hidden'"
+             @click.stop
+             :style="`top:${_tCoords.top}px;left:${_tCoords.left}px;translate:${_tAbove ? '0 -100%' : 'none'};`"
+             class="fixed panel {{ 'w-80 text-sm' if large else 'w-56 text-xs' }} z-800 leading-relaxed font-normal tracking-normal text-ink-body normal-case [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
+             x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
+    </template>
+</span>
+{% else %}
+{# peer-hover, so the icon alone opens it and not whatever surrounds the icon #}
+<span class="relative inline-flex cursor-help"
+      x-show="{{ help_expr }}">
+    <svg class="peer h-3 w-3 text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+         fill="none"
+         stroke="currentColor"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.5"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+    {# renderMarkdown() is the same shared $store.dojo helper the settings
         panel's own tooltip already renders through (lib/settings-panel.ts,
         via marked) - descriptions carry real markdown (backtick-wrapped
         defaults like "Default: `3`.", the odd bulleted list), and it was
@@ -191,56 +197,56 @@ tracking-widest styling every caller's <label> already has - CSS
         renderer here instead of standing up a second one; md-inline-code
         (main.css) mirrors _settings_panel.html's own tooltip styling so a
         code span reads identically in both places. #}
-        <div class="tooltip-panel peer-hover:tooltip-shown left-1/2 -translate-x-1/2 w-56 normal-case tracking-normal font-normal text-xs text-ink-body leading-relaxed [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
-             x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
-    </span>
-    {% endif %}
-    {% endmacro %}
+    <div class="tooltip-panel left-1/2 w-56 -translate-x-1/2 text-xs leading-relaxed font-normal tracking-normal text-ink-body normal-case peer-hover:tooltip-shown [&_code]:md-inline-code [&_p]:mb-2 [&_p:last-child]:mb-0"
+         x-html="$store.dojo.renderMarkdown({{ help_expr }})"></div>
+</span>
+{% endif %}
+{% endmacro %}
 
-    {# how a requirement was checked (every, terminate, latch), shown on hover on the trial page and the Mosaic.
+{# how a requirement was checked (every, terminate, latch), shown on hover on the trial page and the Mosaic.
     rows_expr is an Alpine expression for lib/requirement-settings.ts's rows. The panel is teleported to <body>
     (not CSS group-hover) so it escapes a table that clips it. It hangs left of the icon, for one at the right of
     its row, or with align_left right of it. #}
-    {% macro requirement_settings_icon(rows_expr, align_left=False) %}
-    <div class="shrink-0 mt-0.5"
-         x-data="{ infoOpen: false, infoCoords: { top: 0, left: 0 } }">
-        <svg x-ref="infoIcon"
-             @mouseenter="const r = $refs.infoIcon.getBoundingClientRect(); infoCoords = { top: r.bottom + 6, left: {{ 'r.left' if align_left else 'r.right - 224' }} }; infoOpen = true"
-             @mouseleave="infoOpen = false"
-             class="w-4 h-4 text-ink-muted hover:text-accent-500 dark:hover:text-accent-400 cursor-help transition-colors"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             viewBox="0 0 24 24">
-            <circle cx="12"
-                    cy="12"
-                    r="10" />
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M12 16v-4m0-4h.01" />
-        </svg>
-        <template x-teleport="body">
-            <div :class="infoOpen ? 'tooltip-shown' : 'tooltip-hidden'"
-                 @click.stop
-                 :style="`top:${infoCoords.top}px;left:${infoCoords.left}px;`"
-                 class="panel fixed w-56 z-800 text-xs font-normal normal-case tracking-normal">
-                <div class="space-y-1.5">
-                    <template x-for="row in {{ rows_expr }}"
-                              :key="row.label">
-                        <div class="flex justify-between items-center gap-3">
-                            <span class="text-ink-muted"
-                                  x-text="row.label"></span>
-                            <span :class="row.tone"
-                                  x-text="row.value"></span>
-                        </div>
-                    </template>
-                </div>
+{% macro requirement_settings_icon(rows_expr, align_left=False) %}
+<div class="mt-0.5 shrink-0"
+     x-data="{ infoOpen: false, infoCoords: { top: 0, left: 0 } }">
+    <svg x-ref="infoIcon"
+         @mouseenter="const r = $refs.infoIcon.getBoundingClientRect(); infoCoords = { top: r.bottom + 6, left: {{ 'r.left' if align_left else 'r.right - 224' }} }; infoOpen = true"
+         @mouseleave="infoOpen = false"
+         class="h-4 w-4 cursor-help text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         viewBox="0 0 24 24">
+        <circle cx="12"
+                cy="12"
+                r="10" />
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M12 16v-4m0-4h.01" />
+    </svg>
+    <template x-teleport="body">
+        <div :class="infoOpen ? 'tooltip-shown' : 'tooltip-hidden'"
+             @click.stop
+             :style="`top:${infoCoords.top}px;left:${infoCoords.left}px;`"
+             class="fixed z-800 w-56 panel text-xs font-normal tracking-normal normal-case">
+            <div class="space-y-1.5">
+                <template x-for="row in {{ rows_expr }}"
+                          :key="row.label">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-ink-muted"
+                              x-text="row.label"></span>
+                        <span :class="row.tone"
+                              x-text="row.value"></span>
+                    </div>
+                </template>
             </div>
-        </template>
-    </div>
-    {% endmacro %}
+        </div>
+    </template>
+</div>
+{% endmacro %}
 
-    {# Per-field "reset to default" icon - the same affordance and icon (a
+{# Per-field "reset to default" icon - the same affordance and icon (a
     circular undo arrow) the Dojo settings panel's own per-field reset
     button already uses (_settings_panel.html). Only shown once
     is_default_expr is falsy - a reset button that's always visible even
@@ -250,28 +256,28 @@ tracking-widest styling every caller's <label> already has - CSS
     covers fields that don't live on `config` directly - e.g.
     _series_panel.html's Y-axis line-config panel, whose fields live on a
     local `temp` draft object instead. #}
-    {% macro field_reset_icon_expr(is_default_expr, on_click_expr) %}
-    <button type="button"
-            x-show="!({{ is_default_expr }})"
-            data-tour="Reset to default"
-            data-about="Puts the setting back to its default"
-            data-tour-when="once the setting differs from its default"
-            @click="{{ on_click_expr }}"
-            title="Reset to default"
-            class="shrink-0 text-ink-muted hover:text-accent-500 transition-colors">
-        <svg class="w-3 h-3"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M4 4v5h5M20 20v-5h-5M4.5 9a8 8 0 0113.9-3.5M19.5 15a8 8 0 01-13.9 3.5" />
-        </svg>
-    </button>
-    {% endmacro %}
+{% macro field_reset_icon_expr(is_default_expr, on_click_expr) %}
+<button type="button"
+        x-show="!({{ is_default_expr }})"
+        data-tour="Reset to default"
+        data-about="Puts the setting back to its default"
+        data-tour-when="once the setting differs from its default"
+        @click="{{ on_click_expr }}"
+        title="Reset to default"
+        class="shrink-0 text-ink-muted transition-colors hover:text-accent-500">
+    <svg class="h-3 w-3"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M4 4v5h5M20 20v-5h-5M4.5 9a8 8 0 0113.9-3.5M19.5 15a8 8 0 01-13.9 3.5" />
+    </svg>
+</button>
+{% endmacro %}
 
-    {# Thin wrapper for the common case: a top-level PlotConfig field, reset
+{# Thin wrapper for the common case: a top-level PlotConfig field, reset
     through plotFieldIsDefault/resetPlotField (config.KEY vs. DEFAULT_CONFIG,
     trial-viewer.ts) - every PlotConfig field genuinely has a default now
     (see plot_config.py), so this always has something real to fall back
@@ -282,11 +288,11 @@ tracking-widest styling every caller's <label> already has - CSS
     single-key form (not the Shape/Notes editors' def-field form, which
     this macro doesn't cover since those don't have a single well-defined
     "default" the way a top-level PlotConfig field does). #}
-    {% macro field_reset_icon(key) %}
-    {{ field_reset_icon_expr("plotFieldIsDefault('" ~ key ~ "')", "resetPlotField('" ~ key ~ "')") }}
-    {% endmacro %}
+{% macro field_reset_icon(key) %}
+{{ field_reset_icon_expr("plotFieldIsDefault('" ~ key ~ "')", "resetPlotField('" ~ key ~ "')") }}
+{% endmacro %}
 
-    {# :style binding for a single-thumb <input type="range"> that fills its
+{# :style binding for a single-thumb <input type="range"> that fills its
     own track proportionally to the current value, the way the Y-axis
     line-config panel's Width/Opacity sliders now do - browsers only paint
     an accent-colored *thumb* from accent-color (Firefox also fills the
@@ -304,18 +310,19 @@ tracking-widest styling every caller's <label> already has - CSS
     since it has two thumbs (a min/max pair) rather than one value - a
     single background gradient can't represent that, so it instead
     overlays a separately-positioned fill <div> between the two thumbs. #}
-        {% macro range_slider_fill_style(value_expr, min_val, max_val) %}
-        `background: linear-gradient(to right, var(--color-accent-500) ${Math.max(0, Math.min(100, (({{ value_expr }} - {{ min_val }}) / ({{ max_val }} - {{ min_val }})) * 100))}%, var(--color-track) 0%)`
-        {% endmacro %}
+{% macro range_slider_fill_style(value_expr, min_val, max_val) %}
+`background: linear-gradient(to right, var(--color-accent-500) ${Math.max(0, Math.min(100, (({{ value_expr }} -
+{{ min_val }}) / ({{ max_val }} - {{ min_val }})) * 100))}%, var(--color-track) 0%)`
+{% endmacro %}
 
-        {% macro color_picker(color_model, ref_name, label, on_change='', width=280, help_expr='') %}
-        {%- set box_h = (width * 160) // 280 -%}
-        {# the model with `?.` for each `.`, for the picker's first read and its $watch only. This x-init makes them in $nextTick, which Alpine does not tie to the element, so the $watch outlives it: when the shape editor closes, shapeDraft becomes null and the watcher read `shapeDraft.color` once more, which threw "shapeDraft is null" in the console every time #}
-        {%- set safe_model = color_model | replace('.', '?.') -%}
-        <div class="space-y-2"
-             data-tour="{{ label }} picker"
-             data-about="Picks the color from the swatches, the wheel or a typed code"
-             x-init="$nextTick(() => {
+{% macro color_picker(color_model, ref_name, label, on_change='', width=280, help_expr='') %}
+{%- set box_h = (width * 160) // 280 -%}
+{# the model with `?.` for each `.`, for the picker's first read and its $watch only. This x-init makes them in $nextTick, which Alpine does not tie to the element, so the $watch outlives it: when the shape editor closes, shapeDraft becomes null and the watcher read `shapeDraft.color` once more, which threw "shapeDraft is null" in the console every time #}
+{%- set safe_model = color_model | replace('.', '?.') -%}
+<div class="space-y-2"
+     data-tour="{{ label }} picker"
+     data-about="Picks the color from the swatches, the wheel or a typed code"
+     x-init="$nextTick(() => {
     const picker = window.mojoCreateColorPicker(
         $refs.{{ ref_name }},
         {{ width }},
@@ -331,45 +338,47 @@ tracking-widest styling every caller's <label> already has - CSS
         {% if on_change %}{{ on_change }};{% endif %}
     });
 })">
-            <div class="flex items-center justify-between mb-1">
-                <span data-caption class="text-sm font-bold text-ink-secondary uppercase tracking-tight flex items-center gap-1">{{ label }}
-                    {% if help_expr %}{{ field_help_icon(help_expr) }}{% endif %}
-                </span>
-                <div class="flex gap-1.5">
-                    <template x-for="color in plotColors"
-                              :key="color">
-                        <button @click="{{ color_model }} = color{% if on_change %}; {{ on_change }}{% endif %}"
-                aria-label="Color"
-                data-tour-skip
-                                class="w-5 h-5 rounded-full border border-white dark:border-canvas shadow-sm transition-transform hover:scale-125 focus:ring-1 focus:ring-accent-500 outline-none"
-                                :style="`background-color: ${color}`"
-                                :class="{{ color_model }} === color ? 'ring-2 ring-accent-500 scale-110' : ''">
-                        </button>
-                    </template>
-                </div>
-            </div>
-            <div class="flex justify-center">
-                <div x-ref="{{ ref_name }}"></div>
-            </div>
-            <div class="flex gap-2 mt-1">
-                <div class="relative flex-1">
-                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted font-mono text-sm pointer-events-none">#</span>
-                    <input type="text"
-                           :value="({{ color_model }} || '').replace('#', '')"
-                           @input="
+    <div class="mb-1 flex items-center justify-between">
+        <span data-caption
+              class="flex items-center gap-1 text-sm font-bold tracking-tight text-ink-secondary uppercase">{{ label }}
+            {% if help_expr %}{{ field_help_icon(help_expr) }}{% endif %}
+        </span>
+        <div class="flex gap-1.5">
+            <template x-for="color in plotColors"
+                      :key="color">
+                <button @click="{{ color_model }} = color{% if on_change %}; {{ on_change }}{% endif %}"
+                        aria-label="Color"
+                        data-tour-skip
+                        class="h-5 w-5 rounded-full border border-white shadow-sm transition-transform outline-none hover:scale-125 focus:ring-1 focus:ring-accent-500 dark:border-canvas"
+                        :style="`background-color: ${color}`"
+                        :class="{{ color_model }} === color ? 'ring-2 ring-accent-500 scale-110' : ''">
+                </button>
+            </template>
+        </div>
+    </div>
+    <div class="flex justify-center">
+        <div x-ref="{{ ref_name }}"></div>
+    </div>
+    <div class="mt-1 flex gap-2">
+        <div class="relative flex-1">
+            <span
+                  class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm text-ink-muted">#</span>
+            <input type="text"
+                   :value="({{ color_model }} || '').replace('#', '')"
+                   @input="
                        let v = $event.target.value.replace(/[^a-fA-F0-9]/g, '').substring(0, 6);
                        {{ color_model }} = '#' + v;
                        {% if on_change %}{{ on_change }};{% endif %}
                    "
-                           class="input-color text-accent-700 dark:text-ink-strong" />
-                </div>
-                <div class="w-10 h-10 rounded-md border border-inset shadow-inner shrink-0"
-                     :style="'background-color: ' + ({{ color_model }})"></div>
-            </div>
+                   class="input-color text-accent-700 dark:text-ink-strong" />
         </div>
-        {% endmacro %}
+        <div class="h-10 w-10 shrink-0 rounded-md border border-inset-line shadow-inner"
+             :style="'background-color: ' + ({{ color_model }})"></div>
+    </div>
+</div>
+{% endmacro %}
 
-        {# Search box: leading magnifying-glass icon (the exact path from the Dojo
+{# Search box: leading magnifying-glass icon (the exact path from the Dojo
         settings panel's own search box, _settings_panel.html - copied verbatim
         for a byte-identical icon everywhere, not a redrawn lookalike) + an
         .input-search field + a trailing .input-clear-btn, shown only once
@@ -381,42 +390,42 @@ tracking-widest styling every caller's <label> already has - CSS
         class this macro already supplies - Jinja has no attribute-spread syntax,
         so a raw string is the simplest way to still let each caller add exactly
         what it needs without this macro growing a parameter per possible handler. #}
-        {# the x of a search box's clear button, in the one place both of its forms (the
+{# the x of a search box's clear button, in the one place both of its forms (the
         plain one and the one that sits among the signal pickers' toggles) take it from #}
-        {% macro _search_clear_icon() %}
-        <svg class="w-3.5 h-3.5"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2.5"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M6 18L18 6M6 6l12 12" />
-        </svg>
-        {% endmacro %}
+{% macro _search_clear_icon() %}
+<svg class="h-3.5 w-3.5"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="2.5"
+     viewBox="0 0 24 24">
+    <path stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M6 18L18 6M6 6l12 12" />
+</svg>
+{% endmacro %}
 
-        {% macro tree_search_input(model_expr, placeholder, extra_input_attrs='', signal_search=False) %}
-        <div class="relative">
-            <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted pointer-events-none"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-            </svg>
-            <input type="text"
-                   data-tour="Search box"
-                   data-about="Narrows the list to what is typed"
-                   x-model="{{ model_expr }}"
-                   placeholder="{{ placeholder }}"
-                   {{
+{% macro tree_search_input(model_expr, placeholder, extra_input_attrs='', signal_search=False) %}
+<div class="relative">
+    <svg class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-ink-muted"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+    </svg>
+    <input type="text"
+           data-tour="Search box"
+           data-about="Narrows the list to what is typed"
+           x-model="{{ model_expr }}"
+           placeholder="{{ placeholder }}"
+           {{
                    extra_input_attrs|safe
                    }}
-                   class="input-search{{ ' pr-22' if signal_search else '' }}" />
-            {% if signal_search %}
-            {# the signal pickers' search settings, the same in every one of them
+           class="input-search{{ ' pr-22' if signal_search else '' }}" />
+    {% if signal_search %}
+    {# the signal pickers' search settings, the same in every one of them
             (signalSearch, lib/signal-search.ts): `.*` switches between a regular
             expression and plain partial text, and the tag searches descriptions as
             well as names. the clear button is the first of the same right-aligned
@@ -426,62 +435,62 @@ tracking-widest styling every caller's <label> already has - CSS
             waits for, which felt like a delay; mousedown.prevent also leaves the
             focus in the box so typing can go on, and @click is still there for
             the keyboard (clearing twice is harmless) #}
-            <div class="absolute right-0 top-0 h-full flex items-center gap-0.5 pr-1 z-10">
-                <button x-show="{{ model_expr }}"
-                        type="button"
-                        data-tour="Clear search"
-                        data-about="Empties the search box"
-                        data-tour-when="once something is typed"
-                        @mousedown.prevent="{{ model_expr }} = ''"
-                        @click="{{ model_expr }} = ''"
-                        class="w-6 h-6 rounded flex items-center justify-center text-ink-muted hover:text-danger-500 transition-colors"
-                        title="Clear search">
-                    {{ _search_clear_icon() }}
-                </button>
-                <button type="button"
-                        data-tour="Regular expression search"
-                        data-about="Switches the search between a regular expression and plain text"
-                        @click="toggleSearchMode()"
-                        :class="signalSearch.mode === 'regex' ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
-                        :title="signalSearch.mode === 'regex' ? 'Regular expression. Click to match partial text instead.' : 'Partial text. Click to use a regular expression.'"
-                        class="w-6 h-6 rounded flex items-center justify-center text-xs font-mono font-bold transition-colors">
-                    .*
-                </button>
-                <button type="button"
-                        data-tour="Search descriptions"
-                        data-about="Makes the search look through descriptions and units as well as names"
-                        @click="toggleSearchMetadata()"
-                        :class="signalSearch.metadata ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
-                        :title="signalSearch.metadata ? 'Searching descriptions as well as names. Click to search names only.' : 'Click to search descriptions as well as names.'"
-                        class="w-6 h-6 rounded flex items-center justify-center transition-colors">
-                    <svg class="w-3.5 h-3.5"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="2"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                    </svg>
-                </button>
-            </div>
-            {% else %}
-            <button x-show="{{ model_expr }}"
-                    type="button"
-                    data-tour="Clear search"
-                    data-about="Empties the search box"
-                    data-tour-when="once something is typed"
-                    @mousedown.prevent="{{ model_expr }} = ''"
-                    @click="{{ model_expr }} = ''"
-                    class="input-clear-btn"
-                    title="Clear search">
-                {{ _search_clear_icon() }}
-            </button>
-            {% endif %}
-        </div>
-        {% endmacro %}
+    <div class="absolute top-0 right-0 z-10 flex h-full items-center gap-0.5 pr-1">
+        <button x-show="{{ model_expr }}"
+                type="button"
+                data-tour="Clear search"
+                data-about="Empties the search box"
+                data-tour-when="once something is typed"
+                @mousedown.prevent="{{ model_expr }} = ''"
+                @click="{{ model_expr }} = ''"
+                class="flex h-6 w-6 items-center justify-center rounded text-ink-muted transition-colors hover:text-danger-500"
+                title="Clear search">
+            {{ _search_clear_icon() }}
+        </button>
+        <button type="button"
+                data-tour="Regular expression search"
+                data-about="Switches the search between a regular expression and plain text"
+                @click="toggleSearchMode()"
+                :class="signalSearch.mode === 'regex' ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
+                :title="signalSearch.mode === 'regex' ? 'Regular expression. Click to match partial text instead.' : 'Partial text. Click to use a regular expression.'"
+                class="flex h-6 w-6 items-center justify-center rounded font-mono text-xs font-bold transition-colors">
+            .*
+        </button>
+        <button type="button"
+                data-tour="Search descriptions"
+                data-about="Makes the search look through descriptions and units as well as names"
+                @click="toggleSearchMetadata()"
+                :class="signalSearch.metadata ? 'bg-accent-500/20 text-accent-500' : 'text-ink-muted hover:text-ink-secondary'"
+                :title="signalSearch.metadata ? 'Searching descriptions as well as names. Click to search names only.' : 'Click to search descriptions as well as names.'"
+                class="flex h-6 w-6 items-center justify-center rounded transition-colors">
+            <svg class="h-3.5 w-3.5"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+            </svg>
+        </button>
+    </div>
+    {% else %}
+    <button x-show="{{ model_expr }}"
+            type="button"
+            data-tour="Clear search"
+            data-about="Empties the search box"
+            data-tour-when="once something is typed"
+            @mousedown.prevent="{{ model_expr }} = ''"
+            @click="{{ model_expr }} = ''"
+            class="input-clear-btn"
+            title="Clear search">
+        {{ _search_clear_icon() }}
+    </button>
+    {% endif %}
+</div>
+{% endmacro %}
 
-        {# ── Folder-tree rows (lib/tree.ts's buildTreeRows/visibleTreeRows) ──────────
+{# ── Folder-tree rows (lib/tree.ts's buildTreeRows/visibleTreeRows) ──────────
         Shared by Profiles (_chart.html), Signal Lab configs (_signal_lab.html),
         and the X/Y-axis and node-picker signal dropdowns (_series_panel.html,
         _signal_lab.html) - all save/list entries under "folder/sub/name"-style
@@ -505,7 +514,7 @@ tracking-widest styling every caller's <label> already has - CSS
         with no badges at all) that unifying them would cost more readability
         than it'd save. #}
 
-        {# Indentation for one row: `row.depth` repeated 14px slots, each with a
+{# Indentation for one row: `row.depth` repeated 14px slots, each with a
         thin line CENTERED inside it (not a left-edge border) - a flat row list
         has no container wrapping "this folder's children" the way nested markup
         would, so there's nowhere to hang a single border that visually spans a
@@ -537,20 +546,20 @@ tracking-widest styling every caller's <label> already has - CSS
         without that, the two 14px sequences (this one, and the chevron's own)
         would be offset from each other and the lines would end up next to the
         chevron rather than through its middle. #}
-        {% macro tree_indent_guides(row_expr) %}
-        <div class="flex shrink-0 self-stretch">
-            <template x-for="_i in {{ row_expr }}.depth"
-                      :key="_i">
-                <div class="w-3.5 shrink-0 flex justify-center">
-                    <div class="w-px bg-line"></div>
-                </div>
-            </template>
+{% macro tree_indent_guides(row_expr) %}
+<div class="flex shrink-0 self-stretch">
+    <template x-for="_i in {{ row_expr }}.depth"
+              :key="_i">
+        <div class="flex w-3.5 shrink-0 justify-center">
+            <div class="w-px bg-line"></div>
         </div>
-        {% endmacro %}
+    </template>
+</div>
+{% endmacro %}
 
-        {# `tag` is "div" for a row that is dragged, since Firefox starts no drag from a button #}
-        {% macro tree_folder_row(row_expr, toggle_expr, is_collapsed_expr, tag="button") %}
-        {# py-1.5 lives on the "icon+name" span below, a plain sibling of the
+{# `tag` is "div" for a row that is dragged, since Firefox starts no drag from a button #}
+{% macro tree_folder_row(row_expr, toggle_expr, is_collapsed_expr, tag="button") %}
+{# py-1.5 lives on the "icon+name" span below, a plain sibling of the
         guide+chevron group rather than its ancestor. tree_indent_guides's
         self-stretch fills whatever flex box directly *contains* it, which
         excludes that box's own padding - an earlier version of this macro put
@@ -574,104 +583,35 @@ tracking-widest styling every caller's <label> already has - CSS
         wrapper wouldn't grow past its own unpadded content size either, and
         the guide inside it would just be stretching to match ITS wrapper's
         too-short height instead of the button's true one. #}
-        <{{ tag }} @click="{{ toggle_expr }}"
-                {% if tag != "button" %}role="button" tabindex="0" @keydown.enter="{{ toggle_expr }}"{% endif %}
-                data-tour-skip
-                :title="{{ row_expr }}.path"
-                class="expander-header text-xs normal-case pr-2 rounded-lg cursor-pointer {{ 'active:cursor-grabbing' if tag == 'div' }} select-none hover:bg-chip dark:hover:bg-chip/50">
-            <span class="flex items-center self-stretch shrink-0">
-                {{ tree_indent_guides(row_expr) }}
-                <!-- chevron: same w-3.5 width as a guide slot, immediately after
+<{{ tag }} @click="{{ toggle_expr }}"
+           {% if tag != "button" %}role="button"
+           tabindex="0"
+           @keydown.enter="{{ toggle_expr }}"
+           {% endif %}
+           data-tour-skip
+           :title="{{ row_expr }}.path"
+           class="expander-header text-xs normal-case pr-2 rounded-lg cursor-pointer {{ 'active:cursor-grabbing' if tag == 'div' }} select-none hover:bg-chip dark:hover:bg-chip/50">
+    <span class="flex shrink-0 items-center self-stretch">
+        {{ tree_indent_guides(row_expr) }}
+        <!-- chevron: same w-3.5 width as a guide slot, immediately after
              the guides with no gap between - see tree_indent_guides'
              comment above for why that specific adjacency is what lines a
              child row's own guide line up with this chevron's center. -->
-                <span class="w-3.5 shrink-0 flex items-center justify-center">
-                    <svg class="expander-chevron w-3 h-3"
-                         :class="({{ is_collapsed_expr }}) ? '-rotate-90' : ''"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="3"
-                         viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M19 9l-7 7-7-7" />
-                    </svg>
-                </span>
-            </span>
-            <span class="flex items-center gap-1.5 min-w-0 flex-1 py-1.5">
-                <svg class="w-3.5 h-3.5 shrink-0 text-ink-muted"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.75"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-                </svg>
-                <span class="truncate text-ink-body"
-                      x-text="{{ row_expr }}.name"></span>
-            </span>
-            <span class="text-xs font-mono text-ink-muted shrink-0"
-                  x-text="{{ row_expr }}.fileCount"></span>
-        </{{ tag }}>
-        {% endmacro %}
-
-        {# makes a lab: at the top of the saved labs and on each of their folders #}
-        {% macro file_add_icon(size) %}
-        <svg class="{{ size }}"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-        {% endmacro %}
-
-        {# what stands before the name of a lab that is not saved yet, for tree_name_editor #}
-        {% macro new_lab_badge() %}
-        <span class="shrink-0 w-11 ml-1 text-center text-sm font-sans font-semibold py-0.5 rounded bg-accent-100 dark:bg-accent-950 text-accent-600 dark:text-accent-400">lab</span>
-        {% endmacro %}
-
-        {# makes a folder: at the top of the saved labs and on each of their folders #}
-        {% macro folder_add_icon(size) %}
-        <svg class="{{ size }}"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             viewBox="0 0 24 24">
-            <path stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M12 11v6m-3-3h6M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-        </svg>
-        {% endmacro %}
-
-        {# a saved lab row whose name is being typed (labEditName), where the name is shown otherwise. what it is
-        called with goes between the indent and the box: the icon or badge the row has #}
-        {% macro tree_name_editor(row_expr, label) %}
-        <div class="flex items-center pr-3">
-            {{ tree_indent_guides(row_expr) }}
-            <div class="flex items-center gap-1.5 min-w-0 flex-1 py-1">
-                {{ caller() }}
-                <input type="text"
-                       x-model="labEditName"
-                       x-init="$nextTick(() => { $el.focus(); $el.select(); })"
-                       aria-label="{{ label }}"
-                       @mousedown.stop
-                       @keydown.stop
-                       @keydown.enter.prevent="commitLabEdit()"
-                       @keydown.escape="cancelLabEdit()"
-                       @click.outside="if (labEdit?.kind !== 'save') cancelLabEdit()"
-                       class="min-w-0 flex-1 h-6 px-1.5 bg-well border border-accent-500 rounded text-sm font-mono text-ink-strong focus:outline-none" />
-            </div>
-        </div>
-        {% endmacro %}
-
-        {# what stands before the name of a folder row, for tree_name_editor #}
-        {% macro folder_row_icon() %}
-        <span class="w-3.5 shrink-0 mr-0.5"></span>
-        <svg class="w-3.5 h-3.5 shrink-0 text-ink-muted"
+        <span class="flex w-3.5 shrink-0 items-center justify-center">
+            <svg class="expander-chevron h-3 w-3"
+                 :class="({{ is_collapsed_expr }}) ? '-rotate-90' : ''"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="3"
+                 viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M19 9l-7 7-7-7" />
+            </svg>
+        </span>
+    </span>
+    <span class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5">
+        <svg class="h-3.5 w-3.5 shrink-0 text-ink-muted"
              fill="none"
              stroke="currentColor"
              stroke-width="1.75"
@@ -680,62 +620,135 @@ tracking-widest styling every caller's <label> already has - CSS
                   stroke-linejoin="round"
                   d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
         </svg>
-        {% endmacro %}
+        <span class="truncate text-ink-body"
+              x-text="{{ row_expr }}.name"></span>
+    </span>
+    <span class="shrink-0 font-mono text-xs text-ink-muted"
+          x-text="{{ row_expr }}.fileCount"></span>
+</{{ tag }}>
+{% endmacro %}
 
-        {# Expand-all/collapse-all icon buttons for a folder tree above. Double-chevron
+{# makes a lab: at the top of the saved labs and on each of their folders #}
+{% macro file_add_icon(size) %}
+<svg class="{{ size }}"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="2"
+     viewBox="0 0 24 24">
+    <path stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+</svg>
+{% endmacro %}
+
+{# what stands before the name of a lab that is not saved yet, for tree_name_editor #}
+{% macro new_lab_badge() %}
+<span
+      class="ml-1 w-11 shrink-0 rounded bg-accent-100 py-0.5 text-center font-sans text-sm font-semibold text-accent-600 dark:bg-accent-950 dark:text-accent-400">lab</span>
+{% endmacro %}
+
+{# makes a folder: at the top of the saved labs and on each of their folders #}
+{% macro folder_add_icon(size) %}
+<svg class="{{ size }}"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="2"
+     viewBox="0 0 24 24">
+    <path stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 11v6m-3-3h6M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+</svg>
+{% endmacro %}
+
+{# a saved lab row whose name is being typed (labEditName), where the name is shown otherwise. what it is
+        called with goes between the indent and the box: the icon or badge the row has #}
+{% macro tree_name_editor(row_expr, label) %}
+<div class="flex items-center pr-3">
+    {{ tree_indent_guides(row_expr) }}
+    <div class="flex min-w-0 flex-1 items-center gap-1.5 py-1">
+        {{ caller() }}
+        <input type="text"
+               x-model="labEditName"
+               x-init="$nextTick(() => { $el.focus(); $el.select(); })"
+               aria-label="{{ label }}"
+               @mousedown.stop
+               @keydown.stop
+               @keydown.enter.prevent="commitLabEdit()"
+               @keydown.escape="cancelLabEdit()"
+               @click.outside="if (labEdit?.kind !== 'save') cancelLabEdit()"
+               class="h-6 min-w-0 flex-1 rounded border border-accent-500 bg-well px-1.5 font-mono text-sm text-ink-strong focus:outline-none" />
+    </div>
+</div>
+{% endmacro %}
+
+{# what stands before the name of a folder row, for tree_name_editor #}
+{% macro folder_row_icon() %}
+<span class="mr-0.5 w-3.5 shrink-0"></span>
+<svg class="h-3.5 w-3.5 shrink-0 text-ink-muted"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="1.75"
+     viewBox="0 0 24 24">
+    <path stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+</svg>
+{% endmacro %}
+
+{# Expand-all/collapse-all icon buttons for a folder tree above. Double-chevron
         glyphs (plain straight diagonal lines, not a hand-typed curve) - see the
         "no browser, no screenshots" note in CLAUDE.md for why this file avoids
         curve paths nobody can render to check. Always shown, so the search box does
         not change size as a search narrows the list, and disabled via
         has_folders_expr when the current list has no subfolders, since they would
         do nothing. #}
-        {% macro tree_expand_collapse_buttons(expand_expr, collapse_expr, has_folders_expr) %}
-        <div class="flex items-center gap-0.5 shrink-0"
-             data-tour-when="">
-            <button type="button"
-                    data-tour="Expand all folders"
-                    data-about="Opens every folder of the list"
-                    @click="{{ expand_expr }}"
-                    :disabled="!({{ has_folders_expr }})"
-                    title="Expand all folders"
-                    class="p-1 text-ink-muted enabled:hover:text-accent-500 disabled:opacity-40 transition-colors">
-                <svg class="w-3.5 h-3.5"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M7 8l5 5 5-5" />
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M7 14l5 5 5-5" />
-                </svg>
-            </button>
-            <button type="button"
-                    data-tour="Collapse all folders"
-                    data-about="Closes every folder of the list"
-                    @click="{{ collapse_expr }}"
-                    :disabled="!({{ has_folders_expr }})"
-                    title="Collapse all folders"
-                    class="p-1 text-ink-muted enabled:hover:text-accent-500 disabled:opacity-40 transition-colors">
-                <svg class="w-3.5 h-3.5"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M7 16l5-5 5 5" />
-                    <path stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M7 10l5-5 5 5" />
-                </svg>
-            </button>
-        </div>
-        {% endmacro %}
+{% macro tree_expand_collapse_buttons(expand_expr, collapse_expr, has_folders_expr) %}
+<div class="flex shrink-0 items-center gap-0.5"
+     data-tour-when="">
+    <button type="button"
+            data-tour="Expand all folders"
+            data-about="Opens every folder of the list"
+            @click="{{ expand_expr }}"
+            :disabled="!({{ has_folders_expr }})"
+            title="Expand all folders"
+            class="p-1 text-ink-muted transition-colors enabled:hover:text-accent-500 disabled:opacity-40">
+        <svg class="h-3.5 w-3.5"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M7 8l5 5 5-5" />
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M7 14l5 5 5-5" />
+        </svg>
+    </button>
+    <button type="button"
+            data-tour="Collapse all folders"
+            data-about="Closes every folder of the list"
+            @click="{{ collapse_expr }}"
+            :disabled="!({{ has_folders_expr }})"
+            title="Collapse all folders"
+            class="p-1 text-ink-muted transition-colors enabled:hover:text-accent-500 disabled:opacity-40">
+        <svg class="h-3.5 w-3.5"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M7 16l5-5 5 5" />
+            <path stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M7 10l5-5 5 5" />
+        </svg>
+    </button>
+</div>
+{% endmacro %}
 
-        {# Sort-mode toggle + "hide invalid" toggle for a folder tree above
+{# Sort-mode toggle + "hide invalid" toggle for a folder tree above
         (Saved Profiles in _chart.html, saved Labs in _signal_lab.html's
         Load dropdown) - text labels rather than icons, same "no browser,
         no screenshots" reasoning tree_expand_collapse_buttons' own comment
@@ -758,76 +771,76 @@ tracking-widest styling every caller's <label> already has - CSS
         invalid entry to hide - the toggle only renders when true, matching
         has_folders_expr's own "don't show a control with nothing to do"
         precedent above. #}
-        {% macro tree_sort_controls(sort_mode_expr, sort_dir_expr, set_name_expr, set_modified_expr, hide_invalid_expr, toggle_hide_invalid_expr, has_invalid_expr) %}
-        <div class="flex items-center justify-between gap-2 mt-1.5">
-            <div class="flex items-center gap-0.5 text-xs font-mono">
-                <button type="button"
-                        data-tour="Sort A-Z"
-                        data-about="Sorts the list by name, and reverses it when clicked again"
-                        @click="{{ set_name_expr }}"
-                        title="Click again to reverse"
-                        class="px-1.5 py-0.5 rounded font-bold uppercase transition-colors"
-                        :class="({{ sort_mode_expr }}) === 'name' ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
-                    A-Z
-                    <span x-show="({{ sort_mode_expr }}) === 'name'"
-                          x-text="({{ sort_dir_expr }}) === 'asc' ? '↑' : '↓'"></span>
-                </button>
-                <button type="button"
-                        data-tour="Sort by Recent"
-                        data-about="Sorts the list by when each was saved"
-                        @click="{{ set_modified_expr }}"
-                        title="Click again to reverse"
-                        class="px-1.5 py-0.5 rounded font-bold uppercase transition-colors"
-                        :class="({{ sort_mode_expr }}) === 'modified' ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
-                    Recent
-                    <span x-show="({{ sort_mode_expr }}) === 'modified'"
-                          x-text="({{ sort_dir_expr }}) === 'asc' ? '↑' : '↓'"></span>
-                </button>
-            </div>
-            <button type="button"
-                    data-tour="Hide invalid"
-                    data-about="Hides saved entries that do not fit this trial's signals"
-                    data-tour-when="when some do not fit this trial"
-                    x-show="{{ has_invalid_expr }}"
-                    @click="{{ toggle_hide_invalid_expr }}"
-                    class="px-1.5 py-0.5 rounded text-xs font-mono font-bold uppercase transition-colors"
-                    :class="({{ hide_invalid_expr }}) ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
-                Hide invalid
-            </button>
-        </div>
-        {% endmacro %}
+{% macro tree_sort_controls(sort_mode_expr, sort_dir_expr, set_name_expr, set_modified_expr, hide_invalid_expr, toggle_hide_invalid_expr, has_invalid_expr) %}
+<div class="mt-1.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-0.5 font-mono text-xs">
+        <button type="button"
+                data-tour="Sort A-Z"
+                data-about="Sorts the list by name, and reverses it when clicked again"
+                @click="{{ set_name_expr }}"
+                title="Click again to reverse"
+                class="rounded px-1.5 py-0.5 font-bold uppercase transition-colors"
+                :class="({{ sort_mode_expr }}) === 'name' ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
+            A-Z
+            <span x-show="({{ sort_mode_expr }}) === 'name'"
+                  x-text="({{ sort_dir_expr }}) === 'asc' ? '↑' : '↓'"></span>
+        </button>
+        <button type="button"
+                data-tour="Sort by Recent"
+                data-about="Sorts the list by when each was saved"
+                @click="{{ set_modified_expr }}"
+                title="Click again to reverse"
+                class="rounded px-1.5 py-0.5 font-bold uppercase transition-colors"
+                :class="({{ sort_mode_expr }}) === 'modified' ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
+            Recent
+            <span x-show="({{ sort_mode_expr }}) === 'modified'"
+                  x-text="({{ sort_dir_expr }}) === 'asc' ? '↑' : '↓'"></span>
+        </button>
+    </div>
+    <button type="button"
+            data-tour="Hide invalid"
+            data-about="Hides saved entries that do not fit this trial's signals"
+            data-tour-when="when some do not fit this trial"
+            x-show="{{ has_invalid_expr }}"
+            @click="{{ toggle_hide_invalid_expr }}"
+            class="rounded px-1.5 py-0.5 font-mono text-xs font-bold uppercase transition-colors"
+            :class="({{ hide_invalid_expr }}) ? 'text-accent-500 bg-chip' : 'text-ink-muted hover:text-accent-500'">
+        Hide invalid
+    </button>
+</div>
+{% endmacro %}
 
-        {# Leaf row for the signal-selector trees (X/Y-axis and node-picker dropdowns,
+{# Leaf row for the signal-selector trees (X/Y-axis and node-picker dropdowns,
         _series_panel.html / _signal_lab.html) - select-on-click with a filled dot
         for "currently selected", no badges. Shows just row.name (the last path
         segment) rather than the full path breakableLabel() used to wrap in the
         old flat list: indentation and the folder rows above already convey the
         hierarchy, so the full path would now be redundant. #}
-        {% macro tree_signal_leaf_row(row_expr, select_expr, is_selected_expr, description_suffix='') %}
-        {# py-1.5 moved off the button and onto this inner span - same reasoning
+{% macro tree_signal_leaf_row(row_expr, select_expr, is_selected_expr, description_suffix='') %}
+{# py-1.5 moved off the button and onto this inner span - same reasoning
         as tree_folder_row's own comment above. #}
-        {# the row's full name and its description show in the tooltip at the end
+{# the row's full name and its description show in the tooltip at the end
         of _series_panel.html (showSignalTip), which replaces a `title` so the
         name can be bold and the description italic. description_suffix is for a
         picker of bases (`Bodies/b/quat`): the component (`:w`) whose description
         the family shares #}
-        <button @click="{{ select_expr }}"
-                data-tour-skip
-                @mouseenter="showSignalTip($event, {{ row_expr }}.item, '', {{ row_expr }}.item + '{{ description_suffix }}')"
-                @mouseleave="hideSignalTip()"
-                class="w-full text-left pr-2 rounded hover:bg-control flex items-center gap-2 group border-b last:border-none border-subtle">
-            {{ tree_indent_guides(row_expr) }}
-            <span class="flex items-center gap-2 min-w-0 flex-1 py-1.5">
-                <span class="text-sm font-mono font-bold pl-1 pr-2 min-w-0 flex-1 truncate"
-                      :class="({{ is_selected_expr }}) ? 'text-accent-500' : 'text-ink-secondary'"
-                      x-text="{{ row_expr }}.name"></span>
-                <span x-show="{{ is_selected_expr }}"
-                      class="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
-            </span>
-        </button>
-        {% endmacro %}
+<button @click="{{ select_expr }}"
+        data-tour-skip
+        @mouseenter="showSignalTip($event, {{ row_expr }}.item, '', {{ row_expr }}.item + '{{ description_suffix }}')"
+        @mouseleave="hideSignalTip()"
+        class="group flex w-full items-center gap-2 rounded border-b border-subtle pr-2 text-left last:border-none hover:bg-control">
+    {{ tree_indent_guides(row_expr) }}
+    <span class="flex min-w-0 flex-1 items-center gap-2 py-1.5">
+        <span class="min-w-0 flex-1 truncate pr-2 pl-1 font-mono text-sm font-bold"
+              :class="({{ is_selected_expr }}) ? 'text-accent-500' : 'text-ink-secondary'"
+              x-text="{{ row_expr }}.name"></span>
+        <span x-show="{{ is_selected_expr }}"
+              class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500"></span>
+    </span>
+</button>
+{% endmacro %}
 
-        {# the signals near what is typed in meaning, below a signal picker's own list
+{# the signals near what is typed in meaning, below a signal picker's own list
         (similarRows, lib/signal-meaning.ts). `field` is the picker's name in
         trial-viewer.ts, and select_expr and is_selected_expr are the picker's own,
         written against `row`, as for tree_signal_leaf_row. it shows only when the
@@ -835,46 +848,47 @@ tracking-widest styling every caller's <label> already has - CSS
         sensai.search_signals. `checkbox` draws a row as the Y-axis picker's, which
         takes several signals. it also says when neither the picker's own search
         nor RAG search found anything #}
-        {% macro similar_signals(field, select_expr, is_selected_expr, description_suffix='', checkbox=False, empty='No matching signals...') %}
-        <div x-show="getFilteredCols('{{ field }}').length === 0 && similarRows('{{ field }}').length === 0"
-             class="text-sm font-mono italic text-ink-muted p-2">
-            {{ empty }}
+{% macro similar_signals(field, select_expr, is_selected_expr, description_suffix='', checkbox=False, empty='No matching signals...') %}
+<div x-show="getFilteredCols('{{ field }}').length === 0 && similarRows('{{ field }}').length === 0"
+     class="p-2 font-mono text-sm text-ink-muted italic">
+    {{ empty }}
+</div>
+<template x-if="similarRows('{{ field }}').length > 0">
+    {# the divider only separates it from matches above it #}
+    <div :class="getFilteredCols('{{ field }}').length > 0 ? 'mt-2 pt-2 border-t border-subtle' : ''"
+         data-tour-skip>
+        <div class="px-1 pb-1 text-xs font-black tracking-tighter text-ink-muted uppercase"
+             title="The signals RAG search finds for what you typed, by what they mean and not only by their words">
+            RAG search
         </div>
-        <template x-if="similarRows('{{ field }}').length > 0">
-            {# the divider only separates it from matches above it #}
-            <div :class="getFilteredCols('{{ field }}').length > 0 ? 'mt-2 pt-2 border-t border-subtle' : ''"
-                 data-tour-skip>
-                <div class="px-1 pb-1 text-xs font-black uppercase text-ink-muted tracking-tighter"
-                     title="The signals RAG search finds for what you typed, by what they mean and not only by their words">
-                    RAG search
-                </div>
-                <template x-for="row in similarRows('{{ field }}')"
-                          :key="row.key">
-                    {% if checkbox %}
-                    <label class="flex items-center gap-2 pr-2 rounded hover:bg-control cursor-pointer group border-b last:border-none border-subtle"
-                           @mouseenter="showSignalTip($event, row.item)"
-                           @mouseleave="hideSignalTip()"
-                           @mousedown.prevent
-                           @click.prevent="{{ select_expr }}">
-                        <span class="flex items-center gap-2 min-w-0 flex-1 py-1">
-                            <input type="checkbox"
-                                   :checked="{{ is_selected_expr }}"
-                                   @click.stop="{{ select_expr }}"
-                                   class="pointer-events-none rounded text-accent-500 w-3 h-3 border-control accent-accent-500 bg-surface shrink-0 ml-1" />
-                            <span class="text-sm font-mono font-bold min-w-0 flex-1 truncate"
-                                  :class="({{ is_selected_expr }}) ? 'text-accent-500' : 'text-ink-secondary'"
-                                  x-text="row.name"></span>
-                        </span>
-                    </label>
-                    {% else %}
-                    {{ tree_signal_leaf_row('row', select_expr, is_selected_expr, description_suffix) }}
-                    {% endif %}
-                </template>
-            </div>
+        <template x-for="row in similarRows('{{ field }}')"
+                  :key="row.key">
+            {% if checkbox %}
+            <label class="group flex cursor-pointer items-center gap-2 rounded border-b border-subtle pr-2 last:border-none hover:bg-control"
+                   @mouseenter="showSignalTip($event, row.item)"
+                   @mouseleave="hideSignalTip()"
+                   @mousedown.prevent
+                   @click.prevent="{{ select_expr }}">
+                <span class="flex min-w-0 flex-1 items-center gap-2 py-1">
+                    <input type="checkbox"
+                           :checked="{{ is_selected_expr }}"
+                           :aria-label="row.name"
+                           @click.stop="{{ select_expr }}"
+                           class="pointer-events-none ml-1 h-3 w-3 shrink-0 rounded border-control bg-surface text-accent-500 accent-accent-500" />
+                    <span class="min-w-0 flex-1 truncate font-mono text-sm font-bold"
+                          :class="({{ is_selected_expr }}) ? 'text-accent-500' : 'text-ink-secondary'"
+                          x-text="row.name"></span>
+                </span>
+            </label>
+            {% else %}
+            {{ tree_signal_leaf_row('row', select_expr, is_selected_expr, description_suffix) }}
+            {% endif %}
         </template>
-        {% endmacro %}
+    </div>
+</template>
+{% endmacro %}
 
-        {# Generic tab bar shared by every tabbed panel in the trial viewer (Signal
+{# Generic tab bar shared by every tabbed panel in the trial viewer (Signal
         Lab tabs, plot tabs): the bordered row, the scrollable drag-to-reorder
         strip itself (dirty dot, close button, native middle-click-to-close via a
         single capture-phase listener on the strip's own root - data-tab-id on
@@ -927,46 +941,48 @@ tracking-widest styling every caller's <label> already has - CSS
         `{{ tab_strip(...) }}` expression) when a caller needs extra, genuinely
         feature-specific chips next to "New", which render after it. Plain `{{ }}` calls (no
         extra chips) work fine too - caller() is simply never invoked then. #}
-        {# why this trial cannot run a lab, given the signals it lacks #}
-        {% macro lab_invalid_icons(missing_expr, circular_expr) %}
-        <!-- circular dependency -->
-        <span x-show="{{ circular_expr }}.length"
-              aria-label="Contains a circular lab dependency"
-              class="shrink-0 flex items-center">
-            <svg class="w-3 h-3 text-warning-500"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-        </span>
-        <!-- signal not in trial -->
-        <span x-show="{{ missing_expr }}.some(c => !{{ circular_expr }}.includes(c))"
-              aria-label="Contains signals not in this trial"
-              class="shrink-0 flex items-center">
-            <svg class="w-3 h-3 text-warning-500"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-                <circle cx="12"
-                        cy="12"
-                        r="9" />
-                <path stroke-linecap="round"
-                      d="M4.929 4.929l14.142 14.142" />
-            </svg>
-        </span>
-        {% endmacro %}
+{# why this trial cannot run a lab, given the signals it lacks #}
+{% macro lab_invalid_icons(missing_expr, circular_expr) %}
+<!-- circular dependency -->
+<span x-show="{{ circular_expr }}.length"
+      aria-label="Contains a circular lab dependency"
+      class="flex shrink-0 items-center">
+    <svg class="h-3 w-3 text-warning-500"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         viewBox="0 0 24 24">
+        <path stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    </svg>
+</span>
+<!-- signal not in trial -->
+<span x-show="{{ missing_expr }}.some(c => !{{ circular_expr }}.includes(c))"
+      aria-label="Contains signals not in this trial"
+      class="flex shrink-0 items-center">
+    <svg class="h-3 w-3 text-warning-500"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         viewBox="0 0 24 24">
+        <circle cx="12"
+                cy="12"
+                r="9" />
+        <path stroke-linecap="round"
+              d="M4.929 4.929l14.142 14.142" />
+    </svg>
+</span>
+{% endmacro %}
 
-        {% macro tab_strip(tabs_expr, active_id_expr, name_expr, dirty_expr, switch_fn, close_fn, reorder_fn, close_event, new_fn, new_title='New tab', renamable=false, duplicate_fn='', select_fn='', selected_expr='', math_names=false, preview_expr='', keep_fn='', duplicate_if='', duplicate_about='Opens a copy of this tab', label_expr='', missing_expr='', circular_expr='[]', extras_if='', extras_when='') %}
-        <div class="shrink-0 flex items-stretch border-b border-subtle min-h-9">
-            <!-- scrollable tab strip -->
-            <div x-hscroll x-reveal-active="{{ active_id_expr }}" class="flex items-stretch overflow-x-auto overflow-y-hidden custom-scrollbar flex-1 min-w-0 px-1 gap-0.5"
-                 x-data="{ _dragId: null, _overIdx: null, _renamingTabId: null }"
-                 x-init="
+{% macro tab_strip(tabs_expr, active_id_expr, name_expr, dirty_expr, switch_fn, close_fn, reorder_fn, close_event, new_fn, new_title='New tab', renamable=false, duplicate_fn='', select_fn='', selected_expr='', math_names=false, preview_expr='', keep_fn='', duplicate_if='', duplicate_about='Opens a copy of this tab', label_expr='', missing_expr='', circular_expr='[]', extras_if='', extras_when='') %}
+<div class="flex min-h-9 shrink-0 items-stretch border-b border-subtle">
+    <!-- scrollable tab strip -->
+    <div x-hscroll
+         x-reveal-active="{{ active_id_expr }}"
+         class="custom-scrollbar flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overflow-y-hidden px-1"
+         x-data="{ _dragId: null, _overIdx: null, _renamingTabId: null }"
+         x-init="
              $el.addEventListener('mousedown', e => {
                  if (e.button !== 1) return;
                  e.preventDefault();
@@ -975,20 +991,21 @@ tracking-widest styling every caller's <label> already has - CSS
                      document.dispatchEvent(new CustomEvent('{{ close_event }}', { detail: { tabId: tabEl.dataset.tabId } }));
              }, true);
          "
-                 @{{
+         @{{
                  close_event
                  }}.document="{{ close_fn }}($event.detail.tabId)">
-                <template x-for="(tab, idx) in {{ tabs_expr }}"
-                          :key="tab.id">
-                    <div @click="{% if select_fn %}{{ select_fn }}(tab.id, $event){% else %}{{ switch_fn }}(tab.id){% endif %}"
-                         data-tour="Tab"
-                         data-about="Click to bring a tab to the front, drag to reorder, double click its name to rename it"
-                         :data-tab-id="tab.id"
-                         role="button"
-                         tabindex="0"
-                         @keydown.enter="{{ switch_fn }}(tab.id)"
-                         {% if keep_fn %}@dblclick="{{ keep_fn }}(tab.id)"{% endif %}
-                         {# draggable is disabled for whichever single tab is
+        <template x-for="(tab, idx) in {{ tabs_expr }}"
+                  :key="tab.id">
+            <div @click="{% if select_fn %}{{ select_fn }}(tab.id, $event){% else %}{{ switch_fn }}(tab.id){% endif %}"
+                 data-tour="Tab"
+                 data-about="Click to bring a tab to the front, drag to reorder, double click its name to rename it"
+                 :data-tab-id="tab.id"
+                 role="button"
+                 tabindex="0"
+                 @keydown.enter="{{ switch_fn }}(tab.id)"
+                 {% if keep_fn %}@dblclick="{{ keep_fn }}(tab.id)"
+                 {% endif %}
+                 {# draggable is disabled for whichever single tab is
                             currently being renamed (never true for any tab
                             when renamable=false, since _renamingTabId then
                             never leaves null) - a plain draggable="true" on
@@ -999,53 +1016,55 @@ tracking-widest styling every caller's <label> already has - CSS
                             input alone reliably overrode in testing; turning
                             off dragging at the source while renaming removes
                             the interference instead of trying to out-guard it. #}
-                         :draggable="_renamingTabId === tab.id ? 'false' : 'true'"
-                         @dragstart="
+                 :draggable="_renamingTabId === tab.id ? 'false' : 'true'"
+                 @dragstart="
                      _dragId = tab.id;
                      $event.dataTransfer.effectAllowed = 'move';
                      $event.dataTransfer.setData('text/plain', tab.id);
                  "
-                         @dragover="
+                 @dragover="
                      if (_dragId && _dragId !== tab.id) {
                          $event.preventDefault();
                          _overIdx = idx;
                          $event.dataTransfer.dropEffect = 'move';
                      }
                  "
-                         @dragleave="if (!$el.contains($event.relatedTarget)) _overIdx = null"
-                         @drop="
+                 @dragleave="if (!$el.contains($event.relatedTarget)) _overIdx = null"
+                 @drop="
                      if (_dragId && _dragId !== tab.id) {
                          $event.preventDefault();
                          {{ reorder_fn }}(_dragId, idx);
                      }
                      _dragId = null; _overIdx = null;
                  "
-                         @dragend="_dragId = null; _overIdx = null;"
-                         {# native title tooltip - [UNSAVED] prefix only when
+                 @dragend="_dragId = null; _overIdx = null;"
+                 {# native title tooltip - [UNSAVED] prefix only when
                             dirty, no [SAVED] equivalent for the clean case. #}
-                         :title="(({{ dirty_expr }}) ? '[UNSAVED] ' : '') + (({{ name_expr }}) || 'untitled'){% if missing_expr %} + (({{ missing_expr }}).length ? '\nNot in this trial: ' + ({{ missing_expr }}).join(', ') : ''){% endif %}"
-                         class="relative shrink-0 flex items-center gap-1.5 px-3 h-9 border-b-2 text-sm font-mono cursor-grab active:cursor-grabbing select-none group transition-colors rounded-t-lg"
-                         :class="[
+                 :title="(({{ dirty_expr }}) ? '[UNSAVED] ' : '') + (({{ name_expr }}) || 'untitled'){% if missing_expr %} + (({{ missing_expr }}).length ? '\nNot in this trial: ' + ({{ missing_expr }}).join(', ') : ''){% endif %}"
+                 class="relative shrink-0 flex items-center gap-1.5 px-3 h-9 border-b-2 text-sm font-mono cursor-grab active:cursor-grabbing select-none group transition-colors rounded-t-lg"
+                 :class="[
                              tab.id === {{ active_id_expr }} ? 'border-accent-500 text-ink-strong bg-accent-100/50 dark:bg-chip/50 font-bold cursor-default' : 'border-transparent text-ink-muted hover:text-accent-500 hover:bg-control',
                              _overIdx === idx && _dragId !== tab.id ? 'ring-1 ring-inset ring-accent-500' : '',
                              {% if selected_expr %}({{ selected_expr }}) ? 'ring-2 ring-inset ring-accent-400 bg-accent-400/15' : '',{% endif %}
                              {% if preview_expr %}({{ preview_expr }}) ? 'italic' : '',{% endif %}
                              {% if missing_expr %}({{ missing_expr }}).length ? 'border-warning-500!' : '',{% endif %}
                          ]">
-                        <!-- dirty dot -->
-                        <span x-show="{{ dirty_expr }}"
-                              class="w-1.5 h-1.5 rounded-full bg-warning-400 shrink-0 flex-none"></span>
-                        {% if missing_expr %}{{ lab_invalid_icons(missing_expr, circular_expr) }}{% endif %}
-                        <!-- tab name -->
-                        {% if renamable %}
-                        <template x-if="_renamingTabId !== tab.id">
-                            <span class="whitespace-nowrap"
-                                  :class="({{ name_expr }}) ? '' : 'italic opacity-50'"
-                                  {% if math_names %}x-effect="showLabel($el, ({{ name_expr }}) || 'untitled')"{% else %}x-text="({{ name_expr }}) || 'untitled'"{% endif %}
-                                  @dblclick.stop="_renamingTabId = tab.id; $nextTick(() => { $refs.tabNameInput?.focus(); $refs.tabNameInput?.select(); })"></span>
-                        </template>
-                        <template x-if="_renamingTabId === tab.id">
-                            {# Deliberately :value (one-way) + an explicit
+                <!-- dirty dot -->
+                <span x-show="{{ dirty_expr }}"
+                      class="h-1.5 w-1.5 flex-none shrink-0 rounded-full bg-warning-400"></span>
+                {% if missing_expr %}{{ lab_invalid_icons(missing_expr, circular_expr) }}{% endif %}
+                <!-- tab name -->
+                {% if renamable %}
+                <template x-if="_renamingTabId !== tab.id">
+                    <span class="whitespace-nowrap"
+                          :class="({{ name_expr }}) ? '' : 'italic opacity-50'"
+                          {% if math_names %}x-effect="showLabel($el, ({{ name_expr }}) || 'untitled')"
+                          {% else %}x-text="({{ name_expr }}) || 'untitled'"
+                          {% endif %}
+                          @dblclick.stop="_renamingTabId = tab.id; $nextTick(() => { $refs.tabNameInput?.focus(); $refs.tabNameInput?.select(); })"></span>
+                </template>
+                <template x-if="_renamingTabId === tab.id">
+                    {# Deliberately :value (one-way) + an explicit
                                commit on Enter/blur, not x-model.lazy. .lazy
                                commits on the native `change` event, which a
                                plain text input only reliably fires on blur -
@@ -1059,97 +1078,102 @@ tracking-widest styling every caller's <label> already has - CSS
                                silently never fired - reading $event.target.
                                value ourselves makes the commit deterministic
                                regardless of that timing. #}
-                            <input x-ref="tabNameInput"
-                                   :value="{{ name_expr }}"
-                                   draggable="false"
-                                   @click.stop
-                                   @mousedown.stop
-                                   @dblclick.stop
-                                   @keydown.enter="{{ name_expr }} = $event.target.value; _renamingTabId = null"
-                                   @keydown.escape.stop="$event.target.value = {{ name_expr }}; _renamingTabId = null"
-                                   @blur="{{ name_expr }} = $event.target.value; _renamingTabId = null"
-                                   placeholder="untitled"
-                                   class="bg-transparent border-b border-accent-500 outline-none text-sm font-mono w-24 min-w-0" />
-                        </template>
-                        {% else %}
-                        <span class="whitespace-nowrap"
-                              :class="({{ name_expr }}) ? '' : 'italic opacity-50'"
-                              x-text="({{ label_expr or name_expr }}) || 'untitled'"></span>
-                        {% endif %}
-                        {% if duplicate_fn %}
-                        <!-- duplicate button -->
-                        <button @click.stop="{{ duplicate_fn }}(tab.id)"
-                                {% if duplicate_if %}x-show="{{ duplicate_if }}" data-tour-when="a tab of a named lab"{% endif %}
-                                data-tour="Duplicate tab"
-                                data-about="{{ duplicate_about }}"
-                                title="Duplicate tab"
-                                class="shrink-0 opacity-50 group-hover:opacity-100 p-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-ink-muted hover:text-accent-500">
-                            <svg class="w-3 h-3"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      stroke-width="2"
-                                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-8 10h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                            </svg>
-                        </button>
-                        {% endif %}
-                        <!-- close button -->
-                        <button @click.stop="{{ close_fn }}(tab.id)"
-                                data-tour="Close tab"
-                                data-about="Closes this tab, which can be reopened"
-                                title="Close tab"
-                                class="shrink-0 opacity-50 group-hover:opacity-100 -mr-1 p-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-ink-muted hover:text-danger-500">
-                            <svg class="w-3 h-3"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      stroke-width="3"
-                                      d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    </div>
+                    <input x-ref="tabNameInput"
+                           :value="{{ name_expr }}"
+                           draggable="false"
+                           @click.stop
+                           @mousedown.stop
+                           @dblclick.stop
+                           @keydown.enter="{{ name_expr }} = $event.target.value; _renamingTabId = null"
+                           @keydown.escape.stop="$event.target.value = {{ name_expr }}; _renamingTabId = null"
+                           @blur="{{ name_expr }} = $event.target.value; _renamingTabId = null"
+                           placeholder="untitled"
+                           class="w-24 min-w-0 border-b border-accent-500 bg-transparent font-mono text-sm outline-none" />
                 </template>
-            </div>
-            <!-- tab action chips: shared "New" button, plus each caller's own
-         feature-specific extras passed in via a call block -->
-            {% if new_fn or caller %}
-            {# extras_if: when the extras can be missing, so the strip's divider goes with them, and extras_when says when they show #}
-            <div class="shrink-0 flex items-center gap-1 px-2 border-l border-subtle"
-                 {% if extras_if %}x-show="{{ extras_if }}" x-cloak data-tour-when="{{ extras_when }}"{% endif %}>
-                {% if new_fn %}
-                <button @click="{{ new_fn }}()"
-                        data-tour="{{ new_title }}"
-                        data-about="Opens another, empty tab"
-                        title="{{ new_title }}"
-                        class="btn btn-secondary h-7 text-sm font-bold uppercase flex items-center gap-1 shrink-0">
-                    <svg class="w-3 h-3"
+                {% else %}
+                <span class="whitespace-nowrap"
+                      :class="({{ name_expr }}) ? '' : 'italic opacity-50'"
+                      x-text="({{ label_expr or name_expr }}) || 'untitled'"></span>
+                {% endif %}
+                {% if duplicate_fn %}
+                <!-- duplicate button -->
+                <button @click.stop="{{ duplicate_fn }}(tab.id)"
+                        {% if duplicate_if %}x-show="{{ duplicate_if }}"
+                        data-tour-when="a tab of a named lab"
+                        {% endif %}
+                        data-tour="Duplicate tab"
+                        data-about="{{ duplicate_about }}"
+                        title="Duplicate tab"
+                        class="shrink-0 rounded-md p-0.5 text-ink-muted opacity-50 transition-colors group-hover:opacity-100 hover:bg-black/10 hover:text-accent-500 dark:hover:bg-white/10">
+                    <svg class="h-3 w-3"
                          fill="none"
                          stroke="currentColor"
-                         stroke-width="2.5"
                          viewBox="0 0 24 24">
                         <path stroke-linecap="round"
                               stroke-linejoin="round"
-                              d="M12 4v16m8-8H4" />
+                              stroke-width="2"
+                              d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-8 10h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                     </svg>
-                    <span class="hidden sm:inline">New</span>
                 </button>
                 {% endif %}
-                {% if caller %}{{ caller() }}{% endif %}
+                <!-- close button -->
+                <button @click.stop="{{ close_fn }}(tab.id)"
+                        data-tour="Close tab"
+                        data-about="Closes this tab, which can be reopened"
+                        title="Close tab"
+                        class="-mr-1 shrink-0 rounded-md p-0.5 text-ink-muted opacity-50 transition-colors group-hover:opacity-100 hover:bg-black/10 hover:text-danger-500 dark:hover:bg-white/10">
+                    <svg class="h-3 w-3"
+                         fill="none"
+                         stroke="currentColor"
+                         viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="3"
+                              d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
-            {% endif %}
-        </div>
-        {% endmacro %}
+        </template>
+    </div>
+    <!-- tab action chips: shared "New" button, plus each caller's own
+         feature-specific extras passed in via a call block -->
+    {% if new_fn or caller %}
+    {# extras_if: when the extras can be missing, so the strip's divider goes with them, and extras_when says when they show #}
+    <div class="flex shrink-0 items-center gap-1 border-l border-subtle px-2"
+         {% if extras_if %}x-show="{{ extras_if }}"
+         x-cloak
+         data-tour-when="{{ extras_when }}"
+         {% endif %}>
+        {% if new_fn %}
+        <button @click="{{ new_fn }}()"
+                data-tour="{{ new_title }}"
+                data-about="Opens another, empty tab"
+                title="{{ new_title }}"
+                class="btn flex h-7 shrink-0 items-center gap-1 btn-secondary text-sm font-bold uppercase">
+            <svg class="h-3 w-3"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2.5"
+                 viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M12 4v16m8-8H4" />
+            </svg>
+            <span class="hidden sm:inline">New</span>
+        </button>
+        {% endif %}
+        {% if caller %}{{ caller() }}{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}
 
 {# a value of the signal a filter's whereCol names: its labels when it is an enum, else a number.
    sits in a filter's parameter row, where `f`, `param`, `fi` and `temp` are in scope #}
 {% macro filter_col_value() -%}
 <template x-if="param.type === 'col_value' && filterValueLabels(f.whereCol).length">
     <select @change="setFilterParamOnTemp(temp, fi, param.name, $event.target.value === '' ? null : Number($event.target.value)); isDirty = true"
-            class="input-field flex-1 min-w-0 px-2 py-1 text-xs">
+            class="min-w-0 flex-1 input-field px-2 py-1 text-xs">
         <option value=""
                 :selected="f[param.name] == null">- not zero -</option>
         <template x-for="[label, code] in filterValueLabels(f.whereCol)"
@@ -1165,6 +1189,6 @@ tracking-widest styling every caller's <label> already has - CSS
            :value="f[param.name]"
            @change="const v = readFilterNumber($event.target.value, true); if (v !== undefined) { setFilterParamOnTemp(temp, fi, param.name, v); isDirty = true; } else $event.target.value = f[param.name]"
            placeholder="not zero"
-           class="input-field flex-1 min-w-0 px-2 py-1 text-xs text-right" />
+           class="min-w-0 flex-1 input-field px-2 py-1 text-right text-xs" />
 </template>
 {%- endmacro %}

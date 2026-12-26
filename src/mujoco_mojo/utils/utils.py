@@ -113,7 +113,7 @@ def write_dojo_script(workdir: Path) -> None:
     make_executable(dest)
 
 
-X11_SOCKET_DIR = "/tmp/.X11-unix"  # noqa: S108, where X servers put their sockets
+X11_SOCKET_DIR = "/tmp/.X11-unix"  # noqa: S108 # NOSONAR(S5443) where X servers put their sockets
 """The folder of the local X displays' sockets."""
 
 

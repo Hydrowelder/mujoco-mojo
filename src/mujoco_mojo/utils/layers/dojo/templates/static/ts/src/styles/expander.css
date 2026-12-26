@@ -24,16 +24,16 @@
      push to the far end (a single flex child just stays flex-start), so
      this is safe for every usage, not just the ones with trailing content. */
   .expander-header {
-    @apply flex items-center justify-between gap-2 w-full text-base font-black uppercase text-ink-muted tracking-widest hover:text-ink-body transition-colors;
+    @apply flex w-full items-center justify-between gap-2 text-base font-black tracking-widest text-ink-muted uppercase transition-colors hover:text-ink-body;
   }
 
   .expander-chevron {
-    @apply w-4 h-4 transition-transform duration-150 pointer-events-none;
+    @apply pointer-events-none h-4 w-4 transition-transform duration-150;
   }
 
   /* what a header says of its section, at its far end */
   .expander-badge {
-    @apply text-sm font-bold font-mono px-2 py-0.5 rounded-full bg-chip text-ink-secondary;
+    @apply rounded-full bg-chip px-2 py-0.5 font-mono text-sm font-bold text-ink-secondary;
   }
 
   /* Outer grid wrapper for the collapsible body. grid-template-rows
@@ -61,7 +61,7 @@
      the wrapper's 0fr track and defeat the collapse above entirely -
      overflow-hidden + min-h-0 is what actually lets the track clip it. */
   .expander-body {
-    @apply overflow-hidden min-h-0;
+    @apply min-h-0 overflow-hidden;
   }
 
   /* for a body whose menus and shadows reach past its edge. it stops clipping

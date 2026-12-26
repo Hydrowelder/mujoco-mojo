@@ -72,6 +72,7 @@
 - Dojo
     - The whole page changes theme at one speed
     - Page loading should be snappier
+    - Pages are smaller, as the comments in their templates are no longer sent
     - The table of contents starts open in fullscreen too, and SensAI starts open and pinned except on small screens
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
@@ -115,7 +116,12 @@
     - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
     - Loading a profile can be undone, so it no longer discards unsaved plots
     - SensAI returns to where you had scrolled as soon as a page loads, not at the top until the server answers
+    - The distribution chart popup no longer opens underneath a docked SensAI
+    - A screen reader now says how wide a sidebar is on its resize handle
+    - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
 - Models
+    - Euler angles converted in Python to or from another orientation or `eulerseq` follow MuJoCo's convention instead of its opposite, so those results change
+    - An `AxisAngle` in degrees is written correctly for a radian compiler, and `with_angle` no longer changes the original
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
     - A `Plugin` with only an `instance` is accepted, where it was refused as having neither

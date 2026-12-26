@@ -30,39 +30,39 @@
    sitting directly on <body>) - those two call sites carry their own
    .input-field-canvas override (below) rather than bumping every field's
    default here just to cover a single location. Dark mode's
-   bg-surface-inset/border-inset pairing already read fine, so it's kept
+   bg-surface-inset/border-inset-line pairing already read fine, so it's kept
    exactly via the dark: override rather than changing the shared tokens,
    which are also used for non-input things (e.g. the Signal Lab overlay
    background) this shouldn't touch. */
 @utility input-field {
-  @apply bg-track dark:bg-surface-inset border border-inset rounded-md text-sm font-mono text-ink-strong outline-none focus:ring-1 focus:ring-accent-500;
+  @apply rounded-md border border-inset-line bg-track font-mono text-sm text-ink-strong outline-none focus:ring-1 focus:ring-accent-500 dark:bg-surface-inset;
 }
 
 /* Override for the two _header.html fields with no card behind them at all
    (the trial-jump box, the versus-range START/END fields) - see the
    .input-field comment above for why the shared bg-track default can't
    also cover this one spot. bg-control/border-line match the "a shade
-   past bg-track/border-inset" step this needs; dark mode is unaffected
+   past bg-track/border-inset-line" step this needs; dark mode is unaffected
    (restated as-is here only because an unprefixed utility class always
    wins over @layer components regardless of Tailwind's dark: variant, so
    leaving it off here would silently override dark mode's already-correct
    bg-surface-inset too, not just light mode's). */
 @utility input-field-canvas {
-  @apply bg-control dark:bg-surface-inset border-line dark:border-inset;
+  @apply border-line bg-control dark:border-inset-line dark:bg-surface-inset;
 }
 
 /* Also @utility (not @layer components): .dropdown-trigger-sm below needs
    to @apply this one to build its smaller variant on top of it. It is filled
    and edged as .input-field is, so a drop-down matches the box beside it. */
 @utility dropdown-trigger {
-  @apply w-full flex items-center justify-between gap-2 bg-track dark:bg-surface-inset border border-inset rounded-lg p-2 text-sm font-mono text-ink-strong transition-all hover:bg-control hover:border-accent-500 hover:text-accent-500 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply flex w-full items-center justify-between gap-2 rounded-lg border border-inset-line bg-track p-2 font-mono text-sm text-ink-strong transition-all hover:border-accent-500 hover:bg-control hover:text-accent-500 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-inset;
 }
 
 /* an unticked checkbox is filled as the other inputs are, where the browser's own is white in either theme. a ticked
    one is left to the browser and its accent color. outside the layers, so no utility on a checkbox paints over it */
 input[type="checkbox"]:not(:checked, :indeterminate) {
   appearance: none;
-  @apply bg-track dark:bg-surface-inset border border-inset;
+  @apply border border-inset-line bg-track dark:bg-surface-inset;
 }
 
 /* the size and corners the browser gives its own, which one it is not drawing needs said. a class still overrides */
@@ -77,7 +77,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
 @layer components {
   /* ── Text ──────────────────────────────────────────────────────────── */
   .input-text {
-    @apply input-field w-full shadow-sm px-2 py-1.5;
+    @apply w-full input-field px-2 py-1.5 shadow-sm;
   }
   /* a number in a text field's look (a settings list row, where it sits
      beside text fields), without the browser's spinner */
@@ -97,7 +97,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
        tree_search_input (_macros.html), which also supplies the icon
        itself, for the full search box in one call. */
   .input-search {
-    @apply input-field w-full shadow-sm pl-8 pr-8 py-1.5;
+    @apply w-full input-field py-1.5 pr-8 pl-8 shadow-sm;
   }
 
   /* ── Number (float or int - the distinction is purely behavioral: step,
@@ -112,7 +112,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
      can't provide on its own - the old .number-input this replaces had no
      focus indicator at all.
 
-     bg-track/border-inset here duplicates .input-field's own choice above
+     bg-track/border-inset-line here duplicates .input-field's own choice above
      rather than @applying it (this wrapper needs flex/focus-within, not
      .input-field's font/text-color rules meant for the input itself) - the
      two have drifted out of sync once already (this one got left on the
@@ -128,10 +128,10 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
      lib/number-step.ts handles for every page. A type="number" one steps
      by itself. */
   .input-number-wrap {
-    @apply flex items-center bg-track dark:bg-surface-inset border border-inset rounded-md shadow-sm transition-colors focus-within:ring-1 focus-within:ring-accent-500 focus-within:border-accent-500;
+    @apply flex items-center rounded-md border border-inset-line bg-track shadow-sm transition-colors focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500 dark:bg-surface-inset;
   }
   .input-number {
-    @apply w-full py-1.5 px-2 text-sm text-center font-mono font-bold text-accent-500 bg-transparent outline-none;
+    @apply w-full bg-transparent px-2 py-1.5 text-center font-mono text-sm font-bold text-accent-500 outline-none;
     appearance: textfield;
   }
   .input-number::-webkit-outer-spin-button,
@@ -143,7 +143,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
        relative-positioned wrapper around a .input-text, shown via x-show
        when the field has a value. */
   .input-clear-btn {
-    @apply absolute right-0 top-0 h-full w-7 flex items-center justify-center text-ink-muted hover:text-danger-500 z-10 transition-colors;
+    @apply absolute top-0 right-0 z-10 flex h-full w-7 items-center justify-center text-ink-muted transition-colors hover:text-danger-500;
   }
 
   /* ── Color (the hex text field half of a color picker - see
@@ -152,7 +152,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
        relative-positioned wrapper and a "#" prefix icon like the existing
        call sites do - this only covers the input itself. */
   .input-color {
-    @apply input-field w-full pl-7 pr-3 py-2;
+    @apply w-full input-field py-2 pr-3 pl-7;
   }
 
   /* ── Placeholder text, unified across the token family. Previously
@@ -187,10 +187,10 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
            <div class="field-card justify-end">...the actual control...</div>
          </div> */
   .field-label {
-    @apply flex items-center gap-1 text-xs font-bold text-ink-secondary uppercase tracking-widest;
+    @apply flex items-center gap-1 text-xs font-bold tracking-widest text-ink-secondary uppercase;
   }
   .field-card {
-    @apply flex items-center gap-2 p-2 bg-well border border-control rounded-lg;
+    @apply flex items-center gap-2 rounded-lg border border-control bg-well p-2;
   }
 
   /* ── Dropdown (custom trigger/panel/option, not a native <select> - a
@@ -211,15 +211,15 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
     @apply dropdown-trigger rounded-md p-1.5;
   }
   .dropdown-chevron {
-    @apply w-3.5 h-3.5 text-icon-strong shrink-0 transition-transform duration-200;
+    @apply h-3.5 w-3.5 shrink-0 text-icon-strong transition-transform duration-200;
   }
   .dropdown-panel {
-    @apply absolute top-full left-0 w-full mt-1 bg-surface border border-line rounded-lg shadow-2xl z-250 overflow-hidden;
+    @apply absolute top-full left-0 z-250 mt-1 w-full overflow-hidden rounded-lg border border-line bg-surface shadow-2xl;
   }
   .dropdown-option {
-    @apply w-full text-left px-3 py-2 text-sm font-mono border-b last:border-none border-subtle text-ink-body hover:bg-control transition-colors;
+    @apply w-full border-b border-subtle px-3 py-2 text-left font-mono text-sm text-ink-body transition-colors last:border-none hover:bg-control;
   }
   .dropdown-option-active {
-    @apply bg-accent-500 text-white font-bold hover:bg-accent-500;
+    @apply bg-accent-500 font-bold text-white hover:bg-accent-500;
   }
 }

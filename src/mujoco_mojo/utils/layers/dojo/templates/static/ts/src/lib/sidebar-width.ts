@@ -43,6 +43,13 @@ export const LAB_LIST_WIDTH: SidebarWidth = {
   max: 480,
 };
 
+// the names a template gives its resize handle
+export const SIDEBAR_WIDTHS: Record<string, SidebarWidth> = {
+  toc: TOC_WIDTH,
+  sensai: SENSAI_WIDTH,
+  lab: LAB_LIST_WIDTH,
+};
+
 // the most of a window a sidebar may take
 export const MAX_SHARE = 0.5;
 
@@ -86,6 +93,24 @@ export function applyWidth(spec: SidebarWidth, px: number | null): void {
   const style = document.documentElement.style;
   if (px === null) style.removeProperty(spec.variable);
   else style.setProperty(spec.variable, `${px}px`);
+}
+
+// a separator that takes focus is a control, and ARIA has it say where it stands, as a slider does. the sidebar's
+// size is watched, so a drag, a key, a reset and the stylesheet's default all reach a screen reader
+export function describeEdge(edge: HTMLElement, spec: SidebarWidth, cleanup: (undo: () => void) => void): void {
+  const sidebar = edge.parentElement;
+  if (!sidebar) return;
+  const watch = new ResizeObserver(() => {
+    const width = Math.round(sidebar.getBoundingClientRect().width);
+    // a hidden sidebar has no width, and keeps what was last said
+    if (!width) return;
+    edge.setAttribute("aria-valuemin", String(spec.min));
+    edge.setAttribute("aria-valuemax", String(clampWidth(spec, spec.max, window.innerWidth)));
+    edge.setAttribute("aria-valuenow", String(width));
+    edge.setAttribute("aria-valuetext", `${width} pixels wide`);
+  });
+  watch.observe(sidebar);
+  cleanup(() => watch.disconnect());
 }
 
 // drags a sidebar's edge, which is the element the pointer went down on, a child of the sidebar. the pointer is captured, so

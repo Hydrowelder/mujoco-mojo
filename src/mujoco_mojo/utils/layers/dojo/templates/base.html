@@ -1,139 +1,147 @@
 <!doctype html>
 <!-- data-arriving plays the sidebars' entrance, and store.ts removes it so nothing replays -->
-<html lang="en" data-arriving>
+<html lang="en"
+      data-arriving>
 
 <head>
-  <title>{% block title %}Mojo{% endblock %}</title>
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1.0" />
-  <meta name="view-transition"
-        content="same-origin" />
+    <title>{% block title %}Mojo{% endblock %}</title>
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0" />
+    <meta name="view-transition"
+          content="same-origin" />
 
-  <meta name="theme-color"
-        content="#e2e8f0"
-        media="(prefers-color-scheme: light)">
-  <meta name="theme-color"
-        content="#0f172a"
-        media="(prefers-color-scheme: dark)">
+    <meta name="theme-color"
+          content="#e2e8f0"
+          media="(prefers-color-scheme: light)">
+    <meta name="theme-color"
+          content="#0f172a"
+          media="(prefers-color-scheme: dark)">
 
-  {# vite_dev (MOJO_DOJO_DEV, see shared.py) loads Vite's client ahead of every other script: it reloads the page on an edit, and defines the `global` Plotly needs (see the `define` note in vite.config.ts) #}
-  {% if vite_dev %}
-  <script type="module"
-          src="/@vite/client"></script>
-  {% endif %}
+    {# vite_dev (MOJO_DOJO_DEV, see shared.py) loads Vite's client ahead of every other script: it reloads the page on an edit, and defines the `global` Plotly needs (see the `define` note in vite.config.ts) #}
+    {% if vite_dev %}
+    <script type="module"
+            src="/@vite/client"></script>
+    {% endif %}
 
-  <link rel="stylesheet"
-        href="{{ asset('main.css') }}" />
+    <link rel="stylesheet"
+          href="{{ asset('main.css') }}" />
 
-  <link rel="icon"
-        type="image/svg+xml"
-        href="/mojo-static/light-logo.svg">
-  <!-- Raster fallbacks for browser/OS chrome that can't use the SVG favicon
+    <link rel="icon"
+          type="image/svg+xml"
+          href="/mojo-static/light-logo.svg">
+    <!-- Raster fallbacks for browser/OS chrome that can't use the SVG favicon
        above -- iOS's "Add to Home Screen" (apple-touch-icon), Safari's tab
        bar and bookmarks (which don't render SVG favicons at all), and
        bookmarks/tab switchers that probe /favicon.ico directly regardless
        of any <link> here. Generated from light-logo.svg at server start
        (see favicons.py); always the light variant, since a static raster
        file can't respond to the dark-mode toggle below. -->
-  <link rel="shortcut icon"
-        href="/favicon.ico">
-  <link rel="apple-touch-icon"
-        href="/apple-touch-icon.png">
-  <link rel="icon"
-        type="image/png"
-        sizes="32x32"
-        href="/favicon-32x32.png">
-  <link rel="icon"
-        type="image/png"
-        sizes="16x16"
-        href="/favicon-16x16.png">
+    <link rel="shortcut icon"
+          href="/favicon.ico">
+    <link rel="apple-touch-icon"
+          href="/apple-touch-icon.png">
+    <link rel="icon"
+          type="image/png"
+          sizes="32x32"
+          href="/favicon-32x32.png">
+    <link rel="icon"
+          type="image/png"
+          sizes="16x16"
+          href="/favicon-16x16.png">
 
-  <script type="module"
-          src="{{ asset('main.js') }}"></script>
-  <script>
-    // 1. BLOCKING THEME CHECK
-    const isDark = localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    <script type="module"
+            src="{{ asset('main.js') }}"></script>
+    <script>
+        // 1. BLOCKING THEME CHECK
+        const isDark = localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia(
+            '(prefers-color-scheme: dark)').matches);
 
-    if (isDark) {
-      document.documentElement.classList.add('dark');
+        if (isDark) {
+            document.documentElement.classList.add('dark');
 
-      // Only the primary SVG favicon has a dark-mode variant -- the raster
-      // fallbacks above are rendered once from light-logo.svg and stay fixed
-      // regardless of theme, so they're deliberately left alone here.
-      const svgIcon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-      if (svgIcon) svgIcon.href = "/mojo-static/dark-logo.svg";
-    }
+            // Only the primary SVG favicon has a dark-mode variant -- the raster
+            // fallbacks above are rendered once from light-logo.svg and stay fixed
+            // regardless of theme, so they're deliberately left alone here.
+            const svgIcon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+            if (svgIcon) svgIcon.href = "/mojo-static/dark-logo.svg";
+        }
 
-    // dojo.default_to_fullscreen (settings.py) - read by store.ts when it
-    // builds isFullscreen's initial value. A plain script (not
-    // type="module") so it's guaranteed to run before main.js, same
-    // reasoning as the blocking theme check above.
-    window.__mojoDefaultToFullscreen = {{ 'true' if default_to_fullscreen() else 'false' }};
+        // dojo.default_to_fullscreen (settings.py) - read by store.ts when it
+        // builds isFullscreen's initial value. A plain script (not
+        // type="module") so it's guaranteed to run before main.js, same
+        // reasoning as the blocking theme check above.
+        window.__mojoDefaultToFullscreen = {{ 'true' if default_to_fullscreen() else 'false' }};
 
-    // dojo.hide_invalid_*/*_sort_mode/*_sort_dir (settings.py) - read by
-    // trial-viewer.ts as a fallback only when a browser has never touched
-    // that preference (no matching localStorage key yet). Enum values are a
-    // fixed, hardcoded set (never user input), so plain string interpolation
-    // here is safe.
-    window.__mojoDefaultHideInvalidProfiles = {{ 'true' if default_hide_invalid_profiles() else 'false' }};
-    window.__mojoDefaultProfileSort = "{{ default_profile_sort_mode() }}";
-    window.__mojoDefaultProfileSortDir = "{{ default_profile_sort_dir() }}";
-    window.__mojoDefaultHideInvalidLabs = {{ 'true' if default_hide_invalid_labs() else 'false' }};
-    window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
-    window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
-    window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
+        // dojo.hide_invalid_*/*_sort_mode/*_sort_dir (settings.py) - read by
+        // trial-viewer.ts as a fallback only when a browser has never touched
+        // that preference (no matching localStorage key yet). Enum values are a
+        // fixed, hardcoded set (never user input), so plain string interpolation
+        // here is safe.
+        window.__mojoDefaultHideInvalidProfiles = {{ 'true' if default_hide_invalid_profiles() else 'false' }};
+        window.__mojoDefaultProfileSort = "{{ default_profile_sort_mode() }}";
+        window.__mojoDefaultProfileSortDir = "{{ default_profile_sort_dir() }}";
+        window.__mojoDefaultHideInvalidLabs = {{ 'true' if default_hide_invalid_labs() else 'false' }};
+        window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
+        window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
+        window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
 
-    // what the layout check below needs from the server: whether this page lists sections, whether SensAI is on, and
-    // whether this browser may use it (only the machine running the Dojo may)
-    window.__mojoHasSections = {{ 'true' if page_name is defined else 'false' }};
-    window.__mojoSensaiEnabled = {{ 'true' if sensai_available and sensai_enabled() else 'false' }};
-    window.__mojoSensaiLocal = {{ 'true' if request is defined and is_localhost(request) else 'false' }};
-  </script>
-  <script id="first-layout">
-    // 2. BLOCKING LAYOUT CHECK: the saved sidebar widths, and the room docked sidebars will take, so the first paint
-    // already has the page's final width. lib/toc.ts and sensai.ts take over once they start, and
-    // first-layout.test.ts keeps this in step with them
-    (() => {
-      const root = document.documentElement;
-      const read = (key) => localStorage.getItem(key);
-      const flag = (key, fallback) => (read(key) === null ? fallback : read(key) === '1');
-      const fits = (query) => window.matchMedia(query).matches;
+        // what the layout check below needs from the server: whether this page lists sections, whether SensAI is on, and
+        // whether this browser may use it (only the machine running the Dojo may)
+        window.__mojoHasSections = {{ 'true' if page_name is defined else 'false' }};
+        window.__mojoSensaiEnabled = {{ 'true' if sensai_available and sensai_enabled() else 'false' }};
+        window.__mojoSensaiLocal = {{ 'true' if request is defined and is_localhost(request) else 'false' }};
 
-      for (const [key, variable] of [['mojo-toc-width', '--toc-width'], ['mojo-sensai-width', '--sensai-width']]) {
-        const px = Number(read(key));
-        if (Number.isFinite(px) && px > 0) root.style.setProperty(variable, `${px}px`);
-      }
+    </script>
+    <script id="first-layout">
+        // 2. BLOCKING LAYOUT CHECK: the saved sidebar widths, and the room docked sidebars will take, so the first paint
+        // already has the page's final width. lib/toc.ts and sensai.ts take over once they start, and
+        // first-layout.test.ts keeps this in step with them
+        (() => {
+            const root = document.documentElement;
+            const read = (key) => localStorage.getItem(key);
+            const flag = (key, fallback) => (read(key) === null ? fallback : read(key) === '1');
+            const fits = (query) => window.matchMedia(query).matches;
 
-      const saved = read('mojo_fullscreen');
-      const fullscreen = saved === null ? !!window.__mojoDefaultToFullscreen : saved === 'true';
-      const collapsedKey = fullscreen ? 'mojo-toc-collapsed-fullscreen' : 'mojo-toc-collapsed';
-      if (window.__mojoHasSections && fits('(min-width: 64rem)') && !flag(collapsedKey, false)) {
-        root.style.setProperty('--dock-left', 'var(--toc-room)');
-      }
+            for (const [key, variable] of [
+                    ['mojo-toc-width', '--toc-width'],
+                    ['mojo-sensai-width', '--sensai-width']
+                ]) {
+                const px = Number(read(key));
+                if (Number.isFinite(px) && px > 0) root.style.setProperty(variable, `${px}px`);
+            }
 
-      if (window.__mojoSensaiEnabled && fits('(min-width: 80rem)') && flag('sensai-open', !!window.__mojoSensaiLocal)) {
-        root.style.setProperty('--dock-right', 'var(--sensai-room)');
-        root.setAttribute('data-dock-right', '');
-      }
+            const saved = read('mojo_fullscreen');
+            const fullscreen = saved === null ? !!window.__mojoDefaultToFullscreen : saved === 'true';
+            const collapsedKey = fullscreen ? 'mojo-toc-collapsed-fullscreen' : 'mojo-toc-collapsed';
+            if (window.__mojoHasSections && fits('(min-width: 64rem)') && !flag(collapsedKey, false)) {
+                root.style.setProperty('--dock-left', 'var(--toc-room)');
+            }
 
-      window.__mojoFullscreen = fullscreen;
-    })();
-  </script>
-  {% block extra_head %}{% endblock %}
+            if (window.__mojoSensaiEnabled && fits('(min-width: 80rem)') && flag('sensai-open', !!window
+                    .__mojoSensaiLocal)) {
+                root.style.setProperty('--dock-right', 'var(--sensai-room)');
+                root.setAttribute('data-dock-right', '');
+            }
+
+            window.__mojoFullscreen = fullscreen;
+        })();
+
+    </script>
+    {% block extra_head %}{% endblock %}
 </head>
 
 <body class="min-h-screen bg-canvas transition-colors">
-  {% include "partials/_sidebar_frames.html" %}
-  <!-- sync progress -->
-  <div class="fixed top-0 left-0 w-full h-1.5 z-450 bg-transparent pointer-events-none"
-       x-data
-       x-show="$store.dojo.isSyncing"
-       x-transition:leave="transition opacity-100 duration-500"
-       x-transition:leave-start="opacity-100"
-       x-transition:leave-end="opacity-0"
-       x-cloak>
-    <div class="h-full transition-all duration-300 ease-out"
-         :style="`
+    {% include "partials/_sidebar_frames.html" %}
+    <!-- sync progress -->
+    <div class="pointer-events-none fixed top-0 left-0 z-450 h-1.5 w-full bg-transparent"
+         x-data
+         x-show="$store.dojo.isSyncing"
+         x-transition:leave="transition opacity-100 duration-500"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         x-cloak>
+        <div class="h-full transition-all duration-300 ease-out"
+             :style="`
     width: ${$store.dojo.syncProgress}%;
     background: linear-gradient(to right, transparent 0%, color-mix(in srgb, var(--color-accent-600) 60%, transparent) 50%, var(--color-accent-600) 100%);
     box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent-600) 60%, transparent);
@@ -141,433 +149,447 @@
     transform: ${!$store.dojo.isSyncing && $store.dojo.syncProgress === 100 ? 'translateX(100%)' : 'translateX(0)'};
     transition: width 0.3s ease-out, transform 0.5s ease-in, opacity 0.5s;
   `"></div>
-  </div>
+    </div>
 
-  <!-- header and main page contents. data-dock-room (styles/main.css, lib/dock.ts) keeps them clear of the sidebars docked beside the page -->
-  {# the layout's classes hang off data-dock-room, which the script sets for the first paint: classes bound by Alpine
+    <!-- header and main page contents. data-dock-room (styles/main.css, lib/dock.ts) keeps them clear of the sidebars docked beside the page -->
+    {# the layout's classes hang off data-dock-room, which the script sets for the first paint: classes bound by Alpine
      would leave the page at the window's full width until it started #}
-  <div x-data
-       class="p-4 data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:data-[dock-room=centered]:p-8"
-       data-dock-room="centered"
-       :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
-    <script>if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';</script>
-    <!-- wraps by its own width, not the window's: a docked sidebar narrows the page without changing the window -->
-    <header class="w-full flex flex-wrap justify-between items-end border-b border-line pb-6 mb-4 gap-6">
-      <!-- logo, title, and nav selection -->
-      <div class="w-full md:w-auto max-w-full flex flex-col gap-4">
-        <div class="flex items-center gap-3 md:gap-4 mb-2 md:mb-4">
-          <a href="https://hydrowelder.github.io/mujoco-mojo/"
-             target="_blank"
-             class="logo-link shrink-0 transition-transform duration-300 active:scale-95">
+    <div x-data
+         class="p-4 data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:data-[dock-room=centered]:p-8"
+         data-dock-room="centered"
+         :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
+        <script>
+            if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';
 
-            {# in the page itself, so the logo is there with the first paint and not a request later #}
-            <img src="{{ inline_svg('light-logo.svg') }}"
-                 alt="Mojo Logo"
-                 class="logo-style dark:hidden w-10 h-10 md:w-12 md:h-12 p-1.5 object-contain block" />
+        </script>
+        <!-- wraps by its own width, not the window's: a docked sidebar narrows the page without changing the window -->
+        <header class="mb-4 flex w-full flex-wrap items-end justify-between gap-6 border-b border-line pb-6">
+            <!-- logo, title, and nav selection -->
+            <div class="flex w-full max-w-full flex-col gap-4 md:w-auto">
+                <div class="mb-2 flex items-center gap-3 md:mb-4 md:gap-4">
+                    <a href="https://hydrowelder.github.io/mujoco-mojo/"
+                       target="_blank"
+                       class="logo-link shrink-0 transition-transform duration-300 active:scale-95">
 
-            <img src="{{ inline_svg('dark-logo.svg') }}"
-                 alt="Mojo Logo"
-                 class="logo-style hidden dark:block w-10 h-10 md:w-12 md:h-12 p-1.5 object-contain" />
+                        {# in the page itself, so the logo is there with the first paint and not a request later #}
+                        <img src="{{ inline_svg('light-logo.svg') }}"
+                             alt="Mojo Logo"
+                             class="logo-style block h-10 w-10 object-contain p-1.5 md:h-12 md:w-12 dark:hidden" />
 
-          </a>
-          <h1 class="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-accent-500 leading-none">
-            MUJOCO MOJO
-          </h1>
-        </div>
+                        <img src="{{ inline_svg('dark-logo.svg') }}"
+                             alt="Mojo Logo"
+                             class="logo-style hidden h-10 w-10 object-contain p-1.5 md:h-12 md:w-12 dark:block" />
 
-        {% if status_code is not defined %}
-        {# equal columns, so every tab is as wide as the widest and the bold active one does not change the widths #}
-        <nav class="relative grid grid-flow-col auto-cols-fr gap-1 p-1 bg-control/50 rounded-lg w-fit font-mono text-base uppercase tracking-widest border border-control shadow-xl">
-          {% set path = request.url.path %}
-          <a href="/monitor"
-             data-tour-page="monitor"
-             class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/monitor') else 'btn-secondary' }}">
-            Monitor
-            {% if path.startswith('/monitor') %}
-            <div class="nav-highlight absolute inset-0 bg-accent-500 rounded shadow-inner -z-10"></div>
-            {% endif %}
-          </a>
-          <a href="/mosaic"
-             data-tour-page="mosaic trial_viewer"
-             class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/mosaic') else 'btn-secondary' }}">
-            Mosaic
-            {% if path.startswith('/mosaic') %}
-            <div class="nav-highlight absolute inset-0 bg-accent-500 rounded shadow-inner -z-10"></div>
-            {% endif %}
-          </a>
-          {% if has_study %}
-          <a href="/morph"
-             data-tour-page="morph"
-             class="relative z-10 px-4 py-2 rounded-md border text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/morph') else 'btn-secondary' }}">
-            Morph
-            {% if path.startswith('/morph') %}
-            <div class="nav-highlight absolute inset-0 bg-accent-500 rounded shadow-inner -z-10"></div>
-            {% endif %}
-          </a>
-          {% endif %}
-        </nav>
-        {% endif %}
-      </div>
-
-      <!-- asks for the width of its buttons and grows to what the job's names need, so a long workdir is cut short
-           before this moves to a line of its own -->
-      <div x-data
-           class="w-full md:w-auto md:basis-90 md:grow md:max-w-max min-w-0 ml-auto flex flex-col gap-3 items-stretch">
-        <!-- control buttons: refresh · mute · theme · fullscreen -->
-        {# their colors and labels come from Alpine, so the row holds its place unseen until they are there #}
-        <div class="flex flex-wrap items-center gap-2"
-             x-cloak="keep">
-          {% if status_code is not defined %}
-
-          <!-- auto refresh toggle button -->
-          <button @click="$store.dojo.toggleAuto()"
-                data-tour="Auto refresh"
-                  class="btn"
-                  :class="$store.dojo.isAutoRefresh ? 'btn-primary' : 'btn-secondary'"
-                  :title="$store.dojo.isAutoRefresh ? 'Disable Auto-refresh' : 'Enable Auto-refresh'">
-            <div class="w-2 h-2 rounded-full shrink-0"
-                 :class="$store.dojo.isAutoRefresh ? 'bg-white animate-pulse shadow-[0_0_8px_white]' : 'bg-ink-muted'">
-            </div>
-            <span class="text-sm font-black uppercase tracking-widest hidden sm:inline-block w-10 text-center"
-                  x-text="$store.dojo.isAutoRefresh ? 'Auto' : 'Off'"></span>
-          </button>
-
-          <!-- mute/unmute toggle button -->
-          <button @click="$store.dojo.toggleMute()"
-                  class="btn-icon"
-                  :class="$store.dojo.isMuted ? 'btn-secondary' : 'btn-sound-on'"
-                  :title="$store.dojo.isMuted ? 'Unmute completion chime' : 'Mute completion chime'">
-            <svg x-show="$store.dojo.isMuted"
-                 class="w-5 h-5"
-                 fill="none"
-                 stroke="currentColor"
-                 viewBox="0 0 24 24">
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
-            </svg>
-            <svg x-show="!$store.dojo.isMuted"
-                 x-cloak
-                 class="w-5 h-5"
-                 fill="none"
-                 stroke="currentColor"
-                 viewBox="0 0 24 24">
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-            </svg>
-          </button>
-          {% endif %}
-
-          <!-- theme selector -->
-          {% include "partials/_theme_picker.html" %}
-
-          {% if status_code is not defined %}
-          <!-- notification bell -->
-          <div class="relative"
-               @click.away="$store.dojo.notifOpen = false">
-
-            <button @click="$store.dojo.openNotifications()"
-                    class="btn-icon btn-secondary relative"
-                    title="Notification history">
-              <svg class="w-5 h-5"
-                   fill="none"
-                   stroke="currentColor"
-                   viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="1.75"
-                      d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-              </svg>
-              <span x-show="$store.dojo.unreadCount > 0"
-                    x-cloak
-                    x-text="$store.dojo.unreadCount > 99 ? '99+' : $store.dojo.unreadCount"
-                    class="absolute -top-1 -right-1 min-w-[1.2rem] h-5 px-1 bg-accent-500 text-white text-sm font-black rounded-full flex items-center justify-center leading-none pointer-events-none">
-              </span>
-            </button>
-
-            <!-- History panel -->
-            <div data-tour-area="Notifications" data-tour-opener="Notification history" x-show="$store.dojo.notifOpen"
-                 x-cloak
-                 x-transition:enter="transition ease-out duration-200"
-                 x-transition:enter-start="opacity-0 -translate-y-2 scale-95"
-                 x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                 x-transition:leave-end="opacity-0 -translate-y-2 scale-95"
-                 class="absolute top-full right-0 mt-2 w-80 z-500 card rounded-xl overflow-hidden shadow-2xl origin-top-right max-sm:fixed max-sm:top-44 max-sm:left-1/2 max-sm:right-auto max-sm:-translate-x-1/2">
-
-              <!-- Panel header -->
-              <div class="flex items-center justify-between px-4 py-2.5 border-b border-subtle">
-                <div class="flex items-center gap-2">
-                  <span class="text-base font-black uppercase tracking-widest text-ink-secondary">Notifications</span>
-                  <span x-show="$store.dojo.unreadCount > 0"
-                        x-cloak
-                        x-text="$store.dojo.unreadCount"
-                        class="text-sm font-black bg-danger-500 text-white px-1.5 py-0.5 rounded-full leading-none"></span>
+                    </a>
+                    <h1 class="text-2xl leading-none font-black tracking-tight text-accent-500 sm:text-3xl md:text-4xl">
+                        MUJOCO MOJO
+                    </h1>
                 </div>
-                <button @click="$store.dojo.clearNotifications()"
-                        x-show="$store.dojo.notifications.length > 0"
-                        class="text-sm font-mono text-ink-muted hover:text-danger-500 transition-colors">
-                  Clear
-                </button>
-              </div>
 
-              <!-- Notification list -->
-              <div class="max-h-80 overflow-y-auto divide-y divide-subtle dark:divide-subtle/50">
+                {% if status_code is not defined %}
+                {# equal columns, so every tab is as wide as the widest and the bold active one does not change the widths #}
+                <nav
+                     class="relative grid w-fit auto-cols-fr grid-flow-col gap-1 rounded-lg border border-control bg-control/50 p-1 font-mono text-base tracking-widest uppercase shadow-xl">
+                    {% set path = request.url.path %}
+                    <a href="/monitor"
+                       data-tour-page="monitor"
+                       class="relative z-10 rounded-md border px-4 py-2 text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/monitor') else 'btn-secondary' }}">
+                        Monitor
+                        {% if path.startswith('/monitor') %}
+                        <div class="nav-highlight absolute inset-0 -z-10 rounded bg-accent-500 shadow-inner"></div>
+                        {% endif %}
+                    </a>
+                    <a href="/mosaic"
+                       data-tour-page="mosaic trial_viewer"
+                       class="relative z-10 rounded-md border px-4 py-2 text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/mosaic') else 'btn-secondary' }}">
+                        Mosaic
+                        {% if path.startswith('/mosaic') %}
+                        <div class="nav-highlight absolute inset-0 -z-10 rounded bg-accent-500 shadow-inner"></div>
+                        {% endif %}
+                    </a>
+                    {% if has_study %}
+                    <a href="/morph"
+                       data-tour-page="morph"
+                       class="relative z-10 rounded-md border px-4 py-2 text-center transition-all {{ 'btn-primary font-bold' if path.startswith('/morph') else 'btn-secondary' }}">
+                        Morph
+                        {% if path.startswith('/morph') %}
+                        <div class="nav-highlight absolute inset-0 -z-10 rounded bg-accent-500 shadow-inner"></div>
+                        {% endif %}
+                    </a>
+                    {% endif %}
+                </nav>
+                {% endif %}
+            </div>
 
-                <template x-for="notif in $store.dojo.notifications"
-                          :key="notif.id">
-                  <div class="flex gap-3 px-4 py-3"
-                       :class="!notif.read ? 'bg-accent-500/5' : ''">
+            <!-- asks for the width of its buttons and grows to what the job's names need, so a long workdir is cut short
+           before this moves to a line of its own -->
+            <div x-data
+                 class="ml-auto flex w-full min-w-0 flex-col items-stretch gap-3 md:w-auto md:max-w-max md:grow md:basis-90">
+                <!-- control buttons: refresh · mute · theme · fullscreen -->
+                {# their colors and labels come from Alpine, so the row holds its place unseen until they are there #}
+                <div class="flex flex-wrap items-center gap-2"
+                     x-cloak="keep">
+                    {% if status_code is not defined %}
 
-                    <div class="w-4 h-4 mt-0.5 shrink-0"
-                         :class="{
+                    <!-- auto refresh toggle button -->
+                    <button @click="$store.dojo.toggleAuto()"
+                            data-tour="Auto refresh"
+                            class="btn"
+                            :class="$store.dojo.isAutoRefresh ? 'btn-primary' : 'btn-secondary'"
+                            :title="$store.dojo.isAutoRefresh ? 'Disable Auto-refresh' : 'Enable Auto-refresh'">
+                        <div class="h-2 w-2 shrink-0 rounded-full"
+                             :class="$store.dojo.isAutoRefresh ? 'bg-white animate-pulse shadow-[0_0_8px_white]' : 'bg-ink-muted'">
+                        </div>
+                        <span class="hidden w-10 text-center text-sm font-black tracking-widest uppercase sm:inline-block"
+                              x-text="$store.dojo.isAutoRefresh ? 'Auto' : 'Off'"></span>
+                    </button>
+
+                    <!-- mute/unmute toggle button -->
+                    <button @click="$store.dojo.toggleMute()"
+                            class="btn-icon"
+                            :class="$store.dojo.isMuted ? 'btn-secondary' : 'btn-sound-on'"
+                            :title="$store.dojo.isMuted ? 'Unmute completion chime' : 'Mute completion chime'">
+                        <svg x-show="$store.dojo.isMuted"
+                             class="h-5 w-5"
+                             fill="none"
+                             stroke="currentColor"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="2"
+                                  d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                        </svg>
+                        <svg x-show="!$store.dojo.isMuted"
+                             x-cloak
+                             class="h-5 w-5"
+                             fill="none"
+                             stroke="currentColor"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="2"
+                                  d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                        </svg>
+                    </button>
+                    {% endif %}
+
+                    <!-- theme selector -->
+                    {% include "partials/_theme_picker.html" %}
+
+                    {% if status_code is not defined %}
+                    <!-- notification bell -->
+                    <div class="relative"
+                         @click.away="$store.dojo.notifOpen = false">
+
+                        <button @click="$store.dojo.openNotifications()"
+                                class="btn-icon relative btn-secondary"
+                                title="Notification history">
+                            <svg class="h-5 w-5"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      stroke-width="1.75"
+                                      d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                            </svg>
+                            <span x-show="$store.dojo.unreadCount > 0"
+                                  x-cloak
+                                  x-text="$store.dojo.unreadCount > 99 ? '99+' : $store.dojo.unreadCount"
+                                  class="pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-[1.2rem] items-center justify-center rounded-full bg-accent-500 px-1 text-sm leading-none font-black text-white">
+                            </span>
+                        </button>
+
+                        <!-- History panel -->
+                        <div data-tour-area="Notifications"
+                             data-tour-opener="Notification history"
+                             x-show="$store.dojo.notifOpen"
+                             x-cloak
+                             x-transition:enter="transition ease-out duration-200"
+                             x-transition:enter-start="opacity-0 -translate-y-2 scale-95"
+                             x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                             x-transition:leave="transition ease-in duration-150"
+                             x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                             x-transition:leave-end="opacity-0 -translate-y-2 scale-95"
+                             class="card absolute top-full right-0 z-500 mt-2 w-80 origin-top-right overflow-hidden rounded-xl shadow-2xl max-sm:fixed max-sm:top-44 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2">
+
+                            <!-- Panel header -->
+                            <div class="flex items-center justify-between border-b border-subtle px-4 py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span
+                                          class="text-base font-black tracking-widest text-ink-secondary uppercase">Notifications</span>
+                                    <span x-show="$store.dojo.unreadCount > 0"
+                                          x-cloak
+                                          x-text="$store.dojo.unreadCount"
+                                          class="rounded-full bg-danger-500 px-1.5 py-0.5 text-sm leading-none font-black text-white"></span>
+                                </div>
+                                <button @click="$store.dojo.clearNotifications()"
+                                        x-show="$store.dojo.notifications.length > 0"
+                                        class="font-mono text-sm text-ink-muted transition-colors hover:text-danger-500">
+                                    Clear
+                                </button>
+                            </div>
+
+                            <!-- Notification list -->
+                            <div class="max-h-80 divide-y divide-subtle overflow-y-auto dark:divide-subtle/50">
+
+                                <template x-for="notif in $store.dojo.notifications"
+                                          :key="notif.id">
+                                    <div class="flex gap-3 px-4 py-3"
+                                         :class="!notif.read ? 'bg-accent-500/5' : ''">
+
+                                        <div class="mt-0.5 h-4 w-4 shrink-0"
+                                             :class="{
                            'text-success-500': notif.type === 'success',
                            'text-danger-500':    notif.type === 'error',
                            'text-accent-500':    notif.type === 'info'
                          }">
-                      <template x-if="notif.type === 'success'">
-                        <svg fill="none"
+                                            <template x-if="notif.type === 'success'">
+                                                <svg fill="none"
+                                                     stroke="currentColor"
+                                                     stroke-width="2.5"
+                                                     viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round"
+                                                          stroke-linejoin="round"
+                                                          d="M5 13l4 4L19 7" />
+                                                </svg>
+                                            </template>
+                                            <template x-if="notif.type === 'error'">
+                                                <svg fill="none"
+                                                     stroke="currentColor"
+                                                     stroke-width="2.5"
+                                                     viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round"
+                                                          stroke-linejoin="round"
+                                                          d="M6 18L18 6M6 6l12 12" />
+                                                </svg>
+                                            </template>
+                                            <template x-if="notif.type === 'info'">
+                                                <svg fill="none"
+                                                     stroke="currentColor"
+                                                     stroke-width="2"
+                                                     viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round"
+                                                          stroke-linejoin="round"
+                                                          d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                            </template>
+                                        </div>
+
+                                        <div class="min-w-0 flex-1">
+                                            <p class="font-mono text-sm leading-snug wrap-break-word"
+                                               :class="notif.read ? 'text-ink-secondary' : 'text-icon-strong'"
+                                               x-text="notif.message"></p>
+                                            <div class="mt-0.5 flex items-center justify-between gap-2">
+                                                <p class="font-mono text-xs text-ink-muted"
+                                                   x-text="notifTimeAgo(notif.timestamp, $store.dojo.notifTick)"></p>
+                                                <button @click="$store.dojo.copyNotification(notif)"
+                                                        data-tour-skip
+                                                        class="flex items-center text-ink-muted transition-colors hover:text-accent-500"
+                                                        title="Copy notification"
+                                                        aria-label="Copy notification">
+                                                    <svg class="h-3.5 w-3.5"
+                                                         fill="none"
+                                                         stroke="currentColor"
+                                                         viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round"
+                                                              stroke-linejoin="round"
+                                                              stroke-width="1.75"
+                                                              d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div x-show="!notif.read"
+                                             class="mt-1.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent-500">
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <div x-show="$store.dojo.notifications.length === 0"
+                                     class="py-10 text-center font-mono text-sm text-ink-disabled italic">
+                                    No notifications yet
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- settings button -->
+                    <button @click="$store.dojo.openSettings()"
+                            class="btn-icon btn-secondary"
+                            title="Settings">
+                        <svg class="h-5 w-5"
+                             fill="none"
                              stroke="currentColor"
-                             stroke-width="2.5"
+                             stroke-width="1.75"
                              viewBox="0 0 24 24">
-                          <path stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M5 13l4 4L19 7" />
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M12 15a3 3 0 100-6 3 3 0 000 6z" />
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" />
                         </svg>
-                      </template>
-                      <template x-if="notif.type === 'error'">
-                        <svg fill="none"
-                             stroke="currentColor"
-                             stroke-width="2.5"
-                             viewBox="0 0 24 24">
-                          <path stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </template>
-                      <template x-if="notif.type === 'info'">
-                        <svg fill="none"
+                    </button>
+
+                    <!-- fullscreen toggle button -->
+                    <button @click="$store.dojo.toggleFullscreen()"
+                            class="btn-icon btn-secondary"
+                            :title="$store.dojo.isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'">
+                        <svg x-show="!$store.dojo.isFullscreen"
+                             class="h-5 w-5"
+                             fill="none"
                              stroke="currentColor"
                              stroke-width="2"
                              viewBox="0 0 24 24">
-                          <path stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                      </template>
-                    </div>
-
-                    <div class="flex-1 min-w-0">
-                      <p class="text-sm font-mono leading-snug wrap-break-word"
-                         :class="notif.read ? 'text-ink-secondary' : 'text-icon-strong'"
-                         x-text="notif.message"></p>
-                      <div class="mt-0.5 flex items-center justify-between gap-2">
-                        <p class="text-xs text-ink-muted font-mono"
-                           x-text="notifTimeAgo(notif.timestamp, $store.dojo.notifTick)"></p>
-                        <button @click="$store.dojo.copyNotification(notif)"
-                                data-tour-skip
-                                class="flex items-center text-ink-muted hover:text-accent-500 transition-colors"
-                                title="Copy notification"
-                                aria-label="Copy notification">
-                          <svg class="w-3.5 h-3.5"
-                               fill="none"
-                               stroke="currentColor"
-                               viewBox="0 0 24 24">
                             <path stroke-linecap="round"
                                   stroke-linejoin="round"
-                                  stroke-width="1.75"
-                                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div x-show="!notif.read"
-                         class="w-1.5 h-1.5 rounded-full bg-accent-500 mt-1.5 shrink-0 animate-pulse"></div>
-                  </div>
-                </template>
-
-                <div x-show="$store.dojo.notifications.length === 0"
-                     class="py-10 text-center text-sm font-mono italic text-ink-disabled">
-                  No notifications yet
+                                  d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75v4.5m0-4.5h-4.5m4.5 0L15 9m5.25 11.25v-4.5m0 4.5h-4.5m4.5 0L15 15" />
+                        </svg>
+                        <svg x-show="$store.dojo.isFullscreen"
+                             x-cloak
+                             class="h-5 w-5"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  d="M9 9V4.5M9 9H4.5M9 9L3 3M15 9V4.5M15 9H19.5M15 9L21 3M9 15V19.5M9 15H4.5M9 15L3 21M15 15V19.5M15 15H19.5M15 15L21 21" />
+                        </svg>
+                    </button>
+                    {% endif %}
                 </div>
-              </div>
+
+                <!-- job metadata -->
+                {% if status_code is not defined %}
+                <div class="card w-full space-y-1 p-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-auto text-sm font-black text-ink-secondary uppercase">Owner</span>
+                        <p class="cursor-pointer truncate font-mono text-sm text-ink-body transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+                           data-copy="{{ owner }}"
+                           title="Click to copy"
+                           @click="$store.dojo.copyText($el.dataset.copy, 'Owner copied')">{{ owner }}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-auto text-sm font-black text-ink-secondary uppercase">Workdir</span>
+                        <p class="cursor-pointer truncate font-mono text-sm text-ink-body transition-colors hover:text-accent-500 dark:hover:text-accent-400"
+                           style="direction: rtl"
+                           data-copy="{{ job_status_path }}"
+                           title="{{ job_status_path }} (click to copy: pastes as a file path so editors like VS Code can jump straight to it)"
+                           @click="$store.dojo.copyText($el.dataset.copy, 'job_status.json path copied')">
+                            &lrm;{{ workdir_name }}
+                        </p>
+                    </div>
+                </div>
+                {% endif %}
             </div>
-          </div>
+        </header>
 
-          <!-- settings button -->
-          <button @click="$store.dojo.openSettings()"
-                  class="btn-icon btn-secondary"
-                  title="Settings">
-            <svg class="w-5 h-5"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.75"
-                 viewBox="0 0 24 24">
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M12 15a3 3 0 100-6 3 3 0 000 6z" />
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" />
-            </svg>
-          </button>
+        <main class="relative min-h-125"
+              x-data
+              @keydown.escape.window="$store.dojo.notifOpen ? ($store.dojo.notifOpen = false) : $store.dojo.exitFullscreen()">
 
-          <!-- fullscreen toggle button -->
-          <button @click="$store.dojo.toggleFullscreen()"
-                  class="btn-icon btn-secondary"
-                  :title="$store.dojo.isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen'">
-            <svg x-show="!$store.dojo.isFullscreen"
-                 class="w-5 h-5"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75v4.5m0-4.5h-4.5m4.5 0L15 9m5.25 11.25v-4.5m0 4.5h-4.5m4.5 0L15 15" />
-            </svg>
-            <svg x-show="$store.dojo.isFullscreen"
-                 x-cloak
-                 class="w-5 h-5"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 viewBox="0 0 24 24">
-              <path stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M9 9V4.5M9 9H4.5M9 9L3 3M15 9V4.5M15 9H19.5M15 9L21 3M9 15V19.5M9 15H4.5M9 15L3 21M15 15V19.5M15 15H19.5M15 15L21 21" />
-            </svg>
-          </button>
-          {% endif %}
-        </div>
-
-        <!-- job metadata -->
-        {% if status_code is not defined %}
-        <div class="card p-3 space-y-1 w-full">
-          <div class="flex items-center gap-2">
-            <span class="text-sm uppercase font-black text-ink-secondary w-auto">Owner</span>
-            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
-               data-copy="{{ owner }}"
-               title="Click to copy"
-               @click="$store.dojo.copyText($el.dataset.copy, 'Owner copied')">{{ owner }}</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-sm uppercase font-black text-ink-secondary w-auto">Workdir</span>
-            <p class="font-mono text-ink-body text-sm truncate cursor-pointer hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
-               style="direction: rtl"
-               data-copy="{{ job_status_path }}"
-               title="{{ job_status_path }} (click to copy: pastes as a file path so editors like VS Code can jump straight to it)"
-               @click="$store.dojo.copyText($el.dataset.copy, 'job_status.json path copied')">&lrm;{{ workdir_name }}
-            </p>
-          </div>
-        </div>
-        {% endif %}
-      </div>
-    </header>
-
-    <main class="relative min-h-125"
-          x-data
-          @keydown.escape.window="$store.dojo.notifOpen ? ($store.dojo.notifOpen = false) : $store.dojo.exitFullscreen()">
-
-      {# The loader has no x-cloak, so the first paint already shows it: the page
+            {# The loader has no x-cloak, so the first paint already shows it: the page
          is only ever shown after Alpine has started, which is also what hides it
          again (x-show) once the page is ready. #}
-      <div x-show="!$store.dojo.isPageReady"
-           class="absolute inset-0 z-50 flex flex-col items-center justify-start pt-32 bg-canvas/60 backdrop-blur-md rounded-2xl transition-all duration-300"
-           x-transition:leave="transition opacity-100 duration-300"
-           x-transition:leave-start="opacity-100"
-           x-transition:leave-end="opacity-0">
+            <div x-show="!$store.dojo.isPageReady"
+                 class="absolute inset-0 z-50 flex flex-col items-center justify-start rounded-2xl bg-canvas/60 pt-32 backdrop-blur-md transition-all duration-300"
+                 x-transition:leave="transition opacity-100 duration-300"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0">
 
-        <div class="flex flex-col items-center gap-6 bg-surface/80 p-8 rounded-2xl border border-control shadow-xl w-72 sm:w-96 transition-all duration-300">
+                <div
+                     class="flex w-72 flex-col items-center gap-6 rounded-2xl border border-control bg-surface/80 p-8 shadow-xl transition-all duration-300 sm:w-96">
 
-          <div class="w-12 h-12 border-4 border-accent-500/20 border-t-accent-500 rounded-full animate-spin"></div>
+                    <div class="h-12 w-12 animate-spin rounded-full border-4 border-accent-500/20 border-t-accent-500">
+                    </div>
 
-          <div class="text-center w-full">
-            <p class="text-ink-strong font-black uppercase tracking-[0.3em] text-base animate-pulse mb-3">
-              Loading Dojo
-            </p>
+                    <div class="w-full text-center">
+                        <p class="mb-3 animate-pulse text-base font-black tracking-[0.3em] text-ink-strong uppercase">
+                            Loading Dojo
+                        </p>
 
-            <div class="h-10 flex items-center justify-center overflow-hidden">
-              <p class="text-ink-secondary text-sm font-mono italic leading-relaxed text-center"
-                 x-show="$store.dojo.showPhrase"
-                 x-text="$store.dojo.loadingPhrases[$store.dojo.loadingIndex]"
-                 x-transition:enter="transition ease-out duration-300"
-                 x-transition:enter-start="opacity-0 translate-y-2"
-                 x-transition:enter-end="opacity-100 translate-y-0"
-                 x-transition:leave="transition ease-in duration-300"
-                 x-transition:leave-start="opacity-100 translate-y-0"
-                 x-transition:leave-end="opacity-0 -translate-y-2">
-              </p>
+                        <div class="flex h-10 items-center justify-center overflow-hidden">
+                            <p class="text-center font-mono text-sm leading-relaxed text-ink-secondary italic"
+                               x-show="$store.dojo.showPhrase"
+                               x-text="$store.dojo.loadingPhrases[$store.dojo.loadingIndex]"
+                               x-transition:enter="transition ease-out duration-300"
+                               x-transition:enter-start="opacity-0 translate-y-2"
+                               x-transition:enter-end="opacity-100 translate-y-0"
+                               x-transition:leave="transition ease-in duration-300"
+                               x-transition:leave-start="opacity-100 translate-y-0"
+                               x-transition:leave-end="opacity-0 -translate-y-2">
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
-          </div>
-        </div>
-      </div>
 
-      {# x-cloak keeps the page out of sight until Alpine has started. Without it the
+            {# x-cloak keeps the page out of sight until Alpine has started. Without it the
          raw page showed for a moment first, with every x-show (each dropdown)
          still open, before :class below could blur it. Alpine removes x-cloak after
          it has applied :class and hidden the closed elements, so the page appears
          already blurred, behind the loader. #}
-      <div id="page-content"
-           class="transition-all duration-500 ease-out"
-           x-cloak
-           :class="!$store.dojo.isPageReady ? 'opacity-0 blur-md scale-98 pointer-events-none' : 'opacity-100'">
-        {% block content %}{% endblock %}
-      </div>
-    </main>
-  </div>
+            <div id="page-content"
+                 class="transition-all duration-500 ease-out"
+                 x-cloak
+                 :class="!$store.dojo.isPageReady ? 'opacity-0 blur-md scale-98 pointer-events-none' : 'opacity-100'">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
 
-  <footer x-data
-          class="mt-6 py-6 px-4 border-t border-line flex flex-row-reverse justify-between items-center text-sm text-ink-muted font-mono data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl data-[dock-room=centered]:px-8"
-          data-dock-room="centered"
-          :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
-    <script>if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';</script>
-    <div class="flex items-center gap-3"
-         x-data
-         x-cloak="keep">
-      <!-- combined connection + sync pill -->
-      <div class="flex items-center bg-control/50 rounded-full border transition-all"
-           :class="$store.dojo.isConnected ? 'border-success-500/30' : 'border-danger-500/30'"
-           :title="$store.dojo.isConnected ? 'Dojo Link Active' : 'Dojo Link Severed'">
+    <footer x-data
+            class="mt-6 flex flex-row-reverse items-center justify-between border-t border-line px-4 py-6 font-mono text-sm text-ink-muted data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl data-[dock-room=centered]:px-8"
+            data-dock-room="centered"
+            :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
+        <script>
+            if (window.__mojoFullscreen) document.currentScript.parentElement.dataset.dockRoom = 'full';
 
-        <!-- connection segment -->
-        <div class="flex items-center gap-2 px-3 py-1">
-          <div class="relative flex items-center justify-center">
-            <span x-show="$store.dojo.isConnected"
-                  x-cloak
-                  class="absolute inline-flex h-2 w-2 rounded-full bg-success-400 opacity-75 animate-ping"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 transition-colors"
-                  :class="$store.dojo.isConnected ? 'bg-success-500' : 'bg-danger-500 shadow-[0_0_8px_color-mix(in_srgb,var(--color-danger-500)_50%,transparent)]'"></span>
-          </div>
-          <span class="text-xs uppercase font-black tracking-widest transition-colors"
-                :class="$store.dojo.isConnected ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'"
-                x-text="$store.dojo.isConnected ? 'Live' : 'Down'"></span>
-        </div>
+        </script>
+        <div class="flex items-center gap-3"
+             x-data
+             x-cloak="keep">
+            <!-- combined connection + sync pill -->
+            <div class="flex items-center rounded-full border bg-control/50 transition-all"
+                 :class="$store.dojo.isConnected ? 'border-success-500/30' : 'border-danger-500/30'"
+                 :title="$store.dojo.isConnected ? 'Dojo Link Active' : 'Dojo Link Severed'">
 
-        <!-- divider -->
-        <div class="w-px h-3.5 shrink-0 transition-colors"
-             :class="$store.dojo.isConnected ? 'bg-success-500/25' : 'bg-danger-500/25'"></div>
+                <!-- connection segment -->
+                <div class="flex items-center gap-2 px-3 py-1">
+                    <div class="relative flex items-center justify-center">
+                        <span x-show="$store.dojo.isConnected"
+                              x-cloak
+                              class="absolute inline-flex h-2 w-2 animate-ping rounded-full bg-success-400 opacity-75"></span>
+                        <span class="relative inline-flex h-2 w-2 rounded-full transition-colors"
+                              :class="$store.dojo.isConnected ? 'bg-success-500' : 'bg-danger-500 shadow-[0_0_8px_color-mix(in_srgb,var(--color-danger-500)_50%,transparent)]'"></span>
+                    </div>
+                    <span class="text-xs font-black tracking-widest uppercase transition-colors"
+                          :class="$store.dojo.isConnected ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'"
+                          x-text="$store.dojo.isConnected ? 'Live' : 'Down'"></span>
+                </div>
 
-        <!-- sync segment -->
-        <div class="flex items-center gap-2 px-3 py-1">
-          <span x-text="
+                <!-- divider -->
+                <div class="h-3.5 w-px shrink-0 transition-colors"
+                     :class="$store.dojo.isConnected ? 'bg-success-500/25' : 'bg-danger-500/25'"></div>
+
+                <!-- sync segment -->
+                <div class="flex items-center gap-2 px-3 py-1">
+                    <span x-text="
                 {% if status_code is defined %}
                   'Error {{ status_code }}'
                 {% else %}
                   $store.dojo.isComplete ? 'Final Data' : (!$store.dojo.lastUpdate ? 'Connecting...' : `Sync: ${formatTimeAgo($store.dojo.secondsSinceUpdate)}`)
                 {% endif %}
               "
-                :class="{% if status_code is defined %}'text-danger-500 font-bold'{% elif status_code is not defined and '$store.dojo.isComplete' %}'text-accent-500 font-bold'{% else %}''{% endif %}">
-          </span>
-        </div>
-      </div>
+                          :class="{% if status_code is defined %}'text-danger-500 font-bold'{% elif status_code is not defined and '$store.dojo.isComplete' %}'text-accent-500 font-bold'{% else %}''{% endif %}">
+                    </span>
+                </div>
+            </div>
 
-      <!-- version / "What's Changed" - deliberately the same element
+            <!-- version / "What's Changed" - deliberately the same element
            shape as the connection+sync pill right before it (an
            unpadded, bordered outer div wrapping a padded inner content
            div), not a <button>: a <button> carrying its own border and
@@ -576,104 +598,105 @@
            sizing that Tailwind's preflight doesn't fully neutralize.
            Same clickable-div pattern _macros.html's tab strip already
            uses (@click + role="button" + tabindex + @keydown.enter). -->
-      <div @click="$store.dojo.openChangelog()"
-           role="button"
-           tabindex="0"
-           @keydown.enter="$store.dojo.openChangelog()"
-           class="flex items-center bg-control/50 rounded-full border border-line hover:border-accent-500/50 transition-colors cursor-pointer text-ink-muted hover:text-ink-strong"
-           :title="$store.dojo.changelogUpdateAvailable
+            <div @click="$store.dojo.openChangelog()"
+                 role="button"
+                 tabindex="0"
+                 @keydown.enter="$store.dojo.openChangelog()"
+                 class="flex cursor-pointer items-center rounded-full border border-line bg-control/50 text-ink-muted transition-colors hover:border-accent-500/50 hover:text-ink-strong"
+                 :title="$store.dojo.changelogUpdateAvailable
                      ? `Update available: v${$store.dojo.changelogLatestVersion}`
                      : `What's Changed (v{{ mojo_version }})`">
-        <!-- no text-xs override here (unlike the connection segment's own
+                <!-- no text-xs override here (unlike the connection segment's own
              span) - the sync segment right before this pill doesn't set
              one either, so it inherits text-sm from the footer's own base
              class, and *that* larger line-height (not the connection
              segment's text-xs one) is what actually sets the whole
              connection+sync pill's height. Overriding to text-xs here
              made this pill genuinely shorter, not just visually different. -->
-        <div class="flex items-center gap-1.5 px-3 py-1 font-mono">
-          <!-- the update dot is only in the row while an update is
+                <div class="flex items-center gap-1.5 px-3 py-1 font-mono">
+                    <!-- the update dot is only in the row while an update is
                available, so the version sits flush with the pill's left
                padding the rest of the time. The row's height does not
                depend on it: the version text's line-height is taller
                than the 8px dot either way. -->
-          <span x-show="$store.dojo.changelogUpdateAvailable"
-                x-cloak
-                class="relative flex items-center justify-center w-2 h-2">
-            <span class="absolute inline-flex h-2 w-2 rounded-full bg-accent-400 opacity-75 animate-ping"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-accent-500"></span>
-          </span>
-          <span>v{{ mojo_version }}</span>
+                    <span x-show="$store.dojo.changelogUpdateAvailable"
+                          x-cloak
+                          class="relative flex h-2 w-2 items-center justify-center">
+                        <span
+                              class="absolute inline-flex h-2 w-2 animate-ping rounded-full bg-accent-400 opacity-75"></span>
+                        <span class="relative inline-flex h-2 w-2 rounded-full bg-accent-500"></span>
+                    </span>
+                    <span>v{{ mojo_version }}</span>
+                </div>
+            </div>
+
+            <!-- copyright -->
+            <a href="https://www.david-gable.com/"
+               target="_blank"
+               class="cursor-pointer text-inherit no-underline transition-colors hover:text-accent-500"
+               title="Visit david-gable.com">
+                <span>&copy; {{ current_year }} David Gable</span>
+            </a>
         </div>
-      </div>
+    </footer>
 
-      <!-- copyright -->
-      <a href="https://www.david-gable.com/"
-         target="_blank"
-         class="text-inherit no-underline cursor-pointer hover:text-accent-500 transition-colors"
-         title="Visit david-gable.com">
-        <span>&copy; {{ current_year }} David Gable</span>
-      </a>
-    </div>
-  </footer>
-
-  <!-- ── GLOBAL CONNECTION TOAST ───────────────────────────────────────────── -->
-  <div x-data
-       x-show="$store.dojo.globalToast.show"
-       style="display: none;"
-       x-transition:enter="transition ease-out duration-300"
-       x-transition:enter-start="opacity-0 -translate-y-12"
-       x-transition:enter-end="opacity-100 translate-y-0"
-       x-transition:leave="transition ease-in duration-200"
-       x-transition:leave-start="opacity-100 translate-y-0"
-       x-transition:leave-end="opacity-0 -translate-y-12"
-       class="fixed top-10 left-1/2 -translate-x-1/2 z-1000 pointer-events-none">
-    <div class="flex items-center gap-3 px-6 py-3 rounded-full border shadow-2xl transition-colors"
-         :class="{
+    <!-- ── GLOBAL CONNECTION TOAST ───────────────────────────────────────────── -->
+    <div x-data
+         x-show="$store.dojo.globalToast.show"
+         style="display: none;"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 -translate-y-12"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 -translate-y-12"
+         class="pointer-events-none fixed top-10 left-1/2 z-1000 -translate-x-1/2">
+        <div class="flex items-center gap-3 rounded-full border px-6 py-3 shadow-2xl transition-colors"
+             :class="{
            'bg-accent-500 border-accent-500 text-white': $store.dojo.globalToast.type === 'success',
            'bg-danger-500 border-danger-500 text-white': $store.dojo.globalToast.type === 'error',
            'bg-neutral border-neutral text-white': $store.dojo.globalToast.type === 'info'
          }">
-      <svg class="w-4 h-4 shrink-0"
-           fill="none"
-           stroke="currentColor"
-           viewBox="0 0 24 24">
-        <path x-show="$store.dojo.globalToast.type === 'success'"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="3"
-              d="M5 13l4 4L19 7" />
-        <path x-show="$store.dojo.globalToast.type === 'error'"
-              style="display: none;"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="3"
-              d="M6 18L18 6M6 6l12 12" />
-        <path x-show="$store.dojo.globalToast.type === 'info'"
-              style="display: none;"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="3"
-              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-      <span class="text-base font-mono font-black tracking-widest uppercase"
-            x-text="$store.dojo.globalToast.message"></span>
+            <svg class="h-4 w-4 shrink-0"
+                 fill="none"
+                 stroke="currentColor"
+                 viewBox="0 0 24 24">
+                <path x-show="$store.dojo.globalToast.type === 'success'"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="3"
+                      d="M5 13l4 4L19 7" />
+                <path x-show="$store.dojo.globalToast.type === 'error'"
+                      style="display: none;"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="3"
+                      d="M6 18L18 6M6 6l12 12" />
+                <path x-show="$store.dojo.globalToast.type === 'info'"
+                      style="display: none;"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="3"
+                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span class="font-mono text-base font-black tracking-widest uppercase"
+                  x-text="$store.dojo.globalToast.message"></span>
+        </div>
     </div>
-  </div>
 
-  {% include "partials/_toc.html" %}
+    {% include "partials/_toc.html" %}
 
-  {% include "partials/_search_offer.html" %}
+    {% include "partials/_search_offer.html" %}
 
-  {% if sensai_available %}
-  {% include "partials/_sensai.html" %}
-  <script type="module"
-          src="{{ asset('sensai.js') }}"></script>
-  {% endif %}
+    {% if sensai_available %}
+    {% include "partials/_sensai.html" %}
+    <script type="module"
+            src="{{ asset('sensai.js') }}"></script>
+    {% endif %}
 
-  {% block scripts %}{% endblock %}
+    {% block scripts %}{% endblock %}
 
-  <!-- ── Generic confirm dialog ────────────────────────────────────────────
+    <!-- ── Generic confirm dialog ────────────────────────────────────────────
        Triggered via window.mojoConfirm({ title, message, confirmLabel,
        cancelLabel, variant }) which returns a Promise<boolean>.
        State lives in $store.dojo.dialog.
@@ -692,156 +715,156 @@
        while staying below the z-1000 toast layer - a toast (e.g. a save
        error) should still be seen over a confirmation prompt, not hidden
        behind it. -->
-  {# Enter must only be prevented while this dialog is open. The .prevent modifier
+    {# Enter must only be prevented while this dialog is open. The .prevent modifier
      would cancel the default of every Enter on the page, even with no dialog:
      no newline in a textarea (SensAI's Shift+Enter), no click from Enter on a
      focused button. #}
-  <div x-data
-       x-show="$store.dojo.dialog.show"
-       class="fixed inset-0 z-980 flex items-center justify-center p-4"
-       style="display:none;"
-       @keydown.escape.window="$store.dojo.dialog.cancel()"
-       @keydown.enter.window="if ($store.dojo.dialog.show) { $event.preventDefault(); if (!$event.repeat) $store.dojo.dialog.pressConfirm() }"
-       @keyup.enter.window="$store.dojo.dialog.releaseConfirm()"
-       @blur.window="$store.dojo.dialog.releaseConfirm()">
+    <div x-data
+         x-show="$store.dojo.dialog.show"
+         class="fixed inset-0 z-980 flex items-center justify-center p-4"
+         style="display:none;"
+         @keydown.escape.window="$store.dojo.dialog.cancel()"
+         @keydown.enter.window="if ($store.dojo.dialog.show) { $event.preventDefault(); if (!$event.repeat) $store.dojo.dialog.pressConfirm() }"
+         @keyup.enter.window="$store.dojo.dialog.releaseConfirm()"
+         @blur.window="$store.dojo.dialog.releaseConfirm()">
 
-    <!-- backdrop: its own explicit enter/leave (styles/overlay.css's
+        <!-- backdrop: its own explicit enter/leave (styles/overlay.css's
          .modal-backdrop), timed identically to the card below - see the
          settings panel's identical comment for why this isn't just riding
          this wrapper's own x-show transition anymore. -->
-    <div class="modal-backdrop"
-         x-transition:enter="transition duration-150 ease-out"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition duration-100 ease-in"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         @click="$store.dojo.dialog.cancel()"></div>
+        <div class="modal-backdrop"
+             x-transition:enter="transition duration-150 ease-out"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition duration-100 ease-in"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             @click="$store.dojo.dialog.cancel()"></div>
 
-    <!-- card -->
-    <div class="relative w-full max-w-sm"
-         x-transition:enter="transition duration-150 ease-out"
-         x-transition:enter-start="opacity-0 scale-95"
-         x-transition:enter-end="opacity-100 scale-100"
-         x-transition:leave="transition duration-100 ease-in"
-         x-transition:leave-start="opacity-100 scale-100"
-         x-transition:leave-end="opacity-0 scale-95">
-      <div class="bg-surface rounded-2xl shadow-2xl ring-2"
-           :class="{
+        <!-- card -->
+        <div class="relative w-full max-w-sm"
+             x-transition:enter="transition duration-150 ease-out"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition duration-100 ease-in"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95">
+            <div class="rounded-2xl bg-surface shadow-2xl ring-2"
+                 :class="{
              'ring-danger-500':  $store.dojo.dialog.variant === 'danger',
              'ring-warning-500': $store.dojo.dialog.variant === 'warning',
              'ring-accent-500':  $store.dojo.dialog.variant === 'info',
            }">
 
-        <div class="px-6 py-5 space-y-3">
+                <div class="space-y-3 px-6 py-5">
 
-          <!-- icon + title -->
-          <div class="flex items-start gap-3">
-            <!-- variant icon -->
-            <div class="shrink-0 mt-0.5 w-8 h-8 rounded-full flex items-center justify-center"
-                 :class="{
+                    <!-- icon + title -->
+                    <div class="flex items-start gap-3">
+                        <!-- variant icon -->
+                        <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                             :class="{
                    'bg-danger-100  dark:bg-danger-900/30  text-danger-500':  $store.dojo.dialog.variant === 'danger',
                    'bg-warning-100 dark:bg-warning-900/30 text-warning-500': $store.dojo.dialog.variant === 'warning',
                    'bg-accent-100  dark:bg-accent-900/30  text-accent-500':  $store.dojo.dialog.variant === 'info',
                  }">
-              <!-- danger: X -->
-              <svg x-show="$store.dojo.dialog.variant === 'danger'"
-                   class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   stroke-width="2.5"
-                   viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M6 18L18 6M6 6l12 12" />
-              </svg>
-              <!-- warning: ! -->
-              <svg x-show="$store.dojo.dialog.variant === 'warning'"
-                   class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   stroke-width="2.5"
-                   viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-              </svg>
-              <!-- info: i -->
-              <svg x-show="$store.dojo.dialog.variant === 'info'"
-                   class="w-4 h-4"
-                   fill="none"
-                   stroke="currentColor"
-                   stroke-width="2.5"
-                   viewBox="0 0 24 24">
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
-              </svg>
-            </div>
+                            <!-- danger: X -->
+                            <svg x-show="$store.dojo.dialog.variant === 'danger'"
+                                 class="h-4 w-4"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2.5"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                            <!-- warning: ! -->
+                            <svg x-show="$store.dojo.dialog.variant === 'warning'"
+                                 class="h-4 w-4"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2.5"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                            </svg>
+                            <!-- info: i -->
+                            <svg x-show="$store.dojo.dialog.variant === 'info'"
+                                 class="h-4 w-4"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2.5"
+                                 viewBox="0 0 24 24">
+                                <path stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                            </svg>
+                        </div>
 
-            <div class="min-w-0">
-              <p class="text-sm font-black uppercase tracking-widest text-ink-strong"
-                 x-text="$store.dojo.dialog.title"></p>
-              <p class="mt-1 text-sm text-ink-secondary leading-relaxed"
-                 x-text="$store.dojo.dialog.message"></p>
-            </div>
-          </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-black tracking-widest text-ink-strong uppercase"
+                               x-text="$store.dojo.dialog.title"></p>
+                            <p class="mt-1 text-sm leading-relaxed text-ink-secondary"
+                               x-text="$store.dojo.dialog.message"></p>
+                        </div>
+                    </div>
 
-          <!-- text input (prompt mode only) -->
-          <input x-show="$store.dojo.dialog.showInput"
-                 :aria-label="$store.dojo.dialog.title"
-                 x-model="$store.dojo.dialog.inputValue"
-                 :placeholder="$store.dojo.dialog.inputPlaceholder"
-                 x-ref="dialogInput"
-                 x-init="$watch('$store.dojo.dialog.show', (v) => { if (v && $store.dojo.dialog.showInput) $nextTick(() => $refs.dialogInput?.focus()) })"
-                 @keydown.enter.stop.prevent="$store.dojo.dialog.pressConfirm()"
-                 type="text"
-                 class="w-full rounded-lg border border-control bg-canvas px-3 py-1.5 text-sm text-ink-strong focus:outline-none focus:ring-2 focus:ring-accent-500" />
+                    <!-- text input (prompt mode only) -->
+                    <input x-show="$store.dojo.dialog.showInput"
+                           :aria-label="$store.dojo.dialog.title"
+                           x-model="$store.dojo.dialog.inputValue"
+                           :placeholder="$store.dojo.dialog.inputPlaceholder"
+                           x-ref="dialogInput"
+                           x-init="$watch('$store.dojo.dialog.show', (v) => { if (v && $store.dojo.dialog.showInput) $nextTick(() => $refs.dialogInput?.focus()) })"
+                           @keydown.enter.stop.prevent="$store.dojo.dialog.pressConfirm()"
+                           type="text"
+                           class="w-full rounded-lg border border-control bg-canvas px-3 py-1.5 text-sm text-ink-strong focus:ring-2 focus:ring-accent-500 focus:outline-none" />
 
-          <!-- buttons -->
-          <div class="flex justify-end gap-2 pt-1">
-            <button @click="$store.dojo.dialog.cancel()"
-                    class="btn btn-secondary text-sm">
-              <span x-text="$store.dojo.dialog.cancelLabel"></span>
-            </button>
-            {# a danger dialog confirms only once the button (or Enter) has been held, and the fill shows how far along it is #}
-            <button @click="if ($store.dojo.dialog.variant !== 'danger') $store.dojo.dialog.confirm()"
-                    @pointerdown.prevent="$store.dojo.dialog.variant === 'danger' && $store.dojo.dialog.pressConfirm()"
-                    @pointerup="$store.dojo.dialog.releaseConfirm()"
-                    @pointerleave="$store.dojo.dialog.releaseConfirm()"
-                    @pointercancel="$store.dojo.dialog.releaseConfirm()"
-                    @keydown.space.prevent="if (!$event.repeat && $store.dojo.dialog.variant === 'danger') $store.dojo.dialog.pressConfirm()"
-                    @keyup.space="$store.dojo.dialog.releaseConfirm()"
-                    @contextmenu.prevent
-                    :title="$store.dojo.dialog.variant === 'danger' ? 'Hold to confirm' : null"
-                    class="btn text-sm relative overflow-hidden select-none"
-                    :class="{
+                    <!-- buttons -->
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button @click="$store.dojo.dialog.cancel()"
+                                class="btn btn-secondary text-sm">
+                            <span x-text="$store.dojo.dialog.cancelLabel"></span>
+                        </button>
+                        {# a danger dialog confirms only once the button (or Enter) has been held, and the fill shows how far along it is #}
+                        <button @click="if ($store.dojo.dialog.variant !== 'danger') $store.dojo.dialog.confirm()"
+                                @pointerdown.prevent="$store.dojo.dialog.variant === 'danger' && $store.dojo.dialog.pressConfirm()"
+                                @pointerup="$store.dojo.dialog.releaseConfirm()"
+                                @pointerleave="$store.dojo.dialog.releaseConfirm()"
+                                @pointercancel="$store.dojo.dialog.releaseConfirm()"
+                                @keydown.space.prevent="if (!$event.repeat && $store.dojo.dialog.variant === 'danger') $store.dojo.dialog.pressConfirm()"
+                                @keyup.space="$store.dojo.dialog.releaseConfirm()"
+                                @contextmenu.prevent
+                                :title="$store.dojo.dialog.variant === 'danger' ? 'Hold to confirm' : null"
+                                class="btn relative overflow-hidden text-sm select-none"
+                                :class="{
                       'btn-danger btn-hold':  $store.dojo.dialog.variant === 'danger',
                       'btn-warning': $store.dojo.dialog.variant === 'warning',
                       'btn-primary': $store.dojo.dialog.variant === 'info',
                     }">
-              <span x-text="$store.dojo.dialog.confirmLabel"></span>
-              {# the fill is a second, solid copy of the button with a white label, revealed left to right, so the label stays readable on both halves #}
-              <span x-show="$store.dojo.dialog.variant === 'danger'"
-                    aria-hidden="true"
-                    class="hold-fill flex items-center gap-2 px-3"
-                    :style="{
+                            <span x-text="$store.dojo.dialog.confirmLabel"></span>
+                            {# the fill is a second, solid copy of the button with a white label, revealed left to right, so the label stays readable on both halves #}
+                            <span x-show="$store.dojo.dialog.variant === 'danger'"
+                                  aria-hidden="true"
+                                  class="hold-fill flex items-center gap-2 px-3"
+                                  :style="{
                       clipPath: $store.dojo.dialog.holding ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
                       transition: $store.dojo.dialog.holding
                         ? 'clip-path ' + $store.dojo.dialog.holdMs + 'ms linear'
                         : 'clip-path 200ms ease-out',
                     }">
-                <span x-text="$store.dojo.dialog.confirmLabel"></span>
-              </span>
-            </button>
-          </div>
+                                <span x-text="$store.dojo.dialog.confirmLabel"></span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
     </div>
-  </div>
 
-  {% include "partials/_settings_panel.html" %}
-  {% include "partials/_changelog_modal.html" %}
+    {% include "partials/_settings_panel.html" %}
+    {% include "partials/_changelog_modal.html" %}
 
 </body>
 

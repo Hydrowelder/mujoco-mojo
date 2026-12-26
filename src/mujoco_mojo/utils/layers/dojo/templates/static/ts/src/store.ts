@@ -21,6 +21,7 @@ import { indexProgress, searchStatus } from "./lib/index-progress";
 import { expander } from "./lib/expander";
 import { installSideScroll } from "./lib/wheel-scroll";
 import { installColumns } from "./lib/table-columns";
+import { SIDEBAR_WIDTHS, describeEdge } from "./lib/sidebar-width";
 import {
   isPlotlyPrefix,
   markAllRead,
@@ -129,6 +130,11 @@ window.mojoIsTextBox = isTextBox;
 document.addEventListener("alpine:init", () => {
   Alpine.directive("hscroll", (el, { modifiers }, { cleanup }) =>
     installSideScroll(el, cleanup, modifiers),
+  );
+
+  // `x-edge-value="toc|sensai|lab"` on a sidebar's resize handle tells a screen reader its width
+  Alpine.directive("edge-value", (el, { expression }, { cleanup }) =>
+    describeEdge(el, SIDEBAR_WIDTHS[expression]!, cleanup),
   );
 
   // `x-columns="<saved name>"` on a data table lets its columns be resized (lib/table-columns.ts)

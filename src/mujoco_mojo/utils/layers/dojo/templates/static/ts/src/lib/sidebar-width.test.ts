@@ -7,6 +7,7 @@ import {
   TOC_WIDTH,
   applyWidth,
   clampWidth,
+  describeEdge,
   dragEdge,
   loadWidth,
   saveWidth,
@@ -56,6 +57,42 @@ describe("the saved width of a sidebar", () => {
     expect(document.documentElement.style.getPropertyValue("--sensai-width")).toBe("500px");
     applyWidth(SENSAI_WIDTH, null);
     expect(document.documentElement.style.getPropertyValue("--sensai-width")).toBe("");
+  });
+});
+
+describe("describeEdge", () => {
+  it("tells a screen reader the sidebar's width each time it changes, and keeps it while hidden", () => {
+    let resized = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          resized = changed;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    vi.stubGlobal("innerWidth", 1600);
+    let width = 320;
+    const panel = document.createElement("div");
+    panel.getBoundingClientRect = () => ({ width }) as DOMRect;
+    const handle = panel.appendChild(document.createElement("div"));
+    const cleanups: (() => void)[] = [];
+
+    describeEdge(handle, SENSAI_WIDTH, (undo) => cleanups.push(undo));
+    resized();
+    expect(handle.getAttribute("aria-valuenow")).toBe("320");
+    expect(handle.getAttribute("aria-valuemin")).toBe("320");
+    expect(handle.getAttribute("aria-valuemax")).toBe("720");
+    expect(handle.getAttribute("aria-valuetext")).toBe("320 pixels wide");
+
+    width = 0;
+    resized();
+    expect(handle.getAttribute("aria-valuenow")).toBe("320");
+    cleanups[0]!();
+    expect(disconnect).toHaveBeenCalled();
   });
 });
 

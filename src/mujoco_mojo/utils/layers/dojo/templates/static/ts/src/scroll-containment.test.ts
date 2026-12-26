@@ -45,7 +45,7 @@ describe("the scrollers that sit over the page do not scroll it when they reach 
   });
 
   it("the SensAI tab strip", () => {
-    const [strip, ...rest] = tagsWith(sensai, "flex items-stretch overflow-x-auto");
+    const [strip, ...rest] = tagsWith(sensai, "items-stretch gap-0.5 overflow-x-auto");
     expect(rest).toEqual([]);
     expect(strip).toContain("overscroll-contain");
   });
@@ -67,7 +67,7 @@ describe("the scrollers that sit over the page do not scroll it when they reach 
 
   it("the profile list", () => {
     const chart = read("trial_viewer/_chart.html");
-    const at = chart.indexOf("max-h-80 overflow-y-auto overscroll-contain custom-scrollbar");
+    const at = chart.indexOf("custom-scrollbar max-h-80 overflow-y-auto overscroll-contain");
     expect(at).toBeGreaterThan(-1);
     // and it is the one that holds the profile rows
     expect(chart.slice(at, at + 300)).toContain("profileVisibleRows");

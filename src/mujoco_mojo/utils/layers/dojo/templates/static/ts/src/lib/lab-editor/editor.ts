@@ -805,8 +805,11 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     ungroup,
     extract: (ids: ReadonlySet<number>): LabGraphJson | null => extractNodes(graph, catalog, ids),
 
-    connect(from: Slot, to: Slot): void {
-      if (model.connect(graph, catalog, from, to)) commit();
+    // `off` is an input the wire leaves for this one, as part of the same change
+    connect(from: Slot, to: Slot, off?: Slot): void {
+      if (!model.connect(graph, catalog, from, to)) return;
+      if (off) model.disconnectInput(graph, catalog, off.node, off.slot);
+      commit();
     },
     disconnect(node: number, slot: number): void {
       if (model.disconnectInput(graph, catalog, node, slot)) commit();

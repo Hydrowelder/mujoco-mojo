@@ -3,6 +3,7 @@ import functools
 import ipaddress
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2.ext import Extension
 from starlette.types import Scope
 
 from mujoco_mojo.meta import DOCS_ASSETS_DIR, DOCS_SOURCE_DIR, LIBRARIES_DIR
@@ -42,7 +44,26 @@ AUTH_PASSWORD: str | None = None
 # without a process restart.
 VITE_DEV = os.environ.get("MOJO_DOJO_DEV", "").lower() in {"1", "true", "yes"}
 
+
+class _StripHtmlComments(Extension):
+    """
+    Leaves the templates' HTML comments out of the pages, since they are notes for whoever reads the source.
+
+    The template is edited as Jinja loads it, so a page costs nothing extra and nothing that is filled into it is touched.
+    """
+
+    # a jinja comment is matched too, so that a `<!--` written inside one starts nothing
+    _COMMENT = re.compile(r"(\{#.*?#\})|<!--.*?-->", re.DOTALL)
+
+    def preprocess(
+        self, source: str, name: str | None, filename: str | None = None
+    ) -> str:
+        # the newlines stay, so an error still names the right line
+        return self._COMMENT.sub(lambda m: m[1] or "\n" * m[0].count("\n"), source)
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.add_extension(_StripHtmlComments)
 
 
 class _RevalidatedStaticFiles(StaticFiles):
