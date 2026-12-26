@@ -7,7 +7,6 @@ import json
 import math
 import re
 import shutil
-import socket
 import tempfile
 import time
 from collections.abc import Collection
@@ -49,7 +48,7 @@ from mujoco_mojo.utils.filters.filters import filter_adapter as _filter_adapter
 from mujoco_mojo.utils.curve_fits import FitKind, FitPoint, FitReport
 from mujoco_mojo.utils.input_groups import MAX_GROUP_SIZE
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.utils import ffmpeg_file, find_program
+from mujoco_mojo.utils.utils import ffmpeg_file, find_program, get_local_ip
 from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, Completion, JobStatus
 
 from .. import (
@@ -349,20 +348,6 @@ def _format_filter_error(exc: Exception) -> str:
         if clean
         else "Filter validation failed - check filter settings"
     )
-
-
-def get_network_ip() -> str:
-    """Detects the primary local network IP of the host machine."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        # Doesn't actually have to be reachable; just triggers IP selection
-        s.connect(("8.8.8.8", 1))
-        ip: str = s.getsockname()[0]
-    except Exception:
-        ip = "localhost"
-    finally:
-        s.close()
-    return ip
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -693,7 +678,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
     if not job:
         raise HTTPException(status_code=404, detail="No active job found.")
 
-    server_ip = get_network_ip()
+    server_ip = get_local_ip()
     port = request.url.port or 8000
 
     # 1. Get the sorted list of all trials that have started, whatever they saved

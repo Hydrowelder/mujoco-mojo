@@ -68,7 +68,7 @@ To try a lab without one of its nodes, select it and press ++ctrl+slash++ (++cmd
 
 Right-click a node, a wire's middle dot, a frame's title or the empty canvas for what you can do there. A node can be renamed, colored, given another shape, collapsed to its title bar, or pinned so it cannot be moved by accident. Drag its bottom right corner to resize it, and double-click the corner to fit it to what it holds. ++alt++ and drag (++option++ on a Mac) drags out a copy. Several selected nodes can be lined up with **Align**.
 
-A frame is a titled box for marking out part of a lab, added with **Add Frame** from the empty canvas's menu. Moving a frame takes the nodes inside it along, and holding ++ctrl++ (++cmd++ on a Mac) as you drag moves the frame alone. The same menu turns on **Snap to grid**, which moves and resizes in steps of the grid, and shows or hides the minimap. The minimap draws the whole lab with the part on screen marked: click or drag on it to go there, and scroll over it to zoom about that spot.
+A frame is a titled box for marking out part of a lab, added with **Add Frame** from the empty canvas's menu. Moving a frame takes the nodes inside it along, and holding ++ctrl++ (++cmd++ on a Mac) as you drag moves the frame alone. The same menu turns off **Snap to grid**, which is on to begin with. While on, things move and resize in steps of the grid, and saving puts every node and frame on it. The menu also shows or hides the minimap. The minimap draws the whole lab with the part on screen marked: click or drag on it to go there, and scroll over it to zoom about that spot.
 
 ### Expressions
 

@@ -1095,6 +1095,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async saveLabAs(name: string): Promise<boolean> {
       const format = (Alpine.store("dojo") as DojoStore).formatLabOnSave ?? window.__mojoFormatLabOnSave;
       if (format) window.mojoLabArrange?.();
+      window.mojoLabSnapToGrid?.();
       const graph = window.mojoLabSerialize?.();
       return !!graph && (await this.saveLabGraph(name, graph));
     },

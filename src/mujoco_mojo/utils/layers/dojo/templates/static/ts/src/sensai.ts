@@ -301,6 +301,9 @@ function sensai() {
       if (this.enabled && loadOpen(openByDefault)) {
         this.open = true;
         this._makeRoom();
+        // the chats are already drawn from the browser's own copy, so the list goes to its place now and not once
+        // the server has answered
+        if (this.activeTab?.scrollTop !== undefined) this._layOutMessages(true);
       }
       try {
         const resp = await fetch("/sensai/config");
@@ -318,6 +321,8 @@ function sensai() {
       // the window is as it was left, unless SensAI is turned off, when it is
       // neither shown nor animated (the saved choice is kept for when it is on)
       if (this.enabled !== false && loadOpen(openByDefault)) {
+        // where the list has got to since, so that putting it back below does not undo a scroll made meanwhile
+        if (this.open && this.activeTab?.scrollTop !== undefined) this._rememberPlace();
         this.open = true;
         this._makeRoom();
         this._showWindow(this.activeTab?.scrollTop !== undefined);
@@ -691,6 +696,8 @@ function sensai() {
     _restoreScroll() {
       const list = (this as unknown as AlpineMagics).$refs["messages"];
       if (!list) return;
+      // a hold from putting it back before would otherwise be left watching
+      this._stopHold();
       const place = rememberedScroll(this.activeTab);
       this._putListAt(list, place);
       this.following = this.atBottom;

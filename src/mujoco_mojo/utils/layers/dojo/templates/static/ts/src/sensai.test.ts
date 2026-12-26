@@ -2825,6 +2825,70 @@ describe("a chat remembers where its list was", () => {
   });
 });
 
+describe("a page loaded with the SensAI window open", () => {
+  // the server's answer is held back, as over a slow connection
+  let answer: () => void;
+  beforeEach(() => {
+    localStorage.setItem("sensai-open", "1");
+    localStorage.setItem(
+      "sensai-tabs",
+      JSON.stringify([{ id: "a", title: "Chat", messages: [{ role: "user", content: "hi", ts: 1 }], scrollTop: 300 }]),
+    );
+    window.__mojoSensaiEnabled = true;
+    const config = new Promise<unknown>((resolve) => {
+      answer = () => resolve({ ok: true, json: () => Promise.resolve({ enabled: true }) });
+    });
+    vi.stubGlobal("fetch", () => config);
+  });
+
+  afterEach(() => {
+    delete window.__mojoSensaiEnabled;
+  });
+
+  function loading(): { s: SensAI; list: HTMLDivElement; done: Promise<void> } {
+    const list = document.createElement("div");
+    const s = make();
+    booted.push(s);
+    s.$watch = () => undefined;
+    s.$refs = { messages: list };
+    s.$nextTick = (cb?: () => void) => {
+      cb?.();
+      return Promise.resolve();
+    };
+    return { s, list, done: Promise.resolve(s.init()) };
+  }
+
+  it("puts the list back before the server has answered", async () => {
+    const { list, done } = loading();
+
+    expect(list.scrollTop).toBe(300);
+    answer();
+    await done;
+    expect(list.scrollTop).toBe(300);
+  });
+
+  it("does not undo a scroll made while waiting", async () => {
+    const { list, done } = loading();
+
+    list.dispatchEvent(new Event("wheel"));
+    list.scrollTop = 80;
+    answer();
+    await done;
+
+    expect(list.scrollTop).toBe(80);
+  });
+
+  it("saves the place, not the top, when the page is left while waiting", async () => {
+    const { done } = loading();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect((JSON.parse(localStorage.getItem("sensai-tabs")!) as SensAITab[])[0]!.scrollTop).toBe(300);
+    answer();
+    await done;
+  });
+});
+
 describe("where the SensAI window scrolls by itself", () => {
   // the list's top padding, as the browser would report it (happy-dom reports none)
   beforeEach(() => {

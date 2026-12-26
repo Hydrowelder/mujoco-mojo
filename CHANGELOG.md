@@ -49,7 +49,7 @@
         - Resting on the middle of a wire plots the signal on it
         - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
         - A lab can be copied as Python, and a plot's Trendify script includes the labs it uses
-        - A minimap, snap to grid, and a double-click on a node's corner to fit it to its contents
+        - A minimap, snap to grid (on by default), and a double-click on a node's corner to fit it to its contents
 - Filters
     - Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
@@ -114,6 +114,7 @@
     - SensAI no longer offers a tutorial that only opens a panel already open
     - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
     - Loading a profile can be undone, so it no longer discards unsaved plots
+    - SensAI returns to where you had scrolled as soon as a page loads, not at the top until the server answers
 - Models
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped

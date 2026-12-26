@@ -361,15 +361,54 @@ describe("escape", () => {
 });
 
 describe("snap to grid", () => {
-  const turnOn = () => {
+  const toggle = () => {
     contextMenu(root());
     item("Snap to grid").click();
   };
   const onGrid = (values: number[]) => values.every((v) => Math.abs(v % 10) < 1e-9);
 
+  // a node moved off the grid with snapping off, which is left off
+  const offGrid = () => {
+    const [source] = add();
+    toggle();
+    drag(nodeEl(source).querySelector(".lab-title")!, [53, 207]);
+    window.mojoLabRebaseline!();
+    return { source, at: posOf(source) };
+  };
+
+  it("puts a node on the grid when asked, as a save does, in one step", () => {
+    const { source, at } = offGrid();
+    toggle();
+
+    window.mojoLabSnapToGrid!();
+
+    expect(onGrid(posOf(source))).toBe(true);
+    window.mojoLabUndo!();
+    expect(posOf(source)).toEqual(at);
+  });
+
+  it("changes nothing for a save while off", () => {
+    const { source, at } = offGrid();
+
+    window.mojoLabSnapToGrid!();
+
+    expect(posOf(source)).toEqual(at);
+    expect(window.mojoLabHasUnsavedChanges!()).toBe(false);
+  });
+
+  it("puts a frame's corners on the grid when asked", () => {
+    add();
+    const saved = JSON.parse(JSON.stringify(graph())) as Record<string, unknown>;
+    saved["groups"] = [{ title: "Inputs", bounding: [-47, -83, 304, 206] }];
+    window.mojoLabInit!(document.querySelector("#lab-canvas")!, ["box.x"], saved, null);
+
+    window.mojoLabSnapToGrid!();
+
+    expect((graph() as unknown as { groups: { bounding: number[] }[] }).groups[0]!.bounding).toEqual([-50, -80, 310, 200]);
+  });
+
   it("lands a dragged node on the grid", () => {
     const [source] = add();
-    turnOn();
 
     drag(nodeEl(source).querySelector(".lab-title")!, [53, 207]);
 
@@ -380,7 +419,6 @@ describe("snap to grid", () => {
   it("lands the corner of a resized node on the grid", () => {
     window.mojoLabAddNode!("Display/inspector", {}, { pos: [0, 0] });
     const id = graph().nodes[0]!.id;
-    turnOn();
 
     drag(nodeEl(id).querySelector("[data-resize]")!, [53, 47]);
 
@@ -389,6 +427,7 @@ describe("snap to grid", () => {
 
   it("leaves a drag as it is while off", () => {
     const [source] = add();
+    toggle();
     const before = posOf(source);
 
     drag(nodeEl(source).querySelector(".lab-title")!, [53, 207]);

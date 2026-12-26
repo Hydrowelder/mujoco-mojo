@@ -78,23 +78,23 @@
          data-tour="Pages"
          data-about="Steps through the list a page at a time"
          data-tour-when="when the list is longer than a page">
-        {% for label, name, target, off in [("&laquo;", "First page", "0", "paging.page === 0"), ("&lsaquo;", "Previous page", "paging.page - 1", "paging.page === 0")] %}
+        {% for label, name, target, off in [("«", "First page", "0", "paging.page === 0"), ("‹", "Previous page", "paging.page - 1", "paging.page === 0")] %}
         <button type="button"
                 class="btn-secondary h-9 px-3 rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-default"
                 title="{{ name }}"
                 aria-label="{{ name }}"
                 :disabled="{{ off }}"
-                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label|safe }}</button>
+                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label }}</button>
         {% endfor %}
         <span class="tabular-nums"
               x-text="`${pageRange(paging)} (page ${paging.page + 1} of ${paging.pages})`"></span>
-        {% for label, name, target, off in [("&rsaquo;", "Next page", "paging.page + 1", "paging.page === paging.pages - 1"), ("&raquo;", "Last page", "paging.pages - 1", "paging.page === paging.pages - 1")] %}
+        {% for label, name, target, off in [("›", "Next page", "paging.page + 1", "paging.page === paging.pages - 1"), ("»", "Last page", "paging.pages - 1", "paging.page === paging.pages - 1")] %}
         <button type="button"
                 class="btn-secondary h-9 px-3 rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-default"
                 title="{{ name }}"
                 aria-label="{{ name }}"
                 :disabled="{{ off }}"
-                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label|safe }}</button>
+                @click="{{ show }}({{ target }}); $refs.{{ list }}.scrollTop = 0">{{ label }}</button>
         {% endfor %}
     </div>
 </template>

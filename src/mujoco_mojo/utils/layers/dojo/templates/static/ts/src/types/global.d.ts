@@ -208,6 +208,7 @@ declare global {
     labLineage(): object;
     mojoLabCloseLineage?(): boolean;
     mojoLabArrange?(): void;
+    mojoLabSnapToGrid?(): void;
     mojoLabFitView?(): void;
     mojoLabSerialize?(): object | null;
     // Generic async confirm dialog (replaces native confirm())

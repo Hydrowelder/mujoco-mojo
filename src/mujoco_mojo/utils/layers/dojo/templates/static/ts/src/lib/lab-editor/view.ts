@@ -517,6 +517,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
   function drawWires(scene: Scene): void {
     const byId = new Map(scene.graph.nodes.map((n) => [n.id, n]));
     const made: SVGElement[] = [];
+    // the selected nodes' wires, drawn last so they lie over the others
+    const lit: SVGElement[] = [];
     for (const [id, from, fromSlot, to, toSlot, type] of scene.graph.links) {
       const source = byId.get(from);
       const target = byId.get(to);
@@ -528,7 +530,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       group.dataset["link"] = String(id);
       if (type === "wrt") group.classList.add("lab-wire-wrt");
       if (scene.status.cyclicLinks.has(id)) group.classList.add("lab-wire-cyclic");
-      if (scene.selection.has(from) || scene.selection.has(to)) group.classList.add("lab-wire-lit");
+      const selected = scene.selection.has(from) || scene.selection.has(to);
+      if (selected) group.classList.add("lab-wire-lit");
       const middle = document.createElementNS(SVG, "circle");
       const [x, y] = wirePoint(a, b, 0.5);
       middle.setAttribute("class", "lab-wire-middle");
@@ -537,9 +540,9 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       middle.setAttribute("r", "5");
       const d = wirePath(a, b);
       group.append(path("lab-wire-edge", d), path("lab-wire-line", d), middle);
-      made.push(group);
+      (selected ? lit : made).push(group);
     }
-    wires.replaceChildren(...made);
+    wires.replaceChildren(...made, ...lit);
   }
 
   function drawPlots(): void {

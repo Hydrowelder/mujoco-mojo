@@ -90,7 +90,8 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
   let typing: ReturnType<typeof setTimeout> | null = null;
   // while a node is being dragged, its pull out of its wires is one step with where it is let go
   let holding = false;
-  let snapping = localStorage.getItem(SNAP_KEY) === "true";
+  // on unless the user turned it off
+  let snapping = localStorage.getItem(SNAP_KEY) !== "false";
   // a position or size, on the grid while snapping is on
   const snapped = (value: number): number => (snapping ? snap(value) : value);
   const menu = labMenu();
@@ -673,9 +674,23 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     select([id]);
   }
 
+  // puts every node and frame on the grid while snapping is on, for what was laid out without it. a pinned
+  // node stays where it is
+  function alignToGrid(): void {
+    for (const node of graph.nodes) {
+      if (!node.flags?.["pinned"]) node.pos = [snapped(node.pos[0]), snapped(node.pos[1])];
+    }
+    for (const held of model.framesOf(graph)) {
+      const [x, y, width, height] = held.bounding;
+      const [left, top] = [snapped(x), snapped(y)];
+      held.bounding = [left, top, snapped(x + width) - left, snapped(y + height) - top];
+    }
+  }
+
   function arrangeNodes(): void {
     render();
     arrange(graph);
+    alignToGrid();
     commit();
     fitView();
   }
@@ -685,6 +700,7 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     render();
     arrange(graph);
     notesAbove(graph);
+    alignToGrid();
     render();
     histories.replace(snapshot());
     fitView();
@@ -826,6 +842,11 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     highlight: (id: number | null): void => view.markFound(id),
     arrange: arrangeNodes,
     arrangeNew,
+    // nothing is recorded when everything is on the grid already, or snapping is off
+    snapToGrid(): void {
+      alignToGrid();
+      commit();
+    },
 
     showTab,
     shownTab: () => shownTab,

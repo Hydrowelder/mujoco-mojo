@@ -176,6 +176,7 @@ export function install(specs: readonly NodeSpec[]): void {
   window.mojoLabOpenPicker = (event, link) => bindings?.openPicker(event ?? null, link);
   window.mojoLabFitView = () => editor?.fitView();
   window.mojoLabArrange = () => editor?.arrange();
+  window.mojoLabSnapToGrid = () => editor?.snapToGrid();
   window.mojoLabGroup = () => editor?.group();
   window.mojoLabUngroup = () => editor?.ungroup();
   window.mojoLabToggleBypass = () => editor?.bypass();

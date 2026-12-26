@@ -238,16 +238,15 @@ def web_client_available() -> bool:
 
 def get_local_ip() -> str:
     """Returns the actual local IP address of this machine."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        # Does not actually need to connect to 8.8.8.8 to work
-        s.connect(("8.8.8.8", 1))
-        ip: str = s.getsockname()[0]
-    except Exception:
-        ip = "127.0.0.1"
-    finally:
-        s.close()
-    return ip
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            # sends nothing: connecting a UDP socket only picks the interface that would reach the
+            # address, and this one is reserved for documentation (RFC 5737)
+            s.connect(("192.0.2.1", 1))
+            ip: str = s.getsockname()[0]
+            return ip
+    except OSError:
+        return "127.0.0.1"
 
 
 def find_free_port(host: str, start_port: int, max_tries: int = 50) -> int:
