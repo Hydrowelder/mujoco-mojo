@@ -409,6 +409,8 @@ def popover(page: Page, heading: str) -> Locator:
 
 def click_sidebar(page: Page, title: str) -> Locator:
     """Presses a button of the plot's sidebar by its tooltip, and returns it, so a picture of the panel it opened can show the button too."""
+    # the recording shows around the panels, and playing it differs from one picture to the next
+    hold_video(page)
     button = page.locator(f'button[title="{title}"]').first
     button.click()
     page.wait_for_timeout(500)
@@ -1377,8 +1379,6 @@ def share(page: Page, save: Save) -> None:
 @shot("mosaic/export-options", after="trial")
 def export_options(page: Page, save: Save) -> None:
     """The Export Options panel: the image formats, the filtered CSV, the config JSON, the column manifest and the chat history, with the sidebar button that opens it."""
-    # the recording shows around the panel, and playing it differs between the two themes
-    hold_video(page)
     button = click_sidebar(page, "Download Data or Image")
     save(button, popover(page, "Export Options"))
 

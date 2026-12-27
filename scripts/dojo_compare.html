@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dojo screenshot compare</title>
+<style>
+  :root { color-scheme: light dark; --edge: color-mix(in srgb, currentColor 18%, transparent); --held: color-mix(in srgb, currentColor 14%, Canvas); --changed: #d97706; --only: #0891b2; --failed: #e11d48; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--edge); }
+  header label { display: flex; gap: 6px; align-items: center; }
+  header input[type="number"] { width: 6em; }
+  button, select, input { font: inherit; color: inherit; }
+  button, select { background: Canvas; border: 1px solid var(--edge); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button[aria-pressed="true"] { background: var(--held); }
+  #status { flex-basis: 100%; white-space: pre-wrap; font-size: 12px; opacity: .75; }
+  #status:empty { display: none; }
+  #status.failed { color: var(--failed); opacity: 1; }
+  nav { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--edge); }
+  .tools { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--edge); }
+  .tools input { width: 100%; background: Canvas; border: 1px solid var(--edge); border-radius: 6px; padding: 3px 8px; }
+  .tools div { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .tools label { display: flex; gap: 6px; align-items: center; }
+  #list { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+  #list button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 3px 6px; }
+  #list button:hover { background: color-mix(in srgb, currentColor 7%, Canvas); }
+  #list button[aria-pressed="true"] { background: var(--held); }
+  #list .folder { font-weight: 600; }
+  #list .chevron { width: 10px; flex: none; opacity: .6; }
+  #list .files button { padding-left: 24px; }
+  #list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list .count { margin-left: auto; flex: none; font-size: 12px; font-weight: 400; opacity: .6; font-variant-numeric: tabular-nums; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1px solid var(--edge); }
+  .dot.changed { background: var(--changed); border-color: var(--changed); }
+  .dot.only { background: var(--only); border-color: var(--only); }
+  main { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; }
+  h2 { margin: 0 0 2px; font-size: 18px; }
+  .meta { opacity: .65; font-size: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+  .bar .gap { flex: 1; }
+  .themes { flex: 1; min-height: 0; display: grid; gap: 12px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .themes.stacked { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); }
+  figure { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; }
+  figcaption { display: flex; gap: 10px; font-size: 12px; margin-bottom: 4px; }
+  figcaption span { opacity: .65; }
+  figcaption a { color: inherit; }
+  .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; border: 1px solid var(--edge); border-radius: 6px; cursor: grab; touch-action: none; user-select: none; }
+  .stage.held { cursor: grabbing; }
+  .sheet { position: absolute; top: 0; left: 0; transform-origin: 0 0; visibility: hidden; }
+  .sheet img { position: absolute; top: 0; left: 0; max-width: none; }
+  .sheet.blocks img { image-rendering: pixelated; }
+  .over { position: absolute; inset: 0; }
+  .stage .a, .stage .diff, .stage .over { display: none; }
+  [data-mode="a"] .a, [data-mode="slide"] .a, [data-mode="diff"] .diff, [data-mode="b"] .over, [data-mode="slide"] .over { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <label title="The A side: the pictures you compare from">A <select id="a"></select></label>
+  <button id="swap" title="Swap A and B">&#8644;</button>
+  <label title="The B side: the pictures you compare to">B <select id="b"></select></label>
+  <label title="A pixel counts as changed when a color of it moved by more than this">ignore up to <input id="tolerance" type="range" min="0" max="64" value="8"> <output id="levels"></output> levels</label>
+  <label title="A picture counts as changed with more changed pixels than this">changed above <input id="pixels" type="number" min="0" step="50" value="100"> pixels</label>
+  <button id="save" title="Keep a copy of the pictures in the docs now as a named run, to compare against later" data-busy="Keep a copy of the pictures in the docs now as a named run, to compare against later">Save docs as a run</button>
+  <button id="run" title="Take every shot from this working tree into a new named run, which takes a few minutes" data-busy="Take every shot from this working tree into a new named run, which takes a few minutes">Take a new run</button>
+  <div id="status"></div>
+</header>
+<nav>
+  <div class="tools">
+    <input id="filter" type="search" placeholder="filter shots" aria-label="filter shots" title="List only the shots whose name or description has all of these words">
+    <div>
+      <button id="only" aria-pressed="false" title="List only the shots that changed or that one side lacks">changed only</button>
+      <label title="Order of the folders and their shots">sort <select id="sort"><option value="change">most changed</option><option value="name">name</option></select></label>
+    </div>
+  </div>
+  <div id="list"></div>
+</nav>
+<main id="view"></main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.hash.slice(1));
+let a = params.get("a") || "commit:HEAD";
+let b = params.get("b") || "docs";
+let selected = params.get("shot") || "";
+// the shot the view shows, so that the zoom starts over only for another one
+let viewed = "";
+let mode = "diff";
+// where the slide's divider is, as a share of the part of the picture in view
+let cut = 0.5;
+let shots = [];
+let themes = [];
+let runs = [];
+let commits = ["HEAD", "master"];
+let pairs = new Map();
+let busy = false;
+// added to picture addresses, so a picture that was taken again is fetched again
+let stamp = 0;
+// folders of the tree that were closed by hand
+const closed = new Set();
+// the same while a filter is typed, when every folder starts open so that no match is hidden
+const closedFiltered = new Set();
+// one for every picture: 1 fits the whole picture, and x and y are the point of it at the middle
+const camera = { zoom: 1, x: 0.5, y: 0.5 };
+const MAX_ZOOM = 40;
+
+const make = (tag, props = {}, ...children) => {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
+  return element;
+};
+const toggle = (label, pressed, title, onclick) => {
+  const button = make("button", { onclick, title }, label);
+  button.setAttribute("aria-pressed", String(pressed));
+  return button;
+};
+const address = (path, query) => `${path}?${new URLSearchParams({ ...query, v: stamp })}`;
+const say = (words, failed = false) => {
+  $("status").textContent = words;
+  $("status").classList.toggle("failed", failed);
+};
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+async function ask(path, body) {
+  const response = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json", "X-Dojo-Compare": "1" }, body: JSON.stringify(body) });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : JSON.stringify(answer.detail));
+  return answer;
+}
+
+const tolerance = () => Number($("tolerance").value);
+// how many pixels of a pair moved by more than the tolerance
+const moved = (pair) => pair.levels.slice(tolerance() + 1).reduce((sum, count) => sum + count, 0);
+const rows = () => shots.map((shot) => {
+  const own = themes.map((theme) => pairs.get(`${shot.name} ${theme}`)).filter(Boolean);
+  const missing = own.find((pair) => pair.missing)?.missing;
+  const count = Math.max(0, ...own.map(moved));
+  const status = missing ? "only" : count > Number($("pixels").value) ? "changed" : "same";
+  return { ...shot, missing, count, status, there: own.length > 0 };
+}).filter((row) => row.there);
+
+function listed() {
+  const out = rows();
+  if ($("sort").value === "name") return out.sort((x, y) => x.name.localeCompare(y.name));
+  return out.sort((x, y) => Number(Boolean(y.missing)) - Number(Boolean(x.missing)) || y.count - x.count || x.name.localeCompare(y.name));
+}
+
+const words = () => $("filter").value.toLowerCase().split(/\s+/).filter(Boolean);
+const shut = () => (words().length ? closedFiltered : closed);
+// the shots the tree lists: all of them, narrowed by the filter and by "changed only"
+function matching() {
+  const wanted = words();
+  const only = $("only").getAttribute("aria-pressed") === "true";
+  return listed().filter((row) => {
+    const text = `${row.name} ${row.describe}`.toLowerCase();
+    return (!only || row.status !== "same") && wanted.every((word) => text.includes(word));
+  });
+}
+
+const folderOf = (name) => name.slice(0, Math.max(0, name.lastIndexOf("/")));
+const stemOf = (name) => name.slice(name.lastIndexOf("/") + 1);
+// the folders in the order of their first shot, each with its shots in order
+function folders(order) {
+  const tree = new Map();
+  for (const row of order) tree.set(folderOf(row.name), [...(tree.get(folderOf(row.name)) ?? []), row]);
+  return [...tree];
+}
+const flat = (tree) => tree.flatMap(([, own]) => own);
+
+function file(row) {
+  const count = row.missing ? `only ${row.missing === "a" ? "B" : "A"}` : row.count.toLocaleString();
+  const state = row.missing ? `only ${row.missing === "a" ? "B" : "A"} has this picture` : `${count} pixels changed`;
+  const button = toggle("", row.name === selected, `Show ${row.name} (${state})\n${row.describe}`, () => select(row.name));
+  button.className = "file";
+  button.append(make("span", { className: "dot " + row.status }), make("span", { className: "name" }, stemOf(row.name)), make("span", { className: "count" }, count));
+  return button;
+}
+
+function folder([name, own]) {
+  const changed = own.filter((row) => row.status !== "same").length;
+  const status = own.some((row) => row.status === "only") ? "only" : changed ? "changed" : "same";
+  const chevron = make("span", { className: "chevron" });
+  const header = make(
+    "button",
+    { className: "folder" },
+    chevron,
+    make("span", { className: "name" }, name || "docs"),
+    make("span", { className: "count" }, changed ? `${changed} of ${own.length}` : String(own.length)),
+    make("span", { className: "dot " + status }),
+  );
+  const files = make("div", { className: "files" }, ...own.map(file));
+  const show = () => {
+    const open = !shut().has(name);
+    files.hidden = !open;
+    chevron.textContent = open ? "\u25be" : "\u25b8";
+    header.title = `${open ? "Close" : "Open"} ${name || "docs"}: ${own.length} shots, ${changed} changed`;
+    header.setAttribute("aria-expanded", String(open));
+  };
+  header.onclick = () => {
+    if (!shut().delete(name)) shut().add(name);
+    show();
+  };
+  show();
+  return make("div", {}, header, files);
+}
+
+function renderList() {
+  const tree = folders(matching());
+  $("list").replaceChildren(...(tree.length ? tree.map(folder) : [make("p", { className: "meta" }, "No shot to list.")]));
+  const order = listed();
+  const changed = order.filter((row) => row.status !== "same").length;
+  document.title = `${changed} of ${order.length} changed · Dojo screenshot compare`;
+}
+
+// the size the pictures of a stage are laid out at, which is the largest of them
+function sizeOf(stage) {
+  const images = [...stage.querySelectorAll("img")];
+  return { width: Math.max(0, ...images.map((image) => image.naturalWidth || 0)), height: Math.max(0, ...images.map((image) => image.naturalHeight || 0)) };
+}
+
+// where a stage draws its picture: the scale and the picture's top left corner
+function layout(stage) {
+  const { width, height } = sizeOf(stage);
+  if (!width || !height || !stage.clientWidth || !stage.clientHeight) return null;
+  const scale = Math.min(1, stage.clientWidth / width, stage.clientHeight / height) * camera.zoom;
+  return { width, height, scale, left: stage.clientWidth / 2 - camera.x * width * scale, top: stage.clientHeight / 2 - camera.y * height * scale };
+}
+
+function place(stage) {
+  const at = layout(stage);
+  if (!at) return;
+  for (const sheet of stage.querySelectorAll(".sheet")) {
+    sheet.style.visibility = "visible";
+    sheet.style.transform = `translate(${at.left}px, ${at.top}px) scale(${at.scale})`;
+    sheet.classList.toggle("blocks", at.scale > 2);
+  }
+  const over = stage.querySelector(".over");
+  if (!over) return;
+  // the divider sweeps the part of the picture that is in view, not the empty space beside it
+  const from = Math.max(0, at.left);
+  const to = Math.min(stage.clientWidth, at.left + at.width * at.scale);
+  over.style.clipPath = mode === "slide" ? `inset(0 0 0 ${from + cut * (to - from)}px)` : "none";
+}
+
+// the themes go side by side or one above the other, whichever shows the pictures larger
+function arrange(box) {
+  const stages = [...box.querySelectorAll(".stage")];
+  const sizes = stages.map(sizeOf);
+  const width = Math.max(0, ...sizes.map((size) => size.width));
+  const height = Math.max(0, ...sizes.map((size) => size.height));
+  const beside = Math.min(box.clientWidth / 2 / width, box.clientHeight / height);
+  const stacked = Math.min(box.clientWidth / width, box.clientHeight / 2 / height);
+  box.classList.toggle("stacked", stages.length > 1 && width > 0 && stacked > beside);
+}
+
+function placeAll() {
+  const box = $("view").querySelector(".themes");
+  if (!box) return;
+  arrange(box);
+  for (const stage of box.querySelectorAll(".stage")) place(stage);
+  $("view").querySelector(".fit").textContent = camera.zoom === 1 ? "fit" : `fit (${camera.zoom.toFixed(1)}x)`;
+}
+
+function fit() {
+  Object.assign(camera, { zoom: 1, x: 0.5, y: 0.5 });
+  placeAll();
+}
+
+// zoom so that the point of the picture under (px, py) of a stage stays there
+function zoomBy(factor, stage, px, py) {
+  const before = stage && layout(stage);
+  if (!before) return;
+  const zoom = clamp(camera.zoom * factor, 1, MAX_ZOOM);
+  if (zoom === 1) return fit();
+  const u = (px - before.left) / (before.width * before.scale);
+  const v = (py - before.top) / (before.height * before.scale);
+  const scale = (before.scale / camera.zoom) * zoom;
+  camera.zoom = zoom;
+  camera.x = clamp(u + (stage.clientWidth / 2 - px) / (before.width * scale), 0, 1);
+  camera.y = clamp(v + (stage.clientHeight / 2 - py) / (before.height * scale), 0, 1);
+  placeAll();
+}
+
+function panBy(stage, dx, dy) {
+  const at = layout(stage);
+  if (!at || camera.zoom === 1) return;
+  camera.x = clamp(camera.x - dx / (at.width * at.scale), 0, 1);
+  camera.y = clamp(camera.y - dy / (at.height * at.scale), 0, 1);
+  placeAll();
+}
+
+function handle(stage) {
+  let held = null;
+  stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const box = stage.getBoundingClientRect();
+    // some browsers count the wheel in lines and others in pixels
+    const turned = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+    zoomBy(Math.exp(-turned * 0.0015), stage, event.clientX - box.left, event.clientY - box.top);
+  }, { passive: false });
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    held = [event.clientX, event.clientY];
+    stage.setPointerCapture?.(event.pointerId);
+    stage.classList.add("held");
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (!held) return;
+    panBy(stage, event.clientX - held[0], event.clientY - held[1]);
+    held = [event.clientX, event.clientY];
+  });
+  for (const end of ["pointerup", "pointercancel"]) {
+    stage.addEventListener(end, () => {
+      held = null;
+      stage.classList.remove("held");
+    });
+  }
+  stage.addEventListener("dblclick", fit);
+}
+
+function picture(shot, theme) {
+  const pair = pairs.get(`${shot.name} ${theme}`);
+  if (!pair) return null;
+  const count = pair.missing ? `only in ${pair.missing === "a" ? "B" : "A"}` : `${moved(pair).toLocaleString()} pixels changed`;
+  const src = (of) => address("/api/picture", { of, shot: shot.name, theme });
+  const image = (url, layer) => make("img", { src: url, className: layer, alt: `${shot.name}, ${theme}`, draggable: false, onload: placeAll });
+  const link = make("a", { target: "_blank", title: "Open this picture by itself in a new tab" }, "open");
+  const stage = make("div", { className: "stage" });
+  if (pair.missing) {
+    const url = src(pair.missing === "a" ? b : a);
+    Object.assign(link.dataset, { a: url, b: url, diff: url });
+    stage.append(make("div", { className: "sheet" }, image(url, "only")));
+  } else {
+    const diff = address("/api/diff", { a, b, shot: shot.name, theme, tolerance: tolerance() });
+    Object.assign(link.dataset, { a: src(a), b: src(b), diff });
+    // every layer is there at once, so switching between them is immediate and keeps the zoom
+    stage.append(
+      make("div", { className: "sheet" }, image(src(a), "a"), image(diff, "diff")),
+      make("div", { className: "over" }, make("div", { className: "sheet" }, image(src(b), "b"))),
+    );
+  }
+  handle(stage);
+  return make("figure", {}, make("figcaption", {}, make("span", {}, `${theme}, ${count}`), link), stage);
+}
+
+function setMode(next) {
+  mode = next;
+  const box = $("view").querySelector(".themes");
+  if (!box) return;
+  box.dataset.mode = mode;
+  for (const button of $("view").querySelectorAll("[data-key]")) button.setAttribute("aria-pressed", String(button.dataset.key === mode));
+  for (const link of box.querySelectorAll("figcaption a")) {
+    link.hidden = !link.dataset[mode];
+    if (!link.hidden) link.href = link.dataset[mode];
+  }
+  $("view").querySelector(".cut").hidden = mode !== "slide";
+  placeAll();
+}
+
+const setName = (set) => set.replace(":", ": ");
+
+function action(label, title, run) {
+  const button = make("button", { onclick: run, disabled: busy, title: busy ? "Wait for the run being taken to finish" : title }, label);
+  button.dataset.busy = title;
+  return button;
+}
+
+function setBusy(running) {
+  busy = running;
+  for (const button of document.querySelectorAll("[data-busy]")) {
+    button.disabled = busy;
+    button.title = busy ? "Wait for the run being taken to finish" : button.dataset.busy;
+  }
+}
+
+function view(shot) {
+  const modes = [
+    ["a", "A", "Show the pictures of A (key 1)"],
+    ["b", "B", "Show the pictures of B (key 2)"],
+    ["diff", "diff", "Show what differs: cyan is what B has, rose is what A had (key 3)"],
+    ["slide", "slide", "Show A left of a divider and B right of it (key 4)"],
+  ].map(([key, label, title]) => {
+    const button = toggle(label, mode === key, title, () => setMode(key));
+    button.dataset.key = key;
+    return button;
+  });
+  const slider = make("input", { type: "range", className: "cut", min: 0, max: 100, value: cut * 100, title: "Move the divider: A is left of it and B is right", oninput: () => { cut = slider.value / 100; placeAll(); } });
+  slider.setAttribute("aria-label", "A on the left, B on the right");
+  const whole = make("button", { className: "fit", onclick: fit, title: "Show the whole picture again (key 0, or double click a picture). The wheel or + and - zoom, dragging moves" }, "fit");
+  const retake = b === "docs" ? "Take this shot again and replace its pictures in the docs" : `Take this shot again into ${setName(b)}`;
+  const actions = [
+    b.startsWith("commit:") ? null : action("Retake in B", retake, () => take(b, shot.name)),
+    a === "docs" || shot.missing === "a" ? null : action("Use A in docs", `Replace the docs pictures of this shot with those of A (${setName(a)})`, () => use(a, shot.name)),
+    b === "docs" || shot.missing === "b" ? null : action("Use B in docs", `Replace the docs pictures of this shot with those of B (${setName(b)})`, () => use(b, shot.name)),
+  ];
+  return [
+    make("h2", {}, shot.name),
+    make("div", {}, shot.describe),
+    make("div", { className: "bar" }, ...modes, slider, whole, make("span", { className: "meta" }, "diff: cyan is what B has, rose is what A had. Wheel zooms, drag moves."), make("span", { className: "gap" }), ...actions),
+    make("div", { className: "themes" }, ...themes.map((theme) => picture(shot, theme))),
+  ];
+}
+
+const resized = new ResizeObserver(placeAll);
+
+function renderView() {
+  const shot = listed().find((row) => row.name === selected);
+  const another = selected !== viewed;
+  if (another) Object.assign(camera, { zoom: 1, x: 0.5, y: 0.5 });
+  viewed = selected;
+  resized.disconnect();
+  $("view").replaceChildren(...(shot ? view(shot) : [make("p", {}, "Nothing to compare.")]));
+  setMode(mode);
+  const box = $("view").querySelector(".themes");
+  if (box) resized.observe(box);
+  if (another) $("list").querySelector(".file[aria-pressed='true']")?.scrollIntoView({ block: "nearest" });
+}
+
+function render() {
+  // a shot stays in view while the filter leaves it out of the tree
+  const all = flat(folders(listed()));
+  if (!all.some((row) => row.name === selected)) selected = all[0]?.name ?? "";
+  $("levels").textContent = tolerance();
+  renderList();
+  renderView();
+  history.replaceState(null, "", "#" + new URLSearchParams({ a, b, shot: selected }));
+}
+
+function select(name) {
+  selected = name;
+  shut().delete(folderOf(name));
+  render();
+}
+
+function choices(chosen, side) {
+  const option = (value, label) => make("option", { value, selected: value === chosen }, label);
+  for (const name of [a, b]) {
+    if (name.startsWith("commit:") && !commits.includes(name.slice(7))) commits.push(name.slice(7));
+  }
+  $(side).replaceChildren(
+    option("docs", "docs, as they are now"),
+    ...runs.map((run) => option("run:" + run, "run: " + run)),
+    ...commits.map((rev) => option("commit:" + rev, "commit: " + rev)),
+    option("other", "another commit…"),
+  );
+}
+
+async function compare() {
+  choices(a, "a");
+  choices(b, "b");
+  say("comparing…");
+  try {
+    const found = await ask(address("/api/compare", { a, b }));
+    pairs = new Map(found.map((pair) => [`${pair.shot} ${pair.theme}`, pair]));
+    say("");
+  } catch (error) {
+    pairs = new Map();
+    say(error.message, true);
+  }
+  render();
+}
+
+async function load() {
+  const found = await ask("/api/sets");
+  ({ themes, shots, runs } = found);
+  for (const name of [a, b]) {
+    if (name.startsWith("run:") && !runs.includes(name.slice(4))) runs.push(name.slice(4));
+  }
+  if (found.job.running) watch(found.job);
+}
+
+async function watch(job) {
+  setBusy(job.running);
+  if (job.running) {
+    say(job.total ? `${job.label}: ${job.done} of ${job.total} pictures` : `${job.label}…`);
+    setTimeout(() => attempt(async () => watch(await ask("/api/job"))), 1000);
+    return;
+  }
+  stamp += 1;
+  await load();
+  await compare();
+  if (job.failures.length) say(`${job.failures.length} failed\n${job.failures.join("\n")}`, true);
+}
+
+const attempt = (work) => work().catch((error) => say(error.message, true));
+const take = (into, shot) => attempt(async () => watch(await ask("/api/take", { into, shot })));
+const use = (source, shot) => attempt(async () => {
+  await ask("/api/use", { source, shot });
+  stamp += 1;
+  await compare();
+  say(`the docs now have the pictures of ${shot} from ${source}`);
+});
+
+$("run").onclick = () => {
+  const name = prompt("Name of the new run (every shot is taken, which takes a few minutes)");
+  if (name) take("run:" + name, null);
+};
+$("save").onclick = () => attempt(async () => {
+  const name = prompt("Keep the pictures in the docs now as the run named");
+  if (!name) return;
+  await ask("/api/save", { run: name });
+  await load();
+  choices(a, "a");
+  choices(b, "b");
+  say(`saved as run: ${name}`);
+});
+for (const side of ["a", "b"]) {
+  $(side).onchange = () => {
+    let value = $(side).value;
+    if (value === "other") {
+      const rev = prompt("Commit, branch or tag");
+      value = rev ? "commit:" + rev : side === "a" ? a : b;
+    }
+    if (side === "a") a = value;
+    else b = value;
+    compare();
+  };
+}
+$("swap").onclick = () => { [a, b] = [b, a]; compare(); };
+// the number follows the slider at once, and the counts and pictures of the changes are made again when it is let go
+$("tolerance").oninput = () => { $("levels").textContent = tolerance(); };
+$("tolerance").onchange = render;
+$("pixels").onchange = renderList;
+$("sort").onchange = renderList;
+$("filter").oninput = () => { closedFiltered.clear(); renderList(); };
+$("only").onclick = () => {
+  $("only").setAttribute("aria-pressed", String($("only").getAttribute("aria-pressed") !== "true"));
+  renderList();
+};
+
+addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
+  const tree = folders(matching());
+  const all = flat(tree);
+  // up and down move through what the tree shows, and n also looks inside closed folders
+  const shown = flat(tree.filter(([name]) => !shut().has(name)));
+  const at = shown.findIndex((row) => row.name === selected);
+  const from = all.findIndex((row) => row.name === selected);
+  const modeKey = ["a", "b", "diff", "slide"][Number(event.key) - 1];
+  const stage = $("view").querySelector(".stage");
+  const middle = () => [stage.clientWidth / 2, stage.clientHeight / 2];
+  let next;
+  if (event.key === "ArrowDown") next = shown[at + 1];
+  else if (event.key === "ArrowUp") next = shown[at - 1];
+  else if (event.key === "n") next = [...all.slice(from + 1), ...all.slice(0, from + 1)].find((row) => row.status !== "same");
+  else if (event.key === "0") fit();
+  else if (stage && (event.key === "+" || event.key === "=")) zoomBy(1.25, stage, ...middle());
+  else if (stage && event.key === "-") zoomBy(0.8, stage, ...middle());
+  else if (modeKey) setMode(modeKey);
+  else return;
+  event.preventDefault();
+  if (next) select(next.name);
+});
+
+attempt(async () => {
+  await load();
+  await compare();
+});
+</script>
+</body>
+</html>
