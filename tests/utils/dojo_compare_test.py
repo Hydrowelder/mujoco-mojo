@@ -228,5 +228,15 @@ def test_only_this_machines_own_names_are_answered(
     assert page.get("/api/sets").status_code == 400
 
 
+def test_the_graph_is_given_the_states_of_every_shot(
+    app: ModuleType, library: object
+) -> None:
+    found = client(app, library).get("/api/sets").json()
+    states = {shot["name"]: shot["states"] for shot in found["shots"]}
+
+    assert states[SHOT] == [step.name for step in app.shots.SHOTS[SHOT].states]
+    assert all(name in found["states"] for path in states.values() for name in path)
+
+
 def test_the_page_is_served(app: ModuleType, library: object) -> None:
     assert "Dojo screenshot compare" in client(app, library).get("/").text

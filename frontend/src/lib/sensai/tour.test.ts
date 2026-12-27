@@ -295,6 +295,94 @@ describe("a tour planned on a signal", () => {
   });
 });
 
+describe("a tour to one of several controls alike", () => {
+  beforeEach(() => {
+    stop();
+    document.body.innerHTML = `
+      <section data-toc="Failed Trials">
+        <div data-tour-skip>
+          <a href="#" id="t3" data-tour="Trial" data-tour-key="3">003</a>
+          <a href="#" id="t7" data-tour="Trial" data-tour-key="7">007</a>
+        </div>
+      </section>
+    `;
+  });
+
+  const to = (id: string): void => {
+    stop = startTour([{ name: "Trial", area: "Failed Trials", say: "Open it.", id }], { shown });
+  };
+
+  it("counts a click on that one only", () => {
+    to("7");
+    expect(card()).toContain("Failed Trials > Trial [7]");
+    click("#t3");
+    expect(card()).not.toContain("Done");
+    click("#t7");
+    expect(card()).toContain("Done");
+  });
+
+  it("says one that is not listed is not there, and rings no other", () => {
+    to("9");
+    vi.advanceTimersByTime(LOST_MS + FOLLOW_MS);
+    expect(card()).toContain("9 is not listed here.");
+    click("#t3");
+    expect(card()).not.toContain("Done");
+  });
+});
+
+describe("a tour to an entry in a closed menu", () => {
+  it("opens the menu by its control first", () => {
+    stop();
+    document.body.innerHTML = `
+      <div id="scale" data-tour="Y-Scale">
+        <button id="trigger">Linear</button>
+        <div data-hidden><button id="log">Log</button></div>
+      </div>
+    `;
+    stop = startTour([{ name: "Y-Scale", area: "", say: "Pick log.", id: "log" }], { shown });
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Open Y-Scale to pick log.");
+    document.querySelector("[data-hidden]")!.removeAttribute("data-hidden");
+    click("#trigger");
+    expect(card()).toContain("Pick log.");
+    click("#log");
+    expect(card()).toContain("Done");
+  });
+});
+
+describe("a tour to something a mode brings out", () => {
+  const to = (name: string) => {
+    stop = startTour([{ name, area: "", say: "Use it." }], { shown });
+  };
+
+  it("presses what the control declares, even on itself", () => {
+    stop();
+    document.body.innerHTML = `
+      <button id="play" data-tour="Play mode"></button>
+      <div data-hidden data-tour="Speed" data-tour-opener="Play mode" data-tour-when="in Play mode" style="display: none"></div>
+    `;
+    to("Speed");
+    expect(card()).toContain("Step 1 of 2");
+    expect(card()).toContain("Speed shows in Play mode.");
+  });
+
+  it("does the same for one the page has not built", () => {
+    stop();
+    document.body.innerHTML = `
+      <button id="versus" data-tour="Versus mode"></button>
+      <template data-tour-opener="Versus mode"><button data-tour="Apply"></button></template>
+    `;
+    // the press builds it, as an x-if does
+    document.getElementById("versus")!.addEventListener("click", () => {
+      document.body.insertAdjacentHTML("beforeend", '<button data-tour="Apply"></button>');
+    });
+    to("Apply");
+    expect(card()).toContain("Step 1 of 2");
+    click("#versus");
+    expect(card()).toContain("Use it.");
+  });
+});
+
 describe("a panel whose changes wait for a button", () => {
   beforeEach(() => {
     document.body.innerHTML = `

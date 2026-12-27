@@ -28,6 +28,7 @@ addFilterToTemp takes, and `width` sizes the list #}
          data-tour="Filter types"
          data-about="Adds the filter picked from the list"
          data-tour-when="after pressing Add filter"
+         data-tour-opener="Add filter"
          x-transition
          class="absolute top-full right-0 mt-1 {{ width }} custom-scrollbar z-700 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl">
         <template x-for="group in groupedFilterSchemas"
@@ -191,6 +192,7 @@ is how their descriptions call the filter. the parameter dropdowns are teleporte
              data-tour="Filter parameters"
              data-about="Sets the values the filter takes"
              data-tour-when="after pressing Filter settings"
+             data-tour-opener="Filter settings"
              x-transition
              class="space-y-2 border-t border-subtle px-3 pt-1 pb-2">
             <template x-for="param in (getFilterSchema(f.type)?.params ?? [])"

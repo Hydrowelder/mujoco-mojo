@@ -10,6 +10,7 @@ from mujoco_mojo.utils.sensai.tools.ui_map import (
     MAPPED_PAGES,
     TEMPLATES,
     Element,
+    area_of,
     elements,
     map_controls,
     render_page,
@@ -36,8 +37,9 @@ def _is_display(element: Element) -> bool:
 
 
 def _covered(element: Element) -> bool:
-    # a section's own header is reached by the tour as a matter of course, and a list
-    # filled from data is left out on purpose
+    # a tour names it by itself, as an entry of the described box around it, or as an
+    # entry of the control its list belongs to (data-tour-list). a section's own header is
+    # reached as a matter of course
     around = (*element.parents, element)
     # a teleported panel is drawn elsewhere, so nothing outside it describes it
     start = max(
@@ -45,7 +47,7 @@ def _covered(element: Element) -> bool:
         default=0,
     )
     return "expander-header" in element.attributes.get("class", "") or any(
-        {"data-about", "data-tour-skip"} & one.attributes.keys()
+        {"data-about", "data-tour-list"} & one.attributes.keys()
         for one in around[start:]
     )
 
@@ -79,8 +81,26 @@ def test_everything_to_point_at_is_described(
     missing = [_label(e) for e in found if wanted(e) and not _covered(e)]
 
     assert not missing, (
-        "give each of these data-tour (its name) and data-about (what it does), or put them in an element that has both (data-tour-skip for a list filled from data):\n"
+        "give each of these data-tour (its name) and data-about (what it does), put them in an element that has both, or name the control their list belongs to with data-tour-list:\n"
         + "\n".join(missing)
+    )
+
+
+def test_a_list_belongs_to_a_control_of_its_area(
+    page: str, found: list[Element]
+) -> None:
+    controls = map_controls(render_page(page), page)
+    described = {(control.area, control.name) for control in controls}
+
+    orphans = {
+        f"{area_of(e)} > {e.attributes['data-tour-list']}: line {e.line}"
+        for e in found
+        if "data-tour-list" in e.attributes
+        and (area_of(e), e.attributes["data-tour-list"]) not in described
+    }
+
+    assert not orphans, "no control of that name is in that area:\n" + "\n".join(
+        sorted(orphans)
     )
 
 
@@ -110,6 +130,36 @@ def test_every_hidden_part_says_when_it_shows(found: list[Element]) -> None:
     assert not silent, (
         'add data-tour-when to each, saying when it shows ("" if only the job\'s data decides):\n'
         + "\n".join(sorted(silent))
+    )
+
+
+def test_a_name_is_used_once_in_a_panel_unless_each_has_an_id(
+    found: list[Element],
+) -> None:
+    alike: dict[tuple[str, str], list[Element]] = {}
+    for element in found:
+        if "data-about" in element.attributes:
+            key = (area_of(element), element.attributes.get("data-tour", ""))
+            alike.setdefault(key, []).append(element)
+
+    unclear = []
+    for (area, name), same in alike.items():
+        if len(same) == 1:
+            continue
+        written: list[str] = []
+        for element in same:
+            ids = element.own_and_above("data-tour-key")
+            bound = element.own_and_above(":data-tour-key")
+            if element.own_and_above("data-tour-kind") and (ids or bound):
+                written += ids[-1:]
+            else:
+                unclear.append(f"{area} > {name}: line {element.line} has no ID")
+        if len(written) != len(set(written)):
+            unclear.append(f"{area} > {name}: the same ID twice")
+
+    assert not unclear, (
+        "rename these, or give each data-tour-kind and data-tour-key so that a tour can say which one:\n"
+        + "\n".join(unclear)
     )
 
 
@@ -157,8 +207,32 @@ def test_a_panel_is_opened_by_a_control_of_the_page(
 
     for element in found:
         if opener := element.attributes.get("data-tour-opener"):
-            # found by name alone in the browser, so it has to be the only one
-            assert [c.name for c in controls].count(opener) == 1, opener
+            # found by name in the browser, one of the same area ahead of the rest
+            named = [c for c in controls if c.name == opener]
+            near = [c for c in named if c.area == area_of(element)]
+            assert len(near or named) == 1, opener
+
+
+def test_a_condition_that_names_a_control_says_to_press_it(
+    page: str, found: list[Element]
+) -> None:
+    names = {c.name for c in map_controls(render_page(page), page)}
+
+    unsaid = set()
+    for element in found:
+        when = element.attributes.get("data-tour-when", "")
+        named = [n for n in names if re.search(rf"\b{re.escape(n)}\b", when)]
+        # a bound one names a control after its data, such as a signal's settings button
+        said = element.own_and_above("data-tour-opener") + element.own_and_above(
+            ":data-tour-opener"
+        )
+        if named and not said:
+            unsaid.add(f"line {element.line}: '{when}' names {', '.join(named)}")
+
+    assert not unsaid, (
+        "the browser cannot follow words: add data-tour-opener with the control to press to each:\n"
+        + "\n".join(sorted(unsaid))
+    )
 
 
 def test_the_names_are_short_and_the_descriptions_say_something(page: str) -> None:
@@ -175,6 +249,7 @@ def test_the_check_tells_a_described_control_from_an_undescribed_one() -> None:
     html = """
     <button data-tour="Undo" data-about="Takes the last change back"></button>
     <div data-tour="Modes" data-about="Switches the mode"><button></button></div>
+    <div data-tour-skip data-tour-list="Modes"><button></button></div>
     <div data-tour-skip><button></button></div>
     <button></button>
     <div @click="open()"></div>
@@ -182,7 +257,7 @@ def test_the_check_tells_a_described_control_from_an_undescribed_one() -> None:
 
     missing = [e.line for e in elements(html) if _is_interactive(e) and not _covered(e)]
 
-    assert missing == [5, 6]
+    assert missing == [5, 6, 7]
 
 
 def test_the_page_asked_from_is_told_what_its_controls_do() -> None:

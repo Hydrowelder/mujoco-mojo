@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from pydantic_ai import (
     Agent,
     RunContext,
     UnexpectedModelBehavior,
 )
-from pydantic_ai.models import Model
-from pydantic_ai.tools import ToolDefinition, ToolPrepareFunc
 
 from mujoco_mojo.settings import SensAIFeatures
 from mujoco_mojo.utils.dataframe import ColumnManifest
@@ -18,8 +14,8 @@ from mujoco_mojo.utils.log import get_logger
 
 from ..deps import DIAGRAMS, SensAIDeps
 from ..model import usage_limits
-from ..tool_trace import EventHandler
 from .column_manifest import column_manifest_agent
+from .delegating import delegate_model, offered_when, watch
 from .docs import docs_agent
 from .job_status import job_status_agent
 from .lab import lab_agent
@@ -145,35 +141,6 @@ def tours_after_answer(deps: SensAIDeps) -> bool:
     return _can_tour(deps) and deps.asks_how
 
 
-def _offered_when(
-    feature: Callable[[SensAIFeatures], bool],
-) -> ToolPrepareFunc[SensAIDeps]:
-    """A tool's `prepare` that offers it to the model only while `feature` is on in `sensai.features`."""
-
-    async def prepare(
-        ctx: RunContext[SensAIDeps], tool_def: ToolDefinition
-    ) -> ToolDefinition | None:
-        return tool_def if feature(ctx.deps.features) else None
-
-    return prepare
-
-
-def _delegate_model(ctx: RunContext[SensAIDeps]) -> Model | None:
-    """
-    The `Model` this run is actually using, to pass through explicitly to a delegated domain-agent `.run()` call.
-
-    `RunContext.model` is typed as the broader `AbstractModel`, not the narrower `Model` `Agent.run(model=...)` accepts - every model `chat_agent` is ever actually run with (see `build_fallback_model`) is a real `Model`, but this narrows it properly with `isinstance` rather than asserting it, so a delegated call still fails loudly (its own "model must be set" `UserError`) instead of silently passing something invalid on the rare `AbstractModel` that isn't one.
-
-    """
-    return ctx.model if isinstance(ctx.model, Model) else None
-
-
-def _watch(ctx: RunContext[SensAIDeps], route: str) -> EventHandler | None:
-    """The handler that records the tool calls of the specialist at `route` for the chat to show, or None when this message is not being traced (a run made outside the Dojo's chat route)."""
-    trace = ctx.deps.trace
-    return trace.handler(route) if trace is not None else None
-
-
 def _redirect_how(ctx: RunContext[SensAIDeps], request: str) -> str:
     """Records that the user asked how, and sends the chat agent to the docs for the answer. Said by the tool and not the prompt: told in words, a model still did the thing."""
     ctx.deps.asks_how = True
@@ -186,7 +153,7 @@ def _redirect_how(ctx: RunContext[SensAIDeps], request: str) -> str:
     return f"Nothing was done, since the user asked how. {explain}"
 
 
-@chat_agent.tool(prepare=_offered_when(lambda features: features.job_status))
+@chat_agent.tool(prepare=offered_when(lambda features: features.job_status))
 async def ask_job_status_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
@@ -206,16 +173,16 @@ async def ask_job_status_agent(
         return _redirect_how(ctx, request)
     result = await job_status_agent.run(
         request,
-        model=_delegate_model(ctx),
+        model=delegate_model(ctx),
         deps=ctx.deps,
         usage=ctx.usage,
         usage_limits=usage_limits(ctx.deps.max_requests),
-        event_stream_handler=_watch(ctx, "job_status"),
+        event_stream_handler=watch(ctx, "job_status"),
     )
     return result.output
 
 
-@chat_agent.tool(prepare=_offered_when(lambda features: features.signals))
+@chat_agent.tool(prepare=offered_when(lambda features: features.signals))
 async def ask_column_manifest_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> ColumnManifest | str:
@@ -240,16 +207,16 @@ async def ask_column_manifest_agent(
         return NO_SIGNALS
     result = await column_manifest_agent.run(
         request,
-        model=_delegate_model(ctx),
+        model=delegate_model(ctx),
         deps=ctx.deps,
         usage=ctx.usage,
         usage_limits=usage_limits(ctx.deps.max_requests),
-        event_stream_handler=_watch(ctx, "column_manifest"),
+        event_stream_handler=watch(ctx, "column_manifest"),
     )
     return result.output
 
 
-@chat_agent.tool(prepare=_offered_when(lambda features: features.docs))
+@chat_agent.tool(prepare=offered_when(lambda features: features.docs))
 async def ask_docs_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
@@ -275,17 +242,17 @@ async def ask_docs_agent(
         ctx.deps.question = request
     result = await docs_agent.run(
         request,
-        model=_delegate_model(ctx),
+        model=delegate_model(ctx),
         usage=ctx.usage,
         usage_limits=usage_limits(ctx.deps.max_requests),
-        event_stream_handler=_watch(ctx, "docs"),
+        event_stream_handler=watch(ctx, "docs"),
         instructions=DIAGRAMS if ctx.deps.diagrams else None,
     )
     ctx.deps.docs_answer = result.output
     return result.output
 
 
-@chat_agent.tool(prepare=_offered_when(lambda features: features.plot))
+@chat_agent.tool(prepare=offered_when(lambda features: features.plot))
 async def ask_plot_config_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
@@ -313,7 +280,7 @@ async def ask_plot_config_agent(
     return await _run_editor(ctx, plot_config_agent, "plot_config", request)
 
 
-@chat_agent.tool(prepare=_offered_when(lambda features: features.lab))
+@chat_agent.tool(prepare=offered_when(lambda features: features.lab))
 async def ask_lab_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
@@ -356,11 +323,11 @@ async def _run_editor(
     try:
         result = await agent.run(
             request,
-            model=_delegate_model(ctx),
+            model=delegate_model(ctx),
             deps=ctx.deps,
             usage=ctx.usage,
             usage_limits=usage_limits(ctx.deps.max_requests),
-            event_stream_handler=_watch(ctx, route),
+            event_stream_handler=watch(ctx, route),
         )
     except UnexpectedModelBehavior as exc:
         # the model kept repeating a refused call until it ran out of tries; its reason

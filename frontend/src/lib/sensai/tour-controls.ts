@@ -7,6 +7,8 @@ export interface PageControl {
   shown: boolean;
   // what opens the panel or section a hidden one is in
   opener?: string;
+  // what there is one of it for each of, such as a lab node (data-tour-kind)
+  kind?: string;
 }
 
 export interface TourStep {
@@ -15,6 +17,8 @@ export interface TourStep {
   say: string;
   // the Dojo page its control is on, when the server knows it
   page?: string;
+  // which of several controls alike is meant (data-tour-key), such as a trial's number
+  id?: string;
 }
 
 // what is left of a tour while the browser goes to another page
@@ -107,24 +111,63 @@ const keyOf = (name: string, area: string): string => `${area}\n${name}`.toLower
 
 type Found = ReturnType<typeof controlsIn>[number];
 
+// the control a box says brings it out: what opens a panel or switches to the mode or tab
+// it needs (data-tour-opener), or what a list or menu belongs to (data-tour-list)
+function declaredOpener(box: Element, controls: Found[], shown: IsShown): Element | undefined {
+  const declared = box.getAttribute("data-tour-opener") ?? box.getAttribute("data-tour-list");
+  const wanted = collapse(declared).toLowerCase();
+  if (!wanted) return undefined;
+  const named = controls.filter((c) => c.name.toLowerCase() === wanted && !box.contains(c.el));
+  // one of the same panel first, as a name such as Unit is in several
+  const near = named.filter((c) => c.area === controlArea(box));
+  const among = near.length ? near : named;
+  return (among.find((c) => shown(c.el)) ?? among[0])?.el;
+}
+
+// whether a box is out of sight on its own account, not only inside a collapsed section,
+// where pressing a mode or menu that is on already would turn it off
+const hiddenItself = (box: Element, shown: IsShown): boolean =>
+  !shown(box) && ((box as HTMLElement).style.display === "none" || !box.closest(CLOSED_SECTION));
+
 // what has to be clicked to bring `el` into view, outermost first: the header of each
-// collapsed section around it, and what data-tour-opener names on each closed panel
+// collapsed section around it, and what each hidden box on the way, `el` too, declares
 function openersAmong(el: Element, controls: Found[], shown: IsShown): Element[] {
   const openers: Element[] = [];
-  for (let box = el.parentElement; box; box = box.parentElement) {
+  for (let box: Element | null = el; box; box = box.parentElement) {
     let opener: Element | null | undefined = null;
-    if (box.matches(CLOSED_SECTION)) {
+    if (box !== el && box.matches(CLOSED_SECTION)) {
       const heading = box.previousElementSibling;
       opener = heading?.matches(".expander-header") ? heading : heading?.querySelector(".expander-header");
-    } else if (box.hasAttribute("data-tour-opener") && !shown(box)) {
-      const wanted = collapse(box.getAttribute("data-tour-opener")).toLowerCase();
-      const panel = box;
-      const named = controls.filter((c) => c.name.toLowerCase() === wanted && !panel.contains(c.el));
-      opener = (named.find((c) => shown(c.el)) ?? named[0])?.el;
+    } else if (hiddenItself(box, shown)) {
+      opener = declaredOpener(box, controls, shown);
     }
-    if (opener) openers.unshift(opener);
+    if (opener && !openers.includes(opener)) openers.unshift(opener);
   }
   return openers;
+}
+
+// whether a template, or one inside it, builds a control of this name
+function builds(template: HTMLTemplateElement, name: string): boolean {
+  return (
+    Array.from(template.content.querySelectorAll(CONTROLS)).some((el) => controlName(el).toLowerCase() === name) ||
+    Array.from(template.content.querySelectorAll("template")).some((inner) => builds(inner, name))
+  );
+}
+
+// the presses that get the page to build a control it has not built yet, going by what
+// the template holding it declares (data-tour-opener), such as the mode it needs
+export function findUnbuiltOpeners(
+  step: { name: string; area: string },
+  doc: Document = document,
+  shown: IsShown = isShown,
+): Element[] {
+  const controls = controlsIn(doc);
+  for (const template of doc.querySelectorAll<HTMLTemplateElement>("template[data-tour-opener]")) {
+    if (controlArea(template) !== step.area || !builds(template, step.name.toLowerCase())) continue;
+    const opener = declaredOpener(template, controls, shown);
+    if (opener) return [...openersAmong(opener, controls, shown), opener];
+  }
+  return [];
 }
 
 export function findOpeners(el: Element, doc: Document = document, shown: IsShown = isShown): Element[] {
@@ -138,8 +181,11 @@ export function listControls(doc: Document = document, shown: IsShown = isShown)
   const found = new Map<string, PageControl>();
   for (const { el, name, area } of all) {
     const key = keyOf(name, area);
-    const control = found.get(key) ?? { name, area, shown: false };
+    const control: PageControl = found.get(key) ?? { name, area, shown: false };
     found.set(key, control);
+    const kind = el.closest("[data-tour-kind]")?.getAttribute("data-tour-kind");
+    // one named after its item (data-tour-item) is already told apart by its name
+    if (kind && !el.hasAttribute("data-tour-item")) control.kind = kind;
     if (control.shown) continue;
     if (shown(el)) {
       control.shown = true;
@@ -225,8 +271,39 @@ export function canStart(steps: TourStep[], doc: Document = document, page: stri
   return findControl(first, doc) !== null || findPanel(first.area, doc) !== undefined;
 }
 
+type Wanted = { name: string; area: string; id?: string };
+
+// the entries of a control that a step names: what can be clicked in the control's own box,
+// or in a list that belongs to it, going by the words on it or its data-tour-key
+function entryControls(step: Wanted, doc: Document): Element[] {
+  const id = (step.id ?? "").toLowerCase();
+  const name = step.name.toLowerCase();
+  const boxes = Array.from(doc.querySelectorAll("[data-tour], [data-tour-list]")).filter(
+    (box) =>
+      !box.closest("#sensai-tour") &&
+      controlArea(box) === step.area &&
+      collapse(box.getAttribute("data-tour-list") ?? box.getAttribute("data-tour")).toLowerCase() === name,
+  );
+  return boxes
+    .flatMap((box) => Array.from(box.querySelectorAll(`${CONTROLS}, [data-tour-key]`)))
+    .filter((el) => (el.getAttribute("data-tour-key") ?? "").toLowerCase() === id || controlName(el).toLowerCase() === id);
+}
+
+// the controls of the one thing a step names by its id. such a thing may be in a list
+// tours do not otherwise read (data-tour-skip), as each trial's link is. with none
+// carrying the id itself, it is an entry of the control
+function itemControls(step: Wanted, doc: Document): Element[] {
+  const key = keyOf(step.name, step.area);
+  const items = Array.from(doc.querySelectorAll("[data-tour-key]"))
+    .filter((box) => box.getAttribute("data-tour-key") === step.id && !box.closest("#sensai-tour"))
+    .flatMap((box) => [box, ...Array.from(box.querySelectorAll(CONTROLS))])
+    .filter((el) => el.matches(CONTROLS) && keyOf(controlName(el), controlArea(el)) === key);
+  return items.length ? items : entryControls(step, doc);
+}
+
 // every element a step could point at, as when each of several panels has one
-export function findControls(step: { name: string; area: string }, doc: Document = document): Element[] {
+export function findControls(step: Wanted, doc: Document = document): Element[] {
+  if (step.id) return itemControls(step, doc);
   const key = keyOf(step.name, step.area);
   return controlsIn(doc)
     .filter((c) => keyOf(c.name, c.area) === key)
@@ -235,7 +312,7 @@ export function findControls(step: { name: string; area: string }, doc: Document
 
 // the element a step points at, one that can be seen ahead of one that cannot, or null
 export function findControl(
-  step: { name: string; area: string },
+  step: Wanted,
   doc: Document = document,
   shown: IsShown = isShown,
 ): Element | null {
@@ -249,7 +326,8 @@ export function findControl(
 export function withStandIns(steps: TourStep[], doc: Document = document, shown: IsShown = isShown): TourStep[] {
   const renamed: [string, string][] = [];
   const found = steps.map((step) => {
-    if (findControl(step, doc, shown)) return step;
+    // one asked for by its id is that one or none
+    if (step.id || findControl(step, doc, shown)) return step;
     const items = controlsIn(doc).filter((c) => {
       const kind = c.el.getAttribute("data-tour-item");
       return kind !== null && c.area === step.area && step.name.startsWith(`${kind} `);

@@ -93,10 +93,12 @@ the menu #}
                 </button>
             </div>
             <div class="custom-scrollbar max-h-56 overflow-y-auto overscroll-contain"
-                 data-tour-skip>
+                 data-tour="{{ noun | capitalize }} ticks"
+                 data-about="Each tick shows or hides one of the {{ noun }}, named by its own name">
                 <template x-for="{{ item }} in {{ options }}"
                           :key="{{ item }}">
-                    <label
+                    <label data-tour-skip
+                           :data-tour-key="{{ label or item }}"
                            class="flex cursor-pointer items-center gap-2 px-3 py-1.5 font-mono text-sm text-ink-strong hover:bg-chip">
                         <input type="checkbox"
                                :checked="{{ selected }} === null || {{ selected }}.includes({{ item }})"
@@ -256,12 +258,14 @@ tracking-widest styling every caller's <label> already has - CSS
     covers fields that don't live on `config` directly - e.g.
     _series_panel.html's Y-axis line-config panel, whose fields live on a
     local `temp` draft object instead. #}
-{% macro field_reset_icon_expr(is_default_expr, on_click_expr) %}
+{% macro field_reset_icon_expr(is_default_expr, on_click_expr, setting) %}
 <button type="button"
         x-show="!({{ is_default_expr }})"
         data-tour="Reset to default"
         data-about="Puts the setting back to its default"
         data-tour-when="once the setting differs from its default"
+        data-tour-kind="setting"
+        data-tour-key="{{ setting }}"
         @click="{{ on_click_expr }}"
         title="Reset to default"
         class="shrink-0 text-ink-muted transition-colors hover:text-accent-500">
@@ -289,7 +293,7 @@ tracking-widest styling every caller's <label> already has - CSS
     this macro doesn't cover since those don't have a single well-defined
     "default" the way a top-level PlotConfig field does). #}
 {% macro field_reset_icon(key) %}
-{{ field_reset_icon_expr("plotFieldIsDefault('" ~ key ~ "')", "resetPlotField('" ~ key ~ "')") }}
+{{ field_reset_icon_expr("plotFieldIsDefault('" ~ key ~ "')", "resetPlotField('" ~ key ~ "')", key) }}
 {% endmacro %}
 
 {# :style binding for a single-thumb <input type="range"> that fills its
@@ -349,6 +353,7 @@ tracking-widest styling every caller's <label> already has - CSS
                 <button @click="{{ color_model }} = color{% if on_change %}; {{ on_change }}{% endif %}"
                         aria-label="Color"
                         data-tour-skip
+                        :data-tour-key="color"
                         class="h-5 w-5 rounded-full border border-white shadow-sm transition-transform outline-none hover:scale-125 focus:ring-1 focus:ring-accent-500 dark:border-canvas"
                         :style="`background-color: ${color}`"
                         :class="{{ color_model }} === color ? 'ring-2 ring-accent-500 scale-110' : ''">

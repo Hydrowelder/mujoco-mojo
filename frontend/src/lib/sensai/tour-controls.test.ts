@@ -121,6 +121,73 @@ describe("what opens a hidden control", () => {
   });
 });
 
+describe("one of several controls alike", () => {
+  const trials = `
+    <section data-toc="Failed Trials">
+      <div data-tour-skip>
+        <a href="#" id="t3" data-tour="Trial" data-tour-kind="trial" data-tour-key="3">003</a>
+        <a href="#" id="t7" data-tour="Trial" data-tour-kind="trial" data-tour-key="7">007</a>
+      </div>
+    </section>
+  `;
+
+  it("is found by its ID, in a list that is not read otherwise too", () => {
+    page(trials);
+    expect(listControls(document, shown)).toEqual([]);
+    expect(findControl({ name: "Trial", area: "Failed Trials", id: "7" }, document, shown)?.id).toBe("t7");
+  });
+
+  it("is that one or none, never another", () => {
+    page(trials);
+    expect(findControl({ name: "Trial", area: "Failed Trials", id: "9" }, document, shown)).toBeNull();
+    expect(findControl({ name: "Trial", area: "Error Trials", id: "7" }, document, shown)).toBeNull();
+  });
+
+  it("takes the ID from the box around it", () => {
+    page(`
+      <div data-tour-kind="signal" data-tour-key="a"><button id="a" aria-label="Move signal left"></button></div>
+      <div data-tour-kind="signal" data-tour-key="b">
+        <button id="b" aria-label="Move signal left"></button>
+        <button aria-label="Remove b" data-tour-item="Remove"></button>
+      </div>
+    `);
+    expect(findControl({ name: "Move signal left", area: "", id: "b" }, document, shown)?.id).toBe("b");
+    // one named after its item needs no ID
+    expect(listControls(document, shown)).toEqual([
+      { name: "Move signal left", area: "", shown: true, kind: "signal" },
+      { name: "Remove b", area: "", shown: true },
+    ]);
+  });
+});
+
+describe("an entry of a control", () => {
+  const page_ = `
+    <section data-toc="Animation">
+      <div data-tour="Speed"><button id="two">2x</button><button id="four">4x</button></div>
+      <button data-tour="Choose video">front.mp4</button>
+      <div data-hidden data-tour-skip data-tour-list="Choose video">
+        <button id="side">side.mp4</button>
+        <label id="named" data-tour-key="Controller">Controller 12</label>
+      </div>
+    </section>
+  `;
+  const entry = (name: string, id: string) => findControl({ name, area: "Animation", id }, document, shown)?.id;
+
+  it("goes by its words or its key, in the control's box or in a list that belongs to it", () => {
+    page(page_);
+    expect(entry("Speed", "4X")).toBe("four");
+    expect(entry("Choose video", "side.mp4")).toBe("side");
+    expect(entry("Choose video", "controller")).toBe("named");
+    expect(entry("Speed", "side.mp4")).toBeUndefined();
+  });
+
+  it("is reached by pressing the control its list belongs to", () => {
+    page(page_);
+    const openers = findOpeners(document.getElementById("side")!, document, shown);
+    expect(openers.map(controlName)).toEqual(["Choose video"]);
+  });
+});
+
 describe("finding a step's control", () => {
   it("takes the one that can be seen, whatever the case of its name", () => {
     page('<div data-hidden><button id="a" title="Edit"></button></div><button id="b" title="Edit"></button>');

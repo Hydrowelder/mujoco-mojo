@@ -18,6 +18,16 @@ _AREA_SEPARATOR = " > "
 # the settings button, and the panel it opens
 _SETTINGS = "Settings"
 
+# what the ID of each kind of repeated control is (`data-tour-kind` in the templates)
+_KIND_IDS = {
+    "trial": "the trial's number",
+    "signal": "the signal's full name",
+    "node": "the node, such as n3",
+    "setting": "the setting's name",
+    "picker": "which picker",
+    "metric": "the metric's name",
+}
+
 
 class PageControl(BaseModel):
     """One button, link or field of the page."""
@@ -48,6 +58,15 @@ class PageControl(BaseModel):
     opens: str = ""
     """The panel pressing it opens, when the templates say."""
 
+    kind: str = ""
+    """What there is one of this control for each of, such as a trial or a node, when there are several alike. A tour says which by its ID."""
+
+    ids: tuple[str, ...] = ()
+    """The IDs the templates give it, when they are known without the page's data."""
+
+    entries: bool = False
+    """Whether it holds choices a tour can point at one of, such as a dropdown's, each said by the words on it."""
+
     @property
     def key(self) -> str:
         """How it is written in a tour: its name, after its area when it has one."""
@@ -64,6 +83,9 @@ class TourStep(BaseModel):
     say: str
     page: str = ""
     """The page it is on, when known. The browser opens that page first if it is on another."""
+
+    id: str = ""
+    """Which one of several controls alike, such as a trial's number, or which choice of a control with entries. The browser points at that one or at none."""
 
 
 def with_settings(controls: Sequence[PageControl]) -> list[PageControl]:
@@ -103,6 +125,14 @@ def describe_controls(controls: Sequence[PageControl]) -> str:
             notes.append(f"on the {DOJO_PAGES[control.page].title} page")
         if not control.shown:
             notes.append("not showing yet")
+        if control.kind:
+            which = _KIND_IDS.get(control.kind, "which one")
+            among = f": {', '.join(control.ids)}" if control.ids else ""
+            notes.append(
+                f"one for each {control.kind}, add {which} in square brackets{among}"
+            )
+        elif control.entries:
+            notes.append("has entries")
         lines.append(
             f"{control.key}  ({', '.join(notes)})" if notes else f"{control.key}"
         )
@@ -142,6 +172,44 @@ def _find(controls: Sequence[PageControl], written: str) -> PageControl:
     raise ValueError(msg)
 
 
+def _find_one(controls: Sequence[PageControl], written: str) -> tuple[PageControl, str]:
+    """
+    The control a model wrote and, when it is one of several alike, the ID of the one meant.
+
+    Raises:
+        ValueError: If there is no such control, a single control was given an ID, the ID is not one of those it has, or a trial's control was given no number.
+
+    """
+    text = written.split("  (")[0].strip()
+    # a control followed by which one of its kind, as in `Failed Trials > Trial [7]`, though a control may have brackets in its own name
+    named, bracket, inside = text.removesuffix("]").rpartition("[")
+    if (
+        text.endswith("]")
+        and bracket
+        and not any(c.key.casefold() == text.casefold() for c in controls)
+    ):
+        control, item = _find(controls, named), inside.strip()
+    else:
+        control, item = _find(controls, written), ""
+
+    if item and not (control.kind or control.entries):
+        msg = f'"{control.key}" is a single control: write it without [{item}].'
+        raise ValueError(msg)
+    if control.kind == "trial":
+        # the number at the end, so that `trial_07` and `7` are the same trial
+        number = item[len(item.rstrip("0123456789")) :]
+        if not number:
+            msg = f'"{control.key}" is one for each trial: add the trial\'s number, such as "{control.key} [7]". When no one trial is meant, name the list it is in instead.'
+            raise ValueError(msg)
+        item = str(int(number))
+    if control.kind == "node" and item.isdigit():
+        item = f"n{item}"
+    if item and control.ids and item not in control.ids:
+        msg = f'"{control.key}" has no [{item}]: write one of {", ".join(control.ids)}.'
+        raise ValueError(msg)
+    return control, item
+
+
 def resolve_steps(
     controls: Sequence[PageControl],
     names: Sequence[str],
@@ -161,7 +229,8 @@ def resolve_steps(
         msg = f"A tour has between 1 and {MAX_STEPS} steps, not {len(names)}."
         raise ValueError(msg)
 
-    found = [_find(controls, name) for name in names]
+    meant = [_find_one(controls, name) for name in names]
+    found = [control for control, _ in meant]
     # the browser works out how to reach a control the templates describe
     if not (found[0].shown or found[0].opener or found[0].page):
         msg = f'"{found[0].key}" is not showing yet, so the tour cannot start there. Start with the control that opens it.'
@@ -174,7 +243,7 @@ def resolve_steps(
         raise ValueError(msg)
 
     steps: list[TourStep] = []
-    for control, say in zip(found, explanations, strict=True):
+    for (control, item), say in zip(meant, explanations, strict=True):
         if control.via and not any(step.name == control.via for step in steps):
             steps.append(
                 TourStep(
@@ -189,6 +258,7 @@ def resolve_steps(
                 area=control.area,
                 say=say.strip(),
                 page=control.page,
+                id=item,
             )
         )
     return steps

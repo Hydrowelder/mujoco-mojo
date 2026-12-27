@@ -29,6 +29,7 @@
     - Its lab and plot edits appear as it makes them, and stay when you stop it
     - It draws mermaid diagrams in its replies, as do Signal Lab notes, with mermaid fetched from a CDN
     - A Continue button on its reply goes on after a message runs out of model requests
+    - Its tutorials can point at one choice of a dropdown or list, such as a video or a category
     - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
 - Signal Lab
     - Nodes
@@ -114,6 +115,7 @@
     - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
     - A distribution parameter just under 1000 is no longer listed as 1
     - SensAI no longer offers a tutorial that only opens a panel already open
+    - SensAI's tutorials point at the trial, signal or node you ask about, not the first of its kind
     - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
     - Loading a profile can be undone, so it no longer discards unsaved plots
     - As a page loads, SensAI shows a spinner until its messages are drawn, then scrolls to where you were without jumping

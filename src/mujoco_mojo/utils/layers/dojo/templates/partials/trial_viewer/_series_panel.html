@@ -715,6 +715,8 @@
                           :key="col">
                     <!-- ribbon chip -->
                     <div class="relative shrink-0"
+                         data-tour-kind="signal"
+                         :data-tour-key="col"
                          x-data="{
         open: false,
         coords: { top: 0, left: 0, width: 0 }
@@ -942,6 +944,7 @@
                                     <!-- inline metadata JSON viewer -->
                                     <div x-show="metaOpen"
                                          data-tour-when="after pressing Metadata"
+                                         data-tour-opener="Metadata"
                                          x-transition:enter="transition-opacity duration-150"
                                          x-transition:enter-start="opacity-0"
                                          x-transition:enter-end="opacity-100"
@@ -977,7 +980,7 @@
                                               class="flex items-center gap-1 text-sm font-bold text-ink-secondary uppercase">Legend
                                             Label
                                             {{ field_help_icon("plotDefFieldHelp('YAxisConfig', 'label')") }}
-                                            {{ field_reset_icon_expr("temp.label === ''", "temp.label = ''; isDirty = true") }}
+                                            {{ field_reset_icon_expr("temp.label === ''", "temp.label = ''; isDirty = true", "label") }}
                                         </span>
                                         <input type="text"
                                                data-tour="Legend Label"
@@ -998,7 +1001,7 @@
                                                 <span class="text-accent-500"
                                                       x-text="temp.width"></span>
                                                 {{ field_help_icon("plotDefFieldHelp('YAxisConfig', 'width')") }}
-                                                {{ field_reset_icon_expr("temp.width === 3", "temp.width = 3; isDirty = true") }}
+                                                {{ field_reset_icon_expr("temp.width === 3", "temp.width = 3; isDirty = true", "width") }}
                                             </span>
                                             <input type="range"
                                                    data-tour="Width"
@@ -1018,7 +1021,7 @@
                                                 <span class="text-accent-500"
                                                       x-text="Math.round(temp.opacity*100)+'%'"></span>
                                                 {{ field_help_icon("plotDefFieldHelp('YAxisConfig', 'opacity')") }}
-                                                {{ field_reset_icon_expr("temp.opacity === 1", "temp.opacity = 1; isDirty = true") }}
+                                                {{ field_reset_icon_expr("temp.opacity === 1", "temp.opacity = 1; isDirty = true", "opacity") }}
                                             </span>
                                             <input type="range"
                                                    data-tour="Opacity"
@@ -1040,7 +1043,7 @@
                                             <span data-caption
                                                   class="flex items-center gap-1 text-sm font-bold text-ink-secondary uppercase">Style
                                                 {{ field_help_icon("plotDefFieldHelp('YAxisConfig', 'dash')") }}
-                                                {{ field_reset_icon_expr("temp.dash === 'solid'", "temp.dash = 'solid'; isDirty = true") }}
+                                                {{ field_reset_icon_expr("temp.dash === 'solid'", "temp.dash = 'solid'; isDirty = true", "dash") }}
                                             </span>
                                             <button @click="sOpen = !sOpen"
                                                     data-tour="Style"
@@ -1062,6 +1065,7 @@
                                             </button>
                                             <div x-show="sOpen"
                                                  data-tour-skip
+                                                 data-tour-list="Style"
                                                  x-transition
                                                  class="dropdown-panel z-310">
                                                 <template x-for="opt in opts.dash">
@@ -1077,7 +1081,7 @@
                                             <span data-caption
                                                   class="flex items-center gap-1 text-sm font-bold text-ink-secondary uppercase">Marker
                                                 {{ field_help_icon("plotDefFieldHelp('YAxisConfig', 'marker')") }}
-                                                {{ field_reset_icon_expr("temp.marker === 'none'", "temp.marker = 'none'; isDirty = true") }}
+                                                {{ field_reset_icon_expr("temp.marker === 'none'", "temp.marker = 'none'; isDirty = true", "marker") }}
                                             </span>
                                             <button @click="mOpen = !mOpen"
                                                     data-tour="Marker"
@@ -1099,6 +1103,7 @@
                                             </button>
                                             <div x-show="mOpen"
                                                  data-tour-skip
+                                                 data-tour-list="Marker"
                                                  x-transition
                                                  class="dropdown-panel custom-scrollbar z-310 max-h-52 overflow-y-auto">
                                                 <template x-for="opt in opts.marker">

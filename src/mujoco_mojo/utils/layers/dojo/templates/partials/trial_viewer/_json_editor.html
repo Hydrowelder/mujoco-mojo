@@ -95,6 +95,7 @@
                                 data-tour="Format"
                                 data-about="Tidies the indentation of the JSON"
                                 data-tour-when="on the JSON tab"
+                                data-tour-opener="JSON tab"
                                 @click="configRaw = JSON.stringify(config, null, 4)"
                                 class="flex items-center gap-1.5 rounded-lg btn-secondary px-3 py-1.5 text-sm font-black uppercase shadow-sm transition-all">
                             <svg class="h-3.5 w-3.5"
@@ -170,6 +171,7 @@
                      data-tour="JSON editor"
                      data-about="Edits the plot's configuration, which the plot follows as you type"
                      data-tour-when="on the JSON tab"
+                     data-tour-opener="JSON tab"
                      class="relative overflow-hidden rounded-xl border border-inset-line shadow-2xl shadow-icon-strong/20 transition-all focus-within:border-accent-500/50 dark:shadow-none">
 
                     <div x-ref="cmHost"
@@ -181,6 +183,7 @@
                      data-tour="Trendify script"
                      data-about="Shows the plot as a Python function, read only"
                      data-tour-when="on the Python tab"
+                     data-tour-opener="Python tab"
                      class="relative">
                     <p x-show="trendifyScriptError"
                        class="mb-2 font-mono text-sm text-warning-600 dark:text-warning-400"

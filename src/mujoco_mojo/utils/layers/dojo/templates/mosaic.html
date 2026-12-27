@@ -133,6 +133,7 @@
             <div x-show="open"
                  x-cloak
                  data-tour-skip
+                 data-tour-list="{{ label }} metric"
                  class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                 {{ grouped_options("paretoGroups()", "columns", "column",
                                    active="column.key === paretoPair()[" ~ at ~ "]?.key",
@@ -246,6 +247,7 @@
     <div x-show="open"
          x-transition
          data-tour-skip
+         data-tour-list="Unit"
          class="custom-scrollbar absolute top-full right-0 z-250 mt-1 max-h-72 w-56 overflow-y-auto rounded-lg border border-line bg-surface shadow-2xl"
          style="display:none;">
         <button type="button"
@@ -402,6 +404,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              data-tour-skip
+                             data-tour-list="Sort by"
                              class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                             <button type="button"
                                     class="w-full cursor-pointer border-b border-subtle px-3 py-1 text-left font-mono text-sm italic"
@@ -468,6 +471,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              data-tour-skip
+                             data-tour-list="Failed requirement"
                              class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                             <template x-for="option in requirementOptions()"
                                       :key="option.key">
@@ -532,6 +536,10 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                 <template x-for="tile in tiles()"
                           :key="tile.trial">
                     <a :href="`/mosaic/${tile.trial}`"
+                       data-tour="Trial"
+                       data-about="Opens one trial"
+                       data-tour-kind="trial"
+                       :data-tour-key="Number(tile.trial.split('_').pop())"
                        class="min-w-0 flex-col px-1"
                        :class="`badge-${tile.outcome}`"
                        :title="tile.value === null ? tile.trial : `${tile.trial}: ${columnLabel(view.sort)} = ${tile.value}`">
@@ -596,6 +604,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              data-tour-skip
+                             data-tour-list="Score shown"
                              class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                             <template x-for="column in scoreColumns()"
                                       :key="column.key">
@@ -794,6 +803,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                         <div x-show="open"
                              x-cloak
                              data-tour-skip
+                             data-tour-list="Input"
                              class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                             {{ grouped_options("inputGroups()", "columns", "column",
                                                active="column.key === shownInput()?.key",
@@ -1104,7 +1114,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                        x-show="correlationFacet().inputs.length === 0">No input categories are picked.</p>
                     <div class="custom-scrollbar max-h-[60vh] overflow-auto"
                          data-tour="Correlation matrix"
-                         data-about="The correlation of each input with each metric and requirement. Clicking a cell plots the two below, and clicking a heading sorts by it"
+                         data-about="The correlation of each input with each metric and requirement. Clicking a cell plots the two below, and clicking a heading sorts by it. A cell is the entry '[input] and [output]'"
                          data-tour-when="with an input category picked"
                          x-show="correlationFacet().inputs.length > 0">
                         {# the gaps between cells are padding inside them, not border spacing, so the pinned headings
@@ -1147,6 +1157,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                                                         :class="[cell.classes, isSelectedPair(row.input.key, cell.output.key) ? 'ring-3 ring-inset ring-ink-strong font-bold' : '']"
                                                         :style="cell.style"
                                                         :title="cell.title"
+                                                        :data-tour-key="`${row.input.key} and ${cell.output.key}`"
                                                         :disabled="!cell.found"
                                                         @click="selectPair(row.input.key, cell.output.key)"
                                                         x-text="cell.text"></button>
@@ -1353,6 +1364,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <div x-show="open"
                          x-cloak
                          data-tour-skip
+                         data-tour-list="Outcome"
                          class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                         <template x-for="column in ruleColumns()"
                                   :key="column.key">
@@ -1547,6 +1559,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                     <div x-show="open"
                          x-cloak
                          data-tour-skip
+                         data-tour-list="Metric"
                          class="dropdown-panel custom-scrollbar max-h-72 overflow-y-auto">
                         <template x-for="column in metricColumns()"
                                   :key="column.key">

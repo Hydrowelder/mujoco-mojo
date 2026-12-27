@@ -179,12 +179,14 @@
                        placeholder="Find a node..."
                        aria-label="Find a node" />
                 <div class="mt-1 max-h-80 overflow-y-auto"
+                     data-tour-list="Find node search"
                      @mouseleave="highlightFoundNode()">
                     <template x-for="(found, index) in labFindResults()"
                               :key="found.id">
                         <button @click="revealFoundNode(found.id)"
                                 @mousemove="labFindIndex = index; highlightFoundNode(found.id)"
                                 data-tour-skip
+                                :data-tour-key="`n${found.id}`"
                                 class="block w-full cursor-pointer rounded px-2 py-1.5 text-left text-sm"
                                 :class="index === labFindIndex ? 'bg-surface-sunken' : ''">
                             <span class="flex items-center gap-2">
@@ -231,11 +233,15 @@
                  x-cloak
                  data-tour-area="Lab problems"
                  data-tour-opener="Lab problems"
+                 data-tour-when="after pressing Lab problems"
+                 data-tour="Listed problems"
+                 data-about="One line for each problem of the open lab, named by its title; press one to go to its node"
                  class="card absolute top-full right-0 z-50 mt-2 max-h-96 w-80 overflow-y-auto p-1">
                 <template x-for="(problem, index) in labProblems"
                           :key="index">
                     <button @click="revealLabProblem(problem)"
                             data-tour-skip
+                            :data-tour-key="problem.title"
                             class="block w-full cursor-pointer rounded px-2 py-1.5 text-left text-sm hover:bg-surface-sunken">
                         <span class="block font-bold text-ink-strong"
                               x-show="problem.title"
@@ -248,7 +254,9 @@
         </div>
 
         <!-- what the keys and the mouse do, as in the trial page's header -->
-        <div class="group relative hidden shrink-0 md:block">
+        <div class="group relative hidden shrink-0 md:block"
+             data-tour="Keyboard shortcuts"
+             data-about="Lists the Lab's keys and mouse actions while pointed at, with a box to search them">
             <div class="cursor-help text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400">
                 <svg class="h-5 w-5"
                      fill="none"
@@ -467,15 +475,18 @@
                      @dragleave="if (!$el.contains($event.relatedTarget)) labDropFolder = null"
                      @drop="dropLabInFolder($event, '')">
                     <template x-if="labEdit?.kind === 'save'"
-                              data-tour-when="after Save is pressed on a lab with no name">
+                              data-tour-when="after Save lab is pressed on a lab with no name"
+                              data-tour-opener="Save lab">
                         {% call tree_name_editor('{ depth: 0 }', 'Name to save the open lab under') %}{{ new_lab_badge() }}{% endcall %}
                     </template>
                     <template x-if="isNewLabIn('')"
-                              data-tour-when="after New lab is pressed">
+                              data-tour-when="after New lab is pressed"
+                              data-tour-opener="New lab">
                         {% call tree_name_editor('{ depth: 0 }', 'Name of the new lab') %}{{ new_lab_badge() }}{% endcall %}
                     </template>
                     <template x-if="isNewLabFolderIn('')"
-                              data-tour-when="after New folder is pressed">
+                              data-tour-when="after New folder is pressed"
+                              data-tour-opener="New folder">
                         {% call tree_name_editor('{ depth: 0 }', 'Name of the new folder') %}{{ folder_row_icon() }}{% endcall %}
                     </template>
                     <template x-for="row in labVisibleRows"
@@ -549,7 +560,7 @@
                                             </div>
                                         </template>
                                         <template x-if="isNewLabIn(row.path)"
-                                                  data-tour-when="after a folder's New lab button is pressed">
+                                                  data-tour-when="after pressing a folder's button for a new lab">
                                             {% call tree_name_editor('{ depth: row.depth + 1 }', 'Name of the new lab in this folder') %}{{ new_lab_badge() }}{% endcall %}
                                         </template>
                                         <template x-if="isNewLabFolderIn(row.path)"
@@ -585,6 +596,7 @@
                                                     <div
                                                          class="flex min-w-0 flex-1 items-center justify-between gap-2 py-2">
                                                         <div @click="loadLabInNewTab(row.item.name)"
+                                                             :data-tour-key="row.item.name"
                                                              @dblclick="loadLabInNewTab(row.item.name, true)"
                                                              @keydown.enter="loadLabInNewTab(row.item.name)"
                                                              @keydown.f2.prevent.stop="startRenameLab(row.item.name, false)"
@@ -1374,6 +1386,8 @@
             <div x-show="nodePickingColumn !== null"
                  data-tour="Node signal picker"
                  data-about="Picks the signal that a node reads"
+                 data-tour-kind="picker"
+                 data-tour-key="signal"
                  data-tour-when="after pressing the signal on a node"
                  @click.self="nodePickingColumn = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
@@ -1478,6 +1492,8 @@
             <div x-show="nodePickingQuat !== null"
                  data-tour="Node quaternion picker"
                  data-about="Picks the quaternion that a node rotates by"
+                 data-tour-kind="picker"
+                 data-tour-key="quaternion"
                  data-tour-when="after pressing the quaternion on a node"
                  @click.self="nodePickingQuat = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
@@ -1565,6 +1581,8 @@
             <div x-show="nodePickingOrigin !== null"
                  data-tour="Node origin picker"
                  data-about="Picks the position that a node measures from"
+                 data-tour-kind="picker"
+                 data-tour-key="vector"
                  data-tour-when="after pressing the origin on a node"
                  @click.self="nodePickingOrigin = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"

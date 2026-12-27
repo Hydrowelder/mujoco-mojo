@@ -210,7 +210,9 @@
 
 <!-- floating PDF/PMF tooltip - positioned by JS, lives outside Alpine scope -->
 <div id="dist-pdf-tooltip"
-     data-tour-skip
+     data-tour="Distribution curve"
+     data-about="Shows an input's distribution and where this trial drew from it"
+     data-tour-when="while the pointer is on a row of the distributions table"
      style="display:none; position:fixed; z-index:500;"
      class="tooltip-hidden rounded-xl border border-subtle bg-surface p-3 shadow-2xl">
     <div id="dist-pdf-chart"

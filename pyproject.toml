@@ -145,7 +145,7 @@ exclude = [
 ]
 
 [tool.ruff]
-exclude = ["typings", "scripts/templating/sensor_template.py"]
+exclude = ["typings"]
 
 [tool.ruff.format]
 exclude = ["*.md"]
@@ -210,14 +210,14 @@ ignore = [
 stubPath = "./typings"
 venvPath = "."
 venv = ".venv"
-ignore = ["typings", "scripts/templating/sensor_template.py"]
+ignore = ["typings"]
 
 [tool.ty.environment]
 python = ".venv"
 extra-paths = ["typings"]
 
 [tool.ty.src]
-exclude = ["typings", "scripts/templating/sensor_template.py"]
+exclude = ["typings"]
 
 [tool.ty.rules]
 dynamic-function-decorator-return = "error"

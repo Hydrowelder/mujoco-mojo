@@ -52,6 +52,24 @@
   .sheet img { position: absolute; top: 0; left: 0; max-width: none; }
   .sheet.blocks img { image-rendering: pixelated; }
   .over { position: absolute; inset: 0; }
+  .graph { flex: 1; min-height: 0; overflow: auto; }
+  .graph .sheet-of-nodes { position: relative; }
+  .graph svg { position: absolute; top: 0; left: 0; fill: none; stroke: var(--edge); stroke-width: 1.5; }
+  .graph button { position: absolute; display: flex; gap: 6px; align-items: center; height: 22px; padding: 0 8px; font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .graph button .name { overflow: hidden; text-overflow: ellipsis; }
+  .graph button .count { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+  .graph .state { font-weight: 600; border-radius: 11px; }
+  .graph .holds { border-color: var(--changed); border-style: dashed; }
+  .graph .holds.only { border-color: var(--only); }
+  /* --weight is how large a change is beside the largest, from 0 to 1 */
+  .graph .shot.changed { border: 2px solid var(--changed); background: color-mix(in srgb, var(--changed) calc(20% + var(--weight) * 45%), Canvas); }
+  .graph .shot.only { border: 2px solid var(--only); background: color-mix(in srgb, var(--only) 35%, Canvas); }
+  .graph .picked { outline: 2px solid currentColor; outline-offset: 1px; }
+  .preview { position: fixed; z-index: 10; display: grid; gap: 8px; max-height: 90vh; overflow: hidden; padding: 10px; background: Canvas; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); pointer-events: none; }
+  .preview[hidden] { display: none; }
+  .preview .pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .preview figcaption { opacity: .65; }
+  .preview img { display: block; width: 100%; max-height: 36vh; object-fit: contain; border: 1px solid var(--edge); border-radius: 4px; }
   .stage .a, .stage .diff, .stage .over { display: none; }
   [data-mode="a"] .a, [data-mode="slide"] .a, [data-mode="diff"] .diff, [data-mode="b"] .over, [data-mode="slide"] .over { display: block; }
 </style>
@@ -65,6 +83,7 @@
   <label title="A picture counts as changed with more changed pixels than this">changed above <input id="pixels" type="number" min="0" step="50" value="100"> pixels</label>
   <button id="save" title="Keep a copy of the pictures in the docs now as a named run, to compare against later" data-busy="Keep a copy of the pictures in the docs now as a named run, to compare against later">Save docs as a run</button>
   <button id="run" title="Take every shot from this working tree into a new named run, which takes a few minutes" data-busy="Take every shot from this working tree into a new named run, which takes a few minutes">Take a new run</button>
+  <button id="graph" aria-pressed="false" title="Show the states and the shots taken from them as a graph, with changed shots colored (key g)">graph</button>
   <div id="status"></div>
 </header>
 <nav>
@@ -78,6 +97,7 @@
   <div id="list"></div>
 </nav>
 <main id="view"></main>
+<div id="preview" class="preview" role="tooltip" hidden></div>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -91,6 +111,9 @@ let mode = "diff";
 // where the slide's divider is, as a share of the part of the picture in view
 let cut = 0.5;
 let shots = [];
+// what each state of the screenshot script does, by its name
+let states = {};
+let graph = params.get("view") === "graph";
 let themes = [];
 let runs = [];
 let commits = ["HEAD", "master"];
@@ -403,6 +426,147 @@ function view(shot) {
   ];
 }
 
+const ROW = 28;
+const COLUMN = 240;
+const NODE_WIDTH = 210;
+const PREVIEW_WIDTH = 900;
+
+// the states and shots as a tree: each shot hangs off the last state it goes through
+function treeOf(found) {
+  const root = { children: new Map() };
+  for (const row of found) {
+    let at = root;
+    for (const state of row.states) {
+      const key = "state " + state;
+      if (!at.children.has(key)) at.children.set(key, { state, children: new Map(), below: [] });
+      at = at.children.get(key);
+      at.below.push(row);
+    }
+    at.children.set("shot " + row.name, { row, children: new Map() });
+  }
+  return root;
+}
+
+// a column for each step from the root and a line for each shot, a state halfway down its own
+function placeTree(root) {
+  const nodes = [];
+  const edges = [];
+  let line = 0;
+  const walk = (node, depth) => {
+    const own = [...node.children.values()].map((child) => walk(child, depth + 1));
+    const placed = { node, x: depth * COLUMN, y: own.length ? (own[0].y + own[own.length - 1].y) / 2 : line++ * ROW };
+    nodes.push(placed);
+    edges.push(...own.map((child) => [placed, child]));
+    return placed;
+  };
+  for (const child of root.children.values()) walk(child, 0);
+  return { nodes, edges, width: Math.max(0, ...nodes.map((at) => at.x)) + NODE_WIDTH, height: line * ROW };
+}
+
+const countOf = (row) => (row.missing ? `only ${row.missing === "a" ? "B" : "A"}` : row.count.toLocaleString());
+
+// the node the preview is of
+let previewed = null;
+
+function hidePreview() {
+  $("preview").hidden = true;
+}
+
+// beside the node, on the side with more room and no wider than it, and pulled up as far as it takes to end inside the window
+function placePreview() {
+  const box = $("preview");
+  if (box.hidden) return;
+  const at = previewed.getBoundingClientRect();
+  const after = innerWidth - at.right >= at.left;
+  const width = Math.min(PREVIEW_WIDTH, (after ? innerWidth - at.right : at.left) - 16);
+  box.style.width = `${width}px`;
+  box.style.left = `${after ? at.right + 8 : at.left - width - 8}px`;
+  box.style.top = `${clamp(at.top - 40, 8, Math.max(8, innerHeight - box.offsetHeight - 8))}px`;
+}
+
+// what the pointer or the keyboard is on, with its pictures beside it, where the window has room
+function showPreview(button, title, about, row) {
+  const box = $("preview");
+  const own = row ? themes.map((theme) => pairs.get(`${row.name} ${theme}`)).filter(Boolean) : [];
+  const differs = (pair) => !pair.missing && moved(pair) > 0;
+  // a theme to a line when there is a diff to set beside its picture, and else the themes side by side
+  const lined = own.some(differs);
+  const figures = own.flatMap((pair) => {
+    const theme = pair.theme;
+    const of = pair.missing === "b" ? a : b;
+    // the box grows as each picture arrives, so it is placed again then
+    const figure = (caption, src) => make("figure", {}, make("figcaption", {}, caption), make("img", { src, alt: `${row.name}, ${caption}`, onload: placePreview }));
+    const picture = figure(`${theme}, ${setName(of)}`, address("/api/picture", { of, shot: row.name, theme }));
+    if (!lined) return [picture];
+    return [picture, differs(pair) ? figure(`${theme}, ${moved(pair).toLocaleString()} pixels changed`, address("/api/diff", { a, b, shot: row.name, theme, tolerance: tolerance() })) : make("figure")];
+  });
+  box.replaceChildren(make("strong", {}, title), make("div", {}, about), ...(figures.length ? [make("div", { className: "pictures" }, ...figures)] : []));
+  box.hidden = false;
+  previewed = button;
+  placePreview();
+}
+
+function graphNode({ node, x, y }, largest) {
+  const row = node.row;
+  const title = row ? stemOf(row.name) : node.state;
+  const about = row ? row.describe : states[node.state] ?? "";
+  const changed = row ? [] : node.below.filter((own) => own.status !== "same");
+  const button = make("button", {
+    onclick: () => {
+      if (!row) return;
+      graph = false;
+      select(row.name);
+    },
+    onpointerenter: () => showPreview(button, row ? row.name : node.state, about, row),
+    onpointerleave: hidePreview,
+    onfocus: () => showPreview(button, row ? row.name : node.state, about, row),
+    onblur: hidePreview,
+  }, make("span", { className: "name" }, title));
+  if (row) {
+    button.className = `shot ${row.status}${row.name === selected ? " picked" : ""}`;
+    if (row.status !== "same") button.append(make("span", { className: "count" }, countOf(row)));
+    button.style.setProperty("--weight", String(largest ? row.count / largest : 0));
+  } else {
+    button.className = "state" + (changed.length ? " holds" : "") + (changed.some((own) => own.status === "only") ? " only" : "");
+    if (changed.length) button.append(make("span", { className: "count" }, `${changed.length} of ${node.below.length}`));
+  }
+  button.setAttribute("aria-label", row ? `${row.name}: ${about} Press to compare it.` : `State ${node.state}: ${about}`);
+  Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${NODE_WIDTH}px` });
+  return button;
+}
+
+function renderGraph() {
+  hidePreview();
+  const found = matching();
+  if (!found.length) return $("view").replaceChildren(make("p", {}, "No shot to show."));
+  const { nodes, edges, width, height } = placeTree(treeOf(found));
+  const largest = Math.max(0, ...found.map((row) => row.count));
+  const svgName = "http://www.w3.org/2000/svg";
+  const lines = document.createElementNS(svgName, "svg");
+  lines.setAttribute("width", width);
+  lines.setAttribute("height", height);
+  lines.setAttribute("aria-hidden", "true");
+  for (const [from, to] of edges) {
+    const path = document.createElementNS(svgName, "path");
+    const [x1, y1, x2, y2] = [from.x + NODE_WIDTH, from.y + 11, to.x, to.y + 11];
+    const middle = (x1 + x2) / 2;
+    path.setAttribute("d", `M${x1} ${y1} C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`);
+    lines.append(path);
+  }
+  const sheet = make("div", { className: "sheet-of-nodes" }, lines, ...nodes.map((at) => graphNode(at, largest)));
+  Object.assign(sheet.style, { width: `${width}px`, height: `${height}px` });
+  const before = $("view").querySelector(".graph");
+  const [left, top] = [before?.scrollLeft ?? 0, before?.scrollTop ?? 0];
+  const scroller = make("div", { className: "graph", onscroll: hidePreview }, sheet);
+  $("view").replaceChildren(
+    make("div", { className: "meta" }, "Hover a shot to see it, press it to compare it. Amber shots changed, filled more strongly the more they did, cyan ones are on one side only, and a dashed state leads to one of either."),
+    scroller,
+  );
+  // drawn again where it was, moved only as far as it takes to show the picked shot
+  scroller.scrollTo(left, top);
+  scroller.querySelector(".picked")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 const resized = new ResizeObserver(placeAll);
 
 function renderView() {
@@ -424,8 +588,23 @@ function render() {
   if (!all.some((row) => row.name === selected)) selected = all[0]?.name ?? "";
   $("levels").textContent = tolerance();
   renderList();
-  renderView();
-  history.replaceState(null, "", "#" + new URLSearchParams({ a, b, shot: selected }));
+  renderMain();
+  history.replaceState(null, "", "#" + new URLSearchParams({ a, b, shot: selected, ...(graph ? { view: "graph" } : {}) }));
+}
+
+// the graph or the two pictures of one shot, whichever is picked
+function renderMain() {
+  $("graph").setAttribute("aria-pressed", String(graph));
+  hidePreview();
+  if (!graph) return renderView();
+  resized.disconnect();
+  renderGraph();
+}
+
+// the list and, when the graph shows, the graph, which the filters narrow too
+function narrowed() {
+  renderList();
+  if (graph) renderGraph();
 }
 
 function select(name) {
@@ -464,7 +643,7 @@ async function compare() {
 
 async function load() {
   const found = await ask("/api/sets");
-  ({ themes, shots, runs } = found);
+  ({ themes, shots, states, runs } = found);
   for (const name of [a, b]) {
     if (name.startsWith("run:") && !runs.includes(name.slice(4))) runs.push(name.slice(4));
   }
@@ -522,13 +701,14 @@ $("swap").onclick = () => { [a, b] = [b, a]; compare(); };
 // the number follows the slider at once, and the counts and pictures of the changes are made again when it is let go
 $("tolerance").oninput = () => { $("levels").textContent = tolerance(); };
 $("tolerance").onchange = render;
-$("pixels").onchange = renderList;
-$("sort").onchange = renderList;
-$("filter").oninput = () => { closedFiltered.clear(); renderList(); };
+$("pixels").onchange = narrowed;
+$("sort").onchange = narrowed;
+$("filter").oninput = () => { closedFiltered.clear(); narrowed(); };
 $("only").onclick = () => {
   $("only").setAttribute("aria-pressed", String($("only").getAttribute("aria-pressed") !== "true"));
-  renderList();
+  narrowed();
 };
+$("graph").onclick = () => { graph = !graph; render(); };
 
 addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
@@ -549,6 +729,7 @@ addEventListener("keydown", (event) => {
   else if (stage && (event.key === "+" || event.key === "=")) zoomBy(1.25, stage, ...middle());
   else if (stage && event.key === "-") zoomBy(0.8, stage, ...middle());
   else if (modeKey) setMode(modeKey);
+  else if (event.key === "g") $("graph").click();
   else return;
   event.preventDefault();
   if (next) select(next.name);

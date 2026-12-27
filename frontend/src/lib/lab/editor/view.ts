@@ -330,6 +330,9 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
   function build(node: LabNodeJson, spec: NodeSpec | undefined, status: NodeStatus, layout: NodeLayout, into: NodeView) {
     const el = into.el;
     el.replaceChildren();
+    // every node has the same buttons, so a tour says which node by its number, as SensAI writes it
+    el.dataset["tourKind"] = "node";
+    el.dataset["tourKey"] = `n${node.id}`;
     into.plot = null;
     if (into.note) noteSizes.unobserve(into.note);
     into.note = null;

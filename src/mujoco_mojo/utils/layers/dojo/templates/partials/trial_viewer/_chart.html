@@ -1156,6 +1156,7 @@
                             <template x-for="(ann, index) in config.annotations"
                                       :key="index">
                                 <div class="group cursor-pointer rounded-lg border border-subtle bg-well p-2.5 transition-colors hover:border-accent-500/50 dark:bg-well/40"
+                                     :data-tour-key="ann.text"
                                      @click="jumpToAnnotation(ann)">
                                     <div class="flex items-start justify-between gap-3">
                                         <div class="flex-1">
@@ -1771,6 +1772,7 @@
                             <!-- directory suggestion hint - space always reserved -->
                             <div class="mt-1 flex h-4.5 items-center gap-1.5 font-mono text-xs"
                                  data-tour-skip
+                                 data-tour-list="Profile name"
                                  :class="suggestion ? 'visible' : 'invisible'">
                                 <button @click="accept()"
                                         class="truncate text-accent-500/40 transition-colors hover:text-accent-500"
@@ -1804,6 +1806,7 @@
                             <!-- filter suggestion hint - space always reserved -->
                             <div class="mt-1 flex h-4.5 items-center gap-1.5 font-mono text-xs"
                                  data-tour-skip
+                                 data-tour-list="Search box"
                                  :class="searchSuggestion ? 'visible' : 'invisible'">
                                 <button type="button"
                                         @click="acceptSearch()"

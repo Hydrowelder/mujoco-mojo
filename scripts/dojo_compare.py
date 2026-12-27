@@ -322,8 +322,14 @@ def create_app(library: Library, take: Take = take_shots) -> FastAPI:
     def sets() -> dict[str, object]:
         return {
             "shots": [
-                {"name": s.name, "describe": s.describe} for s in shots.SHOTS.values()
+                {
+                    "name": s.name,
+                    "describe": s.describe,
+                    "states": [step.name for step in s.states],
+                }
+                for s in shots.SHOTS.values()
             ],
+            "states": {name: step.describe for name, step in shots.STATES.items()},
             "themes": shots.THEMES,
             "runs": saved_runs(library),
             "job": current_job(),

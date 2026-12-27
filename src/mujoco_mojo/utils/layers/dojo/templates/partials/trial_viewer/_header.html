@@ -32,7 +32,9 @@
     <div
          class="ml-auto flex w-full flex-col items-end justify-end gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
         <!-- help menu -->
-        <div class="group relative mr-1 hidden md:block">
+        <div class="group relative mr-1 hidden md:block"
+             data-tour="Keyboard shortcuts"
+             data-about="Lists the page's keys while pointed at, with a box to search them">
             <div class="cursor-help text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400">
                 <svg class="h-5 w-5"
                      fill="none"
@@ -325,7 +327,8 @@
                           x-text="vsDraft.enabled ? `VS. #${Math.min(vsDraft.range[0],vsDraft.range[1])}-${Math.max(vsDraft.range[0],vsDraft.range[1])} · ${vsInRangeCount()}${vsDraft.pinned.length ? ` +${vsDraft.pinned.length}` : ''}` : 'VS.'"></span>
 
                     <template x-if="vsDraft.enabled"
-                              data-tour-when="once versus mode is on">
+                              data-tour-when="once Versus mode is on"
+                              data-tour-opener="Versus mode">
                         <button @click.stop="applyVs()"
                                 data-tour="Apply"
                                 data-about="Draws the chosen versus trials on the plot"

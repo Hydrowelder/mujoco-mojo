@@ -2367,7 +2367,10 @@ class TestChatRoute:
 
         def function(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             # only the chat agent hands off, and which hand-offs it has varies
-            is_chat_agent = any(t.name.startswith("ask_") for t in info.function_tools)
+            # the tutorial agent can ask a specialist too, but it answers through an output tool
+            is_chat_agent = not info.output_tools and any(
+                t.name.startswith("ask_") for t in info.function_tools
+            )
             return next(chat_steps if is_chat_agent else specialist_steps)(messages)
 
         async def stream(
@@ -4055,8 +4058,14 @@ class TestTutorialMode:
         {"name": "Add", "area": "Notes", "shown": False},
     ]
     STEPS: ClassVar = [
-        {"name": "Manage Notes", "area": "Plot", "say": "Open the notes.", "page": ""},
-        {"name": "Add", "area": "Notes", "say": "Start one.", "page": ""},
+        {
+            "name": "Manage Notes",
+            "area": "Plot",
+            "say": "Open the notes.",
+            "page": "",
+            "id": "",
+        },
+        {"name": "Add", "area": "Notes", "say": "Start one.", "page": "", "id": ""},
     ]
     SHOW = staticmethod(
         call(
@@ -4134,6 +4143,42 @@ class TestTutorialMode:
         assert data["tour"] == self.STEPS
         assert "Use the Notes Editor." in told[0]
         assert "Plot > Manage Notes\nNotes > Add  (not showing yet)" in told[0]
+
+    def test_the_planner_asks_the_job_agent_which_trial_is_meant(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        told: list[Any] = []
+
+        def show(messages: list[ModelMessage]) -> ModelResponse:
+            told.extend(tool_results(messages))
+            return call(
+                "final_result_show_steps",
+                controls=["Failed Trials > Trial [7]"],
+                explanations=["Open the trial that failed."],
+            )(messages)
+
+        def look_up(_messages: list[ModelMessage]) -> ModelResponse:
+            # not `call`, which adds the chat agent's `asks_how` to every hand-off
+            args = {"request": "which trial failed most recently?"}
+            return ModelResponse(parts=[ToolCallPart("ask_job_status_agent", args)])
+
+        data = self.chat(
+            client,
+            monkeypatch,
+            [self.ASK, say("Open it from the Monitor.")],
+            [
+                say("Open it from the Monitor."),
+                look_up,
+                say("Trial 7 failed most recently."),
+                show,
+            ],
+        )
+
+        assert told == ["Trial 7 failed most recently."]
+        assert [(s["name"], s["id"]) for s in data["tour"]] == [("Trial", "7")]
+        assert ("tutorial", "ask_job_status_agent") in [
+            (c["agent"], c["name"]) for c in data["tool_calls"]
+        ]
 
     def test_a_model_that_cannot_write_the_steps_still_answers(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def make_sensors() -> None:
-    # template_text = Path(__file__).with_name("sensor_template.py").read_text()
+    # template_text = Path(__file__).with_name("sensor_template.py.tmpl").read_text()
 
     sensor_attr_folder = (
         Path.cwd() / "src" / "mujoco_mojo" / "mjcf" / "mujoco_attr" / "sensor_attr"

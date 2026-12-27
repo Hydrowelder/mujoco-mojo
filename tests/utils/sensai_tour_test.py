@@ -80,6 +80,69 @@ def test_a_tour_to_a_setting_opens_its_section_first() -> None:
     ]
 
 
+ALIKE = [
+    PageControl(name="Trial", area="Failed Trials", shown=True, kind="trial"),
+    PageControl(name="Delete", area="Lab", shown=True, kind="node"),
+    PageControl(
+        name="Reset", area="Plot", shown=True, kind="setting", ids=("grid", "hover")
+    ),
+    PageControl(name="Keep [all]", area="Plot", shown=True),
+]
+
+
+@pytest.mark.parametrize(
+    ("written", "name", "item"),
+    [
+        ("Failed Trials > Trial [7]", "Trial", "7"),
+        ("Failed Trials > Trial [trial_07]", "Trial", "7"),
+        ("Lab > Delete [3]", "Delete", "n3"),
+        ("Lab > Delete [n3]", "Delete", "n3"),
+        ("Plot > Reset [hover]", "Reset", "hover"),
+        ("Plot > Reset", "Reset", ""),
+        ("Plot > Keep [all]", "Keep [all]", ""),
+    ],
+)
+def test_a_step_says_which_of_several_controls_alike_is_meant(
+    written: str, name: str, item: str
+) -> None:
+    step = resolve_steps(ALIKE, [written], ["Press it."])[0]
+
+    assert (step.name, step.id) == (name, item)
+
+
+def test_a_control_with_entries_takes_the_words_on_one() -> None:
+    video = PageControl(name="Choose video", area="Animation", shown=True, entries=True)
+
+    step = resolve_steps([video], ["Animation > Choose video [side.mp4]"], ["Pick."])[0]
+
+    assert (step.name, step.id) == ("Choose video", "side.mp4")
+    assert describe_controls([video]) == "Animation > Choose video  (has entries)"
+
+
+def test_the_model_is_told_which_controls_take_an_id() -> None:
+    listed = describe_controls(ALIKE).splitlines()
+
+    assert listed[0] == (
+        "Failed Trials > Trial  (one for each trial, add the trial's number in square brackets)"
+    )
+    assert listed[2].endswith("add the setting's name in square brackets: grid, hover)")
+    assert listed[3] == "Plot > Keep [all]"
+
+
+@pytest.mark.parametrize(
+    ("written", "reason"),
+    [
+        ("Failed Trials > Trial", "add the trial's number"),
+        ("Failed Trials > Trial [latest]", "add the trial's number"),
+        ("Plot > Reset [color]", "write one of grid, hover"),
+        ("Plot > Keep [all] [3]", "is a single control"),
+    ],
+)
+def test_an_id_that_does_not_fit_is_refused(written: str, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        resolve_steps(ALIKE, [written], ["Press it."])
+
+
 @pytest.mark.parametrize(
     ("names", "explanations", "reason"),
     [

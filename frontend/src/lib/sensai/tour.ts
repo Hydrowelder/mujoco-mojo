@@ -10,6 +10,7 @@ import {
   findControls,
   findOpeners,
   findPanel,
+  findUnbuiltOpeners,
   isShown,
   linkPages,
   pageLink,
@@ -155,7 +156,16 @@ function openersOf(
   doc: Document,
   shown: IsShown,
 ): Element[] {
-  if (wanted) return shown(wanted) ? [] : findOpeners(wanted, doc, shown);
+  if (wanted) {
+    if (shown(wanted)) return [];
+    const way = findOpeners(wanted, doc, shown);
+    if (way.length || !step.id) return way;
+    // an entry in a closed menu inside its control's box, which is what opens it
+    const box = findControl({ name: step.name, area: step.area }, doc, shown);
+    return box && box.contains(wanted) && shown(box) ? [box] : [];
+  }
+  const declared = findUnbuiltOpeners(step, doc, shown);
+  if (declared.length) return declared;
   const panel = findPanel(step.area, doc);
   // a section's first child is its heading, which stays in sight when its body is collapsed
   const body = panel?.hasAttribute("data-toc")
@@ -185,8 +195,9 @@ export function withOpeners(
   shown: IsShown = isShown,
 ): TourStep[] {
   const all: TourStep[] = [];
+  // a step for one entry of a control is not a press of the control
   const planned = (opener: Element) =>
-    all.some((s) => s.name.toLowerCase() === controlName(opener).toLowerCase());
+    all.some((s) => !s.id && s.name.toLowerCase() === controlName(opener).toLowerCase());
   for (const step of steps) {
     // several panels may have the control, such as one for each signal: an earlier step
     // that opens one of them has seen to it
@@ -201,7 +212,9 @@ export function withOpeners(
       const when = broughtBy(opener, wanted, shown);
       const say = when
         ? `${step.name} shows ${when}.`
-        : `Open ${name}, which is where ${step.name} is.`;
+        : name === step.name
+          ? `Open ${name} to pick ${step.id}.`
+          : `Open ${name}, which is where ${step.name} is.`;
       all.push({ name, area: controlArea(opener), say });
     }
     all.push(step);
@@ -503,6 +516,11 @@ export function startTour(
         : openersOf(step, wanted, doc, shown).find(shown);
     target = opener ?? (wanted && shown(wanted) ? wanted : null);
     reopening = opener !== undefined;
+    // the one asked for by its id is not listed: the ring shows the list, and no press on it counts
+    const absent = step.id !== undefined && step.id !== "" && !wanted && !opener;
+    const list = absent
+      ? (findControl({ name: step.name, area: step.area }, doc, shown) ?? findPanel(step.area, doc))
+      : undefined;
     const when = opener ? broughtBy(opener, wanted, shown) : "";
     const first = when
       ? `${step.name} shows ${when}.`
@@ -514,13 +532,14 @@ export function startTour(
     // a switch is often an input too small to see inside the label that is drawn
     const drawn = target?.matches('input[type="checkbox"], input[type="radio"]')
       ? (target.closest("label") ?? target)
-      : target;
+      : (target ?? (list && shown(list) ? list : null));
     ring.hidden = drawn === null;
-    lostFor = drawn ? 0 : lostFor + FOLLOW_MS;
+    lostFor = drawn && !absent ? 0 : lostFor + FOLLOW_MS;
     lost.hidden = lostFor < LOST_MS;
     if (!lost.hidden) {
       const needs = shownWhen(wanted ?? findPanel(step.area, doc), shown);
-      const why = needs ? `This only shows ${needs}.` : LOST_TEXT;
+      const gone = absent ? `${step.id} is not listed here.` : LOST_TEXT;
+      const why = needs ? `This only shows ${needs}.` : gone;
       if (lost.textContent !== why) lost.textContent = why;
     }
     if (!drawn) return;
@@ -544,7 +563,8 @@ export function startTour(
     lostFor = 0;
     if (step) {
       count.textContent = `Step ${done + index + 1} of ${done + steps.length + later.length + more}`;
-      name.textContent = step.area ? `${step.area} > ${step.name}` : step.name;
+      const which = step.id ? ` [${step.id}]` : "";
+      name.textContent = (step.area ? `${step.area} > ${step.name}` : step.name) + which;
       // skipping the way to the next page would leave the rest of the tour behind
       skip.hidden = step.leaves !== undefined;
       follow();

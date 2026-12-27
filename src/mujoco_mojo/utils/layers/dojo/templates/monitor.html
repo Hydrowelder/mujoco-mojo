@@ -117,6 +117,10 @@
                 <template x-for="tn in status.success_tns"
                           :key="tn">
                     <a :href="`/mosaic/trial_${String(tn).padStart(parseInt(status.padding_style) || 0, '0')}`"
+                       data-tour="Trial"
+                       data-about="Opens one trial"
+                       data-tour-kind="trial"
+                       :data-tour-key="tn"
                        class="badge-success"
                        x-text="String(tn).padStart(parseInt(status.padding_style) || 0, '0')">
                     </a>
@@ -146,6 +150,10 @@
                 <template x-for="tn in status.failure_tns"
                           :key="tn">
                     <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+                       data-tour="Trial"
+                       data-about="Opens one trial"
+                       data-tour-kind="trial"
+                       :data-tour-key="tn"
                        class="badge-failure"
                        x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
                     </a>
@@ -175,6 +183,10 @@
                 <template x-for="tn in status.error_tns"
                           :key="tn">
                     <a :href="`/mosaic/trial_${String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')}`"
+                       data-tour="Trial"
+                       data-about="Opens one trial"
+                       data-tour-kind="trial"
+                       :data-tour-key="tn"
                        class="badge-error"
                        x-text="String(tn).padStart(status.padding_style.match(/\d+/)[0], '0')">
                     </a>
