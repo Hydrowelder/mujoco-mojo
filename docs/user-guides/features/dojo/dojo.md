@@ -37,8 +37,8 @@ Every page of the Dojo shares the same frame, so you always know where you are a
 [^1]: Reads from your settings ([`mujoco-mojo settings show`](../../../reference/cli.md#mujoco-mojo-settings-show)) if you've set one; the value shown is the out-of-the-box default.
 
 <figure markdown="span">
-    ![Dojo toolbar](../../../assets/user-guides/light-page-frame.jpg#only-light){ width="85%" height="auto" }
-    ![Dojo toolbar](../../../assets/user-guides/dark-page-frame.jpg#only-dark){ width="85%" height="auto" }
+    ![Dojo toolbar](../../../assets/user-guides/light/page-frame.jpg#only-light){ width="85%" height="auto" }
+    ![Dojo toolbar](../../../assets/user-guides/dark/page-frame.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The header of every page: the tool tabs, the toolbar, and the job's owner and workdir.</figcaption>
 </figure>
 
@@ -137,8 +137,8 @@ Dojo is split into environments depending on your current needs:
 The gear in the toolbar opens the settings panel, an editor for your global settings file (`~/.config/mujoco-mojo/settings.toml` on Linux). It reads the same settings as [`mujoco-mojo settings`](../../../reference/cli.md#mujoco-mojo-settings), so a change made here applies to the command line too.
 
 <figure markdown="span">
-    ![Settings panel](../../../assets/user-guides/light-settings-panel.jpg#only-light){ width="85%" height="auto" }
-    ![Settings panel](../../../assets/user-guides/dark-settings-panel.jpg#only-dark){ width="85%" height="auto" }
+    ![Settings panel](../../../assets/user-guides/light/settings-panel.jpg#only-light){ width="85%" height="auto" }
+    ![Settings panel](../../../assets/user-guides/dark/settings-panel.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The settings panel, opened with the gear in the toolbar, with its sections on the left and the description of the field under the mouse at the bottom.</figcaption>
 </figure>
 

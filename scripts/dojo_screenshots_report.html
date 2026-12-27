@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dojo screenshots</title>
+<style>
+  :root { color-scheme: light dark; --edge: color-mix(in srgb, currentColor 18%, transparent); --changed: #d97706; --new: #0891b2; --failed: #e11d48; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template: auto 1fr / 280px 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--edge); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .keys { margin-left: auto; opacity: .6; font-size: 12px; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--edge); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent); }
+  nav { overflow: auto; border-right: 1px solid var(--edge); padding: 8px; }
+  nav ul { list-style: none; margin: 0; padding-left: 14px; border-left: 1px solid var(--edge); }
+  nav > ul { padding-left: 0; border: 0; }
+  nav button { display: flex; gap: 6px; align-items: center; width: 100%; border: 0; text-align: left; padding: 2px 6px; }
+  nav .state > button { font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1px solid var(--edge); }
+  .dot.changed { background: var(--changed); border-color: var(--changed); }
+  .dot.new { background: var(--new); border-color: var(--new); }
+  .dot.failed { background: var(--failed); border-color: var(--failed); }
+  main { overflow: auto; padding: 16px; }
+  .trail { display: flex; gap: 8px; align-items: center; overflow-x: auto; padding-bottom: 8px; }
+  .trail button { padding: 4px; flex: none; text-align: center; font-size: 12px; }
+  .trail img { display: block; height: 70px; width: 110px; object-fit: cover; object-position: top; border-radius: 4px; }
+  h2 { margin: 8px 0 2px; font-size: 18px; }
+  .meta { opacity: .65; font-size: 12px; }
+  .error { white-space: pre-wrap; border: 1px solid var(--failed); border-radius: 6px; padding: 8px; font: 12px/1.4 ui-monospace, monospace; }
+  .modes { display: flex; gap: 6px; margin: 10px 0; align-items: center; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+  figure { margin: 0; }
+  figcaption { font-size: 12px; opacity: .65; margin-bottom: 4px; text-transform: capitalize; }
+  figure img { max-width: 100%; border: 1px solid var(--edge); border-radius: 6px; display: block; }
+  .slide { position: relative; width: fit-content; max-width: 100%; }
+  .slide .over { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .slide .over img { width: 100%; }
+  .slide input { width: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dojo screenshots</h1>
+  <span id="summary"></span>
+  <span id="filters"></span>
+  <span class="keys">up/down: move &middot; left/right: parent, child &middot; n: next changed, new or failed &middot; 1-4: new, old, diff, slide</span>
+</header>
+<nav id="tree"></nav>
+<main id="view"></main>
+<script>
+"use strict";
+const { themes, nodes } = __DATA__;
+const byId = new Map(nodes.map((node) => [node.id, node]));
+const childrenOf = (id) => nodes.filter((node) => node.parent === id);
+const notable = (node) => node.status !== "same";
+// a state shows under a filter when anything below it does
+const passes = (node, filter) => filter === "all" || node.status === filter || childrenOf(node.id).some((child) => passes(child, filter));
+
+let filter = "all";
+let mode = "diff";
+let selected = decodeURIComponent(location.hash.slice(1));
+if (!byId.has(selected)) selected = (nodes.find((node) => node.kind === "shot" && notable(node)) || nodes[0] || {}).id;
+
+const make = (tag, props = {}, ...children) => {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children.filter(Boolean));
+  return element;
+};
+const toggle = (label, pressed, onclick) => {
+  const button = make("button", { onclick }, label);
+  button.setAttribute("aria-pressed", String(pressed));
+  return button;
+};
+
+// the nodes in the order the tree lists them
+const listed = () => {
+  const out = [];
+  const walk = (parent) => childrenOf(parent).filter((node) => passes(node, filter)).forEach((node) => { out.push(node); walk(node.id); });
+  walk(null);
+  return out;
+};
+
+function tree(parent) {
+  const items = childrenOf(parent).filter((node) => passes(node, filter)).map((node) => {
+    const button = toggle("", node.id === selected, () => select(node.id));
+    button.append(make("span", { className: "dot " + node.status }), node.name);
+    return make("li", { className: node.kind }, button, childrenOf(node.id).length ? tree(node.id) : null);
+  });
+  return make("ul", {}, ...items);
+}
+
+function trail(node) {
+  const chain = [];
+  for (let at = node; at; at = byId.get(at.parent)) chain.unshift(at);
+  const steps = chain.map((step) => {
+    const button = toggle("", step.id === node.id, () => select(step.id));
+    const src = (step.images[themes[0]] || {}).after;
+    button.append(...[src ? make("img", { src, alt: "" }) : null, step.name].filter(Boolean));
+    return button;
+  });
+  return make("div", { className: "trail" }, ...steps.flatMap((button, i) => (i ? ["→", button] : [button])));
+}
+
+function picture(node, theme) {
+  const images = node.images[theme] || {};
+  const caption = make("figcaption", {}, theme);
+  if (!images.after) return make("figure", {}, caption, "no picture");
+  const image = (src) => make("img", { src, alt: `${node.name}, ${theme}` });
+  if (mode === "slide" && images.before) {
+    const box = make("div", { className: "slide" }, image(images.before), make("div", { className: "over" }, image(images.after)));
+    const range = make("input", { type: "range", min: 0, max: 100, value: 50, oninput: () => box.style.setProperty("--cut", range.value + "%") });
+    range.setAttribute("aria-label", "old on the left, new on the right");
+    return make("figure", {}, caption, box, range);
+  }
+  const src = mode === "old" ? images.before : mode === "diff" ? images.diff : images.after;
+  return make("figure", {}, caption, make("a", { href: src || images.after, target: "_blank" }, image(src || images.after)));
+}
+
+function view(node) {
+  const changed = themes.some((theme) => (node.images[theme] || {}).before);
+  const modes = changed
+    ? make("div", { className: "modes" }, ...["new", "old", "diff", "slide"].map((name) => toggle(name, mode === name, () => { mode = name; render(); })),
+        make("span", { className: "meta" }, "diff against the last commit: cyan is new, rose is what was there"))
+    : null;
+  return [
+    trail(node),
+    make("h2", {}, node.name),
+    make("div", {}, node.describe),
+    make("div", { className: "meta" }, `${node.kind} · ${node.job} · ${node.path} · ${node.status === "same" && node.kind === "shot" ? "unchanged" : node.status}`),
+    node.error ? make("pre", { className: "error" }, node.error) : null,
+    modes,
+    make("div", { className: "themes" }, ...themes.map((theme) => picture(node, theme))),
+  ].filter(Boolean);
+}
+
+function render() {
+  document.getElementById("tree").replaceChildren(tree(null));
+  const node = byId.get(selected);
+  if (node) document.getElementById("view").replaceChildren(...view(node));
+  const count = (status) => nodes.filter((n) => n.status === status).length;
+  document.getElementById("summary").textContent = `${nodes.filter((n) => n.kind === "shot").length} shots · ${count("changed")} changed · ${count("new")} new · ${count("failed")} failed`;
+  document.getElementById("filters").replaceChildren(...["all", "changed", "new", "failed"].map((name) => toggle(name, filter === name, () => { filter = name; render(); })));
+  document.querySelector("nav button[aria-pressed='true']")?.scrollIntoView({ block: "nearest" });
+}
+
+function select(id) {
+  selected = id;
+  history.replaceState(null, "", "#" + encodeURIComponent(id));
+  render();
+}
+
+addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.tagName === "INPUT") return;
+  const order = listed();
+  const at = order.findIndex((node) => node.id === selected);
+  const node = byId.get(selected);
+  const modeKey = ["new", "old", "diff", "slide"][Number(event.key) - 1];
+  let next;
+  if (event.key === "ArrowDown") next = order[at + 1];
+  else if (event.key === "ArrowUp") next = order[at - 1];
+  else if (event.key === "ArrowLeft") next = byId.get(node?.parent);
+  else if (event.key === "ArrowRight") next = childrenOf(selected)[0];
+  else if (event.key === "n") next = [...order.slice(at + 1), ...order.slice(0, at + 1)].find(notable);
+  else if (modeKey) { mode = modeKey; render(); }
+  else return;
+  event.preventDefault();
+  if (next) select(next.id);
+});
+
+render();
+</script>
+</body>
+</html>

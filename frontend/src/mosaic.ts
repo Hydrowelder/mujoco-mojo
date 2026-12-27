@@ -444,6 +444,7 @@ function mosaic() {
         void this.drawRule();
         void this.drawInput();
         void this.drawScores();
+        void this.drawPareto();
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
       this.loading = false;

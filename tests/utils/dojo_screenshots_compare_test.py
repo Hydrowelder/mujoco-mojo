@@ -25,7 +25,10 @@ def shots() -> ModuleType:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    # it imports the report module from beside itself, as a run of it can
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(SCRIPT.parent))
+        spec.loader.exec_module(module)
     return module
 
 
@@ -154,6 +157,38 @@ def test_replace_changed_writes_new_and_changed_images_only(
     assert (docs / "changed.jpg").read_bytes() == (taken / "changed.jpg").read_bytes()
 
 
+def test_the_report_compares_with_the_last_commit(
+    shots: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docs, changes = tmp_path / "docs", tmp_path / "diff"
+    (docs / "dark").mkdir(parents=True)
+    plain = white(tmp_path / "plain.jpg")
+    old = (tmp_path / "plain.jpg").read_bytes()
+    block(docs / "dark" / "edited.jpg", 40, (0, 0, 0))
+    plain.save(docs / "dark" / "same.jpg")
+    plain.save(docs / "dark" / "added.jpg")
+    monkeypatch.setattr(
+        shots, "committed", lambda image: None if image.stem == "added" else old
+    )
+
+    changed, new = shots.compare_with_commit(
+        docs, changes, [f"dark/{n}.jpg" for n in ("edited", "same", "added")]
+    )
+
+    assert (changed, new) == (["dark/edited.jpg"], ["dark/added.jpg"])
+    assert (changes / "before" / "dark" / "edited.jpg").read_bytes() == old
+    assert (changes / "dark" / "edited.png").exists()
+    assert not (changes / "before" / "dark" / "same.jpg").exists()
+
+
+def test_a_file_outside_a_repository_is_not_committed(
+    shots: ModuleType, tmp_path: Path
+) -> None:
+    white(tmp_path / "a.jpg")
+
+    assert shots.committed(tmp_path / "a.jpg") is None
+
+
 def test_replace_changed_with_nothing_changed_copies_nothing(
     shots: ModuleType, tmp_path: Path
 ) -> None:
@@ -279,7 +314,7 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
 ) -> None:
     FakeWorker.commands = []
     FakeWorker.reports = {
-        "monitor-view": (1, ["light-share: boom"]),
+        "monitor-view": (1, ["share: boom"]),
         "morph": (3, None),
     }
     made: list[tuple[str, bool]] = []
@@ -299,7 +334,9 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
     )
     chosen = [shots.SHOTS[n] for n in ("monitor-view", "morph", "share", "polar")]
 
-    failures = shots.run_workers(args, chosen, tmp_path / "images", tmp_path, {})
+    failures = shots.run_workers(
+        args, chosen, tmp_path / "images", tmp_path / "steps", tmp_path, {}
+    )
 
     # the jobs are made once, here, and the refresh is for these and not for the workers
     assert made == [("monte-carlo", True), ("optimize", True)]
@@ -308,10 +345,13 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
         assert command[command.index("--workers") + 1] == "1"
         assert "--refresh-jobs" not in command
         assert command[command.index("--out") + 1] == str(tmp_path / "images")
+        # only the parent compares with the docs, or each worker would report on its own share
+        assert "--no-changed-only" in command
+        assert command[command.index("--steps-dir") + 1] == str(tmp_path / "steps")
     only = [c[c.index("--only") + 1 : c.index("--out")] for c in FakeWorker.commands]
     assert only == [["monitor-view", "share"], ["morph", "polar"]]
     assert failures == [
-        "light-share: boom",
+        "share: boom",
         "worker 1 stopped with exit code 3 before it reported",
     ]
 
@@ -399,10 +439,10 @@ def test_a_shot_that_fails_once_is_taken_again(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The first load of a page can be slow, and one slow load should not cost the picture."""
-    tries: list[str] = []
+    tries: list[tuple[str, ...]] = []
 
-    def flaky(session: object, chosen: object, theme: str) -> None:
-        tries.append(theme)
+    def flaky(session: object, chosen: object, themes: tuple[str, ...]) -> None:
+        tries.append(themes)
         if len(tries) == 1:
             raise RuntimeError(
                 "Page.goto: Timeout 30000ms exceeded.\n    page about:blank"
@@ -410,10 +450,10 @@ def test_a_shot_that_fails_once_is_taken_again(
 
     monkeypatch.setattr(shots, "take_once", flaky)
 
-    shots.take(object(), shots.SHOTS["share"], "light")
+    shots.take(object(), shots.SHOTS["share"], ("light",))
 
-    assert tries == ["light", "light"]
-    assert "retrying light-share" in capsys.readouterr().err
+    assert tries == [("light",), ("light",)]
+    assert "retrying share" in capsys.readouterr().err
 
 
 def test_a_shot_that_fails_every_time_raises_the_last_error(
@@ -421,16 +461,37 @@ def test_a_shot_that_fails_every_time_raises_the_last_error(
 ) -> None:
     tries: list[int] = []
 
-    def broken(session: object, chosen: object, theme: str) -> None:
+    def broken(session: object, chosen: object, themes: tuple[str, ...]) -> None:
         tries.append(1)
         raise RuntimeError(f"failed try {len(tries)}")
 
     monkeypatch.setattr(shots, "take_once", broken)
 
     with pytest.raises(RuntimeError, match=f"failed try {shots.ATTEMPTS}"):
-        shots.take(object(), shots.SHOTS["share"], "dark")
+        shots.take(object(), shots.SHOTS["share"], ("dark",))
 
     assert len(tries) == shots.ATTEMPTS
+
+
+def test_the_report_tree_hangs_each_shot_from_the_state_before_it(
+    shots: ModuleType,
+) -> None:
+    chosen = [shots.SHOTS["versus"], *shots.frames()]
+
+    parents = {n.id: n.parent for n in shots.report_nodes(chosen)}
+
+    assert parents["shot:versus"] == "state:versus-on"
+    assert parents["state:versus-on"] == "state:trial"
+    assert parents["state:trial"] is None
+
+
+def test_a_failed_state_and_a_failed_shot_are_told_apart(shots: ModuleType) -> None:
+    failures = [f"{shots.FRAME_PREFIX}trial: boom", "trial-logs: at: the state"]
+
+    assert shots.failed_nodes(failures) == {
+        "state:trial": "boom",
+        "shot:trial-logs": "at: the state",
+    }
 
 
 class FakeRequest:

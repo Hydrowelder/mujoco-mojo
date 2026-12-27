@@ -1,11 +1,13 @@
 """
 Takes the Dojo screenshots in the docs with Playwright, in the light and the dark theme, so they can be made again whenever the Dojo changes.
 
-It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<theme>-<name>.jpg` for each shot. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.
+It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<theme>/<name>.jpg` for each shot. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.
 
 The shots are dealt out to several worker processes (`--workers`), each with its own Dojo, home and browser, because the shots are independent and one after another they take minutes.
 
-`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any, and writes a picture of what changed in each one it replaced (cyan pixels for what is new and rose ones for what was there, on black, `docs/assets/user-guides-diff/<theme>-<name>.png`, which git ignores and each run empties first), to see at a glance whether a change is real.
+The shots are the leaves of a tree of states (`state`): each state is a step, such as opening the Signal Lab on a trial's page, taken from the state before it. A shot goes down its path once, in a fresh page, and takes its picture in the light theme and then, switching the open page, in the dark one. So a change to the Dojo that breaks a step is fixed in one place, and no shot depends on another having run.
+
+`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any. It also writes a picture of what changed in each image that is not what the last commit holds (cyan pixels for what is new and rose ones for what was there, on black, `docs/assets/user-guides-diff/<theme>/<name>.png`, which git ignores and each run empties first), to see at a glance whether a change is real. The last commit, not the image the run replaced, so a change is still shown on the next run, until it is committed. Open `docs/assets/user-guides-diff/index.html` to walk the tree: each state and shot in both themes, and the committed image, the new one and what changed for each that did.
 
 The finished jobs are cached (see `--cache-dir`), because they do not depend on the Dojo: changing the Dojo and taking the shots again reuses them. A job runs again when the scripts that define it change, or with `--refresh-jobs`, which is what to do after changing how the library records a run.
 
@@ -29,7 +31,7 @@ Usage:
     python scripts/gen_dojo_screenshots.py --headed              # watch it work
     python scripts/gen_dojo_screenshots.py --export-labs         # the Signal Lab shots' labs, as your own saved labs to open and edit
 
-The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<theme>-<name>.jpg`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
+The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<theme>/<name>.jpg`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal, Protocol
 
+from dojo_screenshots_report import BEFORE, STEPS, Node, clear_report, write_report
 from PIL import Image, ImageChops
 from playwright.sync_api import (
     Browser,
@@ -81,7 +84,7 @@ from mujoco_mojo.meta import CACHE_DIR as USER_CACHE_DIR
 ROOT = Path(__file__).parents[1]
 ASSETS = ROOT / "docs" / "assets" / "user-guides"
 CHANGES = ROOT / "docs" / "assets" / "user-guides-diff"
-"""Where `--changed-only` puts a picture of what changed in each image it replaced (cyan for the new, rose for the old, on black). Git ignores the folder."""
+"""Where `--changed-only` puts the report, with a picture of what changed in each image since the last commit (cyan for the new, rose for the old, on black). Git ignores the folder."""
 
 NEW_COLOR = (6, 182, 212)
 """Tailwind's cyan-500, for what the new image has in a picture of a change."""
@@ -187,6 +190,7 @@ CHROMIUM_ARGS = ["--font-render-hinting=none"]
 FROZEN_AFTER_JOB = timedelta(minutes=30)
 """How long after the job finished the browser's clock is frozen for a shot that shows how long ago something happened (the Logs table), so it reads "30m ago" every time and not however long it has been since the cached job was made."""
 
+THEME_SETTLE_MS = 900
 ATTEMPTS = 2
 """How many times a shot is tried before it counts as failed: a page that is slow to load the first time (a Dojo that has only just started, a browser with several others beside it) is slow once."""
 
@@ -353,8 +357,13 @@ def new_page(
     )
     if now is not None:
         context.clock.set_fixed_time(now)
-    # the table of contents sidebar would take width from every shot
-    seeded = {"theme": theme, "mojo-toc-collapsed": "1", **(storage or {})}
+    # a sidebar would take width from every shot, so both start closed, and a shot of one opens it in its `storage`
+    seeded = {
+        "theme": theme,
+        "mojo-toc-collapsed": "1",
+        "sensai-open": "0",
+        **(storage or {}),
+    }
     context.add_init_script(seed_storage(seeded))
     context.add_init_script(STYLE_SCRIPT)
     if not celebrates:
@@ -396,13 +405,26 @@ def click_sidebar(page: Page, title: str) -> Locator:
     return button
 
 
+def hold_video(page: Page) -> None:
+    """Waits for the trial's recording and leaves it paused one second in, so a picture that shows it has the same frame every time."""
+    # the recording is a video once its WebM is ready, which takes a few seconds the first time it is asked for
+    page.wait_for_function(
+        "() => { const v = document.getElementById('media-video-player'); return !!v && v.offsetParent !== null && v.readyState >= 2; }",
+        timeout=90_000,
+    )
+    page.evaluate(
+        "() => new Promise((resolve) => { const v = document.getElementById('media-video-player'); v.pause(); v.addEventListener('seeked', () => resolve(true), { once: true }); v.currentTime = 1.0; })"
+    )
+    page.wait_for_timeout(900)
+
+
 def section(page: Page, heading: str) -> Locator:
     """The section of a trial page named `heading` (Animation, Distributions, Trial Execution or Logs): its header and what it holds, found by the name the table of contents lists it under."""
     return page.locator(f'div[data-toc="{heading}"]')
 
 
 def reset_saved_state(home: Path) -> None:
-    """Deletes what a shot saved on the server, which keeps profiles, labs and SensAI chats under the home. Without it the shot of the second theme finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
+    """Deletes what a shot saved on the server, which keeps profiles, labs and SensAI chats under the home. Without it a second try at a shot finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
     # the empty home holds only Mojo's folders, wherever this platform puts them
     for folder in home.rglob(APP_NAME):
         for saved in (PROFILES_DIR, LAB_DIR, SENSAI_DIR):
@@ -837,44 +859,116 @@ def seed_labs(page: Page, labs: dict[str, LabGraph] = SAVED_LABS) -> None:
 
 
 @dataclass(frozen=True)
+class State:
+    """A step that shots share: what it does to the page its parent `after` left. The states make a tree, and a shot replays the path from the root to its own state on a fresh page, so each starts from the same place."""
+
+    name: str
+    describe: str
+    reach: Callable[[Page], None]
+    after: str | None
+    path: str | None
+    job: Job | None
+    storage: dict[str, str]
+    frozen_clock: bool
+    celebrates: bool
+
+
+STATES: dict[str, State] = {}
+
+
+@dataclass(frozen=True)
 class Shot:
+    """A leaf of the tree: the states it goes through, and what it then does and saves. The rest is gathered from them, the nearest winning."""
+
     name: str
     job: Job
     describe: str
     run: Runner
-    storage: dict[str, str] | None = None
-    path: str = "/"
+    states: tuple[State, ...]
+    storage: dict[str, str]
+    path: str
     """Where to start, once the Dojo's address is known. `{trial}` names a trial."""
-    frozen_clock: bool = False
+    frozen_clock: bool
     """Whether the browser's clock is frozen (see `FROZEN_AFTER_JOB`)."""
-    celebrates: bool = False
+    celebrates: bool
     """Whether the page is left to celebrate the finished job (see `CELEBRATED_SCRIPT`)."""
+    frame: bool = False
+    """Whether it is the report's picture of a state, not one the docs show."""
 
 
 SHOTS: dict[str, Shot] = {}
+
+FRAME_PREFIX = "@"
+"""What the name of a state's picture starts with, which no shot's does."""
+
+
+def state(
+    name: str,
+    *,
+    after: str | None = None,
+    path: str | None = None,
+    job: Job | None = None,
+    storage: dict[str, str] | None = None,
+    frozen_clock: bool = False,
+    celebrates: bool = False,
+) -> Callable[[Callable[[Page], None]], Callable[[Page], None]]:
+    """Registers a function as the state `name`, reached from the state `after`, which has to be registered first. A root has no `after` and says which `path` to open. What a state sets (`path`, `job`, `storage`) holds for everything below it unless set again."""
+
+    def register(reach: Callable[[Page], None]) -> Callable[[Page], None]:
+        if after is not None and after not in STATES:
+            raise ValueError(f"the state {name} comes after {after}, which is not one")
+        STATES[name] = State(
+            name,
+            (reach.__doc__ or "").strip(),
+            reach,
+            after,
+            path,
+            job,
+            storage or {},
+            frozen_clock,
+            celebrates,
+        )
+        return reach
+
+    return register
+
+
+def path_to(name: str | None) -> tuple[State, ...]:
+    """The states from the root down to `name`, in the order they are gone through."""
+    found: list[State] = []
+    while name is not None:
+        found.append(STATES[name])
+        name = found[-1].after
+    return tuple(reversed(found))
 
 
 def shot(
     name: str,
     *,
-    job: Job = "monte-carlo",
-    path: str = "/monitor",
+    after: str,
+    path: str | None = None,
     storage: dict[str, str] | None = None,
     frozen_clock: bool = False,
-    celebrates: bool = False,
 ) -> Callable[[Runner], Runner]:
-    """Registers a function as the shot `name`, written to `<theme>-<name>.jpg`. Its docstring says what the shot shows. It is given the page, and a `save` that takes a picture of a page or an element."""
+    """Registers a function as the shot `name`, written to `<theme>/<name>.jpg`, taken from the state `after`. Its docstring says what the shot shows. It is given the page as that state left it, and a `save` that takes a picture of a page or an element."""
 
     def register(run: Runner) -> Runner:
+        states = path_to(after)
+        merged: dict[str, str] = {}
+        for step in states:
+            merged.update(step.storage)
+        merged.update(storage or {})
+        start = path or next(s.path for s in reversed(states) if s.path)
         SHOTS[name] = Shot(
             name,
-            job,
+            next((s.job for s in reversed(states) if s.job), "monte-carlo"),
             (run.__doc__ or "").strip(),
             run,
-            storage,
-            path,
-            frozen_clock,
-            celebrates,
+            states,
+            merged,
+            start,
+            frozen_clock or any(s.frozen_clock for s in states),
+            any(s.celebrates for s in states),
         )
         return run
 
@@ -896,31 +990,141 @@ def after_celebration(page: Page) -> None:
     monitor_ready(page)
 
 
-@shot("monitor-view", path="/monitor")
+# the states the shots are taken from
+
+
+def versus_control(page: Page) -> Locator:
+    """The versus control of the trial header: its switch, its range panel and Apply."""
+    return page.locator(
+        'div[class~="sm:w-70"]', has=page.locator("button.toggle")
+    ).first
+
+
+@state("monitor", path="/monitor")
+def on_monitor(page: Page) -> None:
+    """The Monitor page of the finished Monte Carlo job."""
+    monitor_ready(page)
+
+
+@state("celebrated", after="monitor", celebrates=True)
+def celebrated(page: Page) -> None:
+    """The finished job celebrated once, so its notification is in the history."""
+    after_celebration(page)
+
+
+@state("mosaic", path="/mosaic")
+def on_mosaic(page: Page) -> None:
+    """The Mosaic landing page of the Monte Carlo job."""
+    wait_ready(page)
+
+
+@state("study", path="/mosaic", job="optimize")
+def on_study(page: Page) -> None:
+    """The Mosaic landing page of the optimization job."""
+    wait_ready(page)
+
+
+@state("trial", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+def on_trial(page: Page) -> None:
+    """A trial's page with its plot drawn."""
+    plot_ready(page)
+
+
+@state("versus-on", after="trial")
+def versus_on(page: Page) -> None:
+    """Versus mode switched on and applied, so the plot holds the lines of the trials in its range."""
+    control = versus_control(page)
+    control.locator("button.toggle").click()
+    page.wait_for_timeout(400)
+    # no line of another trial is drawn until the range is applied
+    control.get_by_role("button", name="Apply").click()
+    try:
+        page.wait_for_function(
+            "() => document.querySelectorAll('#plot-area .scatterlayer .trace').length > 2",
+            timeout=30_000,
+        )
+    except PlaywrightTimeoutError as error:
+        lines = page.evaluate(
+            "document.querySelectorAll('#plot-area .scatterlayer .trace').length"
+        )
+        raise RuntimeError(
+            f"the plot still holds {lines} line(s) 30 s after Apply, so none of the other trials' lines was drawn"
+        ) from error
+    page.wait_for_timeout(900)
+
+
+@state("lab", after="trial", storage=lab_storage())
+def on_lab(page: Page) -> None:
+    """The Signal Lab open on the lab of the docs' example."""
+    lab_ready(page, SPEED_LAB)
+
+
+@state(
+    "lab-smoothed",
+    after="trial",
+    storage=lab_storage(
+        lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH)
+    ),
+)
+def on_lab_smoothed(page: Page) -> None:
+    """The Signal Lab open on the lab that smooths a signal."""
+    lab_ready(page, "box1-smoothed")
+
+
+@state(
+    "lab-spectrum",
+    after="trial",
+    storage=lab_storage(
+        lab_tab("screenshot-spectrum", "boxes/box1-spectrum", SPECTRUM_GRAPH)
+    ),
+)
+def on_lab_spectrum(page: Page) -> None:
+    """The Signal Lab open on the lab with an FFT."""
+    lab_ready(page, "box1-spectrum")
+
+
+@state(
+    "lab-broken",
+    after="trial",
+    storage=lab_storage(lab_tab("screenshot-broken", "box9-speed", BROKEN_GRAPH)),
+)
+def on_lab_broken(page: Page) -> None:
+    """The Signal Lab open on a lab with something wrong with it."""
+    lab_ready(page, "box9-speed")
+
+
+@state("morph-tab", path="/morph", job="optimize")
+def on_morph(page: Page) -> None:
+    """The Morph page with its dashboard frame loaded."""
+    wait_ready(page)
+    page.frame_locator("#optuna-iframe").locator("body").wait_for(timeout=60_000)
+    page.wait_for_timeout(4000)
+
+
+# the shots
+
+
+@shot("monitor-view", after="monitor")
 def monitor_view(page: Page, save: Save) -> None:
     """The whole Monitor page for the finished job: progress bar, the six cards, the timeline and the trial lists."""
-    monitor_ready(page)
     save(page)
 
 
-@shot("page-frame", path="/monitor")
+@shot("page-frame", after="monitor")
 def page_frame(page: Page, save: Save) -> None:
     """The header every page shares: the tool tabs, the toolbar, and the job's owner and workdir."""
-    monitor_ready(page)
     save(page.locator("header"))
 
 
-@shot("monitor-timeline", path="/monitor")
+@shot("monitor-timeline", after="monitor")
 def monitor_timeline(page: Page, save: Save) -> None:
     """The Progress Over Time chart: how many trials were pending, running and finished in each stretch of the job."""
-    monitor_ready(page)
     save(page.locator("section:has(#timeline-chart)"))
 
 
-@shot("notifications", path="/monitor", celebrates=True)
+@shot("notifications", after="celebrated")
 def notifications(page: Page, save: Save) -> None:
     """The notification history opened from the bell, holding the message the job's completion added, with the bell that opens it."""
-    after_celebration(page)
     bell = page.locator('button[title="Notification history"]')
     bell.click()
     page.wait_for_timeout(500)
@@ -930,10 +1134,9 @@ def notifications(page: Page, save: Save) -> None:
     save(bell, panel)
 
 
-@shot("trial-list", path="/mosaic")
+@shot("trial-list", after="mosaic")
 def trial_list(page: Page, save: Save) -> None:
     """The top of the Mosaic landing page: the header, and a tile for every trial, colored by how it ended."""
-    wait_ready(page)
     page.wait_for_selector('a[href^="/mosaic/trial_"]')
     page.wait_for_timeout(500)
     # the statistics under the tiles have shots of their own
@@ -942,7 +1145,6 @@ def trial_list(page: Page, save: Save) -> None:
 
 def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
     """A section of the Mosaic's statistics, by its name in the table of contents, once each of `drawn` (selectors within it) is on the page. The statistics are read from every trial after the page is ready."""
-    wait_ready(page)
     panel = page.locator(f'section[data-toc="{name}"]')
     for selector in drawn:
         panel.locator(selector).first.wait_for(timeout=60_000)
@@ -952,8 +1154,7 @@ def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
 
 @shot(
     "optimization",
-    job="optimize",
-    path="/mosaic",
+    after="study",
     # the job is short, so more trials are averaged than the thirtieth of them the page would take
     storage={
         "mojo:mosaic:optimization": json.dumps(
@@ -976,8 +1177,7 @@ def optimization_scores(page: Page, save: Save) -> None:
 
 @shot(
     "pareto-front",
-    job="optimize",
-    path="/mosaic",
+    after="study",
     # the two metrics the objective trades against each other, not the score against one of them
     storage={
         "mojo:mosaic:pareto": json.dumps(
@@ -996,7 +1196,7 @@ def pareto_front(page: Page, save: Save) -> None:
 
 @shot(
     "input-distributions",
-    path="/mosaic",
+    after="mosaic",
     storage={"mojo:input-distribution": "input:pz_stiffness"},
 )
 def input_distributions(page: Page, save: Save) -> None:
@@ -1008,7 +1208,7 @@ def input_distributions(page: Page, save: Save) -> None:
     )
 
 
-@shot("requirements", path="/mosaic")
+@shot("requirements", after="mosaic")
 def requirements(page: Page, save: Save) -> None:
     """The Mosaic's Requirements section: how many are met, what meeting one takes of the trials counted, a verdict for each, and the choice to count the errored trial."""
     save(statistics_section(page, "Requirements", "tbody tr"))
@@ -1016,7 +1216,7 @@ def requirements(page: Page, save: Save) -> None:
 
 @shot(
     "correlations",
-    path="/mosaic",
+    after="mosaic",
     storage={
         "mojo:correlation-pair": json.dumps(
             {"input": "input:pz_stroke", "output": "metric:spin_rate"}
@@ -1035,7 +1235,7 @@ def correlations(page: Page, save: Save) -> None:
 
 @shot(
     "rules-of-thumb",
-    path="/mosaic",
+    after="mosaic",
     storage={"mojo:rule-output": "metric:spin_rate"},
 )
 def rules_of_thumb(page: Page, save: Save) -> None:
@@ -1045,7 +1245,7 @@ def rules_of_thumb(page: Page, save: Save) -> None:
 
 @shot(
     "input-pairs",
-    path="/mosaic",
+    after="mosaic",
     storage={
         "mojo:input-pairs": json.dumps(
             {
@@ -1064,7 +1264,7 @@ def input_pairs(page: Page, save: Save) -> None:
 
 @shot(
     "metric-bounds",
-    path="/mosaic",
+    after="mosaic",
     storage={"mojo:metric-bounds": json.dumps({"metric": "metric:spin_rate"})},
 )
 def metric_bounds(page: Page, save: Save) -> None:
@@ -1072,36 +1272,21 @@ def metric_bounds(page: Page, save: Save) -> None:
     save(statistics_section(page, "Metric Bounds", "#metric-histogram-chart .main-svg"))
 
 
-@shot(
-    "mosaic-view",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_config(),
-)
+@shot("mosaic-view", after="trial")
 def mosaic_view(page: Page, save: Save) -> None:
     """A trial's page: the header with the trial navigation and versus, the signal selectors, and the plot with its sidebar."""
-    plot_ready(page)
     save(page)
 
 
-@shot(
-    "plot-tabs",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_tabs_storage(),
-)
+@shot("plot-tabs", after="trial", storage=plot_tabs_storage())
 def plot_tabs(page: Page, save: Save) -> None:
     """The tab strip above the selectors, with three plots open and the button that reopens a closed one."""
-    plot_ready(page)
     save(page.locator('div[data-toc="Plot"]'))
 
 
-@shot(
-    "selector-bar",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_config(),
-)
+@shot("selector-bar", after="trial")
 def selector_bar(page: Page, save: Save) -> None:
     """The selector bar with the Y-axes dropdown open, and the signals that were chosen as chips in its ribbon."""
-    plot_ready(page)
     ribbon = page.locator(
         "div.card.flex-col", has=page.get_by_text("Y-Axes", exact=True)
     ).last
@@ -1115,10 +1300,9 @@ def selector_bar(page: Page, save: Save) -> None:
     save(ribbon, menu)
 
 
-@shot("signal-config", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("signal-config", after="trial")
 def signal_config(page: Page, save: Save) -> None:
     """A signal's own settings (label, width, style and its filter stack) opened from its chip in the ribbon, with the chip."""
-    plot_ready(page)
     # the chip's name is the button that opens the signal's settings
     chip = page.locator("button", has_text=KE_SIGNALS[0]).first
     chip.click()
@@ -1126,30 +1310,10 @@ def signal_config(page: Page, save: Save) -> None:
     save(chip, popover(page, KE_SIGNALS[0]))
 
 
-@shot("versus", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("versus", after="versus-on")
 def versus(page: Page, save: Save) -> None:
-    """Versus mode switched on and applied, so the plot holds the lines of the trials in its range, with the trial header that holds the versus control, its range panel open, and the plot."""
-    plot_ready(page)
-    control = page.locator(
-        'div[class~="sm:w-70"]', has=page.locator("button.toggle")
-    ).first
-    control.locator("button.toggle").click()
-    page.wait_for_timeout(400)
-    # no line of another trial is drawn until the range is applied
-    control.get_by_role("button", name="Apply").click()
-    try:
-        page.wait_for_function(
-            "() => document.querySelectorAll('#plot-area .scatterlayer .trace').length > 2",
-            timeout=30_000,
-        )
-    except PlaywrightTimeoutError as error:
-        lines = page.evaluate(
-            "document.querySelectorAll('#plot-area .scatterlayer .trace').length"
-        )
-        raise RuntimeError(
-            f"the plot still holds {lines} line(s) 30 s after Apply, so none of the other trials' lines was drawn"
-        ) from error
-    page.wait_for_timeout(900)
+    """Versus mode, with the lines of the trials in its range: the trial header that holds the versus control, its range panel open, and the plot."""
+    control = versus_control(page)
     control.get_by_text("VS.", exact=False).first.click()
     panel = control.locator("div.panel:visible").first
     panel.wait_for(state="visible")
@@ -1161,42 +1325,30 @@ def versus(page: Page, save: Save) -> None:
     save(trial_header, panel, plot_card(page))
 
 
-@shot("plot-editor", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("plot-editor", after="trial")
 def plot_editor(page: Page, save: Save) -> None:
     """The Plot Editor panel with the sidebar button that opens it: gridlines, line mode, interpolation, hover, legend, plot type, point limit, units, scales, ranges and titles."""
-    plot_ready(page)
     button = click_sidebar(page, "Edit Plot Configuration")
     save(button, popover(page, "Plot Editor"))
 
 
-@shot(
-    "notes-editor",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_config({"annotations": NOTES}),
-)
+@shot("notes-editor", after="trial", storage=plot_config({"annotations": NOTES}))
 def notes_editor(page: Page, save: Save) -> None:
     """The Notes Editor listing two notes, with the plot that draws them at their coordinates and the sidebar button that opens the editor."""
-    plot_ready(page)
     button = click_sidebar(page, "Manage Notes")
     save(plot_card(page), button, popover(page, "Notes Editor"))
 
 
-@shot(
-    "shapes-editor",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_config({"shapes": SHAPES}),
-)
+@shot("shapes-editor", after="trial", storage=plot_config({"shapes": SHAPES}))
 def shapes_editor(page: Page, save: Save) -> None:
     """The Shapes Editor with the plot's three shapes (a vertical line, a horizontal line and a rectangle) drawn on the plot, and the sidebar button that opens the editor."""
-    plot_ready(page)
     button = click_sidebar(page, "Manage Shapes")
     save(plot_card(page), button, popover(page, "Shapes Editor"))
 
 
-@shot("profiles", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("profiles", after="trial")
 def profiles(page: Page, save: Save) -> None:
     """The Saved Profiles panel with one profile saved, in a folder, with the sidebar button that opens it."""
-    plot_ready(page)
     button = click_sidebar(page, "Saved Profiles")
     panel = popover(page, "Saved Profiles")
     panel.get_by_placeholder("name or folder/name").fill("springs/kinetic-energy")
@@ -1205,41 +1357,35 @@ def profiles(page: Page, save: Save) -> None:
     save(button, panel)
 
 
-@shot("share", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("share", after="trial")
 def share(page: Page, save: Save) -> None:
     """The Share panel: copy a link to the current tab, or add a tab from a link, with the sidebar button that opens it."""
-    plot_ready(page)
     button = click_sidebar(page, "Share")
     save(button, popover(page, "Share"))
 
 
-@shot("export-options", path=f"/mosaic/{TRIAL_PLAIN}", storage=plot_config())
+@shot("export-options", after="trial")
 def export_options(page: Page, save: Save) -> None:
     """The Export Options panel: the image formats, the filtered CSV, the config JSON, the column manifest and the chat history, with the sidebar button that opens it."""
-    plot_ready(page)
+    # the recording shows around the panel, and playing it differs between the two themes
+    hold_video(page)
     button = click_sidebar(page, "Download Data or Image")
     save(button, popover(page, "Export Options"))
 
 
-@shot(
-    "polar",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage=plot_config({"plotType": "polar"}),
-)
+@shot("polar", after="trial", storage=plot_config({"plotType": "polar"}))
 def polar(page: Page, save: Save) -> None:
     """The plot drawn as a polar chart, with the x signal as the angle."""
-    plot_ready(page)
     save(page.locator("#plot-area"))
 
 
 @shot(
     "trendify-script",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={**plot_config(), "mojo:json-editor:tab": "python"},
+    after="trial",
+    storage={"mojo:json-editor:tab": "python"},
 )
 def trendify_script(page: Page, save: Save) -> None:
     """The Configuration section under the plot on its Trendify (Python) tab: the plot written as a function, beside the JSON tab."""
-    plot_ready(page)
     panel = page.locator('div[data-toc="Configuration"]')
     panel.scroll_into_view_if_needed()
     # the script is asked of the server once the tab shows, and the editor that holds it is loaded on first use
@@ -1252,12 +1398,12 @@ def trendify_script(page: Page, save: Save) -> None:
 
 @shot(
     "distributions",
+    after="trial",
     path=f"/mosaic/{TRIAL_SAMPLED}",
-    storage={**plot_config(), "mojo:dists:open": "1"},
+    storage={"mojo:dists:open": "1"},
 )
 def distributions(page: Page, save: Save) -> None:
     """The Distributions table of a trial with sampled values, with the tooltip of one parameter's distribution and where this trial's draw falls in it."""
-    plot_ready(page)
     panel = section(page, "Distributions")
     page.get_by_text("pz_stiffness", exact=True).first.wait_for()
     # the section at the top of the window, so it and the tooltip under a row are both on screen
@@ -1273,40 +1419,24 @@ def distributions(page: Page, save: Save) -> None:
 
 @shot(
     "animation",
-    path=f"/mosaic/{TRIAL_PLAIN}",
+    after="trial",
     storage={
-        **plot_config(),
         "mojo:media:show-line": "1",
         "mojo:media:show-frames": "1",
     },
 )
 def animation(page: Page, save: Save) -> None:
     """The Animation panel showing the trial's recording at a fixed time, with its playback line and frame markers on the plot above."""
-    plot_ready(page)
     panel = section(page, "Animation")
     panel.scroll_into_view_if_needed()
-    # the recording is a video once its WebM is ready, which takes a few seconds the first time it is asked for
-    page.wait_for_function(
-        "() => { const v = document.getElementById('media-video-player'); return !!v && v.offsetParent !== null && v.readyState >= 2; }",
-        timeout=90_000,
-    )
-    # a fixed time, paused, so the picture is the same frame every run
-    page.evaluate(
-        "() => new Promise((resolve) => { const v = document.getElementById('media-video-player'); v.pause(); v.addEventListener('seeked', () => resolve(true), { once: true }); v.currentTime = 1.0; })"
-    )
-    page.wait_for_timeout(900)
+    hold_video(page)
     plot = page.locator("#plot-area").locator("xpath=..")
     save(plot, panel)
 
 
-@shot(
-    "trial-execution",
-    path=f"/mosaic/{TRIAL_FAILED}",
-    storage=plot_config(),
-)
+@shot("trial-execution", after="trial", path=f"/mosaic/{TRIAL_FAILED}")
 def trial_execution(page: Page, save: Save) -> None:
     """Trial Execution for a trial that failed a requirement: the time of each step and each requirement's verdict."""
-    plot_ready(page)
     panel = section(page, "Trial Execution")
     page.get_by_text("peak_force_in_limits").first.wait_for()
     panel.scroll_into_view_if_needed()
@@ -1316,13 +1446,12 @@ def trial_execution(page: Page, save: Save) -> None:
 
 @shot(
     "trial-logs",
+    after="trial",
     path=f"/mosaic/{TRIAL_ERROR}",
-    storage=plot_config(),
     frozen_clock=True,
 )
 def trial_logs(page: Page, save: Save) -> None:
     """The Logs table of the trial that raised an error, with the error's entry."""
-    plot_ready(page)
     panel = section(page, "Logs")
     page.get_by_text("simulated sensor fault").first.wait_for()
     panel.scroll_into_view_if_needed()
@@ -1332,7 +1461,6 @@ def trial_logs(page: Page, save: Save) -> None:
 
 def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
     """Waits for the Signal Lab to open on the tab `name`, with `saved_labs` (see `seed_labs`) in its list, and lays its nodes out with Format as a user would. Format leaves notes where they are, so each graph puts them where they fit the formatted layout."""
-    plot_ready(page)
     page.wait_for_selector("text=Signal Lab", timeout=10_000)
     page.get_by_text(name, exact=True).first.wait_for()
     # the page's own scrollbar track would show as a band beside the overlay
@@ -1354,105 +1482,58 @@ def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
 
 @shot(
     "signal-lab",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={
-        **plot_config(),
-        **lab_storage(
-            lab_tab("screenshot-lab", SPEED_LAB, LAB_GRAPH),
-            lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH),
-        ),
-    },
+    after="lab",
+    storage=lab_storage(
+        lab_tab("screenshot-lab", SPEED_LAB, LAB_GRAPH),
+        lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH),
+    ),
 )
 def signal_lab(page: Page, save: Save) -> None:
     """The Signal Lab open on a lab (the speed of `box1` in centimeters per second: Signal In, Scale and Signal Out, an Inspector drawing the result and a Note), with its toolbar, its two tabs and the list of saved labs."""
-    lab_ready(page, SPEED_LAB)
     save(page)
 
 
-@shot(
-    "signal-lab-add-node",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={**plot_config(), **lab_storage()},
-)
+@shot("signal-lab-add-node", after="lab")
 def signal_lab_add_node(page: Page, save: Save) -> None:
     """The list of nodes searched for `greater`, which finds Compare set to `gt`, with what that node does and what each of its choices means beside it."""
-    lab_ready(page, SPEED_LAB)
     page.locator('button[title^="Add node"]').click()
     page.get_by_placeholder("Search by name or by what it does").fill("greater")
     page.wait_for_timeout(900)
     save(page)
 
 
-@shot(
-    "signal-lab-inspector",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={
-        **plot_config(),
-        **lab_storage(
-            lab_tab("screenshot-smoothed", "boxes/box1-smoothed", SMOOTHING_GRAPH)
-        ),
-    },
-)
+@shot("signal-lab-inspector", after="lab-smoothed")
 def signal_lab_inspector(page: Page, save: Save) -> None:
     """A lab that smooths the acceleration of `box1`, with an Inspector drawing the raw and the smoothed signal over each other, and a Note beside it."""
-    lab_ready(page, "box1-smoothed")
     save(page)
 
 
-@shot(
-    "signal-lab-spectrum",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={
-        **plot_config(),
-        **lab_storage(
-            lab_tab("screenshot-spectrum", "boxes/box1-spectrum", SPECTRUM_GRAPH)
-        ),
-    },
-)
+@shot("signal-lab-spectrum", after="lab-spectrum")
 def signal_lab_spectrum(page: Page, save: Save) -> None:
     """An FFT node whose amplitude is wired to an Inspector, which draws the spectrum of the rotational kinetic energy of `box1` against frequency."""
-    lab_ready(page, "box1-spectrum")
     save(page)
 
 
-@shot(
-    "signal-lab-find",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={**plot_config(), **lab_storage()},
-)
+@shot("signal-lab-find", after="lab")
 def signal_lab_find(page: Page, save: Save) -> None:
     """Find open over the nodes of the lab, with the nodes that match a word."""
-    lab_ready(page, SPEED_LAB)
     page.locator('button[title^="Find a node"]').click()
     page.get_by_placeholder("Find a node...").fill("speed")
     page.wait_for_timeout(700)
     save(page)
 
 
-@shot(
-    "signal-lab-problems",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={
-        **plot_config(),
-        **lab_storage(lab_tab("screenshot-broken", "box9-speed", BROKEN_GRAPH)),
-    },
-)
+@shot("signal-lab-problems", after="lab-broken")
 def signal_lab_problems(page: Page, save: Save) -> None:
     """A lab with a signal the trial does not have and a node with nothing wired to it, the marks on those nodes and the list of problems from the toolbar."""
-    lab_ready(page, "box9-speed")
     page.locator('button[title="Problems"]').click()
     page.wait_for_timeout(700)
     save(page)
 
 
-@shot(
-    "signal-lab-lineage",
-    path=f"/mosaic/{TRIAL_PLAIN}",
-    storage={**plot_config(), **lab_storage()},
-)
+@shot("signal-lab-lineage", after="lab")
 def signal_lab_lineage(page: Page, save: Save) -> None:
     """The lineage of `box1-speed`: the signal it is built from and the saved lab that is built on it."""
-    lab_ready(page, SPEED_LAB)
     page.locator('button[title="Lineage"]').click()
     page.get_by_text("Used by").first.wait_for(timeout=10_000)
     page.wait_for_timeout(700)
@@ -1461,9 +1542,8 @@ def signal_lab_lineage(page: Page, save: Save) -> None:
 
 @shot(
     "sensai-chat",
-    path=f"/mosaic/{TRIAL_PLAIN}",
+    after="trial",
     storage={
-        **plot_config(),
         "sensai-open": "1",
         "sensai-pinned": "1",
         "sensai-tabs": json.dumps(
@@ -1512,7 +1592,6 @@ def signal_lab_lineage(page: Page, save: Save) -> None:
 )
 def sensai_chat(page: Page, save: Save) -> None:
     """The SensAI chat window open and pinned, with an answer and the tool calls behind it."""
-    plot_ready(page)
     page.wait_for_selector("text=Which trials failed a requirement", timeout=10_000)
     # every other shot hides the button (see `PAGE_CSS`), and here it is part of what is shown
     page.add_style_tag(
@@ -1522,10 +1601,9 @@ def sensai_chat(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("settings-panel", path="/monitor")
+@shot("settings-panel", after="monitor")
 def settings_panel(page: Page, save: Save) -> None:
     """The settings panel over the page it dims and blurs, on its first section, with the description of the field under the mouse in the bar at the bottom."""
-    monitor_ready(page)
     page.locator('button[title="Settings"]').click()
     page.wait_for_selector("text=Global MuJoCo Mojo configuration", timeout=10_000)
     page.get_by_text("Parallel Processes", exact=True).hover()
@@ -1533,12 +1611,9 @@ def settings_panel(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("morph", job="optimize", path="/morph")
+@shot("morph", after="morph-tab")
 def morph(page: Page, save: Save) -> None:
     """The Morph tab: Optuna Dashboard showing the study of the optimization job, from the header to the bottom of the dashboard, without the footer."""
-    wait_ready(page)
-    page.frame_locator("#optuna-iframe").locator("body").wait_for(timeout=60_000)
-    page.wait_for_timeout(4000)
     save(page.locator("header"), page.locator("#optuna-iframe"), in_view=True)
 
 
@@ -1612,20 +1687,54 @@ def save_change_picture(new: Path, old: Path, target: Path) -> None:
     picture.save(target)
 
 
-def replace_changed(taken: Path, docs: Path, changes: Path | None = None) -> list[str]:
-    """Copies each image in `taken` into `docs` when `docs` has none by that name or has one that `differs`, and returns the names it copied. An image that did not change is not touched, so git sees nothing. With `changes`, that folder is emptied of the pictures of an earlier run and gets one (`save_change_picture`) for each image that replaced another, named after it, so it shows what this run changed."""
-    if changes is not None:
-        for stale in changes.glob("*.png"):
-            stale.unlink()
+def replace_changed(taken: Path, docs: Path) -> list[str]:
+    """Copies each image in `taken` into `docs` when `docs` has none at that path or has one that `differs`, and returns the paths it copied, relative to `docs`. An image that did not change is not touched, so git sees nothing."""
     copied: list[str] = []
-    for image in sorted(taken.glob("*.jpg")):
-        target = docs / image.name
+    for image in sorted(taken.rglob("*.jpg")):
+        name = image.relative_to(taken)
+        target = docs / name
         if not target.exists() or differs(image, target):
-            if changes is not None and target.exists():
-                save_change_picture(image, target, changes / f"{image.stem}.png")
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(image, target)
-            copied.append(image.name)
+            copied.append(name.as_posix())
     return copied
+
+
+def committed(image: Path) -> bytes | None:
+    """What `image` holds in the last commit, or None when the commit does not have it."""
+    git = shutil.which("git")
+    if git is None:
+        return None
+    found = subprocess.run(  # noqa: S603, a read-only git query
+        [git, "cat-file", "blob", f"HEAD:./{image.name}"],
+        cwd=image.parent,
+        capture_output=True,
+        check=False,
+    )
+    return found.stdout if found.returncode == 0 else None
+
+
+def compare_with_commit(
+    docs: Path, changes: Path, names: list[str]
+) -> tuple[list[str], list[str]]:
+    """Compares the images `names` of `docs` with what the last commit holds, so a change stays in the report until it is committed, however often the script has run since. Returns the names that `differs`, then the ones the commit does not have. Each that differs gets its committed image under `changes/before/` and a picture of what changed (`save_change_picture`)."""
+    changed: list[str] = []
+    new: list[str] = []
+    for name in names:
+        image = docs / name
+        old = committed(image)
+        if old is None:
+            new.append(name)
+            continue
+        kept = changes / BEFORE / name
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(old)
+        if not differs(image, kept):
+            kept.unlink()
+            continue
+        save_change_picture(image, kept, (changes / name).with_suffix(".png"))
+        changed.append(name)
+    return changed, new
 
 
 @dataclass
@@ -1686,6 +1795,23 @@ class Session:
     home: Path
     now: datetime
     """The time a shot with a frozen clock sees (see `FROZEN_AFTER_JOB`)."""
+    steps: Path | None
+    """Where the pictures of the states go, for the report."""
+
+
+def show_theme(page: Page, theme: Theme) -> None:
+    """Puts the open page into `theme` as picking it in the header would, but without a click, which would close whatever is open. Does nothing when it already shows it."""
+    if page.evaluate("document.documentElement.classList.contains('dark')") == (
+        theme == "dark"
+    ):
+        return
+    page.emulate_media(color_scheme=theme)
+    page.evaluate("theme => Alpine.store('dojo').setTheme(theme)", theme)
+    page.wait_for_function(
+        "() => !document.documentElement.hasAttribute('data-theme-switching')"
+    )
+    # plots and canvases redraw on the change, and tell nobody when they have
+    page.wait_for_timeout(THEME_SETTLE_MS)
 
 
 def crop_area(
@@ -1711,13 +1837,19 @@ def box_of(item: Locator) -> FloatRect:
     return box
 
 
-def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
-    """Takes one shot in one theme and writes its image, closing the browser context afterward. A shot that fails says what the page reported while it ran."""
-    target = session.out / f"{theme}-{chosen.name}.jpg"
+def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None:
+    """Takes one shot, going through its states once and writing an image in each of `themes`, then closes the browser context. A shot that fails says what the page reported while it ran."""
+    root = session.out
+    if chosen.frame:
+        if session.steps is None:
+            raise ValueError(f"{chosen.name} is for the report, which is not written")
+        root = session.steps
+    stem = chosen.name.removeprefix(FRAME_PREFIX)
+    targets = {theme: root / theme / f"{stem}.jpg" for theme in themes}
     reset_saved_state(session.home)
     context, page = new_page(
         session.browser,
-        theme,
+        themes[0],
         chosen.storage,
         session.scale,
         session.now if chosen.frozen_clock else None,
@@ -1727,6 +1859,16 @@ def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
     log.attach(page)
 
     def save(what: Page | Locator, *also: Locator, in_view: bool = False) -> None:
+        for theme, target in targets.items():
+            show_theme(page, theme)
+            picture(target, what, also, in_view)
+
+    def picture(
+        target: Path,
+        what: Page | Locator,
+        also: tuple[Locator, ...],
+        in_view: bool,
+    ) -> None:
         if isinstance(what, Page):
             what.screenshot(
                 path=target,
@@ -1765,8 +1907,13 @@ def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
     try:
         # `commit` is the answer arriving, and every shot then waits for what it needs (the page drawn, a plot, a panel) with a limit of its own, so a page whose load event is slow does not fail a shot that does not need it
         page.goto(session.base_url + chosen.path, wait_until="commit")
+        for step in chosen.states:
+            try:
+                step.reach(page)
+            except Exception as error:
+                raise RuntimeError(f"at the state {step.name}: {error}") from error
         chosen.run(page, save)
-        if not target.exists():
+        if not all(target.exists() for target in targets.values()):
             raise RuntimeError("the shot ran but saved nothing")
     except Exception as error:
         raise RuntimeError(f"{error}{log.report(page)}") from error
@@ -1774,18 +1921,18 @@ def take_once(session: Session, chosen: Shot, theme: Theme) -> None:
         context.close()
 
 
-def take(session: Session, chosen: Shot, theme: Theme) -> None:
-    """Takes one shot in one theme, again if it fails (see `ATTEMPTS`), and raises what the last try reported if it fails every time."""
+def take(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None:
+    """Takes one shot, again if it fails (see `ATTEMPTS`), and raises what the last try reported if it fails every time."""
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            take_once(session, chosen, theme)
+            take_once(session, chosen, themes)
             return
         except Exception as error:
             if attempt == ATTEMPTS:
                 raise
             reason = str(error).strip().splitlines()[0] if str(error).strip() else ""
             print(
-                f"retrying {theme}-{chosen.name} (try {attempt} failed: {reason})",
+                f"retrying {chosen.name} (try {attempt} failed: {reason})",
                 file=sys.stderr,
                 flush=True,
             )
@@ -1801,7 +1948,7 @@ def default_workers() -> int:
 
 
 def partition(shots: list[Shot], parts: int) -> list[list[Shot]]:
-    """`shots` dealt out to at most `parts` groups in turn, none of them empty. A shot goes to one group with both of its themes, so one Dojo and one home take its two pictures one after the other: the profiles shot saves a profile on the server, and two of them at once would find each other's."""
+    """`shots` dealt out to at most `parts` groups in turn, none of them empty."""
     return [group for group in (shots[i::parts] for i in range(parts)) if group]
 
 
@@ -1810,6 +1957,7 @@ def shoot(
     chosen_shots: list[Shot],
     themes: tuple[Theme, ...],
     taken: Path,
+    steps: Path | None,
     scratch: Path,
     env: dict[str, str],
 ) -> list[str]:
@@ -1835,27 +1983,95 @@ def shoot(
                     args.scale,
                     scratch / "home",
                     finished + FROZEN_AFTER_JOB,
+                    steps,
                 )
                 for chosen in group:
-                    for theme in themes:
-                        try:
-                            take(session, chosen, theme)
-                            print(f"wrote {theme}-{chosen.name}.jpg", flush=True)
-                        except Exception as error:
-                            failures.append(f"{theme}-{chosen.name}: {error}")
-                            print(
-                                f"FAILED {theme}-{chosen.name}: {error}",
-                                file=sys.stderr,
-                                flush=True,
-                            )
+                    try:
+                        take(session, chosen, themes)
+                        print(f"wrote {chosen.name}", flush=True)
+                    except Exception as error:
+                        failures.append(f"{chosen.name}: {error}")
+                        print(
+                            f"FAILED {chosen.name}: {error}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
         browser.close()
     return failures
+
+
+def frames() -> list[Shot]:
+    """A picture of each state for the report, as a shot of the whole window that stops there."""
+    found: list[Shot] = []
+    for name, step in STATES.items():
+        states = path_to(name)
+        merged: dict[str, str] = {}
+        for one in states:
+            merged.update(one.storage)
+        found.append(
+            Shot(
+                FRAME_PREFIX + name,
+                next((s.job for s in reversed(states) if s.job), "monte-carlo"),
+                step.describe,
+                lambda page, save: save(page),
+                states,
+                merged,
+                next(s.path for s in reversed(states) if s.path),
+                any(s.frozen_clock for s in states),
+                any(s.celebrates for s in states),
+                frame=True,
+            )
+        )
+    return found
+
+
+def report_nodes(taken: list[Shot]) -> list[Node]:
+    """The tree the report draws: the states that `taken` went through, and its shots."""
+    reached = {step.name for one in taken for step in one.states}
+    nodes = [
+        Node(
+            f"state:{f.states[-1].name}",
+            "state",
+            f.states[-1].name,
+            f"state:{f.states[-2].name}" if len(f.states) > 1 else None,
+            f.describe,
+            f.path,
+            f.job,
+        )
+        for f in frames()
+        if f.states[-1].name in reached
+    ]
+    nodes += [
+        Node(
+            f"shot:{one.name}",
+            "shot",
+            one.name,
+            f"state:{one.states[-1].name}",
+            one.describe,
+            one.path,
+            one.job,
+        )
+        for one in taken
+        if not one.frame
+    ]
+    return nodes
+
+
+def failed_nodes(failures: list[str]) -> dict[str, str]:
+    """Why each node of the report failed, from lines of `<shot>: <error>`."""
+    found: dict[str, str] = {}
+    for line in failures:
+        name, _, error = line.partition(": ")
+        kind = "state" if name.startswith(FRAME_PREFIX) else "shot"
+        found[f"{kind}:{name.removeprefix(FRAME_PREFIX)}"] = error
+    return found
 
 
 def run_workers(
     args: argparse.Namespace,
     chosen_shots: list[Shot],
     taken: Path,
+    steps: Path | None,
     scratch: Path,
     env: dict[str, str],
 ) -> list[str]:
@@ -1876,6 +2092,9 @@ def run_workers(
                 *[s.name for s in group],
                 "--out",
                 str(taken),
+                # the parent compares and writes the report, so a worker only takes pictures
+                "--no-changed-only",
+                *(["--steps-dir", str(steps)] if steps else []),
                 "--scale",
                 str(args.scale),
                 "--cache-dir",
@@ -1951,8 +2170,9 @@ def main(argv: list[str] | None = None) -> int:
         "--changes-dir",
         type=Path,
         default=CHANGES,
-        help="with --changed-only, where to put a picture of the pixels that changed in each replaced image, cyan for new and rose for old on black (emptied first)",
+        help="with --changed-only, where to put the report: the tree of states and shots, and a picture of the pixels that changed in each image since the last commit, cyan for new and rose for old on black (emptied first)",
     )
+    parser.add_argument("--steps-dir", type=Path, help=argparse.SUPPRESS)
     parser.add_argument(
         "--refresh-jobs",
         action="store_true",
@@ -1967,21 +2187,30 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.list:
         for name, chosen in SHOTS.items():
-            print(f"{name:20} {chosen.job:12} {chosen.describe}")
+            after = " > ".join(step.name for step in chosen.states)
+            print(f"{name:20} {chosen.job:12} {after:28} {chosen.describe}")
         return 0
     if args.export_labs:
         for path in export_labs():
             print(path)
         return 0
 
-    unknown = sorted(set(args.only or []) - SHOTS.keys())
+    catalog = SHOTS | {f.name: f for f in frames()}
+    unknown = sorted(set(args.only or []) - catalog.keys())
     if unknown:
         parser.error(f"unknown shot(s): {', '.join(unknown)} (see --list)")
     if args.workers < 1:
         parser.error("--workers must be at least 1")
-    chosen_shots = [SHOTS[n] for n in (args.only or SHOTS)]
+    chosen_shots = [catalog[n] for n in (args.only or SHOTS)]
     themes: tuple[Theme, ...] = (args.theme,) if args.theme else THEMES
     args.out.mkdir(parents=True, exist_ok=True)
+
+    steps: Path | None = args.steps_dir
+    if args.changed_only:
+        clear_report(args.changes_dir, THEMES)
+        steps = args.changes_dir / STEPS
+        reached = {step.name for s in chosen_shots for step in s.states}
+        chosen_shots += [f for f in frames() if f.states[-1].name in reached]
 
     # the home holds nothing but what the Dojo saves while serving, so it is made fresh every run
     scratch = Path(tempfile.mkdtemp(prefix="dojo-shots-"))
@@ -1994,13 +2223,31 @@ def main(argv: list[str] | None = None) -> int:
     replaced: list[str] = []
     try:
         if args.workers > 1 and len(chosen_shots) > 1:
-            failures = run_workers(args, chosen_shots, taken, scratch, env)
+            failures = run_workers(args, chosen_shots, taken, steps, scratch, env)
         else:
-            failures = shoot(args, chosen_shots, themes, taken, scratch, env)
+            failures = shoot(args, chosen_shots, themes, taken, steps, scratch, env)
         if args.failures_file:
             args.failures_file.write_text(json.dumps(failures))
         if args.changed_only:
-            replaced = replace_changed(taken, args.out, args.changes_dir)
+            replaced = replace_changed(taken, args.out)
+            names = [
+                f"{theme}/{one.name}.jpg"
+                for one in chosen_shots
+                if not one.frame
+                for theme in themes
+                if (args.out / theme / f"{one.name}.jpg").exists()
+            ]
+            changed, new = compare_with_commit(args.out, args.changes_dir, names)
+            report = write_report(
+                args.changes_dir,
+                report_nodes(chosen_shots),
+                args.out,
+                themes,
+                failed_nodes(failures),
+                changed,
+                new,
+            )
+            print(f"report: {report}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

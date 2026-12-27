@@ -120,6 +120,7 @@
     - The distribution chart popup no longer opens underneath a docked SensAI
     - A screen reader now says how wide a sidebar is on its resize handle
     - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
+    - The Mosaic's Pareto front takes the new colors when the theme changes
 - Models
     - Euler angles converted in Python to or from another orientation or `eulerseq` follow MuJoCo's convention instead of its opposite, so those results change
     - An `AxisAngle` in degrees is written correctly for a radian compiler, and `with_angle` no longer changes the original

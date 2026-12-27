@@ -11,8 +11,8 @@
 When a trial recorded a video (a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] in the [runtime script](../../workflow/runtime-script.md), saved as `.mp4`, `.webm` or `.gif`), the **Animation** panel plays it beside your plot. If the trial recorded more than one video, pick one from the list beside the title.
 
 <figure markdown="span">
-    ![Animation panel](../../../assets/user-guides/light-animation.jpg#only-light){ width="85%" height="auto" }
-    ![Animation panel](../../../assets/user-guides/dark-animation.jpg#only-dark){ width="85%" height="auto" }
+    ![Animation panel](../../../assets/user-guides/light/animation.jpg#only-light){ width="85%" height="auto" }
+    ![Animation panel](../../../assets/user-guides/dark/animation.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Animation</b> panel playing a trial's recording, with its playback line and frame markers drawn on the plot above.</figcaption>
 </figure>
 
@@ -37,8 +37,8 @@ The plot line belongs to the video and moves with it. For a line that stays wher
 A trial's inputs are drawn from the [distributions](../../workflow/generate-script.md) you sampled in the generate script. The **Distributions** panel lists every one of them with the value this trial drew, so you can tell whether a trial that behaved oddly drew something unusual.
 
 <figure markdown="span">
-    ![Distributions panel](../../../assets/user-guides/light-distributions.jpg#only-light){ width="85%" height="auto" }
-    ![Distributions panel](../../../assets/user-guides/dark-distributions.jpg#only-dark){ width="85%" height="auto" }
+    ![Distributions panel](../../../assets/user-guides/light/distributions.jpg#only-light){ width="85%" height="auto" }
+    ![Distributions panel](../../../assets/user-guides/dark/distributions.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Distributions</b> table. Hovering a row shows the shape of its distribution and where this trial's draw fell.</figcaption>
 </figure>
 
@@ -65,8 +65,8 @@ A job with no distributions has no panel.
 The **Trial Execution** panel shows how the trial itself ran, and carries a badge with its outcome (`SUCCESS`, `FAILURE`, `TERMINATED`, `ERROR` or `INCOMPLETE`, see [Requirements](../requirements/requirements.md#completion-states)).
 
 <figure markdown="span">
-    ![Trial execution panel](../../../assets/user-guides/light-trial-execution.jpg#only-light){ width="85%" height="auto" }
-    ![Trial execution panel](../../../assets/user-guides/dark-trial-execution.jpg#only-dark){ width="85%" height="auto" }
+    ![Trial execution panel](../../../assets/user-guides/light/trial-execution.jpg#only-light){ width="85%" height="auto" }
+    ![Trial execution panel](../../../assets/user-guides/dark/trial-execution.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Trial Execution</b> panel of a trial that failed a requirement.</figcaption>
 </figure>
 
@@ -87,8 +87,8 @@ A requirement that comes from a [metric](../requirements/requirements.md#metrics
 Every trial writes its own log, `mojo.log`, in its folder: what it did, any warnings, and for an error the exception with its full traceback. The **Logs** panel shows it as a table, so you do not have to open the file.
 
 <figure markdown="span">
-    ![Logs panel](../../../assets/user-guides/light-trial-logs.jpg#only-light){ width="85%" height="auto" }
-    ![Logs panel](../../../assets/user-guides/dark-trial-logs.jpg#only-dark){ width="85%" height="auto" }
+    ![Logs panel](../../../assets/user-guides/light/trial-logs.jpg#only-light){ width="85%" height="auto" }
+    ![Logs panel](../../../assets/user-guides/dark/trial-logs.jpg#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Logs</b> of a trial that raised an error, including the entry with the error.</figcaption>
 </figure>
 
