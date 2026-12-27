@@ -13,6 +13,7 @@
 <div data-tour-area="Signal Lab"
      data-tour-opener="Open Signal Lab"
      x-show="labOpen"
+     :data-covers-window="labOpen"
      data-tour-when=""
      x-transition:enter="transition-opacity duration-150"
      x-transition:enter-start="opacity-0"
@@ -864,7 +865,7 @@
                          data-tour="Lab canvas"
                          data-about="Holds the filter nodes and their wires; double click it to add a node, and right-click a node for its menu"
                          tabindex="0"
-                         class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-accent-500/30 focus-visible:ring-inset"
+                         class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-inset-line focus-visible:ring-inset"
                          {# unseen and not hidden, so that it can still take the focus #}
                          :class="(labLoading || !labContextReady) && 'pointer-events-none opacity-0'">
                 </section>

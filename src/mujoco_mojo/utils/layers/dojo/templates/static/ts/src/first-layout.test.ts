@@ -31,6 +31,7 @@ beforeEach(() => {
   root.removeAttribute("style");
   root.removeAttribute("data-dock-right");
   window.__mojoHasSections = true;
+  window.__mojoHasLab = false;
   window.__mojoSensaiEnabled = true;
   window.__mojoSensaiLocal = true;
   window.__mojoDefaultToFullscreen = false;
@@ -62,6 +63,14 @@ describe("the layout of the first paint", () => {
     localStorage.setItem(OPEN_KEY, "0");
     run(...desktop);
     expect([dock("left"), dock("right")]).toEqual(["", ""]);
+  });
+
+  it("holds no room for the table of contents when the Signal Lab will cover the page", () => {
+    window.__mojoHasLab = true;
+    localStorage.setItem("mojo:lab:open", "1");
+    run(...desktop);
+    expect([dock("left"), dock("right")]).toEqual(["", "var(--sensai-room)"]);
+    expect(window.__mojoPageCovered).toBe(true);
   });
 
   it("reads the fullscreen choice for a fullscreen page", () => {

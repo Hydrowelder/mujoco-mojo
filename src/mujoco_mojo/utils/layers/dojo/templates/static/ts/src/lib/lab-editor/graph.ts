@@ -18,8 +18,12 @@ export interface LabFrameJson {
   // a node tone, or the color an older lab gave it
   color?: string;
   font_size?: number;
+  // `pinned` keeps it where it is, at the size it is
+  flags?: Record<string, unknown>;
   [key: string]: unknown;
 }
+
+export const pinnedFrame = (frame: LabFrameJson): boolean => !!frame.flags?.["pinned"];
 
 export interface Slot {
   node: number;
@@ -335,6 +339,6 @@ export function canonical(graph: LabGraphJson): string {
         ];
       }),
     links: [...graph.links].sort((a, b) => a[0] - b[0]),
-    groups: framesOf({ ...graph }).map((f) => [f.title, f.bounding.map(Math.round), f.color ?? "", frameFont(f)]),
+    groups: framesOf({ ...graph }).map((f) => [f.title, f.bounding.map(Math.round), f.color ?? "", frameFont(f), pinnedFrame(f)]),
   });
 }

@@ -107,6 +107,7 @@
     - A missing sample is no longer read as zero, or as the first or last value of a signal
 - Dojo
     - Pages no longer jump in width or show half-drawn controls while they load
+    - Refreshing with the Signal Lab open no longer shows it out of place before it jumps to fill the window
     - The Monitor no longer shows a partly loaded job while its status is being re-read
     - SensAI's resize handle no longer thins beside your messages
     - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen

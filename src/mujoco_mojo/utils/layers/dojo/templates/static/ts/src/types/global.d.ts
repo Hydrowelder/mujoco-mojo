@@ -46,6 +46,8 @@ declare global {
     __mojoSensaiEnabled?: boolean;
     __mojoSensaiLocal?: boolean;
     __mojoHasSections?: boolean;
+    __mojoHasLab?: boolean;
+    __mojoPageCovered?: boolean;
     __mojoFullscreen?: boolean;
     formatTimeAgo(seconds: number): string;
     notifTimeAgo(timestamp: number, tick?: number): string;

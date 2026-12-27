@@ -85,9 +85,10 @@
         window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
         window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
 
-        // what the layout check below needs from the server: whether this page lists sections, whether SensAI is on, and
-        // whether this browser may use it (only the machine running the Dojo may)
+        // what the layout check below needs from the server: whether this page lists sections, whether it has the Signal
+        // Lab, whether SensAI is on, and whether this browser may use it (only the machine running the Dojo may)
         window.__mojoHasSections = {{ 'true' if page_name is defined else 'false' }};
+        window.__mojoHasLab = {{ 'true' if has_lab is defined else 'false' }};
         window.__mojoSensaiEnabled = {{ 'true' if sensai_available and sensai_enabled() else 'false' }};
         window.__mojoSensaiLocal = {{ 'true' if request is defined and is_localhost(request) else 'false' }};
 
@@ -113,7 +114,10 @@
             const saved = read('mojo_fullscreen');
             const fullscreen = saved === null ? !!window.__mojoDefaultToFullscreen : saved === 'true';
             const collapsedKey = fullscreen ? 'mojo-toc-collapsed-fullscreen' : 'mojo-toc-collapsed';
-            if (window.__mojoHasSections && fits('(min-width: 64rem)') && !flag(collapsedKey, false)) {
+            // a page that opens straight into the Signal Lab is covered by it, so the table of contents sits out
+            window.__mojoPageCovered = !!window.__mojoHasLab && flag('mojo:lab:open', false);
+            const listed = !window.__mojoPageCovered && window.__mojoHasSections;
+            if (listed && fits('(min-width: 64rem)') && !flag(collapsedKey, false)) {
                 root.style.setProperty('--dock-left', 'var(--toc-room)');
             }
 

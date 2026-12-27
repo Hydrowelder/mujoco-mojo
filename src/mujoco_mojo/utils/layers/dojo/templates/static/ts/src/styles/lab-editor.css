@@ -554,6 +554,15 @@ html[data-dock-right] .lab-minimap {
   cursor: move;
 }
 
+.lab-frame.lab-pinned > .lab-frame-title {
+  cursor: default;
+}
+
+.lab-frame.lab-pinned > .lab-grip,
+.lab-frame.lab-pinned > .lab-edge {
+  display: none;
+}
+
 /* ── wires ── */
 
 .lab-wires {

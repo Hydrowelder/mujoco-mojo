@@ -668,6 +668,8 @@ export interface DojoStore extends SettingsPanelState {
   tocDocked: boolean;
   // the same for SensAI's sidebar on the right (sensai.ts)
   sensaiDocked: boolean;
+  // whether the page opened straight into an overlay that covers it (base.html), until that is closed
+  pageCovered: boolean;
   // set by the trial viewer, null on every other page
   columnManifest: ColumnManifest | null;
   // versus mode as the trial viewer has it, which SensAI sends with a message

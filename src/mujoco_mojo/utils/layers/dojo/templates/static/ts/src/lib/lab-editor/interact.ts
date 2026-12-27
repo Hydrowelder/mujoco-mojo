@@ -432,8 +432,10 @@ export function bindEditor(editor: LabEditor, page: PageHooks) {
   function frameMenu(index: number, at: MenuPlace): MenuEntry[] {
     editor.selectFrame(index);
     const color = framesOf(editor.graph())[index]?.color ?? "util";
+    const pinned = !!framesOf(editor.graph())[index]?.flags?.["pinned"];
     return [
       { label: "Rename…", icon: icon("rename"), run: () => renameFrame(index) },
+      { label: pinned ? "Unpin" : "Pin", icon: icon(pinned ? "unpin" : "pin"), run: () => editor.pinFrame(index) },
       {
         label: "Color…",
         icon: colorIcon(color.startsWith("#") ? color : `var(--color-node-${color})`),

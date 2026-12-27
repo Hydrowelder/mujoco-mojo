@@ -196,6 +196,7 @@ document.addEventListener("alpine:init", () => {
     // base.html may already hold a sidebar's room, which these have to agree with to be able to give it back
     tocDocked: document.documentElement.style.getPropertyValue("--dock-left") !== "",
     sensaiDocked: document.documentElement.style.getPropertyValue("--dock-right") !== "",
+    pageCovered: !!window.__mojoPageCovered,
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,

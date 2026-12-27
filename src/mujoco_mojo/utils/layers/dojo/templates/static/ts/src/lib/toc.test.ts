@@ -63,6 +63,7 @@ function section(title: string, drawn = true): HTMLElement {
 
 const dojoStore = {
   tocDocked: false,
+  pageCovered: false,
   isFullscreen: false,
   isPageReady: true,
   changelogOpen: false,
@@ -111,6 +112,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="page-content"></div>';
   Object.assign(dojoStore, {
     tocDocked: false,
+    pageCovered: false,
     isFullscreen: false,
     isPageReady: true,
     changelogOpen: false,
@@ -236,6 +238,17 @@ describe("tableOfContents", () => {
     dojoStore.isPageReady = true;
     toc.refresh();
     expect(dojoStore.tocDocked).toBe(false);
+  });
+
+  it("keeps no room while the page is covered, and takes it once it is not", () => {
+    twoSections();
+    dojoStore.pageCovered = true;
+    boot();
+    expect(dojoStore.tocDocked).toBe(false);
+
+    dojoStore.pageCovered = false;
+    for (const changed of watchers) changed();
+    expect(dojoStore.tocDocked).toBe(true);
   });
 
   it("has a choice for fullscreen and one for the page out of it, each kept as it was left", () => {

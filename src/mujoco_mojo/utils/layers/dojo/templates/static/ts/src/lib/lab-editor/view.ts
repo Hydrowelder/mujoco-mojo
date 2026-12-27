@@ -25,7 +25,7 @@ import {
   type NodeLayout,
   type Point,
 } from "./geometry";
-import { framesOf, type LabGraphJson, type LabLinkJson, type LabNodeJson } from "./graph";
+import { framesOf, pinnedFrame, type LabGraphJson, type LabLinkJson, type LabNodeJson } from "./graph";
 import type { GraphStatus, NodeStatus } from "./status";
 import { gridLevels, toGraph, type View } from "./viewport";
 
@@ -500,6 +500,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       const el = (frames.children[index] as HTMLDivElement) ?? frames.appendChild(makeFrame(index));
       const [x, y, width, height] = frame.bounding;
       el.classList.toggle("lab-selected", scene.frame === index);
+      el.classList.toggle("lab-pinned", pinnedFrame(frame));
       el.dataset["tourArea"] = frame.title || "Frame";
       place(el, x, y);
       el.style.width = `${width}px`;
@@ -507,6 +508,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       el.style.setProperty("--lab-tone", toneColor(frame.color || "util"));
       const title = el.firstElementChild as HTMLElement;
       title.textContent = frame.title;
+      if (pinnedFrame(frame)) title.append(element("span", "lab-pin", "📌"));
       const font = frameFont(frame);
       title.style.fontSize = `${font}px`;
       title.style.height = title.style.lineHeight = `${frameHead(font)}px`;

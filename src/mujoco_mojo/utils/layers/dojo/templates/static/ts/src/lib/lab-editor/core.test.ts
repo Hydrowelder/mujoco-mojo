@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { catalogOf } from "./catalog";
 import { LAB_CATALOG } from "./catalog.generated";
-import { layoutNode, nodeBox, portPosition, SLOT, TITLE, wirePoint } from "./geometry";
+import { frameHead, layoutNode, nodeBox, portPosition, SLOT, TITLE, wirePoint } from "./geometry";
 import { addNode, connect, createNode, emptyGraph, framesOf, type LabGraphJson } from "./graph";
 import { HISTORY_LIMIT, labHistories } from "./history";
 import { arrange, notesAbove } from "./layout";
@@ -138,6 +138,34 @@ describe("arranging", () => {
 
     notesAbove(graph);
     expect(note.pos[1]).toBeLessThan(source.pos[1]);
+  });
+
+  it("puts the top left corner of the frames, or of the nodes without them, on the axes", () => {
+    const graph = emptyGraph();
+    const node = add(graph, "Signal/signal_in", {}, [700, 300]);
+    arrange(graph);
+
+    expect([nodeBox(node).x, nodeBox(node).y]).toEqual([0, 0]);
+
+    framesOf(graph).push({ title: "all", bounding: [-50, -90, 600, 400], font_size: 48 });
+    arrange(graph);
+    const [x, y] = framesOf(graph)[0]!.bounding;
+
+    expect([x, y]).toEqual([0, 0]);
+    // a larger title has more room above the node
+    expect(nodeBox(node).y).toBeGreaterThan(frameHead(48));
+  });
+
+  it("leaves a pinned frame and what it holds where they are", () => {
+    const graph = emptyGraph();
+    const inside = add(graph, "Signal/signal_in", {}, [900, 900]);
+    const outside = add(graph, "Signal/signal_in", {}, [2000, 2000]);
+    framesOf(graph).push({ title: "kept", bounding: [850, 800, 600, 400], flags: { pinned: true } });
+    arrange(graph);
+
+    expect(inside.pos).toEqual([900, 900]);
+    expect(framesOf(graph)[0]!.bounding).toEqual([850, 800, 600, 400]);
+    expect(outside.pos).not.toEqual([2000, 2000]);
   });
 
   it("leaves a pinned node where it is", () => {

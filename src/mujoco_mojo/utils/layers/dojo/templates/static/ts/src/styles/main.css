@@ -217,6 +217,13 @@ html {
   visibility: hidden !important;
 }
 
+/* the loading page's blur and scale would hold a fixed overlay to the page's box instead of the window, so an overlay
+   that is open as the page loads would show misplaced and then jump. the page is unseen then, so neither is missed */
+#page-content:has([data-covers-window]) {
+  filter: none;
+  scale: none;
+}
+
 /* the sidebars' entrance as a page loads. store.ts removes data-arriving once it has played, so showing one again
    replays nothing */
 @media (prefers-reduced-motion: no-preference) {

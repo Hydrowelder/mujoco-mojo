@@ -832,6 +832,31 @@ describe("resize handles", () => {
     expect(box()).toEqual([x + width - 140, y - 20, 140, height + 20]);
     expect(graph().nodes.map((n) => n.pos)).toEqual(before);
   });
+
+  it("holds a pinned frame and its nodes where they are", () => {
+    add();
+    contextMenu(root());
+    item("Select all").click();
+    contextMenu(root());
+    item("Add Frame").click();
+    window.mojoLabRebaseline!();
+    const title = () => root().querySelector<HTMLElement>(".lab-frame-title")!;
+    const box = () => framesOf(graph())[0]!.bounding;
+    const before = { box: box(), nodes: graph().nodes.map((n) => n.pos) };
+
+    contextMenu(title());
+    item("Pin").click();
+
+    expect(window.mojoLabHasUnsavedChanges!()).toBe(true);
+    drag(title(), [50, 50]);
+    drag(handle("nw"), [-30, -20]);
+    expect({ box: box(), nodes: graph().nodes.map((n) => n.pos) }).toEqual(before);
+
+    contextMenu(title());
+    item("Unpin").click();
+    drag(title(), [50, 50]);
+    expect(box()).not.toEqual(before.box);
+  });
 });
 
 const viewport = () => (graph().extra as { viewport: { scale: number; offset: [number, number] } }).viewport;

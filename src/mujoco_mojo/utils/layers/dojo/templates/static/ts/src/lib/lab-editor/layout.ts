@@ -1,12 +1,11 @@
 // Format: lays the nodes out left to right by what feeds what
 
 import { kindOf, textOf } from "./catalog";
-import { boundsOf, inside, nodeBox, TITLE } from "./geometry";
-import { framesOf, type LabGraphJson, type LabNodeJson } from "./graph";
+import { boundsOf, frameFont, frameHead, inside, nodeBox, TITLE } from "./geometry";
+import { framesOf, pinnedFrame, type LabFrameJson, type LabGraphJson, type LabNodeJson } from "./graph";
 
 const COLUMN_GAP = 60;
 const ROW_GAP = 36;
-const START = 60;
 const SWEEPS = 4;
 const FRAME_PAD = 20;
 
@@ -53,9 +52,18 @@ function uncross(columns: LabNodeJson[][], succs: Map<number, number[]>, preds: 
   }
 }
 
+// whether a frame is drawn around the node's middle
+function holds(frame: LabFrameJson, node: LabNodeJson): boolean {
+  const [x, y, width, height] = frame.bounding;
+  const box = nodeBox(node);
+  return inside([box.x + box.width / 2, box.y + box.height / 2], { x, y, width, height });
+}
+
 // arranges the nodes in place. a note stays where it was put, beside what it is about, as does a pinned node
+// and what a pinned frame holds
 export function arrange(graph: LabGraphJson): void {
-  const nodes = graph.nodes.filter((n) => !isNote(n) && !n.flags?.["pinned"]);
+  const kept = framesOf(graph).filter(pinnedFrame);
+  const nodes = graph.nodes.filter((n) => !isNote(n) && !n.flags?.["pinned"] && !kept.some((f) => holds(f, n)));
   if (!nodes.length) return;
   const succs = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
   const preds = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
@@ -64,20 +72,14 @@ export function arrange(graph: LabGraphJson): void {
     succs.get(from)!.push(to);
     preds.get(to)!.push(from);
   }
-  // what each frame held, to be drawn around it again
-  const held = framesOf(graph).map((frame) => {
-    const [x, y, width, height] = frame.bounding;
-    return nodes.filter((n) => {
-      const box = nodeBox(n);
-      return inside([box.x + box.width / 2, box.y + box.height / 2], { x, y, width, height });
-    });
-  });
+  // what each frame held, to be drawn around it again. a pinned one is left as it is
+  const held = framesOf(graph).map((frame) => (pinnedFrame(frame) ? [] : nodes.filter((n) => holds(frame, n))));
 
   const columns = layers(nodes, succs, preds);
   uncross(columns, succs, preds);
-  let x = START;
+  let x = 0;
   for (const column of columns) {
-    let y = START;
+    let y = TITLE;
     for (const node of column) {
       node.pos = [x, y];
       y += nodeBox(node).height - TITLE + ROW_GAP;
@@ -85,16 +87,28 @@ export function arrange(graph: LabGraphJson): void {
     x += Math.max(...column.map((n) => nodeBox(n).width)) + COLUMN_GAP;
   }
 
+  const wrapped: LabFrameJson[] = [];
   framesOf(graph).forEach((frame, i) => {
     const bounds = boundsOf(held[i]!.map(nodeBox));
     if (!bounds) return;
+    const head = frameHead(frameFont(frame));
     frame.bounding = [
       bounds.x - FRAME_PAD,
-      bounds.y - FRAME_PAD - TITLE,
+      bounds.y - FRAME_PAD - head,
       bounds.width + FRAME_PAD * 2,
-      bounds.height + FRAME_PAD * 2 + TITLE,
+      bounds.height + FRAME_PAD * 2 + head,
     ];
+    wrapped.push(frame);
   });
+
+  // the top left corner of it all, frames included, goes where the grid's two axes cross
+  const left = Math.min(0, ...wrapped.map((f) => f.bounding[0]));
+  const top = Math.min(0, ...wrapped.map((f) => f.bounding[1]));
+  for (const node of nodes) node.pos = [node.pos[0] - left, node.pos[1] - top];
+  for (const frame of wrapped) {
+    const [fx, fy, width, height] = frame.bounding;
+    frame.bounding = [fx - left, fy - top, width, height];
+  }
 }
 
 // arranging leaves a note where it is, so in a lab made for the user the notes are set in a row above the nodes

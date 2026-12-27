@@ -586,6 +586,15 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     commit();
   }
 
+  function pinFrame(index: number): void {
+    const held = model.framesOf(graph)[index];
+    if (!held) return;
+    held.flags ??= {};
+    if (model.pinnedFrame(held)) delete held.flags["pinned"];
+    else held.flags["pinned"] = true;
+    commit();
+  }
+
   function removeFrame(index: number): void {
     model.framesOf(graph).splice(index, 1);
     frame = null;
@@ -614,7 +623,8 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
 
   function moveFrame(index: number, dx: number, dy: number, held: number[]): void {
     const moved = model.framesOf(graph)[index];
-    if (!moved) return;
+    // the nodes inside stay too, or a drag on a pinned frame would empty it
+    if (!moved || model.pinnedFrame(moved)) return;
     const [x, y, width, height] = moved.bounding;
     moved.bounding = [x + dx, y + dy, width, height];
     moveNodes(held, dx, dy);
@@ -642,7 +652,7 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
 
   function resizeFrame(index: number, bounding: LabFrameJson["bounding"]): void {
     const held = model.framesOf(graph)[index];
-    if (!held) return;
+    if (!held || model.pinnedFrame(held)) return;
     held.bounding = bounding;
     view.render(scene());
   }
@@ -674,13 +684,13 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     select([id]);
   }
 
-  // puts every node and frame on the grid while snapping is on, for what was laid out without it. a pinned
-  // node stays where it is
+  // puts every node and frame on the grid while snapping is on, for what was laid out without it. what is
+  // pinned stays where it is
   function alignToGrid(): void {
     for (const node of graph.nodes) {
       if (!node.flags?.["pinned"]) node.pos = [snapped(node.pos[0]), snapped(node.pos[1])];
     }
-    for (const held of model.framesOf(graph)) {
+    for (const held of model.framesOf(graph).filter((f) => !model.pinnedFrame(f))) {
       const [x, y, width, height] = held.bounding;
       const [left, top] = [snapped(x), snapped(y)];
       held.bounding = [left, top, snapped(x + width) - left, snapped(y + height) - top];
@@ -832,6 +842,7 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
 
     addFrame,
     setFrame,
+    pinFrame,
     removeFrame,
     framed,
 

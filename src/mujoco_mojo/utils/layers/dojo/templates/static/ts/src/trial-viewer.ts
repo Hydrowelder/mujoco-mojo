@@ -1507,6 +1507,47 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return result;
     },
 
+    async _loadFilterSchemas() {
+      try {
+        const schemaResp = await fetchWithTimeout("/mosaic/api/filter-schema");
+        this.filterSchemas = (await schemaResp.json()) as FilterSchema[];
+      } catch (e) {
+        console.warn("Failed to load filter schemas", e);
+      }
+    },
+
+    async _loadPlotConfigSchema() {
+      try {
+        const plotSchemaResp = await fetchWithTimeout("/mosaic/api/plot-config-schema");
+        this.plotConfigSchema = (await plotSchemaResp.json()) as JsonSchemaNode;
+        // the JSON editor's schema linter only re-runs on edits, and the editor may have mounted before this arrived
+        const editor = _cm.editor;
+        if (editor) void loadCodeMirror().then(({ forceLinting }) => forceLinting(editor));
+      } catch (e) {
+        console.warn("Failed to load plot config schema", e);
+      }
+    },
+
+    async _loadJobStatus() {
+      try {
+        const statusResp = await fetchWithTimeout("/monitor/api/status/job");
+        const statusData = (await statusResp.json()) as {
+          error?: boolean;
+          is_complete: boolean;
+          padding_style: string;
+        };
+        if (statusData && !statusData.error) {
+          (Alpine.store("dojo") as DojoStore).updateSync(
+            Date.now(),
+            statusData.is_complete,
+          );
+          this.paddingLen = paddingLength(statusData.padding_style);
+        }
+      } catch (e) {
+        console.warn("Dojo offline", e);
+      }
+    },
+
     // for a load the user is waiting on. the notice is given once, so it does not nag
     _timedLoad<T>(load: Promise<T>): Promise<T> {
       return whenSlow(load, () => {
@@ -2586,51 +2627,25 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
       observer.observe(document.documentElement, { attributes: true });
 
-      try {
-        const schemaResp = await fetchWithTimeout("/mosaic/api/filter-schema");
-        this.filterSchemas = (await schemaResp.json()) as FilterSchema[];
-      } catch (e) {
-        console.warn("Failed to load filter schemas", e);
-      }
+      // once a Lab the page opened into has been left, the page is no longer covered
+      this.$watch("labOpen", () => {
+        (Alpine.store("dojo") as DojoStore).pageCovered = false;
+      });
+
+      const initialCols = activeColumns(this.config);
+      const fetchedUnitSystem = this.config.displayUnitSystem;
+      // the data is asked for beside the small requests, so that its wait is not added to theirs
+      const firstLoad = this._timedLoad(this.fetchTrialData(this.trialId, initialCols));
+      // a failure is reported where the load is awaited, which may be after it happens
+      firstLoad.catch(() => {});
+      await Promise.all([
+        this._loadFilterSchemas(),
+        this._loadPlotConfigSchema(),
+        this._loadJobStatus(),
+      ]);
 
       try {
-        const plotSchemaResp = await fetchWithTimeout("/mosaic/api/plot-config-schema");
-        this.plotConfigSchema = (await plotSchemaResp.json()) as JsonSchemaNode;
-        // the JSON editor's schema-diagnostics linter (initCodeMirror,
-        // below) reads this same field via closure but only re-runs on
-        // document edits - if the editor already mounted before this
-        // fetch resolved (a real race: _json_editor.html's own x-init
-        // fires independently of this async init()), force one lint pass
-        // now so violations show up without the user needing to type
-        // anything first.
-        const editor = _cm.editor;
-        if (editor) void loadCodeMirror().then(({ forceLinting }) => forceLinting(editor));
-      } catch (e) {
-        console.warn("Failed to load plot config schema", e);
-      }
-
-      try {
-        const statusResp = await fetchWithTimeout("/monitor/api/status/job");
-        const statusData = (await statusResp.json()) as {
-          error?: boolean;
-          is_complete: boolean;
-          padding_style: string;
-        };
-        if (statusData && !statusData.error) {
-          (Alpine.store("dojo") as DojoStore).updateSync(
-            Date.now(),
-            statusData.is_complete,
-          );
-          this.paddingLen = paddingLength(statusData.padding_style);
-        }
-      } catch (e) {
-        console.warn("Dojo offline", e);
-      }
-
-      try {
-        const initialCols = activeColumns(this.config);
-        const fetchedUnitSystem = this.config.displayUnitSystem;
-        const response = await this._timedLoad(this.fetchTrialData(this.trialId, initialCols));
+        const response = await firstLoad;
         this.columns = response.columns.all.sort(byCodeUnit);
         this.rotateableVectors = response.columns.rotatable_vectors ?? [];
         this.columnMetadata = response.columns.column_metadata ?? {};

@@ -150,6 +150,7 @@ export function tableOfContents() {
         { signal: stop.signal },
       );
       (this as unknown as AlpineMagics).$watch("$store.dojo.isFullscreen", () => this._relayout());
+      (this as unknown as AlpineMagics).$watch("$store.dojo.pageCovered", () => this._relayout());
       (this as unknown as AlpineMagics).$watch("$store.dojo.isPageReady", () => this._schedule());
       // in the capture phase, which also hears the body when it is what scrolls
       window.addEventListener(
@@ -211,7 +212,8 @@ export function tableOfContents() {
     // tells the page whether to keep room beside itself for the sidebar
     _makeRoom() {
       const store = dojo();
-      const docked = this.beside && this.open && this.available;
+      // none is kept while the page is covered, since the sidebar does not show then
+      const docked = this.beside && this.open && this.available && !store.pageCovered;
       // a loading page may not have drawn its sections yet, so the room base.html held for the sidebar stays
       if (!docked && this.beside && this.open && !store.isPageReady) return;
       if (store.tocDocked === docked) return;
