@@ -259,6 +259,8 @@ export default defineConfig({
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? true : undefined),
     emptyOutDir: true,
     license: { fileName: BUNDLED_LICENSES },
+    // which chunks each built file imports, for preload_urls() in shared.py
+    manifest: "manifest.json",
     sourcemap: true,
     target: "es2020",
     rollupOptions: {

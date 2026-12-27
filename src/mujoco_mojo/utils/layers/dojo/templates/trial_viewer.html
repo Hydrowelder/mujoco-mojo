@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% set page_name = "Trial Viewer" %}
 {% set has_lab = true %}
+{% set page_script = "trial-viewer.js" %}
 {% block title %}{{ trial_id }} | MuJoCo Mojo{% endblock %}
 
 {% block extra_head %}
 <script type="module"
-        src="{{ asset('trial-viewer.js') }}"></script>
+        src="{{ asset(page_script) }}"></script>
 {% endblock %}
 
 {% block content %}

@@ -50,6 +50,14 @@ describe("whenIdle", () => {
     expect(idle).toHaveBeenCalledOnce();
   });
 
+  it("waits as long as it takes unless it is given a limit", async () => {
+    const idle = vi.fn((done: () => void, _options?: IdleRequestOptions) => done());
+    vi.stubGlobal("requestIdleCallback", idle);
+    await whenIdle();
+    await whenIdle(50);
+    expect(idle.mock.calls.map((call) => call[1])).toEqual([{}, { timeout: 50 }]);
+  });
+
   it("still resolves where the browser cannot say when it is idle", async () => {
     vi.stubGlobal("requestIdleCallback", undefined);
     await expect(whenIdle()).resolves.toBeUndefined();

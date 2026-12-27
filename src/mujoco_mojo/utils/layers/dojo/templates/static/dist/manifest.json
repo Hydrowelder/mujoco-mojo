@@ -1,0 +1,301 @@
+{
+  "_cdn.js": {
+    "file": "assets/cdn.js",
+    "name": "cdn",
+    "imports": [
+      "_markdown.js"
+    ]
+  },
+  "_color-picker.js": {
+    "file": "assets/color-picker.js",
+    "name": "color-picker"
+  },
+  "_dist-plot.js": {
+    "file": "assets/dist-plot.js",
+    "name": "dist-plot",
+    "imports": [
+      "_format.js",
+      "_markdown.js",
+      "_theme-colors.js"
+    ]
+  },
+  "_dist-table.js": {
+    "file": "assets/dist-table.js",
+    "name": "dist-table",
+    "imports": [
+      "_format.js",
+      "_markdown.js"
+    ]
+  },
+  "_escape-guard.js": {
+    "file": "assets/escape-guard.js",
+    "name": "escape-guard"
+  },
+  "_fetch-timeout.js": {
+    "file": "assets/fetch-timeout.js",
+    "name": "fetch-timeout"
+  },
+  "_format.js": {
+    "file": "assets/format.js",
+    "name": "format"
+  },
+  "_markdown-view.js": {
+    "file": "assets/markdown-view.js",
+    "name": "markdown-view",
+    "imports": [
+      "_table-columns.js",
+      "_markdown.js"
+    ],
+    "dynamicImports": [
+      "src/lib/code-view.ts",
+      "src/lib/mermaid.ts"
+    ]
+  },
+  "_markdown.js": {
+    "file": "assets/markdown.js",
+    "name": "markdown",
+    "imports": [
+      "_sidebar-width.js"
+    ],
+    "dynamicImports": [
+      "node_modules/katex/dist/katex.mjs"
+    ]
+  },
+  "_plotly.js": {
+    "file": "assets/plotly.js",
+    "name": "plotly",
+    "imports": [
+      "_rolldown-runtime.js"
+    ]
+  },
+  "_rolldown-runtime.js": {
+    "file": "assets/rolldown-runtime.js",
+    "name": "rolldown-runtime"
+  },
+  "_sidebar-width.js": {
+    "file": "assets/sidebar-width.js",
+    "name": "sidebar-width"
+  },
+  "_stored-flag.js": {
+    "file": "assets/stored-flag.js",
+    "name": "stored-flag",
+    "imports": [
+      "_sidebar-width.js"
+    ]
+  },
+  "_table-columns.js": {
+    "file": "assets/table-columns.js",
+    "name": "table-columns"
+  },
+  "_theme-colors.js": {
+    "file": "assets/theme-colors.js",
+    "name": "theme-colors"
+  },
+  "_toc.js": {
+    "file": "assets/toc.js",
+    "name": "toc",
+    "imports": [
+      "_stored-flag.js",
+      "_escape-guard.js",
+      "_sidebar-width.js"
+    ]
+  },
+  "_tour.js": {
+    "file": "assets/tour.js",
+    "name": "tour",
+    "imports": [
+      "_rolldown-runtime.js",
+      "_escape-guard.js",
+      "_markdown-view.js"
+    ]
+  },
+  "node_modules/katex/dist/katex.mjs": {
+    "file": "assets/katex.js",
+    "name": "katex",
+    "src": "node_modules/katex/dist/katex.mjs",
+    "isDynamicEntry": true
+  },
+  "src/lib/code-view.ts": {
+    "file": "assets/code-view.js",
+    "name": "code-view",
+    "src": "src/lib/code-view.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/codemirror.ts",
+      "src/lib/wrap-indent.ts"
+    ]
+  },
+  "src/lib/codemirror.ts": {
+    "file": "assets/codemirror.js",
+    "name": "codemirror",
+    "src": "src/lib/codemirror.ts",
+    "isDynamicEntry": true
+  },
+  "src/lib/input-figure.ts": {
+    "file": "assets/input-figure.js",
+    "name": "input-figure",
+    "src": "src/lib/input-figure.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_dist-plot.js",
+      "_markdown.js",
+      "src/mosaic.ts",
+      "_dist-table.js"
+    ]
+  },
+  "src/lib/json-editor.ts": {
+    "file": "assets/json-editor.js",
+    "name": "json-editor",
+    "src": "src/lib/json-editor.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/codemirror.ts"
+    ]
+  },
+  "src/lib/lab-editor/bridge.ts": {
+    "file": "assets/bridge.js",
+    "name": "bridge",
+    "src": "src/lib/lab-editor/bridge.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/trial-viewer.ts",
+      "_dist-table.js",
+      "_color-picker.js",
+      "_theme-colors.js"
+    ],
+    "css": [
+      "bridge.css"
+    ]
+  },
+  "src/lib/mermaid-loader.ts": {
+    "file": "assets/mermaid-loader.js",
+    "name": "mermaid-loader",
+    "src": "src/lib/mermaid-loader.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_cdn.js",
+      "_markdown.js"
+    ]
+  },
+  "src/lib/mermaid.ts": {
+    "file": "assets/mermaid.js",
+    "name": "mermaid",
+    "src": "src/lib/mermaid.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/mermaid-loader.ts",
+      "_theme-colors.js"
+    ]
+  },
+  "src/lib/wrap-indent.ts": {
+    "file": "assets/wrap-indent.js",
+    "name": "wrap-indent",
+    "src": "src/lib/wrap-indent.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/codemirror.ts"
+    ]
+  },
+  "src/monitor.ts": {
+    "file": "monitor.js",
+    "name": "monitor",
+    "src": "src/monitor.ts",
+    "isEntry": true,
+    "imports": [
+      "_theme-colors.js",
+      "_plotly.js",
+      "_fetch-timeout.js"
+    ]
+  },
+  "src/mosaic.ts": {
+    "file": "mosaic.js",
+    "name": "mosaic",
+    "src": "src/mosaic.ts",
+    "isEntry": true,
+    "imports": [
+      "_markdown.js",
+      "_dist-table.js",
+      "_fetch-timeout.js",
+      "_sidebar-width.js",
+      "_theme-colors.js",
+      "_format.js",
+      "_toc.js"
+    ],
+    "dynamicImports": [
+      "_plotly.js",
+      "src/lib/input-figure.ts"
+    ]
+  },
+  "src/sensai.ts": {
+    "file": "sensai.js",
+    "name": "sensai",
+    "src": "src/sensai.ts",
+    "isEntry": true,
+    "imports": [
+      "_markdown-view.js",
+      "_markdown.js",
+      "_stored-flag.js",
+      "_sidebar-width.js"
+    ],
+    "dynamicImports": [
+      "src/lib/mermaid-loader.ts",
+      "_tour.js"
+    ]
+  },
+  "src/store.ts": {
+    "file": "main.js",
+    "name": "main",
+    "src": "src/store.ts",
+    "isEntry": true,
+    "imports": [
+      "_format.js",
+      "_fetch-timeout.js",
+      "_sidebar-width.js",
+      "_theme-colors.js",
+      "_toc.js",
+      "_stored-flag.js",
+      "_table-columns.js",
+      "_escape-guard.js",
+      "_color-picker.js"
+    ]
+  },
+  "src/styles/main.css": {
+    "file": "main.css",
+    "name": "main_css",
+    "names": [
+      "main_css.css"
+    ],
+    "src": "src/styles/main.css",
+    "isEntry": true
+  },
+  "src/trial-viewer.ts": {
+    "file": "trial-viewer.js",
+    "name": "trial-viewer",
+    "src": "src/trial-viewer.ts",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime.js",
+      "_format.js",
+      "_dist-table.js",
+      "_theme-colors.js",
+      "_markdown-view.js",
+      "_dist-plot.js",
+      "_tour.js",
+      "_escape-guard.js",
+      "_sidebar-width.js",
+      "_fetch-timeout.js",
+      "_plotly.js",
+      "_color-picker.js",
+      "_markdown.js",
+      "_table-columns.js",
+      "_cdn.js"
+    ],
+    "dynamicImports": [
+      "src/lib/codemirror.ts",
+      "src/lib/lab-editor/bridge.ts",
+      "src/lib/json-editor.ts",
+      "src/lib/wrap-indent.ts",
+      "src/lib/code-view.ts"
+    ]
+  }
+}

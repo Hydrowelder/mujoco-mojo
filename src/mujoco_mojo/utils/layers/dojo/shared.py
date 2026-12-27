@@ -26,6 +26,7 @@ __all__ = [
     "asset_url",
     "is_localhost",
     "libraries",
+    "preload_urls",
     "set_globals",
     "static",
     "template_globals",
@@ -34,6 +35,7 @@ __all__ = [
 
 HERE = Path(__file__).parent
 TS_DIR = HERE / "templates" / "static" / "ts"
+DIST_DIR = HERE / "templates" / "static" / "dist"
 WORKDIR: Path | None = None
 CURRENT_JOB: JobStatus | None = None
 AUTH_PASSWORD: str | None = None
@@ -164,6 +166,23 @@ def asset_url(name: str) -> str:
     return f"/{entries[name]}"
 
 
+def preload_urls(*names: str) -> list[str]:
+    """The URLs of the chunks that the built files in `names` import, directly or through one another, for `<link rel="modulepreload">`. Without those links the browser learns of each level of imports only once the script above it has arrived. Chunks loaded on first use are not listed, and there are none under `MOJO_DOJO_DEV`."""
+    if VITE_DEV:
+        return []
+    manifest = json.loads((DIST_DIR / "manifest.json").read_text())
+    # the manifest names its chunks by keys of its own, and a page only knows the built files
+    queue = [chunk for chunk in manifest.values() if chunk["file"] in names]
+    found: dict[str, None] = {}
+    while queue:
+        for key in queue.pop().get("imports", []):
+            file = manifest[key]["file"]
+            if file not in found and file not in names:
+                found[file] = None
+                queue.append(manifest[key])
+    return [asset_url(file) for file in found]
+
+
 @functools.cache
 def inline_svg(name: str) -> str:
     """One of the docs' SVG assets as a `data:` URL, for an image that should be there with a page's first paint."""
@@ -176,6 +195,7 @@ template_globals["inline_svg"] = inline_svg
 # base.html and the page templates build their <script>/<link> URLs with asset(), and
 # add Vite's client (what reloads the page on an edit) when vite_dev is set
 template_globals["asset"] = asset_url
+template_globals["preload_urls"] = preload_urls
 template_globals["vite_dev"] = VITE_DEV
 
 

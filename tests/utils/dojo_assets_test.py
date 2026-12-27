@@ -1,6 +1,7 @@
 """Tests for how the Dojo's templates choose between the built frontend files and the sources a Vite dev server serves."""
 
 import json
+import posixpath
 import re
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from starlette.testclient import TestClient
 
 from mujoco_mojo.meta import DOCS_ASSETS_DIR
 from mujoco_mojo.utils.layers.dojo import shared
+from mujoco_mojo.utils.layers.dojo.main import dojo_app
 
 TEMPLATES_DIR = shared.HERE / "templates"
 DIST_DIR = TEMPLATES_DIR / "static" / "dist"
@@ -82,10 +84,61 @@ def test_every_asset_a_template_asks_for_is_an_entry() -> None:
     asked = {
         name
         for path in pages
-        for name in re.findall(r"asset\('([^']+)'\)", path.read_text())
+        for name in re.findall(
+            r"""(?:asset\('|set page_script = ")([^'"]+)""", path.read_text()
+        )
     }
-    assert asked
+    assert {"main.js", "monitor.js", "mosaic.js", "trial-viewer.js"} <= asked
     assert asked <= ENTRIES.keys()
+
+
+def _static_imports(name: str) -> set[str]:
+    """The built files `name` imports statically, followed through one another, read from the built code itself."""
+    found: set[str] = set()
+    queue = [name]
+    while queue:
+        file = queue.pop()
+        for target in re.findall(
+            r"""(?:^|[;\s}])import\s*(?:[^"'();]*?from\s*)?["'](\.{1,2}/[^"']+)["']""",
+            (DIST_DIR / file).read_text(),
+        ):
+            imported = posixpath.normpath(
+                posixpath.join(posixpath.dirname(file), target)
+            )
+            if imported not in found:
+                found.add(imported)
+                queue.append(imported)
+    return found
+
+
+@pytest.mark.parametrize("name", ["monitor.js", "mosaic.js", "trial-viewer.js"])
+def test_a_page_preloads_what_its_scripts_import(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setattr(shared, "VITE_DEV", False)
+    scripts = ["main.js", name, "sensai.js"]
+    imported = set().union(*map(_static_imports, scripts)) - set(scripts)
+
+    urls = shared.preload_urls(*scripts)
+
+    assert sorted(urls) == sorted(f"/mojo-static/dist/{file}" for file in imported)
+
+
+def test_nothing_is_preloaded_from_the_dev_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shared, "VITE_DEV", True)
+    assert shared.preload_urls("main.js", "trial-viewer.js") == []
+
+
+def test_a_page_is_sent_with_its_preloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shared, "VITE_DEV", False)
+
+    page = TestClient(dojo_app).get("/").text
+
+    for url in shared.preload_urls("main.js", "monitor.js"):
+        assert f'href="{url}"' in page
+    assert "/mojo-static/dist/assets/plotly.js" in page
 
 
 class TestTheLogos:

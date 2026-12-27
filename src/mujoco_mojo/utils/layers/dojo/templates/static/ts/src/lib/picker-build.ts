@@ -1,10 +1,10 @@
-// a signal picker has a row for every signal, and building every picker's rows at
-// once freezes the page, so they are built a slice at a time while the browser is idle
+// a signal picker has a row for every signal, and building every picker's rows at once freezes the page. an open one
+// is built a slice at a time, and the others are built ahead once the page has loaded, so that each opens at once
 
 export const PICKER_SLICE = 20;
 
-// the longest a slice waits for the browser to be idle, in ms
-const IDLE_TIMEOUT_MS = 200;
+// the longest an open picker's next slice waits for the browser to be idle, in ms
+export const OPEN_WAIT_MS = 200;
 
 // the pickers in the order they are built
 export const PICKERS = ["y", "x", "refFrame", "refFrameOrigin", "nodeCol", "nodeQuat", "nodeOrigin"] as const;
@@ -30,10 +30,11 @@ export function nextSlice(built: number, total: number): number {
   return next >= total ? Infinity : next;
 }
 
-export function whenIdle(): Promise<void> {
+// resolves when the browser is idle, or after `atMost` ms for work someone is waiting on
+export function whenIdle(atMost?: number): Promise<void> {
   return new Promise((resolve) => {
     // Safari has no requestIdleCallback
-    if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
-    else setTimeout(resolve, 0);
+    if (typeof requestIdleCallback !== "function") setTimeout(resolve, 0);
+    else requestIdleCallback(() => resolve(), atMost === undefined ? {} : { timeout: atMost });
   });
 }

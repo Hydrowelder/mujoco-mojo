@@ -166,7 +166,7 @@ import {
   shouldRunPlayback,
   snappedTime,
 } from "./lib/media";
-import { nextPicker, nextSlice, noPickerRows, whenIdle, type Picker } from "./lib/picker-build";
+import { nextPicker, nextSlice, noPickerRows, OPEN_WAIT_MS, whenIdle, type Picker } from "./lib/picker-build";
 import { trialDataUrl, unseenFilterErrors } from "./lib/trial-data";
 import {
   chunked,
@@ -497,6 +497,17 @@ const _mini: { rafId: number | null } = { rafId: null };
 
 // leaves connections free for the live stream, the connection check and the open trial
 const _versusRequests = limiter(3);
+
+// what says each signal picker is open, so that the one opened is filled at once
+const PICKER_OPEN_STATE = [
+  "xMenuOpen",
+  "yMenuOpen",
+  "refFrameMenuOpen",
+  "refFrameOriginMenuOpen",
+  "nodePickingColumn",
+  "nodePickingQuat",
+  "nodePickingOrigin",
+] as const;
 
 // ---------------------------------------------------------------------------
 // Lab tab state
@@ -1557,8 +1568,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
     },
 
-    async _buildPickers() {
-      const isOpen: Record<Picker, () => boolean> = {
+    _pickerIsOpen(picker: Picker): boolean {
+      return {
         y: () => this.yMenuOpen,
         x: () => this.xMenuOpen,
         refFrame: () => this.refFrameMenuOpen,
@@ -1566,14 +1577,33 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         nodeCol: () => this.nodePickingColumn !== null,
         nodeQuat: () => this.nodePickingQuat !== null,
         nodeOrigin: () => this.nodePickingOrigin !== null,
-      };
+      }[picker]();
+    },
+
+    _addPickerRows(picker: Picker) {
+      // the y picker lists only what the reference frame allows
+      const rows = this.getColumnVisibleRows(picker, picker === "y" ? (col) => this.isFrameSelectable(col) : undefined);
+      this.pickerRows[picker] = nextSlice(this.pickerRows[picker], rows.length);
+    },
+
+    // the open picker's rows: the first slice as it opens, and the rest without waiting long for the browser
+    async _buildOpenPicker() {
+      for (;;) {
+        const picker = nextPicker(this.pickerRows, (p) => this._pickerIsOpen(p));
+        // with no signals yet there is nothing to count. a closed one is _buildPickers' to build
+        if (!picker || !this._pickerIsOpen(picker) || !this.columns.length) return;
+        if (this.pickerRows[picker]) await whenIdle(OPEN_WAIT_MS);
+        this._addPickerRows(picker);
+      }
+    },
+
+    // builds every picker ahead of its opening, only while the browser has nothing else to do
+    async _buildPickers() {
       for (;;) {
         await whenIdle();
-        const picker = nextPicker(this.pickerRows, (p) => isOpen[p]());
-        if (!picker) return;
-        // the y picker lists only what the reference frame allows
-        const rows = this.getColumnVisibleRows(picker, picker === "y" ? (col) => this.isFrameSelectable(col) : undefined);
-        this.pickerRows[picker] = nextSlice(this.pickerRows[picker], rows.length);
+        const picker = nextPicker(this.pickerRows, (p) => this._pickerIsOpen(p));
+        if (!picker || !this.columns.length) return;
+        this._addPickerRows(picker);
       }
     },
 
@@ -2627,6 +2657,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       });
       observer.observe(document.documentElement, { attributes: true });
 
+      for (const open of PICKER_OPEN_STATE) this.$watch(open, () => void this._buildOpenPicker());
+
       // once a Lab the page opened into has been left, the page is no longer covered
       this.$watch("labOpen", () => {
         (Alpine.store("dojo") as DojoStore).pageCovered = false;
@@ -2651,7 +2683,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         this.columnMetadata = response.columns.column_metadata ?? {};
         this._publishColumnManifest();
         this.data = response.data;
-        void this.loadLabSchemas().then(() => this._showLabCanvas());
+        const labLoaded = this.loadLabSchemas().then(() => this._showLabCanvas());
 
         const params = new URLSearchParams(window.location.search);
         const shared = params.get("v");
@@ -2864,6 +2896,10 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           setTimeout(() => {
             if (plotEl?.offsetParent !== null) Plotly.Plots.resize(plotEl);
           }, 100);
+
+          // the plot and the Lab are what a load shows, so the closed pickers wait for both
+          await labLoaded;
+          void this._buildPickers();
         });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -2874,7 +2910,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       } finally {
         this.loading = false;
         this.mediaCanLoad = true;
-        void this._buildPickers();
+        // one opened while the trial loaded had no signals to list then
+        void this._buildOpenPicker();
         (Alpine.store("dojo") as DojoStore).startGlobalSync();
         (Alpine.store("dojo") as DojoStore).setPageReady(true);
       }

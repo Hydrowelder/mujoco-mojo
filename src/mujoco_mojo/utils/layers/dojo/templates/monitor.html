@@ -1,5 +1,6 @@
 {% extends "base.html" %} {% block title %}Monitor | MuJoCo Mojo{% endblock %}
 {% set page_name = "Monitor" %}
+{% set page_script = "monitor.js" %}
 {% block content %}
 {% from 'partials/_expander.html' import collapsible %}
 <div x-data="monitor()"
@@ -196,5 +197,5 @@
 </div>
 {% endblock %} {% block scripts %}
 <script type="module"
-        src="{{ asset('monitor.js') }}"></script>
+        src="{{ asset(page_script) }}"></script>
 {% endblock %}

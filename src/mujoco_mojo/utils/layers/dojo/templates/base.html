@@ -132,6 +132,11 @@
 
     </script>
     {% block extra_head %}{% endblock %}
+    {# the chunks this page's scripts import, asked for side by side and not one level at a time. after the tags above, so the stylesheet and the scripts themselves are asked for first #}
+    {% for url in preload_urls("main.js", page_script|default(""), "sensai.js" if sensai_available else "") %}
+    <link rel="modulepreload"
+          href="{{ url }}" />
+    {% endfor %}
 </head>
 
 <body class="min-h-screen bg-canvas transition-colors">
