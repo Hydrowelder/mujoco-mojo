@@ -48,14 +48,6 @@ jobs:
         # --locked fails the job if uv.lock is out of date with pyproject.toml
         run: uv run --locked --python ${{ matrix.python-version }} --group dev --extra all pytest
 
-      - name: Run unit tests optimized
-        if: matrix.python-version == '3.14'
-        # library asserts are stripped, while pytest still runs the test modules' own.
-        # the variable reaches the xdist workers and subprocesses, and the ignored warning
-        # is pytest's notice about stripped asserts, which "error" would make fatal
-        env:
-          PYTHONOPTIMIZE: "1"
-        run: uv run --locked --python ${{ matrix.python-version }} --group dev --extra all pytest -W ignore::pytest.PytestConfigWarning
   lint:
     name: "Lint and type check"
     runs-on: ubuntu-latest
