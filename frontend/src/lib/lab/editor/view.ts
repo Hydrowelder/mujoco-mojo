@@ -202,6 +202,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
         color: tone(drawn.get(node.id)?.el),
         kind: "node",
         selected: last.selection.has(node.id),
+        warning: last.problems.has(node.id) || last.status.nodes.get(node.id)?.tone === "warn",
         found: node.id === found,
       });
     }

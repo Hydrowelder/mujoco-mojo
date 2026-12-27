@@ -36,9 +36,15 @@ class Node:
     job: str
 
 
-def clear_report(folder: Path, themes: Iterable[str]) -> None:
-    """Deletes what an earlier run left in `folder`, and nothing that a run does not write."""
-    for name in (*themes, BEFORE, STEPS):
+def picture_path(name: str, theme: str) -> str:
+    """Where the picture of the shot or state `name` is in `theme`, under a folder of pictures. The theme's folder goes after the guide a shot's name begins with, as in `monitor/light/view.webp`."""
+    guide, _, stem = name.rpartition("/")
+    return Path(guide, theme, f"{stem}.webp").as_posix()
+
+
+def clear_report(folder: Path, subfolders: Iterable[str]) -> None:
+    """Deletes what an earlier run left in `folder`, and nothing that a run does not write. `subfolders` are the ones its pictures of changes are in."""
+    for name in (*subfolders, BEFORE, STEPS):
         shutil.rmtree(folder / name, ignore_errors=True)
     (folder / PAGE).unlink(missing_ok=True)
 
@@ -49,13 +55,14 @@ def images_of(
     """The pictures there are of `node` in each theme, as addresses from `folder`: `after` (what it looks like now), and where a shot differs from the last commit, `before` and `diff`."""
     found: dict[str, dict[str, str]] = {}
     for theme in themes:
+        name = Path(picture_path(node.name, theme))
         files = (
-            {"after": folder / STEPS / theme / f"{node.name}.jpg"}
+            {"after": folder / STEPS / name}
             if node.kind == "state"
             else {
-                "after": docs / theme / f"{node.name}.jpg",
-                "before": folder / BEFORE / theme / f"{node.name}.jpg",
-                "diff": folder / theme / f"{node.name}.png",
+                "after": docs / name,
+                "before": folder / BEFORE / name,
+                "diff": folder / name.with_suffix(".png"),
             }
         )
         found[theme] = {
@@ -75,7 +82,7 @@ def write_report(
     changed: Iterable[str],
     new: Iterable[str],
 ) -> Path:
-    """Writes the report of a run into `folder` and returns it. `failures` is why each node id failed. `changed` are the images of `docs` that differ from the last commit and `new` the ones it does not have, both as `<theme>/<name>.jpg`."""
+    """Writes the report of a run into `folder` and returns it. `failures` is why each node id failed. `changed` are the images of `docs` that differ from the last commit and `new` the ones it does not have, both as `<folder>/<theme>/<name>.webp`."""
     themes = tuple(themes)
     marked = {"changed": set(changed), "new": set(new)}
     entries = []
@@ -85,7 +92,7 @@ def write_report(
         if node.id in failures:
             status = "failed"
         elif node.kind == "shot":
-            names = {f"{theme}/{node.name}.jpg" for theme in themes}
+            names = {picture_path(node.name, theme) for theme in themes}
             status = next((s for s, found in marked.items() if names & found), status)
         entries.append(
             {

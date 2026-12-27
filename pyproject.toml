@@ -141,6 +141,7 @@ exclude = [
     "/docs/**/*.mp4",
     "/docs/**/*.png",
     "/docs/**/*.jpg",
+    "/docs/**/*.webp",
 ]
 
 [tool.ruff]

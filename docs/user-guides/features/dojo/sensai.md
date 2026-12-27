@@ -15,8 +15,8 @@ Press the sparkle button to open the chat, a sidebar down the right of the windo
 Type and press ++enter++ (++shift+enter++ for a new line). While it works, the chat shows what it is doing, and the reply follows. SensAI knows which page you are on, so you can ask what a feature "on this page" does, and on a trial's page which trial you are looking at, so you can ask why "this trial" failed.
 
 <figure markdown="span">
-    ![SensAI chat](../../../assets/user-guides/light/sensai-chat.jpg#only-light){ width="60%" height="auto" }
-    ![SensAI chat](../../../assets/user-guides/dark/sensai-chat.jpg#only-dark){ width="60%" height="auto" }
+    ![SensAI chat](../../../assets/user-guides/sensai/light/chat.webp#only-light){ width="60%" height="auto" }
+    ![SensAI chat](../../../assets/user-guides/sensai/dark/chat.webp#only-dark){ width="60%" height="auto" }
     <figcaption>The <b>SensAI</b> sidebar, with an answer and the tool calls that produced it.</figcaption>
 </figure>
 

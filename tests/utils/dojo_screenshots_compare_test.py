@@ -2,6 +2,7 @@
 
 import argparse
 import importlib.util
+import io
 import json
 import re
 import sys
@@ -142,19 +143,34 @@ def test_replace_changed_writes_new_and_changed_images_only(
     taken.mkdir()
     docs.mkdir()
     # an image the docs have and that did not change, one that did, and one they do not have yet
-    white(taken / "same.jpg")
-    white(docs / "same.jpg")
-    block(taken / "changed.jpg", 40, (0, 0, 0))
-    white(docs / "changed.jpg")
-    white(taken / "new.jpg")
-    untouched = (docs / "same.jpg").stat().st_mtime_ns
+    white(taken / "same.webp")
+    white(docs / "same.webp")
+    block(taken / "changed.webp", 40, (0, 0, 0))
+    white(docs / "changed.webp")
+    white(taken / "new.webp")
+    untouched = (docs / "same.webp").stat().st_mtime_ns
 
     copied = shots.replace_changed(taken, docs)
 
-    assert copied == ["changed.jpg", "new.jpg"]
-    assert (docs / "same.jpg").stat().st_mtime_ns == untouched
-    assert (docs / "new.jpg").exists()
-    assert (docs / "changed.jpg").read_bytes() == (taken / "changed.jpg").read_bytes()
+    assert copied == ["changed.webp", "new.webp"]
+    assert (docs / "same.webp").stat().st_mtime_ns == untouched
+    assert (docs / "new.webp").exists()
+    assert (docs / "changed.webp").read_bytes() == (taken / "changed.webp").read_bytes()
+
+
+def test_a_screenshot_is_written_without_losing_a_pixel(
+    shots: ModuleType, tmp_path: Path
+) -> None:
+    """The browser hands over a PNG, and what the docs show has to be the same picture."""
+    drawn = Image.effect_noise((64, 32), 60).convert("RGB")
+    png = io.BytesIO()
+    drawn.save(png, "PNG")
+
+    shots.write_webp(tmp_path / "light" / "a.webp", png.getvalue())
+
+    with Image.open(tmp_path / "light" / "a.webp") as written:
+        assert written.format == "WEBP"
+        assert written.convert("RGB").tobytes() == drawn.tobytes()
 
 
 def test_the_report_compares_with_the_last_commit(
@@ -162,31 +178,31 @@ def test_the_report_compares_with_the_last_commit(
 ) -> None:
     docs, changes = tmp_path / "docs", tmp_path / "diff"
     (docs / "dark").mkdir(parents=True)
-    plain = white(tmp_path / "plain.jpg")
-    old = (tmp_path / "plain.jpg").read_bytes()
-    block(docs / "dark" / "edited.jpg", 40, (0, 0, 0))
-    plain.save(docs / "dark" / "same.jpg")
-    plain.save(docs / "dark" / "added.jpg")
+    plain = white(tmp_path / "plain.webp")
+    old = (tmp_path / "plain.webp").read_bytes()
+    block(docs / "dark" / "edited.webp", 40, (0, 0, 0))
+    plain.save(docs / "dark" / "same.webp")
+    plain.save(docs / "dark" / "added.webp")
     monkeypatch.setattr(
         shots, "committed", lambda image: None if image.stem == "added" else old
     )
 
     changed, new = shots.compare_with_commit(
-        docs, changes, [f"dark/{n}.jpg" for n in ("edited", "same", "added")]
+        docs, changes, [f"dark/{n}.webp" for n in ("edited", "same", "added")]
     )
 
-    assert (changed, new) == (["dark/edited.jpg"], ["dark/added.jpg"])
-    assert (changes / "before" / "dark" / "edited.jpg").read_bytes() == old
+    assert (changed, new) == (["dark/edited.webp"], ["dark/added.webp"])
+    assert (changes / "before" / "dark" / "edited.webp").read_bytes() == old
     assert (changes / "dark" / "edited.png").exists()
-    assert not (changes / "before" / "dark" / "same.jpg").exists()
+    assert not (changes / "before" / "dark" / "same.webp").exists()
 
 
 def test_a_file_outside_a_repository_is_not_committed(
     shots: ModuleType, tmp_path: Path
 ) -> None:
-    white(tmp_path / "a.jpg")
+    white(tmp_path / "a.webp")
 
-    assert shots.committed(tmp_path / "a.jpg") is None
+    assert shots.committed(tmp_path / "a.webp") is None
 
 
 def test_replace_changed_with_nothing_changed_copies_nothing(
@@ -195,8 +211,8 @@ def test_replace_changed_with_nothing_changed_copies_nothing(
     taken, docs = tmp_path / "taken", tmp_path / "docs"
     taken.mkdir()
     docs.mkdir()
-    white(taken / "a.jpg")
-    white(docs / "a.jpg")
+    white(taken / "a.webp")
+    white(docs / "a.webp")
 
     assert shots.replace_changed(taken, docs) == []
 
@@ -274,11 +290,11 @@ def test_partition_deals_every_shot_to_one_group(shots: ModuleType) -> None:
 
 
 def test_partition_makes_no_empty_group(shots: ModuleType) -> None:
-    two = [shots.SHOTS["share"], shots.SHOTS["polar"]]
+    two = [shots.SHOTS["mosaic/share"], shots.SHOTS["mosaic/polar"]]
 
     assert [[s.name for s in g] for g in shots.partition(two, 4)] == [
-        ["share"],
-        ["polar"],
+        ["mosaic/share"],
+        ["mosaic/polar"],
     ]
 
 
@@ -314,8 +330,8 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
 ) -> None:
     FakeWorker.commands = []
     FakeWorker.reports = {
-        "monitor-view": (1, ["share: boom"]),
-        "morph": (3, None),
+        "monitor/view": (1, ["mosaic/share: boom"]),
+        "morph/view": (3, None),
     }
     made: list[tuple[str, bool]] = []
     monkeypatch.setattr(
@@ -332,7 +348,8 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
         theme=None,
         headed=False,
     )
-    chosen = [shots.SHOTS[n] for n in ("monitor-view", "morph", "share", "polar")]
+    names = ("monitor/view", "morph/view", "mosaic/share", "mosaic/polar")
+    chosen = [shots.SHOTS[n] for n in names]
 
     failures = shots.run_workers(
         args, chosen, tmp_path / "images", tmp_path / "steps", tmp_path, {}
@@ -349,9 +366,9 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
         assert "--no-changed-only" in command
         assert command[command.index("--steps-dir") + 1] == str(tmp_path / "steps")
     only = [c[c.index("--only") + 1 : c.index("--out")] for c in FakeWorker.commands]
-    assert only == [["monitor-view", "share"], ["morph", "polar"]]
+    assert only == [["monitor/view", "mosaic/share"], ["morph/view", "mosaic/polar"]]
     assert failures == [
-        "share: boom",
+        "mosaic/share: boom",
         "worker 1 stopped with exit code 3 before it reported",
     ]
 
@@ -370,9 +387,9 @@ def seeded_plot(shots: ModuleType, name: str) -> dict[str, object] | None:
 def test_a_shot_changes_only_the_field_it_is_about(shots: ModuleType) -> None:
     """Every plot is the one plot of the docs, so a note or a shape on it is there only in the shot about notes or shapes."""
     own_field = {
-        "notes-editor": {"annotations"},
-        "shapes-editor": {"shapes"},
-        "polar": {"plotType"},
+        "mosaic/notes-editor": {"annotations"},
+        "mosaic/shapes-editor": {"shapes"},
+        "mosaic/polar": {"plotType"},
     }
     checked = 0
     for name in shots.SHOTS:
@@ -450,10 +467,10 @@ def test_a_shot_that_fails_once_is_taken_again(
 
     monkeypatch.setattr(shots, "take_once", flaky)
 
-    shots.take(object(), shots.SHOTS["share"], ("light",))
+    shots.take(object(), shots.SHOTS["mosaic/share"], ("light",))
 
     assert tries == [("light",), ("light",)]
-    assert "retrying share" in capsys.readouterr().err
+    assert "retrying mosaic/share" in capsys.readouterr().err
 
 
 def test_a_shot_that_fails_every_time_raises_the_last_error(
@@ -468,7 +485,7 @@ def test_a_shot_that_fails_every_time_raises_the_last_error(
     monkeypatch.setattr(shots, "take_once", broken)
 
     with pytest.raises(RuntimeError, match=f"failed try {shots.ATTEMPTS}"):
-        shots.take(object(), shots.SHOTS["share"], ("dark",))
+        shots.take(object(), shots.SHOTS["mosaic/share"], ("dark",))
 
     assert len(tries) == shots.ATTEMPTS
 
@@ -476,11 +493,11 @@ def test_a_shot_that_fails_every_time_raises_the_last_error(
 def test_the_report_tree_hangs_each_shot_from_the_state_before_it(
     shots: ModuleType,
 ) -> None:
-    chosen = [shots.SHOTS["versus"], *shots.frames()]
+    chosen = [shots.SHOTS["mosaic/versus"], *shots.frames()]
 
     parents = {n.id: n.parent for n in shots.report_nodes(chosen)}
 
-    assert parents["shot:versus"] == "state:versus-on"
+    assert parents["shot:mosaic/versus"] == "state:versus-on"
     assert parents["state:versus-on"] == "state:trial"
     assert parents["state:trial"] is None
 

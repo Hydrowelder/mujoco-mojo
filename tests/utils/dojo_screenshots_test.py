@@ -15,10 +15,10 @@ REPORT = ROOT / "scripts" / "dojo_screenshots_report.py"
 DOCS = ROOT / "docs"
 TEMPLATES = ROOT / "src/mujoco_mojo/utils/layers/dojo/templates"
 
-SHOT = re.compile(r'^@shot\(\s*"([\w-]+)"', re.MULTILINE)
+SHOT = re.compile(r'^@shot\(\s*"([\w/-]+)"', re.MULTILINE)
 STATE = re.compile(r'^@state\(\s*"([\w-]+)"', re.MULTILINE)
 AFTER = re.compile(r'\bafter="([\w-]+)"')
-IMAGE = re.compile(r"assets/user-guides/(light|dark)/([\w-]+)\.jpg")
+IMAGE = re.compile(r"assets/user-guides/([\w-]+)/(light|dark)/([\w-]+)\.webp")
 SECTION = re.compile(r'\bsection\(page, "([^"]+)"\)')
 TOC_NAME = re.compile(r'data-toc="([^"]+)"')
 TRIAL_PARTIALS = TEMPLATES / "partials/trial_viewer"
@@ -39,9 +39,21 @@ def images() -> dict[str, set[str]]:
     """Each themed image the docs pages show, as its name with the themes it is shown in."""
     found: dict[str, set[str]] = {}
     for page in DOCS.rglob("*.md"):
-        for theme, name in IMAGE.findall(page.read_text(encoding="utf-8")):
-            found.setdefault(name, set()).add(theme)
+        for folder, theme, stem in IMAGE.findall(page.read_text(encoding="utf-8")):
+            found.setdefault(f"{folder}/{stem}", set()).add(theme)
     return found
+
+
+def test_every_image_is_in_the_folder_of_the_guide_that_shows_it() -> None:
+    """A guide's pictures are kept together under its own name."""
+    wrong = sorted(
+        f"{page.stem} shows {folder}/{theme}/{name}"
+        for page in DOCS.rglob("*.md")
+        for folder, theme, name in IMAGE.findall(page.read_text(encoding="utf-8"))
+        if folder != page.stem
+    )
+
+    assert not wrong, f"in another guide's folder: {wrong}"
 
 
 def test_the_script_takes_shots() -> None:
@@ -49,7 +61,7 @@ def test_the_script_takes_shots() -> None:
 
 
 def test_every_themed_image_in_the_docs_has_a_shot() -> None:
-    """A page that shows `light/versus.jpg` needs the `versus` shot to make it."""
+    """A page that shows `mosaic/light/versus.webp` needs the `mosaic/versus` shot to make it."""
     missing = sorted(images().keys() - shots())
 
     assert not missing, f"no shot takes: {missing}"
@@ -152,19 +164,33 @@ def put(path: Path) -> None:
     path.touch()
 
 
+def test_a_picture_goes_in_its_guides_folder(report: ModuleType) -> None:
+    assert report.picture_path("signal-lab/find", "dark") == "signal-lab/dark/find.webp"
+    # a state has no guide
+    assert report.picture_path("trial", "light") == "light/trial.webp"
+
+
 def test_the_report_says_what_changed_and_what_failed(
     report: ModuleType, tmp_path: Path
 ) -> None:
     folder, docs = tmp_path / "diff", tmp_path / "docs"
     for name in ("same", "changed", "added"):
-        put(docs / "light" / f"{name}.jpg")
-    put(folder / "steps" / "light" / "trial.jpg")
-    put(folder / "before" / "light" / "changed.jpg")
-    put(folder / "light" / "changed.png")
+        put(docs / "guide" / "light" / f"{name}.webp")
+    put(folder / "steps" / "light" / "trial.webp")
+    put(folder / "before" / "guide" / "light" / "changed.webp")
+    put(folder / "guide" / "light" / "changed.png")
     nodes = [
         report.Node("state:trial", "state", "trial", None, "A trial", "/", "job"),
         *(
-            report.Node(f"shot:{n}", "shot", n, "state:trial", "</script>", "/", "job")
+            report.Node(
+                f"shot:{n}",
+                "shot",
+                f"guide/{n}",
+                "state:trial",
+                "</script>",
+                "/",
+                "job",
+            )
             for n in ("same", "changed", "added", "broken")
         ),
     ]
@@ -175,8 +201,8 @@ def test_the_report_says_what_changed_and_what_failed(
         docs,
         ("light",),
         {"shot:broken": "boom"},
-        ["light/changed.jpg"],
-        ["light/added.jpg"],
+        ["guide/light/changed.webp"],
+        ["guide/light/added.webp"],
     )
     found = written(page)
 
@@ -190,13 +216,13 @@ def test_the_report_says_what_changed_and_what_failed(
     assert found["shot:broken"]["error"] == "boom"
     assert found["shot:broken"]["images"] == {"light": {}}
     assert found["state:trial"]["images"] == {
-        "light": {"after": "steps/light/trial.jpg"}
+        "light": {"after": "steps/light/trial.webp"}
     }
     assert found["shot:changed"]["images"] == {
         "light": {
-            "after": "../docs/light/changed.jpg",
-            "before": "before/light/changed.jpg",
-            "diff": "light/changed.png",
+            "after": "../docs/guide/light/changed.webp",
+            "before": "before/guide/light/changed.webp",
+            "diff": "guide/light/changed.png",
         }
     }
     # a `</script>` in the data would end the element that holds it
@@ -206,7 +232,7 @@ def test_the_report_says_what_changed_and_what_failed(
 def test_clearing_the_report_leaves_other_files(
     report: ModuleType, tmp_path: Path
 ) -> None:
-    gone = ["light/a.png", "before/light/a.jpg", "steps/light/a.jpg", "index.html"]
+    gone = ["light/a.png", "before/light/a.webp", "steps/light/a.webp", "index.html"]
     for name in (*gone, "notes.txt"):
         put(tmp_path / name)
 

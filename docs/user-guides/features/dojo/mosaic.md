@@ -11,8 +11,8 @@
 Mosaic opens on a tile for every trial that wrote telemetry. The tiles are colored the way the [Monitor](monitor.md) colors outcomes (green for a success, red for a requirement failure, yellow for an error), so you can go straight to the trials worth a look. Click a tile to open that trial.
 
 <figure markdown="span">
-    ![Trial list](../../../assets/user-guides/light/trial-list.jpg#only-light){ width="85%" height="auto" }
-    ![Trial list](../../../assets/user-guides/dark/trial-list.jpg#only-dark){ width="85%" height="auto" }
+    ![Trial list](../../../assets/user-guides/mosaic/light/trial-list.webp#only-light){ width="85%" height="auto" }
+    ![Trial list](../../../assets/user-guides/mosaic/dark/trial-list.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Mosaic</b> landing page. Trials that failed a requirement or raised an error stand out from the successes.</figcaption>
 </figure>
 
@@ -34,8 +34,8 @@ The controls above the tiles narrow and reorder them, and the tiles stay one gri
 An optimization's Mosaic has an **Optimization** section with every trial's score against its number, a line of the best score found by then (the lowest, when the job minimizes), and a rolling average through the noise. A histogram below shows how the scores are spread. Drag across the history to zoom in on a range of trials, drag up or down for a range of scores, or drag a box for both. The histogram counts only the trials in view, and double-clicking zooms back out. Click a point to open its trial.
 
 <figure markdown="span">
-    ![Optimization section](../../../assets/user-guides/light/optimization.jpg#only-light){ width="85%" height="auto" }
-    ![Optimization section](../../../assets/user-guides/dark/optimization.jpg#only-dark){ width="85%" height="auto" }
+    ![Optimization section](../../../assets/user-guides/mosaic/light/optimization.webp#only-light){ width="85%" height="auto" }
+    ![Optimization section](../../../assets/user-guides/mosaic/dark/optimization.webp#only-dark){ width="85%" height="auto" }
     <figcaption><b>Optimization</b> for a short study, with the rate of each third of its trials.</figcaption>
 </figure>
 
@@ -50,16 +50,16 @@ When the optimizer works in generations (`cmaes`, `nsgaii` and `nsgaiii`), the a
 The **Pareto Front** section plots every trial by two metrics, the score counting as one, and marks the trials on the front: those that no other trial matches on both metrics and beats on one. It shows when the job has a metric and one more metric or numeric input to compare it with. An input can be an axis for a design choice that trades against a metric, such as a wall thickness against strength. Pick what each axis shows, and which way is better for it. That starts as the direction a metric declared, or lower when it declared none and for an input, and your choice is kept. Click a point to open its trial.
 
 <figure markdown="span">
-    ![Pareto Front section](../../../assets/user-guides/light/pareto-front.jpg#only-light){ width="85%" height="auto" }
-    ![Pareto Front section](../../../assets/user-guides/dark/pareto-front.jpg#only-dark){ width="85%" height="auto" }
+    ![Pareto Front section](../../../assets/user-guides/mosaic/light/pareto-front.webp#only-light){ width="85%" height="auto" }
+    ![Pareto Front section](../../../assets/user-guides/mosaic/dark/pareto-front.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Pareto Front</b> of two metrics that pull against each other: less spin and more kinetic energy.</figcaption>
 </figure>
 
 ### Input Distributions
 
 <figure markdown="span">
-    ![Input distributions section](../../../assets/user-guides/light/input-distributions.jpg#only-light){ width="85%" height="auto" }
-    ![Input distributions section](../../../assets/user-guides/dark/input-distributions.jpg#only-dark){ width="85%" height="auto" }
+    ![Input distributions section](../../../assets/user-guides/mosaic/light/input-distributions.webp#only-light){ width="85%" height="auto" }
+    ![Input distributions section](../../../assets/user-guides/mosaic/dark/input-distributions.webp#only-dark){ width="85%" height="auto" }
     <figcaption><b>Input Distributions</b> for the stiffness of one spring, with what the trials drew under its distribution.</figcaption>
 </figure>
 
@@ -70,8 +70,8 @@ The table under the chart lists the trials with the value each drew and how far 
 ### Requirements
 
 <figure markdown="span">
-    ![Requirements section](../../../assets/user-guides/light/requirements.jpg#only-light){ width="85%" height="auto" }
-    ![Requirements section](../../../assets/user-guides/dark/requirements.jpg#only-dark){ width="85%" height="auto" }
+    ![Requirements section](../../../assets/user-guides/mosaic/light/requirements.webp#only-light){ width="85%" height="auto" }
+    ![Requirements section](../../../assets/user-guides/mosaic/dark/requirements.webp#only-dark){ width="85%" height="auto" }
     <figcaption><b>Requirements</b> at 95% probability and confidence. Two requirements are met, and two need more passes.</figcaption>
 </figure>
 
@@ -105,16 +105,16 @@ The correlations leave out errored trials, the metrics of trials a requirement t
 A metric's plot can also have fitted curves drawn over it, with their equations, R², and where they cross the metric's limits. **Through** forces them through a point, such as an intercept physics requires.
 
 <figure markdown="span">
-    ![Correlation matrix and a fitted pair](../../../assets/user-guides/light/correlations.jpg#only-light){ width="85%" height="auto" }
-    ![Correlation matrix and a fitted pair](../../../assets/user-guides/dark/correlations.jpg#only-dark){ width="85%" height="auto" }
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/mosaic/light/correlations.webp#only-light){ width="85%" height="auto" }
+    ![Correlation matrix and a fitted pair](../../../assets/user-guides/mosaic/dark/correlations.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Correlations</b> matrix with one cell open, its trials plotted against the metric's limit with a line fitted to them.</figcaption>
 </figure>
 
 ### Rules of Thumb
 
 <figure markdown="span">
-    ![Rules of Thumb](../../../assets/user-guides/light/rules-of-thumb.jpg#only-light){ width="85%" height="auto" }
-    ![Rules of Thumb](../../../assets/user-guides/dark/rules-of-thumb.jpg#only-dark){ width="85%" height="auto" }
+    ![Rules of Thumb](../../../assets/user-guides/mosaic/light/rules-of-thumb.webp#only-light){ width="85%" height="auto" }
+    ![Rules of Thumb](../../../assets/user-guides/mosaic/dark/rules-of-thumb.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The rule of thumb for how fast a box is left spinning, and when trials pass its limit.</figcaption>
 </figure>
 
@@ -125,8 +125,8 @@ Terms (each input, its square and the product of each pair, or the factors of a 
 ### Input Pairs
 
 <figure markdown="span">
-    ![Input Pairs](../../../assets/user-guides/light/input-pairs.jpg#only-light){ width="85%" height="auto" }
-    ![Input Pairs](../../../assets/user-guides/dark/input-pairs.jpg#only-dark){ width="85%" height="auto" }
+    ![Input Pairs](../../../assets/user-guides/mosaic/light/input-pairs.webp#only-light){ width="85%" height="auto" }
+    ![Input Pairs](../../../assets/user-guides/mosaic/dark/input-pairs.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The two spring strokes explain most of the spin together. Their trade-off map shows where trials stay within its limit.</figcaption>
 </figure>
 
@@ -135,8 +135,8 @@ For each metric, the pairs of inputs that explain most of it together are ranked
 ### Metric Bounds
 
 <figure markdown="span">
-    ![Metric Bounds](../../../assets/user-guides/light/metric-bounds.jpg#only-light){ width="85%" height="auto" }
-    ![Metric Bounds](../../../assets/user-guides/dark/metric-bounds.jpg#only-dark){ width="85%" height="auto" }
+    ![Metric Bounds](../../../assets/user-guides/mosaic/light/metric-bounds.webp#only-light){ width="85%" height="auto" }
+    ![Metric Bounds](../../../assets/user-guides/mosaic/dark/metric-bounds.webp#only-dark){ width="85%" height="auto" }
     <figcaption><b>Metric Bounds</b> with one metric's histogram open, showing its limit and the values nearly all trials stay under and over.</figcaption>
 </figure>
 
@@ -147,8 +147,8 @@ Every metric gets the values a share of all possible trials should stay under an
 ## The Trial Page
 
 <figure markdown="span">
-    ![Mosaic dashboard view](../../../assets/user-guides/light/mosaic-view.jpg#only-light){ width="85%" height="auto" }
-    ![Mosaic dashboard view](../../../assets/user-guides/dark/mosaic-view.jpg#only-dark){ width="85%" height="auto" }
+    ![Mosaic dashboard view](../../../assets/user-guides/mosaic/light/view.webp#only-light){ width="85%" height="auto" }
+    ![Mosaic dashboard view](../../../assets/user-guides/mosaic/dark/view.webp#only-dark){ width="85%" height="auto" }
     <figcaption>A preview of the <b>Mosaic</b> page showing run results for <code>trial_00</code>. The header holds the trial navigation and the versus control, the selectors choose the signals, and the plot has its editing sidebar beside it.</figcaption>
 </figure>
 
@@ -179,8 +179,8 @@ The top of the page is dedicated to Data Navigation and Signal Selection.
 Toggle the **VS.** switch to overlay the current trial against other trials. This is essential for identifying outliers in a Monte Carlo run, and for comparing a failed trial with a good one. Click the pill to open its panel:
 
 <figure markdown="span">
-    ![Versus panel](../../../assets/user-guides/light/versus.jpg#only-light){ width="85%" height="auto" }
-    ![Versus panel](../../../assets/user-guides/dark/versus.jpg#only-dark){ width="85%" height="auto" }
+    ![Versus panel](../../../assets/user-guides/mosaic/light/versus.webp#only-light){ width="85%" height="auto" }
+    ![Versus panel](../../../assets/user-guides/mosaic/dark/versus.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>versus</b> panel: a range of trials chosen with the slider, and a few more pinned by hand.</figcaption>
 </figure>
 
@@ -193,8 +193,8 @@ Toggle the **VS.** switch to overlay the current trial against other trials. Thi
 A page can hold several plots at once, each with its own signals, filters, annotations and settings. Use the tab strip above the selectors:
 
 <figure markdown="span">
-    ![Plot tabs](../../../assets/user-guides/light/plot-tabs.jpg#only-light){ width="85%" height="auto" }
-    ![Plot tabs](../../../assets/user-guides/dark/plot-tabs.jpg#only-dark){ width="85%" height="auto" }
+    ![Plot tabs](../../../assets/user-guides/mosaic/light/plot-tabs.webp#only-light){ width="85%" height="auto" }
+    ![Plot tabs](../../../assets/user-guides/mosaic/dark/plot-tabs.webp#only-dark){ width="85%" height="auto" }
     <figcaption>Three plots open, with <b>Reopen</b> to bring back a closed one.</figcaption>
 </figure>
 
@@ -231,8 +231,8 @@ Your tabs are remembered by your browser, so a reload brings them back. [Profile
     Both are remembered by your browser and are the same in every signal list.
 
 <figure markdown="span">
-    ![Selector bar](../../../assets/user-guides/light/selector-bar.jpg#only-light){ width="85%" height="auto" }
-    ![Selector bar](../../../assets/user-guides/dark/selector-bar.jpg#only-dark){ width="85%" height="auto" }
+    ![Selector bar](../../../assets/user-guides/mosaic/light/selector-bar.webp#only-light){ width="85%" height="auto" }
+    ![Selector bar](../../../assets/user-guides/mosaic/dark/selector-bar.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The dropdown for <b>Y-Axes</b> is active. Two telemetry signals are selected, showing the translational and rotational kinetic energy.</figcaption>
 </figure>
 
@@ -244,8 +244,8 @@ Click a signal's name in the ribbon to open its settings. They apply to that one
 - **Filters** are a stack that runs in order on the signal before it is plotted: low pass, derivative, rolling mean, unit conversion, rotation and more. Add one from the menu, then set its parameters (a number box accepts arithmetic such as `180/pi` or `sqrt(2)`). You can reorder filters, switch one off without deleting it, duplicate it, or delete it. A **Trim** filter keeps the line only over a time range, or while another signal has a given value, such as while a requirement is failing.
 
 <figure markdown="span">
-    ![Signal settings](../../../assets/user-guides/light/signal-config.jpg#only-light){ width="40%" height="auto" }
-    ![Signal settings](../../../assets/user-guides/dark/signal-config.jpg#only-dark){ width="40%" height="auto" }
+    ![Signal settings](../../../assets/user-guides/mosaic/light/signal-config.webp#only-light){ width="40%" height="auto" }
+    ![Signal settings](../../../assets/user-guides/mosaic/dark/signal-config.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The settings of one signal, opened from its chip: how its line is drawn, and its filter stack.</figcaption>
 </figure>
 
@@ -260,8 +260,8 @@ The plot is Plotly: scroll to zoom, drag to pan, double-click to reset the view,
 With **Plot Type** set to _polar_, the plot is drawn as a polar chart with the x signal as the angle, which suits headings and other angles. Notes and shapes are not available in polar mode.
 
 <figure markdown="span">
-    ![Polar plot](../../../assets/user-guides/light/polar.jpg#only-light){ width="60%" height="auto" }
-    ![Polar plot](../../../assets/user-guides/dark/polar.jpg#only-dark){ width="60%" height="auto" }
+    ![Polar plot](../../../assets/user-guides/mosaic/light/polar.webp#only-light){ width="60%" height="auto" }
+    ![Polar plot](../../../assets/user-guides/mosaic/dark/polar.webp#only-dark){ width="60%" height="auto" }
     <figcaption>A polar plot.</figcaption>
 </figure>
 
@@ -276,8 +276,8 @@ The sidebar provides many plot appearance configuration options.
 This button opens a panel to share your plot. **Copy link to this tab** compacts the current plot (trial, selected data, plot appearance, etc.) into a link that you can send to others. Great for getting a second opinion, or sharing an interesting result! To bring someone else's link into your own session, paste it under **Add tab from link**, which adds it as a new tab beside what you already have open.
 
 <figure markdown="span">
-    ![Share panel](../../../assets/user-guides/light/share.jpg#only-light){ width="40%" height="auto" }
-    ![Share panel](../../../assets/user-guides/dark/share.jpg#only-dark){ width="40%" height="auto" }
+    ![Share panel](../../../assets/user-guides/mosaic/light/share.webp#only-light){ width="40%" height="auto" }
+    ![Share panel](../../../assets/user-guides/mosaic/dark/share.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The <b>share</b> panel, opened with the Share button at the top of the sidebar.</figcaption>
 </figure>
 
@@ -304,8 +304,8 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
 **Reset to Defaults** at the bottom returns the plot to its starting appearance.
 
 <figure markdown="span">
-    ![Plot editor menu](../../../assets/user-guides/light/plot-editor.jpg#only-light){ width="40%" height="auto" }
-    ![Plot editor menu](../../../assets/user-guides/dark/plot-editor.jpg#only-dark){ width="40%" height="auto" }
+    ![Plot editor menu](../../../assets/user-guides/mosaic/light/plot-editor.webp#only-light){ width="40%" height="auto" }
+    ![Plot editor menu](../../../assets/user-guides/mosaic/dark/plot-editor.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The menu for <b>plot editor</b>, opened with the Plot button, is active. It shows the many dropdown options available to configure the layout of the plot area as well as the interaction behavior when hover over data.</figcaption>
 </figure>
 
@@ -318,8 +318,8 @@ Adjust the visual style of the plot. Hover the question mark beside any field fo
     You can click on a note in the editor to "focus" on the note!
 
 <figure markdown="span">
-    ![Notes editor menu](../../../assets/user-guides/light/notes-editor.jpg#only-light){ width="85%" height="auto" }
-    ![Notes editor menu](../../../assets/user-guides/dark/notes-editor.jpg#only-dark){ width="85%" height="auto" }
+    ![Notes editor menu](../../../assets/user-guides/mosaic/light/notes-editor.webp#only-light){ width="85%" height="auto" }
+    ![Notes editor menu](../../../assets/user-guides/mosaic/dark/notes-editor.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The menu for <b>notes editor</b>, opened with the Notes button, lists two notes. Each is drawn on the plot at its coordinates.</figcaption>
 </figure>
 
@@ -334,8 +334,8 @@ To mark a time or a value with a vertical or horizontal line of your own, or to 
 Each new shape is automatically assigned the next color in the preset palette so overlapping shapes remain visually distinct. The shape editor includes a full color picker (identical to the signal color picker) for precise color control, a line style, and a label that is drawn beside the shape.
 
 <figure markdown="span">
-    ![Shapes editor menu](../../../assets/user-guides/light/shapes-editor.jpg#only-light){ width="85%" height="auto" }
-    ![Shapes editor menu](../../../assets/user-guides/dark/shapes-editor.jpg#only-dark){ width="85%" height="auto" }
+    ![Shapes editor menu](../../../assets/user-guides/mosaic/light/shapes-editor.webp#only-light){ width="85%" height="auto" }
+    ![Shapes editor menu](../../../assets/user-guides/mosaic/dark/shapes-editor.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The menu for <b>shapes editor</b>, opened with the Shapes button, holds a vertical line, a horizontal line and a rectangle, each with its label. The plot draws them.</figcaption>
 </figure>
 
@@ -346,8 +346,8 @@ Profiles save your complete workspace under a named key so you can restore a vie
 Profiles are stored globally in your user data folder (`~/.local/share/mujoco-mojo/profiles/` on Linux) and are available across all workdirs, making it easy to share a standard analysis setup between projects.
 
 <figure markdown="span">
-    ![Saved profiles menu](../../../assets/user-guides/light/profiles.jpg#only-light){ width="40%" height="auto" }
-    ![Saved profiles menu](../../../assets/user-guides/dark/profiles.jpg#only-dark){ width="40%" height="auto" }
+    ![Saved profiles menu](../../../assets/user-guides/mosaic/light/profiles.webp#only-light){ width="40%" height="auto" }
+    ![Saved profiles menu](../../../assets/user-guides/mosaic/dark/profiles.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The <b>saved profiles</b> menu, opened with the Profiles button, with one profile saved in a folder.</figcaption>
 </figure>
 
@@ -379,8 +379,8 @@ Dojo provides a few basic export options to capture an image of the plot or save
 - **Chat History:** The conversation with [SensAI](sensai.md), when you have one.
 
 <figure markdown="span">
-    ![Export options menu](../../../assets/user-guides/light/export-options.jpg#only-light){ width="40%" height="auto" }
-    ![Export options menu](../../../assets/user-guides/dark/export-options.jpg#only-dark){ width="40%" height="auto" }
+    ![Export options menu](../../../assets/user-guides/mosaic/light/export-options.webp#only-light){ width="40%" height="auto" }
+    ![Export options menu](../../../assets/user-guides/mosaic/dark/export-options.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The menu for <b>export options</b>, opened with the Export button at the bottom of the sidebar.</figcaption>
 </figure>
 
@@ -389,8 +389,8 @@ Dojo provides a few basic export options to capture an image of the plot or save
 At the bottom of the page sits the **Configuration**, with two tabs: **JSON**, which you can edit, and **Trendify (Python)**, which is read only.
 
 <figure markdown="span">
-    ![Configuration on its Trendify tab](../../../assets/user-guides/light/trendify-script.jpg#only-light){ width="85%" height="auto" }
-    ![Configuration on its Trendify tab](../../../assets/user-guides/dark/trendify-script.jpg#only-dark){ width="85%" height="auto" }
+    ![Configuration on its Trendify tab](../../../assets/user-guides/mosaic/light/trendify-script.webp#only-light){ width="85%" height="auto" }
+    ![Configuration on its Trendify tab](../../../assets/user-guides/mosaic/dark/trendify-script.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Configuration</b> on its <b>Trendify (Python)</b> tab, which writes the plot as a function to paste into a <code>post_process.py</code>.</figcaption>
 </figure>
 

@@ -284,6 +284,8 @@
   --color-node-canvas: var(--color-surface); /* the card a plot sits on, with the plot's own grid lines */
   --color-node-grid: var(--color-chart-grid-minor);
   --color-node-grid-major: var(--color-chart-grid-major);
+  /* a node's body is the canvas's own color, so it is lifted off it */
+  --color-node-shadow: color-mix(in srgb, var(--color-scrim) 22%, transparent);
   --color-event-link: var(--color-violet-400); /* a `wrt` wire on the Signal Lab's canvas */
 }
 
@@ -357,7 +359,8 @@
   --color-node-well: var(--color-slate-950);
   --color-node-link-border: color-mix(in srgb, var(--color-black) 50%, transparent);
   --color-node-link-highlight: var(--color-white);
-  --color-node-canvas: var(--color-surface);
-  --color-node-grid: var(--color-chart-grid-minor);
-  --color-node-grid-major: var(--color-chart-grid-major);
+  --color-node-canvas: var(--color-slate-900); /* a step under the nodes, which need no shadow then */
+  --color-node-grid: var(--color-slate-950);
+  --color-node-grid-major: var(--color-black);
+  --color-node-shadow: transparent;
 }

@@ -15,6 +15,8 @@ export interface MapItem {
   color: string;
   kind: "node" | "frame";
   selected: boolean;
+  // has an error or a warning, which its outline shows
+  warning?: boolean;
   // pointed out by Find, which rings it
   found?: boolean;
 }
@@ -83,9 +85,10 @@ export function labMinimap(handlers: MapHandlers) {
     if (el.hidden || !last) return;
     const { items, seen, scale } = last;
     if (!dragging && !scrolled) fit = mapFit([...items.map((item) => item.box), seen]);
-    const drawn = items.map((item) =>
-      rect(item.box, `lab-map-${item.kind}${item.selected ? " lab-map-selected" : ""}`, item.color),
-    );
+    const drawn = items.map((item) => {
+      const marks = `${item.selected ? " lab-map-selected" : ""}${item.warning ? " lab-map-warning" : ""}`;
+      return rect(item.box, `lab-map-${item.kind}${marks}`, item.color);
+    });
     const rings = items.flatMap((item) => {
       if (!item.found) return [];
       const out = RING / fit.scale;

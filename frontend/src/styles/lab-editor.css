@@ -82,6 +82,12 @@ html[data-dock-right] .lab-minimap {
   stroke-width: 1.5;
 }
 
+/* after the selected one, so selecting a node does not hide that something is wrong with it */
+.lab-map-warning {
+  stroke: var(--color-warning-500);
+  stroke-width: 1.5;
+}
+
 .lab-map-found {
   fill: none;
   stroke: var(--color-accent-500);
@@ -157,8 +163,7 @@ html[data-dock-right] .lab-minimap {
   box-sizing: border-box;
   background: var(--color-node-bg);
   border-radius: var(--lab-radius);
-  /* a node's body can be the canvas's own color, so it is lifted off it */
-  --lab-lift: 0 4px 12px color-mix(in srgb, var(--color-scrim) 22%, transparent);
+  --lab-lift: 0 4px 12px var(--color-node-shadow);
   box-shadow:
     0 0 0 1px var(--color-line),
     var(--lab-lift);

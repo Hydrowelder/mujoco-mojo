@@ -917,6 +917,20 @@ describe("finding a node", () => {
     expect(viewport().scale).toBe(1);
   });
 
+  it("outlines the nodes that have a problem", () => {
+    const [, sink] = add();
+    const marked = () => [...root().querySelectorAll(".lab-map-node")].map((n) => n.classList.contains("lab-map-warning"));
+
+    // the Signal In reads no column yet, which its node says without being asked
+    expect(marked()).toEqual([true, false]);
+
+    window.mojoLabMarkProblems!([{ node: sink, message: "nothing is wired to it" }]);
+    expect(marked()).toEqual([true, true]);
+
+    window.mojoLabMarkProblems!([]);
+    expect(marked()).toEqual([true, false]);
+  });
+
   it("gives each node's color", () => {
     add();
 

@@ -1,13 +1,13 @@
 """
 Takes the Dojo screenshots in the docs with Playwright, in the light and the dark theme, so they can be made again whenever the Dojo changes.
 
-It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<theme>/<name>.jpg` for each shot. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.
+It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<guide>/<theme>/<name>.webp` for each shot, which is named `<guide>/<name>` after the docs page that shows it. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.
 
 The shots are dealt out to several worker processes (`--workers`), each with its own Dojo, home and browser, because the shots are independent and one after another they take minutes.
 
 The shots are the leaves of a tree of states (`state`): each state is a step, such as opening the Signal Lab on a trial's page, taken from the state before it. A shot goes down its path once, in a fresh page, and takes its picture in the light theme and then, switching the open page, in the dark one. So a change to the Dojo that breaks a step is fixed in one place, and no shot depends on another having run.
 
-`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any. It also writes a picture of what changed in each image that is not what the last commit holds (cyan pixels for what is new and rose ones for what was there, on black, `docs/assets/user-guides-diff/<theme>/<name>.png`, which git ignores and each run empties first), to see at a glance whether a change is real. The last commit, not the image the run replaced, so a change is still shown on the next run, until it is committed. Open `docs/assets/user-guides-diff/index.html` to walk the tree: each state and shot in both themes, and the committed image, the new one and what changed for each that did.
+`--changed-only` takes every shot into a scratch folder and replaces an image in the docs only when it shows something different, so a rerun does not rewrite every image (a Dojo draws the time of each job, and the same page is never quite the same pixels twice). It exits 1 when it replaced any. It also writes a picture of what changed in each image that is not what the last commit holds (cyan pixels for what is new and rose ones for what was there, on black, `docs/assets/user-guides-diff/<guide>/<theme>/<name>.png`, which git ignores and each run empties first), to see at a glance whether a change is real. The last commit, not the image the run replaced, so a change is still shown on the next run, until it is committed. Open `docs/assets/user-guides-diff/index.html` to walk the tree: each state and shot in both themes, and the committed image, the new one and what changed for each that did.
 
 The finished jobs are cached (see `--cache-dir`), because they do not depend on the Dojo: changing the Dojo and taking the shots again reuses them. A job runs again when the scripts that define it change, or with `--refresh-jobs`, which is what to do after changing how the library records a run.
 
@@ -22,7 +22,7 @@ Usage:
 
     python scripts/gen_dojo_screenshots.py                       # every shot, both themes
     python scripts/gen_dojo_screenshots.py --list                # the shots and what each shows
-    python scripts/gen_dojo_screenshots.py --only monitor-view plot-editor
+    python scripts/gen_dojo_screenshots.py --only monitor/view mosaic/plot-editor
     python scripts/gen_dojo_screenshots.py --theme dark
     python scripts/gen_dojo_screenshots.py --scale 2             # twice the pixels, for sharper text
     python scripts/gen_dojo_screenshots.py --workers 1           # one process, to watch a shot with --headed
@@ -31,7 +31,7 @@ Usage:
     python scripts/gen_dojo_screenshots.py --headed              # watch it work
     python scripts/gen_dojo_screenshots.py --export-labs         # the Signal Lab shots' labs, as your own saved labs to open and edit
 
-The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<theme>/<name>.jpg`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
+The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<guide>/<theme>/<name>.webp`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ import argparse
 import contextlib
 import copy
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -55,9 +56,16 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import IO, Literal, Protocol
 
-from dojo_screenshots_report import BEFORE, STEPS, Node, clear_report, write_report
+from dojo_screenshots_report import (
+    BEFORE,
+    STEPS,
+    Node,
+    clear_report,
+    picture_path,
+    write_report,
+)
 from PIL import Image, ImageChops
 from playwright.sync_api import (
     Browser,
@@ -105,6 +113,9 @@ class Save(Protocol):
 Runner = Callable[[Page, Save], None]
 """A shot: it brings the page to the state to show, then saves it."""
 
+ImageFile = Path | IO[bytes]
+"""A picture to read: a file, or one held in memory."""
+
 Theme = Literal["light", "dark"]
 THEMES: tuple[Theme, ...] = ("light", "dark")
 Job = Literal["monte-carlo", "optimize"]
@@ -127,7 +138,6 @@ COMPLETE_MARKER = ".complete"
 """Written beside a cached job once it has finished, so a run that was stopped halfway is never mistaken for one."""
 
 VIEWPORT: ViewportSize = {"width": 1280, "height": 900}
-JPEG_QUALITY = 88
 STARTUP_SECONDS = 120
 JOB_SECONDS = 1200
 
@@ -950,7 +960,7 @@ def shot(
     storage: dict[str, str] | None = None,
     frozen_clock: bool = False,
 ) -> Callable[[Runner], Runner]:
-    """Registers a function as the shot `name`, written to `<theme>/<name>.jpg`, taken from the state `after`. Its docstring says what the shot shows. It is given the page as that state left it, and a `save` that takes a picture of a page or an element."""
+    """Registers a function as the shot `name` (`<guide>/<stem>`, written to `<guide>/<theme>/<stem>.webp`), taken from the state `after`. Its docstring says what the shot shows. It is given the page as that state left it, and a `save` that takes a picture of a page or an element."""
 
     def register(run: Runner) -> Runner:
         states = path_to(after)
@@ -1104,25 +1114,25 @@ def on_morph(page: Page) -> None:
 # the shots
 
 
-@shot("monitor-view", after="monitor")
+@shot("monitor/view", after="monitor")
 def monitor_view(page: Page, save: Save) -> None:
     """The whole Monitor page for the finished job: progress bar, the six cards, the timeline and the trial lists."""
     save(page)
 
 
-@shot("page-frame", after="monitor")
+@shot("dojo/page-frame", after="monitor")
 def page_frame(page: Page, save: Save) -> None:
     """The header every page shares: the tool tabs, the toolbar, and the job's owner and workdir."""
     save(page.locator("header"))
 
 
-@shot("monitor-timeline", after="monitor")
+@shot("monitor/timeline", after="monitor")
 def monitor_timeline(page: Page, save: Save) -> None:
     """The Progress Over Time chart: how many trials were pending, running and finished in each stretch of the job."""
     save(page.locator("section:has(#timeline-chart)"))
 
 
-@shot("notifications", after="celebrated")
+@shot("monitor/notifications", after="celebrated")
 def notifications(page: Page, save: Save) -> None:
     """The notification history opened from the bell, holding the message the job's completion added, with the bell that opens it."""
     bell = page.locator('button[title="Notification history"]')
@@ -1134,7 +1144,7 @@ def notifications(page: Page, save: Save) -> None:
     save(bell, panel)
 
 
-@shot("trial-list", after="mosaic")
+@shot("mosaic/trial-list", after="mosaic")
 def trial_list(page: Page, save: Save) -> None:
     """The top of the Mosaic landing page: the header, and a tile for every trial, colored by how it ended."""
     page.wait_for_selector('a[href^="/mosaic/trial_"]')
@@ -1153,7 +1163,7 @@ def statistics_section(page: Page, name: str, *drawn: str) -> Locator:
 
 
 @shot(
-    "optimization",
+    "mosaic/optimization",
     after="study",
     # the job is short, so more trials are averaged than the thirtieth of them the page would take
     storage={
@@ -1176,7 +1186,7 @@ def optimization_scores(page: Page, save: Save) -> None:
 
 
 @shot(
-    "pareto-front",
+    "mosaic/pareto-front",
     after="study",
     # the two metrics the objective trades against each other, not the score against one of them
     storage={
@@ -1195,7 +1205,7 @@ def pareto_front(page: Page, save: Save) -> None:
 
 
 @shot(
-    "input-distributions",
+    "mosaic/input-distributions",
     after="mosaic",
     storage={"mojo:input-distribution": "input:pz_stiffness"},
 )
@@ -1208,14 +1218,14 @@ def input_distributions(page: Page, save: Save) -> None:
     )
 
 
-@shot("requirements", after="mosaic")
+@shot("mosaic/requirements", after="mosaic")
 def requirements(page: Page, save: Save) -> None:
     """The Mosaic's Requirements section: how many are met, what meeting one takes of the trials counted, a verdict for each, and the choice to count the errored trial."""
     save(statistics_section(page, "Requirements", "tbody tr"))
 
 
 @shot(
-    "correlations",
+    "mosaic/correlations",
     after="mosaic",
     storage={
         "mojo:correlation-pair": json.dumps(
@@ -1234,7 +1244,7 @@ def correlations(page: Page, save: Save) -> None:
 
 
 @shot(
-    "rules-of-thumb",
+    "mosaic/rules-of-thumb",
     after="mosaic",
     storage={"mojo:rule-output": "metric:spin_rate"},
 )
@@ -1244,7 +1254,7 @@ def rules_of_thumb(page: Page, save: Save) -> None:
 
 
 @shot(
-    "input-pairs",
+    "mosaic/input-pairs",
     after="mosaic",
     storage={
         "mojo:input-pairs": json.dumps(
@@ -1263,7 +1273,7 @@ def input_pairs(page: Page, save: Save) -> None:
 
 
 @shot(
-    "metric-bounds",
+    "mosaic/metric-bounds",
     after="mosaic",
     storage={"mojo:metric-bounds": json.dumps({"metric": "metric:spin_rate"})},
 )
@@ -1272,19 +1282,19 @@ def metric_bounds(page: Page, save: Save) -> None:
     save(statistics_section(page, "Metric Bounds", "#metric-histogram-chart .main-svg"))
 
 
-@shot("mosaic-view", after="trial")
+@shot("mosaic/view", after="trial")
 def mosaic_view(page: Page, save: Save) -> None:
     """A trial's page: the header with the trial navigation and versus, the signal selectors, and the plot with its sidebar."""
     save(page)
 
 
-@shot("plot-tabs", after="trial", storage=plot_tabs_storage())
+@shot("mosaic/plot-tabs", after="trial", storage=plot_tabs_storage())
 def plot_tabs(page: Page, save: Save) -> None:
     """The tab strip above the selectors, with three plots open and the button that reopens a closed one."""
     save(page.locator('div[data-toc="Plot"]'))
 
 
-@shot("selector-bar", after="trial")
+@shot("mosaic/selector-bar", after="trial")
 def selector_bar(page: Page, save: Save) -> None:
     """The selector bar with the Y-axes dropdown open, and the signals that were chosen as chips in its ribbon."""
     ribbon = page.locator(
@@ -1300,7 +1310,7 @@ def selector_bar(page: Page, save: Save) -> None:
     save(ribbon, menu)
 
 
-@shot("signal-config", after="trial")
+@shot("mosaic/signal-config", after="trial")
 def signal_config(page: Page, save: Save) -> None:
     """A signal's own settings (label, width, style and its filter stack) opened from its chip in the ribbon, with the chip."""
     # the chip's name is the button that opens the signal's settings
@@ -1310,7 +1320,7 @@ def signal_config(page: Page, save: Save) -> None:
     save(chip, popover(page, KE_SIGNALS[0]))
 
 
-@shot("versus", after="versus-on")
+@shot("mosaic/versus", after="versus-on")
 def versus(page: Page, save: Save) -> None:
     """Versus mode, with the lines of the trials in its range: the trial header that holds the versus control, its range panel open, and the plot."""
     control = versus_control(page)
@@ -1325,28 +1335,28 @@ def versus(page: Page, save: Save) -> None:
     save(trial_header, panel, plot_card(page))
 
 
-@shot("plot-editor", after="trial")
+@shot("mosaic/plot-editor", after="trial")
 def plot_editor(page: Page, save: Save) -> None:
     """The Plot Editor panel with the sidebar button that opens it: gridlines, line mode, interpolation, hover, legend, plot type, point limit, units, scales, ranges and titles."""
     button = click_sidebar(page, "Edit Plot Configuration")
     save(button, popover(page, "Plot Editor"))
 
 
-@shot("notes-editor", after="trial", storage=plot_config({"annotations": NOTES}))
+@shot("mosaic/notes-editor", after="trial", storage=plot_config({"annotations": NOTES}))
 def notes_editor(page: Page, save: Save) -> None:
     """The Notes Editor listing two notes, with the plot that draws them at their coordinates and the sidebar button that opens the editor."""
     button = click_sidebar(page, "Manage Notes")
     save(plot_card(page), button, popover(page, "Notes Editor"))
 
 
-@shot("shapes-editor", after="trial", storage=plot_config({"shapes": SHAPES}))
+@shot("mosaic/shapes-editor", after="trial", storage=plot_config({"shapes": SHAPES}))
 def shapes_editor(page: Page, save: Save) -> None:
     """The Shapes Editor with the plot's three shapes (a vertical line, a horizontal line and a rectangle) drawn on the plot, and the sidebar button that opens the editor."""
     button = click_sidebar(page, "Manage Shapes")
     save(plot_card(page), button, popover(page, "Shapes Editor"))
 
 
-@shot("profiles", after="trial")
+@shot("mosaic/profiles", after="trial")
 def profiles(page: Page, save: Save) -> None:
     """The Saved Profiles panel with one profile saved, in a folder, with the sidebar button that opens it."""
     button = click_sidebar(page, "Saved Profiles")
@@ -1357,14 +1367,14 @@ def profiles(page: Page, save: Save) -> None:
     save(button, panel)
 
 
-@shot("share", after="trial")
+@shot("mosaic/share", after="trial")
 def share(page: Page, save: Save) -> None:
     """The Share panel: copy a link to the current tab, or add a tab from a link, with the sidebar button that opens it."""
     button = click_sidebar(page, "Share")
     save(button, popover(page, "Share"))
 
 
-@shot("export-options", after="trial")
+@shot("mosaic/export-options", after="trial")
 def export_options(page: Page, save: Save) -> None:
     """The Export Options panel: the image formats, the filtered CSV, the config JSON, the column manifest and the chat history, with the sidebar button that opens it."""
     # the recording shows around the panel, and playing it differs between the two themes
@@ -1373,14 +1383,14 @@ def export_options(page: Page, save: Save) -> None:
     save(button, popover(page, "Export Options"))
 
 
-@shot("polar", after="trial", storage=plot_config({"plotType": "polar"}))
+@shot("mosaic/polar", after="trial", storage=plot_config({"plotType": "polar"}))
 def polar(page: Page, save: Save) -> None:
     """The plot drawn as a polar chart, with the x signal as the angle."""
     save(page.locator("#plot-area"))
 
 
 @shot(
-    "trendify-script",
+    "mosaic/trendify-script",
     after="trial",
     storage={"mojo:json-editor:tab": "python"},
 )
@@ -1397,7 +1407,7 @@ def trendify_script(page: Page, save: Save) -> None:
 
 
 @shot(
-    "distributions",
+    "trial-details/distributions",
     after="trial",
     path=f"/mosaic/{TRIAL_SAMPLED}",
     storage={"mojo:dists:open": "1"},
@@ -1418,7 +1428,7 @@ def distributions(page: Page, save: Save) -> None:
 
 
 @shot(
-    "animation",
+    "trial-details/animation",
     after="trial",
     storage={
         "mojo:media:show-line": "1",
@@ -1434,7 +1444,7 @@ def animation(page: Page, save: Save) -> None:
     save(plot, panel)
 
 
-@shot("trial-execution", after="trial", path=f"/mosaic/{TRIAL_FAILED}")
+@shot("trial-details/execution", after="trial", path=f"/mosaic/{TRIAL_FAILED}")
 def trial_execution(page: Page, save: Save) -> None:
     """Trial Execution for a trial that failed a requirement: the time of each step and each requirement's verdict."""
     panel = section(page, "Trial Execution")
@@ -1445,7 +1455,7 @@ def trial_execution(page: Page, save: Save) -> None:
 
 
 @shot(
-    "trial-logs",
+    "trial-details/logs",
     after="trial",
     path=f"/mosaic/{TRIAL_ERROR}",
     frozen_clock=True,
@@ -1481,7 +1491,7 @@ def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
 
 
 @shot(
-    "signal-lab",
+    "signal-lab/overview",
     after="lab",
     storage=lab_storage(
         lab_tab("screenshot-lab", SPEED_LAB, LAB_GRAPH),
@@ -1493,7 +1503,7 @@ def signal_lab(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("signal-lab-add-node", after="lab")
+@shot("signal-lab/add-node", after="lab")
 def signal_lab_add_node(page: Page, save: Save) -> None:
     """The list of nodes searched for `greater`, which finds Compare set to `gt`, with what that node does and what each of its choices means beside it."""
     page.locator('button[title^="Add node"]').click()
@@ -1502,28 +1512,32 @@ def signal_lab_add_node(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("signal-lab-inspector", after="lab-smoothed")
+@shot("signal-lab/inspector", after="lab-smoothed")
 def signal_lab_inspector(page: Page, save: Save) -> None:
     """A lab that smooths the acceleration of `box1`, with an Inspector drawing the raw and the smoothed signal over each other, and a Note beside it."""
     save(page)
 
 
-@shot("signal-lab-spectrum", after="lab-spectrum")
+@shot("signal-lab/spectrum", after="lab-spectrum")
 def signal_lab_spectrum(page: Page, save: Save) -> None:
     """An FFT node whose amplitude is wired to an Inspector, which draws the spectrum of the rotational kinetic energy of `box1` against frequency."""
     save(page)
 
 
-@shot("signal-lab-find", after="lab")
+@shot("signal-lab/find", after="lab")
 def signal_lab_find(page: Page, save: Save) -> None:
     """Find open over the nodes of the lab, with the nodes that match a word."""
     page.locator('button[title^="Find a node"]').click()
+    # the box selects its text a moment after it opens, which has to happen before there is any
+    page.wait_for_function(
+        "() => document.activeElement?.getAttribute('placeholder') === 'Find a node...'"
+    )
     page.get_by_placeholder("Find a node...").fill("speed")
     page.wait_for_timeout(700)
     save(page)
 
 
-@shot("signal-lab-problems", after="lab-broken")
+@shot("signal-lab/problems", after="lab-broken")
 def signal_lab_problems(page: Page, save: Save) -> None:
     """A lab with a signal the trial does not have and a node with nothing wired to it, the marks on those nodes and the list of problems from the toolbar."""
     page.locator('button[title="Problems"]').click()
@@ -1531,7 +1545,7 @@ def signal_lab_problems(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("signal-lab-lineage", after="lab")
+@shot("signal-lab/lineage", after="lab")
 def signal_lab_lineage(page: Page, save: Save) -> None:
     """The lineage of `box1-speed`: the signal it is built from and the saved lab that is built on it."""
     page.locator('button[title="Lineage"]').click()
@@ -1541,7 +1555,7 @@ def signal_lab_lineage(page: Page, save: Save) -> None:
 
 
 @shot(
-    "sensai-chat",
+    "sensai/chat",
     after="trial",
     storage={
         "sensai-open": "1",
@@ -1592,6 +1606,10 @@ def signal_lab_lineage(page: Page, save: Save) -> None:
 )
 def sensai_chat(page: Page, save: Save) -> None:
     """The SensAI chat window open and pinned, with an answer and the tool calls behind it."""
+    # the placeholder types one example after another, unless the browser asks for less motion as the page loads
+    page.emulate_media(reduced_motion="reduce")
+    page.reload(wait_until="commit")
+    plot_ready(page)
     page.wait_for_selector("text=Which trials failed a requirement", timeout=10_000)
     # every other shot hides the button (see `PAGE_CSS`), and here it is part of what is shown
     page.add_style_tag(
@@ -1601,7 +1619,7 @@ def sensai_chat(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("settings-panel", after="monitor")
+@shot("dojo/settings-panel", after="monitor")
 def settings_panel(page: Page, save: Save) -> None:
     """The settings panel over the page it dims and blurs, on its first section, with the description of the field under the mouse in the bar at the bottom."""
     page.locator('button[title="Settings"]').click()
@@ -1611,7 +1629,7 @@ def settings_panel(page: Page, save: Save) -> None:
     save(page)
 
 
-@shot("morph", after="morph-tab")
+@shot("morph/view", after="morph-tab")
 def morph(page: Page, save: Save) -> None:
     """The Morph tab: Optuna Dashboard showing the study of the optimization job, from the header to the bottom of the dashboard, without the footer."""
     save(page.locator("header"), page.locator("#optuna-iframe"), in_view=True)
@@ -1620,8 +1638,8 @@ def morph(page: Page, save: Save) -> None:
 # ----- the run ---------------------------------------------------------------
 
 
-def change_mask(new: Path, old: Path) -> Image.Image:
-    """A picture, as large as the larger of the two images, that is white where `new` shows something other than `old` and black where it does not: a pixel counts when a color of it changed by more than `PIXEL_TOLERANCE` levels, and so does every pixel that only one of the images has, when they are not the same size."""
+def change_levels(new: ImageFile, old: ImageFile) -> Image.Image:
+    """A gray picture, as large as the larger of the two images, of how many levels each pixel of `new` is from `old` in the color that moved the most. A pixel only one of the images has, when they are not the same size, is as far as it can be."""
     with Image.open(new) as a, Image.open(old) as b:
         first, second = a.convert("RGB"), b.convert("RGB")
         size = (max(first.width, second.width), max(first.height, second.height))
@@ -1637,10 +1655,16 @@ def change_mask(new: Path, old: Path) -> Image.Image:
             covered.append(mask)
         red, green, blue = ImageChops.difference(*canvases).split()
         biggest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-        moved = biggest.point(lambda level: 255 if level > PIXEL_TOLERANCE else 0)
         # a pixel only one image has was added or taken away
         one_sided = ImageChops.difference(*covered)
-        return ImageChops.lighter(moved, one_sided)
+        return ImageChops.lighter(biggest, one_sided)
+
+
+def change_mask(
+    new: ImageFile, old: ImageFile, tolerance: int = PIXEL_TOLERANCE
+) -> Image.Image:
+    """A picture that is white where `new` shows something other than `old` and black where it does not: where their `change_levels` are more than `tolerance`."""
+    return change_levels(new, old).point(lambda level: 255 if level > tolerance else 0)
 
 
 def differs(new: Path, old: Path) -> bool:
@@ -1651,9 +1675,11 @@ def differs(new: Path, old: Path) -> bool:
     return change_mask(new, old).histogram()[255] > CHANGED_PIXELS
 
 
-def save_change_picture(new: Path, old: Path, target: Path) -> None:
-    """Writes a picture of what changed between `old` and `new` to `target`, on black: where `change_mask` says it changed, a pixel is `NEW_COLOR` when the new image has more on it (further from its background) than the old one, and `OLD_COLOR` when the old one has more. It is a PNG, since a JPEG would blur the colors."""
-    mask = change_mask(new, old)
+def change_picture(
+    new: ImageFile, old: ImageFile, tolerance: int = PIXEL_TOLERANCE
+) -> Image.Image:
+    """A picture of what changed between `old` and `new`, on black: where `change_mask` says it changed, a pixel is `NEW_COLOR` when the new image has more on it (further from its background) than the old one, and `OLD_COLOR` when the old one has more."""
+    mask = change_mask(new, old, tolerance)
     with Image.open(new) as a, Image.open(old) as b:
         first, second = a.convert("RGB"), b.convert("RGB")
         # how far each pixel is from its own image's background, which is its most common color
@@ -1683,14 +1709,19 @@ def save_change_picture(new: Path, old: Path, target: Path) -> None:
     picture = Image.new("RGB", mask.size)
     picture.paste(NEW_COLOR, mask=added)
     picture.paste(OLD_COLOR, mask=removed)
+    return picture
+
+
+def save_change_picture(new: Path, old: Path, target: Path) -> None:
+    """Writes the `change_picture` of `old` and `new` to `target`. It is a PNG, which keeps the colors exact."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    picture.save(target)
+    change_picture(new, old).save(target)
 
 
 def replace_changed(taken: Path, docs: Path) -> list[str]:
     """Copies each image in `taken` into `docs` when `docs` has none at that path or has one that `differs`, and returns the paths it copied, relative to `docs`. An image that did not change is not touched, so git sees nothing."""
     copied: list[str] = []
-    for image in sorted(taken.rglob("*.jpg")):
+    for image in sorted(taken.rglob("*.webp")):
         name = image.relative_to(taken)
         target = docs / name
         if not target.exists() or differs(image, target):
@@ -1700,14 +1731,19 @@ def replace_changed(taken: Path, docs: Path) -> list[str]:
     return copied
 
 
-def committed(image: Path) -> bytes | None:
-    """What `image` holds in the last commit, or None when the commit does not have it."""
+def committed(file: Path, rev: str = "HEAD") -> bytes | None:
+    """What `file` holds in the commit `rev`, or None when the commit does not have it."""
     git = shutil.which("git")
     if git is None:
         return None
+    # git would read such a name as an option
+    if rev.startswith("-"):
+        return None
+    # the folder of a file that was since moved may be gone, so git is run in one that is there
+    folder = next(parent for parent in file.parents if parent.is_dir())
     found = subprocess.run(  # noqa: S603, a read-only git query
-        [git, "cat-file", "blob", f"HEAD:./{image.name}"],
-        cwd=image.parent,
+        [git, "cat-file", "blob", f"{rev}:./{file.relative_to(folder).as_posix()}"],
+        cwd=folder,
         capture_output=True,
         check=False,
     )
@@ -1837,6 +1873,15 @@ def box_of(item: Locator) -> FloatRect:
     return box
 
 
+def write_webp(target: Path, png: bytes) -> None:
+    """Writes the picture `png` to `target` as a WebP that keeps every pixel, at about half the size of a JPEG that does not."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(io.BytesIO(png)) as picture:
+        picture.convert("RGB").save(
+            target, "WEBP", lossless=True, quality=100, method=6
+        )
+
+
 def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None:
     """Takes one shot, going through its states once and writing an image in each of `themes`, then closes the browser context. A shot that fails says what the page reported while it ran."""
     root = session.out
@@ -1844,8 +1889,8 @@ def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None
         if session.steps is None:
             raise ValueError(f"{chosen.name} is for the report, which is not written")
         root = session.steps
-    stem = chosen.name.removeprefix(FRAME_PREFIX)
-    targets = {theme: root / theme / f"{stem}.jpg" for theme in themes}
+    name = chosen.name.removeprefix(FRAME_PREFIX)
+    targets = {theme: root / picture_path(name, theme) for theme in themes}
     reset_saved_state(session.home)
     context, page = new_page(
         session.browser,
@@ -1869,20 +1914,15 @@ def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None
         also: tuple[Locator, ...],
         in_view: bool,
     ) -> None:
+        write_webp(target, pixels(what, also, in_view))
+
+    def pixels(what: Page | Locator, also: tuple[Locator, ...], in_view: bool) -> bytes:
         if isinstance(what, Page):
-            what.screenshot(
-                path=target,
-                type="jpeg",
-                quality=JPEG_QUALITY,
-                full_page=chosen.name in FULL_PAGE,
-                animations="disabled",
+            return what.screenshot(
+                full_page=chosen.name in FULL_PAGE, animations="disabled"
             )
-            return
         if not also:
-            what.screenshot(
-                path=target, type="jpeg", quality=JPEG_QUALITY, animations="disabled"
-            )
-            return
+            return what.screenshot(animations="disabled")
         boxes = [box_of(item) for item in (what, *also)]
         if in_view:
             offset = (0.0, 0.0)
@@ -1895,10 +1935,7 @@ def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None
             )
             offset = (float(scroll_x), float(scroll_y))
             limit = (float(width), float(height))
-        page.screenshot(
-            path=target,
-            type="jpeg",
-            quality=JPEG_QUALITY,
+        return page.screenshot(
             clip=crop_area(boxes, offset, limit),
             full_page=not in_view,
             animations="disabled",
@@ -1938,7 +1975,7 @@ def take(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None:
             )
 
 
-FULL_PAGE = {"monitor-view"}
+FULL_PAGE = {"monitor/view"}
 """The shots of a whole page, long enough to scroll. The rest are the window as it is."""
 
 
@@ -2207,7 +2244,7 @@ def main(argv: list[str] | None = None) -> int:
 
     steps: Path | None = args.steps_dir
     if args.changed_only:
-        clear_report(args.changes_dir, THEMES)
+        clear_report(args.changes_dir, {*THEMES, *(n.split("/")[0] for n in SHOTS)})
         steps = args.changes_dir / STEPS
         reached = {step.name for s in chosen_shots for step in s.states}
         chosen_shots += [f for f in frames() if f.states[-1].name in reached]
@@ -2231,11 +2268,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.changed_only:
             replaced = replace_changed(taken, args.out)
             names = [
-                f"{theme}/{one.name}.jpg"
+                picture_path(one.name, theme)
                 for one in chosen_shots
                 if not one.frame
                 for theme in themes
-                if (args.out / theme / f"{one.name}.jpg").exists()
+                if (args.out / picture_path(one.name, theme)).exists()
             ]
             changed, new = compare_with_commit(args.out, args.changes_dir, names)
             report = write_report(
