@@ -16,7 +16,7 @@ from mujoco_mojo.utils.layers.dojo.main import dojo_app
 
 TEMPLATES_DIR = shared.HERE / "templates"
 DIST_DIR = TEMPLATES_DIR / "static" / "dist"
-ENTRIES: dict[str, str] = json.loads((shared.TS_DIR / "entries.json").read_text())
+ENTRIES: dict[str, str] = json.loads((shared.FRONTEND_DIR / "entries.json").read_text())
 DOCS_DIR = Path(__file__).parents[2] / "docs"
 
 
@@ -45,7 +45,7 @@ def test_dev_mode_rejects_a_name_that_is_not_an_entry(
 
 @pytest.mark.parametrize("name", sorted(ENTRIES))
 def test_every_entry_has_a_source_and_a_built_file(name: str) -> None:
-    assert (shared.TS_DIR / ENTRIES[name]).is_file()
+    assert (shared.FRONTEND_DIR / ENTRIES[name]).is_file()
     assert (DIST_DIR / name).is_file()
 
 
@@ -64,7 +64,7 @@ def test_the_users_copies_of_the_cdn_libraries_are_served(
 
 
 def test_the_library_names_and_addresses_match_the_frontend() -> None:
-    loaders = shared.TS_DIR / "src" / "lib"
+    loaders = shared.FRONTEND_DIR / "src" / "lib"
     guide = (DOCS_DIR / "user-guides" / "features" / "dojo" / "dojo.md").read_text()
     addresses = [
         re.findall(r'_SCRIPT = "(https://[^"]+)"', (loaders / name).read_text())[0]
@@ -76,7 +76,6 @@ def test_the_library_names_and_addresses_match_the_frontend() -> None:
 
 
 def test_every_asset_a_template_asks_for_is_an_entry() -> None:
-    # not rglob over the whole templates folder, which would walk static/ts/node_modules
     pages = [
         *TEMPLATES_DIR.glob("*.html"),
         *(TEMPLATES_DIR / "partials").rglob("*.html"),

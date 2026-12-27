@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "../js",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    // @codemirror/legacy-modes types its parsers with the old @codemirror/streamparser package, whose StringStream is a second, incompatible declaration of the one in @codemirror/language; this points it at the real one (the parsers import nothing at run time)
+    "paths": { "@codemirror/streamparser": ["./node_modules/@codemirror/language"] },
+    "target": "ES2020",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    // typescript 6, which VS Code bundles, loads no @types package unless it is named here: node is for the tests that read files, and vite/client declares the .css imports
+    "types": ["node", "vite/client"],
+    "noEmit": true,
+    "sourceMap": true,
+    "strict": true,
+    "noImplicitReturns": true,
+    "noUnusedParameters": true,
+    "noUnusedLocals": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*"]
+}

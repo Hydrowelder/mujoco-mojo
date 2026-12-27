@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from mujoco_mojo.utils.layers.dojo import lab_graph
+from mujoco_mojo.utils.layers.dojo import lab_graph, shared
 from mujoco_mojo.utils.layers.dojo.lab_executor import LabExecutor
 from mujoco_mojo.utils.layers.dojo.lab_graph import (
     LEGACY_NODE_TYPES,
@@ -239,8 +239,7 @@ def test_the_picker_is_given_the_docs_and_keywords() -> None:
 class TestTheEditorCatalog:
     def test_the_copy_the_frontend_tests_use_is_current(self) -> None:
         generated = (
-            Path(lab_graph.__file__).parent
-            / "templates/static/ts/src/lib/lab-editor/catalog.generated.ts"
+            shared.FRONTEND_DIR / "src/lib/lab-editor/catalog.generated.ts"
         ).read_text(encoding="utf-8")
         body = generated.split("LAB_CATALOG: NodeSpec[] = ", 1)[1].rstrip().rstrip(";")
 

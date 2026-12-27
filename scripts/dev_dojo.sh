@@ -21,7 +21,7 @@ PORT="${2:-8000}"
 
 # This script lives in scripts/; the frontend project is relative to the repo root one level up.
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TS_DIR="$ROOT_DIR/src/mujoco_mojo/utils/layers/dojo/templates/static/ts"
+FRONTEND_DIR="$ROOT_DIR/frontend"
 
 # The Dojo hops to the next free port when its own is taken, which would leave Vite proxying to
 # whatever is on this one, so refuse to start instead.
@@ -30,9 +30,9 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   exit 1
 fi
 
-if [ ! -d "$TS_DIR/node_modules" ]; then
+if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
   echo "==> Installing frontend dependencies (first run)"
-  (cd "$TS_DIR" && npm install)
+  (cd "$FRONTEND_DIR" && npm ci)
 fi
 
 # MOJO_DOJO_DEV points the templates at Vite's sources (see dojo/shared.py); DOJO_TARGET is where
@@ -55,7 +55,7 @@ trap cleanup EXIT INT TERM
 # Loopback only (Vite's default): the Dojo gates settings writes on the peer being localhost, and
 # behind the proxy every browser looks like it, so don't pass --host here.
 echo "==> Starting the Vite dev server on http://localhost:5173 (open this one, not the Dojo's own address below)"
-(cd "$TS_DIR" && npm run dev) &
+(cd "$FRONTEND_DIR" && npm run dev) &
 PIDS+=("$!")
 
 echo "==> Starting the Dojo on http://127.0.0.1:$PORT"

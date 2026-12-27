@@ -21,22 +21,22 @@ repos:
         # js-beautify for the templates, Prettier for the stylesheets, then Tailwind's class
         # order. It fails when it changed something: stage the result and commit again.
         # Listed before the lint and the build, which should see the formatted files
-        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run format
+        entry: npm --prefix frontend run format
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/([^/]+\.html|partials/.*\.html|static/ts/(src/styles/.*\.css|jsbeautify\.json|\.prettierrc\.json|tailwind-lint\.config\.js|package-lock\.json))$
+        files: ^(src/mujoco_mojo/utils/layers/dojo/templates/([^/]+\.html|partials/.*\.html)|frontend/(src/styles/.*\.css|jsbeautify\.json|\.prettierrc\.json|tailwind-lint\.config\.js|package-lock\.json))$
         pass_filenames: false
         stages: [pre-commit]
   - repo: local
     hooks:
       - id: dojo-eslint
         name: Lint the Dojo frontend (ESLint)
-        # system, not node: it needs the npm dependencies installed in the ts
-        # directory (`npm install` there, see CLAUDE.md), the same as the type check
+        # system, not node: it needs the npm dependencies installed in the frontend
+        # directory (`npm ci` there, see CLAUDE.md), the same as the type check
         # and the tests, and only runs when the frontend's sources change. it lints the
         # Tailwind classes of the templates and stylesheets too
-        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run lint
+        entry: npm --prefix frontend run lint
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/(static/ts/(src/.*\.(ts|css)|(eslint|tailwind-lint)\.config\.js|tsconfig\.json|package-lock\.json)|[^/]+\.html|partials/.*\.html)$
+        files: ^(frontend/(src/.*\.(ts|css)|(eslint|tailwind-lint)\.config\.js|tsconfig\.json|package-lock\.json)|src/mujoco_mojo/utils/layers/dojo/templates/([^/]+\.html|partials/.*\.html))$
         pass_filenames: false
         stages: [pre-commit]
   - repo: local
@@ -44,9 +44,9 @@ repos:
       - id: dojo-tsc
         name: Type-check the Dojo frontend (tsc)
         # system, not node, for the same reason as dojo-eslint
-        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run typecheck
+        entry: npm --prefix frontend run typecheck
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/static/ts/(src/.*\.ts|tsconfig\.json|package-lock\.json)$
+        files: ^frontend/(src/.*\.ts|tsconfig\.json|package-lock\.json)$
         pass_filenames: false
         stages: [pre-commit]
   - repo: local
@@ -58,9 +58,9 @@ repos:
         # can change main.css. It fails when it changed something: stage the result and
         # commit again. Listed after dojo-eslint and dojo-tsc so a
         # lint or type error shows before a build, and system for the same reason as them
-        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts run build
+        entry: npm --prefix frontend run build
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/
+        files: ^(frontend|src/mujoco_mojo/utils/layers/dojo/templates)/
         pass_filenames: false
         stages: [pre-commit]
   - repo: local
@@ -69,9 +69,9 @@ repos:
         name: Test the Dojo frontend (Vitest)
         # before a push, not a commit. The tests also read the Jinja templates, so a
         # template change runs them too
-        entry: npm --prefix src/mujoco_mojo/utils/layers/dojo/templates/static/ts test
+        entry: npm --prefix frontend test
         language: system
-        files: ^src/mujoco_mojo/utils/layers/dojo/templates/(static/ts/(src/.*\.ts|vitest\.config\.ts|tsconfig\.json|package-lock\.json)|[^/]+\.html|partials/.*\.html)$
+        files: ^(frontend/(src/.*\.ts|vitest\.config\.ts|tsconfig\.json|package-lock\.json)|src/mujoco_mojo/utils/layers/dojo/templates/([^/]+\.html|partials/.*\.html))$
         pass_filenames: false
         stages: [pre-push]
   - repo: local

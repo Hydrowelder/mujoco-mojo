@@ -96,7 +96,7 @@ jobs:
     defaults:
       run:
         # the Dojo's frontend is its own npm project, apart from the Python package
-        working-directory: src/mujoco_mojo/utils/layers/dojo/templates/static/ts
+        working-directory: frontend
 
     steps:
       - name: Checkout
@@ -107,7 +107,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: src/mujoco_mojo/utils/layers/dojo/templates/static/ts/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         # installs exactly what package-lock.json says, and fails if it is out of date with package.json
@@ -119,9 +119,10 @@ jobs:
       - name: Check the templates and styles are formatted
         run: |
           npm run format
-          if [ -n "$(git status --porcelain -- ../..)" ]; then
-            git status --short -- ../..
-            echo "::error::The templates or styles are not formatted. Run 'npm run format' in the ts directory and commit the result."
+          paths="../src/mujoco_mojo/utils/layers/dojo/templates src/styles"
+          if [ -n "$(git status --porcelain -- $paths)" ]; then
+            git status --short -- $paths
+            echo "::error::The templates or styles are not formatted. Run 'npm run format' in the frontend directory and commit the result."
             exit 1
           fi
 
@@ -138,9 +139,10 @@ jobs:
         # static/dist is committed, so it is what ships: a change to the TypeScript
         # without a rebuilt dist would release the old code
         run: |
-          if [ -n "$(git status --porcelain -- ../dist)" ]; then
-            git status --short -- ../dist
-            echo "::error::static/dist is out of date with the TypeScript sources. Run 'npm run build' in the ts directory and commit the result."
+          dist=../src/mujoco_mojo/utils/layers/dojo/templates/static/dist
+          if [ -n "$(git status --porcelain -- $dist)" ]; then
+            git status --short -- $dist
+            echo "::error::static/dist is out of date with the TypeScript sources. Run 'npm run build' in the frontend directory and commit the result."
             exit 1
           fi
   publish:

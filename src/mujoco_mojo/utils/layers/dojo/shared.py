@@ -34,7 +34,8 @@ __all__ = [
 ]
 
 HERE = Path(__file__).parent
-TS_DIR = HERE / "templates" / "static" / "ts"
+# the frontend's sources, at the repo root. only a checkout has them, and only the dev server and the tests read them
+FRONTEND_DIR = HERE.parents[4] / "frontend"
 DIST_DIR = HERE / "templates" / "static" / "dist"
 WORKDIR: Path | None = None
 CURRENT_JOB: JobStatus | None = None
@@ -159,10 +160,10 @@ template_globals["format_lab_on_save"] = lambda: (
 
 
 def asset_url(name: str) -> str:
-    """The URL a template loads a built frontend file from: `/mojo-static/dist/<name>`, or the TypeScript or CSS source Vite serves for it when `MOJO_DOJO_DEV` is set. `name` is a key of `ts/entries.json`, the list `vite.config.ts` builds from too, so an unknown name raises `KeyError` in dev."""
+    """The URL a template loads a built frontend file from: `/mojo-static/dist/<name>`, or the TypeScript or CSS source Vite serves for it when `MOJO_DOJO_DEV` is set. `name` is a key of `frontend/entries.json`, the list `vite.config.ts` builds from too, so an unknown name raises `KeyError` in dev."""
     if not VITE_DEV:
         return f"/mojo-static/dist/{name}"
-    entries: dict[str, str] = json.loads((TS_DIR / "entries.json").read_text())
+    entries: dict[str, str] = json.loads((FRONTEND_DIR / "entries.json").read_text())
     return f"/{entries[name]}"
 
 

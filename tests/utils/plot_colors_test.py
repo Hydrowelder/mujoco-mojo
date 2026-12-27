@@ -1,15 +1,11 @@
 """Tests for the signal color palette: the one list in Python that the trial viewer and SensAI both use."""
 
 import re
-from pathlib import Path
 
-import mujoco_mojo
+from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.plot_config import PLOT_COLORS, YAxisConfig
 
-GENERATED_TS = (
-    Path(mujoco_mojo.__file__).parent
-    / "utils/layers/dojo/templates/static/ts/src/lib/plot-config.generated.ts"
-)
+GENERATED_TS = shared.FRONTEND_DIR / "src/lib/plot-config.generated.ts"
 
 
 def generated_palette() -> list[str]:

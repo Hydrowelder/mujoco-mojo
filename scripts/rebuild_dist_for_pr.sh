@@ -23,7 +23,8 @@ pr="$1"
 
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
-ts="src/mujoco_mojo/utils/layers/dojo/templates/static/ts"
+frontend="frontend"
+dist="src/mujoco_mojo/utils/layers/dojo/templates/static/dist"
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "the working tree has changes. commit or stash them first." >&2
@@ -36,14 +37,14 @@ trap 'git checkout --quiet "$start"' EXIT
 gh pr checkout "$pr"
 git pull --ff-only
 
-(cd "$ts" && npm ci && npm run build)
+(cd "$frontend" && npm ci && npm run build)
 
-if [ -z "$(git status --porcelain -- "$ts/../dist")" ]; then
+if [ -z "$(git status --porcelain -- "$dist")" ]; then
   echo "static/dist is already current on pull request $pr. nothing to do."
   exit 0
 fi
 
-git add -- "$ts/../dist"
+git add -- "$dist"
 git commit -m "Rebuild the Dojo frontend for the dependency update"
 git push
 echo "pushed. CI runs again on pull request $pr: gh pr checks $pr --watch"

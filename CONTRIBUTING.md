@@ -16,7 +16,7 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 
 Install both hook types. The commit hooks lint, format and type check, and rebuild what is generated. The push hooks bundle the docs source that ships in the package.
 
-The Dojo's web pages are TypeScript in `src/mujoco_mojo/utils/layers/dojo/templates/static/ts/`. Run `npm ci` there once. Edit the TypeScript and rebuild with `npm run build`; never edit the compiled files in `static/dist/`.
+The Dojo's web pages are TypeScript in `frontend/`. Run `npm ci` there once. Edit the TypeScript and rebuild with `npm run build`; never edit the compiled files in `src/mujoco_mojo/utils/layers/dojo/templates/static/dist/`.
 
 ## Checking your change
 
@@ -27,7 +27,7 @@ uv run pytest
 pre-commit run --all-files
 ```
 
-In `ts/`, for a change to the Dojo's web pages, also run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. A change to the TypeScript or the templates needs the rebuilt `static/dist/` committed with it, and CI fails when it is stale.
+In `frontend/`, for a change to the Dojo's web pages, also run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. A change to the TypeScript or the templates needs the rebuilt `static/dist/` committed with it, and CI fails when it is stale.
 
 A few things the checks enforce:
 

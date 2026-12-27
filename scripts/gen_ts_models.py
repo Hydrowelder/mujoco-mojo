@@ -6,9 +6,9 @@ Run from the repo root:
     python scripts/gen_ts_models.py
 
 Writes:
-    src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
-    src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
-    src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib/lab-editor/catalog.generated.ts (from lab_graph.py's editor_catalog)
+    frontend/src/lib/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
+    frontend/src/lib/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
+    frontend/src/lib/lab-editor/catalog.generated.ts (from lab_graph.py's editor_catalog)
 """
 
 from __future__ import annotations
@@ -21,11 +21,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).parent.parent
-TS_OUT = (
-    ROOT
-    / "src/mujoco_mojo/utils/layers/dojo/templates/static/ts/src/lib"
-    / "plot-config.generated.ts"
-)
+TS_OUT = ROOT / "frontend/src/lib/plot-config.generated.ts"
 TS_COLUMN_METADATA_OUT = TS_OUT.with_name("column-metadata.generated.ts")
 TS_LAB_CATALOG_OUT = TS_OUT.parent / "lab-editor" / "catalog.generated.ts"
 

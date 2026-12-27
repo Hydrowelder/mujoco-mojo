@@ -1,4 +1,4 @@
-"""The runtime report as a page of its own: its markdown rendered to HTML, in a file that needs nothing else, styled with the Dojo's own stylesheet (`static/ts/src/styles/report.css`, built to `dist/report.css`)."""
+"""The runtime report as a page of its own: its markdown rendered to HTML, in a file that needs nothing else, styled with the Dojo's own stylesheet (`frontend/src/styles/report.css`, built to `dist/report.css`)."""
 
 from __future__ import annotations
 
