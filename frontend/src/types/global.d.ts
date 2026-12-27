@@ -15,7 +15,7 @@ declare global {
   // Globals exposed by the compiled bundles for Alpine x-data usage
   interface Window {
     Alpine: AlpineType;
-    // set by lib/mathjax-loader.ts, and only on a page whose plot has had math
+    // set by lib/plot/text/mathjax-loader.ts, and only on a page whose plot has had math
     MathJax?: {
       version?: string;
       startup?: { typeset?: boolean; promise?: Promise<unknown> };
@@ -100,7 +100,7 @@ declare global {
       value: string | null | undefined,
       choices: Record<string, string>,
     ): string | null | undefined;
-    // Signal Lab - what the template and the page call, set by lib/lab-editor/bridge.ts once the editor is fetched
+    // Signal Lab - what the template and the page call, set by lib/lab/editor/bridge.ts once the editor is fetched
     mojoLabInit?(
       canvas: HTMLElement,
       columns: string[],
@@ -109,10 +109,10 @@ declare global {
     ): void;
     mojoLabSetContext?(
       columns: string[],
-      schemas: import("../lib/lab").LabSchema[],
+      schemas: import("../lib/lab/schemas").LabSchema[],
       currentName: string,
       descriptions?: Record<string, string>,
-      enums?: Record<string, import("../lib/enum-axes").EnumMap>,
+      enums?: Record<string, import("../lib/plot/enum-axes").EnumMap>,
     ): void;
     mojoLabSetActiveHistoryTab?(tabId: string | null): void;
     mojoLabArrangeNew?(tab: { arrange?: boolean } | undefined): void;
@@ -144,28 +144,28 @@ declare global {
     mojoLabDiscardHistory?(tabId: string): void;
     mojoLabShownTab?(): string | null;
     // marks on the nodes of what is wrong with them, and going to one
-    mojoLabMarkProblems?(problems: import("../lib/lab-problems").LabProblem[]): void;
+    mojoLabMarkProblems?(problems: import("../lib/lab/problems").LabProblem[]): void;
     mojoLabNodeTitle?(nodeId: number): string;
     mojoLabRevealNode?(nodeId: number): void;
     // points a node out without going to it, or none
     mojoLabHighlightNode?(nodeId: number | null): void;
     // the nodes on the canvas, for finding one
-    mojoLabCanvasNodes?(): import("../lib/lab-find").FindableNode[];
+    mojoLabCanvasNodes?(): import("../lib/lab/canvas/find").FindableNode[];
     // the Inspector nodes: their data from the server, how each plot is set to look, and the drawing of one
-    mojoLabShowInspections?(inspections: import("../lib/lab-inspect").InspectorData[]): void;
-    mojoLabInspectorLook?(nodeId: number): import("../lib/lab-inspect").InspectorLook | null;
-    mojoLabSetInspectorLook?(nodeId: number, look: Partial<import("../lib/lab-inspect").InspectorLook>): void;
+    mojoLabShowInspections?(inspections: import("../lib/lab/nodes/inspect").InspectorData[]): void;
+    mojoLabInspectorLook?(nodeId: number): import("../lib/lab/nodes/inspect").InspectorLook | null;
+    mojoLabSetInspectorLook?(nodeId: number, look: Partial<import("../lib/lab/nodes/inspect").InspectorLook>): void;
     mojoLabDrawInspector?(
       ctx: CanvasRenderingContext2D,
-      box: import("../lib/inspector-plot").Box,
-      data: import("../lib/lab-inspect").InspectorData | undefined,
-      look: import("../lib/lab-inspect").InspectorLook,
+      box: import("../lib/lab/nodes/inspector-plot").Box,
+      data: import("../lib/lab/nodes/inspect").InspectorData | undefined,
+      look: import("../lib/lab/nodes/inspect").InspectorLook,
       waiting: string,
       loading: boolean,
     ): void;
     mojoLabSetInspecting?(loading: boolean): void;
     mojoLabToggleBypass?(): void;
-    // set by the script lib/mermaid-loader.ts fetches. only what the Dojo calls
+    // set by the script lib/shared/markdown/mermaid-loader.ts fetches. only what the Dojo calls
     mermaid?: {
       initialize(config: object): void;
       render(id: string, source: string): Promise<{ svg: string }>;
@@ -174,14 +174,14 @@ declare global {
     mojoLabUngroup?(): void;
     mojoLabDrawPeek?(
       ctx: CanvasRenderingContext2D,
-      spot: import("../lib/lab-peek").PeekSpot,
+      spot: import("../lib/lab/nodes/peek").PeekSpot,
     ): void;
     // `fold` takes the place of the change before it in the undo history
     mojoLabRecordChange?(tabId: string, before: object | null, fold?: boolean): void;
-    // the Add Node picker: what it lists and adds (lib/lab-picker.ts), and closing it
+    // the Add Node picker: what it lists and adds (lib/lab/canvas/picker.ts), and closing it
     labPicker(): object;
     labHover(): object;
-    // a note's editor (lib/note-editor.ts)
+    // a note's editor (lib/lab/nodes/note-editor.ts)
     labNoteEditor(): object;
     mojoLabCloseNote?(): boolean;
     mojoLabCommitNote?(): void;
@@ -189,24 +189,24 @@ declare global {
     mojoLabOpenNote?(): number | undefined;
     mojoLabNoteText?(id: number): string | undefined;
     mojoLabSetNoteText?(id: number, text: string): void;
-    mojoLabNodeList?(): import("../lib/lab-picker").LabPickerNode[];
+    mojoLabNodeList?(): import("../lib/lab/canvas/picker").LabPickerNode[];
     mojoLabAddNode?(
       type: string,
       settings: Record<string, string>,
-      place: import("../lib/lab-picker").LabPickerPlace,
+      place: import("../lib/lab/canvas/picker").LabPickerPlace,
     ): void;
     mojoLabClosePicker?(): boolean;
     // gives up what is half done on the canvas, saying whether there was anything
     mojoLabCancel?(): boolean;
-    // the open trial's values for Variable nodes, and the dialog that picks one (lib/lab-variables.ts)
-    mojoLabVariables?: Map<string, import("../lib/lab-variables").LabVariable> | null;
-    mojoLabShowVariables?(values: Map<string, import("../lib/lab-variables").LabVariable> | null): void;
+    // the open trial's values for Variable nodes, and the dialog that picks one (lib/lab/nodes/variables.ts)
+    mojoLabVariables?: Map<string, import("../lib/lab/nodes/variables").LabVariable> | null;
+    mojoLabShowVariables?(values: Map<string, import("../lib/lab/nodes/variables").LabVariable> | null): void;
     mojoLabSelectNodeVariable?(nodeId: number, name: string): void;
     labVariablePicker(): object;
     mojoLabCloseVariables?(): boolean;
-    // the saved labs sidebar (lib/lab-list.ts)
+    // the saved labs sidebar (lib/lab/library/list.ts)
     labList(): object;
-    // the lineage dialog (lib/lab-lineage.ts)
+    // the lineage dialog (lib/lab/library/lineage.ts)
     labLineage(): object;
     mojoLabCloseLineage?(): boolean;
     mojoLabArrange?(): void;

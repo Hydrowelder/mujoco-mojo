@@ -189,7 +189,7 @@
        both this and any holiday sound - when the user has disabled it
        globally, independent of the per-browser mute toggle. it has a src only
        for a custom sound (dojo.chime_source); without one, monitor.ts plays
-       the chime made in the browser (lib/chime.ts). -->
+       the chime made in the browser (lib/monitor/chime.ts). -->
     <audio id="chime"
            {% if chime_src %}src="{{ chime_src }}"
            {% endif %}

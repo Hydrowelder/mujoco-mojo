@@ -6,9 +6,9 @@ Run from the repo root:
     python scripts/gen_ts_models.py
 
 Writes:
-    frontend/src/lib/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
-    frontend/src/lib/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
-    frontend/src/lib/lab-editor/catalog.generated.ts (from lab_graph.py's editor_catalog)
+    frontend/src/lib/generated/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
+    frontend/src/lib/generated/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
+    frontend/src/lib/generated/catalog.generated.ts (from lab_graph.py's editor_catalog)
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).parent.parent
-TS_OUT = ROOT / "frontend/src/lib/plot-config.generated.ts"
+TS_OUT = ROOT / "frontend/src/lib/generated/plot-config.generated.ts"
 TS_COLUMN_METADATA_OUT = TS_OUT.with_name("column-metadata.generated.ts")
-TS_LAB_CATALOG_OUT = TS_OUT.parent / "lab-editor" / "catalog.generated.ts"
+TS_LAB_CATALOG_OUT = TS_OUT.with_name("catalog.generated.ts")
 
 # ---------------------------------------------------------------------------
 # JSON Schema → TypeScript converter
@@ -253,7 +253,7 @@ def main() -> None:
     )
 
     # No baked-in JSON Schema document here (there used to be one, for
-    # lib/schema-validate.ts's additive client-side validation) - it was a
+    # lib/trial/config/schema-validate.ts's additive client-side validation) - it was a
     # second, build-time-frozen copy of exactly what
     # /mosaic/api/plot-config-schema (routers/mosaic.py) already serves at
     # runtime, fetched once into plotConfigSchema for the Plot Editor's and
@@ -292,7 +292,7 @@ def write_lab_catalog() -> None:
         // ============================================================
 
         // only tests import this. the page is handed the catalog by the server
-        import type { NodeSpec } from "./catalog";
+        import type { NodeSpec } from "../lab/editor/catalog";
 
     """)
     body = json.dumps(editor_catalog(), indent=2, ensure_ascii=False)

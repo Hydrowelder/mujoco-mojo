@@ -1,6 +1,6 @@
 import Alpine from "alpinejs";
-import { formatTimeAgo, notifTimeAgo } from "./lib/format";
-import { fetchWithTimeout } from "./lib/fetch-timeout";
+import { formatTimeAgo, notifTimeAgo } from "./lib/shared/format";
+import { fetchWithTimeout } from "./lib/shared/loading/fetch-timeout";
 import {
   nearestColorName,
   resolveColorHex,
@@ -8,20 +8,20 @@ import {
   collapseColorAlias,
   createSettingsPanelState,
   settingsDropdown,
-} from "./lib/settings-panel";
-import { themeColor } from "./lib/theme-colors";
-import { HOLD_MS, installHoldButton } from "./lib/hold-button";
-import { installRevealActive } from "./lib/tab-reveal";
-import { tableOfContents } from "./lib/toc";
-import { announceResize } from "./lib/dock";
-import { pageScrollX, pageScrollY } from "./lib/page-scroll";
-import { searchOffer } from "./lib/search-offer";
-import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/theme";
-import { indexProgress, searchStatus } from "./lib/index-progress";
-import { expander } from "./lib/expander";
-import { installSideScroll } from "./lib/wheel-scroll";
-import { installColumns } from "./lib/table-columns";
-import { SIDEBAR_WIDTHS, describeEdge } from "./lib/sidebar-width";
+} from "./lib/shell/settings-panel";
+import { themeColor } from "./lib/shell/theme-colors";
+import { HOLD_MS, installHoldButton } from "./lib/shell/hold-button";
+import { installRevealActive } from "./lib/shell/tab-reveal";
+import { tableOfContents } from "./lib/shell/toc";
+import { announceResize } from "./lib/shell/dock";
+import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
+import { searchOffer } from "./lib/shell/search-offer";
+import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/shell/theme";
+import { indexProgress, searchStatus } from "./lib/shell/index-progress";
+import { expander } from "./lib/shell/expander";
+import { installSideScroll } from "./lib/shell/wheel-scroll";
+import { installColumns } from "./lib/shared/widgets/table-columns";
+import { SIDEBAR_WIDTHS, describeEdge } from "./lib/shell/sidebar-width";
 import {
   isPlotlyPrefix,
   markAllRead,
@@ -33,7 +33,7 @@ import {
   plotlyLogType,
   prependNotification,
   shouldForwardLog,
-} from "./lib/notifications";
+} from "./lib/shell/notifications";
 import {
   afterHealthCheck,
   cancelResult,
@@ -54,7 +54,7 @@ import {
   secondsSince,
   shouldAutoOpenChangelog,
   shouldStartSync,
-} from "./lib/store-logic";
+} from "./lib/shell/store-logic";
 import type {
   ChangelogResponse,
   ColumnManifest,
@@ -72,11 +72,11 @@ import type {
 // Monitor, Mosaic). Importing it here too - main.js loads on every page -
 // fixes that; ES modules are idempotent, so trial-viewer.ts keeping its own
 // import as well is harmless, not a double-registration.
-import type { VersusState } from "./lib/plot-profile";
-import { installNumberStep } from "./lib/number-step";
-import { installShortcutSearch } from "./lib/shortcut-search";
-import { installEscapeGuard, isTextBox } from "./lib/escape-guard";
-import "./lib/color-picker";
+import type { VersusState } from "./lib/plot/config/profile";
+import { installNumberStep } from "./lib/shell/number-step";
+import { installShortcutSearch } from "./lib/shell/shortcut-search";
+import { installEscapeGuard, isTextBox } from "./lib/shell/escape-guard";
+import "./lib/shared/widgets/color-picker";
 
 // the npm/module build doesn't auto-start itself the way the old vendored
 // CDN script did, so this is now the one place that does it explicitly --
@@ -89,7 +89,7 @@ window.formatTimeAgo = formatTimeAgo;
 window.notifTimeAgo = notifTimeAgo;
 
 // _macros.html's color_picker x-init isn't bundled TS, so it needs the same
-// hex-normalizing themeColor() every TS caller uses (see lib/theme-colors.ts)
+// hex-normalizing themeColor() every TS caller uses (see lib/shell/theme-colors.ts)
 // rather than its own raw getComputedStyle() read, which would resolve
 // Tailwind's default palette to a lab() string in modern browsers -- a
 // format iro.js can't parse.
@@ -113,20 +113,20 @@ window.mojoResolveColorHex = resolveColorHex;
 window.mojoIsHexColor = isHexColor;
 window.mojoCollapseColorAlias = collapseColorAlias;
 
-// a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/number-step.ts)
+// a number box with `data-step` (and `data-min`, `data-max`) steps on the arrow keys (lib/shell/number-step.ts)
 installNumberStep(document);
 installShortcutSearch(document);
 
 // how long after a page is ready its sidebars can still play their entrance (styles/main.css)
 const ARRIVE_MS = 1000;
 
-// escape in a text box leaves the box, on every page (lib/escape-guard.ts). Morph's inline script asks `isTextBox`
+// escape in a text box leaves the box, on every page (lib/shell/escape-guard.ts). Morph's inline script asks `isTextBox`
 // for the dashboard it frames
 installEscapeGuard(() => !!(Alpine.store("dojo") as DojoStore | undefined)?.dialog.show);
 window.mojoIsTextBox = isTextBox;
 
 // `x-hscroll` on a strip that scrolls sideways lets the mouse wheel scroll it, for a mouse with
-// no sideways wheel (lib/wheel-scroll.ts)
+// no sideways wheel (lib/shell/wheel-scroll.ts)
 document.addEventListener("alpine:init", () => {
   Alpine.directive("hscroll", (el, { modifiers }, { cleanup }) =>
     installSideScroll(el, cleanup, modifiers),
@@ -137,19 +137,19 @@ document.addEventListener("alpine:init", () => {
     describeEdge(el, SIDEBAR_WIDTHS[expression]!, cleanup),
   );
 
-  // `x-columns="<saved name>"` on a data table lets its columns be resized (lib/table-columns.ts)
+  // `x-columns="<saved name>"` on a data table lets its columns be resized (lib/shared/widgets/table-columns.ts)
   Alpine.directive("columns", (el, { expression }, { cleanup }) =>
     installColumns(el as HTMLTableElement, expression, cleanup),
   );
 
   // `x-hold="<expression>"` on a danger button runs the expression only once the button has been held, filling
-  // as it is (lib/hold-button.ts)
+  // as it is (lib/shell/hold-button.ts)
   Alpine.directive("hold", (el, { expression }, { evaluate, cleanup }) =>
     installHoldButton(el, () => void evaluate(expression), cleanup),
   );
 
   // `x-reveal-active="<the open tab's id>"` on a strip of tabs scrolls it to the open tab,
-  // including when the page has just loaded (lib/tab-reveal.ts)
+  // including when the page has just loaded (lib/shell/tab-reveal.ts)
   Alpine.directive(
     "reveal-active",
     (el, { expression }, { evaluateLater, effect, cleanup }) => {

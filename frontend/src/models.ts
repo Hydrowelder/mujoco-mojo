@@ -12,7 +12,7 @@ export type {
   ScaleType,
   Shape,
   YAxisConfig,
-} from "./lib/plot-config.generated";
+} from "./lib/generated/plot-config.generated";
 
 export type {
   SettingsDictEntry,
@@ -26,14 +26,14 @@ export type {
   SettingsValueMetaEntry,
   SettingsWidget,
   SettingsWriteResponse,
-} from "./lib/settings-panel";
-import type { SettingsPanelState } from "./lib/settings-panel";
-import type { ColumnMetadata } from "./lib/column-metadata.generated";
-import type { SignalSummary } from "./lib/signal-description";
-import type { VersusState } from "./lib/plot-profile";
-import type { ThemeChoice } from "./lib/theme";
+} from "./lib/shell/settings-panel";
+import type { SettingsPanelState } from "./lib/shell/settings-panel";
+import type { ColumnMetadata } from "./lib/generated/column-metadata.generated";
+import type { SignalSummary } from "./lib/shared/signal-description";
+import type { VersusState } from "./lib/plot/config/profile";
+import type { ThemeChoice } from "./lib/shell/theme";
 
-export type { ColumnMetadata, TransformType } from "./lib/column-metadata.generated";
+export type { ColumnMetadata, TransformType } from "./lib/generated/column-metadata.generated";
 
 // group_unit is not part of the backend model: the dojo router derives it from
 // unit/dimension when it builds the manifest.
@@ -624,7 +624,7 @@ export interface DistsResponse {
 }
 
 // PlotConfig and related types are generated from plot_config.py - see the
-// re-exports at the top of this file and lib/plot-config.generated.ts.
+// re-exports at the top of this file and lib/generated/plot-config.generated.ts.
 
 // ---------------------------------------------------------------------------
 // Notification history
@@ -660,11 +660,11 @@ export interface DojoStore extends SettingsPanelState {
 
   isPageReady: boolean;
   isFullscreen: boolean;
-  // the theme chosen in the picker (lib/theme.ts)
+  // the theme chosen in the picker (lib/shell/theme.ts)
   theme: ThemeChoice;
   setTheme(choice: ThemeChoice): void;
   overlayCount: number;
-  // whether the page keeps room beside itself for the table of contents sidebar (lib/toc.ts)
+  // whether the page keeps room beside itself for the table of contents sidebar (lib/shell/toc.ts)
   tocDocked: boolean;
   // the same for SensAI's sidebar on the right (sensai.ts)
   sensaiDocked: boolean;

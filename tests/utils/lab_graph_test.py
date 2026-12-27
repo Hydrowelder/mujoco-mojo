@@ -239,7 +239,7 @@ def test_the_picker_is_given_the_docs_and_keywords() -> None:
 class TestTheEditorCatalog:
     def test_the_copy_the_frontend_tests_use_is_current(self) -> None:
         generated = (
-            shared.FRONTEND_DIR / "src/lib/lab-editor/catalog.generated.ts"
+            shared.FRONTEND_DIR / "src/lib/generated/catalog.generated.ts"
         ).read_text(encoding="utf-8")
         body = generated.split("LAB_CATALOG: NodeSpec[] = ", 1)[1].rstrip().rstrip(";")
 

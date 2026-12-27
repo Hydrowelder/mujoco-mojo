@@ -1,14 +1,14 @@
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
-import { hydrateMarkdown, initCodeBlocks, loadCodeView, markdownBuilding } from "./lib/markdown-view";
-import { fetchedOnce } from "./lib/fetched-once";
-import { renderMath } from "./lib/math";
-import { renderMarkdown } from "./lib/markdown";
-import { setDock } from "./lib/dock";
-import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai-chats";
-import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/sidebar-width";
-import { canStart, listControls, takeTour, type TourStep } from "./lib/tour-controls";
-import { readOtherPlots } from "./lib/sensai-plots";
+import { hydrateMarkdown, initCodeBlocks, loadCodeView, markdownBuilding } from "./lib/shared/markdown/hydrate";
+import { fetchedOnce } from "./lib/shared/loading/fetched-once";
+import { renderMath } from "./lib/shared/markdown/math";
+import { renderMarkdown } from "./lib/shared/markdown/render";
+import { setDock } from "./lib/shell/dock";
+import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai/chat-files";
+import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/shell/sidebar-width";
+import { canStart, listControls, takeTour, type TourStep } from "./lib/sensai/tour-controls";
+import { readOtherPlots } from "./lib/sensai/plots";
 import {
   moveLabInViewer,
   movedTo,
@@ -18,7 +18,7 @@ import {
   type LabMove,
   type LabUpdate,
   type OpenLab,
-} from "./lib/sensai-lab";
+} from "./lib/sensai/lab";
 import {
   DEFAULT_OPEN_QUERY,
   DOCK_QUERY,
@@ -85,7 +85,7 @@ import {
   type SensAIToolCall,
   type SensAITour,
   type SseEvent,
-} from "./lib/sensai";
+} from "./lib/sensai/chat";
 import {
   DEFAULT_PLACEHOLDER,
   HOLD_MS,
@@ -94,8 +94,8 @@ import {
   startTyper,
   visibleText,
   type Typer,
-} from "./lib/sensai-placeholder";
-import { pickNextActiveOnClose } from "./lib/tab-session";
+} from "./lib/sensai/placeholder";
+import { pickNextActiveOnClose } from "./lib/shared/widgets/tab-session";
 
 interface SensAIConfig {
   enabled: boolean;
@@ -130,7 +130,7 @@ function sensai() {
     renamingId: null as string | null,
     // false for a browser on another machine, which the server refuses
     local: true,
-    // the saved copy of the chats (lib/sensai-chats.ts)
+    // the saved copy of the chats (lib/sensai/chat-files.ts)
     _files: null as ChatFiles | null,
     // the workdir of the job that is open
     workdir: "",
@@ -152,7 +152,7 @@ function sensai() {
     enabled: null as boolean | null,
     input: "",
     // the input's placeholder, which types out examples of what to ask while the
-    // window is open (see lib/sensai-placeholder.ts)
+    // window is open (see lib/sensai/placeholder.ts)
     placeholder: DEFAULT_PLACEHOLDER,
     _typer: null as Typer | null,
     _typerTimer: null as number | null,
@@ -430,7 +430,7 @@ function sensai() {
       this._stopPlaceholder();
     },
 
-    // tells the page whether to keep room beside itself for the sidebar (lib/dock.ts), and the plots, which follow only
+    // tells the page whether to keep room beside itself for the sidebar (lib/shell/dock.ts), and the plots, which follow only
     // the window's width, that it changed once the page has its new one
     _makeRoom() {
       const store = Alpine.store("dojo") as DojoStore;
@@ -1039,7 +1039,7 @@ function sensai() {
         const pending = tab.messages[tab.messages.length - 1];
         if (!pending || pending.role !== "user") return;
         // asked ahead of reading the plot, so nothing comes between reading it and sending it
-        const diagrams = await import("./lib/mermaid-loader").then((loader) => loader.canDrawDiagrams()).catch(() => false);
+        const diagrams = await import("./lib/shared/markdown/mermaid-loader").then((loader) => loader.canDrawDiagrams()).catch(() => false);
         // read now, not when the message was sent: the request ahead of this
         // one may have changed the plot since
         const currentPlotConfigJson = localStorage.getItem("mojo_mosaic_config");
@@ -1488,7 +1488,7 @@ window.downloadSensAIHistory = downloadSensAIHistory;
 // ---------------------------------------------------------------------------
 
 
-const loadTour = fetchedOnce(() => import("./lib/tour"));
+const loadTour = fetchedOnce(() => import("./lib/sensai/tour"));
 
 // the editor in a tool call's request or result box. the template calls `show` again when the text changes, so the
 // view is replaced, and only the latest call may draw, since CodeMirror arrives after the first one
@@ -1540,7 +1540,7 @@ function sensaiMsgData(role: string, isLastUser = false) {
     open: role !== "user" || isLastUser,
     single: false,
     // opening and closing animate between pixel heights (see bubbleStyle in
-    // lib/sensai.ts): the height the bubble opens to, and whether the change is over
+    // lib/sensai/chat.ts): the height the bubble opens to, and whether the change is over
     settled: true,
     fullHeight: 0,
     copied: false,

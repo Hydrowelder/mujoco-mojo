@@ -4,10 +4,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { renderMarkdown } from "./lib/markdown";
-import { BUBBLE_SETTLE_MS, DOCK_QUERY, GLIDE_CAP_MS, LOAD_CAP_MS, SCROLL_HOLD_MS, STEP_REVEAL_MS } from "./lib/sensai";
-import { KEY_STEP, SENSAI_WIDTH } from "./lib/sidebar-width";
-import { saveTour } from "./lib/tour-controls";
+import { renderMarkdown } from "./lib/shared/markdown/render";
+import { BUBBLE_SETTLE_MS, DOCK_QUERY, GLIDE_CAP_MS, LOAD_CAP_MS, SCROLL_HOLD_MS, STEP_REVEAL_MS } from "./lib/sensai/chat";
+import { KEY_STEP, SENSAI_WIDTH } from "./lib/shell/sidebar-width";
+import { saveTour } from "./lib/sensai/tour-controls";
 import { TEMPLATES_DIR } from "./test-paths";
 import {
   DEFAULT_PLACEHOLDER,
@@ -16,7 +16,7 @@ import {
   HOLD_MS,
   PLACEHOLDER_EXAMPLES,
   TYPE_MS,
-} from "./lib/sensai-placeholder";
+} from "./lib/sensai/placeholder";
 import {
   ACTIVE_TAB_KEY,
   OPEN_KEY,
@@ -30,19 +30,19 @@ import {
   type SensAITab,
   type SensAIToolCall,
   type SensAITour,
-} from "./lib/sensai";
-import type { VersusState } from "./lib/plot-profile";
-import type * as MarkdownView from "./lib/markdown-view";
+} from "./lib/sensai/chat";
+import type { VersusState } from "./lib/plot/config/profile";
+import type * as MarkdownView from "./lib/shared/markdown/hydrate";
 
 // what a loading page waits for before it shows the list, which a test can hold open
 const building = vi.hoisted(() => ({ done: null as Promise<void> | null }));
-vi.mock("./lib/markdown-view", async (original) => {
+vi.mock("./lib/shared/markdown/hydrate", async (original) => {
   const real = await original<typeof MarkdownView>();
   return { ...real, markdownBuilding: (root: HTMLElement) => building.done ?? real.markdownBuilding(root) };
 });
 
 // asking whether the CDN is there is a request of its own, which the fake fetch here would have to answer
-vi.mock("./lib/mermaid-loader", () => ({ canDrawDiagrams: () => Promise.resolve(false), loadMermaid: () => Promise.reject(new Error("none")) }));
+vi.mock("./lib/shared/markdown/mermaid-loader", () => ({ canDrawDiagrams: () => Promise.resolve(false), loadMermaid: () => Promise.reject(new Error("none")) }));
 
 // the component object itself, not a copy of its logic: its methods are called
 // on a real `sensai()` with the browser's storage and a fake `fetch` behind it

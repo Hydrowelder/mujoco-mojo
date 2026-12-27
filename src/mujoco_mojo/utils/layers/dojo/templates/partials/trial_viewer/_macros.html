@@ -189,7 +189,7 @@ tracking-widest styling every caller's <label> already has - CSS
               d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
     {# renderMarkdown() is the same shared $store.dojo helper the settings
-        panel's own tooltip already renders through (lib/settings-panel.ts,
+        panel's own tooltip already renders through (lib/shell/settings-panel.ts,
         via marked) - descriptions carry real markdown (backtick-wrapped
         defaults like "Default: `3`.", the odd bulleted list), and it was
         previously shown with x-text, which prints that syntax as literal
@@ -204,7 +204,7 @@ tracking-widest styling every caller's <label> already has - CSS
 {% endmacro %}
 
 {# how a requirement was checked (every, terminate, latch), shown on hover on the trial page and the Mosaic.
-    rows_expr is an Alpine expression for lib/requirement-settings.ts's rows. The panel is teleported to <body>
+    rows_expr is an Alpine expression for lib/shared/metrics/requirement-settings.ts's rows. The panel is teleported to <body>
     (not CSS group-hover) so it escapes a table that clips it. It hangs left of the icon, for one at the right of
     its row, or with align_left right of it. #}
 {% macro requirement_settings_icon(rows_expr, align_left=False) %}
@@ -426,7 +426,7 @@ tracking-widest styling every caller's <label> already has - CSS
            class="input-search{{ ' pr-22' if signal_search else '' }}" />
     {% if signal_search %}
     {# the signal pickers' search settings, the same in every one of them
-            (signalSearch, lib/signal-search.ts): `.*` switches between a regular
+            (signalSearch, lib/trial/signals/search.ts): `.*` switches between a regular
             expression and plain partial text, and the tag searches descriptions as
             well as names. the clear button is the first of the same right-aligned
             row, the size of the others and spaced as they are, so it joins them
@@ -490,12 +490,12 @@ tracking-widest styling every caller's <label> already has - CSS
 </div>
 {% endmacro %}
 
-{# ── Folder-tree rows (lib/tree.ts's buildTreeRows/visibleTreeRows) ──────────
+{# ── Folder-tree rows (lib/shared/widgets/tree.ts's buildTreeRows/visibleTreeRows) ──────────
         Shared by Profiles (_chart.html), Signal Lab configs (_signal_lab.html),
         and the X/Y-axis and node-picker signal dropdowns (_series_panel.html,
         _signal_lab.html) - all save/list entries under "folder/sub/name"-style
         paths with no real folder entity anywhere, and all render the same flat,
-        depth-annotated row list lib/tree.ts produces.
+        depth-annotated row list lib/shared/widgets/tree.ts produces.
         row_expr/toggle_expr/is_collapsed_expr are Alpine expression *strings*
         (the loop variable name, and full expressions to run/evaluate where the
         macro is called), same pattern settings_field_row (see
@@ -841,7 +841,7 @@ tracking-widest styling every caller's <label> already has - CSS
 {% endmacro %}
 
 {# the signals near what is typed in meaning, below a signal picker's own list
-        (similarRows, lib/signal-meaning.ts). `field` is the picker's name in
+        (similarRows, lib/trial/signals/meaning.ts). `field` is the picker's name in
         trial-viewer.ts, and select_expr and is_selected_expr are the picker's own,
         written against `row`, as for tree_signal_leaf_row. it shows only when the
         server has some, which needs sensai.enabled, a search model and
@@ -898,7 +898,7 @@ tracking-widest styling every caller's <label> already has - CSS
         (_signal_lab.html) so plot tabs reuse the exact same markup with nothing
         to keep in sync by hand - a future style change (colors, spacing, the
         dirty dot, whatever) is one edit here, not one per feature. See
-        lib/tab-session.ts for the pure reorder/close-bookkeeping helpers this
+        lib/shared/widgets/tab-session.ts for the pure reorder/close-bookkeeping helpers this
         macro's handlers call into via each caller's own method names.
 
         tabs_expr/active_id_expr: Alpine expressions for the tab array and the
@@ -911,7 +911,7 @@ tracking-widest styling every caller's <label> already has - CSS
         from.
         switch_fn/close_fn: method names taking a tab id.
         reorder_fn: method name taking (draggedId, dropIndex) - each caller
-        wraps lib/tab-session.ts's reorderTabs() plus its own persist call,
+        wraps lib/shared/widgets/tab-session.ts's reorderTabs() plus its own persist call,
         since a bare imported function isn't reachable from an Alpine
         expression the way a component method is.
         close_event: the CustomEvent name middle-click-close dispatches, e.g.

@@ -6,8 +6,8 @@
 // the class names below are the Dojo's own, written as partials/_expander.html and monitor.html write them, and
 // styles/report.css scans this file for them
 
-import { outcomeGradient } from "./lib/monitor-stats";
-import { themeColor } from "./lib/theme-colors";
+import { outcomeGradient } from "./lib/monitor/stats";
+import { themeColor } from "./lib/shell/theme-colors";
 import "./styles/report.css";
 
 // the icon the Dojo draws before each heading of the same meaning (monitor.html, mosaic.html and the trial viewer's

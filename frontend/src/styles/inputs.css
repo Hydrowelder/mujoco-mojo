@@ -125,7 +125,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
 
      A type="text" one steps on the arrow keys when it has data-step (and
      optionally data-min and data-max; shift goes ten at a time), which
-     lib/number-step.ts handles for every page. A type="number" one steps
+     lib/shell/number-step.ts handles for every page. A type="number" one steps
      by itself. */
   .input-number-wrap {
     @apply flex items-center rounded-md border border-inset-line bg-track shadow-sm transition-colors focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500 dark:bg-surface-inset;
@@ -147,7 +147,7 @@ input[type="checkbox"]:not(:checked, :indeterminate) {
   }
 
   /* ── Color (the hex text field half of a color picker - see
-       lib/color-picker.ts / _macros.html's color_picker macro and
+       lib/shared/widgets/color-picker.ts / _macros.html's color_picker macro and
        _settings_panel.html's per-field color widget). Pair with a
        relative-positioned wrapper and a "#" prefix icon like the existing
        call sites do - this only covers the input itself. */

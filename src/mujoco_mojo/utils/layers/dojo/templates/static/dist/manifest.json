@@ -3,7 +3,7 @@
     "file": "assets/cdn.js",
     "name": "cdn",
     "imports": [
-      "_markdown.js"
+      "_render.js"
     ]
   },
   "_color-picker.js": {
@@ -15,7 +15,7 @@
     "name": "dist-plot",
     "imports": [
       "_format.js",
-      "_markdown.js",
+      "_render.js",
       "_theme-colors.js"
     ]
   },
@@ -24,7 +24,7 @@
     "name": "dist-table",
     "imports": [
       "_format.js",
-      "_markdown.js"
+      "_render.js"
     ]
   },
   "_escape-guard.js": {
@@ -39,26 +39,16 @@
     "file": "assets/format.js",
     "name": "format"
   },
-  "_markdown-view.js": {
-    "file": "assets/markdown-view.js",
-    "name": "markdown-view",
+  "_hydrate.js": {
+    "file": "assets/hydrate.js",
+    "name": "hydrate",
     "imports": [
       "_table-columns.js",
-      "_markdown.js"
+      "_render.js"
     ],
     "dynamicImports": [
-      "src/lib/code-view.ts",
-      "src/lib/mermaid.ts"
-    ]
-  },
-  "_markdown.js": {
-    "file": "assets/markdown.js",
-    "name": "markdown",
-    "imports": [
-      "_sidebar-width.js"
-    ],
-    "dynamicImports": [
-      "node_modules/katex/dist/katex.mjs"
+      "src/lib/shared/code/view.ts",
+      "src/lib/shared/markdown/mermaid.ts"
     ]
   },
   "_plotly.js": {
@@ -66,6 +56,16 @@
     "name": "plotly",
     "imports": [
       "_rolldown-runtime.js"
+    ]
+  },
+  "_render.js": {
+    "file": "assets/render.js",
+    "name": "render",
+    "imports": [
+      "_sidebar-width.js"
+    ],
+    "dynamicImports": [
+      "node_modules/katex/dist/katex.mjs"
     ]
   },
   "_rolldown-runtime.js": {
@@ -106,7 +106,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_escape-guard.js",
-      "_markdown-view.js"
+      "_hydrate.js"
     ]
   },
   "node_modules/katex/dist/katex.mjs": {
@@ -115,47 +115,10 @@
     "src": "node_modules/katex/dist/katex.mjs",
     "isDynamicEntry": true
   },
-  "src/lib/code-view.ts": {
-    "file": "assets/code-view.js",
-    "name": "code-view",
-    "src": "src/lib/code-view.ts",
-    "isDynamicEntry": true,
-    "imports": [
-      "src/lib/codemirror.ts",
-      "src/lib/wrap-indent.ts"
-    ]
-  },
-  "src/lib/codemirror.ts": {
-    "file": "assets/codemirror.js",
-    "name": "codemirror",
-    "src": "src/lib/codemirror.ts",
-    "isDynamicEntry": true
-  },
-  "src/lib/input-figure.ts": {
-    "file": "assets/input-figure.js",
-    "name": "input-figure",
-    "src": "src/lib/input-figure.ts",
-    "isDynamicEntry": true,
-    "imports": [
-      "_dist-plot.js",
-      "_markdown.js",
-      "src/mosaic.ts",
-      "_dist-table.js"
-    ]
-  },
-  "src/lib/json-editor.ts": {
-    "file": "assets/json-editor.js",
-    "name": "json-editor",
-    "src": "src/lib/json-editor.ts",
-    "isDynamicEntry": true,
-    "imports": [
-      "src/lib/codemirror.ts"
-    ]
-  },
-  "src/lib/lab-editor/bridge.ts": {
+  "src/lib/lab/editor/bridge.ts": {
     "file": "assets/bridge.js",
     "name": "bridge",
-    "src": "src/lib/lab-editor/bridge.ts",
+    "src": "src/lib/lab/editor/bridge.ts",
     "isDynamicEntry": true,
     "imports": [
       "src/trial-viewer.ts",
@@ -167,33 +130,70 @@
       "bridge.css"
     ]
   },
-  "src/lib/mermaid-loader.ts": {
+  "src/lib/mosaic/input-figure.ts": {
+    "file": "assets/input-figure.js",
+    "name": "input-figure",
+    "src": "src/lib/mosaic/input-figure.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_dist-plot.js",
+      "_render.js",
+      "src/mosaic.ts",
+      "_dist-table.js"
+    ]
+  },
+  "src/lib/shared/code/codemirror.ts": {
+    "file": "assets/codemirror.js",
+    "name": "codemirror",
+    "src": "src/lib/shared/code/codemirror.ts",
+    "isDynamicEntry": true
+  },
+  "src/lib/shared/code/view.ts": {
+    "file": "assets/view.js",
+    "name": "view",
+    "src": "src/lib/shared/code/view.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/shared/code/codemirror.ts",
+      "src/lib/shared/code/wrap-indent.ts"
+    ]
+  },
+  "src/lib/shared/code/wrap-indent.ts": {
+    "file": "assets/wrap-indent.js",
+    "name": "wrap-indent",
+    "src": "src/lib/shared/code/wrap-indent.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/lib/shared/code/codemirror.ts"
+    ]
+  },
+  "src/lib/shared/markdown/mermaid-loader.ts": {
     "file": "assets/mermaid-loader.js",
     "name": "mermaid-loader",
-    "src": "src/lib/mermaid-loader.ts",
+    "src": "src/lib/shared/markdown/mermaid-loader.ts",
     "isDynamicEntry": true,
     "imports": [
       "_cdn.js",
-      "_markdown.js"
+      "_render.js"
     ]
   },
-  "src/lib/mermaid.ts": {
+  "src/lib/shared/markdown/mermaid.ts": {
     "file": "assets/mermaid.js",
     "name": "mermaid",
-    "src": "src/lib/mermaid.ts",
+    "src": "src/lib/shared/markdown/mermaid.ts",
     "isDynamicEntry": true,
     "imports": [
-      "src/lib/mermaid-loader.ts",
+      "src/lib/shared/markdown/mermaid-loader.ts",
       "_theme-colors.js"
     ]
   },
-  "src/lib/wrap-indent.ts": {
-    "file": "assets/wrap-indent.js",
-    "name": "wrap-indent",
-    "src": "src/lib/wrap-indent.ts",
+  "src/lib/trial/config/json-editor.ts": {
+    "file": "assets/json-editor.js",
+    "name": "json-editor",
+    "src": "src/lib/trial/config/json-editor.ts",
     "isDynamicEntry": true,
     "imports": [
-      "src/lib/codemirror.ts"
+      "src/lib/shared/code/codemirror.ts"
     ]
   },
   "src/monitor.ts": {
@@ -213,7 +213,7 @@
     "src": "src/mosaic.ts",
     "isEntry": true,
     "imports": [
-      "_markdown.js",
+      "_render.js",
       "_dist-table.js",
       "_fetch-timeout.js",
       "_sidebar-width.js",
@@ -223,7 +223,7 @@
     ],
     "dynamicImports": [
       "_plotly.js",
-      "src/lib/input-figure.ts"
+      "src/lib/mosaic/input-figure.ts"
     ]
   },
   "src/sensai.ts": {
@@ -232,13 +232,13 @@
     "src": "src/sensai.ts",
     "isEntry": true,
     "imports": [
-      "_markdown-view.js",
-      "_markdown.js",
+      "_hydrate.js",
+      "_render.js",
       "_stored-flag.js",
       "_sidebar-width.js"
     ],
     "dynamicImports": [
-      "src/lib/mermaid-loader.ts",
+      "src/lib/shared/markdown/mermaid-loader.ts",
       "_tour.js"
     ]
   },
@@ -278,7 +278,7 @@
       "_format.js",
       "_dist-table.js",
       "_theme-colors.js",
-      "_markdown-view.js",
+      "_hydrate.js",
       "_dist-plot.js",
       "_tour.js",
       "_escape-guard.js",
@@ -286,16 +286,16 @@
       "_fetch-timeout.js",
       "_plotly.js",
       "_color-picker.js",
-      "_markdown.js",
+      "_render.js",
       "_table-columns.js",
       "_cdn.js"
     ],
     "dynamicImports": [
-      "src/lib/codemirror.ts",
-      "src/lib/lab-editor/bridge.ts",
-      "src/lib/json-editor.ts",
-      "src/lib/wrap-indent.ts",
-      "src/lib/code-view.ts"
+      "src/lib/shared/code/codemirror.ts",
+      "src/lib/lab/editor/bridge.ts",
+      "src/lib/trial/config/json-editor.ts",
+      "src/lib/shared/code/wrap-indent.ts",
+      "src/lib/shared/code/view.ts"
     ]
   }
 }

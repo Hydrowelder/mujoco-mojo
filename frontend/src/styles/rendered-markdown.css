@@ -1,4 +1,4 @@
-/* markdown once it is on the page: SensAI's replies and the Signal Lab's notes (lib/markdown-view.ts). a file of its
+/* markdown once it is on the page: SensAI's replies and the Signal Lab's notes (lib/shared/markdown/hydrate.ts). a file of its
    own and not markdown.css, which the runtime report takes too */
 
 .sensai-md p {
@@ -131,7 +131,7 @@
   margin: 0.375rem 0;
 }
 
-/* a mermaid block once drawn (lib/mermaid.ts), shrunk to the bubble when it is wider */
+/* a mermaid block once drawn (lib/shared/markdown/mermaid.ts), shrunk to the bubble when it is wider */
 .sensai-mermaid {
   padding: 0.75rem;
 }
@@ -279,7 +279,7 @@
   height: 0.875rem;
 }
 
-/* a Signal Lab note on the canvas (lib/note-text.ts). it is moved by its words, so what would scroll or be
+/* a Signal Lab note on the canvas (lib/lab/nodes/note-text.ts). it is moved by its words, so what would scroll or be
    pressed is shown whole or left out */
 .lab-note {
   position: absolute;

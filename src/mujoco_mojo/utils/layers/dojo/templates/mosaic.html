@@ -69,7 +69,7 @@
 </div>
 {% endmacro %}
 
-{# the buttons of a list shown a page at a time (lib/pagination.ts). page is the expression of its Page and show the method that shows one, and
+{# the buttons of a list shown a page at a time (lib/mosaic/pagination.ts). page is the expression of its Page and show the method that shows one, and
    list is the ref of the box that scrolls back to its top. the Page is read once, by the one-item loop #}
 {% macro pager(page, show, list) %}
 <template x-for="paging in [{{ page }}]"
@@ -367,7 +367,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                             icon="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z",
                             badge="`${trials.length} trial${trials.length === 1 ? '' : 's'}`") %}
 
-        {# narrow and order the tiles (lib/trial-grid.ts). they stay one grid, the mosaic of the job #}
+        {# narrow and order the tiles (lib/mosaic/trial-grid.ts). they stay one grid, the mosaic of the job #}
         <div class="mb-3 space-y-2">
             <div class="flex flex-wrap items-center gap-2">
                 {{ trial_search("view.search", "setView", enter="openEntered()") }}
@@ -547,7 +547,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         {% endcall %}
     </section>
 
-    {# an optimization's scores, trial by trial and as a histogram of those in view (lib/score-history.ts) #}
+    {# an optimization's scores, trial by trial and as a histogram of those in view (lib/mosaic/score-history.ts) #}
     <section x-show="scores"
              x-cloak
              data-tour-when=""
@@ -664,7 +664,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                  data-tour="Score history"
                  data-about="Plots each trial's score with the best so far. Dragging zooms in and clicking a point opens its trial"
                  class="h-80 w-full"></div>
-            {# the rate of each stretch of the trials in view (lib/score-trend.ts) #}
+            {# the rate of each stretch of the trials in view (lib/mosaic/score-trend.ts) #}
             <div class="data-table-frame"
                  data-tour="Rates of improvement"
                  data-about="Says how fast the score is changing over each stretch of trials, and whether that is within the noise"
@@ -706,7 +706,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
                  data-tour="Score histogram"
                  data-about="Shows how the scores of the trials in view are spread"
                  class="h-64 w-full"></div>
-            {# for a sampler that works in generations: how each generation did (lib/generation-stats.ts) #}
+            {# for a sampler that works in generations: how each generation did (lib/mosaic/generation-stats.ts) #}
             <div x-show="hasGenerations()"
                  data-tour-when="for a sampler that works in generations"
                  x-cloak
@@ -724,7 +724,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         {% endcall %}
     </section>
 
-    {# two metrics against each other, and the trials nothing beats on both (lib/pareto.ts) #}
+    {# two metrics against each other, and the trials nothing beats on both (lib/mosaic/pareto.ts) #}
     <section x-show="paretoColumns().length >= 2"
              x-cloak
              data-tour-when=""
@@ -752,7 +752,7 @@ percentage, text_expr the number, and the caller's elements are the filled parts
         {% endcall %}
     </section>
 
-    {# what the trials drew of one input, against its distribution, and the trials behind it (lib/input-draws.ts) #}
+    {# what the trials drew of one input, against its distribution, and the trials behind it (lib/mosaic/input-draws.ts) #}
     <section x-show="inputColumns().length > 0"
              data-tour-when=""
              data-toc="Input Distributions"

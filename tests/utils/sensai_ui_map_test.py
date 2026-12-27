@@ -16,7 +16,7 @@ from mujoco_mojo.utils.sensai.tools.ui_map import (
     with_ui_map,
 )
 
-# the longest name the browser keeps (`MAX_NAME` in lib/tour-controls.ts)
+# the longest name the browser keeps (`MAX_NAME` in lib/sensai/tour-controls.ts)
 MAX_NAME = 60
 
 

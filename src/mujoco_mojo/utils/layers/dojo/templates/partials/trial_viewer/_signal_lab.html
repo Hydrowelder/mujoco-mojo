@@ -1,10 +1,10 @@
 <!-- ══════════════════════════════════════════════════════════════════
          SIGNAL LAB  ·  _signal_lab.html
-         Node editor for building filter graphs (lib/lab-editor/).
+         Node editor for building filter graphs (lib/lab/editor/).
          Opened via the "Lab" sidebar button; overlays the full viewport.
          ══════════════════════════════════════════════════════════════════ -->
 
-<!-- the node types the editor draws from (lib/lab-loader.ts) -->
+<!-- the node types the editor draws from (lib/lab/loader.ts) -->
 <script type="application/json"
         id="lab-editor-nodes">{{ lab_editor_types | tojson }}</script>
 
@@ -454,7 +454,7 @@
                     </div>
                     {{ tree_sort_controls("labSortMode", "labSortDir", "setLabSortMode('name')", "setLabSortMode('modified')", "hideInvalidLabs", "toggleHideInvalidLabs()", "hasInvalidLabs") }}
                 </div>
-                <!-- list: a flat, depth-annotated row list (lib/tree.ts),
+                <!-- list: a flat, depth-annotated row list (lib/shared/widgets/tree.ts),
                          not nested per-folder templates - see
                          tree_folder_row's comment in _macros.html for why. -->
                 <!-- a row dragged onto a folder, or onto a lab in one, moves there, and onto the empty list moves to the top -->
@@ -858,7 +858,7 @@
              $watch('labSchemas', (s) => { if (labOpen) window.mojoLabSetContext?.(columns, s, labName, signalDescriptions, signalEnums); });
              $watch('labName', (n) => { if (labOpen) window.mojoLabSetContext?.(columns, labSchemas, n, signalDescriptions, signalEnums); });
          ">
-                <!-- the editor draws the nodes and wires into this (lib/lab-editor/) -->
+                <!-- the editor draws the nodes and wires into this (lib/lab/editor/) -->
                 {# <!-- //NOSONAR the canvas takes focus for its keyboard shortcuts (S6845) --> #} <section
                          id="lab-canvas"
                          aria-label="Lab canvas"

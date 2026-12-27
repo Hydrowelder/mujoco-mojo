@@ -1,5 +1,5 @@
 <!-- table of contents: a sidebar down the left of the window listing the page's sections, shown and hidden by a button
-     fixed bottom-left that mirrors SensAI's bottom-right (lib/toc.ts). only a page with sections to jump between has it.
+     fixed bottom-left that mirrors SensAI's bottom-right (lib/shell/toc.ts). only a page with sections to jump between has it.
      the button back to the top of the page sits beside that one, on any page -->
 <div x-data="tableOfContents()"
      x-show="!$store.dojo.pageCovered && ($store.dojo.tocDocked || ($store.dojo.isPageReady && (available || scrolled)))"
@@ -21,7 +21,7 @@
          class="toc-nav fixed inset-y-0 left-0 flex flex-col border-r border-line pb-20 will-change-transform"
          :class="beside ? 'bg-[color-mix(in_srgb,var(--color-surface)_60%,var(--color-canvas))]' : 'bg-surface/60 backdrop-blur-lg backdrop-saturate-150 shadow-2xl'">
 
-        <!-- the right edge, which is dragged to set the sidebar's width (lib/toc-width.ts), or double clicked to put the
+        <!-- the right edge, which is dragged to set the sidebar's width (lib/shell/toc-width.ts), or double clicked to put the
          default back. the arrow keys move it when it has the focus -->
         <!-- beautify ignore:start -->
         {# <!-- //NOSONAR a focusable separator is a control to ARIA (a window splitter), not the decoration the scanner takes it for (S6845) --> #} <div role="separator"
@@ -54,7 +54,7 @@
                             :title="title"
                             class="toc-entry flex w-full items-center gap-2.5 rounded-md border-l-2 px-3 py-2 text-left text-base font-bold"
                             :class="title === current ? 'border-accent-500 bg-accent-500/10 text-accent-500' : 'border-transparent text-ink-secondary hover:bg-control hover:text-accent-500'">
-                        <!-- the section's own icon, read from the page (lib/toc.ts) -->
+                        <!-- the section's own icon, read from the page (lib/shell/toc.ts) -->
                         <svg x-show="icons[i]"
                              class="h-5 w-5 shrink-0"
                              fill="none"

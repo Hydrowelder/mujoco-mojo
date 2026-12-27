@@ -1,4 +1,4 @@
-"""SensAI's Tutorial Mode can only point at a button it can call something (`lib/tour-controls.ts`), so every button in the Dojo's templates has to have a name."""
+"""SensAI's Tutorial Mode can only point at a button it can call something (`lib/sensai/tour-controls.ts`), so every button in the Dojo's templates has to have a name."""
 
 from __future__ import annotations
 

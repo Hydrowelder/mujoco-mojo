@@ -10,7 +10,7 @@
 
 /* `static` (not plain `@theme`) because most of these tokens are only ever
    read dynamically at runtime (getComputedStyle().getPropertyValue(), see
-   lib/theme-colors.ts and _signal_lab.html) rather than appearing as a
+   lib/shell/theme-colors.ts and _signal_lab.html) rather than appearing as a
    literal `var(--color-x)` string or a Tailwind utility class anywhere
    Tailwind's content scanner can see. Without `static`, Tailwind silently
    drops any theme variable it can't prove is used, which verifiably broke
@@ -116,7 +116,7 @@
      (`danger-100`, `danger-900`, ...) instead of reaching for a raw
      `rose-*`/`red-*` class. `--color-danger` (bare, no shade) is a
      convenience default equal to `-500`, for TS call sites
-     (lib/theme-colors.ts's themeColor()) that just want "the" status color
+     (lib/shell/theme-colors.ts's themeColor()) that just want "the" status color
      without picking a specific shade. */
   --color-success-50: var(--color-emerald-50);
   --color-success-100: var(--color-emerald-100);

@@ -1,4 +1,4 @@
-"""The controls on the Dojo page a chat message came from, and the tour of them that shows the user how to do something. The browser lists the controls and plays the tour (`lib/tour.ts`)."""
+"""The controls on the Dojo page a chat message came from, and the tour of them that shows the user how to do something. The browser lists the controls and plays the tour (`lib/sensai/tour.ts`)."""
 
 from __future__ import annotations
 

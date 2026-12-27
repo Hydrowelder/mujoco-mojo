@@ -74,7 +74,7 @@
 @layer components {
   /* ── Data tables ───────────────────────────────────────────────────── */
   /* a `.data-table` in a `.data-table-frame`, which is what scrolls, so the header can stick to its top.
-     `x-columns` makes the columns resizable (lib/table-columns.ts). borders are on the cells, since a
+     `x-columns` makes the columns resizable (lib/shared/widgets/table-columns.ts). borders are on the cells, since a
      collapsed border would not move with a stuck header */
   .data-table-frame {
     @apply min-w-0 overflow-auto rounded-lg border border-subtle bg-surface dark:bg-surface/50;
@@ -169,7 +169,7 @@ h1 {
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* while the theme changes (lib/theme.ts) the page fades as one picture. every element's own transition is held, or
+/* while the theme changes (lib/shell/theme.ts) the page fades as one picture. every element's own transition is held, or
    each would arrive at its new color in its own time, and so is every transition name, or the named elements would be
    drawn over whatever covers them */
 html[data-theme-switching] *,
@@ -380,17 +380,17 @@ kbd {
   scroll-margin-top: 0.75rem;
 }
 
-/* the sidebar's width, which lib/toc-width.ts replaces on the root element with the one the user dragged it to.
+/* the sidebar's width, which lib/shell/toc-width.ts replaces on the root element with the one the user dragged it to.
    half the window is the most it takes, so the same cap is in both places that read it */
 :root {
   --toc-width: 14rem;
   --toc-room: min(var(--toc-width), 50vw);
-  /* SensAI's, on the right, which lib/sidebar-width.ts replaces the same way */
+  /* SensAI's, on the right, which lib/shell/sidebar-width.ts replaces the same way */
   --sensai-width: 30rem;
   --sensai-room: min(var(--sensai-width), 50vw);
   /* the widest a centered page is (Tailwind's max-w-6xl, which those pages also ask for) */
   --page-width: 72rem;
-  /* the Signal Lab's saved labs, which lib/lab-list.ts replaces the same way */
+  /* the Signal Lab's saved labs, which lib/lab/library/list.ts replaces the same way */
   --lab-list-width: 18rem;
 }
 
@@ -407,7 +407,7 @@ kbd {
 }
 
 /* with a sidebar docked on the right the body scrolls in place of the window, so the page's scrollbar stands at the
-   sidebar's edge and each has its own (lib/page-scroll.ts, which reads and moves whichever scrolls). positioned, so
+   sidebar's edge and each has its own (lib/shell/page-scroll.ts, which reads and moves whichever scrolls). positioned, so
    that the menus teleported to the body scroll with the page */
 html[data-dock-right] {
   overflow: hidden;
@@ -422,7 +422,7 @@ html[data-dock-right] body {
   scrollbar-gutter: stable;
 }
 
-/* the page keeps clear of the sidebars docked beside it (lib/dock.ts), which set --dock-left and --dock-right and
+/* the page keeps clear of the sidebars docked beside it (lib/shell/dock.ts), which set --dock-left and --dock-right and
    leave them unset when there is none. `base.html` marks the page with how it is laid out. unlayered, to win over the
    page's centering utilities. 100% is the body's width, which already ends at the right sidebar, so adding
    --dock-right to it gives the window's */

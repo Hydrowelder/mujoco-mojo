@@ -5,7 +5,7 @@ import re
 from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.plot_config import PLOT_COLORS, YAxisConfig
 
-GENERATED_TS = shared.FRONTEND_DIR / "src/lib/plot-config.generated.ts"
+GENERATED_TS = shared.FRONTEND_DIR / "src/lib/generated/plot-config.generated.ts"
 
 
 def generated_palette() -> list[str]:

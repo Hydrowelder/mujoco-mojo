@@ -200,11 +200,11 @@ export default defineConfig({
       // plotly.js's registry.js has an unconditional-at-parse-time (but
       // dead at runtime for us) `require("maplibre-gl/dist/maplibre-gl.css")`
       // reached only when registering a "map" (mapbox/maplibre) trace type
-      // -- Dojo only registers bar/scatter/scatterpolar (see lib/plotly.ts),
+      // -- Dojo only registers bar/scatter/scatterpolar (see lib/plot/plotly.ts),
       // so that branch never actually runs, but Vite's static analysis
       // still bundled the 70kB CSS file into the build. Aliased to an inert
       // module so it costs nothing instead.
-      "maplibre-gl/dist/maplibre-gl.css": resolve(import.meta.dirname, "src/lib/empty.ts"),
+      "maplibre-gl/dist/maplibre-gl.css": resolve(import.meta.dirname, "src/lib/shared/empty.ts"),
     },
   },
   // `npm run dev` (via scripts/dev_dojo.sh): the browser talks to this server,

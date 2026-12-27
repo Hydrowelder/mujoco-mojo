@@ -1,4 +1,4 @@
-/* the Signal Lab's canvas (lib/lab-editor/): HTML nodes and SVG wires in a layer that is panned and zoomed as one.
+/* the Signal Lab's canvas (lib/lab/editor/): HTML nodes and SVG wires in a layer that is panned and zoomed as one.
    the sizes here are the ones geometry.ts works with, so a port is where its wire ends */
 
 .lab-editor {

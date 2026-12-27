@@ -32,7 +32,7 @@
   .dark .btn-danger {
     @apply text-white;
   }
-  /* the solid copy of a hold-to-confirm button (lib/hold-button.ts, base.html's
+  /* the solid copy of a hold-to-confirm button (lib/shell/hold-button.ts, base.html's
      confirm dialog), revealed left to right with an inline clip-path as it is
      held. Its layout is copied from the button by the script. */
   .hold-fill {

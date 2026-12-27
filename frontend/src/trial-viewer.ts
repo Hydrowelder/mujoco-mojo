@@ -1,4 +1,4 @@
-import { enumMapOf, type EnumMap } from "./lib/enum-axes";
+import { enumMapOf, type EnumMap } from "./lib/plot/enum-axes";
 import {
   breakableLabel,
   formatNum,
@@ -6,8 +6,8 @@ import {
   formatSampled,
   formatSigFig,
   relativeTime,
-} from "./lib/format";
-import { evalMathExpr } from "./lib/math-expr";
+} from "./lib/shared/format";
+import { evalMathExpr } from "./lib/shared/math-expr";
 import {
   filterColumns,
   indexSearchText,
@@ -21,17 +21,17 @@ import {
   toggleSearchSegment,
   type SearchOptions,
   type SearchText,
-} from "./lib/column-search";
+} from "./lib/trial/signals/column-search";
 import {
   loadSignalSearch,
   nextSearchMode,
   saveSignalSearch,
-} from "./lib/signal-search";
+} from "./lib/trial/signals/search";
 import {
   signalDescriptions,
   signalSummaries,
   signalTipAt,
-} from "./lib/signal-description";
+} from "./lib/shared/signal-description";
 import {
   refFrameActive,
   refFrameLabel,
@@ -39,8 +39,8 @@ import {
   sanitizeRefFrame,
   withRefFrameFilter,
   type RefFrame,
-} from "./lib/ref-frame";
-import { decodeShareConfig, encodeShareConfig, extractShareBlob } from "./lib/share-link";
+} from "./lib/trial/signals/ref-frame";
+import { decodeShareConfig, encodeShareConfig, extractShareBlob } from "./lib/trial/config/share-link";
 import {
   filterLogEntries,
   formatLogTime,
@@ -48,11 +48,11 @@ import {
   logLevelsOf,
   logSourceFull,
   logSourceShort,
-} from "./lib/log-entries";
-import { paddedRange, selectVsDatasets } from "./lib/plot-range";
-import { validatePlotConfig } from "./lib/config-validate";
-import { countInRange, countWithPinned, presetRange, togglePinned, trialBounds, trialNumber } from "./lib/vs-range";
-import { pushSnapshot } from "./lib/history";
+} from "./lib/trial/log-entries";
+import { paddedRange, selectVsDatasets } from "./lib/plot/range";
+import { validatePlotConfig } from "./lib/trial/config/validate";
+import { countInRange, countWithPinned, presetRange, togglePinned, trialBounds, trialNumber } from "./lib/trial/vs-range";
+import { pushSnapshot } from "./lib/trial/config/history";
 import {
   MAX_RETRIES,
   MEANING_DEBOUNCE_MS,
@@ -60,9 +60,9 @@ import {
   RETRY_MS,
   signalMeaning,
   similarItems,
-} from "./lib/signal-meaning";
-import { countBy, distinctSorted, filterDists, toggleFacet } from "./lib/dist-table";
-import { highlightJson } from "./lib/json-highlight";
+} from "./lib/trial/signals/meaning";
+import { countBy, distinctSorted, filterDists, toggleFacet } from "./lib/trial/dist-table";
+import { highlightJson } from "./lib/trial/config/json-highlight";
 import {
   addFilter,
   duplicateFilter,
@@ -74,8 +74,8 @@ import {
   removeFilter,
   setFilterParam,
   readFilterNumber,
-} from "./lib/filter-stack";
-import { nextAvailableStyle as pickNextStyle } from "./lib/plot-style";
+} from "./lib/trial/signals/filter-stack";
+import { nextAvailableStyle as pickNextStyle } from "./lib/plot/config/style";
 import {
   errorStep as trialErrorStep,
   stepDotClass as trialStepDotClass,
@@ -83,15 +83,15 @@ import {
   trialOutcome,
   trialPollAction,
   type TrialStep,
-} from "./lib/trial-status";
-import { settingRows } from "./lib/requirement-settings";
+} from "./lib/trial/status";
+import { settingRows } from "./lib/shared/metrics/requirement-settings";
 import {
   messageInUnit,
   metricLimitText as trialMetricLimitText,
   metricNamed as trialMetricNamed,
   metricsWithoutRequirement as trialMetricsWithoutRequirement,
   metricValueText as trialMetricValueText,
-} from "./lib/metric-format";
+} from "./lib/shared/metrics/format";
 import {
   conversionFor,
   convertMetric,
@@ -99,9 +99,9 @@ import {
   metricUnitGroups,
   pickMetricUnit,
   withConversions,
-} from "./lib/metric-units";
-import { newYAxisConfig, reorderYAxes, usedStyles, withoutYAxis, yRangeToggles } from "./lib/y-axes";
-import { applyRangeBound, rangeBoundText, resolveAxisRange as resolveRange } from "./lib/axis-range";
+} from "./lib/shared/metrics/units";
+import { newYAxisConfig, reorderYAxes, usedStyles, withoutYAxis, yRangeToggles } from "./lib/plot/config/y-axes";
+import { applyRangeBound, rangeBoundText, resolveAxisRange as resolveRange } from "./lib/plot/config/axis-range";
 import {
   DEFAULT_CONFIG,
   hasPlotDefault,
@@ -109,8 +109,8 @@ import {
   plotDefaultCopy,
   shapeDefName,
   withDefaultNote,
-} from "./lib/plot-defaults";
-import { OPTIONS } from "./lib/options";
+} from "./lib/plot/config/defaults";
+import { OPTIONS } from "./lib/trial/options";
 import {
   buildTreeRows,
   buildTreeRowsFromNames,
@@ -121,9 +121,9 @@ import {
   type TreeRow,
   type TreeSortMode,
   type TreeSortDirection,
-} from "./lib/tree";
-import { themeColor, themeColorAlpha } from "./lib/theme-colors";
-import { byCodeUnit } from "./lib/sort";
+} from "./lib/shared/widgets/tree";
+import { themeColor, themeColorAlpha } from "./lib/shell/theme-colors";
+import { byCodeUnit } from "./lib/shared/sort";
 import {
   newTabId,
   loadTabsFromStorage,
@@ -132,8 +132,8 @@ import {
   pickNextActiveOnClose,
   selectRange,
   toggleSelection,
-} from "./lib/tab-session";
-import type { PlotProfile, VersusState } from "./lib/plot-profile";
+} from "./lib/shared/widgets/tab-session";
+import type { PlotProfile, VersusState } from "./lib/plot/config/profile";
 import {
   closedPlotTabEntry,
   duplicatePlotTab as copyPlotTab,
@@ -147,7 +147,7 @@ import {
   reopenPlotTab,
   replacePlotTabs,
   type PlotTab,
-} from "./lib/plot-tabs";
+} from "./lib/plot/config/tabs";
 import {
   aspectRatio,
   framesVisible,
@@ -165,9 +165,9 @@ import {
   pickSelectedMedia,
   shouldRunPlayback,
   snappedTime,
-} from "./lib/media";
-import { nextPicker, nextSlice, noPickerRows, OPEN_WAIT_MS, whenIdle, type Picker } from "./lib/picker-build";
-import { trialDataUrl, unseenFilterErrors } from "./lib/trial-data";
+} from "./lib/trial/media";
+import { nextPicker, nextSlice, noPickerRows, OPEN_WAIT_MS, whenIdle, type Picker } from "./lib/trial/signals/picker-build";
+import { trialDataUrl, unseenFilterErrors } from "./lib/trial/data";
 import {
   chunked,
   comparingNotice,
@@ -181,8 +181,8 @@ import {
   vsDraftFromUpdate,
   vsNeedsFetch,
   vsTargetIds,
-} from "./lib/vs-sync";
-import { parseRawConfig, parseSavedConfig, parseSavedHistory } from "./lib/config-storage";
+} from "./lib/trial/vs-sync";
+import { parseRawConfig, parseSavedConfig, parseSavedHistory } from "./lib/trial/config/storage";
 import {
   distPlot,
   hasTooltipContent,
@@ -190,7 +190,7 @@ import {
   themeDistColors,
   tooltipMinWidth,
   tooltipPosition,
-} from "./lib/dist-plot";
+} from "./lib/plot/dist-plot";
 import {
   csvFileName,
   csvText,
@@ -199,44 +199,44 @@ import {
   plotExportFileName,
   plotExportSize,
   plotImageFormat,
-} from "./lib/export";
+} from "./lib/trial/export";
 import {
   SCRIPT_REFRESH_MS,
   fetchTrendifyScript,
   loadConfigTab,
   saveConfigTab,
   type ConfigTab,
-} from "./lib/trendify-script";
+} from "./lib/plot/trendify-script";
 import {
   activeColumns,
   needsRefFrameMigration,
   needsVsSync,
   planConfigChange,
   signalsToFetch,
-} from "./lib/config-change";
-import { paddingLength, sharedLinkDecision, withoutSharedParam } from "./lib/boot";
-import { notifierText, popupCoords, relayoutRanges, scrubTime } from "./lib/plot-events";
-import { TOUR_ID } from "./lib/tour";
+} from "./lib/trial/config/change";
+import { paddingLength, sharedLinkDecision, withoutSharedParam } from "./lib/trial/boot";
+import { notifierText, popupCoords, relayoutRanges, scrubTime } from "./lib/plot/events";
+import { TOUR_ID } from "./lib/sensai/tour";
 import {
   anyPanelOpen,
   closeLabPopup,
   isTextInputTarget,
   shortcutsFor,
   stepPlaybackRate,
-} from "./lib/shortcuts";
-import { isTextBox } from "./lib/escape-guard";
+} from "./lib/trial/shortcuts";
+import { isTextBox } from "./lib/shell/escape-guard";
 import {
   buildLayout,
   withAxisTitles,
   type LayoutColors,
-} from "./lib/plot-layout";
+} from "./lib/plot/layout";
 import {
   enumContext,
   primaryTraces,
   vsTraces,
   type Series,
   type TraceContext,
-} from "./lib/plot-traces";
+} from "./lib/plot/traces";
 import {
   annotationXRange,
   annotationYRange,
@@ -246,7 +246,7 @@ import {
   plotlyShapes,
   shapeFromClick,
   upsertAt,
-} from "./lib/overlays";
+} from "./lib/plot/config/overlays";
 import {
   copyName,
   tabLabel,
@@ -270,13 +270,13 @@ import {
   type LabSchema,
   type LabTab,
   type RawLabSchema,
-} from "./lib/lab";
-import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab-problems";
-import { copyScriptTip, labScriptUrl, refusalMessage } from "./lib/lab-script";
-import { drawInspector, type Box } from "./lib/inspector-plot";
-import { drawSpinner } from "./lib/canvas-spinner";
-import { signalEnums } from "./lib/lab-trim";
-import { drawPeek, hoveredWire, wirePeek, type PeekSpot } from "./lib/lab-peek";
+} from "./lib/lab/schemas";
+import { PROBLEM_WAIT_MS, problemKey, type LabProblem, type LabProblemRow } from "./lib/lab/problems";
+import { copyScriptTip, labScriptUrl, refusalMessage } from "./lib/lab/script";
+import { drawInspector, type Box } from "./lib/lab/nodes/inspector-plot";
+import { drawSpinner } from "./lib/shell/canvas-spinner";
+import { signalEnums } from "./lib/lab/nodes/trim";
+import { drawPeek, hoveredWire, wirePeek, type PeekSpot } from "./lib/lab/nodes/peek";
 import {
   EXPANDED_POINTS,
   NODE_POINTS,
@@ -287,7 +287,7 @@ import {
   type InspectorBound,
   type InspectorData,
   type InspectorLook,
-} from "./lib/lab-inspect";
+} from "./lib/lab/nodes/inspect";
 import {
   LAB_MOVE_EVENT,
   LAB_OPEN_EVENT,
@@ -302,8 +302,8 @@ import {
   type LabReadDetail,
   type LabUpdate,
   type LabUpdateDetail,
-} from "./lib/sensai-lab";
-import { pageScrollX, pageScrollY } from "./lib/page-scroll";
+} from "./lib/sensai/lab";
+import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
 import {
   buildProfilePayload,
   profileActiveIndex,
@@ -313,26 +313,26 @@ import {
   profileUrl,
   saveProfileRequest,
   tabsFromProfile,
-} from "./lib/profiles";
-import { fetchWithTimeout, fetchWithRetry } from "./lib/fetch-timeout";
-import { limiter } from "./lib/limit";
+} from "./lib/trial/config/profiles";
+import { fetchWithTimeout, fetchWithRetry } from "./lib/shared/loading/fetch-timeout";
+import { limiter } from "./lib/shared/loading/limit";
 import {
   describeSchemaPath,
   describeEnumValue,
   describeDefField,
   describeFilterField,
   type JsonSchemaNode,
-} from "./lib/json-schema";
-import Plotly from "./lib/plotly";
-import "./lib/color-picker";
+} from "./lib/trial/config/json-schema";
+import Plotly from "./lib/plot/plotly";
+import "./lib/shared/widgets/color-picker";
 // types only: CodeMirror itself is fetched by the editors that use it (loadCodeMirror)
-import type { EditorView, Tooltip, Diagnostic } from "./lib/codemirror";
-import { loadCodeMirror } from "./lib/codemirror-loader";
-import { labReady, loadLab } from "./lib/lab-loader";
-import type { PlotUpdateDetail } from "./lib/sensai";
-import { labLineage } from "./lib/lab-lineage";
-import { rememberClosed, reopenClosed, type ClosedLabTab } from "./lib/lab-closed";
-import { findNodes, FIND_LIMIT, kindOf } from "./lib/lab-find";
+import type { EditorView, Tooltip, Diagnostic } from "./lib/shared/code/codemirror";
+import { loadCodeMirror } from "./lib/shared/code/codemirror-loader";
+import { labReady, loadLab } from "./lib/lab/loader";
+import type { PlotUpdateDetail } from "./lib/sensai/chat";
+import { labLineage } from "./lib/lab/library/lineage";
+import { rememberClosed, reopenClosed, type ClosedLabTab } from "./lib/lab/library/closed";
+import { findNodes, FIND_LIMIT, kindOf } from "./lib/lab/canvas/find";
 import {
   LAB_DRAG_TYPE,
   canMoveLab,
@@ -353,24 +353,24 @@ import {
   type LabEdit,
   type MovedLabs,
   type TrashedLab,
-} from "./lib/lab-list";
-import { labPicker } from "./lib/lab-picker";
-import { noteEditor } from "./lib/note-editor";
-import { labHover } from "./lib/lab-hover";
-import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab-variables";
-import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab-file-history";
-import { loadMathJax } from "./lib/mathjax-loader";
-import { plotHasMath, typesetPlot } from "./lib/plot-text";
-import { showLabel } from "./lib/show-label";
-import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/plot-config.generated";
+} from "./lib/lab/library/list";
+import { labPicker } from "./lib/lab/canvas/picker";
+import { noteEditor } from "./lib/lab/nodes/note-editor";
+import { labHover } from "./lib/lab/canvas/hover";
+import { fetchVariables, labVariablePicker, registerVariables } from "./lib/lab/nodes/variables";
+import { madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./lib/lab/library/file-history";
+import { loadMathJax } from "./lib/plot/text/mathjax-loader";
+import { plotHasMath, typesetPlot } from "./lib/plot/text/labels";
+import { showLabel } from "./lib/plot/text/show-label";
+import { DASH_STYLE_VALUES, PLOT_COLORS } from "./lib/generated/plot-config.generated";
 import {
   attachVerticalResizeHandle,
   editorContentHeight,
   restorePersistedHeight,
-} from "./lib/resize";
-import { collectSchemaDiagnostics } from "./lib/schema-validate";
-import { createToastMixin } from "./lib/toast";
-import { slowLoadMessage, whenSlow } from "./lib/slow-load";
+} from "./lib/shared/widgets/resize";
+import { collectSchemaDiagnostics } from "./lib/trial/config/schema-validate";
+import { createToastMixin } from "./lib/shared/widgets/toast";
+import { slowLoadMessage, whenSlow } from "./lib/trial/slow-load";
 import type { AlpineMagics } from "./types/global";
 import type {
   Annotation,
@@ -513,7 +513,7 @@ const PICKER_OPEN_STATE = [
 // Lab tab state
 // ---------------------------------------------------------------------------
 
-// the signal pickers that search by meaning (lib/signal-meaning.ts), and the
+// the signal pickers that search by meaning (lib/trial/signals/meaning.ts), and the
 // timer of each one's pending search. outside the component, which Alpine would
 // wrap, since the server's session of the open trial is not state to render
 const MEANING_PICKERS = ["x", "y", "refFrame", "refFrameOrigin", "nodeCol", "nodeQuat", "nodeOrigin"];
@@ -594,7 +594,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     xMenuOpen: false,
     xSearch: "",
     // how every signal picker's search box reads what is typed, and whether it
-    // also searches descriptions (lib/signal-search.ts)
+    // also searches descriptions (lib/trial/signals/search.ts)
     signalSearch: loadSignalSearch(),
     // each picker's "RAG search" signals for what is typed in its box
     similarSignals: Object.fromEntries(MEANING_PICKERS.map((field) => [field, [] as string[]])),
@@ -663,7 +663,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // scope than a button-local x-data could ever reach.
     profilesCoords: { top: 0, left: 0 },
     profileNameDraft: "",
-    // folder-tree view (lib/tree.ts) over `profiles` - not persisted across
+    // folder-tree view (lib/shared/widgets/tree.ts) over `profiles` - not persisted across
     // reloads, unlike settings-panel.ts's collapsed-sections map: profiles
     // are refetched fresh every time this panel opens, and their folder set
     // can change (renamed/deleted) between opens in a way settings.py's
@@ -776,7 +776,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // Single source of truth for the Plot Editor's hover-info icons
     // (_macros.html's field_help_icon, called from _chart.html) and the
     // JSON editor's CodeMirror hover tooltips (initCodeMirror below) -
-    // both read this same schema via lib/json-schema.ts's
+    // both read this same schema via lib/trial/config/json-schema.ts's
     // describeSchemaPath rather than each hand-maintaining their own copy
     // of what every field means.
     plotConfigSchema: null as JsonSchemaNode | null,
@@ -803,7 +803,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     },
     // For the Notes (Annotation) and Shapes editors - fields on a nested
     // model rather than a top-level PlotConfig field, named directly (see
-    // lib/json-schema.ts's describeDefField for why the Shape editor can't
+    // lib/trial/config/json-schema.ts's describeDefField for why the Shape editor can't
     // just use plotFieldHelp's own path-walking here: the same field name
     // means different things across VlineShape/HlineShape/RectShape).
     plotDefFieldHelp(defName: string, fieldName: string): string {
@@ -955,7 +955,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // below need it for filtering, and getters can only close over this
     // component's own `this`, not a nested dropdown's separate scope.
     labSearch: localStorage.getItem("mojo:lab:search") ?? "",
-    // folder-tree view (lib/tree.ts) over `labSchemas` - see
+    // folder-tree view (lib/shared/widgets/tree.ts) over `labSchemas` - see
     // profileTreeCollapsed's comment above for why this isn't persisted.
     labTreeCollapsed: {} as Record<string, boolean>,
     // sort/filter preferences persist across reloads - see
@@ -2959,9 +2959,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
                   e.stopImmediatePropagation();
                   break;
                 }
-                // a tour takes the key alone, listening after this one (lib/tour.ts)
+                // a tour takes the key alone, listening after this one (lib/sensai/tour.ts)
                 if (document.getElementById(TOUR_ID)) break;
-                // a text box takes it from here (lib/escape-guard.ts), so nothing on the page closes
+                // a text box takes it from here (lib/shell/escape-guard.ts), so nothing on the page closes
                 if (isTextBox(targetEl)) break;
                 // a note's editor keeps its words and closes alone
                 if (window.mojoLabCloseNote?.()) {
@@ -3801,7 +3801,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       return { mode, describe: (col) => index[col + component] };
     },
 
-    // Folder-tree view (lib/tree.ts) over getFilteredCols(field) - a second,
+    // Folder-tree view (lib/shared/widgets/tree.ts) over getFilteredCols(field) - a second,
     // orthogonal way to browse the *already* quick-filter/chip-narrowed
     // result set into "/"-delimited groups, not a replacement for the chips
     // above (which keep doing exactly what they did before). One flat map
@@ -3918,7 +3918,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     // visibleTreeRows as `previous` so it can hand back the exact same row
     // reference for anything whose hidden state didn't change on this
     // call, rather than a fresh spread copy of every row every time. See
-    // visibleTreeRows' own comment in lib/tree.ts for why that reference
+    // visibleTreeRows' own comment in lib/shared/widgets/tree.ts for why that reference
     // stability is what actually lets Alpine skip re-evaluating most of
     // the tree's bindings on a single folder toggle.
     _columnVisibleRowsCache: {} as Record<string, TreeRow<string>[]>,
@@ -4027,8 +4027,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
     validateConfig(cfg: PlotConfig): string[] {
       // the cast bridges two structurally-equivalent-but-nominally-different
-      // JsonSchemaNode types (this file's own, from lib/json-schema.ts, and the
-      // looser Record<string, unknown> lib/schema-validate.ts takes): both are
+      // JsonSchemaNode types (this file's own, from lib/trial/config/json-schema.ts, and the
+      // looser Record<string, unknown> lib/trial/config/schema-validate.ts takes): both are
       // the same arbitrary JSON Schema object at different strictness levels
       return validatePlotConfig(cfg, {
         schema: this.plotConfigSchema as Record<string, unknown> | null,
@@ -4247,8 +4247,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       // fetched here and not with the page, so the plot does not wait for them
       const [cm, { jsonPathAt, jsonRangeForPath }, { indentedWrapping }] = await Promise.all([
         loadCodeMirror(),
-        import("./lib/json-editor"),
-        import("./lib/wrap-indent"),
+        import("./lib/trial/config/json-editor"),
+        import("./lib/shared/code/wrap-indent"),
       ]);
       if (_cm.editor) return;
       const {
@@ -4834,7 +4834,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     async showTrendifyScript() {
       const host = document.getElementById("trendify-script-host");
       if (!host || this.configTab !== "python" || !this.trendifyScript) return;
-      const { showScript } = await import("./lib/code-view");
+      const { showScript } = await import("./lib/shared/code/view");
       const view = _script.view;
       if (view) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: this.trendifyScript } });
@@ -4858,7 +4858,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const { foldAll, unfoldAll } = await loadCodeMirror();
       if (!fold) unfoldAll(view);
       else if (python) foldAll(view);
-      else (await import("./lib/json-editor")).collapseToTopKeys(view);
+      else (await import("./lib/trial/config/json-editor")).collapseToTopKeys(view);
     },
 
     copyTrendifyScriptShown() {
@@ -6703,7 +6703,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       const yKeys = Object.keys(this.config.yAxes);
       const xCol = this.config.xAxis.col!;
 
-      // integer-coded columns sit on right-hand axes of their own, see lib/enum-axes.ts
+      // integer-coded columns sit on right-hand axes of their own, see lib/plot/enum-axes.ts
       const enumCtx = enumContext(yKeys, this.data, this.columnMetadata, isPolar);
       const traceCtx: TraceContext = {
         isPolar,

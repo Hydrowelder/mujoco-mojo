@@ -37,9 +37,9 @@ import {
   ruleOutputs,
   saveRuleOutput,
   togetherText,
-} from './lib/rules';
-import { fetchWithTimeout, fetchWithRetry } from './lib/fetch-timeout';
-import { trialOutcome } from './lib/trial-status';
+} from './lib/mosaic/rules';
+import { fetchWithTimeout, fetchWithRetry } from './lib/shared/loading/fetch-timeout';
+import { trialOutcome } from './lib/trial/status';
 import {
   anyEffectGrid,
   correlationGrid,
@@ -58,7 +58,7 @@ import {
   VIEW_NOTES,
   type GridRow,
   type MatrixView,
-} from './lib/correlations';
+} from './lib/mosaic/correlations';
 import {
   contourText,
   followSearch,
@@ -84,7 +84,7 @@ import {
   typedTarget,
   withTarget,
   type GroupRow,
-} from './lib/input-pairs';
+} from './lib/mosaic/input-pairs';
 import {
   atText,
   boundChip,
@@ -105,7 +105,7 @@ import {
   typedShare,
   valuesQuery,
   withValue,
-} from './lib/metric-bounds';
+} from './lib/mosaic/metric-bounds';
 import {
   allowedText,
   countedText,
@@ -119,10 +119,10 @@ import {
   requirementsQuery,
   totals,
   verdictOf,
-} from './lib/requirements';
-import { settingRows } from './lib/requirement-settings';
-import { showMath } from './lib/math';
-import { rememberPlace } from './lib/scroll-place';
+} from './lib/mosaic/requirements';
+import { settingRows } from './lib/shared/metrics/requirement-settings';
+import { showMath } from './lib/shared/markdown/math';
+import { rememberPlace } from './lib/shell/scroll-place';
 import {
   bestFits,
   crossingText,
@@ -138,7 +138,7 @@ import {
   typedPin,
   withFits,
   withPin,
-} from './lib/curve-fits';
+} from './lib/mosaic/curve-fits';
 import {
   conversionFor,
   convertColumn,
@@ -148,8 +148,8 @@ import {
   metricUnitGroups,
   pickMetricUnit,
   withConversions,
-} from './lib/metric-units';
-import { themeColor, themeColorAlpha } from './lib/theme-colors';
+} from './lib/shared/metrics/units';
+import { themeColor, themeColorAlpha } from './lib/shell/theme-colors';
 import {
   arrangeTrials,
   defaultView,
@@ -167,11 +167,11 @@ import {
   type GridView,
   type Outcome,
   type TrialValues,
-} from './lib/trial-grid';
-import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/pagination';
-import { DOUBLE_CLICK_MS, singleClick } from './lib/single-click';
-import { FIELD_HELP } from './lib/field-help';
-import { signalTipAt, type SignalTip } from './lib/signal-description';
+} from './lib/mosaic/trial-grid';
+import { firstPage, pageOf, pageRange, paginate, type Page } from './lib/mosaic/pagination';
+import { DOUBLE_CLICK_MS, singleClick } from './lib/plot/single-click';
+import { FIELD_HELP } from './lib/mosaic/field-help';
+import { signalTipAt, type SignalTip } from './lib/shared/signal-description';
 import {
   directionOf,
   loadParetoChoice,
@@ -181,13 +181,13 @@ import {
   paretoSummary,
   saveParetoChoice,
   type Direction,
-} from './lib/pareto';
+} from './lib/mosaic/pareto';
 import {
   generationFigure,
   generationStats,
   generationSummary,
   hasGenerations,
-} from './lib/generation-stats';
+} from './lib/mosaic/generation-stats';
 import {
   SCORE_LABEL,
   scoreFigure,
@@ -199,7 +199,7 @@ import {
   type ScoreHistory,
   type ScoreView,
   type ScoreZoom,
-} from './lib/score-history';
+} from './lib/mosaic/score-history';
 import {
   DEFAULT_STRETCHES,
   defaultWindow,
@@ -213,7 +213,7 @@ import {
   typedStretches,
   typedWindow,
   type StretchRow,
-} from './lib/score-trend';
+} from './lib/mosaic/score-trend';
 import {
   barAt,
   BY_VALUE,
@@ -235,8 +235,8 @@ import {
   type InputBar,
   type InputRow,
   type Zoom,
-} from './lib/input-draws';
-import { revealSection } from './lib/toc';
+} from './lib/mosaic/input-draws';
+import { revealSection } from './lib/shell/toc';
 import {
   categoryFacet,
   categoryGroups,
@@ -244,8 +244,8 @@ import {
   sortGroups,
   type CategoryFacet,
   type ColumnGroup,
-} from './lib/column-groups';
-import { toggleFacet } from './lib/dist-table';
+} from './lib/mosaic/column-groups';
+import { toggleFacet } from './lib/trial/dist-table';
 
 // where the page's scroll position is kept for a reload
 const PLACE_KEY = 'mojo:mosaic-scroll';
@@ -309,7 +309,7 @@ async function drawChart(
   relaid?: (event: Record<string, unknown>) => void,
 ) {
   // plotly is large, so the page fetches it when the first chart is opened
-  const { default: Plotly } = await import('./lib/plotly');
+  const { default: Plotly } = await import('./lib/plot/plotly');
   // the chart's box has a width only once alpine has shown it
   await new Promise((resolve) => requestAnimationFrame(resolve));
   const el = document.getElementById(id) as PlotElement | null;
@@ -955,7 +955,7 @@ function mosaic() {
         // the chart's code is fetched on first use, as plotly is
         const [found, { paramsHtml }] = await Promise.all([
           readJson<InputDraws>(`/mosaic/api/inputs/draws?${query.toString()}`),
-          import('./lib/input-figure'),
+          import('./lib/mosaic/input-figure'),
         ]);
         if (request !== this._requests.input) return;
         if (found.column.key !== this.inputDraws?.column.key) this.dropZoom();
@@ -1063,7 +1063,7 @@ function mosaic() {
 
     async drawInput() {
       if (!this.inputDraws) return;
-      const { inputFigure, themeDistColors } = await import('./lib/input-figure');
+      const { inputFigure, themeDistColors } = await import('./lib/mosaic/input-figure');
       await drawChart(
         INPUT_CHART_ID,
         () => {

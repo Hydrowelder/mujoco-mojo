@@ -1,16 +1,16 @@
 import type { DojoStore, JobStatus, TimelineBin } from "./models";
-import { themeColor } from "./lib/theme-colors";
-import Plotly from "./lib/plotly";
+import { themeColor } from "./lib/shell/theme-colors";
+import Plotly from "./lib/plot/plotly";
 import confetti from "canvas-confetti";
-import { fetchWithRetry } from "./lib/fetch-timeout";
-import { confettiPlan, confettiShots } from "./lib/confetti";
-import { playChime } from "./lib/chime";
+import { fetchWithRetry } from "./lib/shared/loading/fetch-timeout";
+import { confettiPlan, confettiShots } from "./lib/monitor/confetti";
+import { playChime } from "./lib/monitor/chime";
 import {
   isNarrowTimeline,
   timelineLayout,
   timelineTraces,
   type TimelineColors,
-} from "./lib/timeline";
+} from "./lib/monitor/timeline";
 import {
   celebrationKey,
   chimeChoice,
@@ -22,7 +22,7 @@ import {
   trialNotification,
   type HolidayTheme,
   type StatCard,
-} from "./lib/monitor-stats";
+} from "./lib/monitor/stats";
 
 const PLAIN_THEME: HolidayTheme = { name: "Standard Mojo" };
 

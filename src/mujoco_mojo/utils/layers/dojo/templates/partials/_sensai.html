@@ -148,7 +148,7 @@
 
 </style>
 <!-- SensAI: a sidebar down the right of the window, shown and hidden by a button fixed bottom-right that mirrors the
-     table of contents' bottom-left (partials/_toc.html). styles/main.css and lib/dock.ts keep the page clear of it. a
+     table of contents' bottom-left (partials/_toc.html). styles/main.css and lib/shell/dock.ts keep the page clear of it. a
      window too narrow for that has it over the page, where a click elsewhere or Escape closes it unless it is pinned -->
 <div x-data="sensai()"
      x-show="enabled !== false"
@@ -172,7 +172,7 @@
          class="sensai-panel fixed inset-y-0 right-0 flex flex-col border-l border-line bg-surface will-change-transform"
          :class="!beside && 'shadow-2xl'">
 
-        <!-- the left edge, which is dragged to set the sidebar's width (lib/sidebar-width.ts), or double clicked to put the
+        <!-- the left edge, which is dragged to set the sidebar's width (lib/shell/sidebar-width.ts), or double clicked to put the
          default back. the arrow keys move it when it has the focus. wholly inside the panel, since the page's
          scrollbar is just past the edge -->
         <!-- beautify ignore:start -->

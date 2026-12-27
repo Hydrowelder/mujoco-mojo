@@ -95,7 +95,7 @@
     </script>
     <script id="first-layout">
         // 2. BLOCKING LAYOUT CHECK: the saved sidebar widths, and the room docked sidebars will take, so the first paint
-        // already has the page's final width. lib/toc.ts and sensai.ts take over once they start, and
+        // already has the page's final width. lib/shell/toc.ts and sensai.ts take over once they start, and
         // first-layout.test.ts keeps this in step with them
         (() => {
             const root = document.documentElement;
@@ -160,7 +160,7 @@
   `"></div>
     </div>
 
-    <!-- header and main page contents. data-dock-room (styles/main.css, lib/dock.ts) keeps them clear of the sidebars docked beside the page -->
+    <!-- header and main page contents. data-dock-room (styles/main.css, lib/shell/dock.ts) keeps them clear of the sidebars docked beside the page -->
     {# the layout's classes hang off data-dock-room, which the script sets for the first paint: classes bound by Alpine
      would leave the page at the window's full width until it started #}
     <div x-data
@@ -713,7 +713,7 @@
        z-980, not z-950: this dialog is a shared, page-wide utility any
        caller can invoke on top of its own already-open modal (e.g. the
        settings panel's "Restore Defaults" button - see
-       resetAllToDefaults() in lib/settings-panel.ts) - the settings modal
+       resetAllToDefaults() in lib/shell/settings-panel.ts) - the settings modal
        itself uses z-950 (partials/_settings_panel.html), and two fixed,
        same-z-index siblings fall back to DOM order, where this dialog's
        markup (declared earlier in this file) loses to the settings

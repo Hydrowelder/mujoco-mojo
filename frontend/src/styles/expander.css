@@ -3,7 +3,7 @@
    settings panel's section/subgroup toggles, ...). Combine .expander-header
    with layout/sizing utilities per call site (w-full, text-xs, normal-case,
    ...) - this only carries what's common across all of them. A page section
-   takes its state from mojoExpander() (lib/expander.ts) and its header from
+   takes its state from mojoExpander() (lib/shell/expander.ts) and its header from
    partials/_expander.html. The others wire their own, since that's behavior,
    not style. */
 

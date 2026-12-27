@@ -64,11 +64,11 @@ def test_the_users_copies_of_the_cdn_libraries_are_served(
 
 
 def test_the_library_names_and_addresses_match_the_frontend() -> None:
-    loaders = shared.FRONTEND_DIR / "src" / "lib"
+    lib = shared.FRONTEND_DIR / "src" / "lib"
     guide = (DOCS_DIR / "user-guides" / "features" / "dojo" / "dojo.md").read_text()
     addresses = [
-        re.findall(r'_SCRIPT = "(https://[^"]+)"', (loaders / name).read_text())[0]
-        for name in ("mathjax-loader.ts", "mermaid-loader.ts")
+        re.findall(r'_SCRIPT = "(https://[^"]+)"', (lib / name).read_text())[0]
+        for name in ("plot/text/mathjax-loader.ts", "shared/markdown/mermaid-loader.ts")
     ]
 
     assert {url.rsplit("/", 1)[1] for url in addresses} == shared.LIBRARY_FILES
