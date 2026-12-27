@@ -41,6 +41,8 @@ const CONTROLS =
 
 // what a page lists from its data (trials, signals, options) and SensAI are marked data-tour-skip
 const SKIPPED = "[data-tour-skip], #sensai-tour";
+// what a control can be, for the walk of the Dojo (scripts/dojo_walk.py), which bundles this file
+export const CLICKABLE = CONTROLS;
 
 // a collapsed section clips its body without hiding it (styles/expander.css)
 const CLOSED_SECTION = ".expander-body-wrap:not(.expander-open)";
@@ -161,9 +163,11 @@ export function findUnbuiltOpeners(
   doc: Document = document,
   shown: IsShown = isShown,
 ): Element[] {
-  const controls = controlsIn(doc);
+  // read once, and only when a template builds the control
+  let controls: Found[] | undefined;
   for (const template of doc.querySelectorAll<HTMLTemplateElement>("template[data-tour-opener]")) {
     if (controlArea(template) !== step.area || !builds(template, step.name.toLowerCase())) continue;
+    controls ??= controlsIn(doc);
     const opener = declaredOpener(template, controls, shown);
     if (opener) return [...openersAmong(opener, controls, shown), opener];
   }

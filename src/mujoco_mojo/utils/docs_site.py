@@ -3,7 +3,7 @@ Builds the documentation site from the source that ships in the package (`DOCS_S
 
 Building needs the `docs` extra (Zensical and the API reference plugins). Serving does not: it is a static folder behind the web server that Mojo already has, so a version that was built once can be served without those packages.
 
-The bundled source has no images (see `scripts/gen_docs_source.py`), so the build points every link to a file that is not there at the same file on GitHub, at the tag of the version being built.
+The bundled source has no images (see `scripts/gen_docs_source.py`), so the build points every link to a file that is not there at the same file in the repo, at the tag of the version being built, served by the jsDelivr CDN.
 """
 
 from __future__ import annotations
@@ -34,10 +34,8 @@ DOCS_EXTRA_MODULES: dict[str, str] = {
     "mkdocstrings_handlers": "mkdocstrings-python",
 }
 
-# where the repo's files can be read from over HTTP, as `<base>/<ref>/<path>`
-RAW_BASE_URL = __url__.replace(
-    "https://github.com/", "https://raw.githubusercontent.com/"
-)
+# where the repo's files can be read from over HTTP, as `<base>@<ref>/<path>`. a reader's browser loads the images from here on each visit, and jsDelivr lets it keep a tagged file for a year, where GitHub's raw file host allows five minutes
+CDN_BASE_URL = __url__.replace("https://github.com/", "https://cdn.jsdelivr.net/gh/")
 
 # how many lines of a failed build's output the error carries
 ERROR_TAIL_LINES = 30
@@ -137,8 +135,8 @@ def require_docs_extra() -> None:
         )
 
 
-def _github_url(page: Path, url: str, docs_dir: Path, ref: str) -> str | None:
-    """The GitHub address of the file `url` names on `page`, or `None` when `url` is to be left as it is: it is not relative, it is a page, it is not a file, or the file is there."""
+def _cdn_url(page: Path, url: str, docs_dir: Path, ref: str) -> str | None:
+    """The CDN address of the file `url` names on `page`, or `None` when `url` is to be left as it is: it is not relative, it is a page, it is not a file, or the file is there."""
     cut = min((i for i in (url.find("#"), url.find("?")) if i != -1), default=len(url))
     path, suffix = url[:cut], url[cut:]
     if not path or path.startswith("/") or _SCHEME.match(path):
@@ -149,12 +147,12 @@ def _github_url(page: Path, url: str, docs_dir: Path, ref: str) -> str | None:
     if target.exists() or not target.is_relative_to(docs_dir.resolve()):
         return None
     relative = target.relative_to(docs_dir.resolve()).as_posix()
-    return f"{RAW_BASE_URL}/{ref}/docs/{quote(relative)}{suffix}"
+    return f"{CDN_BASE_URL}@{ref}/docs/{quote(relative)}{suffix}"
 
 
 def link_missing_assets(docs_dir: Path, ref: str) -> int:
     """
-    Points each image, video, video poster and video source in the pages of `docs_dir` that is not there at the same file on GitHub at `ref`, keeping the part after the file name (`#only-dark`). Anything inside a code block is left alone. A tag's attributes have to be on the line it opens on. Returns how many links it changed.
+    Points each image, video, video poster and video source in the pages of `docs_dir` that is not there at the same file on the CDN at `ref`, keeping the part after the file name (`#only-dark`). Anything inside a code block is left alone. A tag's attributes have to be on the line it opens on. Returns how many links it changed.
 
     This rule, a link to a file that is missing, is the whole of it: a build from a checkout that has the files changes nothing, and nothing has to list what the bundle leaves out.
     """
@@ -164,7 +162,7 @@ def link_missing_assets(docs_dir: Path, ref: str) -> int:
         def swap(match: re.Match[str]) -> str:
             nonlocal changed
             head: str = match["head"]
-            url = _github_url(page, match["url"], docs_dir, ref)
+            url = _cdn_url(page, match["url"], docs_dir, ref)
             if url is None:
                 return match.group(0)
             changed += 1

@@ -298,7 +298,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers) {
       if (pick) {
         const button = element("button", "btn-secondary-sm lab-pick", pick);
         button.type = "button";
-        button.dataset["tour"] = `Browse ${spec.name}`;
+        // named after what it picks, which the panel it opens declares (data-tour-opener)
+        button.dataset["tour"] = `Browse ${spec.widget}`;
         button.addEventListener("click", () => handlers.pick(node.id, spec));
         row.append(button);
       }

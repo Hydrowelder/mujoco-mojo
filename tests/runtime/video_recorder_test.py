@@ -529,9 +529,52 @@ class TestEncoderCodecArgs:
 
 
 class TestSnapshot:
-    def test_snapshot_writes_a_single_image(self, recorder, state, tmp_path) -> None:
-        snap_path = tmp_path / "snap.png"
+    # the formats the docstring of `snapshot` names
+    @pytest.mark.parametrize(
+        ("name", "written"),
+        [
+            ("snap.png", "PNG"),
+            ("snap.jpg", "JPEG"),
+            ("snap.webp", "WEBP"),
+            ("snap.avif", "AVIF"),
+            ("snap.gif", "GIF"),
+            ("snap.bmp", "BMP"),
+            ("snap.tif", "TIFF"),
+        ],
+    )
+    def test_snapshot_writes_the_format_of_the_extension(
+        self, recorder, state, tmp_path, name: str, written: str
+    ) -> None:
+        snap_path = tmp_path / name
         recorder.snapshot(state, snap_path)
-        assert snap_path.exists()
         with Image.open(snap_path) as img:
+            assert img.format == written
             assert img.size == (64, 48)
+
+    def test_a_lossless_webp_keeps_every_pixel(self, recorder, state, tmp_path) -> None:
+        recorder.snapshot(state, tmp_path / "snap.png")
+        recorder.snapshot(state, tmp_path / "snap.webp", lossless=True)
+
+        with (
+            Image.open(tmp_path / "snap.png") as png,
+            Image.open(tmp_path / "snap.webp") as webp,
+        ):
+            assert np.array_equal(np.asarray(png), np.asarray(webp.convert("RGB")))
+
+    @pytest.mark.parametrize("name", ["snap.jpg", "snap.webp", "snap.avif"])
+    def test_a_lower_image_quality_gives_a_smaller_file(
+        self, recorder, state, tmp_path, name: str
+    ) -> None:
+        recorder.snapshot(state, tmp_path / f"low_{name}", image_quality=5)
+        recorder.snapshot(state, tmp_path / f"high_{name}", image_quality=100)
+
+        assert (tmp_path / f"low_{name}").stat().st_size < (
+            tmp_path / f"high_{name}"
+        ).stat().st_size
+
+    @pytest.mark.parametrize("image_quality", [-1, 101])
+    def test_an_image_quality_out_of_range_is_refused(
+        self, recorder, state, tmp_path, image_quality: int
+    ) -> None:
+        with pytest.raises(ValueError, match="between 0 and 100"):
+            recorder.snapshot(state, tmp_path / "snap.jpg", image_quality=image_quality)

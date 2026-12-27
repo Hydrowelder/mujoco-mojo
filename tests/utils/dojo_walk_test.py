@@ -82,6 +82,23 @@ def test_the_shortest_route_to_each_control_is_kept(app: ModuleType) -> None:
     assert gone == [(), ("Open",), ("More",), ("Open", "Deep")]
 
 
+def test_nodes_visited_side_by_side_are_taken_in_their_order(
+    app: ModuleType,
+) -> None:
+    visit, gone = site(
+        app,
+        {(): ([], ["One", "Two"]), ("One",): (["a"], []), ("Two",): (["a", "b"], [])},
+    )
+
+    def backwards(attempt: Any, level: list[Any]) -> list[Any]:
+        return [attempt(node) for node in reversed(level)][::-1]
+
+    found = app.walk([start(app)], [control(n) for n in "ab"], visit, each=backwards)
+    routes = {k[1].split("\n")[1]: r.presses for k, r in found.reached.items()}
+    assert gone == [(), ("Two",), ("One",)]
+    assert routes == {"a": ("One",), "b": ("Two",)}
+
+
 def test_the_walk_stops_once_every_control_is_reached(app: ModuleType) -> None:
     visit, gone = site(app, {(): (["a"], ["Open"])})
     app.walk([start(app), start(app, "again")], [control("a")], visit)

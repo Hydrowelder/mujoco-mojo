@@ -93,7 +93,7 @@ SEARCH_DIR: Final[Path] = CACHE_DIR / "search"
 """SensAI's search: the embedding models it downloaded, under `models/`, and the vectors of the docs and API, under `indexes/`."""
 
 CHANGELOG_CACHE_FILE: Final[Path] = CACHE_DIR / "changelog_cache.md"
-"""The last changelog fetched successfully from GitHub, kept as the raw text so a later parser change still reads it. `load_changelog` falls back to it, marked as possibly out of date, when GitHub cannot be reached."""
+"""The last release changelog fetched successfully, kept as the raw text so a later parser change still reads it. It saves fetching that release's notes again, and stands in when PyPI cannot be asked for a newer one."""
 
 MCP_LOG_FILE: Final[Path] = STATE_DIR / "mcp.log"
 """The log of `mujoco-mojo mcp`. It is not in the current folder like other logs, since an assistant may start the server somewhere that cannot be written to."""

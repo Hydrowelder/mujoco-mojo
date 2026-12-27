@@ -81,6 +81,11 @@ describe("the sections the table of contents lists", () => {
     expect(css()).toContain("--page-width: 72rem;");
   });
 
+  // between two sidebars both layouts are as wide as each other, so a padding of one alone would show
+  it("pads the page the same in either layout", () => {
+    expect(read("base.html")).not.toMatch(/data-\[dock-room=\w+\]:p[xytrbl]?-/);
+  });
+
   // the page's scrollbar then stands at the sidebar's edge, not under the sidebar's own
   it("scrolls the body, ending at a sidebar on the right", () => {
     const rule = css().match(/html\[data-dock-right\] body\s*\{[^}]*\}/)?.[0] ?? "";

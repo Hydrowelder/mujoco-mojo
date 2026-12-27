@@ -117,6 +117,22 @@ def test_a_name_and_what_it_does_go_together(found: list[Element]) -> None:
     )
 
 
+def test_no_described_control_is_inside_a_skipped_list(found: list[Element]) -> None:
+    # one with a kind is found by its ID, skipped list or not
+    buried = [
+        _label(e)
+        for e in found
+        if "data-about" in e.attributes
+        and e.own_and_above("data-tour-skip")
+        and not e.own_and_above("data-tour-kind")
+    ]
+
+    assert not buried, (
+        "no tour can point at these, so move data-tour-skip onto the rows alone:\n"
+        + "\n".join(buried)
+    )
+
+
 def test_every_hidden_part_says_when_it_shows(found: list[Element]) -> None:
     silent = {
         _label(holder)
@@ -201,12 +217,13 @@ def test_a_trial_is_opened_from_the_mosaic() -> None:
 
 
 def test_a_panel_is_opened_by_a_control_of_the_page(
-    page: str, found: list[Element]
+    page: str, found: list[Element], canvas_buttons: set[str]
 ) -> None:
     controls = map_controls(render_page(page), page)
 
     for element in found:
-        if opener := element.attributes.get("data-tour-opener"):
+        opener = element.attributes.get("data-tour-opener")
+        if opener and opener not in canvas_buttons:
             # found by name in the browser, one of the same area ahead of the rest
             named = [c for c in controls if c.name == opener]
             near = [c for c in named if c.area == area_of(element)]

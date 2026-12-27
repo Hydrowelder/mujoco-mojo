@@ -164,7 +164,7 @@
     {# the layout's classes hang off data-dock-room, which the script sets for the first paint: classes bound by Alpine
      would leave the page at the window's full width until it started #}
     <div x-data
-         class="p-4 data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:data-[dock-room=centered]:p-8"
+         class="p-4 data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:p-8"
          data-dock-room="centered"
          :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
         <script>
@@ -551,7 +551,7 @@
     </div>
 
     <footer x-data
-            class="mt-6 flex flex-row-reverse items-center justify-between border-t border-line px-4 py-6 font-mono text-sm text-ink-muted data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl data-[dock-room=centered]:px-8"
+            class="mt-6 flex flex-row-reverse items-center justify-between border-t border-line px-4 py-6 font-mono text-sm text-ink-muted data-[dock-room=centered]:mx-auto data-[dock-room=centered]:max-w-6xl md:px-8"
             data-dock-room="centered"
             :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
         <script>

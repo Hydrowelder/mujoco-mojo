@@ -65,10 +65,9 @@ export interface ChangelogEntry {
   is_new: boolean;
 }
 
-// where the entries came from: GitHub just now, the copy saved by an earlier
-// fetch, or the changelog that ships with the installed package. only "remote"
-// is known to be current
-export type ChangelogSource = "remote" | "cache" | "bundled";
+// whether the entries reach the newest release, there is a newer one whose notes
+// could not be fetched, or the server could not ask what the newest is
+export type ChangelogStatus = "current" | "notes_unavailable" | "unchecked";
 
 export interface ChangelogResponse {
   entries: ChangelogEntry[];
@@ -77,7 +76,7 @@ export interface ChangelogResponse {
   update_available: boolean;
   show_whats_changed: boolean;
   is_localhost: boolean;
-  source: ChangelogSource | null;
+  status: ChangelogStatus | null;
   error: string | null;
 }
 

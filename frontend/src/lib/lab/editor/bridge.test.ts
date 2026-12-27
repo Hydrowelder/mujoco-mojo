@@ -1014,7 +1014,7 @@ describe("the tour", () => {
       expect.arrayContaining([
         "Signal Lab > Lab canvas",
         "Signal In > output signal",
-        "Signal In > Browse column",
+        "Signal In > Browse signal",
         "Signal Out > input signal",
         "Signal Out > label",
         "Signal Out 2 > label",

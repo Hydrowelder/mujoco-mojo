@@ -34,6 +34,8 @@ export const LOAD_MS = 5000;
 // how long the last card stays, and how long it takes to fade
 export const DONE_MS = 5000;
 export const FADE_MS = 500;
+// what is not a single thing to press, such as a list or a table
+const PICKED_FROM = ':not(button, a, input, select, textarea, summary, [role="button"], [role="switch"])';
 
 const MARGIN = 8;
 const RING = 4;
@@ -214,7 +216,10 @@ export function withOpeners(
         ? `${step.name} shows ${when}.`
         : name === step.name
           ? `Open ${name} to pick ${step.id}.`
-          : `Open ${name}, which is where ${step.name} is.`;
+          : // a list or table that declares it is pressed by picking from it
+            opener.matches(PICKED_FROM)
+            ? `Pick one in ${name}, which brings out ${step.name}.`
+            : `Open ${name}, which is where ${step.name} is.`;
       all.push({ name, area: controlArea(opener), say });
     }
     all.push(step);

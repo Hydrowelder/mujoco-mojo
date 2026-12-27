@@ -9,7 +9,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pytest
 from PIL import Image
@@ -347,6 +347,7 @@ def test_run_workers_shares_the_shots_and_merges_what_failed(
         scale=1.0,
         theme=None,
         headed=False,
+        check=False,
     )
     names = ("monitor/view", "morph/view", "mosaic/share", "mosaic/polar")
     chosen = [shots.SHOTS[n] for n in names]
@@ -389,7 +390,8 @@ def test_a_shot_changes_only_the_field_it_is_about(shots: ModuleType) -> None:
     own_field = {
         "mosaic/notes-editor": {"annotations"},
         "mosaic/shapes-editor": {"shapes"},
-        "mosaic/polar": {"plotType"},
+        # a polar chart of the docs' own signals over time is a sliver, so it shows others
+        "mosaic/polar": set(shots.POLAR_PLOT),
     }
     checked = 0
     for name in shots.SHOTS:
@@ -488,6 +490,51 @@ def test_a_shot_that_fails_every_time_raises_the_last_error(
         shots.take(object(), shots.SHOTS["mosaic/share"], ("dark",))
 
     assert len(tries) == shots.ATTEMPTS
+
+
+def test_a_check_fails_on_what_a_page_reports(shots: ModuleType) -> None:
+    """Warnings and the requests a page cancels itself, by being left, are not failures."""
+    log = shots.PageLog()
+    log.errors.append("boom")
+    log.console += ["warning: slow", "error: bad", "error: bad"]
+    log.failed += [
+        "http://x/left (net::ERR_ABORTED)",
+        "http://x/down (net::ERR_CONNECTION_REFUSED)",
+    ]
+    log.refused.append("404 http://x/missing")
+
+    assert log.problems() == [
+        "script error: boom",
+        "error: bad",
+        "request failed: http://x/down (net::ERR_CONNECTION_REFUSED)",
+        "request refused: 404 http://x/missing",
+    ]
+
+
+def test_a_check_goes_through_every_state_and_leaves_the_docs_alone(
+    shots: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[tuple[list[str], Path]] = []
+
+    def fake(
+        args: argparse.Namespace,
+        chosen: list[Any],
+        themes: tuple[str, ...],
+        taken: Path,
+        *rest: object,
+    ) -> list[str]:
+        ran.append(([step.name for one in chosen for step in one.states], taken))
+        return []
+
+    monkeypatch.setattr(shots, "shoot", fake)
+
+    code = shots.main(["--check", "--workers", "1", "--out", str(tmp_path / "docs")])
+
+    [(passed, taken)] = ran
+    assert code == 0
+    assert set(passed) == set(shots.STATES)
+    assert not taken.is_relative_to(tmp_path / "docs")
+    assert not (tmp_path / "docs").exists()
 
 
 def test_the_report_tree_hangs_each_shot_from_the_state_before_it(

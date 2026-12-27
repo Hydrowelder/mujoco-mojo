@@ -56,6 +56,7 @@
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
+- `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 
 ### Changed
 
@@ -85,6 +86,7 @@
     - Clearance lines, traces, and load arrows are only worked out on the steps that draw them
     - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - The downloads are smaller: the wheel no longer carries the Dojo's TypeScript sources and tests, nor the source archive the docs' images and videos
+- A locally built docs site loads its images from the jsDelivr CDN, so browsers keep them instead of asking GitHub again after five minutes
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 
 ### Removed
@@ -123,6 +125,8 @@
     - A screen reader now says how wide a sidebar is on its resize handle
     - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
     - The Mosaic's Pareto front takes the new colors when the theme changes
+    - The update check asks PyPI, so it no longer fails when GitHub's raw file host returns a 503
+    - A page squeezed between both sidebars has the same margins in fullscreen as out of it
 - Models
     - Euler angles converted in Python to or from another orientation or `eulerseq` follow MuJoCo's convention instead of its opposite, so those results change
     - An `AxisAngle` in degrees is written correctly for a radian compiler, and `with_angle` no longer changes the original

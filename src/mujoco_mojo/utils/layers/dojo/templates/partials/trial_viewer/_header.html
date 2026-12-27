@@ -538,6 +538,7 @@
                                 data-tour="Deselect All"
                                 data-about="Unpins every pinned trial"
                                 data-tour-when="once a trial is pinned"
+                                data-tour-opener="Pinned trials"
                                 @click="vsDraft.pinned = []"
                                 class="text-sm font-bold tracking-wide text-ink-muted uppercase transition-colors hover:text-danger-400">
                             Deselect All
@@ -551,6 +552,7 @@
                             <template x-for="t in allTrials"
                                       :key="t">
                                 <button @click.stop="toggleVsPin(parseInt(t.split('_').pop() ?? '0'))"
+                                        :data-tour-key="parseInt(t.split('_').pop() ?? '0')"
                                         :class="vsChipClass(t)"
                                         :disabled="t === trialId"
                                         :title="$store.dojo.errorTrialNums.includes(parseInt(t.split('_').pop() ?? '0'))

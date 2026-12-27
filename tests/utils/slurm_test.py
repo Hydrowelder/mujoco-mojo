@@ -126,6 +126,8 @@ def test_node_memory_limit_is_the_smallest_node_in_the_partition(
         return SimpleNamespace(stdout=next(outputs))
 
     monkeypatch.setattr(subprocess, "run", fake_run)
+    # a machine without SLURM has no `scontrol` to find
+    monkeypatch.setattr("mujoco_mojo.utils.runner.find_program", str)
 
     limit = MojoRunner.get_slurm_node_mem_limit("compute")
 
@@ -142,6 +144,7 @@ def test_node_memory_limit_accepts_decimal_real_memory(
         return SimpleNamespace(stdout=next(outputs))
 
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("mujoco_mojo.utils.runner.find_program", str)
 
     assert MojoRunner.get_slurm_node_mem_limit("compute") == "1.5G"
 

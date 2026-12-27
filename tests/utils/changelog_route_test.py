@@ -22,22 +22,24 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app)
 
 
-def _loaded(source: str) -> LoadedChangelog:
+def _loaded(status: str) -> LoadedChangelog:
     entry = ChangelogEntry(
         version="99.0.0",
         date="2030-01-01",
         sections=[ChangelogSection(title="Added", bullets=["- a change"])],
     )
-    return LoadedChangelog.model_validate({"entries": [entry], "source": source})
+    return LoadedChangelog.model_validate(
+        {"entries": [entry], "latest_version": "99.0.0", "status": status}
+    )
 
 
-@pytest.mark.parametrize("source", ["remote", "cache", "bundled"])
-def test_the_response_says_where_the_entries_came_from(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, source: str
+@pytest.mark.parametrize("status", ["current", "notes_unavailable", "unchecked"])
+def test_the_response_says_what_could_be_reached(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, status: str
 ) -> None:
-    monkeypatch.setattr(changelog_router, "load_changelog", lambda: _loaded(source))
+    monkeypatch.setattr(changelog_router, "load_changelog", lambda: _loaded(status))
     body = client.get("/changelog/data").json()
-    assert body["source"] == source
+    assert body["status"] == status
     assert body["error"] is None
     assert body["latest_version"] == "99.0.0"
     assert body["update_available"] is True
@@ -49,7 +51,7 @@ def test_the_response_reports_an_error_only_when_nothing_could_be_loaded(
 ) -> None:
     monkeypatch.setattr(changelog_router, "load_changelog", lambda: None)
     body = client.get("/changelog/data").json()
-    assert body["source"] is None
+    assert body["status"] is None
     assert body["error"]
     assert body["entries"] == []
     assert body["latest_version"] is None

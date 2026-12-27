@@ -1,5 +1,7 @@
 import logging
 import re
+import ssl
+import urllib.error
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -7,6 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from mujoco_mojo.typing import SearchModel
+from mujoco_mojo.utils import changelog
 from mujoco_mojo.utils.layers.cli import cli_app
 from mujoco_mojo.utils.layers.reloaded.backends import studio_available
 from mujoco_mojo.utils.sensai.tools import semantic_search
@@ -42,6 +45,18 @@ def search_by_words(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(semantic_search, "chosen_model", lambda: SearchModel.NONE)
 
 
+@pytest.fixture(autouse=True)
+def no_release_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keeps every test off PyPI and the CDN, which the changelog asks about new releases. A test of the changelog answers for them itself."""
+
+    def offline(url: str, context: ssl.SSLContext | None) -> str:
+        raise urllib.error.URLError("tests do not reach the network")
+
+    monkeypatch.setattr(changelog, "_read_url", offline)
+    monkeypatch.setattr(changelog, "_latest", None)
+    monkeypatch.setattr(changelog, "_failures", {})
+
+
 @pytest.fixture
 def default_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
     """
@@ -52,6 +67,21 @@ def default_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__PASS_PROBABILITY", "0")
     monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__CONFIDENCE", "0.95")
     monkeypatch.setenv("MUJOCO_MOJO_STATISTICS__ALLOWED_FAILURES", "0")
+
+
+@pytest.fixture
+def canvas_buttons() -> set[str]:
+    """The names of the buttons the Signal Lab draws on its nodes, which no template holds, read from the editor's source."""
+    editor = Path(__file__).parents[2] / "frontend" / "src" / "lib" / "lab" / "editor"
+    source = (editor / "view.ts").read_text(encoding="utf-8")
+    actions, picks = (
+        re.search(rf"const {name}: [^=]+= \{{(.*?)\n\}};", source, re.DOTALL)
+        for name in ("BUTTONS", "PICKS")
+    )
+    assert actions and picks
+    names: list[str] = re.findall(r': "([^"]+)"', actions[1])
+    widgets: list[str] = re.findall(r"^\s*(\w+):", picks[1], re.MULTILINE)
+    return {*names, *(f"Browse {widget}" for widget in widgets)}
 
 
 @pytest.fixture

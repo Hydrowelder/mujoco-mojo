@@ -37,11 +37,16 @@ def write_step(shape: TopoDS_Shape, path: Path) -> Path:
     return path
 
 
+# the foot and the leg of `l_step`, each as its corner and its size in millimeters
+L_BOXES = (((100, 50, 20), (30, 10, 5)), ((100, 50, 25), (5, 10, 20)))
+
+
 @pytest.fixture
 def l_step(tmp_path: Path) -> Path:
     """An L far from the file's origin and unlike itself along every axis, so a part that is moved, turned or mirrored cannot pass."""
-    foot = BRepPrimAPI_MakeBox(gp_Pnt(100, 50, 20), 30, 10, 5).Shape()
-    leg = BRepPrimAPI_MakeBox(gp_Pnt(100, 50, 25), 5, 10, 20).Shape()
+    foot, leg = (
+        BRepPrimAPI_MakeBox(gp_Pnt(*corner), *size).Shape() for corner, size in L_BOXES
+    )
     return write_step(BRepAlgoAPI_Fuse(foot, leg).Shape(), tmp_path / "l_part.step")
 
 
@@ -253,20 +258,23 @@ def test_a_distance_matches_one_worked_out_from_the_authored_numbers(
     ).prep_for_sim(unit_system=us)
 
     # MuJoCo takes `refpos` from a vertex, turns it back by `refquat`, then scales it, and the poses apply from the geom outward
-    cad = trimesh.load(l_step, force="mesh")
-    assert isinstance(cad, trimesh.Trimesh)
     turned_back = trimesh.transformations.quaternion_matrix(refquat)[:3, :3]
-    vertices = (np.asarray(cad.vertices) * length - refpos) @ turned_back * scale
     chain = np.eye(4)
     for pose in (body, body, frame, geom):
         step = trimesh.transformations.quaternion_matrix(pose.quat)
         step[:3, 3] = pose.pos
         chain = chain @ step
-    manager = trimesh.collision.CollisionManager()
-    manager.add_object("fixed", trimesh.Trimesh(vertices, cad.faces, process=False))
-    expected = manager.min_distance_single(
-        trimesh.Trimesh(vertices, cad.faces, process=False), transform=chain
-    )
+    # the L is its two boxes, so the distance between two of them is the least between any box of each
+    fixed_boxes = trimesh.collision.CollisionManager()
+    posed_boxes = trimesh.collision.CollisionManager()
+    for index, (corner, size) in enumerate(L_BOXES):
+        box = trimesh.creation.box(bounds=np.array((corner, np.add(corner, size))))
+        meters = np.asarray(box.vertices) / 1000
+        vertices = (meters * length - refpos) @ turned_back * scale
+        part = trimesh.Trimesh(vertices, box.faces, process=False)
+        fixed_boxes.add_object(str(index), part)
+        posed_boxes.add_object(str(index), part, transform=chain)
+    expected = fixed_boxes.min_distance_other(posed_boxes)
 
     exact, *_ = pair(posed, fixed).get_proximity(state)
 

@@ -90,6 +90,41 @@ jobs:
       - name: Ty check
         run: uv run --no-sync ty check
 
+  browser:
+    name: "Dojo in a browser"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MUJOCO_GL: egl
+      UV_PYTHON: "3.14"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install EGL/Mesa libraries and ffmpeg
+        # the trial viewer asks for a sample job's GIF as a video, which takes ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libopengl0 libglx-mesa0 ffmpeg
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install the project
+        run: uv sync --locked --group dev --extra all
+
+      - name: Install the browser
+        run: uv run --no-sync playwright install --with-deps chromium
+
+      - name: Open every screenshot state and shot
+        # runs the two sample jobs, then fails on a state or shot the Dojo no longer
+        # reaches, a script or console error, or a failed request. no image is kept
+        run: uv run --no-sync python scripts/gen_dojo_screenshots.py --check
+
   frontend:
     name: "Frontend (types, lint, tests, build)"
     runs-on: ubuntu-latest
@@ -120,8 +155,10 @@ jobs:
         run: |
           npm run format
           paths="../src/mujoco_mojo/utils/layers/dojo/templates src/styles"
-          if [ -n "$(git status --porcelain -- $paths)" ]; then
-            git status --short -- $paths
+          # staged changes are left out, since a local `act` run copies the checkout as it is
+          changed="$(git status --porcelain -- $paths | grep '^.[^ ]' || true)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
             echo "::error::The templates or styles are not formatted. Run 'npm run format' in the frontend directory and commit the result."
             exit 1
           fi
@@ -140,14 +177,15 @@ jobs:
         # without a rebuilt dist would release the old code
         run: |
           dist=../src/mujoco_mojo/utils/layers/dojo/templates/static/dist
-          if [ -n "$(git status --porcelain -- $dist)" ]; then
-            git status --short -- $dist
+          changed="$(git status --porcelain -- $dist | grep '^.[^ ]' || true)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
             echo "::error::static/dist is out of date with the TypeScript sources. Run 'npm run build' in the frontend directory and commit the result."
             exit 1
           fi
   publish:
     name: "Build and Publish"
-    needs: [test, lint, frontend]
+    needs: [test, lint, browser, frontend]
     # ONLY run this job if the push was actually a tag
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest

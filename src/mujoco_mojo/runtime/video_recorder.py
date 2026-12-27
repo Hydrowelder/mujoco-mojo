@@ -4,7 +4,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Any, Self
 
 import mujoco
 import numpy as np
@@ -402,14 +402,43 @@ class VideoRecorder:
         custom_arrows: list[ArrowConfig] | None = None,
         custom_lines: list[LineConfig] | None = None,
         custom_traces: list[LineConfig] | None = None,
+        *,
+        image_quality: int | None = None,
+        lossless: bool = False,
     ) -> None:
-        """Renders the current state and saves it as a single image to `path`, regardless of `recording_trigger` or `frame_rate` timing."""
+        """
+        Renders the current state and saves it as a single image to `path`, regardless of `recording_trigger` or `frame_rate` timing.
+
+        The extension of `path` picks the format, from those Pillow can write. `.png`, `.bmp` and `.tif` keep every pixel. `.jpg`, `.webp` and `.avif` are smaller but lossy, and `.gif` is cut to 256 colors.
+
+        Args:
+            state: The state to render.
+            path: Where to write the image.
+            custom_arrows: Arrows to draw, shown only with `show_loads`.
+            custom_lines: Lines to draw, shown only with `show_proximities`.
+            custom_traces: Tracer trails to draw, shown only with `show_traces`.
+            image_quality: How much a `.jpg`, `.webp` or `.avif` loses, from `0` (smallest file) to `100` (closest to the render), with Pillow's default for the format when unset. It runs the opposite way to the `quality` of a video, and has no effect on other formats.
+            lossless: Keeps every pixel of a `.webp`. It has no effect on other formats.
+
+        Raises:
+            ValueError: If `image_quality` is outside `0` to `100`.
+
+        """
         from PIL import Image
+
+        if image_quality is not None and not (0 <= image_quality <= 100):
+            msg = f"image_quality must be between 0 and 100 (got {image_quality})."
+            logger.error(msg)
+            raise ValueError(msg)
 
         frame = self._render_frame(
             state, custom_arrows or [], custom_lines or [], custom_traces or []
         )
-        Image.fromarray(frame).save(path)
+        # Pillow takes `quality=None` as a value and not as unset, so only what was asked for is passed
+        options: dict[str, Any] = {"lossless": lossless}
+        if image_quality is not None:
+            options["quality"] = image_quality
+        Image.fromarray(frame).save(path, **options)
         logger.info(f"Snapshot saved to {path}")
 
     def save(self) -> None:

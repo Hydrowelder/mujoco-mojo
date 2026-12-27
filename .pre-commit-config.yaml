@@ -204,7 +204,7 @@ repos:
   - repo: local
     hooks:
       - id: act-test
-        name: Run GitHub Actions locally (act)
+        name: Run the required CI jobs locally (act)
         # --concurrent-jobs 1: the matrix jobs share one uv cache dir, and
         # griffe/beartype are pure-Python wheels with no per-Python-version
         # distinction, so running them in parallel races uv's cache
@@ -212,13 +212,16 @@ repos:
         # package file. Real GitHub Actions runners don't hit this since
         # each matrix job gets its own isolated VM.
         #
-        # manual, not pre-push: it takes minutes (three Python versions, each in a fresh
-        # container), and git push opens its SSH connection before the pre-push hooks
-        # run, so GitHub dropped the idle connection and the push failed after every
-        # hook had passed. CI runs the same job after the push. Run it on demand with
+        # manual, not pre-push: it takes many minutes (every job in a fresh container),
+        # and git push opens its SSH connection before the pre-push hooks run, so
+        # GitHub dropped the idle connection and the push failed after every hook had
+        # passed. CI runs the same jobs after the push. Run them on demand with
         # `pre-commit run act-test --hook-stage manual`. always_run because a manual
         # run has no staged files for a `files` pattern to match
-        entry: act -j test --concurrent-jobs 1
+        #
+        # the jobs are the ones `publish` needs in release.yml, quickest first. they are
+        # named one by one, so a tagged checkout cannot run `publish` itself
+        entry: bash -c 'failed=; for job in lint frontend browser test; do act -j "$job" --concurrent-jobs 1 || failed="$failed $job"; done; if [ -n "$failed" ]; then echo "failed jobs:$failed"; exit 1; fi'
         language: system
         stages: [manual]
         pass_filenames: false
@@ -239,7 +242,7 @@ repos:
         # system, not python: this now imports mujoco_mojo.utils.changelog, and
         # `language: python` would run it in pre-commit's own isolated venv,
         # which doesn't have the package installed - same reasoning as the
-        # `act -j test` hook above, which needs the real project environment
+        # `act-test` hook above, which needs the real project environment
         language: system
         stages: [pre-push]
         pass_filenames: false

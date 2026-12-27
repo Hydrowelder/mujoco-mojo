@@ -1,3 +1,4 @@
+import json
 import logging
 import ssl
 import urllib.error
@@ -7,8 +8,10 @@ import pytest
 
 import mujoco_mojo.utils.changelog as changelog_module
 from mujoco_mojo.utils.changelog import (
+    LATEST_VERSION_URL,
+    RELEASE_CHANGELOG_URL,
     ChangelogUnavailable,
-    fetch_and_parse_changelog,
+    fetch_latest_version,
     load_changelog,
     parse_changelog,
     read_last_seen_version,
@@ -16,31 +19,44 @@ from mujoco_mojo.utils.changelog import (
     write_last_seen_version,
 )
 
+BUNDLED_TEXT = "# Changelog\n\n## [8.0.0] - 2029-01-01\n\n- installed\n"
+NEWER_TEXT = (
+    "# Changelog\n\n## [9.0.0] - 2030-01-01\n\n- newer\n\n"
+    "## [8.0.0] - 2029-01-01\n\n- installed\n"
+)
+NOTES_URL = RELEASE_CHANGELOG_URL.format(version="9.0.0")
 
-REMOTE_TEXT = "# Changelog\n\n## [9.0.0] - 2030-01-01\n\n- from github\n"
-CACHED_TEXT = "# Changelog\n\n## [8.0.0] - 2029-01-01\n\n- from the cache\n"
+
+def _pypi(version: str) -> str:
+    return json.dumps({"info": {"version": version}})
 
 
 @pytest.fixture(autouse=True)
 def isolated_changelog_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """No memory of an earlier fetch or failure, and the saved copy in a temp folder instead of the real home. Returns the saved copy's path."""
+    """A bundled changelog of its own, and the saved copy in a temp folder instead of the real home. Returns the saved copy's path."""
+    bundled = tmp_path / "bundled.md"
+    bundled.write_text(BUNDLED_TEXT, encoding="utf-8")
     cache_file = tmp_path / "changelog_cache.md"
-    monkeypatch.setattr(changelog_module, "_cache", None)
-    monkeypatch.setattr(changelog_module, "_failure", None)
+    monkeypatch.setattr(changelog_module, "BUNDLED_CHANGELOG_FILE", bundled)
     monkeypatch.setattr(changelog_module, "CHANGELOG_CACHE_FILE", cache_file)
     return cache_file
 
 
-def _fetch_fails(monkeypatch: pytest.MonkeyPatch, exc: Exception) -> list[int]:
-    """Makes every fetch raise `exc`, and returns a list that gets one item per attempt."""
-    attempts: list[int] = []
+def _serve(
+    monkeypatch: pytest.MonkeyPatch, pages: dict[str, str | Exception]
+) -> list[str]:
+    """Answers each URL with its text or raises its exception, and returns the list of URLs asked for."""
+    asked: list[str] = []
 
-    def _boom() -> str:
-        attempts.append(1)
-        raise exc
+    def _fetch(url: str) -> str:
+        asked.append(url)
+        page = pages[url]
+        if isinstance(page, Exception):
+            raise page
+        return page
 
-    monkeypatch.setattr(changelog_module, "_fetch_remote_text", _boom)
-    return attempts
+    monkeypatch.setattr(changelog_module, "_fetch_remote_text", _fetch)
+    return asked
 
 
 def test_parse_changelog_extracts_version_date_and_categories() -> None:
@@ -138,60 +154,78 @@ def test_write_then_read_last_seen_version_roundtrips(
     assert read_last_seen_version() == "2.6.12"
 
 
-def test_fetch_and_parse_changelog_propagates_remote_failures(
+def test_the_latest_version_is_asked_for_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`fetch_and_parse_changelog` itself has no fallback: a fetch failure raises, and is not cached as a result."""
-
-    def _boom() -> str:
-        raise TimeoutError("simulated network failure")
-
-    monkeypatch.setattr("mujoco_mojo.utils.changelog._fetch_remote_text", _boom)
-    with pytest.raises(TimeoutError):
-        fetch_and_parse_changelog(force_refresh=True)
-
-    assert changelog_module._cache is None
+    asked = _serve(monkeypatch, {LATEST_VERSION_URL: _pypi("9.0.0")})
+    assert fetch_latest_version() == "9.0.0"
+    assert fetch_latest_version() == "9.0.0"
+    assert asked == [LATEST_VERSION_URL]
+    fetch_latest_version(force_refresh=True)
+    assert len(asked) == 2
 
 
 def test_failed_fetch_is_waited_out_instead_of_retried_on_every_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    attempts = _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
+    asked = _serve(
+        monkeypatch,
+        {LATEST_VERSION_URL: TimeoutError("simulated network failure")},
+    )
     with pytest.raises(TimeoutError):
-        fetch_and_parse_changelog()
+        fetch_latest_version()
     with pytest.raises(ChangelogUnavailable, match="simulated network failure"):
-        fetch_and_parse_changelog()
-    assert len(attempts) == 1
+        fetch_latest_version()
+    assert len(asked) == 1
     # an explicit refresh always goes to the network
     with pytest.raises(TimeoutError):
-        fetch_and_parse_changelog(force_refresh=True)
-    assert len(attempts) == 2
+        fetch_latest_version(force_refresh=True)
+    assert len(asked) == 2
 
 
 def test_failed_fetch_is_retried_once_the_wait_is_over(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    attempts = _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
+    asked = _serve(
+        monkeypatch,
+        {LATEST_VERSION_URL: TimeoutError("simulated network failure")},
+    )
     with pytest.raises(TimeoutError):
-        fetch_and_parse_changelog()
+        fetch_latest_version()
     monkeypatch.setattr(changelog_module, "_RETRY_AFTER_SECONDS", 0.0)
     with pytest.raises(TimeoutError):
-        fetch_and_parse_changelog()
-    assert len(attempts) == 2
+        fetch_latest_version()
+    assert len(asked) == 2
 
 
-def test_successful_fetch_saves_the_text_and_clears_the_failure(
+@pytest.mark.parametrize("latest", ["8.0.0", "7.9.0"])
+def test_nothing_but_pypi_is_asked_when_the_bundled_notes_reach_the_latest_release(
+    monkeypatch: pytest.MonkeyPatch, latest: str
+) -> None:
+    asked = _serve(monkeypatch, {LATEST_VERSION_URL: _pypi(latest)})
+    loaded = load_changelog()
+    assert loaded is not None
+    assert (loaded.status, loaded.latest_version) == ("current", latest)
+    assert [e.version for e in loaded.entries] == ["8.0.0"]
+    assert asked == [LATEST_VERSION_URL]
+
+
+def test_a_newer_releases_notes_are_fetched_once_and_saved(
     monkeypatch: pytest.MonkeyPatch, isolated_changelog_state: Path
 ) -> None:
-    monkeypatch.setattr(changelog_module, "_failure", (0.0, "old failure"))
-    monkeypatch.setattr(changelog_module, "_fetch_remote_text", lambda: REMOTE_TEXT)
-    entries = fetch_and_parse_changelog(force_refresh=True)
-    assert [e.version for e in entries] == ["9.0.0"]
-    assert isolated_changelog_state.read_text(encoding="utf-8") == REMOTE_TEXT
-    assert changelog_module._failure is None
+    asked = _serve(
+        monkeypatch, {LATEST_VERSION_URL: _pypi("9.0.0"), NOTES_URL: NEWER_TEXT}
+    )
+    for _ in range(2):
+        loaded = load_changelog()
+        assert loaded is not None
+        assert loaded.status == "current"
+        assert [e.version for e in loaded.entries] == ["9.0.0", "8.0.0"]
+    assert asked == [LATEST_VERSION_URL, NOTES_URL]
+    assert isolated_changelog_state.read_text(encoding="utf-8") == NEWER_TEXT
 
 
-def test_fetch_succeeds_when_the_copy_cannot_be_saved(
+def test_the_notes_load_when_the_copy_cannot_be_saved(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # a file where the folder should be, so the save fails
@@ -200,62 +234,58 @@ def test_fetch_succeeds_when_the_copy_cannot_be_saved(
     monkeypatch.setattr(
         changelog_module, "CHANGELOG_CACHE_FILE", blocker / "changelog_cache.md"
     )
-    monkeypatch.setattr(changelog_module, "_fetch_remote_text", lambda: REMOTE_TEXT)
-    assert fetch_and_parse_changelog(force_refresh=True)[0].version == "9.0.0"
+    _serve(monkeypatch, {LATEST_VERSION_URL: _pypi("9.0.0"), NOTES_URL: NEWER_TEXT})
+    loaded = load_changelog()
+    assert loaded is not None
+    assert loaded.entries[0].version == "9.0.0"
 
 
-def test_zero_entry_page_is_a_failure_and_is_not_saved(
-    monkeypatch: pytest.MonkeyPatch, isolated_changelog_state: Path
+@pytest.mark.parametrize(
+    "notes",
+    [TimeoutError("simulated network failure"), "<html>captive portal</html>"],
+)
+def test_the_newer_release_is_announced_when_its_notes_cannot_be_had(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_changelog_state: Path,
+    notes: str | Exception,
 ) -> None:
-    monkeypatch.setattr(
-        changelog_module, "_fetch_remote_text", lambda: "<html>captive portal</html>"
-    )
-    with pytest.raises(ValueError, match="zero entries"):
-        fetch_and_parse_changelog(force_refresh=True)
+    asked = _serve(monkeypatch, {LATEST_VERSION_URL: _pypi("9.0.0"), NOTES_URL: notes})
+    for _ in range(2):
+        loaded = load_changelog()
+        assert loaded is not None
+        assert (loaded.status, loaded.latest_version) == ("notes_unavailable", "9.0.0")
+        assert [e.version for e in loaded.entries] == ["8.0.0"]
+    assert asked == [LATEST_VERSION_URL, NOTES_URL]
     assert not isolated_changelog_state.exists()
 
 
-def test_load_changelog_prefers_github(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(changelog_module, "_fetch_remote_text", lambda: REMOTE_TEXT)
-    loaded = load_changelog()
-    assert loaded is not None
-    assert loaded.source == "remote"
-    assert [e.version for e in loaded.entries] == ["9.0.0"]
-
-
-def test_load_changelog_falls_back_to_the_saved_copy(
-    monkeypatch: pytest.MonkeyPatch, isolated_changelog_state: Path
-) -> None:
-    isolated_changelog_state.write_text(CACHED_TEXT, encoding="utf-8")
-    _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
-    loaded = load_changelog()
-    assert loaded is not None
-    assert loaded.source == "cache"
-    assert [e.version for e in loaded.entries] == ["8.0.0"]
-
-
-def test_load_changelog_falls_back_to_the_bundled_copy(
+@pytest.mark.parametrize(
+    ("saved", "expected"),
+    [(NEWER_TEXT, "9.0.0"), ("not a changelog", "8.0.0"), (None, "8.0.0")],
+)
+def test_without_pypi_the_newer_of_the_saved_and_bundled_copies_is_used(
     monkeypatch: pytest.MonkeyPatch,
+    isolated_changelog_state: Path,
+    saved: str | None,
+    expected: str,
 ) -> None:
-    _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
+    if saved is not None:
+        isolated_changelog_state.write_text(saved, encoding="utf-8")
+    _serve(monkeypatch, {LATEST_VERSION_URL: TimeoutError("simulated")})
     loaded = load_changelog()
     assert loaded is not None
-    assert loaded.source == "bundled"
-    expected = parse_changelog(
-        changelog_module.BUNDLED_CHANGELOG_FILE.read_text(encoding="utf-8")
-    )
-    assert loaded.entries == expected
-    assert loaded.entries
+    assert (loaded.status, loaded.latest_version) == ("unchecked", expected)
+    assert loaded.entries[0].version == expected
 
 
-def test_load_changelog_skips_an_empty_saved_copy(
-    monkeypatch: pytest.MonkeyPatch, isolated_changelog_state: Path
+@pytest.mark.parametrize("page", ["<html>captive portal</html>", _pypi("")])
+def test_a_page_that_names_no_version_is_a_failure(
+    monkeypatch: pytest.MonkeyPatch, page: str
 ) -> None:
-    isolated_changelog_state.write_text("not a changelog", encoding="utf-8")
-    _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
+    _serve(monkeypatch, {LATEST_VERSION_URL: page})
     loaded = load_changelog()
     assert loaded is not None
-    assert loaded.source == "bundled"
+    assert loaded.status == "unchecked"
 
 
 def test_load_changelog_is_none_when_nothing_has_an_entry(
@@ -264,26 +294,15 @@ def test_load_changelog_is_none_when_nothing_has_an_entry(
     monkeypatch.setattr(
         changelog_module, "BUNDLED_CHANGELOG_FILE", tmp_path / "missing.md"
     )
-    _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
+    _serve(monkeypatch, {LATEST_VERSION_URL: TimeoutError("simulated")})
     assert load_changelog() is None
-
-
-def test_load_changelog_serves_the_fallback_during_the_wait(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    attempts = _fetch_fails(monkeypatch, TimeoutError("simulated network failure"))
-    assert load_changelog() is not None
-    loaded = load_changelog()
-    assert loaded is not None
-    assert loaded.source == "bundled"
-    assert len(attempts) == 1
 
 
 def test_load_changelog_logs_a_network_failure_as_one_line_without_a_traceback(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     reason = ssl.SSLCertVerificationError("certificate verify failed")
-    _fetch_fails(monkeypatch, urllib.error.URLError(reason))
+    _serve(monkeypatch, {LATEST_VERSION_URL: urllib.error.URLError(reason)})
     with caplog.at_level(logging.DEBUG, logger=changelog_module.logger.name):
         load_changelog()
         load_changelog()
@@ -296,7 +315,7 @@ def test_load_changelog_logs_a_network_failure_as_one_line_without_a_traceback(
 def test_load_changelog_keeps_the_traceback_for_a_parse_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(changelog_module, "_fetch_remote_text", lambda: "no versions")
+    _serve(monkeypatch, {LATEST_VERSION_URL: "no json"})
     with caplog.at_level(logging.DEBUG, logger=changelog_module.logger.name):
         load_changelog()
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
@@ -316,28 +335,28 @@ def test_fetch_retries_with_certifi_when_the_certificate_does_not_verify(
     certifi_context = ssl.create_default_context()
     contexts: list[ssl.SSLContext | None] = []
 
-    def _read(context: ssl.SSLContext | None) -> str:
+    def _read(url: str, context: ssl.SSLContext | None) -> str:
         contexts.append(context)
         if context is None:
             raise _cert_error()
-        return REMOTE_TEXT
+        return NEWER_TEXT
 
     monkeypatch.setattr(changelog_module, "_read_url", _read)
     monkeypatch.setattr(changelog_module, "_certifi_context", lambda: certifi_context)
-    assert changelog_module._fetch_remote_text() == REMOTE_TEXT
+    assert changelog_module._fetch_remote_text(NOTES_URL) == NEWER_TEXT
     assert contexts == [None, certifi_context]
 
 
 def test_fetch_raises_the_certificate_error_when_certifi_is_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def _read(context: ssl.SSLContext | None) -> str:
+    def _read(url: str, context: ssl.SSLContext | None) -> str:
         raise _cert_error()
 
     monkeypatch.setattr(changelog_module, "_read_url", _read)
     monkeypatch.setattr(changelog_module, "_certifi_context", lambda: None)
     with pytest.raises(urllib.error.URLError):
-        changelog_module._fetch_remote_text()
+        changelog_module._fetch_remote_text(NOTES_URL)
 
 
 def test_fetch_does_not_retry_other_network_errors(
@@ -345,7 +364,7 @@ def test_fetch_does_not_retry_other_network_errors(
 ) -> None:
     contexts: list[ssl.SSLContext | None] = []
 
-    def _read(context: ssl.SSLContext | None) -> str:
+    def _read(url: str, context: ssl.SSLContext | None) -> str:
         contexts.append(context)
         raise urllib.error.URLError(OSError("network is unreachable"))
 
@@ -354,7 +373,7 @@ def test_fetch_does_not_retry_other_network_errors(
         changelog_module, "_certifi_context", lambda: ssl.create_default_context()
     )
     with pytest.raises(urllib.error.URLError):
-        changelog_module._fetch_remote_text()
+        changelog_module._fetch_remote_text(NOTES_URL)
     assert contexts == [None]
 
 

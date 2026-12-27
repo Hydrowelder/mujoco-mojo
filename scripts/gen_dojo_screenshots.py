@@ -29,6 +29,7 @@ Usage:
     python scripts/gen_dojo_screenshots.py --refresh-jobs        # run the jobs again
     python scripts/gen_dojo_screenshots.py --no-changed-only     # rewrite every image (the default rewrites only the ones that changed)
     python scripts/gen_dojo_screenshots.py --headed              # watch it work
+    python scripts/gen_dojo_screenshots.py --check               # the browser test CI runs: no image is kept
     python scripts/gen_dojo_screenshots.py --export-labs         # the Signal Lab shots' labs, as your own saved labs to open and edit
 
 The docs pages name each image, so a new shot is a function below with the `shot` decorator, and a figure on the page that points at `<guide>/<theme>/<name>.webp`. Everything here reads the Dojo's own markup (button titles, headings, element ids), so a shot that stops working after a UI change is fixed by finding the new title or heading.
@@ -75,6 +76,7 @@ from playwright.sync_api import (
     Locator,
     Page,
     Request,
+    Response,
     ViewportSize,
     sync_playwright,
 )
@@ -83,6 +85,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from mujoco_mojo.meta import (
     APP_NAME,
     LAB_DIR,
+    LAB_TRASH_DIR,
     PROFILES_DIR,
     SENSAI_DIR,
     USER_DIR_VARIABLES,
@@ -382,6 +385,15 @@ def new_page(
     return context, context.new_page()
 
 
+def wait_out(page: Page, ms: int) -> None:
+    """Waits `ms`, whatever the page does."""
+    page.wait_for_timeout(ms)
+
+
+settle: Callable[[Page, int], None] = wait_out
+"""Gives what a load or a press set moving time to finish, at most `ms`. Every state waits through this, so the walk, which takes no pictures, can put a shorter wait in its place."""
+
+
 def wait_ready(page: Page) -> None:
     """Waits for the Dojo's own loader to leave, which is when the page is drawn."""
     page.wait_for_function(
@@ -390,14 +402,14 @@ def wait_ready(page: Page) -> None:
     )
     # every font the page asked for is loaded, so no text is drawn in a fallback and swapped later
     page.evaluate("document.fonts.ready.then(() => true)")
-    page.wait_for_timeout(600)
+    settle(page, 600)
 
 
 def plot_ready(page: Page) -> None:
     """Waits for the trial page's plot to be drawn."""
     wait_ready(page)
     page.wait_for_selector("#plot-area .main-svg", timeout=60_000)
-    page.wait_for_timeout(900)
+    settle(page, 900)
 
 
 def popover(page: Page, heading: str) -> Locator:
@@ -436,10 +448,10 @@ def section(page: Page, heading: str) -> Locator:
 
 
 def reset_saved_state(home: Path) -> None:
-    """Deletes what a shot saved on the server, which keeps profiles, labs and SensAI chats under the home. Without it a second try at a shot finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
+    """Deletes what a shot saved on the server, which keeps profiles, labs, deleted labs and SensAI chats under the home. Without it a second try at a shot finds the profile the first one saved, and saving it again asks whether to overwrite it: the dialog, and the blur behind it, is then what the picture shows."""
     # the empty home holds only Mojo's folders, wherever this platform puts them
     for folder in home.rglob(APP_NAME):
-        for saved in (PROFILES_DIR, LAB_DIR, SENSAI_DIR):
+        for saved in (PROFILES_DIR, LAB_DIR, LAB_TRASH_DIR, SENSAI_DIR):
             shutil.rmtree(folder / saved.name, ignore_errors=True)
 
 
@@ -496,6 +508,27 @@ PLOT: dict[str, object] = {
     "maxPoints": None,
 }
 """The plot every trial page in the docs opens with, as the Dojo's own JSON for it. It holds no note, no shape and no filter: a shot changes only the field it is about (`plot_config`), so nothing else is on the plot to distract from it."""
+
+POLAR_PLOT: dict[str, object] = {
+    "plotType": "polar",
+    # the angle is read in degrees, so the two seconds of a run go once around
+    "xAxis": {
+        "col": "time",
+        "filters": [{"type": "scale", "factor": 180.0, "offset": 0.0}],
+    },
+    "yAxes": {
+        f"Sites/{end}_spring_tip_site/xvelp:m": {**style, "label": label}
+        for (end, label), style in zip(
+            (("pz", "+Z spring tip"), ("mz", "-Z spring tip")),
+            PLOT_Y_AXES.values(),
+            strict=True,
+        )
+    },
+    "lineMode": "lines",
+    "title": "Spring Tip Speeds",
+    "yAxisTitle": "Speed (m/s)",
+}
+"""What the polar shot puts over `PLOT`: each spring tip's speed winds outward while its spring pushes, then holds a circle."""
 
 NOTES: list[dict[str, object]] = [
     {"x": 0.6859661552121233, "y": 672.1653013037195, "text": "+Z Spring LOC"},
@@ -864,7 +897,7 @@ def seed_labs(page: Page, labs: dict[str, LabGraph] = SAVED_LABS) -> None:
         if not response.ok:
             raise RuntimeError(f"saving the lab {name} gave {response.status}")
     page.locator('button[title="Refresh saved labs"]').click()
-    page.wait_for_timeout(600)
+    settle(page, 600)
 
 
 # ----- the shots -------------------------------------------------------------
@@ -991,13 +1024,13 @@ def monitor_ready(page: Page) -> None:
     """Waits for the Monitor page to be drawn, its timeline chart included."""
     wait_ready(page)
     page.wait_for_selector("#timeline-chart .main-svg", timeout=60_000)
-    page.wait_for_timeout(900)
+    settle(page, 900)
 
 
 def after_celebration(page: Page) -> None:
     """Lets a finished job's confetti end, then reloads, which does not celebrate it a second time. The reload keeps the notification the celebration added."""
     wait_ready(page)
-    page.wait_for_timeout(int(CONFETTI_SECONDS * 1000))
+    settle(page, int(CONFETTI_SECONDS * 1000))
     page.reload()
     monitor_ready(page)
 
@@ -1047,7 +1080,7 @@ def versus_on(page: Page) -> None:
     """Versus mode switched on and applied, so the plot holds the lines of the trials in its range."""
     control = versus_control(page)
     control.locator("button.toggle").click()
-    page.wait_for_timeout(400)
+    settle(page, 400)
     # no line of another trial is drawn until the range is applied
     control.get_by_role("button", name="Apply").click()
     try:
@@ -1062,7 +1095,7 @@ def versus_on(page: Page) -> None:
         raise RuntimeError(
             f"the plot still holds {lines} line(s) 30 s after Apply, so none of the other trials' lines was drawn"
         ) from error
-    page.wait_for_timeout(900)
+    settle(page, 900)
 
 
 @state("lab", after="trial", storage=lab_storage())
@@ -1110,7 +1143,7 @@ def on_morph(page: Page) -> None:
     """The Morph page with its dashboard frame loaded."""
     wait_ready(page)
     page.frame_locator("#optuna-iframe").locator("body").wait_for(timeout=60_000)
-    page.wait_for_timeout(4000)
+    settle(page, 4000)
 
 
 # the shots
@@ -1383,7 +1416,7 @@ def export_options(page: Page, save: Save) -> None:
     save(button, popover(page, "Export Options"))
 
 
-@shot("mosaic/polar", after="trial", storage=plot_config({"plotType": "polar"}))
+@shot("mosaic/polar", after="trial", storage=plot_config(POLAR_PLOT))
 def polar(page: Page, save: Save) -> None:
     """The plot drawn as a polar chart, with the x signal as the angle."""
     save(page.locator("#plot-area"))
@@ -1477,17 +1510,17 @@ def lab_ready(page: Page, name: str, *, saved_labs: bool = True) -> None:
     page.add_style_tag(content="html, body { scrollbar-width: none !important; }")
     if saved_labs:
         seed_labs(page)
-    page.wait_for_timeout(1000)
+    settle(page, 1000)
     page.locator('button[title^="Format"]').click()
     # off the button, which would stay drawn as pressed
     page.mouse.move(700, 850)
-    page.wait_for_timeout(800)
+    settle(page, 800)
     # what Format laid out is the lab as shown, so its tab does not carry the mark of unsaved changes
     page.evaluate(
         "window.mojoLabRebaseline(); window.mojoLabOnDirtyChange(window.mojoLabHasUnsavedChanges())"
     )
     # an Inspector draws its plot once the server has run the lab
-    page.wait_for_timeout(2500)
+    settle(page, 2500)
 
 
 @shot(
@@ -1780,6 +1813,7 @@ class PageLog:
     console: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    refused: list[str] = field(default_factory=list)
     waiting: set[Request] = field(default_factory=set)
 
     def attach(self, page: Page) -> None:
@@ -1790,6 +1824,23 @@ class PageLog:
         page.on("request", lambda request: self.waiting.add(request))
         page.on("requestfinished", lambda request: self.waiting.discard(request))
         page.on("requestfailed", lambda request: self._failed(request))
+        page.on("response", lambda response: self._response(response))
+
+    def problems(self) -> list[str]:
+        """What fails a `--check`: a script error, an error in the console, and a request that failed or was answered with an error. A request the page itself cancelled, as one is by leaving the page, is not one."""
+        found = [f"script error: {error}" for error in self.errors]
+        found += [line for line in self.console if line.startswith("error:")]
+        found += [
+            f"request failed: {request}"
+            for request in self.failed
+            if "net::ERR_ABORTED" not in request
+        ]
+        found += [f"request refused: {answer}" for answer in self.refused]
+        return list(dict.fromkeys(found))
+
+    def _response(self, response: Response) -> None:
+        if response.status >= 400:
+            self.refused.append(f"{response.status} {response.url}")
 
     def _console(self, message: ConsoleMessage) -> None:
         if message.type in ("error", "warning"):
@@ -1809,6 +1860,7 @@ class PageLog:
             "console": self.console,
             "script errors": self.errors,
             "failed requests": self.failed,
+            "refused requests": self.refused,
             "still waiting for": [request.url for request in self.waiting],
         }
         lines = [f"page {page.url} (document {state})"]
@@ -1833,6 +1885,8 @@ class Session:
     """The time a shot with a frozen clock sees (see `FROZEN_AFTER_JOB`)."""
     steps: Path | None
     """Where the pictures of the states go, for the report."""
+    strict: bool = False
+    """Whether a shot also fails when its page reported a problem (`PageLog.problems`)."""
 
 
 def show_theme(page: Page, theme: Theme) -> None:
@@ -1914,7 +1968,13 @@ def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None
         also: tuple[Locator, ...],
         in_view: bool,
     ) -> None:
-        write_webp(target, pixels(what, also, in_view))
+        taken = pixels(what, also, in_view)
+        if session.strict:
+            # a check keeps no image, and encoding one is most of this process's work. the picture is still taken, which needs its elements on the page
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+        else:
+            write_webp(target, taken)
 
     def pixels(what: Page | Locator, also: tuple[Locator, ...], in_view: bool) -> bytes:
         if isinstance(what, Page):
@@ -1952,10 +2012,13 @@ def take_once(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None
         chosen.run(page, save)
         if not all(target.exists() for target in targets.values()):
             raise RuntimeError("the shot ran but saved nothing")
+        problems = log.problems() if session.strict else []
     except Exception as error:
         raise RuntimeError(f"{error}{log.report(page)}") from error
     finally:
         context.close()
+    if problems:
+        raise RuntimeError("the page reported:\n    " + "\n    ".join(problems))
 
 
 def take(session: Session, chosen: Shot, themes: tuple[Theme, ...]) -> None:
@@ -2021,6 +2084,7 @@ def shoot(
                     scratch / "home",
                     finished + FROZEN_AFTER_JOB,
                     steps,
+                    strict=args.check,
                 )
                 for chosen in group:
                     try:
@@ -2143,6 +2207,8 @@ def run_workers(
                 command += ["--theme", args.theme]
             if args.headed:
                 command.append("--headed")
+            if args.check:
+                command.append("--check")
             workers.append((index, report, subprocess.Popen(command)))  # noqa: S603, this script's own workers
         failures: list[str] = []
         for index, report, process in workers:
@@ -2179,6 +2245,11 @@ def main(argv: list[str] | None = None) -> int:
         "--out", type=Path, default=ASSETS, help="where to write the images"
     )
     parser.add_argument("--headed", action="store_true", help="show the browser")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="test the Dojo in a browser and write no image into the docs: reach every state and take every shot, and exit 1 when one cannot be, or its page reports a script or console error or a failed request",
+    )
     parser.add_argument(
         "--scale",
         type=float,
@@ -2240,7 +2311,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--workers must be at least 1")
     chosen_shots = [catalog[n] for n in (args.only or SHOTS)]
     themes: tuple[Theme, ...] = (args.theme,) if args.theme else THEMES
-    args.out.mkdir(parents=True, exist_ok=True)
+    if args.check:
+        args.changed_only = False
+        if not args.only:
+            # a state that no shot goes through is reached by its own picture
+            passed = {step.name for one in chosen_shots for step in one.states}
+            chosen_shots += [f for f in frames() if f.states[-1].name not in passed]
+    else:
+        args.out.mkdir(parents=True, exist_ok=True)
 
     steps: Path | None = args.steps_dir
     if args.changed_only:
@@ -2253,9 +2331,11 @@ def main(argv: list[str] | None = None) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="dojo-shots-"))
     env = clean_environment(scratch / "home")
     (scratch / "home").mkdir()
-    # with --changed-only every shot is taken into the scratch folder first, and only the ones that changed reach the docs
-    taken = scratch / "images" if args.changed_only else args.out
+    # with --changed-only every shot is taken into the scratch folder first, and only the ones that changed reach the docs. --check keeps none
+    taken = scratch / "images" if args.changed_only or args.check else args.out
     taken.mkdir(parents=True, exist_ok=True)
+    if args.check and steps is None:
+        steps = scratch / "steps"
     failures: list[str] = []
     replaced: list[str] = []
     try:
@@ -2299,6 +2379,9 @@ def main(argv: list[str] | None = None) -> int:
         print("commit them and push again", file=sys.stderr)
     elif args.changed_only and not failures:
         print("no screenshot changed")
+    elif args.check and not failures and not args.failures_file:
+        # a worker, which has a file to report to, leaves the last word to the run it is part of
+        print(f"all {len(chosen_shots)} were reached with nothing reported")
     return 1 if failures or replaced else 0
 
 

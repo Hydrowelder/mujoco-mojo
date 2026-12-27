@@ -24,7 +24,7 @@ from mujoco_mojo.utils.docs_site import (
     require_docs_extra,
 )
 
-RAW = "https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo"
+CDN = "https://cdn.jsdelivr.net/gh/Hydrowelder/mujoco-mojo"
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_an_image_that_is_missing_is_linked_on_github_at_the_ref(docs: Path) -> 
     changed = link_missing_assets(docs, "v2.7.1")
 
     assert changed == 1
-    assert page.read_text() == f"![Shot]({RAW}/v2.7.1/docs/assets/shot.jpg)\n"
+    assert page.read_text() == f"![Shot]({CDN}@v2.7.1/docs/assets/shot.jpg)\n"
 
 
 def test_what_follows_the_file_name_is_kept(docs: Path) -> None:
@@ -159,9 +159,9 @@ def test_what_follows_the_file_name_is_kept(docs: Path) -> None:
     link_missing_assets(docs, "master")
 
     assert page.read_text() == (
-        f"![A]({RAW}/master/docs/assets/a.jpg#only-light) "
-        f"![B]({RAW}/master/docs/assets/b.jpg?raw=1#x)\n"
-        f'![C]({RAW}/master/docs/assets/c.jpg "A title"){{ width="300" }}\n'
+        f"![A]({CDN}@master/docs/assets/a.jpg#only-light) "
+        f"![B]({CDN}@master/docs/assets/b.jpg?raw=1#x)\n"
+        f'![C]({CDN}@master/docs/assets/c.jpg "A title"){{ width="300" }}\n'
     )
 
 
@@ -176,8 +176,8 @@ def test_an_html_image_is_linked_too(docs: Path) -> None:
 
     assert changed == 2
     assert page.read_text() == (
-        f'<img class="x" src="{RAW}/v1.0.0/docs/assets/missing.png#only-dark" alt="A">\n'
-        f"<img src='{RAW}/v1.0.0/docs/assets/other.gif'>\n"
+        f'<img class="x" src="{CDN}@v1.0.0/docs/assets/missing.png#only-dark" alt="A">\n'
+        f"<img src='{CDN}@v1.0.0/docs/assets/other.gif'>\n"
     )
 
 
@@ -194,9 +194,9 @@ def test_a_video_its_poster_and_its_sources_are_linked_too(docs: Path) -> None:
 
     assert changed == 3
     assert page.read_text() == (
-        f'<video controls poster="{RAW}/v1.0.0/docs/assets/poster.jpg" src="{RAW}/v1.0.0/docs/assets/clip.mp4"></video>\n'
+        f'<video controls poster="{CDN}@v1.0.0/docs/assets/poster.jpg" src="{CDN}@v1.0.0/docs/assets/clip.mp4"></video>\n'
         "<video controls>\n"
-        f'    <source src="{RAW}/v1.0.0/docs/assets/clip.webm" type="video/webm">\n'
+        f'    <source src="{CDN}@v1.0.0/docs/assets/clip.webm" type="video/webm">\n'
         "</video>\n"
     )
 
@@ -220,7 +220,7 @@ def test_a_link_is_worked_out_from_the_folder_of_its_page(docs: Path) -> None:
     link_missing_assets(docs, "v1.0.0")
 
     assert page.read_text() == (
-        f"![A]({RAW}/v1.0.0/docs/sub/landed.jpg) ![B]({RAW}/v1.0.0/docs/assets/wide.jpg)\n"
+        f"![A]({CDN}@v1.0.0/docs/sub/landed.jpg) ![B]({CDN}@v1.0.0/docs/assets/wide.jpg)\n"
     )
 
 
@@ -269,7 +269,7 @@ def test_an_image_in_a_code_block_is_left_alone(docs: Path) -> None:
     text = page.read_text()
     assert "```markdown\n![Shot](assets/shot.jpg)\n```" in text
     assert '~~~html\n<img src="assets/shot.jpg">\n~~~' in text
-    assert f"![Out]({RAW}/v1.0.0/docs/assets/out.jpg)" in text
+    assert f"![Out]({CDN}@v1.0.0/docs/assets/out.jpg)" in text
 
 
 CONFIG = """\
@@ -515,7 +515,7 @@ def test_the_site_is_built_from_a_prepared_copy_and_put_in_place(
     assert cwd != source
     assert f'modules: ["{package.as_posix()}"]' in str(call["config"])
     assert "plugins:\n  - offline\n" in str(call["config"])
-    assert f"{RAW}/v2.7.1/docs/assets/shot.jpg" in str(call["page"])
+    assert f"{CDN}@v2.7.1/docs/assets/shot.jpg" in str(call["page"])
     # the bundle itself was not touched
     assert (source / "docs" / "index.md").read_text() == "![Shot](assets/shot.jpg)\n"
     assert (source / "mkdocs.yml").read_text() == CONFIG
@@ -529,7 +529,7 @@ def test_a_development_version_links_its_images_at_master(
 
     build_docs("2.7.2.dev3+gabc", source_dir=source, package_dir=tmp_path)
 
-    assert f"{RAW}/master/docs/assets/shot.jpg" in str(calls[0]["page"])
+    assert f"{CDN}@master/docs/assets/shot.jpg" in str(calls[0]["page"])
 
 
 @pytest.mark.usefixtures("extra_installed")

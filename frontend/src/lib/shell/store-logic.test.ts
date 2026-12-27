@@ -12,7 +12,6 @@ import {
   initialFullscreen,
   jobOutcomes,
   markChangelogSeen,
-  needsMarkSeen,
   newRunDetected,
   nextPhraseIndex,
   pageReadyDelay,
@@ -21,6 +20,7 @@ import {
   secondsSince,
   shouldAutoOpenChangelog,
   shouldStartSync,
+  versionToMarkSeen,
 } from "./store-logic";
 
 const seq = (...values: number[]) => {
@@ -246,7 +246,7 @@ describe("changelog decisions", () => {
     update_available: false,
     show_whats_changed: true,
     is_localhost: false,
-    source: "remote",
+    status: "current",
     error: null,
     ...over,
   });
@@ -275,33 +275,31 @@ describe("changelog decisions", () => {
   });
 
   describe("changelogNotice", () => {
-    it("is empty for a changelog fresh from GitHub", () => {
-      expect(changelogNotice("remote")).toBe("");
+    it("is empty for notes that reach the newest release", () => {
+      expect(changelogNotice("current")).toBe("");
     });
 
     it("is empty when no changelog loaded, since that has its own error", () => {
       expect(changelogNotice(null)).toBe("");
     });
 
-    it("says a saved copy may be out of date", () => {
-      expect(changelogNotice("cache")).toContain("may be out of date");
+    it("says when the newest release's notes did not load", () => {
+      expect(changelogNotice("notes_unavailable")).toContain("newest release");
     });
 
-    it("says the bundled copy cannot show newer releases", () => {
-      expect(changelogNotice("bundled")).toContain("Newer releases won't show here");
+    it("says when a newer release could not be checked for", () => {
+      expect(changelogNotice("unchecked")).toContain("may be out of date");
     });
   });
 
-  describe("needsMarkSeen", () => {
-    it("is true with a latest version and something new", () => {
-      expect(needsMarkSeen("1.2.0", [entry({ is_new: true })])).toBe(true);
+  describe("versionToMarkSeen", () => {
+    it("is the newest version shown when something is new", () => {
+      expect(versionToMarkSeen([entry({ version: "1.2.0" }), entry({ version: "1.1.0", is_new: true })])).toBe("1.2.0");
     });
 
-    it("is false with no latest version, or nothing new", () => {
-      expect(needsMarkSeen(null, [entry({ is_new: true })])).toBe(false);
-      expect(needsMarkSeen("", [entry({ is_new: true })])).toBe(false);
-      expect(needsMarkSeen("1.2.0", [entry()])).toBe(false);
-      expect(needsMarkSeen("1.2.0", [])).toBe(false);
+    it("is null with nothing new", () => {
+      expect(versionToMarkSeen([entry()])).toBeNull();
+      expect(versionToMarkSeen([])).toBeNull();
     });
   });
 

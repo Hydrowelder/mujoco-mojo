@@ -468,220 +468,224 @@
                 <!-- a row dragged onto a folder, or onto a lab in one, moves there, and onto the empty list moves to the top -->
                 <!-- the room at its foot is the sidebar button's, which stands over it -->
                 <div class="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain pb-12"
-                     data-tour-skip
                      @scroll="hideTip()"
                      :class="labDropFolder === '' ? 'ring-2 ring-inset ring-accent-500' : ''"
                      @dragover="overLabFolder($event, '')"
                      @dragleave="if (!$el.contains($event.relatedTarget)) labDropFolder = null"
                      @drop="dropLabInFolder($event, '')">
-                    <template x-if="labEdit?.kind === 'save'"
-                              data-tour-when="after Save lab is pressed on a lab with no name"
-                              data-tour-opener="Save lab">
-                        {% call tree_name_editor('{ depth: 0 }', 'Name to save the open lab under') %}{{ new_lab_badge() }}{% endcall %}
-                    </template>
-                    <template x-if="isNewLabIn('')"
-                              data-tour-when="after New lab is pressed"
-                              data-tour-opener="New lab">
-                        {% call tree_name_editor('{ depth: 0 }', 'Name of the new lab') %}{{ new_lab_badge() }}{% endcall %}
-                    </template>
-                    <template x-if="isNewLabFolderIn('')"
-                              data-tour-when="after New folder is pressed"
-                              data-tour-opener="New folder">
-                        {% call tree_name_editor('{ depth: 0 }', 'Name of the new folder') %}{{ folder_row_icon() }}{% endcall %}
-                    </template>
-                    <template x-for="row in labVisibleRows"
-                              :key="row.key">
-                        <div class="expander-body-wrap duration-100 ease-out"
-                             :class="!row.hidden ? 'expander-open' : ''">
-                            <div class="expander-body">
-                                <template x-if="row.type === 'folder'">
-                                    <div>
-                                        <template x-if="isRenamingLab(row.path, true)"
-                                                  data-tour-when="after a folder's rename button is pressed">
-                                            {% call tree_name_editor('row', 'New name of the folder') %}{{ folder_row_icon() }}{% endcall %}
-                                        </template>
-                                        <template x-if="!isRenamingLab(row.path, true)"
-                                                  data-tour-when="">
-                                            <div draggable="true"
-                                                 @keydown.f2.prevent.stop="startRenameLab(row.path, true)"
-                                                 @keydown.delete.prevent.stop="deleteFolderByKey(row.path, row.fileCount)"
-                                                 @keydown.meta.backspace.prevent.stop="deleteFolderByKey(row.path, row.fileCount)"
-                                                 class="group flex items-center gap-0.5 rounded-lg pr-3"
-                                                 :class="labDropFolder === row.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-500' : ''"
-                                                 @dragstart="startLabDrag($event, row.path, true)"
-                                                 @dragend="endLabDrag()"
-                                                 @dragover="overLabFolder($event, row.path)"
-                                                 @drop="dropLabInFolder($event, row.path)">
-                                                <div class="min-w-0 flex-1">
-                                                    {{ tree_folder_row('row', 'toggleLabFolder(row.path)', 'labTreeCollapsed[row.path]', tag="div") }}
+                    {# tours do not read the saved labs' rows. the wrapper has no box, and leaves out the deleted labs
+                       below, which a tour can point at #}
+                    <div class="contents"
+                         data-tour-skip>
+                        <template x-if="labEdit?.kind === 'save'"
+                                  data-tour-when="after Save lab is pressed on a lab with no name"
+                                  data-tour-opener="Save lab">
+                            {% call tree_name_editor('{ depth: 0 }', 'Name to save the open lab under') %}{{ new_lab_badge() }}{% endcall %}
+                        </template>
+                        <template x-if="isNewLabIn('')"
+                                  data-tour-when="after New lab is pressed"
+                                  data-tour-opener="New lab">
+                            {% call tree_name_editor('{ depth: 0 }', 'Name of the new lab') %}{{ new_lab_badge() }}{% endcall %}
+                        </template>
+                        <template x-if="isNewLabFolderIn('')"
+                                  data-tour-when="after New folder is pressed"
+                                  data-tour-opener="New folder">
+                            {% call tree_name_editor('{ depth: 0 }', 'Name of the new folder') %}{{ folder_row_icon() }}{% endcall %}
+                        </template>
+                        <template x-for="row in labVisibleRows"
+                                  :key="row.key">
+                            <div class="expander-body-wrap duration-100 ease-out"
+                                 :class="!row.hidden ? 'expander-open' : ''">
+                                <div class="expander-body">
+                                    <template x-if="row.type === 'folder'">
+                                        <div>
+                                            <template x-if="isRenamingLab(row.path, true)"
+                                                      data-tour-when="after a folder's rename button is pressed">
+                                                {% call tree_name_editor('row', 'New name of the folder') %}{{ folder_row_icon() }}{% endcall %}
+                                            </template>
+                                            <template x-if="!isRenamingLab(row.path, true)"
+                                                      data-tour-when="">
+                                                <div draggable="true"
+                                                     @keydown.f2.prevent.stop="startRenameLab(row.path, true)"
+                                                     @keydown.delete.prevent.stop="deleteFolderByKey(row.path, row.fileCount)"
+                                                     @keydown.meta.backspace.prevent.stop="deleteFolderByKey(row.path, row.fileCount)"
+                                                     class="group flex items-center gap-0.5 rounded-lg pr-3"
+                                                     :class="labDropFolder === row.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-500' : ''"
+                                                     @dragstart="startLabDrag($event, row.path, true)"
+                                                     @dragend="endLabDrag()"
+                                                     @dragover="overLabFolder($event, row.path)"
+                                                     @drop="dropLabInFolder($event, row.path)">
+                                                    <div class="min-w-0 flex-1">
+                                                        {{ tree_folder_row('row', 'toggleLabFolder(row.path)', 'labTreeCollapsed[row.path]', tag="div") }}
+                                                    </div>
+                                                    <button @click.stop="startNewLab(row.path)"
+                                                            aria-label="New lab in this folder"
+                                                            title="New lab in this folder"
+                                                            class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
+                                                        {{ file_add_icon('w-3.5 h-3.5') }}
+                                                    </button>
+                                                    <button @click.stop="startNewLabFolder(row.path)"
+                                                            aria-label="New subfolder"
+                                                            title="New subfolder"
+                                                            class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
+                                                        {{ folder_add_icon('w-3.5 h-3.5') }}
+                                                    </button>
+                                                    <button @click.stop="startRenameLab(row.path, true)"
+                                                            aria-label="Rename folder"
+                                                            title="Rename folder"
+                                                            class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
+                                                        <svg class="h-3.5 w-3.5"
+                                                             fill="none"
+                                                             stroke="currentColor"
+                                                             stroke-width="2"
+                                                             viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round"
+                                                                  stroke-linejoin="round"
+                                                                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                                        </svg>
+                                                    </button>
+                                                    <!-- only a folder with no labs in it can be deleted, but every row keeps the room for it -->
+                                                    <button @click="deleteLabFolder(row.path)"
+                                                            :class="row.fileCount ? 'invisible' : ''"
+                                                            aria-label="Delete empty folder"
+                                                            title="Delete empty folder"
+                                                            class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-danger-500">
+                                                        <svg class="h-3.5 w-3.5"
+                                                             fill="none"
+                                                             stroke="currentColor"
+                                                             viewBox="0 0 24 24">
+                                                            <path stroke-width="3"
+                                                                  stroke-linecap="round"
+                                                                  stroke-linejoin="round"
+                                                                  d="M6 18L18 6M6 6l12 12" />
+                                                        </svg>
+                                                    </button>
                                                 </div>
-                                                <button @click.stop="startNewLab(row.path)"
-                                                        aria-label="New lab in this folder"
-                                                        title="New lab in this folder"
-                                                        class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
-                                                    {{ file_add_icon('w-3.5 h-3.5') }}
-                                                </button>
-                                                <button @click.stop="startNewLabFolder(row.path)"
-                                                        aria-label="New subfolder"
-                                                        title="New subfolder"
-                                                        class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
-                                                    {{ folder_add_icon('w-3.5 h-3.5') }}
-                                                </button>
-                                                <button @click.stop="startRenameLab(row.path, true)"
-                                                        aria-label="Rename folder"
-                                                        title="Rename folder"
-                                                        class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
-                                                    <svg class="h-3.5 w-3.5"
-                                                         fill="none"
-                                                         stroke="currentColor"
-                                                         stroke-width="2"
-                                                         viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round"
-                                                              stroke-linejoin="round"
-                                                              d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                                    </svg>
-                                                </button>
-                                                <!-- only a folder with no labs in it can be deleted, but every row keeps the room for it -->
-                                                <button @click="deleteLabFolder(row.path)"
-                                                        :class="row.fileCount ? 'invisible' : ''"
-                                                        aria-label="Delete empty folder"
-                                                        title="Delete empty folder"
-                                                        class="shrink-0 p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-danger-500">
-                                                    <svg class="h-3.5 w-3.5"
-                                                         fill="none"
-                                                         stroke="currentColor"
-                                                         viewBox="0 0 24 24">
-                                                        <path stroke-width="3"
-                                                              stroke-linecap="round"
-                                                              stroke-linejoin="round"
-                                                              d="M6 18L18 6M6 6l12 12" />
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                        </template>
-                                        <template x-if="isNewLabIn(row.path)"
-                                                  data-tour-when="after pressing a folder's button for a new lab">
-                                            {% call tree_name_editor('{ depth: row.depth + 1 }', 'Name of the new lab in this folder') %}{{ new_lab_badge() }}{% endcall %}
-                                        </template>
-                                        <template x-if="isNewLabFolderIn(row.path)"
-                                                  data-tour-when="after a folder's New subfolder button is pressed">
-                                            {% call tree_name_editor('{ depth: row.depth + 1 }', 'Name of the new subfolder') %}{{ folder_row_icon() }}{% endcall %}
-                                        </template>
-                                    </div>
-                                </template>
-                                <template x-if="row.type === 'file'">
-                                    <div>
-                                        <template x-if="isRenamingLab(row.item.name, false)"
-                                                  data-tour-when="after a lab's rename button is pressed">
-                                            {% call tree_name_editor('row', 'New name of the lab') %}
-                                            <span class="ml-1 w-11 shrink-0 rounded py-0.5 text-center font-sans text-sm font-semibold"
-                                                  :class="row.item.is_template ? 'bg-template-100 dark:bg-template-950 text-template-600 dark:text-template-400' : 'bg-accent-100 dark:bg-accent-950 text-accent-600 dark:text-accent-400'"
-                                                  x-text="row.item.is_template ? 'tmpl' : 'lab'"></span>
-                                            {% endcall %}
-                                        </template>
-                                        <!-- last, so that last:border-none still means this row -->
-                                        <template x-if="!isRenamingLab(row.item.name, false)"
-                                                  data-tour-when="">
-                                            {# py-2 lives on the inner wrapper below, not this row div - see
+                                            </template>
+                                            <template x-if="isNewLabIn(row.path)"
+                                                      data-tour-when="after pressing a folder's button for a new lab">
+                                                {% call tree_name_editor('{ depth: row.depth + 1 }', 'Name of the new lab in this folder') %}{{ new_lab_badge() }}{% endcall %}
+                                            </template>
+                                            <template x-if="isNewLabFolderIn(row.path)"
+                                                      data-tour-when="after a folder's New subfolder button is pressed">
+                                                {% call tree_name_editor('{ depth: row.depth + 1 }', 'Name of the new subfolder') %}{{ folder_row_icon() }}{% endcall %}
+                                            </template>
+                                        </div>
+                                    </template>
+                                    <template x-if="row.type === 'file'">
+                                        <div>
+                                            <template x-if="isRenamingLab(row.item.name, false)"
+                                                      data-tour-when="after a lab's rename button is pressed">
+                                                {% call tree_name_editor('row', 'New name of the lab') %}
+                                                <span class="ml-1 w-11 shrink-0 rounded py-0.5 text-center font-sans text-sm font-semibold"
+                                                      :class="row.item.is_template ? 'bg-template-100 dark:bg-template-950 text-template-600 dark:text-template-400' : 'bg-accent-100 dark:bg-accent-950 text-accent-600 dark:text-accent-400'"
+                                                      x-text="row.item.is_template ? 'tmpl' : 'lab'"></span>
+                                                {% endcall %}
+                                            </template>
+                                            <!-- last, so that last:border-none still means this row -->
+                                            <template x-if="!isRenamingLab(row.item.name, false)"
+                                                      data-tour-when="">
+                                                {# py-2 lives on the inner wrapper below, not this row div - see
                                 tree_folder_row's comment in _macros.html for why. #}
-                                            <div class="group cursor-pointer border-b border-subtle last:border-none hover:bg-chip active:cursor-grabbing dark:hover:bg-chip/50"
-                                                 :class="row.item.name === labName ? 'bg-accent-500/10' : ''"
-                                                 draggable="true"
-                                                 @dragstart="hideTip(); startLabDrag($event, row.item.name, false)"
-                                                 @dragend="endLabDrag()"
-                                                 @dragover="overLabFolder($event, row.item.name.split('/').slice(0, -1).join('/'))"
-                                                 @drop="dropLabInFolder($event, row.item.name.split('/').slice(0, -1).join('/'))">
-                                                <div class="flex items-center pr-3">
-                                                    {{ tree_indent_guides('row') }}
-                                                    <div
-                                                         class="flex min-w-0 flex-1 items-center justify-between gap-2 py-2">
-                                                        <div @click="loadLabInNewTab(row.item.name)"
-                                                             :data-tour-key="row.item.name"
-                                                             @dblclick="loadLabInNewTab(row.item.name, true)"
-                                                             @keydown.enter="loadLabInNewTab(row.item.name)"
-                                                             @keydown.f2.prevent.stop="startRenameLab(row.item.name, false)"
-                                                             @keydown.delete.prevent.stop="confirmDeleteLab(row.item.name)"
-                                                             @keydown.meta.backspace.prevent.stop="confirmDeleteLab(row.item.name)"
-                                                             role="button"
-                                                             tabindex="0"
-                                                             data-lab-row
-                                                             class="min-w-0 flex-1 pl-1 text-left font-mono text-sm select-none">
-                                                            <div class="flex min-w-0 items-center gap-1.5">
-                                                                <!-- what kind of lab it is -->
-                                                                <span class="w-11 shrink-0 rounded py-0.5 text-center font-sans text-sm font-semibold"
-                                                                      :class="row.item.is_template ? 'bg-template-100 dark:bg-template-950 text-template-600 dark:text-template-400' : 'bg-accent-100 dark:bg-accent-950 text-accent-600 dark:text-accent-400'"
-                                                                      x-text="row.item.is_template ? 'tmpl' : 'lab'"></span>
-                                                                <span :class="row.item.valid ? 'text-ink-strong' : 'text-warning-700 dark:text-warning-400'"
-                                                                      class="truncate"
-                                                                      x-text="row.name"></span>
-                                                                {{ lab_invalid_icons('row.item.missing', 'row.item.circular') }}
+                                                <div class="group cursor-pointer border-b border-subtle last:border-none hover:bg-chip active:cursor-grabbing dark:hover:bg-chip/50"
+                                                     :class="row.item.name === labName ? 'bg-accent-500/10' : ''"
+                                                     draggable="true"
+                                                     @dragstart="hideTip(); startLabDrag($event, row.item.name, false)"
+                                                     @dragend="endLabDrag()"
+                                                     @dragover="overLabFolder($event, row.item.name.split('/').slice(0, -1).join('/'))"
+                                                     @drop="dropLabInFolder($event, row.item.name.split('/').slice(0, -1).join('/'))">
+                                                    <div class="flex items-center pr-3">
+                                                        {{ tree_indent_guides('row') }}
+                                                        <div
+                                                             class="flex min-w-0 flex-1 items-center justify-between gap-2 py-2">
+                                                            <div @click="loadLabInNewTab(row.item.name)"
+                                                                 :data-tour-key="row.item.name"
+                                                                 @dblclick="loadLabInNewTab(row.item.name, true)"
+                                                                 @keydown.enter="loadLabInNewTab(row.item.name)"
+                                                                 @keydown.f2.prevent.stop="startRenameLab(row.item.name, false)"
+                                                                 @keydown.delete.prevent.stop="confirmDeleteLab(row.item.name)"
+                                                                 @keydown.meta.backspace.prevent.stop="confirmDeleteLab(row.item.name)"
+                                                                 role="button"
+                                                                 tabindex="0"
+                                                                 data-lab-row
+                                                                 class="min-w-0 flex-1 pl-1 text-left font-mono text-sm select-none">
+                                                                <div class="flex min-w-0 items-center gap-1.5">
+                                                                    <!-- what kind of lab it is -->
+                                                                    <span class="w-11 shrink-0 rounded py-0.5 text-center font-sans text-sm font-semibold"
+                                                                          :class="row.item.is_template ? 'bg-template-100 dark:bg-template-950 text-template-600 dark:text-template-400' : 'bg-accent-100 dark:bg-accent-950 text-accent-600 dark:text-accent-400'"
+                                                                          x-text="row.item.is_template ? 'tmpl' : 'lab'"></span>
+                                                                    <span :class="row.item.valid ? 'text-ink-strong' : 'text-warning-700 dark:text-warning-400'"
+                                                                          class="truncate"
+                                                                          x-text="row.name"></span>
+                                                                    {{ lab_invalid_icons('row.item.missing', 'row.item.circular') }}
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                        <!-- action icons -->
-                                                        <div class="ml-2 flex shrink-0 items-center gap-0.5">
-                                                            <!-- the only thing that shows what the lab reads and makes: by the pointer, the keyboard or a touch -->
-                                                            <button @mouseenter="showTip(row.item, $el.closest('.group'))"
-                                                                    @mouseleave="hideTip()"
-                                                                    @focus="showTip(row.item, $el.closest('.group'))"
-                                                                    @blur="hideTip()"
-                                                                    @click.stop="showTip(row.item, $el.closest('.group'))"
-                                                                    aria-label="Show what the lab reads and makes"
-                                                                    class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
-                                                                <svg class="h-3.5 w-3.5"
-                                                                     fill="none"
-                                                                     stroke="currentColor"
-                                                                     stroke-width="2"
-                                                                     viewBox="0 0 24 24">
-                                                                    <circle cx="12"
-                                                                            cy="12"
-                                                                            r="9" />
-                                                                    <path stroke-linecap="round"
-                                                                          stroke-linejoin="round"
-                                                                          d="M12 11v5m0-8h.01" />
-                                                                </svg>
-                                                            </button>
-                                                            <button @click.stop="hideTip(); startRenameLab(row.item.name, false)"
-                                                                    aria-label="Rename lab"
-                                                                    title="Rename lab"
-                                                                    class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
-                                                                <svg class="h-3.5 w-3.5"
-                                                                     fill="none"
-                                                                     stroke="currentColor"
-                                                                     stroke-width="2"
-                                                                     viewBox="0 0 24 24">
-                                                                    <path stroke-linecap="round"
-                                                                          stroke-linejoin="round"
-                                                                          d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                                                </svg>
-                                                            </button>
-                                                            <button @click.stop="confirmDeleteLab(row.item.name)"
-                                                                    aria-label="Delete lab"
-                                                                    class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-danger-500">
-                                                                <svg class="h-3.5 w-3.5"
-                                                                     fill="none"
-                                                                     stroke="currentColor"
-                                                                     viewBox="0 0 24 24">
-                                                                    <path stroke-width="3"
-                                                                          stroke-linecap="round"
-                                                                          stroke-linejoin="round"
-                                                                          d="M6 18L18 6M6 6l12 12" />
-                                                                </svg>
-                                                            </button>
+                                                            <!-- action icons -->
+                                                            <div class="ml-2 flex shrink-0 items-center gap-0.5">
+                                                                <!-- the only thing that shows what the lab reads and makes: by the pointer, the keyboard or a touch -->
+                                                                <button @mouseenter="showTip(row.item, $el.closest('.group'))"
+                                                                        @mouseleave="hideTip()"
+                                                                        @focus="showTip(row.item, $el.closest('.group'))"
+                                                                        @blur="hideTip()"
+                                                                        @click.stop="showTip(row.item, $el.closest('.group'))"
+                                                                        aria-label="Show what the lab reads and makes"
+                                                                        class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
+                                                                    <svg class="h-3.5 w-3.5"
+                                                                         fill="none"
+                                                                         stroke="currentColor"
+                                                                         stroke-width="2"
+                                                                         viewBox="0 0 24 24">
+                                                                        <circle cx="12"
+                                                                                cy="12"
+                                                                                r="9" />
+                                                                        <path stroke-linecap="round"
+                                                                              stroke-linejoin="round"
+                                                                              d="M12 11v5m0-8h.01" />
+                                                                    </svg>
+                                                                </button>
+                                                                <button @click.stop="hideTip(); startRenameLab(row.item.name, false)"
+                                                                        aria-label="Rename lab"
+                                                                        title="Rename lab"
+                                                                        class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-accent-500">
+                                                                    <svg class="h-3.5 w-3.5"
+                                                                         fill="none"
+                                                                         stroke="currentColor"
+                                                                         stroke-width="2"
+                                                                         viewBox="0 0 24 24">
+                                                                        <path stroke-linecap="round"
+                                                                              stroke-linejoin="round"
+                                                                              d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                                                    </svg>
+                                                                </button>
+                                                                <button @click.stop="confirmDeleteLab(row.item.name)"
+                                                                        aria-label="Delete lab"
+                                                                        class="p-0.5 text-ink-muted opacity-50 transition-all group-hover:opacity-100 hover:text-danger-500">
+                                                                    <svg class="h-3.5 w-3.5"
+                                                                         fill="none"
+                                                                         stroke="currentColor"
+                                                                         viewBox="0 0 24 24">
+                                                                        <path stroke-width="3"
+                                                                              stroke-linecap="round"
+                                                                              stroke-linejoin="round"
+                                                                              d="M6 18L18 6M6 6l12 12" />
+                                                                    </svg>
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
-                                            </div>
-                                        </template>
-                                    </div>
-                                </template>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
-                        </div>
-                    </template>
-                    <p x-show="!labEdit && labVisibleRows.every(r => r.hidden)"
-                       class="px-3 py-2 font-mono text-sm text-ink-secondary italic">
-                        <span
-                              x-text="labSchemas.length === 0 && !labSearch ? 'No saved labs yet' : 'No matching labs'"></span>
-                    </p>
+                        </template>
+                        <p x-show="!labEdit && labVisibleRows.every(r => r.hidden)"
+                           class="px-3 py-2 font-mono text-sm text-ink-secondary italic">
+                            <span
+                                  x-text="labSchemas.length === 0 && !labSearch ? 'No saved labs yet' : 'No matching labs'"></span>
+                        </p>
+                    </div>
                     <template x-if="labTrash.length"
                               data-tour-when="after a lab is deleted">
                         <div class="mt-2 border-t border-subtle">
@@ -704,7 +708,8 @@
                                 <span class="font-mono"
                                       x-text="labTrash.length"></span>
                             </button>
-                            <div x-show="labTrashOpen">
+                            <div x-show="labTrashOpen"
+                                 data-tour-skip>
                                 <template x-for="entry in labTrash"
                                           :key="entry.id">
                                     <div
@@ -1212,6 +1217,7 @@
                      data-tour="Variable picker"
                      data-about="Picks the trial value that a Variable node gives"
                      data-tour-when="after pressing Browse on a Variable node"
+                     data-tour-opener="Browse variable"
                      class="absolute inset-0 z-10 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                      style="display:none;">
                     <div class="flex h-112 max-h-full w-lg max-w-full flex-col gap-3 panel">
@@ -1292,6 +1298,7 @@
                      data-tour="Inspector plot"
                      data-about="Shows what is wired to an Inspector node as a large plot, with its settings"
                      data-tour-when="after pressing Expand on an Inspector node"
+                     data-tour-opener="Expand"
                      class="absolute inset-0 z-10 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                      style="display:none;">
                     <div class="flex h-160 max-h-full w-full max-w-6xl flex-col gap-3 panel">
@@ -1389,6 +1396,7 @@
                  data-tour-kind="picker"
                  data-tour-key="signal"
                  data-tour-when="after pressing the signal on a node"
+                 data-tour-opener="Browse signal"
                  @click.self="nodePickingColumn = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
                  style="display:none;">
@@ -1495,6 +1503,7 @@
                  data-tour-kind="picker"
                  data-tour-key="quaternion"
                  data-tour-when="after pressing the quaternion on a node"
+                 data-tour-opener="Browse quaternion"
                  @click.self="nodePickingQuat = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
                  style="display:none;">
@@ -1584,6 +1593,7 @@
                  data-tour-kind="picker"
                  data-tour-key="vector"
                  data-tour-when="after pressing the origin on a node"
+                 data-tour-opener="Browse origin"
                  @click.self="nodePickingOrigin = null"
                  class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
                  style="display:none;">
@@ -1676,6 +1686,7 @@
                  data-tour="Note editor"
                  data-about="Writes the markdown of a Note node beside how it will look"
                  data-tour-when="after double clicking a Note node or pressing its Edit text"
+                 data-tour-opener="Edit text…"
                  class="fixed inset-y-0 right-(--dock-right,0px) left-0 z-600 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                  style="display:none;">
                 <div class="@container flex h-160 max-h-full w-full max-w-6xl flex-col gap-3 panel">
@@ -1723,6 +1734,7 @@
                  data-tour="Node template picker"
                  data-about="Picks the saved template that a node runs"
                  data-tour-when="after pressing the template on a node"
+                 data-tour-opener="Browse template"
                  x-data="{
              schemas: [],
              search: '',

@@ -45,7 +45,6 @@ import {
   initialFullscreen,
   jobOutcomes,
   markChangelogSeen,
-  needsMarkSeen,
   newRunDetected,
   nextPhraseIndex,
   pageReadyDelay,
@@ -54,6 +53,7 @@ import {
   secondsSince,
   shouldAutoOpenChangelog,
   shouldStartSync,
+  versionToMarkSeen,
 } from "./lib/shell/store-logic";
 import type {
   ChangelogResponse,
@@ -304,7 +304,7 @@ document.addEventListener("alpine:init", () => {
         this.changelogLatestVersion = data.latest_version;
         this.changelogUpdateAvailable = data.update_available;
         this.changelogShowWhatsChanged = data.show_whats_changed;
-        this.changelogNotice = changelogNotice(data.source);
+        this.changelogNotice = changelogNotice(data.status);
         // shared with the Settings panel's own fields - same underlying
         // fact about this request, whichever endpoint happens to load
         // first this session should seed it, not just /settings's own
@@ -343,10 +343,11 @@ document.addEventListener("alpine:init", () => {
       // only acknowledge when there was actually something new - no point
       // writing (and no point clearing the "New" tags) on a plain re-read
       // of an already-seen changelog
-      if (needsMarkSeen(this.changelogLatestVersion, this.changelogEntries)) {
+      const seen = versionToMarkSeen(this.changelogEntries);
+      if (seen) {
         // best-effort - a failed mark-seen just means the "New" tags and
         // auto-open may reappear on a later refresh
-        if (await markChangelogSeen(this.changelogLatestVersion!)) {
+        if (await markChangelogSeen(seen)) {
           this.changelogEntries = clearNewFlags(this.changelogEntries);
         }
       }

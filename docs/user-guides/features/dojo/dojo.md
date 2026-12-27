@@ -158,7 +158,7 @@ The gear in the toolbar opens the settings panel, an editor for your global sett
 
 The version in the footer opens a window that lists the release notes, newest first, with a menu of versions on the left. A badge on the button pulses when a newer release exists. The window opens by itself the first time you launch after an update, when the changelog has entries you have not seen, and those entries are marked **New**. Turn that off from inside the window, or with `dojo.show_whats_changed`.
 
-The Dojo fetches the changelog from GitHub. If it cannot reach GitHub it falls back to a saved copy, or the one bundled with your install, and tells you so.
+The Dojo asks PyPI for the newest release and shows the release notes bundled with your install. When there is a newer release, it fetches that release's notes from the jsDelivr CDN. If either cannot be reached, the window says that it may be missing releases.
 
 ---
 

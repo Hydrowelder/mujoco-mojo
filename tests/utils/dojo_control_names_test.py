@@ -92,7 +92,9 @@ def test_every_button_of_the_dojo_has_a_name() -> None:
     )
 
 
-def test_every_panel_names_the_button_that_opens_it() -> None:
+def test_every_panel_names_the_button_that_opens_it(
+    canvas_buttons: set[str],
+) -> None:
     pages = "\n".join(
         path.read_text(encoding="utf-8")
         for path in sorted(TEMPLATES.rglob("*.html"))
@@ -110,7 +112,7 @@ def test_every_panel_names_the_button_that_opens_it() -> None:
     for panel in panels:
         assert "data-tour-opener=" in panel, f"this panel has no opener: {panel[:200]}"
     for opener in openers:
-        assert re.search(
+        assert opener in canvas_buttons or re.search(
             rf'(data-tour|title|aria-label)="{re.escape(opener)}"', pages
         ), f'no button is named "{opener}"'
 

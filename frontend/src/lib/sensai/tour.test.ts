@@ -381,6 +381,16 @@ describe("a tour to something a mode brings out", () => {
     click("#versus");
     expect(card()).toContain("Use it.");
   });
+
+  it("asks for a pick when what brings it out is a list", () => {
+    stop();
+    document.body.innerHTML = `
+      <div data-tour="Filter types"><button></button></div>
+      <template data-tour-opener="Filter types"><button data-tour="Remove filter"></button></template>
+    `;
+    to("Remove filter");
+    expect(card()).toContain("Pick one in Filter types, which brings out Remove filter.");
+  });
 });
 
 describe("a panel whose changes wait for a button", () => {

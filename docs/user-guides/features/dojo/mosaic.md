@@ -262,7 +262,7 @@ With **Plot Type** set to _polar_, the plot is drawn as a polar chart with the x
 <figure markdown="span">
     ![Polar plot](../../../assets/user-guides/mosaic/light/polar.webp#only-light){ width="60%" height="auto" }
     ![Polar plot](../../../assets/user-guides/mosaic/dark/polar.webp#only-dark){ width="60%" height="auto" }
-    <figcaption>A polar plot.</figcaption>
+    <figcaption>A polar plot of two spring tip speeds. A Scale filter of 180 on the X-axis turns the two second run into one full turn.</figcaption>
 </figure>
 
 ---

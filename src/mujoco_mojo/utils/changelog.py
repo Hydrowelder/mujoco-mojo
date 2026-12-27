@@ -1,17 +1,19 @@
 """
-Fetches and parses mujoco-mojo's `CHANGELOG.md` into structured version entries, for Dojo's "What's Changed" footer button and for `scripts/verify_changelog_by_tag.py`'s pre-push check - one parser, so the two can't drift apart.
+Parses mujoco-mojo's `CHANGELOG.md` into structured version entries, for Dojo's "What's Changed" footer button and for `scripts/verify_changelog_by_tag.py`'s pre-push check - one parser, so the two can't drift apart.
 
-The changelog is read live from GitHub. `fetch_and_parse_changelog` raises when that fails, and `load_changelog` is the caller that never leaves Dojo empty-handed: it falls back to the last copy it fetched successfully (saved under `~/.mujoco-mojo`), then to the changelog that ships inside the package, and says which one it used.
+Whether a newer release exists is asked of PyPI. The notes are the changelog that ships inside the package, so nothing else is fetched unless there is a newer release, and then only its changelog. `load_changelog` never raises over the network: it says in its `status` what it could not reach.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import ssl
 import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -27,13 +29,15 @@ from mujoco_mojo.utils.log import get_logger
 __all__ = [
     "BUNDLED_CHANGELOG_FILE",
     "CHANGELOG_CACHE_FILE",
-    "CHANGELOG_URL",
+    "LATEST_VERSION_URL",
+    "RELEASE_CHANGELOG_URL",
     "ChangelogEntry",
     "ChangelogSection",
-    "ChangelogSource",
+    "ChangelogStatus",
     "ChangelogUnavailable",
     "LoadedChangelog",
-    "fetch_and_parse_changelog",
+    "fetch_latest_version",
+    "fetch_release_changelog",
     "load_changelog",
     "parse_changelog",
     "read_last_seen_version",
@@ -43,19 +47,24 @@ __all__ = [
 
 logger = get_logger(__name__)
 
-CHANGELOG_URL = "https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/CHANGELOG.md"
+LATEST_VERSION_URL = "https://pypi.org/pypi/mujoco-mojo/json"
+"""PyPI's record of the package. Its `info.version` is the newest release that can be installed (not a yanked one or a pre-release), so an update is only announced once it can be had."""
+RELEASE_CHANGELOG_URL = (
+    "https://cdn.jsdelivr.net/gh/Hydrowelder/mujoco-mojo@v{version}/CHANGELOG.md"
+)
+"""The changelog as of a release's tag, from jsDelivr's mirror of the repository. A tag's file never changes, so one copy of it is enough."""
 
 BUNDLED_CHANGELOG_FILE = DOCS_SOURCE_DIR / "docs" / "changelog.md"
-"""The changelog that ships inside the package, as of the installed version. The last resort for a host that has never reached GitHub, so it can't know about any newer release."""
+"""The changelog that ships inside the package, as of the installed version."""
 
 _FETCH_TIMEOUT_SECONDS = 5.0
 _CACHE_TTL_SECONDS = 30 * 60.0
-"""How long a successful fetch is reused before refetching - long enough that several tabs opened in one sitting don't each hit GitHub, short enough to notice a same-day release without restarting Dojo."""
+"""How long PyPI's answer is reused - long enough that several tabs opened in one sitting don't each ask, short enough to notice a same-day release without restarting Dojo."""
 _RETRY_AFTER_SECONDS = 5 * 60.0
-"""How long a failed fetch is waited out before `fetch_and_parse_changelog` tries GitHub again, so a host that can't reach it doesn't spend the full timeout (and log a failure) on every page load."""
+"""How long a failed request is waited out before its URL is tried again, so a host that can't reach it doesn't spend the full timeout (and log a failure) on every page load."""
 
-ChangelogSource = Literal["remote", "cache", "bundled"]
-"""Where `load_changelog`'s entries came from: GitHub just now, the copy saved from an earlier fetch, or the changelog that ships with the installed package."""
+ChangelogStatus = Literal["current", "notes_unavailable", "unchecked"]
+"""What `load_changelog` could reach: the entries go up to the newest release (`current`), there is a newer release whose notes could not be fetched (`notes_unavailable`), or PyPI could not be asked (`unchecked`)."""
 
 _HEADING_RE = re.compile(
     r"^##\s+\[(?P<version>\d+\.\d+\.\d+)\]\s*-\s*(?P<date>\S+)",
@@ -122,16 +131,16 @@ def _parse_sections(body: str) -> list[ChangelogSection]:
     return [s for s in sections if s.bullets]
 
 
-def _read_url(context: ssl.SSLContext | None) -> str:
+def _read_url(url: str, context: ssl.SSLContext | None) -> str:
+    # only https is ever opened, whatever the caller passes
+    secure_url = f"https://{url.removeprefix('https://')}"
     with urllib.request.urlopen(
-        urllib.request.Request(
-            CHANGELOG_URL, headers={"User-Agent": "mujoco-mojo-dojo"}
-        ),
+        urllib.request.Request(secure_url, headers={"User-Agent": "mujoco-mojo-dojo"}),
         timeout=_FETCH_TIMEOUT_SECONDS,
         context=context,
     ) as resp:
         if resp.status != 200:
-            raise ValueError(f"Fetching {CHANGELOG_URL} returned status {resp.status}")
+            raise ValueError(f"Fetching {url} returned status {resp.status}")
         body: bytes = resp.read()
         return body.decode("utf-8")
 
@@ -145,10 +154,10 @@ def _certifi_context() -> ssl.SSLContext | None:
     return ssl.create_default_context(cafile=certifi.where())
 
 
-def _fetch_remote_text() -> str:
-    """Reads the changelog with the interpreter's own trust store, and only if that can't verify GitHub's certificate, once more with certifi's. The system store goes first so a host behind a TLS-intercepting proxy, whose CA lives there, keeps working. `SSL_CERT_FILE` and `SSL_CERT_DIR` are honored by the default context already."""
+def _fetch_remote_text(url: str) -> str:
+    """Reads `url` with the interpreter's own trust store, and only if that can't verify the server's certificate, once more with certifi's. The system store goes first so a host behind a TLS-intercepting proxy, whose CA lives there, keeps working. `SSL_CERT_FILE` and `SSL_CERT_DIR` are honored by the default context already."""
     try:
-        return _read_url(None)
+        return _read_url(url, None)
     except urllib.error.URLError as exc:
         if not isinstance(exc.reason, ssl.SSLCertVerificationError):
             raise
@@ -156,9 +165,10 @@ def _fetch_remote_text() -> str:
         if context is None:
             raise
         logger.info(
-            "The interpreter's certificates did not verify GitHub, retrying with certifi's"
+            "The interpreter's certificates did not verify %s, retrying with certifi's",
+            url,
         )
-        return _read_url(context)
+        return _read_url(url, context)
 
 
 def _describe(exc: BaseException) -> str:
@@ -171,49 +181,105 @@ def _describe(exc: BaseException) -> str:
 
 
 class ChangelogUnavailable(RuntimeError):
-    """Raised by `fetch_and_parse_changelog`, without a network request, while a recent failure is still being waited out. The message is that failure's own."""
+    """Raised without a network request while a recent failure of the same URL is still being waited out. The message is that failure's own."""
 
 
-_cache: tuple[float, list[ChangelogEntry]] | None = None
-_failure: tuple[float, str] | None = None
+_latest: tuple[float, str] | None = None
+_failures: dict[str, tuple[float, str]] = {}
 _cache_lock = threading.Lock()
 
 
-def fetch_and_parse_changelog(*, force_refresh: bool = False) -> list[ChangelogEntry]:
+def _fetch_checked[T](
+    url: str, check: Callable[[str], T], *, force_refresh: bool = False
+) -> tuple[str, T]:
+    """The text at `url` and what `check` makes of it. A failure of the request or of `check` is remembered, and for `_RETRY_AFTER_SECONDS` the next calls raise `ChangelogUnavailable` without touching the network, unless `force_refresh` is set."""
+    failure = _failures.get(url)
+    if (
+        not force_refresh
+        and failure is not None
+        and time.monotonic() - failure[0] < _RETRY_AFTER_SECONDS
+    ):
+        raise ChangelogUnavailable(failure[1])
+    try:
+        text = _fetch_remote_text(url)
+        result = check(text)
+    except Exception as exc:
+        _failures[url] = (time.monotonic(), _describe(exc))
+        raise
+    _failures.pop(url, None)
+    return text, result
+
+
+def _version_in(text: str) -> str:
+    version = json.loads(text)["info"]["version"]
+    if not isinstance(version, str) or not _VERSION_PREFIX_RE.match(version):
+        raise ValueError(f"{LATEST_VERSION_URL} named no version")
+    return version
+
+
+def fetch_latest_version(*, force_refresh: bool = False) -> str:
     """
-    Fetches `CHANGELOG_URL` and parses it, reusing a successful result for `_CACHE_TTL_SECONDS`.
+    The newest release on PyPI, reusing an answer for `_CACHE_TTL_SECONDS`.
 
     Synchronous by design, so it and everything it calls stay plain-function testable with no async test infra (this repo has none); call it from an async endpoint via `starlette.concurrency.run_in_threadpool`.
 
-    Raises on any failure - a network error, a timeout, a non-200 response, or a 200 that parses to zero entries (a captive-portal page would otherwise look like an empty changelog instead of a failure). After a failure the next calls raise `ChangelogUnavailable` for `_RETRY_AFTER_SECONDS` without touching the network, unless `force_refresh` is set. A success also saves the text to `CHANGELOG_CACHE_FILE` for `load_changelog`'s fallback.
+    Args:
+        force_refresh: Ask PyPI even when a recent answer or failure is remembered.
+
+    Returns:
+        The version, such as `2.9.0`.
+
+    Raises:
+        ChangelogUnavailable: A recent failure is still being waited out.
+        OSError: PyPI could not be reached, or answered with an error.
+        ValueError: The page names no version, as a captive portal's would not.
+
     """
-    global _cache, _failure
-    now = time.monotonic()
+    global _latest
     with _cache_lock:
         if (
             not force_refresh
-            and _cache is not None
-            and now - _cache[0] < _CACHE_TTL_SECONDS
+            and _latest is not None
+            and time.monotonic() - _latest[0] < _CACHE_TTL_SECONDS
         ):
-            return _cache[1]
-        if (
-            not force_refresh
-            and _failure is not None
-            and now - _failure[0] < _RETRY_AFTER_SECONDS
-        ):
-            raise ChangelogUnavailable(_failure[1])
-        try:
-            text = _fetch_remote_text()
-            entries = parse_changelog(text)
-            if not entries:
-                raise ValueError(
-                    "Remote changelog fetched successfully but parsed to zero entries"
-                )
-        except Exception as exc:
-            _failure = (time.monotonic(), _describe(exc))
-            raise
-        _failure = None
-        _cache = (now, entries)
+            return _latest[1]
+        _, version = _fetch_checked(
+            LATEST_VERSION_URL, _version_in, force_refresh=force_refresh
+        )
+        _latest = (time.monotonic(), version)
+        return version
+
+
+def fetch_release_changelog(version: str) -> list[ChangelogEntry]:
+    """
+    The entries of the changelog as of `version`'s tag, from `CHANGELOG_CACHE_FILE` when the saved copy already has that release, else from `RELEASE_CHANGELOG_URL`, saving it.
+
+    Args:
+        version: The release, as `fetch_latest_version` gives it.
+
+    Returns:
+        The entries, newest first.
+
+    Raises:
+        ChangelogUnavailable: A recent failure is still being waited out.
+        OSError: The file could not be fetched.
+        ValueError: The page has no entry for `version`.
+
+    """
+
+    def check(text: str) -> list[ChangelogEntry]:
+        entries = parse_changelog(text)
+        if not any(e.version == version for e in entries):
+            raise ValueError(f"The changelog has no entry for {version}")
+        return entries
+
+    with _cache_lock:
+        saved = _parse_file(CHANGELOG_CACHE_FILE)
+        if any(e.version == version for e in saved):
+            return saved
+        text, entries = _fetch_checked(
+            RELEASE_CHANGELOG_URL.format(version=version), check
+        )
         _save_cache_text(text)
         return entries
 
@@ -239,36 +305,54 @@ def _parse_file(path: Path) -> list[ChangelogEntry]:
 
 class LoadedChangelog(BaseModel):
     entries: list[ChangelogEntry]
-    source: ChangelogSource
+    latest_version: str
+    """The newest release, or the newest one the entries name when PyPI could not be asked."""
+    status: ChangelogStatus
+
+
+def _newest(entries: list[ChangelogEntry]) -> tuple[int, int, int]:
+    return version_tuple(entries[0].version) if entries else (0, 0, 0)
+
+
+def _warn_failed(what: str, exc: Exception) -> None:
+    """One warning line for a network failure, the traceback for anything else (a page with no version), and nothing for a failure still being waited out, which was already logged."""
+    if isinstance(exc, ChangelogUnavailable):
+        return
+    if isinstance(exc, OSError):
+        logger.warning("%s (%s)", what, _describe(exc))
+    else:
+        logger.warning(what, exc_info=exc)
 
 
 def load_changelog() -> LoadedChangelog | None:
     """
-    The changelog from the best place available, newest entry first: GitHub (`fetch_and_parse_changelog`), else the copy saved by the last successful fetch, else the changelog that ships in the package. `source` says which, so a caller can tell the user a copy may be out of date. Returns `None` only if none of the three has an entry.
+    The changelog, newest entry first, and the newest release.
 
-    A network failure is one warning line, not a traceback, and a failure still being waited out is not logged again. Any other failure (a bad status, a page with no versions) keeps its traceback.
+    The bundled changelog is enough when it already reaches PyPI's newest release, otherwise that release's own is fetched. When PyPI can't be asked, the newer of the saved copy and the bundled one is used. Returns `None` only if PyPI can't be asked and neither has an entry.
     """
+    bundled = _parse_file(BUNDLED_CHANGELOG_FILE)
     try:
-        return LoadedChangelog(entries=fetch_and_parse_changelog(), source="remote")
-    except ChangelogUnavailable:
-        pass
-    except OSError as exc:
-        logger.warning(
-            "Couldn't fetch the remote changelog (%s), using a saved copy",
-            _describe(exc),
+        latest = fetch_latest_version()
+    except Exception as exc:
+        _warn_failed("Couldn't check PyPI for a newer release", exc)
+        saved = _parse_file(CHANGELOG_CACHE_FILE)
+        entries = saved if _newest(saved) > _newest(bundled) else bundled
+        if not entries:
+            return None
+        return LoadedChangelog(
+            entries=entries, latest_version=entries[0].version, status="unchecked"
         )
-    except Exception:
-        logger.warning(
-            "Failed to fetch/parse the remote changelog, using a saved copy",
-            exc_info=True,
+
+    if _newest(bundled) >= version_tuple(latest):
+        return LoadedChangelog(entries=bundled, latest_version=latest, status="current")
+    try:
+        entries = fetch_release_changelog(latest)
+    except Exception as exc:
+        _warn_failed(f"Couldn't fetch the release notes of {latest}", exc)
+        return LoadedChangelog(
+            entries=bundled, latest_version=latest, status="notes_unavailable"
         )
-    entries = _parse_file(CHANGELOG_CACHE_FILE)
-    if entries:
-        return LoadedChangelog(entries=entries, source="cache")
-    entries = _parse_file(BUNDLED_CHANGELOG_FILE)
-    if entries:
-        return LoadedChangelog(entries=entries, source="bundled")
-    return None
+    return LoadedChangelog(entries=entries, latest_version=latest, status="current")
 
 
 def read_last_seen_version() -> str | None:
