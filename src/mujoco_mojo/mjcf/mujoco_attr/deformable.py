@@ -1,3 +1,5 @@
+"""The `<deformable>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -17,6 +19,7 @@ class Deformable(XMLModel):
     tag = "deformable"
 
     children = ("flexes", "skins")
+    """The fields written as child elements."""
 
     flexes: list[Flex] = Field(
         default_factory=list,

@@ -1,5 +1,4 @@
-"""
-Deleted labs, which can be restored for `KEEP_DAYS` days.
+"""Deleted labs, which can be restored for `KEEP_DAYS` days.
 
 Each one is kept as `<trash>/<when>/<name>.json`, `when` being the time it was deleted in nanoseconds, so the folders it was in and two labs of one name deleted at different times both survive.
 """
@@ -20,8 +19,11 @@ class TrashedLab(TypedDict):
     """A deleted lab. `deleted` is in milliseconds, as a lab's `modified` is."""
 
     id: str
+    """What identifies the deleted lab in the trash."""
     name: str
+    """The name it had."""
     deleted: int
+    """When it was deleted."""
 
 
 def _entries(trash_dir: Path) -> list[Path]:
@@ -63,10 +65,15 @@ def list_trash(trash_dir: Path, now: int) -> list[TrashedLab]:
 
 
 def restore_lab(lab_dir: Path, trash_dir: Path, entry_id: str, now: int) -> str:
-    """
-    Put a deleted lab back where it was, and return its name.
+    """Put a deleted lab back where it was.
 
-    Raises `FileNotFoundError` when there is no such deleted lab, and `FileExistsError` when another lab has its place.
+    Returns:
+        The lab's name.
+
+    Raises:
+        FileNotFoundError: If there is no such deleted lab.
+        FileExistsError: If another lab has its place.
+
     """
     _purge(trash_dir, now)
     entry = trash_dir / entry_id

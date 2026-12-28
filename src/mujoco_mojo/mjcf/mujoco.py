@@ -1,3 +1,5 @@
+"""The root `<mujoco>` element of a model."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
@@ -97,10 +99,13 @@ def _geoms_of(parent: Body | Frame) -> Iterator[AnyGeom]:
 
 
 def _with_compiler_dir(path: Path, directory: Path | None, strippath: bool) -> Path:
-    """
-    Completes a file name the way MuJoCo does: `strippath` removes any directory from it, an absolute path is then used as it is, and otherwise the compiler directory goes in front of it.
+    """Completes a file name the way MuJoCo does: `strippath` removes any directory from it, an absolute path is then used as it is, and otherwise the compiler directory goes in front of it.
 
     A relative `directory` is relative to the working directory, which is where every `DepPath` is resolved from.
+
+    Returns:
+        The completed path.
+
     """
     if strippath:
         path = Path(path.name)
@@ -134,7 +139,9 @@ class Mujoco(XMLModel):
         # "customs",
         "extensions",
     )
+    """The fields written as child elements."""
     non_xml_fields = ("plugin_libraries",)
+    """The fields that are not written to the XML."""
 
     model: ModelName | None = None
     """The name of the model. This name is shown in the title bar of simulate.cc."""
@@ -246,8 +253,7 @@ class Mujoco(XMLModel):
     """Shared libraries (`.so`, `.dll`, or `.dylib`) that provide the engine plugins this model names. Mojo only, so they are not written to the XML. A trial records each one's checksum in `plugins.json`. They are loaded by `load_plugin_libraries`, or when the model is compiled if the `general.load_plugin_libraries` setting is on."""
 
     def load_plugin_libraries(self) -> None:
-        """
-        Loads the libraries in `plugin_libraries` into MuJoCo, so the model can be compiled with the plugins they provide.
+        """Loads the libraries in `plugin_libraries` into MuJoCo, so the model can be compiled with the plugins they provide.
 
         Loading a library runs its code, so only list libraries you trust. Each library is loaded once per process.
 
@@ -268,9 +274,7 @@ class Mujoco(XMLModel):
 
     @property
     def compiler_degree_settings(self) -> Angle:
-        """
-        Returns the unified Angle setting. If no compilers are defined, uses the Compiler class default.
-        """
+        """The unified Angle setting. If no compilers are defined, uses the Compiler class default."""
         default = DEFAULT_ANGLE
 
         if not self.compilers:
@@ -288,6 +292,7 @@ class Mujoco(XMLModel):
 
     @property
     def compiler_eulerseq_settings(self) -> EulerSeq:
+        """The Euler sequence that the compiler settings give the model."""
         default = DEFAULT_EULERSEQ
 
         if not self.compilers:
@@ -304,8 +309,7 @@ class Mujoco(XMLModel):
         return next(iter(unique)) if unique else default
 
     def write_xml(self, file: Path, exclude_default: bool = True) -> str:
-        """
-        Writes the MuJoCo model to an XML file.
+        """Writes the MuJoCo model to an XML file.
 
         A key with `states` needs the compiled model to lay its vectors out, so when one has them the model is compiled from `file` once it is written, and the file is written again with the vectors filled in.
 
@@ -376,8 +380,7 @@ class Mujoco(XMLModel):
 
     @classmethod
     def from_xml(cls, source: str | Path, *, strict: bool = True) -> Self:
-        """
-        Reads a model from MJCF, the inverse of `write_xml`.
+        """Reads a model from MJCF, the inverse of `write_xml`.
 
         A relative file in the XML (a mesh, a texture) is completed the way MuJoCo finds it, with the compiler's `meshdir`, `texturedir`, `assetdir` and `strippath` and then the folder of the file, so it points at the file wherever you run from. XML text has no folder, so there a relative path stays relative to the working directory like every `DepPath`.
 
@@ -433,8 +436,7 @@ class Mujoco(XMLModel):
         return meshdir or assetdir, texturedir or assetdir, strippath
 
     def bundle_assets(self, target_dir: Path, rel_to_xml: Path) -> bool:
-        """
-        Bundles the model's `DepPath` assets (see `XMLModel.bundle_assets`), finding each file the way MuJoCo does.
+        """Bundles the model's `DepPath` assets (see `XMLModel.bundle_assets`), finding each file the way MuJoCo does.
 
         MuJoCo looks for a mesh, height field, skin, or flexcomp file in `meshdir`, and for a texture file in `texturedir` (`assetdir` sets both), after `strippath` removes any directory from the file name. A relative file name given as a `DepPath` is therefore completed with the matching compiler directory first, with a relative directory taken relative to the working directory like every `DepPath`.
 
@@ -452,8 +454,7 @@ class Mujoco(XMLModel):
         return bundled
 
     def _complete_asset_paths(self, base: Path | None = None) -> None:
-        """
-        Puts the compiler directory in front of every `DepPath` that MuJoCo would look for in one (see `bundle_assets`), then `base` in front of what is still relative, since MuJoCo reads a relative file from the folder of the model file.
+        """Puts the compiler directory in front of every `DepPath` that MuJoCo would look for in one (see `bundle_assets`), then `base` in front of what is still relative, since MuJoCo reads a relative file from the folder of the model file.
 
         Without a `base`, nothing is changed when the compiler sets no directory and no `strippath`.
         """
@@ -528,10 +529,11 @@ class Mujoco(XMLModel):
 
     @property
     def pose_context(self) -> PoseContext:
-        """
-        Builds a PoseContext from the current worldbody tree.
+        """Builds a PoseContext from the current worldbody tree.
 
-        Raises ValueError if worldbody is not set.
+        Raises:
+            ValueError: If worldbody is not set.
+
         """
         if self.worldbody is None:
             raise ValueError("Cannot build pose graph: worldbody is not set.")
@@ -542,8 +544,7 @@ class Mujoco(XMLModel):
         frame: HasPose,
         relative_to: HasPose,
     ) -> PoseQuat:
-        """
-        Returns the pose of `frame` expressed in `relative_to`'s coordinate system.
+        """Returns the pose of `frame` expressed in `relative_to`'s coordinate system.
 
         Always walks the live worldbody tree, so the result reflects the current
         state of the model regardless of any modifications since the last call.
@@ -589,8 +590,7 @@ class Mujoco(XMLModel):
         unit_system: UnitSystem | None = None,
         key: KeyName | int | None = None,
     ) -> MjState:
-        """
-        Creates an MjState (MjModel + MjData) from the Mujoco instance.
+        """Creates an MjState (MjModel + MjData) from the Mujoco instance.
 
         The simulation starts from the key marked `initial`, or from the model's default state when no key is.
 
@@ -598,6 +598,9 @@ class Mujoco(XMLModel):
             save_path: Where to write the model's XML, which is then compiled from that file. Without one the model is compiled from text.
             unit_system: The model's unit system, attached so that telemetry channels emit concrete unit strings instead of abstract Pint dimension expressions.
             key: A key to start from in place of the initial one: its name, or its index in the compiled model (what a viewer's key picker gives).
+
+        Returns:
+            The state.
 
         """
         initial = self.initial_key

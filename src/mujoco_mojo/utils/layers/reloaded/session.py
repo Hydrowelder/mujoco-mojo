@@ -1,3 +1,5 @@
+"""Loading the user's functions and running a Reloaded session."""
+
 import ast
 import importlib
 import importlib.util
@@ -179,7 +181,9 @@ def _imported_siblings(module: types.ModuleType) -> list[types.ModuleType]:
 
 
 def recursive_reload(
-    module, project_root: Path, visited: set[types.ModuleType] | None = None
+    module: types.ModuleType,
+    project_root: Path,
+    visited: set[types.ModuleType] | None = None,
 ) -> None:
     """Recursively reloads modules, but only if they live inside project_root."""
     if visited is None:
@@ -367,7 +371,7 @@ class MojoReloaded:
     _trial_padding_style = "03d"
     """Format spec that zero-pads trial numbers in folder names, such as `trial_007`. Matched to the folders already in the workdir when the session starts."""
 
-    def _print(self, *args, **kwargs) -> None:
+    def _print(self, *args: Any, **kwargs: Any) -> None:
         """Prints a message to the terminal, or, once the terminal UI has taken over the screen, hands it to `output_sink` as rich markup."""
         if self.output_sink is not None:
             self.output_sink(" ".join(str(a) for a in args))
@@ -375,20 +379,26 @@ class MojoReloaded:
         console.print(*args, **kwargs)
 
     def trial_dir_for(self, trial_num: int) -> Path:
-        """
-        Per-trial output directory, mirroring the layout `Trial`/`MojoRunner` use.
+        """Per-trial output directory, mirroring the layout `Trial`/`MojoRunner` use.
 
         Keeping this layout lets `mujoco-mojo dojo` discover and plot reloaded runs the same way it discovers Monte Carlo / Optimize trials.
+
+        Returns:
+            The directory.
+
         """
         return (
             self.workdir / "trials" / f"trial_{trial_num:{self._trial_padding_style}}"
         ).resolve()
 
     def _infer_padding_style(self) -> str:
-        """
-        Detects the zero-padding width already used by `trial_*` folders on disk, so reconnecting `reloaded` to an existing workdir (e.g. one a Monte Carlo / Optimize job created) extends it with matching folder names instead of creating a mismatched width alongside them (e.g. 'trial_0042' next to existing 'trial_00042's).
+        """Detects the zero-padding width already used by `trial_*` folders on disk, so reconnecting `reloaded` to an existing workdir (e.g. one a Monte Carlo / Optimize job created) extends it with matching folder names instead of creating a mismatched width alongside them (e.g. 'trial_0042' next to existing 'trial_00042's).
 
         Falls back to the current default if the workdir has no trial folders yet.
+
+        Returns:
+            The format spec, such as `05d`.
+
         """
         widths: set[int] = set()
         for p in (self.workdir / "trials").glob("trial_*"):
@@ -407,10 +417,13 @@ class MojoReloaded:
         run_func: MojoRuntime | None,
         objective_func: MojoObjective | None,
     ) -> JobStatus:
-        """
-        Lazily builds the `JobStatus` tracker for this session, the same way `MojoRunner` does for a job.
+        """Lazily builds the `JobStatus` tracker for this session, the same way `MojoRunner` does for a job.
 
         Seeds `trial_nums` from any `trial_*` folders already on disk and refreshes the cache from their `trial_status.json` files, so relaunching reloaded against an existing workdir picks up prior trials instead of starting from a blank slate.
+
+        Returns:
+            The tracker.
+
         """
         if self._job_status is not None:
             return self._job_status
@@ -441,7 +454,9 @@ class MojoReloaded:
         return job_status
 
     @staticmethod
-    def _record_step(trial_status: TrialStatus | None, step_name: Step):
+    def _record_step(
+        trial_status: TrialStatus | None, step_name: Step
+    ) -> AbstractContextManager[None]:
         """Wraps `TrialStatus.record_step` when recording is enabled, otherwise a no-op context manager."""
         if trial_status is None:
             return nullcontext()
@@ -456,10 +471,11 @@ class MojoReloaded:
         }
 
     def set_function(self, role: FunctionRole, path: str | None) -> None:
-        """
-        Gives `role` the function at the import path `path`, which the next `generate_construct` calls, or takes the runtime or the objective away with `None`.
+        """Gives `role` the function at the import path `path`, which the next `generate_construct` calls, or takes the runtime or the objective away with `None`.
 
-        Raises a `ValueError` that says why when it cannot, and changes nothing then: the generator cannot be removed, or given to a session that loads a saved config, a path cannot be shared with another role, and the path has to import and be callable.
+        Raises:
+            ValueError: Saying why, when it cannot, and nothing changes then: the generator cannot be removed, or given to a session that loads a saved config, a path cannot be shared with another role, and the path has to import and be callable.
+
         """
         from ..cli import _load_func
 
@@ -477,6 +493,7 @@ class MojoReloaded:
         setattr(self, role, path)
 
     def validate(self) -> None:
+        """Checks that the options given fit together."""
         if self.generator and self.config_path:
             raise ValueError(
                 "Generator option is mutually exclusive with the config option."
@@ -888,6 +905,7 @@ class MojoReloaded:
             return None
 
     def run(self) -> None:
+        """Runs the session until the app is closed."""
         self.validate()
 
         self.workdir = self.workdir.resolve()

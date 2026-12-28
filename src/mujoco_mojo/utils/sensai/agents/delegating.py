@@ -28,10 +28,12 @@ def offered_when(
 
 
 def delegate_model(ctx: RunContext[SensAIDeps]) -> Model | None:
-    """
-    The `Model` this run is actually using, to pass through explicitly to a delegated domain-agent `.run()` call.
+    """The `Model` this run is actually using, to pass through explicitly to a delegated domain-agent `.run()` call.
 
     `RunContext.model` is typed as the broader `AbstractModel`, not the narrower `Model` `Agent.run(model=...)` accepts - every model an agent here is ever run with (see `build_fallback_model`) is a real `Model`, but this narrows it properly with `isinstance` rather than asserting it, so a delegated call still fails loudly (its own "model must be set" `UserError`) instead of silently passing something invalid on the rare `AbstractModel` that isn't one.
+
+    Returns:
+        The model, or None.
 
     """
     return ctx.model if isinstance(ctx.model, Model) else None

@@ -1,8 +1,10 @@
+"""The base of every MJCF element and how one is written as XML."""
+
 from __future__ import annotations
 
 import warnings
 from abc import ABC
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -49,10 +51,13 @@ _ORDER_SETS_IDS = frozenset({"actuator", "sensor", "equality", "tendon"})
 
 
 def _reference_order(names: Sequence[str], order: Sequence[str]) -> list[int]:
-    """
-    The indexes of `names` in the order of `order`.
+    """The indexes of `names` in the order of `order`.
 
     A name `order` does not list stays in its own place while the others trade places around it.
+
+    Returns:
+        Indexes into `names`.
+
     """
     rank = {name: i for i, name in enumerate(order)}
     listed = [i for i, name in enumerate(names) if name in rank]
@@ -81,14 +86,17 @@ def _children_in_reference_order(
     return [children[i] for i in order]
 
 
-def _tuple_string(v) -> str:
-    """
-    Convert a sequence or array of numbers into a space-separated string.
+def _tuple_string(v: Iterable[Any]) -> str:
+    """Convert a sequence or array of numbers into a space-separated string.
 
     Works with list, tuple, or NumPy ndarray.
+
+    Returns:
+        The joined string, with nested sequences flattened.
+
     """
 
-    def flatten(items) -> Iterator[str]:
+    def flatten(items: Iterable[Any]) -> Iterator[str]:
         for item in items:
             if isinstance(item, (list, tuple, np.ndarray)):
                 yield from flatten(item)
@@ -98,12 +106,16 @@ def _tuple_string(v) -> str:
     return " ".join(flatten(v))
 
 
-def _format_value(value) -> str:
-    """
-    Convert a Python value into a string suitable for XML attributes.
+def _format_value(value: object) -> str:
+    """Convert a Python value into a string suitable for XML attributes.
+
     - Booleans become "true"/"false"
     - Sequences (list, tuple, np.ndarray) become space-separated strings
     - Everything else is cast to str
+
+    Returns:
+        The attribute's text.
+
     """
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -129,7 +141,9 @@ class NamedXMLObject(Protocol):
     """A protocol that matches any object with a name and an mjt_obj."""
 
     name: str | None
+    """The object's name in the model."""
     mjt_obj: ClassVar[mujoco.mjtObj | None]
+    """The MuJoCo object type it is looked up as."""
 
 
 class XMLModel(MojoBaseModel):
@@ -175,7 +189,7 @@ class XMLModel(MojoBaseModel):
     # kept from type checkers, which would read it as how every subclass is constructed
     if not TYPE_CHECKING:
 
-        def __new__(cls, *args, **kwargs):
+        def __new__(cls, *args: Any, **kwargs: Any) -> Self:
             """Refuses a class that lists `ABC` among its own bases, which Python only does for one with an abstract method."""
             if ABC in cls.__bases__:
                 names = ", ".join(sorted(_concrete_subclasses(cls)))
@@ -186,6 +200,7 @@ class XMLModel(MojoBaseModel):
 
     @model_validator(mode="after")
     def warn_rgba(self) -> Self:
+        """Warns about color values above 1."""
         rgba = getattr(self, "rgba", None)
         # `Visual.rgba` is a `VisualRGBA` holding several colors, not one array of four values
         if isinstance(rgba, np.ndarray):
@@ -197,6 +212,7 @@ class XMLModel(MojoBaseModel):
 
     @model_validator(mode="after")
     def validate_name(self) -> Self:
+        """Rejects names with `:` or `/`, which are reserved for database columns."""
         name = getattr(self, "name", None)
         if isinstance(name, str):
             if ":" in name or "/" in name:
@@ -237,6 +253,7 @@ class XMLModel(MojoBaseModel):
         compiler_eulerseq: EulerSeq,
         exclude_default: bool = True,
     ) -> Element:
+        """The element and its children as an XML element."""
         el = Element(self.tag)
 
         # attributes (deterministic)
@@ -352,10 +369,16 @@ class XMLModel(MojoBaseModel):
         compiler_degrees: Angle,
         compiler_eulerseq: EulerSeq,
     ) -> dict[str, str]:
-        """
-        Recursively collect attributes for XML flattening.
+        """Recursively collect attributes for XML flattening.
 
         Only valid for XMLModels that define attributes but no children.
+
+        Returns:
+            The values by XML attribute name.
+
+        Raises:
+            ValueError: If the model has children, or two nested models give the same attribute.
+
         """
         if self.children:
             msg = f"{self.__class__.__name__} has children and cannot be flattened"
@@ -402,11 +425,14 @@ class XMLModel(MojoBaseModel):
         return attrs
 
     @classmethod
-    def __pydantic_init_subclass__(cls, **kwargs):
-        """
-        Validates that XML attribute and child names exist on the model.
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        """Validates that XML attribute and child names exist on the model.
 
         This runs after Pydantic has finished building model fields and ensures that all entries in `attributes` and `children` reference actual fields or class variables. Errors are raised at class definition time to prevent invalid XML schemas from being created.
+
+        Raises:
+            TypeError: If the class's XML schema does not match its fields.
+
         """
         super().__pydantic_init_subclass__(**kwargs)
 
@@ -486,9 +512,7 @@ class XMLModel(MojoBaseModel):
         return self
 
     def get_id(self, mj_model: mujoco.MjModel) -> int:
-        """
-        Generic ID lookup that works for any subclass defining mjt_obj and name.
-        """
+        """Generic ID lookup that works for any subclass defining mjt_obj and name."""
         # early exit if the ID has already been found. this runs for every runtime accessor on every
         # timestep, and reading a private attribute goes through pydantic's slow `__getattr__`, so the
         # dict that holds it is read directly
@@ -527,8 +551,7 @@ class XMLModel(MojoBaseModel):
         return obj_id
 
     def cache_ids(self, mj_model: mujoco.MjModel) -> None:
-        """
-        Looks up the runtime ID of every named object in this tree in `mj_model` and keeps it, so that `get_id` is a read from then on.
+        """Looks up the runtime ID of every named object in this tree in `mj_model` and keeps it, so that `get_id` is a read from then on.
 
         An object that `mj_model` has no object of that name for is left unresolved, and `get_id` raises for it as before. An ID kept from compiling the same object into another model is replaced, which `get_id` alone would not do.
 
@@ -564,8 +587,7 @@ class XMLModel(MojoBaseModel):
                     yield from item._iter_tree()
 
     def bundle_assets(self, target_dir: Path, rel_to_xml: Path) -> bool:
-        """
-        Crawls the entire XMLModel tree. Any attribute that is a Path object is copied to target_dir/assets and the model is updated to a relative path.
+        """Crawls the entire XMLModel tree. Any attribute that is a Path object is copied to target_dir/assets and the model is updated to a relative path.
 
         Returns:
             Whether any asset was bundled.

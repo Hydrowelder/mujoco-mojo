@@ -1,3 +1,5 @@
+"""The `<geom>` element and its shapes."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -114,8 +116,7 @@ _geom_end = ("fitscale", "fluidshape", "fluidcoef", "user")
 
 
 class GeomBase(XMLModel, ABC):
-    """
-    This element creates a geom, and attaches it rigidly to the body within which the geom is defined. Multiple geoms can be attached to the same body. At runtime they determine the appearance and collision properties of the body. At compile time they can also determine the inertial properties of the body, depending on the presence of the inertial element and the setting of the inertiafromgeom attribute of compiler. This is done by summing the masses and inertias of all geoms attached to the body with geom group in the range specified by the inertiagrouprange attribute of compiler. The geom masses and inertias are computed using the geom shape, a specified density or a geom mass which implies a density, and the assumption of uniform density.
+    """This element creates a geom, and attaches it rigidly to the body within which the geom is defined. Multiple geoms can be attached to the same body. At runtime they determine the appearance and collision properties of the body. At compile time they can also determine the inertial properties of the body, depending on the presence of the inertial element and the setting of the inertiafromgeom attribute of compiler. This is done by summing the masses and inertias of all geoms attached to the body with geom group in the range specified by the inertiagrouprange attribute of compiler. The geom masses and inertias are computed using the geom shape, a specified density or a geom mass which implies a density, and the assumption of uniform density.
 
     Geoms are not strictly required for physics simulation. One can create and simulate a model that only has bodies and joints. Such a model can even be visualized, using equivalent inertia boxes to represent bodies. Only contact forces would be missing from such a simulation. We do not recommend using such models, but knowing that this is possible helps clarify the role of bodies and geoms in MuJoCo.
 
@@ -127,6 +128,7 @@ class GeomBase(XMLModel, ABC):
     tag = "geom"
 
     children = ("plugin",)
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_GEOM
 
@@ -280,8 +282,8 @@ class GeomBase(XMLModel, ABC):
         )
 
     def rt_quat(self, state: MjState) -> Vec4:
-        """
-        Returns the (w, x, y, z) quaternion from the geom's rotation matrix.
+        """Returns the (w, x, y, z) quaternion from the geom's rotation matrix.
+
         Uses MuJoCo's internal C utility for speed.
         """
         quat = np.empty(4)
@@ -307,10 +309,13 @@ class GeomBase(XMLModel, ABC):
         return self.rt_xvel(state)[0:3]
 
     def rt_xacc(self, state: MjState) -> Vec6:
-        """
-        Returns the 6D acceleration vector (ang, lin) in world coordinates.
+        """Returns the 6D acceleration vector (ang, lin) in world coordinates.
 
         This reads `mjData.cacc`/`cdof_dot` under the hood (via `mj_objectAcceleration`), which require `mj_rnePostConstraint` to have run. This method calls `state.ensure_rne_post_constraint()` itself before reading, so it's always fresh.
+
+        Raises:
+            TypeError: If the class has no MuJoCo object type.
+
         """
         if self._mjt_obj is None:
             raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
@@ -340,8 +345,7 @@ class GeomBase(XMLModel, ABC):
             MetadataLike | None,
         ] = ["xpos", "xvelp", "xvelr", "xaccp", "xaccr", "quat"],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel | Description                          | Type |
         |:--------|:-------------------------------------|:-----|
@@ -366,6 +370,9 @@ class GeomBase(XMLModel, ABC):
         Args:
             signal_manager: The signal manager to register the sampler with.
             channels: The geom data channels to log. Pass a list to select channels, or a dict mapping channel name to metadata overrides (or `None`) to select channels and attach per-channel metadata in one step.
+
+        Raises:
+            ValueError: If the geom has no name.
 
         """
         from mujoco_mojo.runtime.signal_manager import resolve_signal_manager
@@ -660,6 +667,7 @@ class GeomMesh(GeomBase, ProximityMixin):
         return self.name
 
     def trimesh(self, mj_model: mujoco.MjModel) -> Trimesh:
+        """The geom's compiled mesh as a `Trimesh`."""
         import trimesh
 
         # get mesh id and data from mujoco
@@ -688,6 +696,8 @@ class GeomMesh(GeomBase, ProximityMixin):
 
 
 class GeomSDF(GeomBase):
+    """A geom shaped by a signed distance function."""
+
     attributes = (
         *_geom_names,
         "type",

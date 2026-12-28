@@ -1,3 +1,5 @@
+"""The `<light>` element."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -22,8 +24,7 @@ __all__ = ["Light"]
 
 
 class Light(XMLModel):
-    """
-    This element creates a light, which moves with the body where it is defined. To create a fixed light, define it in the world body. The lights created here are in addition to the headlight which is always defined and is configured via the visual element. Lights shine along the direction specified by the dir attribute. They do not have a full spatial frame with three orthogonal axes.
+    """This element creates a light, which moves with the body where it is defined. To create a fixed light, define it in the world body. The lights created here are in addition to the headlight which is always defined and is configured via the visual element. Lights shine along the direction specified by the dir attribute. They do not have a full spatial frame with three orthogonal axes.
 
     By default, MuJoCo uses the standard OpenGL (fixed functional) Phong lighting model for its rendering, with augmented with shadow mapping. (See the OpenGL documentation for more information, including details about various attributes.)
 
@@ -125,8 +126,7 @@ class Light(XMLModel):
     """Exponent for spotlights. This setting controls the softness of the spotlight cutoff."""
 
     def set_active(self, mj_state: MjState, active: bool) -> None:
-        """
-        Sets the runtime activation state of the light.
+        """Sets the runtime activation state of the light.
 
         Args:
             mj_state: The paired MuJoCo model and data instance.

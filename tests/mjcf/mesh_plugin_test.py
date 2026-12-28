@@ -1,6 +1,4 @@
-"""
-A mesh made by an engine plugin, with the signed distance field plugin that ships with MuJoCo.
-"""
+"""A mesh made by an engine plugin, with the signed distance field plugin that ships with MuJoCo."""
 
 from pathlib import Path
 

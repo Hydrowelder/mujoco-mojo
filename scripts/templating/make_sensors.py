@@ -4,6 +4,7 @@ from pathlib import Path
 
 
 def make_sensors() -> None:
+    """Writes a starting file for each sensor that has none."""
     # template_text = Path(__file__).with_name("sensor_template.py.tmpl").read_text()
 
     sensor_attr_folder = (

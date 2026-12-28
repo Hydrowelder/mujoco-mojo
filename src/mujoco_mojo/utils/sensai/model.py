@@ -13,10 +13,12 @@ from mujoco_mojo.settings import MujocoMojoSettings, SensAIModelEntry
 
 
 def build_fallback_model() -> FallbackModel:
-    """
-    Builds the `FallbackModel` shared by every SensAI agent from `SensAISettings.models`, in the priority order the user configured there - the first `(provider, model name)` pair is tried first, and each later one is only used if every earlier one errors.
+    """Builds the `FallbackModel` shared by every SensAI agent from `SensAISettings.models`, in the priority order the user configured there - the first `(provider, model name)` pair is tried first, and each later one is only used if every earlier one errors.
 
     Each entry's `Model` comes from `ModelProvider.build_model`, which builds that entry's provider exactly as `Agent('provider:model')` would - reading whatever environment variable that provider looks for by default (see `ModelProvider.env_var_name`) - and sends its requests to the entry's own `base_url` when it has one. Every provider is treated alike, Ollama included: an entry with no `base_url` keeps its provider's own default endpoint.
+
+    Returns:
+        The model.
 
     Raises:
         ValueError: If `SensAISettings.models` is empty - `FallbackModel` needs at least one model to try - or an entry sets a `base_url` its provider doesn't accept.
@@ -45,10 +47,13 @@ def build_fallback_model() -> FallbackModel:
 
 
 def usage_limits(max_requests: int) -> UsageLimits:
-    """
-    The cap on model requests for one question, to pass to the run that answers it and, in the Dojo, to each specialist's run, so that the specialists count against the same total (they share the run's `usage`).
+    """The cap on model requests for one question, to pass to the run that answers it and, in the Dojo, to each specialist's run, so that the specialists count against the same total (they share the run's `usage`).
 
     `max_requests` is `sensai.max_requests`. A request takes one to three (route it, edit, answer) and a refused edit adds one to three more, so the default of 12 leaves room to correct a mistake or two. When a model loops, or rate limits make every request cost several attempts, it is what stops the question from sending dozens.
+
+    Returns:
+        The limits.
+
     """
     return UsageLimits(request_limit=max_requests)
 
@@ -56,10 +61,13 @@ def usage_limits(max_requests: int) -> UsageLimits:
 def smallest_context_window(
     entries: Sequence[SensAIModelEntry], model: Model
 ) -> int | None:
-    """
-    The context window a conversation with `model` has to fit in: the smallest of its models' windows, each from its entry's `context_window` when that is set and from the model otherwise (its profile, or genai-prices), or None when none is known.
+    """The context window a conversation with `model` has to fit in: the smallest of its models' windows, each from its entry's `context_window` when that is set and from the model otherwise (its profile, or genai-prices), or None when none is known.
 
     `entries` are the ones `build_fallback_model` built `model`'s models from, in the same order.
+
+    Returns:
+        The window, or None.
+
     """
     models = model.models if isinstance(model, FallbackModel) else [model]
     windows = []

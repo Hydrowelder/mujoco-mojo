@@ -96,8 +96,7 @@ def parse_job_id(sbatch_output: str) -> str | None:
 
 
 class SlurmConfig(MojoBaseModel):
-    """
-    Everything a SLURM submission needs that the job itself doesn't already know.
+    """Everything a SLURM submission needs that the job itself doesn't already know.
 
     The interactive wizard fills one in from its prompts, and Python code can build one directly and pass it to `MojoRunner.submit_slurm`; both use the same submission code, so a job submitted either way gets the same script.
     """
@@ -242,8 +241,7 @@ def build_submission_script(
     extra_sbatch_lines: Sequence[str] = (),
     extra_env_lines: Sequence[str] = (),
 ) -> str:
-    """
-    The text of the sbatch script for a job array, one task per trial.
+    """The text of the sbatch script for a job array, one task per trial.
 
     Args:
         job_name: Name shown in the queue.
@@ -253,6 +251,9 @@ def build_submission_script(
         worker_command: What each array task runs.
         extra_sbatch_lines: Extra `#SBATCH` lines from the settings files.
         extra_env_lines: Extra `export` lines from the settings files.
+
+    Returns:
+        The script.
 
     """
     array = array_range
@@ -303,10 +304,13 @@ def build_submission_script(
 
 
 def slurm_job_active(job_id: str) -> bool | None:
-    """
-    Whether SLURM still has tasks of `job_id` queued or running.
+    """Whether SLURM still has tasks of `job_id` queued or running.
 
-    Returns `None` when that can't be determined (no `squeue` on this machine, or it failed for another reason), so callers can carry on without the scheduler's opinion. A job SLURM has already forgotten counts as no longer active.
+    A job SLURM has already forgotten counts as no longer active.
+
+    Returns:
+        Whether it does, or `None` when that can't be determined (no `squeue` on this machine, or it failed for another reason), so callers can carry on without the scheduler's opinion.
+
     """
     try:
         result = subprocess.run(  # noqa: S603, a read-only SLURM query

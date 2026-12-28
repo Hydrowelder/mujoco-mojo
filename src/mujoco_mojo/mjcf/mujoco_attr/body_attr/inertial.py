@@ -1,3 +1,5 @@
+"""The `<inertial>` element and drawing its values from distributions."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -46,10 +48,13 @@ def _distributions(*values: Any) -> list[Distribution[Any]]:
 
 
 def _attempts(mojo_model: MojoModel, max_retries: int) -> Iterator[TransactionAttempt]:
-    """
-    Yields the attempts of a transaction on `mojo_model`, which ends once one of them finishes without a `_RejectedDraw`.
+    """Yields the attempts of a transaction on `mojo_model`, which ends once one of them finishes without a `_RejectedDraw`.
 
     The error for running out of attempts is restated here in terms of `Inertial`. Only the transaction giving up can raise it: an error raised in the caller's `with attempt:` block never travels back into this generator.
+
+    Raises:
+        RuntimeError: If no attempt succeeds within `max_retries`.
+
     """
     try:
         yield from mojo_model.transaction(
@@ -62,10 +67,13 @@ def _attempts(mojo_model: MojoModel, max_retries: int) -> Iterator[TransactionAt
 
 
 def _draw(attempt: TransactionAttempt, value: Any, reset_rng: bool) -> tuple[Any, int]:
-    """
-    Samples every distribution in `value`, which is one distribution, a tuple or list that mixes distributions with plain numbers, or a plain number or array.
+    """Samples every distribution in `value`, which is one distribution, a tuple or list that mixes distributions with plain numbers, or a plain number or array.
 
-    Each sample is registered on the model, replacing any value already registered under its name, unless the attempt is rejected. Returns what the `Inertial` is built from and how many distributions were sampled.
+    Each sample is registered on the model, replacing any value already registered under its name, unless the attempt is rejected.
+
+    Returns:
+        `(resolved, sampled)`: what the `Inertial` is built from and how many distributions were sampled.
+
     """
 
     def sample(dist: Distribution[Any]) -> NamedValue[Any]:
@@ -150,7 +158,7 @@ class Inertial(XMLModel):
 
     @property
     def using_diag(self) -> bool:
-        """Returns True if the element uses diaginertia, False if using fullinertia."""
+        """True if the element uses diaginertia, False if using fullinertia."""
         if self.diaginertia is not None and self.fullinertia is None:
             return True
         if self.diaginertia is None and self.fullinertia is not None:
@@ -165,7 +173,7 @@ class Inertial(XMLModel):
 
     @property
     def inertia_matrix(self) -> Mat3:
-        """Returns the 3x3 inertia matrix reconstruction."""
+        """The reconstructed 3x3 inertia matrix."""
         if self.using_diag:
             d = self.diaginertia
             if d is None:
@@ -187,55 +195,68 @@ class Inertial(XMLModel):
 
     @property
     def cg_x(self) -> float:
+        """The x position of the center of mass."""
         return self.pos.x
 
     @property
     def cg_y(self) -> float:
+        """The y position of the center of mass."""
         return self.pos.y
 
     @property
     def cg_z(self) -> float:
+        """The z position of the center of mass."""
         return self.pos.z
 
     @property
     def i_xx(self) -> float:
+        """Moment of inertia about x."""
         return float(self.inertia_matrix[0, 0])
 
     @property
     def i_yy(self) -> float:
+        """Moment of inertia about y."""
         return float(self.inertia_matrix[1, 1])
 
     @property
     def i_zz(self) -> float:
+        """Moment of inertia about z."""
         return float(self.inertia_matrix[2, 2])
 
     @property
     def i_xy(self) -> float:
+        """The xy product of inertia."""
         return float(self.inertia_matrix[0, 1])
 
     @property
     def i_xz(self) -> float:
+        """The xz product of inertia."""
         return float(self.inertia_matrix[0, 2])
 
     @property
     def i_yz(self) -> float:
+        """The yz product of inertia."""
         return float(self.inertia_matrix[1, 2])
 
     @property
     def i_yx(self) -> float:
+        """The yx product of inertia, equal to `i_xy`."""
         return self.i_xy
 
     @property
     def i_zx(self) -> float:
+        """The zx product of inertia, equal to `i_xz`."""
         return self.i_xz
 
     @property
     def i_zy(self) -> float:
+        """The zy product of inertia, equal to `i_yz`."""
         return self.i_yz
 
     @field_validator("mass")
     @classmethod
     def validate_mass(cls, v: float) -> float:
+        """Requires a finite, valid mass."""
         if not np.isfinite(v):
             msg = "mass must be finite"
             logger.error(msg)
@@ -249,6 +270,7 @@ class Inertial(XMLModel):
     @field_validator("diaginertia")
     @classmethod
     def validate_diaginertia(cls, v: Vec3 | None) -> Vec3 | None:
+        """Requires physically possible diagonal inertia."""
         if v is None:
             return v
 
@@ -274,6 +296,7 @@ class Inertial(XMLModel):
     @field_validator("fullinertia")
     @classmethod
     def validate_fullinertia(cls, v: Vec6 | None) -> Vec6 | None:
+        """Requires a physically possible inertia matrix."""
         if v is None:
             return v
 
@@ -293,6 +316,7 @@ class Inertial(XMLModel):
 
     @model_validator(mode="after")
     def validate_inertia_physics(self) -> Self:
+        """Requires one of `diaginertia` or `fullinertia` and checks it against the mass."""
         if self.diaginertia is None and self.fullinertia is None:
             msg = "Either diaginertia or fullinertia must be specified"
             logger.error(msg)
@@ -337,14 +361,13 @@ class Inertial(XMLModel):
 
     @property
     def rotation_matrix(self) -> Mat3:
-        """Returns the 3x3 rotation matrix for the inertial frame."""
+        """The 3x3 rotation matrix for the inertial frame."""
         if self.orientation:
             return self.orientation.as_matrix()
         return np.eye(3)
 
     def get_body_frame_inertia(self) -> Mat3:
-        """
-        Calculates the 3x3 inertia matrix expressed in the parent body's frame.
+        """Calculates the 3x3 inertia matrix expressed in the parent body's frame.
 
         This uses the Parallel Axis Theorem (Steiner's Theorem) to shift the moment of inertia from the center of mass to the parent body origin based on the 'pos' and 'orientation' attributes.
 
@@ -369,8 +392,7 @@ class Inertial(XMLModel):
 
     @classmethod
     def from_body_frame(cls, mass: float, pos: Vec3, inertia_matrix: Mat3) -> Self:
-        """
-        Factory to create an Inertial element from properties in a parent frame.
+        """Factory to create an Inertial element from properties in a parent frame.
 
         This method shifts the inertia from the parent body frame back to the center of mass and diagonalizes the resulting matrix to find the principal axes (orientation) and principal moments (diaginertia).
 
@@ -403,8 +425,7 @@ class Inertial(XMLModel):
         )
 
     def __add__(self, other: Inertial) -> Inertial:
-        """
-        Combines two Inertial elements into one.
+        """Combines two Inertial elements into one.
 
         Calculates the compound mass, center of mass, and resulting principal inertia properties using the Parallel Axis Theorem.
 
@@ -413,6 +434,10 @@ class Inertial(XMLModel):
 
         Returns:
             Inertial: The combined inertial properties.
+
+        Raises:
+            ValueError: If the combined mass is not positive.
+            TypeError: If a position is not an array.
 
         """
         if not isinstance(other, Inertial):
@@ -442,19 +467,19 @@ class Inertial(XMLModel):
         )
 
     def __sub__(self, other: Inertial) -> Inertial:
-        """
-        Subtracts one Inertial element from another.
+        """Subtracts one Inertial element from another.
 
         This is useful for modeling material removal. Note that subtracting valid physical properties can result in a non-physical remainder (e.g., an inertia matrix that is no longer positive-definite).
 
         Args:
             other (Inertial): The Inertial element to subtract.
 
-        Raises:
-            ValueError: If the resulting mass is non-positive or the resulting inertia matrix is non-physical.
-
         Returns:
             Inertial: The remaining inertial properties.
+
+        Raises:
+            ValueError: If the resulting mass is non-positive or the resulting inertia matrix is non-physical.
+            TypeError: If a position is not an array.
 
         """
         # new mass
@@ -515,8 +540,7 @@ class Inertial(XMLModel):
         max_retries: int = 10,
         reset_rng: bool = True,
     ) -> Inertial:
-        """
-        Generates an Inertial element by sampling from provided distributions.
+        """Generates an Inertial element by sampling from provided distributions.
 
         Supports both vector-level and component-level randomization. This method will re-sample until a physically valid configuration is found or max_retries is reached.
 
@@ -530,12 +554,13 @@ class Inertial(XMLModel):
             max_retries (int, optional): Maximum number of re-samples on physics failure. Defaults to 10.
             reset_rng (bool, optional): Whether or not to reset the seed and trial number for the distribution. Setting the seed and trial number will reset the random number cycle. This will not skip registering the distribution or NamedValues to the MojoModel. If you want pseudorandom number generation, setting to False will require you to manually set the seed and trial number before passing the distribution into `from_random`. Defaults to True.
 
+        Returns:
+            Inertial: A physically valid randomized Inertial element.
+
         Raises:
             ValueError: If neither diaginertia nor fullinertia are provided.
             RuntimeError: If a valid configuration is not found within max_retries.
-
-        Returns:
-            Inertial: A physically valid randomized Inertial element.
+            KeyError: If a distribution's name is already registered.
 
         """
         if isinstance(pos, Pos):
@@ -601,7 +626,9 @@ class Inertial(XMLModel):
                         fullinertia=full_val,
                     )
                 except ValueError as e:
-                    raise _RejectedDraw(str(e)) from e
+                    # raised by name, since it never reaches the caller and so is not listed under Raises
+                    rejected = _RejectedDraw(str(e))
+                    raise rejected from e
 
                 if sampled:
                     logger.info(

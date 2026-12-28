@@ -91,10 +91,13 @@ class HistoryEntry(BaseModel):
     """A single prior turn in the conversation, or a summary of earlier ones."""
 
     role: Literal["user", "assistant", "summary"]
+    """Who the entry is from, or that it is a summary."""
     content: str
+    """The entry's text."""
     input_tokens: int | None = None
     """On the answer that carries it, the provider's count of the context up to it, instructions and tool definitions included (see `anchored`), which is how the context is measured from it."""
     output_tokens: int | None = None
+    """The tokens of the answer, as the provider counted them."""
     instructions: str | None = None
     """On the latest question only, the instructions it was sent with, which that count includes: the estimate of the next request swaps them for the new ones and does not add them on top."""
 
@@ -109,6 +112,7 @@ class ContextReading(BaseModel):
 
     @classmethod
     def of(cls, gauge: ContextGauge) -> ContextReading:
+        """The reading of a context gauge."""
         return cls(fraction=gauge.fraction, estimated=not gauge.known_window)
 
 
@@ -263,6 +267,7 @@ class ChatRequest(BaseModel):
     """Quaternion column names available for rotating rotatable_vectors."""
 
     column_metadata: dict[str, ColumnMetadata] = Field(default_factory=dict)
+    """Description, unit and quantity of the trial's signals."""
 
     @field_validator("column_metadata", mode="before")
     @classmethod
@@ -472,19 +477,25 @@ def _tool_calls(trace: ToolTrace) -> list[dict[str, Any]]:
 def _changed_plot_config(
     before: PlotConfig | None, after: PlotConfig | None
 ) -> PlotConfig | None:
-    """
-    The plot config to send the browser: `after` when SensAI changed the plot (or loaded one), else None.
+    """The plot config to send the browser.
 
     The plot agent edits `SensAIDeps.current_plot_config` through its tools, so a question about the plot, or an edit that was refused, leaves it as it was and nothing is sent.
+
+    Returns:
+        `after` when SensAI changed the plot (or loaded one), else None.
+
     """
     return after if after != before else None
 
 
 def _answering_model(messages: Sequence[ModelMessage]) -> str | None:
-    """
-    The name of the model that wrote the reply, for the chat to show, or None if the messages hold no model response.
+    """The name of the model that wrote the reply, for the chat to show, or None if the messages hold no model response.
 
     That is the model behind the chat agent's last response, which a `FallbackModel` reports as the one of its chain that actually answered, not as the fallback itself, so a reply from the second model says so.
+
+    Returns:
+        The name, or None.
+
     """
     for message in reversed(messages):
         if isinstance(message, ModelResponse):
@@ -493,8 +504,7 @@ def _answering_model(messages: Sequence[ModelMessage]) -> str | None:
 
 
 class _ToolResultCapture:
-    """
-    Watches every event from a `chat_agent.run_stream` call as it happens.
+    """Watches every event from a `chat_agent.run_stream` call as it happens.
 
     A delegation tool call (`ask_job_status_agent` and friends) takes a while - it's a whole nested agent run - so as soon as one starts, its label is pushed onto `queue` as a `tool_call` SSE event for the frontend to show as a "thinking" indicator; `routed_to` is recorded from the matching result event. Every tool call, this agent's and the specialists', is also recorded in `trace`, which is what the chat lists under the reply.
 
@@ -817,6 +827,7 @@ class CompactResponse(BaseModel):
     conversation: list[HistoryEntry]
     """What the chat goes on from: the conversation as it was when there was nothing to summarize."""
     context: ContextReading
+    """How full the context is after compacting."""
     compacted: bool
     """Whether anything was summarized."""
 

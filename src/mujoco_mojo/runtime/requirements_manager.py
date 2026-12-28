@@ -1,3 +1,5 @@
+"""Requirements and metrics that are checked while a simulation runs."""
+
 from __future__ import annotations
 
 import json
@@ -225,6 +227,7 @@ class RequirementsManager:
         post_result: bool = True,
         unit_system: UnitSystem | None = None,
     ) -> None:
+        """Registers a metric."""
         resolved_name = self._claim_name(fn, name)
         self._check_live_options(
             f"Metric {resolved_name}",
@@ -292,6 +295,7 @@ class RequirementsManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> None:
+        """Registers a requirement."""
         resolved_name = self._claim_name(fn, name)
         self._check_live_options(
             f"Requirement {resolved_name}",
@@ -330,6 +334,8 @@ class RequirementsManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> Callable[[RequirementFn], RequirementFn]:
+        """Registers the decorated function as a requirement."""
+
         def _wrap(fn: RequirementFn) -> RequirementFn:
             self.add(
                 fn,
@@ -350,6 +356,7 @@ class RequirementsManager:
     def last_passed(
         self, name_or_fn: str | RequirementFn | MetricFn, state: MjState
     ) -> bool | None:
+        """The latest verdict of a requirement or metric."""
         name = self._resolve_name(name_or_fn)
         # a latched verdict applies to every sim time from the latch point
         # onward, not just the exact tick it was replayed at, so check it
@@ -360,6 +367,7 @@ class RequirementsManager:
         return self._live_cache.get((name, state.data.time))
 
     def last_value(self, name_or_fn: str | MetricFn) -> float | None:
+        """The latest value of a metric."""
         return self._last_value.get(self._resolve_name(name_or_fn))
 
     def states(self) -> list[RequirementState]:
@@ -447,7 +455,7 @@ class RequirementsManager:
                     # straight from _latched), so caching a fresh entry on
                     # every subsequent tick would just grow the dict forever
                     # with nothing left to read it.
-                    self._live_cache[(spec.name, state.data.time)] = passed
+                    self._live_cache[spec.name, state.data.time] = passed
                     self._last_check[spec.name] = (
                         passed,
                         req_msg,
@@ -599,10 +607,13 @@ class RequirementsManager:
         mojo_model: MojoModel,
         results_dir: Path | None = None,
     ) -> None:
-        """
-        Runs all requirements and metrics against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` and `metrics.json` to `results_dir`.
+        """Runs all requirements and metrics against the final simulation state and telemetry parquet, stores results, and writes `requirements.json` and `metrics.json` to `results_dir`.
 
         Without a `signal_manager` there is no telemetry, so the functions are given `None` for it. `results_dir` is then the only place the files can go, and with it unset the results are kept in memory alone.
+
+        Raises:
+            RuntimeError: If a metric was left without a result.
+
         """
         from mujoco_mojo.utils.dataframe import _MojoFrame
 

@@ -1,5 +1,4 @@
-"""
-Colors for the Reloaded terminal UI.
+"""Colors for the Reloaded terminal UI.
 
 Every value comes from the shared `Color` palette (Tailwind) and each role mirrors a dark mode token in the Dojo's `theme.css`, so the terminal and the browser read as the same product. Pick a role from here instead of a color name or a hex value.
 """

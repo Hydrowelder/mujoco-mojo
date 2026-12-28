@@ -1,3 +1,5 @@
+"""The bars of figures that play the ball."""
+
 from __future__ import annotations
 
 import math
@@ -25,8 +27,12 @@ if TYPE_CHECKING:
 
 
 class Figure(mojo.UserData):
+    """One player on a bar."""
+
     torso: mojo.GeomBox
+    """The geom of the figure's body."""
     head: mojo.GeomSphere
+    """The geom of the figure's head."""
     y: float
     """Where the figure sits along the bar's axis when the bar is centered."""
 
@@ -63,16 +69,24 @@ class Figure(mojo.UserData):
 
 
 class Bar(mojo.UserData):
+    """A rod with its figures and the joints that move it."""
+
     side: Side
+    """The side that plays the bar."""
     pos: BarPos
+    """Which of the four bars of its side it is."""
     body: mojo.Body
+    """The body that carries the rod and figures."""
     players: list[Figure]
+    """The figures on the bar."""
     x: float
     """Where the bar lies along the table. Kept here because working it out from `pos` converts units, which is too slow to do every step."""
     travel: float
     """How far the bar can slide either way from center."""
     slide: mojo.Joint
+    """The joint the bar slides along its axis on."""
     rotate: mojo.Joint
+    """The joint the bar turns on."""
     slide_servo: mojo.ActuatorPosition
     """Moves the bar along its axis, commanded by the position it should be at."""
     rotate_servo: mojo.ActuatorPosition
@@ -80,6 +94,7 @@ class Bar(mojo.UserData):
 
     @classmethod
     def new(cls, table: Table, side: Side, pos: BarPos) -> Self:
+        """Builds a side's bar and adds it to the table."""
         # the rod lies across the table, centered on it, and sticks out of both side walls
         x = side.sign * pos.distance_to_centerfield
         z = TableDimension.THICKNESS / 2 + BarDimension.ROD_HEIGHT
@@ -186,6 +201,7 @@ class Bar(mojo.UserData):
 
     @model_validator(mode="after")
     def count_players(self) -> Self:
+        """Checks that the bar has as many figures as its position calls for."""
         if len(self.players) != self.pos.n_figures:
             raise ValueError(
                 f"The {self.side} {self.pos.n_figures}-bar has {len(self.players)} when there should be {self.pos.n_figures}"

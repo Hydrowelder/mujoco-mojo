@@ -1,3 +1,5 @@
+"""The `<freejoint>` element."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -11,8 +13,9 @@ __all__ = ["FreeJoint"]
 
 
 class FreeJoint(XMLModel):
-    """
-    This element creates a free joint whose only attributes are name and group. The freejoint element is an XML shortcut for
+    """This element creates a free joint whose only attributes are name and group.
+
+    The freejoint element is an XML shortcut for
 
     ``` xml
     <joint type="free" stiffness="0" damping="0" frictionloss="0" armature="0"/>
@@ -26,6 +29,7 @@ class FreeJoint(XMLModel):
     attributes = ("name", "group", "align")
 
     type: ClassVar[JointType] = JointType.FREE
+    """The joint type, which is always free."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_JOINT
 

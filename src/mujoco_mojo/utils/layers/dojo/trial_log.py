@@ -28,10 +28,13 @@ def find_log_file(trial_dir: Path) -> Path | None:
 
 
 def parse_log_file(log_path: Path) -> list[dict[str, Any]]:
-    """
-    Parses a `mojo.log` file of newline-delimited JSON log entries.
+    """Parses a `mojo.log` file of newline-delimited JSON log entries.
 
     Lines that aren't valid JSON (e.g. output from a library that doesn't use our JSON formatter) are appended to the message of the preceding entry. Entries missing fields are filled in with defaults.
+
+    Returns:
+        The entries.
+
     """
     entries: list[dict[str, Any]] = []
     with log_path.open(encoding="utf-8", errors="replace") as f:

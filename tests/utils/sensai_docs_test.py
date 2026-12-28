@@ -629,7 +629,7 @@ class TestTheBundledDocs:
         assert text.startswith("Command Line Reference > `mujoco-mojo dojo` (")
         assert "mujoco-mojo dojo [OPTIONS] WORKDIR" in text
         # the page pads each table's columns to their widest cell, so match a row by its cells
-        assert "| `--port`, `-p` | integer | `8000` |" in re.sub(" +", " ", text)
+        assert "| `--port`, `-p` | integer | `8000` |" in re.sub(r" +", " ", text)
         assert "mujoco-mojo init" not in text
 
     def test_the_code_of_a_page_that_was_an_include_can_be_read(self) -> None:

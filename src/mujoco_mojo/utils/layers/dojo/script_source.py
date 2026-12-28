@@ -1,6 +1,4 @@
-"""
-Writing Python source for the scripts that the Dojo hands out: the Trendify script of a plot and the script of a Signal Lab.
-"""
+"""Writing Python source for the scripts that the Dojo hands out: the Trendify script of a plot and the script of a Signal Lab."""
 
 from __future__ import annotations
 

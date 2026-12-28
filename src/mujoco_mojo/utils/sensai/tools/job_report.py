@@ -1,5 +1,4 @@
-"""
-What SensAI's job agent can say about a job: which trials are running, how long they took, what failed, how it was started.
+"""What SensAI's job agent can say about a job: which trials are running, how long they took, what failed, how it was started.
 
 Each `describe_*` function works one thing out from a `JobStatus` and returns it as text for a model to read. They are the answers that are hard to put together by hand from the Dojo (the ranking of two hundred trials by time, the failures grouped by requirement, how long the trials running now have been at it), and none of them changes the job.
 
@@ -237,6 +236,7 @@ class RunningTrial(BaseModel):
     """A trial that has started working and has not finished."""
 
     trial_num: int
+    """The trial number."""
     step: str
     """`generating`, `solving`, or `starting to solve` between the two."""
     step_seconds: float
@@ -517,10 +517,13 @@ def pick_name(names: list[str], name: str) -> str | None:
 
 
 def trials_that_missed(job: JobStatus, requirement: str) -> list[int] | str:
-    """
-    The numbers of the trials that missed `requirement`, in order, or the sentence that says why there are none to give.
+    """Finds the trials that missed `requirement`.
 
     `requirement` is a requirement's name or part of it. The special words `any` (every trial that missed one or more requirements) and `error` (the trials that crashed, which are not the same set: an errored trial never reached its requirements) are read as words only when no requirement has exactly that name, and before a part of a name is tried, so a requirement called `landing_position_error` cannot swallow `error`.
+
+    Returns:
+        The trial numbers in order, or the sentence that says why there are none to give.
+
     """
     names = [r["name"] for r in job.requirement_summary]
     key = requirement.strip().lower()

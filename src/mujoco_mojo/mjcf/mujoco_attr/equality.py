@@ -1,3 +1,5 @@
+"""The `<equality>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -27,6 +29,7 @@ class Equality(XMLModel):
         "flexes",
         "flexstrains",
     )
+    """The fields written as child elements."""
 
     connects: list[AnyEqualityConnect] = Field(
         default_factory=list,

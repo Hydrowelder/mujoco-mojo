@@ -1,3 +1,5 @@
+"""The `<user>` sensor."""
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import DataType, NeedStage, SensorAttachableName
 
@@ -5,8 +7,7 @@ __all__ = ["SensorUser"]
 
 
 class SensorUser(SensorBase):
-    """
-    This element creates a user sensor. MuJoCo does not know how to compute the output of this sensor. Instead the user should install the callback mjcb_sensor which is expected to fill in the sensor data in mjData.sensordata. The specification in the XML is used to allocate space for this sensor, and also determine which MuJoCo object it is attached to and what stage of computation it needs before the data can be computed. Note that the MuJoCo object referenced here can be a tuple, which in turn can reference a custom collection of MuJoCo objects - for example several bodies whose center of mass is of interest.
+    """This element creates a user sensor. MuJoCo does not know how to compute the output of this sensor. Instead the user should install the callback mjcb_sensor which is expected to fill in the sensor data in mjData.sensordata. The specification in the XML is used to allocate space for this sensor, and also determine which MuJoCo object it is attached to and what stage of computation it needs before the data can be computed. Note that the MuJoCo object referenced here can be a tuple, which in turn can reference a custom collection of MuJoCo objects - for example several bodies whose center of mass is of interest.
 
     If a user sensor is of stage "vel" or "acc", then mj_subtreeVel or mj_rnePostConstraint will be triggered, respectively.
     """

@@ -1,3 +1,5 @@
+"""The `<pid>` actuator."""
+
 from __future__ import annotations
 
 from typing import Literal, Self
@@ -18,8 +20,7 @@ _PID_INPUT_ORDER = [ActuatorInput.POSITION, ActuatorInput.VELOCITY, ActuatorInpu
 
 
 class ActuatorPid(ActuatorAudibleBase):
-    """
-    This element creates a PID controller with position and velocity setpoint inputs on a single force output, with optional integral action and feedforward. With the default input signature `[pos, vel]` the force is kp * (u_pos - l) + kv * (u_vel - v)` where `l, v` are the actuator length and velocity; with a zero velocity setpoint this is identical to `position`. The input signature is any subset of `[pos, vel, ff]`, selected by input`: an absent setpoint input is fixed at zero, and the `ff` input adds a feedforward force. Integral action is enabled by `ki`: the position error is integrated in `act` and contributes `ki * act` to the force, with anti-windup clamping by `imax`. `slewmax` limits the rate of change of the effective position setpoint. Each of these features, when enabled, adds one activation state, in the order `[slew, integral]`.
+    """This element creates a PID controller with position and velocity setpoint inputs on a single force output, with optional integral action and feedforward. With the default input signature `[pos, vel]` the force is kp * (u_pos - l) + kv * (u_vel - v)` where `l, v` are the actuator length and velocity; with a zero velocity setpoint this is identical to `position`. The input signature is any subset of `[pos, vel, ff]`, selected by input`: an absent setpoint input is fixed at zero, and the `ff` input adds a feedforward force. Integral action is enabled by `ki`: the position error is integrated in `act` and contributes `ki * act` to the force, with anti-windup clamping by `imax`. `slewmax` limits the rate of change of the effective position setpoint. Each of these features, when enabled, adds one activation state, in the order `[slew, integral]`.
 
     The underlying general attributes are set as follows:
 
@@ -90,8 +91,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def dyntype(self) -> Literal[DynType.NONE, DynType.PID]:
-        """
-        Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
+        """Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
 
         !!! note "Included for reference only"
         """
@@ -99,8 +99,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def gaintype(self) -> Literal[GainType.PID]:
-        """
-        The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
+        """The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
 
         !!! note "Included for reference only"
         """
@@ -108,8 +107,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def biastype(self) -> Literal[BiasType.AFFINE]:
-        """
-        The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
+        """The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
 
         !!! note "Included for reference only"
         """
@@ -117,8 +115,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def dynprm(self) -> Vec3:
-        """
-        Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -128,8 +125,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def gainprm(self) -> Vec3:
-        """
-        Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -137,8 +133,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @property
     def biasprm(self) -> Vec3:
-        """
-        Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -146,6 +141,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_gains(self) -> Self:
+        """Rejects giving both `kv` and `dampratio`, or a negative value."""
         if self.kv != 0 and self.dampratio != 0:
             msg = "kv and dampratio are mutually exclusive"
             logger.error(msg)
@@ -154,9 +150,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_input(self) -> Self:
-        """
-        Enforce Section 2.5 of the tech note: `input` is an ordered, deduplicated subset of [pos, vel, ff].
-        """
+        """Enforce Section 2.5 of the tech note: `input` is an ordered, deduplicated subset of [pos, vel, ff]."""
         if not self.input:
             msg = "input must not be empty."
             logger.error(msg)
@@ -178,6 +172,7 @@ class ActuatorPid(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_integral_action(self) -> Self:
+        """Requires a position input when there is integral action."""
         if self.ki != 0 and ActuatorInput.POSITION not in self.input:
             msg = (
                 "ki requires 'pos' in input: the integrator accumulates position error."

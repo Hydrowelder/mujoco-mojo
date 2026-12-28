@@ -1,3 +1,5 @@
+"""What both kinds of tendon have in common."""
+
 from __future__ import annotations
 
 from abc import ABC

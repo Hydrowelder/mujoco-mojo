@@ -172,6 +172,16 @@ repos:
         args: [--fix]
       # Run the formatter.
       - id: ruff-format
+  - repo: local
+    hooks:
+      - id: attribute-docstrings
+        name: Every class attribute has a docstring
+        # Ruff has no rule for this. stdlib only, so pre-commit's own python is enough
+        entry: python scripts/check_attribute_docstrings.py
+        language: python
+        files: ^(src|scripts)/.*\.py$
+        pass_filenames: false
+        stages: [pre-commit]
   - repo: https://github.com/astral-sh/uv-pre-commit
     # uv version.
     rev: 0.11.21

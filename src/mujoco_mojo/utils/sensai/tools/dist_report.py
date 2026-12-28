@@ -1,5 +1,4 @@
-"""
-What SensAI can say about a job's input distributions and what each trial drew from them: the distributions themselves, one trial's draws, and the trials that drew an input far from its middle.
+"""What SensAI can say about a job's input distributions and what each trial drew from them: the distributions themselves, one trial's draws, and the trials that drew an input far from its middle.
 
 Each function reads the job's saved distributions and the trials' saved draws through `trial_dists.py`, the same code the Dojo's distributions panel uses, so SensAI and the panel cannot disagree on a draw, its unit or its z-score. Every function returns words, or for `trials_beyond` the trial numbers the plot agent pins, so the model never retypes a number it looked up.
 
@@ -49,7 +48,9 @@ class Draw(BaseModel):
     """One trial's draw of one input, and how far out it is."""
 
     trial: int
+    """The trial number."""
     value: float
+    """The value drawn."""
     sigmas: float
     """Signed distance from the middle of the distribution, in standard deviations."""
 
@@ -58,7 +59,9 @@ class Outliers(BaseModel):
     """The trials that drew an input at least some distance from its middle."""
 
     name: str
+    """The input's name."""
     dist_type: str
+    """The kind of distribution."""
     unit: str
     """The unit the distribution was declared in, empty when it has none."""
     exact: bool
@@ -66,6 +69,7 @@ class Outliers(BaseModel):
     drawn: int
     """How many trials have a numeric draw of this input."""
     beyond: list[Draw]
+    """The draws that are far out."""
 
 
 def _dists(job: JobStatus) -> stochas.DistributionDict | str:
@@ -193,10 +197,13 @@ def _sigmas(dist: stochas.AnyDist, value: float) -> float | None:
 
 
 def find_outliers(job: JobStatus, name: str, min_sigma: float) -> Outliers | str:
-    """
-    The trials that drew the input `name` (its name or part of it) at least `min_sigma` standard deviations from the middle of its distribution, or the sentence that says why there is nothing to give.
+    """The trials that drew the input `name` (its name or part of it) at least `min_sigma` standard deviations from the middle of its distribution.
 
     Every trial's saved draws are read, so call it off the event loop.
+
+    Returns:
+        The outliers, or the sentence that says why there is nothing to give.
+
     """
     if not math.isfinite(min_sigma) or min_sigma <= 0:
         return f"min_sigma must be a number above 0, such as 2, not {min_sigma}."

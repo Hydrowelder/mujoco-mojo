@@ -1,3 +1,5 @@
+"""The viewers Reloaded can show a model in."""
+
 from .base import ConnectionInfo, OnReloadCallback, ViewerBackend, ViewerControls
 from .opengl import OpenGLBackend
 from .studio import (

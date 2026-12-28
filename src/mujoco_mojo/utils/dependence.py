@@ -1,5 +1,4 @@
-"""
-Whether one column of numbers depends on another in any way, by the Hilbert-Schmidt independence criterion (HSIC) of their ranks, with Gaussian kernels and the gamma approximation of what chance gives (Gretton et al., 2008).
+"""Whether one column of numbers depends on another in any way, by the Hilbert-Schmidt independence criterion (HSIC) of their ranks, with Gaussian kernels and the gamma approximation of what chance gives (Gretton et al., 2008).
 
 A rank correlation sees only one column rise or fall with another. This also sees a best value in the middle, a change in scatter alone, and failures at both ends of an input.
 """
@@ -91,14 +90,16 @@ def _compare(first: _Kernel, second: _Kernel) -> AnyEffect:
 def any_effects(
     inputs: Sequence[ArrayLike], output: ArrayLike
 ) -> list[AnyEffect | None]:
-    """
-    How much `output` depends on each of `inputs`, in their order.
+    """How much `output` depends on each of `inputs`, in their order.
 
     Each uses the rows where both it and `output` are finite, and is `None` with fewer than `MIN_TRIALS` of them or when either never changes.
 
     Args:
         inputs: Columns of numbers, each as long as `output`.
         output: The column they are compared with.
+
+    Returns:
+        The effect of each input, or `None`.
 
     """
     up = np.asarray(output, dtype=np.float64)

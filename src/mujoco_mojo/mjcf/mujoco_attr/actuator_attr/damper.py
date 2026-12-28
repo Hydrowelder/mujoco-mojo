@@ -1,3 +1,5 @@
+"""The `<damper>` actuator."""
+
 from __future__ import annotations
 
 from typing import Literal, Self
@@ -15,8 +17,9 @@ __all__ = ["ActuatorDamper"]
 
 
 class ActuatorDamper(ActuatorBase):
-    """
-    This element is an active damper which produces a force proportional to both velocity and control: `F = - kv * velocity * control`, where `kv` must be nonnegative. `ctrlrange` is required and must also be nonnegative. When using this actuator, it is recommended to use the implicitfast or implicit integrators. The underlying general attributes are set as follows:
+    """This element is an active damper which produces a force proportional to both velocity and control: `F = - kv * velocity * control`, where `kv` must be nonnegative.
+
+    `ctrlrange` is required and must also be nonnegative. When using this actuator, it is recommended to use the implicitfast or implicit integrators. The underlying general attributes are set as follows:
 
     !!! note
         These general attributes are accessible via their respective properties for reference.
@@ -52,6 +55,7 @@ class ActuatorDamper(ActuatorBase):
     @field_validator("ctrllimited")
     @classmethod
     def validate_ctrllimited(cls, v: ActuatorControlLimited) -> ActuatorControlLimited:
+        """Rejects turning off the control limit, which a damper always has."""
         if v is not ActuatorControlLimited.TRUE:
             msg = "ctrllimited is always true for a damper"
             logger.error(msg)
@@ -60,8 +64,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def dyntype(self) -> Literal[DynType.NONE]:
-        """
-        Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
+        """Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
 
         !!! note "Included for reference only"
         """
@@ -69,8 +72,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def gaintype(self) -> Literal[GainType.AFFINE]:
-        """
-        The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
+        """The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
 
         !!! note "Included for reference only"
         """
@@ -78,8 +80,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def biastype(self) -> Literal[BiasType.NONE]:
-        """
-        The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
+        """The gain and bias together determine the output of the force generation mechanism, which is currently assumed to be affine. As already explained in Actuation model, the general formula is: scalar_force = gain_term * (act or ctrl) + bias_term. The formula uses the activation state when present, and the control otherwise.
 
         !!! note "Included for reference only"
         """
@@ -87,8 +88,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def dynprm(self) -> Vec3:
-        """
-        Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -96,8 +96,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def gainprm(self) -> Vec3:
-        """
-        Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -105,8 +104,7 @@ class ActuatorDamper(ActuatorBase):
 
     @property
     def biasprm(self) -> Vec3:
-        """
-        Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -114,6 +112,7 @@ class ActuatorDamper(ActuatorBase):
 
     @model_validator(mode="after")
     def validate_position(self) -> Self:
+        """Rejects a negative `kv` or control range."""
         if self.kv < 0:
             msg = "kv cannot be negative"
             logger.error(msg)

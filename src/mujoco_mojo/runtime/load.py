@@ -1,3 +1,5 @@
+"""Forces and torques applied to a model while it runs."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -133,6 +135,7 @@ class Load(MojoBaseModel, ABC):
         return []
 
     def register_to_rm(self, runtime_manager: RuntimeManager | None = None) -> Self:
+        """Adds the load to a runtime manager, the current one by default."""
         from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 
         (runtime_manager or RuntimeManager.current()).add_load(self)
@@ -143,6 +146,7 @@ class SiteLoad(Load):
     """Abstract base for Cartesian-space forcing functions applied at a named site. Subclass and implement `calculate()` to return (force_world, torque_world); the base class handles `mj_applyFT`, telemetry, and visualization."""
 
     evaluated_per_stage: ClassVar[bool] = True
+    """Whether the load is worked out at every integrator stage."""
 
     action_site: AnySite
     """Site where the force is applied. Its parent body receives the generalized force."""
@@ -175,6 +179,7 @@ class SiteLoad(Load):
     """Visualization color settings, loaded from user settings on resolve."""
 
     def handle_inactive(self) -> None:
+        """Clears the last applied force and torque."""
         # [3] is magnitude
         if not np.isclose(0, self._last_f[3] + self._last_t[3]):
             self._last_f = np.zeros(4)
@@ -197,8 +202,7 @@ class SiteLoad(Load):
 
     @abstractmethod
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Calculate the force for the timestep.
+        """Calculate the force for the timestep.
 
         Args:
             state: The paired MuJoCo model and data instance.
@@ -209,13 +213,13 @@ class SiteLoad(Load):
         """
 
     def apply_load(self, state: MjState) -> None:
+        """Applies the load at the action site."""
         self._apply_at_action_site(state)
 
     def _apply_at_action_site(
         self, state: MjState
     ) -> tuple[np.ndarray, np.ndarray] | None:
-        """
-        Evaluates `calculate()`, remembers the result for telemetry and visuals, and applies it at the action site.
+        """Evaluates `calculate()`, remembers the result for telemetry and visuals, and applies it at the action site.
 
         Returns:
             The force and torque in the world frame, so a subclass that applies a reaction does not read them back, or `None` when the load is inactive.
@@ -253,8 +257,7 @@ class SiteLoad(Load):
         channels: list[Literal["force", "torque"]]
         | dict[Literal["force", "torque"], MetadataLike | None] = ["force", "torque"],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel  | Description                        | Type |
         |:---------|:-----------------------------------|:-----|
@@ -404,6 +407,7 @@ class PointToPointForce(SiteLoad):
         return self
 
     def apply_load(self, state: MjState) -> None:
+        """Applies the force to both ends of the line between the sites."""
         applied = self._apply_at_action_site(state)
         if applied is None:
             return
@@ -450,6 +454,7 @@ class PointToPointForce(SiteLoad):
         return visuals
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """The force and torque along the line between the sites."""
         dr_world = self.action_site.rt_displacements(self.xtion_site, state)
         dist = norm(dr_world)
         unit_vec = dr_world / dist if dist > 1e-9 else np.zeros(3)
@@ -541,9 +546,7 @@ class PointToPointForce(SiteLoad):
         damping: float | NamedValue[float] = 0.0,
         rest_length: float = 0.0,
     ) -> Self:
-        """
-        Creates a spring-damper that only acts when compressed (dist < rest_length). Useful for bumpers, feet, push-off springs, or end-stops.
-        """
+        """Creates a spring-damper that only acts when compressed (dist < rest_length). Useful for bumpers, feet, push-off springs, or end-stops."""
 
         def logic(ud: UserData | None, state: MjState) -> float:
             dist, vel = _distance_and_speed(action_site, xtion_site, state)
@@ -568,9 +571,7 @@ class PointToPointForce(SiteLoad):
         damping: float | NamedValue[float] = 0.0,
         rest_length: float = 0.0,
     ) -> Self:
-        """
-        Creates a spring-damper that only acts when extended (dist > rest_length). Useful for cables, bungees, or tendons.
-        """
+        """Creates a spring-damper that only acts when extended (dist > rest_length). Useful for cables, bungees, or tendons."""
 
         def logic(ud: UserData | None, state: MjState) -> float:
             dist, vel = _distance_and_speed(action_site, xtion_site, state)
@@ -593,11 +594,13 @@ class BodyReactionForce(SiteLoad):
     """Body that receives the reaction force. When None, no reaction is applied and the force acts on the world."""
 
     def resolve_ids(self, state: MjState) -> None:
+        """Looks up the ids of the sites and bodies."""
         super().resolve_ids(state)
         if self.xtion_body:
             self.xtion_body.get_id(state.model)
 
     def apply_load(self, state: MjState) -> None:
+        """Applies the load and its reaction on the other body."""
         applied = self._apply_at_action_site(state)
         if applied is None or self.xtion_body is None:
             return
@@ -674,6 +677,7 @@ class ScalarForce(BodyReactionForce):
     """Callable (user_data, state) -> signed force magnitude (N). Positive is along the site's +X axis."""
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """A force along the action site's x axis."""
         unit_vec = self.action_site.rt_xmat(state)[:, 0]
         mag = self.scalar_func(self.user_data, state)
         return unit_vec * mag, np.zeros(3)
@@ -686,6 +690,7 @@ class ScalarTorque(BodyReactionForce):
     """Callable (user_data, state) -> signed torque magnitude. Positive follows the right-hand rule about the site's +X axis."""
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """A torque about the action site's x axis."""
         unit_vec = self.action_site.rt_xmat(state)[:, 0]
         mag = self.scalar_func(self.user_data, state)
         return np.zeros(3), unit_vec * mag
@@ -704,6 +709,7 @@ class VectorForce(BodyReactionForce):
     """Callable (user_data, state) -> Z-axis force component (N)."""
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """The force from its three component functions."""
         ud = self.user_data
         f_raw = np.array(
             [
@@ -728,6 +734,7 @@ class VectorTorque(BodyReactionForce):
     """Callable (user_data, state) -> Z-axis torque component."""
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """The torque from its three component functions."""
         ud = self.user_data
         t_raw = np.array(
             [
@@ -743,6 +750,7 @@ class GeneralLoad(VectorForce, VectorTorque):
     """Full 6-DOF force and torque with independent callables for each component. Combines `VectorForce` and `VectorTorque` into a single load."""
 
     def calculate(self, state: MjState) -> tuple[np.ndarray, np.ndarray]:
+        """The force and torque from their component functions."""
         ud = self.user_data
         f_raw = np.array(
             [
@@ -767,6 +775,7 @@ class JointLoad(Load):
     """Abstract base for loads applied directly in generalized-coordinate (joint) space via `qfrc_applied`. Subclass and implement `apply_load()`."""
 
     evaluated_per_stage: ClassVar[bool] = True
+    """Whether the load is worked out at every integrator stage."""
 
     joint: Joint
     """The MJCF joint this load acts on."""
@@ -812,8 +821,7 @@ class JointLoad(Load):
 
 
 class JointFriction(JointLoad):
-    """
-    Joint friction with a pluggable formulation; use the class-method factories to construct.
+    """Joint friction with a pluggable formulation; use the class-method factories to construct.
 
     Works for hinge, slide, and ball joints. The `friction_func` receives the full generalized velocity vector for the joint's DOFs and returns a generalized force vector of the same length. All built-in formulations use the velocity magnitude as the scalar speed and apply the resulting force magnitude along `-vel/|vel|`, so they generalize naturally to multi-DOF joints. Use a `NamedValue` inside the closure to make parameters mutable at runtime.
     """
@@ -854,8 +862,7 @@ class JointFriction(JointLoad):
         signal_manager: SignalManager | None = None,
         metadata: MetadataOverrides | None = None,
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel    | Description                                       | Type |
         |:-----------|:--------------------------------------------------|:-----|
@@ -921,8 +928,7 @@ class JointFriction(JointLoad):
         joint: Joint,
         magnitude: float | NamedValue[float],
     ) -> Self:
-        """
-        Constant-magnitude Coulomb (dry) friction opposing motion. Zero force at standstill. Good for brake pads, dry contacts, and cable friction.
+        """Constant-magnitude Coulomb (dry) friction opposing motion. Zero force at standstill. Good for brake pads, dry contacts, and cable friction.
 
         "Simple" because the magnitude is a fixed number you choose, not derived from any actual load on the joint. See `karnopp` for friction that responds to the joint's real bearing/pin reaction load.
 
@@ -930,6 +936,9 @@ class JointFriction(JointLoad):
             name (str): Load name used for telemetry column labeling.
             joint (Joint): The MJCF joint to act on (slide, hinge, or ball).
             magnitude (float | NamedValue[float]): Friction force or torque magnitude. Accepts `NamedValue[float]` for runtime mutation.
+
+        Returns:
+            The load.
 
         """
 
@@ -948,13 +957,15 @@ class JointFriction(JointLoad):
         joint: Joint,
         damping: float | NamedValue[float],
     ) -> Self:
-        """
-        Velocity-proportional viscous damping. Force is continuous through zero with no discontinuity at standstill. Good for grease-lubricated joints and fluid drag.
+        """Velocity-proportional viscous damping. Force is continuous through zero with no discontinuity at standstill. Good for grease-lubricated joints and fluid drag.
 
         Args:
             name (str): Load name used for telemetry column labeling.
             joint (Joint): The MJCF joint to act on (slide, hinge, or ball).
             damping (float | NamedValue[float]): Damping coefficient (force per velocity, or torque per angular velocity). Accepts `NamedValue[float]` for runtime mutation.
+
+        Returns:
+            The load.
 
         """
 
@@ -971,8 +982,7 @@ class JointFriction(JointLoad):
         coulomb: float | NamedValue[float],
         viscous: float | NamedValue[float],
     ) -> Self:
-        """
-        Coulomb and viscous friction combined, both at fixed magnitudes you choose. Constant sliding friction plus a velocity-proportional drag term.
+        """Coulomb and viscous friction combined, both at fixed magnitudes you choose. Constant sliding friction plus a velocity-proportional drag term.
 
         "Simple" because neither term is derived from any actual load on the joint. See `karnopp` for friction that responds to the joint's real bearing/pin reaction load.
 
@@ -981,6 +991,9 @@ class JointFriction(JointLoad):
             joint (Joint): The MJCF joint to act on (slide, hinge, or ball).
             coulomb (float | NamedValue[float]): Coulomb friction force or torque magnitude. Accepts `NamedValue[float]` for runtime mutation.
             viscous (float | NamedValue[float]): Viscous damping coefficient (force per velocity, or torque per angular velocity). Accepts `NamedValue[float]` for runtime mutation.
+
+        Returns:
+            The load.
 
         """
 
@@ -1003,8 +1016,7 @@ class JointFriction(JointLoad):
         stribeck_velocity: float | NamedValue[float],
         viscous: float | NamedValue[float] = 0.0,
     ) -> Self:
-        """
-        Full Stribeck friction model, at fixed magnitudes you choose. Friction peaks at standstill, drops to the kinetic level as motion begins, then rises with speed. Best for brake and clutch models where stick-slip matters.
+        """Full Stribeck friction model, at fixed magnitudes you choose. Friction peaks at standstill, drops to the kinetic level as motion begins, then rises with speed. Best for brake and clutch models where stick-slip matters.
 
         F = -(coulomb + (static - coulomb) * exp(-|v| / stribeck_velocity) + viscous * |v|) * v / |v|
 
@@ -1015,6 +1027,9 @@ class JointFriction(JointLoad):
             static (float | NamedValue[float]): Peak static friction force or torque at zero velocity. Must be >= `coulomb`. Accepts `NamedValue[float]`.
             stribeck_velocity (float | NamedValue[float]): Characteristic velocity at which friction transitions from static to kinetic. Smaller values give a sharper transition. Accepts `NamedValue[float]`.
             viscous (float | NamedValue[float], optional): Velocity-proportional damping (force per velocity, or torque per angular velocity). Defaults to 0. Accepts `NamedValue[float]`.
+
+        Returns:
+            The load.
 
         """
 
@@ -1039,8 +1054,9 @@ class JointFriction(JointLoad):
         velocity_threshold: float | NamedValue[float],
         viscous: float | NamedValue[float] = 0.0,
     ) -> Self:
-        """
-        Karnopp friction whose normal force is the joint's actual bearing/pin reaction load (`Joint.rt_bearing_load`), not a fixed magnitude. Responds to ordinary side loads (e.g. a body's weight pressing on a hinge pin, or a side load on a slider) not just a number you pick. Properly distinguishes "stuck" from "sliding" instead of picking a coefficient based on speed alone:
+        """Karnopp friction whose normal force is the joint's actual bearing/pin reaction load (`Joint.rt_bearing_load`), not a fixed magnitude.
+
+        Responds to ordinary side loads (e.g. a body's weight pressing on a hinge pin, or a side load on a slider) not just a number you pick. Properly distinguishes "stuck" from "sliding" instead of picking a coefficient based on speed alone:
 
         - Sliding (`|v| >= velocity_threshold`): ordinary kinetic Coulomb friction, `F = -mu_kinetic * bearing_load * v/|v|`, plus an optional `viscous` term.
         - Stuck (`|v| < velocity_threshold`): rather than picking a direction from a near-zero (and possibly noisy) velocity, friction is set to exactly cancel whatever other smooth force is currently acting on the joint (`qfrc_smooth`: passive + actuator + applied + bias), clamped to the static limit `mu_static * bearing_load`. If the driving force exceeds that limit the joint breaks away and friction saturates at the limit, opposing the driving force.
@@ -1056,6 +1072,9 @@ class JointFriction(JointLoad):
             mu_static (float | NamedValue[float]): Friction coefficient applied to the bearing load that the joint can hold against before breaking away. Accepts `NamedValue[float]`.
             velocity_threshold (float | NamedValue[float]): Speed below which the joint is considered stuck rather than sliding. Accepts `NamedValue[float]`.
             viscous (float | NamedValue[float], optional): Velocity-proportional damping added on top of the kinetic term while sliding. Defaults to 0. Accepts `NamedValue[float]`.
+
+        Returns:
+            The load.
 
         """
 
@@ -1134,8 +1153,7 @@ class ActuatorControl(Load):
         signal_manager: SignalManager | None = None,
         metadata: MetadataOverrides | None = None,
     ) -> None:
-        """
-        Registers the applied control value for logging under `Loads/<name>:ctrl`.
+        """Registers the applied control value for logging under `Loads/<name>:ctrl`.
 
         `ctrl`'s units depend on the driven actuator's transmission and `gear`/`dyntype` (the same ambiguity as `ActuatorBase.request()`'s `ctrl` channel), so no built-in metadata default is applied. Supply `metadata={"ctrl": {...}}` yourself if you know it.
 
@@ -1164,13 +1182,15 @@ class ActuatorControl(Load):
         actuator: ActuatorBase,
         value: float | NamedValue[float],
     ) -> Self:
-        """
-        Drives the actuator with a fixed set point.
+        """Drives the actuator with a fixed set point.
 
         Args:
             name (str): Load name used for telemetry column labeling.
             actuator (ActuatorBase): The MJCF actuator to drive.
             value (float | NamedValue[float]): Control value written to `mjData.ctrl` every timestep. Accepts `NamedValue[float]` for runtime mutation.
+
+        Returns:
+            The load.
 
         """
 
@@ -1181,8 +1201,7 @@ class ActuatorControl(Load):
 
 
 class ActuatorGroupControl(Load):
-    """
-    Drives several actuators' control inputs from one call each timestep, writing into `mjData.ctrl`.
+    """Drives several actuators' control inputs from one call each timestep, writing into `mjData.ctrl`.
 
     One `control_func` returns a value for every actuator, so work they share (a plan, a decision) is done once and the runtime makes one call where several `ActuatorControl`s would make one each. Each actuator still has a signal of its own: `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`, exactly as if it had its own `ActuatorControl` of that name. `active` switches the whole group. The controls are sampled once per step and held through it, also under RK4.
     """
@@ -1238,8 +1257,7 @@ class ActuatorGroupControl(Load):
         signal_manager: SignalManager | None = None,
         metadata: MetadataOverrides | None = None,
     ) -> None:
-        """
-        Registers each actuator's applied control value for logging under `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`.
+        """Registers each actuator's applied control value for logging under `Loads/<key>:ctrl`, where `<key>` is its key in `actuators`.
 
         `ctrl`'s units depend on the driven actuator's transmission and `gear`/`dyntype`, so no built-in metadata default is applied. Supply `metadata={"ctrl": {...}}` yourself if you know it. It applies to every actuator of the group.
 

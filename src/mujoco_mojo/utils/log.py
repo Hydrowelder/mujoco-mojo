@@ -1,3 +1,5 @@
+"""Logging to the terminal and to `mojo.log`."""
+
 import json
 import logging
 import os
@@ -27,15 +29,16 @@ mojo_theme = Theme(
 
 class MojoLogExtra(TypedDict, total=False):
     file_only: bool
+    """Keeps the record out of the terminal."""
     terminal_only: bool
+    """Keeps the record out of the log file."""
 
 
 _QUIET_IN_TERMINAL: set[str] = set()
 
 
 def quiet_in_terminal(name: str) -> None:
-    """
-    Sends what the logger `name`, and every logger under it, logs below WARNING to the log file only, out of the terminal and Reloaded's log pane. Its warnings and errors still show.
+    """Sends what the logger `name`, and every logger under it, logs below WARNING to the log file only, out of the terminal and Reloaded's log pane. Its warnings and errors still show.
 
     For loggers whose lines only help when looking into a problem afterwards, such as SensAI's tool calls and the HTTP requests to its models.
     """
@@ -86,6 +89,7 @@ class JsonLogFormatter(logging.Formatter):
 
 
 def get_logger(name: str) -> logging.Logger:
+    """A logger that stays silent until handlers are set up."""
     logger = logging.getLogger(name)
 
     if not logger.hasHandlers():
@@ -150,7 +154,7 @@ class SharedRotatingFileHandler(RotatingFileHandler):
 
 
 def setup_logger(
-    level=logging.INFO,
+    level: int | str = logging.INFO,
     terminal: bool = True,
     log_file: Path | str | None = Path("mojo.log"),
     max_bytes: int = 10 * 1024 * 1024,  # 10MB
@@ -207,8 +211,7 @@ def setup_logger(
 def get_trial_log_handler(
     log_file: Path | str, level: int | None = None, mode: str = "a"
 ) -> logging.FileHandler:
-    """
-    Creates a file handler using the standard mojo log format for per-trial logging.
+    """Creates a file handler using the standard mojo log format for per-trial logging.
 
     The returned handler is not attached to any logger. Attach it to the root
     logger (and remove/close it afterwards) to capture logs for a single trial.
@@ -218,6 +221,9 @@ def get_trial_log_handler(
         level: Optional minimum level for this handler.
         mode: File open mode, passed straight to `logging.FileHandler`. Use "a" (default) to
             append across repeated writes to the same file, or "w" to truncate and overwrite.
+
+    Returns:
+        The handler.
 
     """
     log_file = Path(log_file)
@@ -232,8 +238,7 @@ def get_trial_log_handler(
 
 
 def worker_init(queue: Any, level: int) -> None:
-    """
-    Initializes the worker process logger to match the parent's state.
+    """Initializes the worker process logger to match the parent's state.
 
     This is used for logging with multiprocessing.
     """

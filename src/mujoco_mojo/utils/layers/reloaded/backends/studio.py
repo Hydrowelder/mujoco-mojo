@@ -1,9 +1,10 @@
+"""MuJoCo Studio as a backend."""
+
 from __future__ import annotations
 
 import contextlib
 import getpass
 import importlib
-import importlib.util
 import io
 import logging
 import socket
@@ -112,8 +113,7 @@ class _ForwardToRoot(logging.Handler):
 
 
 def route_web_server_logs() -> None:
-    """
-    Has the browser viewer's server log through Reloaded's own logging, once the viewer is up.
+    """Has the browser viewer's server log through Reloaded's own logging, once the viewer is up.
 
     The server reports each browser that connects or leaves, and why one is turned away, but it does so with a handler fixed to the terminal's stdout. Under the terminal UI that writes over the screen, and the messages are never seen. This swaps it for one that forwards to the root logger, and turns the server's debug messages on, since those say why a page is refused or is still waiting for the UI. They are few: one or two per page.
 
@@ -139,8 +139,7 @@ def _listening(port: int) -> bool:
 
 @dataclass(eq=False)
 class StudioBackend:
-    """
-    MuJoCo Studio, in a native window or in a browser.
+    """MuJoCo Studio, in a native window or in a browser.
 
     Studio keeps its own copy of the model and data and shows what `sync` hands it, so unlike the classic viewer it never reads Mojo's data on its own. Mojo's runtime steps the physics, and this backend calls `sync` after steps and, when the runtime is not doing so, from a thread of its own, which keeps the viewer's buttons and camera alive. The viewer writes some things back into the data during `sync` (the Inspector's edits, dragging a body), so every `sync` and every step of the physics happens under one lock.
     """
@@ -156,6 +155,7 @@ class StudioBackend:
     gfx: StudioGraphics = StudioGraphics.DEFAULT
     """How the native window is drawn. The browser viewer ignores it."""
     title: str = "MuJoCo Mojo Reloaded"
+    """The title of the viewer's window."""
     studio: ReloadedStudioSettings = field(default_factory=ReloadedStudioSettings)
     """Which parts of Studio are showing when it opens."""
 
@@ -178,13 +178,16 @@ class StudioBackend:
     _warned_swap: bool = field(default=False, init=False, repr=False)
 
     def attach(self, controls: ViewerControls) -> None:
+        """Keeps the controls for the viewer's buttons."""
         self._controls = controls
 
     @property
     def failure(self) -> str | None:
+        """Why the viewer failed, if it did."""
         return self._failure
 
     def start(self, state: MjState) -> None:
+        """Opens the viewer on the model."""
         if self._controls is None:
             raise ViewerUnavailableError(
                 "The Studio viewer was started before it was given the controls it passes its buttons on to."
@@ -271,6 +274,7 @@ class StudioBackend:
         raise ViewerUnavailableError(f"The Studio viewer could not start: {reason}")
 
     def close(self) -> None:
+        """Stops the viewer."""
         self._stopping.set()
         thread, self._pump_thread = self._pump_thread, None
         if thread is not None and thread is not threading.current_thread():
@@ -283,6 +287,7 @@ class StudioBackend:
                 self._fail(e)
 
     def is_running(self) -> bool:
+        """Whether the viewer is open and working."""
         handle = self._handle
         if handle is None or self._failure is not None:
             return False
@@ -299,6 +304,7 @@ class StudioBackend:
         logger.debug("The Studio viewer failed", exc_info=error)
 
     def on_reload(self, state: MjState) -> None:
+        """Shows a newly built model."""
         handle = self._handle
         if handle is None or self._failure is not None:
             return
@@ -317,6 +323,7 @@ class StudioBackend:
     def sync_hook(
         self, state: MjState, arrows: list[ArrowConfig], lines: list[LineConfig]
     ) -> None:
+        """Draws a step's arrows and lines and syncs the viewer."""
         handle = self._handle
         if (
             handle is None
@@ -355,6 +362,7 @@ class StudioBackend:
             )
 
     def pump(self) -> None:
+        """Keeps the viewer up to date while no run is stepping."""
         state = self._state
         if state is not None:
             self._sync(state)
@@ -372,11 +380,13 @@ class StudioBackend:
 
     @property
     def viewer_lock(self) -> Callable[[], AbstractContextManager[Any]] | None:
+        """The lock that guards the viewer's data."""
         # what the viewer writes back into the data happens during a sync, so a step of the physics must
         # not overlap one
         return self._hold
 
     def connection_info(self) -> ConnectionInfo | None:
+        """How to reach the browser viewer."""
         if not self.web or self._chosen_port is None:
             return None
         port = self._chosen_port

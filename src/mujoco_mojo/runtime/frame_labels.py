@@ -715,8 +715,7 @@ def draw_labels(
     labels: Sequence[LabelConfig],
     locate: Callable[[Traceable | Vec3], tuple[float, float] | None],
 ) -> np.ndarray:
-    """
-    Returns a copy of `frame` with `labels` drawn on it in order, or `frame` itself when there is nothing to draw.
+    """Returns a copy of `frame` with `labels` drawn on it in order, or `frame` itself when there is nothing to draw.
 
     `locate` gives the pixel that a label's `follow` target is at, or `None` when it cannot be seen.
     """

@@ -1,3 +1,5 @@
+"""The sensor provided by a plugin."""
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.typing import Name
@@ -20,6 +22,7 @@ class SensorPlugin(SensorBase, Plugin):
     )
 
     non_xml_fields = ("noise",)  # plugin sensors define their own noise model
+    """The fields that are not written to the XML."""
 
     objtype: str | None = None
     """Type of MuJoCo object attached to this sensor."""

@@ -1,3 +1,5 @@
+"""The signal filters the Dojo and DataFrames apply."""
+
 from __future__ import annotations
 
 import math
@@ -78,47 +80,89 @@ __all__ = [
 
 
 class FilterType(StrEnum):
+    """The kind of a filter."""
+
     # each value, which is what gets saved, is the member's name in lowercase
     SCALE = auto()
+    """Multiply and offset."""
     ABSOLUTE_VALUE = auto()
+    """Absolute value."""
     DERIVATIVE = auto()
+    """Rate of change."""
     INTEGRAL = auto()
+    """Running integral."""
     LOW_PASS = auto()
+    """Exponential low pass."""
     HIGH_PASS = auto()
+    """Exponential high pass."""
     CLIP = auto()
+    """Limit to a range."""
     ROLLING_MEAN = auto()
+    """Moving average."""
     TARING = auto()
+    """Subtract the first value."""
     DEADBAND = auto()
+    """Zero out small values."""
     WRAP = auto()
+    """Wrap into a range."""
     MEDIAN = auto()
+    """Moving median."""
     NORMALIZE = auto()
+    """Scale to the range 0 to 1."""
     SAVITZKY_GOLAY = auto()
+    """Savitzky-Golay smoothing."""
     FREQUENCY_FILTER = auto()
+    """Filter by cutoff frequency."""
     GAUSSIAN = auto()
+    """Gaussian smoothing over time."""
     HAMPEL = auto()
+    """Replace outliers."""
     DETREND = auto()
+    """Remove a trend."""
     ROLLING_STAT = auto()
+    """Moving statistic."""
     UNIT = auto()
+    """Convert units."""
     ROTATION = auto()
+    """Rotate vectors into a frame."""
     TRANSLATION = auto()
+    """Move positions to an origin."""
     LOG = auto()
+    """Logarithm."""
     EXP = auto()
+    """Exponential."""
     POWER = auto()
+    """Raise to a power."""
     ROUND = auto()
+    """Round."""
     TRIG = auto()
+    """Trigonometric function."""
     SIGN = auto()
+    """Sign of each value."""
     COMPARISON = auto()
+    """Compare with a threshold."""
     STAT_MAX = auto()
+    """Maximum."""
     STAT_MIN = auto()
+    """Minimum."""
     STAT_MEAN = auto()
+    """Mean."""
     STAT_MEDIAN = auto()
+    """Median."""
     STAT_MODE = auto()
+    """Mode."""
     STAT_STANDARD_DEVIATION = auto()
+    """Standard deviation."""
     STAT_FIRST = auto()
+    """First value."""
     STAT_LAST = auto()
+    """Last value."""
     SORT = auto()
+    """Sort the values."""
     REVERSE = auto()
+    """Reverse the values."""
     TRIM = auto()
+    """Remove samples."""
 
 
 # which suffixes make up each kind of column a filter's field can name
@@ -146,6 +190,7 @@ class BaseFilter(ABC, BaseModel):
         use_attribute_docstrings=True,
     )
     category: ClassVar[str] = "Misc"
+    """The heading the filter is listed under."""
 
     enabled: bool = True
     """Whether this filter step is active."""
@@ -168,10 +213,13 @@ class BaseFilter(ABC, BaseModel):
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
-        """
-        Override for filters that need access to other columns.
+        """Override for filters that need access to other columns.
+
         Receives the current (already-transformed) series and the original dataframe.
-        Return None to fall back to apply(expr).
+
+        Returns:
+            The filtered series, or None to fall back to apply(expr).
+
         """
         return None
 
@@ -191,6 +239,7 @@ class ScaleFilter(BaseFilter):
     """Applies a linear transformation: (value * factor) + offset."""
 
     category: ClassVar[str] = "Arithmetic"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.SCALE] = FilterType.SCALE
     """The discriminator type for Pydantic."""
@@ -202,6 +251,7 @@ class ScaleFilter(BaseFilter):
     """Additive constant applied after scaling."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Multiplies by the factor and adds the offset."""
         return (expr * self.factor) + self.offset
 
 
@@ -209,21 +259,24 @@ class AbsoluteValueFilter(BaseFilter):
     """Rectifies the signal by taking the magnitude of every sample."""
 
     category: ClassVar[str] = "Arithmetic"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.ABSOLUTE_VALUE] = FilterType.ABSOLUTE_VALUE
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the absolute value."""
         return expr.abs()
 
 
 class DerivativeFilter(BaseFilter):
-    """
-    Computes the numerical rate of change using central differences.
+    """Computes the numerical rate of change using central differences.
+
     Useful for deriving velocity from position or acceleration from velocity.
     """
 
     category: ClassVar[str] = "Calculus"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.DERIVATIVE] = FilterType.DERIVATIVE
     """The discriminator type for Pydantic."""
@@ -235,11 +288,13 @@ class DerivativeFilter(BaseFilter):
     """Optional column to differentiate with respect to instead of a fixed dt. The result is missing where it is not moving."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, including time."""
         read = super().columns_read(column)
         # the two rates are taken over time
         return [*read, TIME_COLUMN_NAME] if read else read
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Differentiates with the fixed time step."""
         return expr.map_batches(
             lambda signal: derivative(signal, dt=self.dt), return_dtype=pl.Float64
         )
@@ -247,6 +302,7 @@ class DerivativeFilter(BaseFilter):
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Differentiates with respect to another column."""
         if not self.wrt_col or self.wrt_col not in df.columns:
             return None
         time = df.get_column(TIME_COLUMN_NAME, default=None)
@@ -254,12 +310,13 @@ class DerivativeFilter(BaseFilter):
 
 
 class IntegralFilter(BaseFilter):
-    """
-    Computes the area under the signal using the trapezoidal rule.
+    """Computes the area under the signal using the trapezoidal rule.
+
     Useful for deriving position from velocity or calculating energy.
     """
 
     category: ClassVar[str] = "Calculus"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.INTEGRAL] = FilterType.INTEGRAL
     """The discriminator type for Pydantic."""
@@ -271,6 +328,7 @@ class IntegralFilter(BaseFilter):
     """Optional column to integrate with respect to instead of a fixed dt."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Integrates with the fixed time step."""
         return expr.map_batches(
             lambda signal: integral(signal, dt=self.dt), return_dtype=pl.Float64
         )
@@ -278,18 +336,20 @@ class IntegralFilter(BaseFilter):
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Integrates with respect to another column."""
         if not self.wrt_col or self.wrt_col not in df.columns:
             return None
         return integral(series, wrt=df[self.wrt_col])
 
 
 class LowPassFilter(BaseFilter):
-    """
-    Applies a 1st-order Exponential Moving Average (EMA) to smooth the signal.
+    """Applies a 1st-order Exponential Moving Average (EMA) to smooth the signal.
+
     Effective for removing high-frequency noise while introducing slight phase lag.
     """
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.LOW_PASS] = FilterType.LOW_PASS
     """The discriminator type for Pydantic."""
@@ -298,16 +358,18 @@ class LowPassFilter(BaseFilter):
     """Smoothing factor (0 < alpha <= 1). Lower values result in heavier smoothing."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the exponentially weighted mean."""
         return expr.ewm_mean(alpha=self.alpha)
 
 
 class HighPassFilter(BaseFilter):
-    """
-    Removes low-frequency drift or steady-state offsets.
+    """Removes low-frequency drift or steady-state offsets.
+
     Implemented as the complement of the Exponential Moving Average.
     """
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.HIGH_PASS] = FilterType.HIGH_PASS
     """The discriminator type for Pydantic."""
@@ -316,6 +378,7 @@ class HighPassFilter(BaseFilter):
     """Smoothing factor used for the underlying low-pass component."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Subtracts the exponentially weighted mean."""
         # HighPass = Original - LowPass
         return expr - expr.ewm_mean(alpha=self.alpha)
 
@@ -324,6 +387,7 @@ class ClipFilter(BaseFilter):
     """Clamps the signal values within a specified range."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.CLIP] = FilterType.CLIP
     """The discriminator type for Pydantic."""
@@ -336,6 +400,7 @@ class ClipFilter(BaseFilter):
 
     @model_validator(mode="after")
     def validate_range(self) -> ClipFilter:
+        """Requires the minimum to be below the maximum."""
         if self.min is not None and self.max is not None:
             if self.min >= self.max:
                 raise ValueError(
@@ -344,6 +409,7 @@ class ClipFilter(BaseFilter):
         return self
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Limits the values to the range."""
         return expr.clip(lower_bound=self.min, upper_bound=self.max)
 
 
@@ -351,6 +417,7 @@ class RollingMeanFilter(BaseFilter):
     """Applies a sliding window average to the signal."""
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.ROLLING_MEAN] = FilterType.ROLLING_MEAN
     """The discriminator type for Pydantic."""
@@ -362,6 +429,7 @@ class RollingMeanFilter(BaseFilter):
     """If True, centers the window on the current sample to minimize phase lag."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the mean over a moving window."""
         return expr.rolling_mean(window_size=self.window, center=self.center)
 
 
@@ -369,11 +437,13 @@ class TaringFilter(BaseFilter):
     """Offsets the entire signal so that the first sample is zero."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.TARING] = FilterType.TARING
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Subtracts the first value."""
         return expr - expr.drop_nulls().first()
 
 
@@ -381,6 +451,7 @@ class DeadbandFilter(BaseFilter):
     """Suppresses noise around zero by forcing values below a threshold to zero."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.DEADBAND] = FilterType.DEADBAND
     """The discriminator type for Pydantic."""
@@ -389,16 +460,18 @@ class DeadbandFilter(BaseFilter):
     """Magnitude threshold; values where abs(x) <= threshold are set to 0."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Zeroes values within the threshold."""
         return pl.when(expr.abs() > self.threshold).then(expr).otherwise(0.0)
 
 
 class WrapFilter(BaseFilter):
-    """
-    Keeps circular data (like Euler angles or radians) within a specific range.
+    """Keeps circular data (like Euler angles or radians) within a specific range.
+
     Ensures continuity when a signal crosses the upper or lower boundary.
     """
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.WRAP] = FilterType.WRAP
     """The discriminator type for Pydantic."""
@@ -411,22 +484,25 @@ class WrapFilter(BaseFilter):
 
     @model_validator(mode="after")
     def validate_bound(self) -> Self:
+        """Requires the lower bound to be below the upper."""
         if self.lb > self.ub:
             raise ValueError("Wrap filter lower bound must be less than upper bound")
         return self
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Wraps the values into the range."""
         range_val = self.ub - self.lb
         return ((expr - self.lb) % range_val) + self.lb
 
 
 class RollingMedianFilter(BaseFilter):
-    """
-    Applies a sliding window median filter.
+    """Applies a sliding window median filter.
+
     Highly effective for removing impulse noise (spikes) without blurring edges.
     """
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.MEDIAN] = FilterType.MEDIAN
     """The discriminator type for Pydantic."""
@@ -435,6 +511,7 @@ class RollingMedianFilter(BaseFilter):
     """Size of the sliding window in samples."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the median over a moving window."""
         return expr.rolling_median(window_size=self.window, center=True)
 
 
@@ -442,21 +519,24 @@ class NormalizeFilter(BaseFilter):
     """Rescales the signal to the range [0, 1]."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.NORMALIZE] = FilterType.NORMALIZE
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Scales the values to the range 0 to 1."""
         return (expr - expr.min()) / (expr.max() - expr.min() + 1e-9)
 
 
 class SavitzkyGolayFilter(BaseFilter):
-    """
-    Applies a Savitzky-Golay smoothing filter by fitting a polynomial to the data.
+    """Applies a Savitzky-Golay smoothing filter by fitting a polynomial to the data.
+
     Preserves signal features (like peaks and transients) better than a simple moving average.
     """
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.SAVITZKY_GOLAY] = FilterType.SAVITZKY_GOLAY
     """The discriminator type for Pydantic."""
@@ -469,6 +549,7 @@ class SavitzkyGolayFilter(BaseFilter):
 
     @model_validator(mode="after")
     def validate_params(self) -> Self:
+        """Requires an odd window larger than the order."""
         if self.window % 2 == 0:
             raise ValueError("Savitzky-Golay window size must be odd.")
         if self.window <= self.order:
@@ -489,6 +570,7 @@ class SavitzkyGolayFilter(BaseFilter):
         return pl.Series(signal.name, result, dtype=pl.Float64).fill_nan(None)
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Fits a polynomial over a moving window."""
         return expr.map_batches(self._smooth, return_dtype=pl.Float64)
 
 
@@ -503,12 +585,13 @@ _FREQUENCY_MODES = Literal["low_pass", "high_pass", "band_pass", "band_stop"]
 
 
 class FrequencyFilter(BaseFilter):
-    """
-    Keeps or removes the frequencies of a signal above, below or between cutoffs given in Hz.
+    """Keeps or removes the frequencies of a signal above, below or between cutoffs given in Hz.
+
     A zero phase filter adds no lag, and one that is not runs once, as a controller's filter does.
     """
 
     category: ClassVar[str] = "Frequency"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.FREQUENCY_FILTER] = FilterType.FREQUENCY_FILTER
     """The discriminator type for Pydantic."""
@@ -532,14 +615,17 @@ class FrequencyFilter(BaseFilter):
     """If True, filters forwards and backwards so the result is not delayed, which doubles the steepness. If False, filters once, which delays the signal as a filter running in the simulation does."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, which is time."""
         return [TIME_COLUMN_NAME]
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Refuses, since the filter needs the time signal."""
         raise ValueError("It needs the time signal, so it works on a frame.")
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Filters by the cutoff frequency."""
         return frequency_filter(
             series,
             _time_of(df),
@@ -555,6 +641,7 @@ class GaussianFilter(BaseFilter):
     """Smooths the signal with a Gaussian of a width in seconds, which adds no lag or ringing."""
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.GAUSSIAN] = FilterType.GAUSSIAN
     """The discriminator type for Pydantic."""
@@ -563,14 +650,17 @@ class GaussianFilter(BaseFilter):
     """The standard deviation of the Gaussian in seconds. A sample is mostly the average of those within about twice this far."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, which is time."""
         return [TIME_COLUMN_NAME]
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Refuses, since the filter needs the time signal."""
         raise ValueError("It needs the time signal, so it works on a frame.")
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Smooths with a Gaussian window in time."""
         return gaussian(series, _time_of(df), self.width)
 
 
@@ -578,6 +668,7 @@ class HampelFilter(BaseFilter):
     """Replaces each outlier, such as a one-sample spike, with the median of the samples around it."""
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.HAMPEL] = FilterType.HAMPEL
     """The discriminator type for Pydantic."""
@@ -589,6 +680,7 @@ class HampelFilter(BaseFilter):
     """How many scaled median absolute deviations from the median a sample has to be to count as an outlier."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Replaces outliers with the window's median."""
         return expr.map_batches(
             lambda signal: hampel(signal, self.window, self.sigmas),
             return_dtype=pl.Float64,
@@ -599,6 +691,7 @@ class DetrendFilter(BaseFilter):
     """Removes a straight line, or a polynomial, fitted to the signal over time, such as a slow drift."""
 
     category: ClassVar[str] = "Smoothing"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.DETREND] = FilterType.DETREND
     """The discriminator type for Pydantic."""
@@ -607,9 +700,11 @@ class DetrendFilter(BaseFilter):
     """The degree of the polynomial: 0 removes the mean, 1 a line, 2 a parabola."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, which is time."""
         return [TIME_COLUMN_NAME]
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Removes the trend over the sample number."""
         return expr.map_batches(
             lambda signal: detrend(signal, None, self.order), return_dtype=pl.Float64
         )
@@ -617,6 +712,7 @@ class DetrendFilter(BaseFilter):
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Removes the trend over time."""
         return detrend(
             series, df.get_column(TIME_COLUMN_NAME, default=None), self.order
         )
@@ -626,6 +722,7 @@ class RollingStatFilter(BaseFilter):
     """Measures how much a signal is moving over a sliding window: its root mean square or its standard deviation."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.ROLLING_STAT] = FilterType.ROLLING_STAT
     """The discriminator type for Pydantic."""
@@ -643,6 +740,7 @@ class RollingStatFilter(BaseFilter):
     """If True, centers the window on the current sample."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes a statistic over a moving window."""
         if self.statistic == "std":
             return expr.rolling_std(window_size=self.window, center=self.center)
         squares = expr.pow(2).rolling_mean(window_size=self.window, center=self.center)
@@ -706,8 +804,8 @@ else:
 
 
 class UnitFilter(BaseFilter):
-    """
-    Unit conversion using Pint.
+    """Unit conversion using Pint.
+
     Ensures dimensional consistency and applies necessary scaling/offsets.
     """
 
@@ -722,6 +820,7 @@ class UnitFilter(BaseFilter):
 
     @model_validator(mode="after")
     def validate_units(self) -> Self:
+        """Requires units of the same dimension."""
         try:
             # check if units are dimensionally compatible
             source = ureg.parse_units(self.from_unit)
@@ -737,6 +836,7 @@ class UnitFilter(BaseFilter):
         return self
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Converts from one unit to the other."""
         # applies y = mx + b
         # m (factor) is the difference between converting 1.0 and 0.0
         # b (offset) is the value of 0.0 in the target unit
@@ -787,6 +887,7 @@ class TranslationFilter(BaseFilter):
     """Translates a 3D vector by adding or subtracting another position column group - a reference-frame origin, a second point for a displacement, etc."""
 
     category: ClassVar[str] = "Vector"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.TRANSLATION] = FilterType.TRANSLATION
     """The discriminator type for Pydantic."""
@@ -800,14 +901,17 @@ class TranslationFilter(BaseFilter):
     """If True, subtracts origin_col (v - origin); if False, adds it (v + origin)."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, with the other components of the vector."""
         return [*_siblings(column), *super().columns_read(column)]
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Leaves the values as they are without a frame."""
         return expr
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Measures the position from the origin column."""
         name = series.name
         suffix = name.rsplit(":", 1)[-1] if ":" in name else ""
         if suffix not in ("x", "y", "z") or not self.origin_col:
@@ -833,6 +937,7 @@ class RotationFilter(BaseFilter):
     """Rotates a 3D vector component into a reference frame using a quaternion column."""
 
     category: ClassVar[str] = "Vector"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.ROTATION] = FilterType.ROTATION
     """The discriminator type for Pydantic."""
@@ -851,15 +956,19 @@ class RotationFilter(BaseFilter):
     """Base name of a position column group giving this frame's origin in world coordinates (e.g. 'Bodies/hand/xpos'). Only needed for position-type vectors, which need translating as well as rotating; leave unset for free vectors (velocity, angular velocity, force, etc.) that have no origin to translate against."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs, with the other components of the vector."""
         return [*_siblings(column), *super().columns_read(column)]
 
     def _rotate(
         self, vs: np.ndarray, qs: np.ndarray | None, origin: np.ndarray | None = None
     ) -> np.ndarray:
-        """
-        Rotate (N, 3) vectors by (N, 4) quaternions [x, y, z, w] using the sandwich formula v' = v + 2w(u x v) + 2u x (u x v). Quaternions are normalized in place. `qs=None` skips rotation entirely (identity), for a pure translation.
+        """Rotate (N, 3) vectors by (N, 4) quaternions [x, y, z, w] using the sandwich formula v' = v + 2w(u x v) + 2u x (u x v). Quaternions are normalized in place. `qs=None` skips rotation entirely (identity), for a pure translation.
 
         `origin` (N, 3), when given, is the rotation frame's position in world coordinates. A position vector needs both translation and rotation to change frames, and the two must be composed in the order matching the direction of the transform: world-to-local subtracts the origin (expressed in world coordinates) before rotating, while local-to-world rotates first and then adds the origin (now expressed in world coordinates) - reversing that order mixes vectors from two different frames. With `qs=None` there is no rotation to order against, so `invert` alone picks subtract (world-to-local direction) vs. add (local-to-world direction). Reuses `_translate_vector` rather than `TranslationFilter` itself - the add/subtract choice here is dictated by `invert`, not independently configurable the way `TranslationFilter.subtract` is, so composing the standalone filter directly would let its own `subtract` flag contradict this method's own logic.
+
+        Returns:
+            The rotated vectors.
+
         """
         if origin is not None and self.invert:
             vs = _translate_vector(vs, origin, subtract=True)
@@ -970,11 +1079,13 @@ class RotationFilter(BaseFilter):
         return df.with_columns(new_columns) if new_columns else df
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Leaves the values as they are without a frame."""
         return expr
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Expresses the vector in the frame."""
         name = series.name
         suffix = name.rsplit(":", 1)[-1] if ":" in name else ""
         if suffix not in ("x", "y", "z") or not (self.quat_col or self.origin_col):
@@ -1003,6 +1114,7 @@ class LogFilter(BaseFilter):
     """Applies a logarithm to the signal. Defaults to natural log (base e)."""
 
     category: ClassVar[str] = "Arithmetic"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.LOG] = FilterType.LOG
     """The discriminator type for Pydantic."""
@@ -1011,6 +1123,7 @@ class LogFilter(BaseFilter):
     """Logarithm base. Use e (2.718...) for natural log, 2 for log2, 10 for log10."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the logarithm."""
         return expr.log(base=self.base)
 
 
@@ -1018,6 +1131,7 @@ class ExpFilter(BaseFilter):
     """Raises a base to the power of each signal sample. Defaults to e^x."""
 
     category: ClassVar[str] = "Arithmetic"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.EXP] = FilterType.EXP
     """The discriminator type for Pydantic."""
@@ -1026,6 +1140,7 @@ class ExpFilter(BaseFilter):
     """The base to exponentiate. Use e (2.718...) for the natural exponential."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Raises the base to each value."""
         if abs(self.base - math.e) < 1e-12:
             return expr.exp()
         return pl.lit(self.base).pow(expr)
@@ -1035,6 +1150,7 @@ class PowerFilter(BaseFilter):
     """Raises each signal sample to a fixed exponent. Supports fractional exponents (e.g. 0.5 for sqrt)."""
 
     category: ClassVar[str] = "Arithmetic"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.POWER] = FilterType.POWER
     """The discriminator type for Pydantic."""
@@ -1043,6 +1159,7 @@ class PowerFilter(BaseFilter):
     """The power to raise each sample to. Use 0.5 for square root, 1/3 for cube root."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Raises each value to the exponent."""
         return expr.pow(self.exponent)
 
 
@@ -1050,6 +1167,7 @@ class TrimFilter(BaseFilter):
     """Keeps a signal only over a time range or where another signal meets a condition, and makes the rest missing."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.TRIM] = FilterType.TRIM
     """The discriminator type for Pydantic."""
@@ -1069,17 +1187,20 @@ class TrimFilter(BaseFilter):
     """The value of where_col that keeps a sample. Leave blank to keep those where it is not zero."""
 
     def columns_read(self, column: str) -> list[str]:
+        """The columns the filter needs."""
         read = super().columns_read(column)
         if self.start is not None or self.end is not None:
             read.append(TIME_COLUMN_NAME)
         return read
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Leaves the values as they are without a frame."""
         return expr
 
     def apply_with_context(
         self, series: pl.Series, df: pl.DataFrame
     ) -> pl.Series | None:
+        """Removes the samples outside the time range or condition."""
         where = None
         if self.where_col:
             # a condition that is not there removes everything, as a missing sample of it would
@@ -1095,6 +1216,7 @@ class RoundFilter(BaseFilter):
     """Quantizes the signal to a fixed number of decimal places."""
 
     category: ClassVar[str] = "Bounding"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.ROUND] = FilterType.ROUND
     """The discriminator type for Pydantic."""
@@ -1109,6 +1231,7 @@ class RoundFilter(BaseFilter):
     """Number of decimal places to round to (only used when method is 'round')."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Rounds by the chosen method."""
         if self.method == "floor":
             return expr.floor()
         if self.method == "ceil":
@@ -1140,6 +1263,7 @@ class TrigFilter(BaseFilter):
     """Applies a trigonometric or angle-conversion function to the signal."""
 
     category: ClassVar[str] = "Trigonometry"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.TRIG] = FilterType.TRIG
     """The discriminator type for Pydantic."""
@@ -1151,6 +1275,7 @@ class TrigFilter(BaseFilter):
     """The trig function to apply."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Applies the trigonometric function."""
         match self.func:
             case "sin":
                 return expr.sin()
@@ -1182,11 +1307,13 @@ class SignFilter(BaseFilter):
     """Returns the sign of each sample: 1 for positive, -1 for negative, 0 for zero."""
 
     category: ClassVar[str] = "Comparison"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.SIGN] = FilterType.SIGN
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Gives -1, 0 or 1 by the sign."""
         return (
             pl.when(expr > 0)
             .then(pl.lit(1.0))
@@ -1203,6 +1330,7 @@ class ComparisonFilter(BaseFilter):
     """Compares each sample against a threshold, returning 1.0 (true) or 0.0 (false)."""
 
     category: ClassVar[str] = "Comparison"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.COMPARISON] = FilterType.COMPARISON
     """The discriminator type for Pydantic."""
@@ -1217,6 +1345,7 @@ class ComparisonFilter(BaseFilter):
     """The value to compare each sample against."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Gives 1 where the comparison holds and 0 where it does not."""
         match self.operator:
             case "gt":
                 cond = expr > self.threshold
@@ -1239,11 +1368,13 @@ class MaxFilter(BaseFilter):
     """Reduces the signal to its maximum value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_MAX] = FilterType.STAT_MAX
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the maximum."""
         return expr.max()
 
 
@@ -1251,11 +1382,13 @@ class MinFilter(BaseFilter):
     """Reduces the signal to its minimum value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_MIN] = FilterType.STAT_MIN
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the minimum."""
         return expr.min()
 
 
@@ -1263,11 +1396,13 @@ class MeanFilter(BaseFilter):
     """Reduces the signal to its mean value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_MEAN] = FilterType.STAT_MEAN
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the mean."""
         return expr.mean()
 
 
@@ -1275,11 +1410,13 @@ class MedianFilter(BaseFilter):
     """Reduces the signal to its median value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_MEDIAN] = FilterType.STAT_MEDIAN
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the median."""
         return expr.median()
 
 
@@ -1287,11 +1424,13 @@ class ModeFilter(BaseFilter):
     """Reduces the signal to its most frequent value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_MODE] = FilterType.STAT_MODE
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the most common value."""
         # mode() can return multiple values when several samples are tied for
         # the highest frequency; first() collapses it to a single broadcastable value.
         return expr.drop_nulls().mode().first()
@@ -1301,6 +1440,7 @@ class StandardDeviationFilter(BaseFilter):
     """Reduces the signal to its standard deviation, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_STANDARD_DEVIATION] = (
         FilterType.STAT_STANDARD_DEVIATION
@@ -1308,6 +1448,7 @@ class StandardDeviationFilter(BaseFilter):
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the standard deviation."""
         return expr.std()
 
 
@@ -1315,11 +1456,13 @@ class FirstFilter(BaseFilter):
     """Reduces the signal to its first value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_FIRST] = FilterType.STAT_FIRST
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the first value."""
         return expr.drop_nulls().first()
 
 
@@ -1327,11 +1470,13 @@ class LastFilter(BaseFilter):
     """Reduces the signal to its last value, broadcast across every sample."""
 
     category: ClassVar[str] = "Statistics"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.STAT_LAST] = FilterType.STAT_LAST
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Takes the last value."""
         return expr.drop_nulls().last()
 
 
@@ -1339,6 +1484,7 @@ class SortFilter(BaseFilter):
     """Sorts the signal's values in ascending or descending order."""
 
     category: ClassVar[str] = "Ordering"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.SORT] = FilterType.SORT
     """The discriminator type for Pydantic."""
@@ -1347,6 +1493,7 @@ class SortFilter(BaseFilter):
     """Whether to sort in descending order."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Sorts the values."""
         return expr.sort(descending=self.descending)
 
 
@@ -1354,11 +1501,13 @@ class ReverseFilter(BaseFilter):
     """Reverses the order of the signal's values without changing their order of occurrence in time."""
 
     category: ClassVar[str] = "Ordering"
+    """The heading the filter is listed under."""
 
     type: Literal[FilterType.REVERSE] = FilterType.REVERSE
     """The discriminator type for Pydantic."""
 
     def apply(self, expr: pl.Expr) -> pl.Expr:
+        """Reverses the values."""
         return expr.reverse()
 
 

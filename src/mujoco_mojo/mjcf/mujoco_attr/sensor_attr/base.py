@@ -1,3 +1,5 @@
+"""What every sensor has in common."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -258,8 +260,7 @@ class SensorBase(XMLModel, ABC):
         signal_manager: SignalManager | None = None,
         metadata: MetadataOverrides | None = None,
     ) -> None:
-        """
-        Registers the sensor's output for logging.
+        """Registers the sensor's output for logging.
 
         | Dim                       | Description                                                          | Type    |
         |:--------------------------|:---------------------------------------------------------------------|:--------|
@@ -282,6 +283,9 @@ class SensorBase(XMLModel, ABC):
         Args:
             signal_manager: The signal manager to register the sampler with.
             metadata: Metadata overriding or extending the built-in default for this sensor's tag.
+
+        Raises:
+            ValueError: If the sensor has no name.
 
         """
         from mujoco_mojo.runtime.signal_manager import resolve_signal_manager

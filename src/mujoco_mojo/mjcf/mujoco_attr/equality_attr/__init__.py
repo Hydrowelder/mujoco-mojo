@@ -1,3 +1,5 @@
+"""The kinds of equality constraint."""
+
 from .connect import AnyEqualityConnect, EqualityConnectBody, EqualityConnectSite
 from .flex import EqualityFlex
 from .flexstrain import EqualityFlexStrain

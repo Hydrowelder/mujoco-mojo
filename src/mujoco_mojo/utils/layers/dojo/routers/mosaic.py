@@ -1,3 +1,5 @@
+"""The routes of the Mosaic, the trial viewer and the Signal Lab."""
+
 from __future__ import annotations
 
 import asyncio
@@ -130,10 +132,13 @@ _UNIT_SYSTEMS: dict[str, _UnitSystem] = {
 
 
 def _json_safe_list(series: pl.Series) -> list[Any]:
-    """
-    Converts a polars `Series` to a plain Python list, replacing any `NaN`/`Infinity`/`-Infinity` with `None`.
+    """Converts a polars `Series` to a plain Python list, replacing any `NaN`/`Infinity`/`-Infinity` with `None`.
 
     Starlette's `JSONResponse.render()` calls `json.dumps(..., allow_nan=False)`, which raises `ValueError: Out of range float values are not JSON compliant` for any of those three - unlike Python's own `json.dumps` default, which would otherwise silently emit the (strictly invalid) literal tokens `NaN`/`Infinity`/`-Infinity` rather than erroring. A non-float column (e.g. a string or bool signal) is returned via a plain `to_list()`, skipping the per-value scan entirely.
+
+    Returns:
+        The values, safe to send as JSON.
+
     """
     if not series.dtype.is_float():
         return series.to_list()
@@ -153,12 +158,15 @@ def _peak_rows(values: list[Any], max_points: int) -> list[int]:
 def _downsample(
     data: dict[str, list[Any]], max_points: int, keep_peaks: Collection[str] = ()
 ) -> dict[str, list[Any]]:
-    """
-    Downsample all columns in `data` to at most `max_points` rows.
+    """Downsample all columns in `data` to at most `max_points` rows.
 
     Uses uniform time-domain buckets when a time column is present: the full time range is divided into `max_points` equal-width intervals and one row is kept per interval. This gives equal temporal coverage regardless of variable timestep. Falls back to a uniform index stride when no time column exists.
 
     The columns of `keep_peaks` also keep their lows and highs, so up to that many more rows each come back. They are the ones with short features a stride would skip, such as a spectrum's narrow peaks.
+
+    Returns:
+        The columns cut to the rows kept, or `data` itself when it is short enough.
+
     """
     lengths = {len(v) for v in data.values()}
     if not lengths:
@@ -255,10 +263,13 @@ def _augment_col_meta(meta: ColumnMetadata) -> ColumnMetadata:
 
 
 def _display_meta(meta: ColumnMetadata, unit_system: _UnitSystem) -> ColumnMetadata:
-    """
-    `meta` with the unit the display unit system shows its column in.
+    """`meta` with the unit the display unit system shows its column in.
 
     A column with a `dimension` is labeled with it, written in the system's units; for a built-in signal that is the unit `with_unit_system` converted its values to. A column with only a `unit` has nothing else to label it by, so it is labeled with the unit `unit_conversion` says its values became, and keeps its own unit when they were not converted (an angle). Its `group_unit` is dropped, since it came from the unit it was recorded in.
+
+    Returns:
+        The metadata to label the column with.
+
     """
     if meta.dimension is None:
         conversion = unit_conversion(meta, unit_system)
@@ -718,8 +729,7 @@ async def get_trial_viewer(request: Request, trial_id: str) -> HTMLResponse:
 
 @router.get("/api/filter-schema")
 async def get_filter_schema() -> list[dict[str, Any]]:
-    """
-    Returns metadata for all available filter types, derived from Pydantic models.
+    """Returns metadata for all available filter types, derived from Pydantic models.
 
     Filter classes are auto-discovered from AnyFilter's union; no changes needed here
     when a new filter is added to filters.py.
@@ -825,14 +835,9 @@ async def get_filter_schema() -> list[dict[str, Any]]:
 
 @router.get("/api/plot-config-schema")
 async def get_plot_config_schema() -> dict[str, Any]:
-    """
-    Returns PlotConfig's raw JSON schema, descriptions included - single
-    source of truth for the Plot Editor's and JSON editor's hover tooltips
-    (trial-viewer.ts), so a Field(description=...) change in plot_config.py
-    shows up in both without any manual sync. Properties are keyed by their
-    camelCase alias (e.g. "lineMode"), matching `config.*` in the frontend
-    and the JSON editor's own document, since PlotConfig's model_config
-    serializes by alias.
+    """Returns PlotConfig's raw JSON schema, descriptions included - single source of truth for the Plot Editor's and JSON editor's hover tooltips (trial-viewer.ts), so a Field(description=...) change in plot_config.py shows up in both without any manual sync.
+
+    Properties are keyed by their camelCase alias (e.g. "lineMode"), matching `config.*` in the frontend and the JSON editor's own document, since PlotConfig's model_config serializes by alias.
 
     Uses GenerateJsonSchemaWithDefaults (settings.py - the same generator
     the Dojo settings panel's own schema endpoint uses, not redefined here)
@@ -851,10 +856,16 @@ async def get_plot_config_schema() -> dict[str, Any]:
 
 @router.post("/api/plot-config/trendify-script")
 async def post_trendify_script(config: _PlotConfig) -> dict[str, str]:
-    """
-    Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
+    """Returns the Python function that draws the plot as Trendify records, for the Export menu to copy and the JSON panel's Python tab to show.
 
     The body is the plot config as the page holds it. `PlotConfig.to_trendify_script` writes the function, with the functions of the saved labs the plot reads ahead of it, so a plot SensAI is asked about gets the same one. A failure is logged with its traceback and sent back as the detail, which the page shows.
+
+    Returns:
+        The function's source under `script`.
+
+    Raises:
+        HTTPException: 500 if the script cannot be written.
+
     """
     try:
         # imported here, as `to_trendify_script` does, so Jinja loads on first use
@@ -881,8 +892,7 @@ def _get_profiles_dir() -> Path:
 
 
 def _sanitize_profile_name(name: str) -> str:
-    """
-    Return a filesystem-safe relative path from the user-supplied profile name.
+    """Return a filesystem-safe relative path from the user-supplied profile name.
 
     Supports folder separators, e.g. 'robotics/arm_reach/baseline'.
     Each segment is sanitized independently; empty segments are dropped.
@@ -925,9 +935,7 @@ async def list_profiles() -> list[dict[str, Any]]:
 
 
 def _parse_profile(data: object, name: str) -> _PlotProfile:
-    """
-    Parse a profile's JSON payload, transparently upgrading the legacy
-    single-`PlotConfig`-per-file format to a one-tab `PlotProfile`.
+    """Parse a profile's JSON payload, transparently upgrading the legacy single-`PlotConfig`-per-file format to a one-tab `PlotProfile`.
 
     The `"tabs" in data` check is an explicit, cheap discriminator rather
     than relying on `ValidationError` control flow - it's also required for
@@ -936,6 +944,10 @@ def _parse_profile(data: object, name: str) -> _PlotProfile:
     defaults and dropping every field it doesn't recognize (`camel_case_dict`
     doesn't set `extra="forbid"`), which for an old single-config file means
     silently discarding the entire saved plot.
+
+    Returns:
+        The profile.
+
     """
     if isinstance(data, dict) and "tabs" in data:
         return _PlotProfile.model_validate(data)
@@ -974,8 +986,7 @@ async def save_profile(
     body: dict[str, Any],
     overwrite: bool = Query(True),
 ) -> dict[str, str]:
-    """
-    Save the current set of plot tabs as a named profile.
+    """Save the current set of plot tabs as a named profile.
 
     With `overwrite=false` a profile that is already stored under the name this one sanitizes to is left alone and the request fails with 409, whose detail carries the stored name, so the caller can ask before replacing it. The names are compared the way the files are, so this agrees with what a save would write.
 
@@ -987,6 +998,13 @@ async def save_profile(
     symmetric with `get_profile`. The Content-Length header is checked first
     as a lightweight size guard. Sub-folder paths (e.g. 'project/baseline')
     are supported; directories are created automatically.
+
+    Returns:
+        The stored name under `name`.
+
+    Raises:
+        HTTPException: 413 for too large a payload, 422 for one that is not a profile, 409 for a taken name without `overwrite`, 500 if it cannot be written.
+
     """
     from pydantic import ValidationError
 
@@ -1050,8 +1068,7 @@ def _sanitize_lab_name(name: str) -> str:
 
 
 def _sanitize_lab_path(name: str) -> str:
-    """
-    Return a filesystem-safe relative path from the user-supplied name of a lab or folder.
+    """Return a filesystem-safe relative path from the user-supplied name of a lab or folder.
 
     Supports folder separators, e.g. 'robotics/arm_reach/baseline'.
     Each segment is sanitized independently; empty segments are dropped.
@@ -1231,10 +1248,16 @@ def _lab_script(graph: LabGraph, name: str) -> str:
 
 @router.post("/api/lab-script")
 async def write_lab_script(graph: LabGraph, name: str) -> dict[str, str]:
-    """
-    The Python that does what a lab does, as it is on the canvas, for the lab named `name`.
+    """The Python that does what a lab does, as it is on the canvas, for the lab named `name`.
 
     The labs it reads are saved ones, written as functions of their own. A lab that cannot be written is refused with the reason as the detail.
+
+    Returns:
+        The source under `script`.
+
+    Raises:
+        HTTPException: 422 if the lab cannot be written.
+
     """
     try:
         script = await asyncio.to_thread(_lab_script, graph, name)
@@ -1383,9 +1406,7 @@ def _get_column_manifest(path: Path, mtime: float) -> ColumnManifest:
 
 @lru_cache(maxsize=2048)
 def _get_atomic_column(path: Path, col_name: str, mtime: float) -> list[Any]:
-    """
-    Fetches a single column. 'mtime' is the cache-breaker. If the file changes, the mtime changes, triggering a fresh read even if the path and column name are the same.
-    """
+    """Fetches a single column. 'mtime' is the cache-breaker. If the file changes, the mtime changes, triggering a fresh read even if the path and column name are the same."""
     return pl.scan_parquet(path).select(col_name).collect().to_series().to_list()
 
 
@@ -1397,8 +1418,7 @@ async def get_trial_data(
     display_unit_system: str | None = Query(None),
     max_points: int | None = Query(None, gt=0),
 ) -> dict[str, Any]:
-    """
-    Loops over the columns in the trial_id provided and returns their data.
+    """Loops over the columns in the trial_id provided and returns their data.
 
     Args:
         trial_id (str): Trial to search (e.g. `"trial_001"`).
@@ -1407,13 +1427,13 @@ async def get_trial_data(
         display_unit_system (str, optional): Named unit system to convert data into before returning (e.g. `"si"`, `"ips"`). Only columns whose metadata carries a resolvable unit or dimension are converted. Defaults to Query(None).
         max_points (int, optional): Maximum number of data points per trace. When the raw data exceeds this limit the response is downsampled using uniform time-domain buckets. Defaults to Query(None).
 
+    Returns:
+        dict: Dictionary containing split columns and their associated data.
+
     Raises:
         HTTPException: Raised if no shared.CURRENT_JOB was set.
         HTTPException: Raised if the database path for the trial was found.
         HTTPException: Raised if an error occured while extracting data from the database.
-
-    Returns:
-        dict: Dictionary containing split columns and their associated data.
 
     """
     from mujoco_mojo.runtime.signal_manager import SignalManager
@@ -1673,8 +1693,7 @@ def _webm_cache_dir() -> Path:
 
 
 def _gif_webm_cache_path(gif_path: Path) -> Path:
-    """
-    Returns where the WebM converted from a GIF is kept, which is the same for as long as this process runs.
+    """Returns where the WebM converted from a GIF is kept, which is the same for as long as this process runs.
 
     The cache key is the resolved path plus mtime so a changed GIF produces a new entry, and the temp directory keeps trial directories free of video blobs.
     """
@@ -1831,11 +1850,14 @@ async def get_trial_variables(trial_id: str) -> list[lab_variables.TrialVariable
 
 @router.get("/{trial_id}/logs")
 async def get_trial_logs(trial_id: str) -> dict[str, Any]:
-    """
-    Parses and returns the per-trial log file.
+    """Parses and returns the per-trial log file.
 
     Looks for `mojo.log` first; if absent, falls back to the first `*.log`
     file (by name) found in the trial directory.
+
+    Returns:
+        The log's `filename` and parsed `entries`, which are `None` and empty when there is no log.
+
     """
     log_path = find_log_file(_resolve_trial_dir(trial_id))
     if log_path is None:

@@ -1,3 +1,5 @@
+"""Lines that trace a site's path in the viewer and videos."""
+
 from __future__ import annotations
 
 from collections import deque
@@ -23,8 +25,7 @@ __all__ = ["Tracer"]
 
 @dataclass
 class Tracer:
-    """
-    Draws a fading trail of recent world positions behind a `Traceable` object (a `Body`, `Site`, or `Geom`).
+    """Draws a fading trail of recent world positions behind a `Traceable` object (a `Body`, `Site`, or `Geom`).
 
     Typical usage inside a runtime function, within a `with runtime_manager as rm:` block::
 
@@ -92,6 +93,7 @@ class Tracer:
         return color
 
     def register_to_rm(self, runtime_manager: RuntimeManager | None = None) -> Self:
+        """Adds the tracer to a runtime manager, the current one by default."""
         from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 
         (runtime_manager or RuntimeManager.current()).add_tracer(self)
@@ -131,8 +133,7 @@ class Tracer:
                 self._segments.popleft()
 
     def get_visuals(self, state: MjState) -> list[LineConfig]:
-        """
-        Returns the trail's cached `LineConfig` segments, one per consecutive pair of recorded positions.
+        """Returns the trail's cached `LineConfig` segments, one per consecutive pair of recorded positions.
 
         Segments are built once, in `update()`, as new points are recorded, and reused across every call here - only the fade alpha is refreshed in place, since a segment's position within the trailing window (and therefore its fade level) shifts every step even though its endpoints never change.
         """

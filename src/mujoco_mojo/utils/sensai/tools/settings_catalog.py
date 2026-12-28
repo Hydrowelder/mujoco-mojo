@@ -1,5 +1,4 @@
-"""
-The settings of MuJoCo Mojo as SensAI's docs agent reads them: one entry for each setting, in words.
+"""The settings of MuJoCo Mojo as SensAI's docs agent reads them: one entry for each setting, in words.
 
 The settings are described only on their fields, each with a title, a description, a default and sometimes a list of choices, which is also what the settings panel shows. This reads them off the settings schema instead of from a page that would have to be kept in step with the code. A setting is found by the section or key prefix it sits under (`reloaded`, `reloaded.keys`), or by words in its key, label or description.
 
@@ -74,7 +73,9 @@ class Setting(BaseModel):
     kind: str
     """The values it takes, in words."""
     default: str
+    """The default as text."""
     description: str
+    """What the setting does."""
     choices: dict[str, str] = Field(default_factory=dict)
     """What each value means, for a setting that takes one of a few."""
     secret: bool = False

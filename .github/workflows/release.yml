@@ -77,6 +77,9 @@ jobs:
       - name: Ruff check
         run: uv run --no-sync ruff check .
 
+      - name: Attribute docstrings
+        run: uv run --no-sync python scripts/check_attribute_docstrings.py
+
       - name: Generate the MuJoCo type stubs
         # MuJoCo ships none and typings/ is not committed. see "MuJoCo Type Stubs" in CLAUDE.md
         run: |

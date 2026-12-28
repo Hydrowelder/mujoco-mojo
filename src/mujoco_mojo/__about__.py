@@ -1,3 +1,5 @@
+"""The package's version and author."""
+
 from datetime import date
 from importlib.metadata import PackageNotFoundError, version
 

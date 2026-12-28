@@ -1,3 +1,5 @@
+"""Reading MJCF XML back into the model classes."""
+
 from __future__ import annotations
 
 import types
@@ -293,8 +295,7 @@ def read_xml[T: XMLModel](
     eulerseq: EulerSeq = DEFAULT_EULERSEQ,
     strict: bool = True,
 ) -> T:
-    """
-    Builds a model from an XML element, the inverse of `XMLModel.to_xml`.
+    """Builds a model from an XML element, the inverse of `XMLModel.to_xml`.
 
     Args:
         cls: The model for the element, whose `tag` the root has to carry.

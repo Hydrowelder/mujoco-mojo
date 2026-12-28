@@ -38,24 +38,37 @@ class SavedChat(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     title: str
+    """The chat's title."""
     messages: list[dict[str, Any]]
+    """The chat's messages."""
     open: bool = True
+    """Whether the chat is open as a tab."""
     job: str = ""
     """The workdir of the job its latest question was asked about."""
 
 
 class ChatSummary(BaseModel):
+    """A saved chat without its messages."""
+
     id: str
+    """The chat's id."""
     title: str
+    """The chat's title."""
     open: bool
+    """Whether the chat is open as a tab."""
     job: str
+    """The working directory its latest question was about."""
     updated: int
     """When the file was last changed, in milliseconds since the epoch."""
     messages: int
+    """How many messages it has."""
 
 
 class ChatList(BaseModel):
+    """The saved chats."""
+
     chats: list[ChatSummary]
+    """One summary for each saved chat."""
 
 
 def _read(path: Path) -> SavedChat | None:

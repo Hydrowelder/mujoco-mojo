@@ -1,5 +1,4 @@
-"""
-Moving saved labs between folders.
+"""Moving saved labs between folders.
 
 A lab's name is how others refer to it: the `Lab/<name>/<output>` signals it makes, and the templates other labs hold. Moving one renames it, so what refers to it in the saved labs and profiles is renamed with it.
 """
@@ -32,8 +31,11 @@ class LabMove(BaseModel):
     """A saved lab, or with `is_folder` a folder of them, and the folder it is to move into (empty for the top)."""
 
     source: str
+    """The lab or folder to move."""
     into: str
+    """The folder to move it into."""
     is_folder: bool = False
+    """Whether what moves is a folder."""
 
 
 def _inside(folder: Path, relative: str) -> Path:
@@ -58,10 +60,18 @@ def _taken(path: Path, source: Path) -> bool:
 def plan_move(
     lab_dir: Path, source: str, into: str, is_folder: bool, name: str = ""
 ) -> dict[str, str]:
-    """
-    The new name of every lab that moving `source` into the folder `into` renames, by its old name. Nothing is changed.
+    """The new name of every lab that moving `source` into the folder `into` renames, by its old name. Nothing is changed.
 
-    `source` is a lab, or with `is_folder` a folder, and an empty `into` is the top. With `name` it is also renamed. Raises `ValueError` for a move that cannot be made, `FileNotFoundError` when there is nothing to move and `FileExistsError` when a lab or folder is already in the way.
+    `source` is a lab, or with `is_folder` a folder, and an empty `into` is the top. With `name` it is also renamed.
+
+    Returns:
+        The new names by old name.
+
+    Raises:
+        ValueError: If the move cannot be made.
+        FileNotFoundError: If there is nothing to move.
+        FileExistsError: If a lab or folder is already in the way.
+
     """
     source, into = source.strip("/"), into.strip("/")
     if not source:

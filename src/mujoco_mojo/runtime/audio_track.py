@@ -57,8 +57,7 @@ def resolve_codec(video: Path, codec: AudioCodec | None) -> AudioCodec:
 
 
 class AudioTrack(MojoBaseModel):
-    """
-    A sound to add to a `VideoRecorder`'s video, from a file or from samples in memory.
+    """A sound to add to a `VideoRecorder`'s video, from a file or from samples in memory.
 
     The video sets the length: a longer track is cut off where the video ends, and a shorter one is followed by silence unless `loop` is set.
 
@@ -87,6 +86,7 @@ class AudioTrack(MojoBaseModel):
 
     @model_validator(mode="after")
     def validate_source(self) -> Self:
+        """Checks that the sample rate and source agree."""
         problem = None
         if isinstance(self.source, Path):
             if self.sample_rate is not None:
@@ -243,8 +243,7 @@ def add_audio(
     output_fps: float,
     codec: AudioCodec | None = None,
 ) -> None:
-    """
-    Mixes `tracks` to the length of the finished `.mp4` or `.webm` at `video` and adds them to it, without encoding the picture again. The video is left as it was if this fails.
+    """Mixes `tracks` to the length of the finished `.mp4` or `.webm` at `video` and adds them to it, without encoding the picture again. The video is left as it was if this fails.
 
     Args:
         video: The video to add audio to.
@@ -253,6 +252,9 @@ def add_audio(
         frame_rate: Frames captured per unit of simulation time.
         output_fps: Frames per second that the video plays at.
         codec: How to encode the audio. Defaults to the usual one for the container.
+
+    Raises:
+        RuntimeError: If ffmpeg cannot add the audio.
 
     """
     encoder = _ENCODERS[resolve_codec(video, codec)]

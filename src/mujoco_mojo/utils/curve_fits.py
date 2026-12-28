@@ -1,5 +1,4 @@
-"""
-Least squares fits of curves to pairs of numbers, which the Mosaic overlays on a correlation's plot, and of surfaces over inputs, which it ranks groups of inputs by and draws a pair's trade-off from. A curve can be held to a point that physics fixes.
+"""Least squares fits of curves to pairs of numbers, which the Mosaic overlays on a correlation's plot, and of surfaces over inputs, which it ranks groups of inputs by and draws a pair's trade-off from. A curve can be held to a point that physics fixes.
 
 Every fit minimizes the squared error of the numbers as they are, not of their logarithms, so R² compares across kinds of curve. R² is taken about the mean even for a curve held to a point, so a point the data disagrees with shows as a low or negative R².
 """
@@ -51,11 +50,17 @@ class FitKind(StrEnum):
     """The shapes of curve that can be fitted."""
 
     LINEAR = "linear"
+    """A straight line."""
     QUADRATIC = "quadratic"
+    """A second degree polynomial."""
     CUBIC = "cubic"
+    """A third degree polynomial."""
     EXPONENTIAL = "exponential"
+    """An exponential curve."""
     LOGARITHMIC = "logarithmic"
+    """A logarithmic curve."""
     POWER = "power"
+    """A power law."""
 
 
 _DEGREES = {FitKind.LINEAR: 1, FitKind.QUADRATIC: 2, FitKind.CUBIC: 3}
@@ -67,21 +72,27 @@ class FitPoint(BaseModel):
     """A point a curve is held to."""
 
     x: float
+    """The x value of the point."""
     y: float
+    """The y value of the point."""
 
 
 class Level(BaseModel):
     """A value worth knowing where a curve or surface reaches, such as a limit."""
 
     name: str
+    """What the level is called."""
     y: float
+    """The y value of the level."""
 
 
 class Crossing(BaseModel):
     """Where a curve reaches a level."""
 
     level: str
+    """The name of the level crossed."""
     y: float
+    """The y value of the level."""
 
     x: list[float]
     """Each x within the data's range at which the curve is at `y`, which is none when it does not get there."""
@@ -91,7 +102,9 @@ class Fit(BaseModel):
     """One curve fitted to the data."""
 
     kind: FitKind
+    """The kind of curve."""
     equation: str
+    """The fitted curve as text."""
     tex: str
     """The equation as TeX."""
 
@@ -105,16 +118,19 @@ class Fit(BaseModel):
     """For a curve held to a point, the R² of the same kind of curve without it, or `None` otherwise."""
 
     x: list[float]
+    """The x values the curve is drawn at."""
     y: list[float]
     """Points along the curve, over the data and out to the point it is held to."""
 
     crossings: list[Crossing] = Field(default_factory=list)
+    """Where the curve crosses the levels."""
 
 
 class FitReport(BaseModel):
     """The curves asked for, and which kinds the data cannot take."""
 
     fits: list[Fit] = Field(default_factory=list)
+    """One fit for each kind of curve that could be fitted."""
 
     unavailable: dict[FitKind, str] = Field(default_factory=dict)
     """Why each kind that cannot be fitted cannot."""
@@ -124,18 +140,22 @@ class Contour(BaseModel):
     """The line along which a surface is at one level."""
 
     level: str
+    """The name of the level."""
     value: float
+    """The value along the contour."""
 
     x: list[list[float]] = Field(default_factory=list)
     """Each separate piece of the line, among the points. None when the surface does not reach `value` there."""
 
     y: list[list[float]] = Field(default_factory=list)
+    """The y values of the contour's lines."""
 
 
 class SurfaceFit(BaseModel):
     """A surface `z` fitted over two inputs, `x` and `y`."""
 
     equation: str
+    """The fitted surface as text."""
     tex: list[str]
     """The equation as TeX, in pieces it can be broken between."""
 
@@ -143,6 +163,7 @@ class SurfaceFit(BaseModel):
     """The share of the variance of z the surface explains, from 0 to 1, adjusted for its number of coefficients."""
 
     contours: list[Contour] = Field(default_factory=list)
+    """The contours of the surface."""
 
 
 @dataclass(frozen=True)
@@ -185,8 +206,7 @@ def fit_curves(
     through: FitPoint | None = None,
     levels: Sequence[Level] = (),
 ) -> FitReport:
-    """
-    Fits each of `kinds` to the points, leaving out the ones the data cannot take.
+    """Fits each of `kinds` to the points, leaving out the ones the data cannot take.
 
     Args:
         x: The values across.
@@ -194,6 +214,9 @@ def fit_curves(
         kinds: The curves to fit.
         through: A point every curve has to pass through, such as an intercept physics requires, which is `FitPoint(x=0, y=...)`.
         levels: Values of y to report where each curve reaches.
+
+    Returns:
+        The fits.
 
     """
     across = np.asarray(x, dtype=np.float64)
@@ -514,8 +537,7 @@ def _crossing(curve: _Curve, level: Level, x: Numbers) -> Crossing:
 
 
 def explained_share(inputs: ArrayLike, y: ArrayLike) -> float | None:
-    """
-    The share of the variance of `y` that a low order polynomial over the columns of `inputs` explains, adjusted for its number of coefficients.
+    """The share of the variance of `y` that a low order polynomial over the columns of `inputs` explains, adjusted for its number of coefficients.
 
     Args:
         inputs: A column for each input, with a row for each of `y`. All of both have to be finite.
@@ -532,8 +554,7 @@ def explained_share(inputs: ArrayLike, y: ArrayLike) -> float | None:
 
 
 def added_p_value(inputs: ArrayLike, y: ArrayLike) -> float | None:
-    """
-    How likely an unrelated last column of `inputs` would be to add as much as it does, by an F test of the surface `explained_share` fits against the same one without that column.
+    """How likely an unrelated last column of `inputs` would be to add as much as it does, by an F test of the surface `explained_share` fits against the same one without that column.
 
     Args:
         inputs: A column for each input, two or more, with a row for each of `y`. All of both have to be finite.
@@ -573,8 +594,7 @@ def added_p_value(inputs: ArrayLike, y: ArrayLike) -> float | None:
 def fit_surface(
     x: ArrayLike, y: ArrayLike, z: ArrayLike, levels: Sequence[Level] = ()
 ) -> SurfaceFit | None:
-    """
-    Fits a low order polynomial surface to `z` over two inputs, and traces where it is at each of `levels`.
+    """Fits a low order polynomial surface to `z` over two inputs, and traces where it is at each of `levels`.
 
     Args:
         x: The first input.

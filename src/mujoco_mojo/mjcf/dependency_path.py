@@ -1,5 +1,4 @@
-"""
-`DepPath` marks a model attribute as a filesystem dependency that `XMLModel.bundle_assets` should copy into a shared bundle directory. The rest of this module is the bundling pipeline that walks a model tree, decides where each dependency lands, copies the files, and rewrites the model to point at the new locations - including disambiguating two different source files that happen to share a filename.
+"""`DepPath` marks a model attribute as a filesystem dependency that `XMLModel.bundle_assets` should copy into a shared bundle directory. The rest of this module is the bundling pipeline that walks a model tree, decides where each dependency lands, copies the files, and rewrites the model to point at the new locations - including disambiguating two different source files that happen to share a filename.
 
 ```mermaid
 flowchart TD
@@ -37,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 from filelock import FileLock
 from pydantic import GetCoreSchemaHandler
+from pydantic_core import CoreSchema
 
 from mujoco_mojo.base import whole_file
 from mujoco_mojo.utils.log import get_logger
@@ -62,7 +62,9 @@ class DepPath(Path):
     """Filesystem path to a dependency. MuJoCo Mojo will copy this file."""
 
     @classmethod
-    def __get_pydantic_core_schema__(cls, source: Any, handler: GetCoreSchemaHandler):
+    def __get_pydantic_core_schema__(
+        cls, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
         """Tells pydantic to validate/serialize a `DepPath` field exactly like a plain `Path`."""
         return handler.generate_schema(Path)
 
@@ -96,8 +98,7 @@ class AssetPlan:
 
 
 def collect_asset_slots(root: XMLModel) -> list[AssetSlot]:
-    """
-    Walks the model tree rooted at `root` and collects every attribute slot that references an on-disk asset.
+    """Walks the model tree rooted at `root` and collects every attribute slot that references an on-disk asset.
 
     Args:
         root: The XMLModel instance to crawl, together with everything reachable through its `attributes` and `children`. Its `non_xml_fields` are searched as well, since a file can belong to the model without being in the XML.
@@ -141,8 +142,7 @@ def collect_asset_slots(root: XMLModel) -> list[AssetSlot]:
 
 
 def _folder_token(part: str) -> str:
-    """
-    Maps one raw `Path.parts` component to a name safe for use as a plain relative path segment.
+    """Maps one raw `Path.parts` component to a name safe for use as a plain relative path segment.
 
     Args:
         part: A single component from `Path.parts`, e.g. an ordinary directory name, or `Path.parts[0]` when the path is absolute (a POSIX '/' root or a Windows drive letter).
@@ -159,8 +159,7 @@ def _folder_token(part: str) -> str:
 
 
 def _disambiguate(paths: list[Path]) -> dict[Path, Path]:
-    """
-    Builds a minimal, unique nested destination for each of several files that share a basename but differ in content.
+    """Builds a minimal, unique nested destination for each of several files that share a basename but differ in content.
 
     Widens the number of nearest parent-directory names folded into the destination, one level at a time, until every path's parent chain is pairwise unique across the group. Two genuinely different files can never share an identical full parent chain, so widening always terminates.
 
@@ -194,8 +193,7 @@ def _disambiguate(paths: list[Path]) -> dict[Path, Path]:
 
 
 def compute_asset_destinations(slots: list[AssetSlot]) -> AssetPlan:
-    """
-    Decides one bundle-relative destination for every distinct source Path referenced across `slots`.
+    """Decides one bundle-relative destination for every distinct source Path referenced across `slots`.
 
     A basename used by only one source keeps a flat destination. A basename shared by several sources is only a real conflict if their content differs (compared by MD5 via `get_checksum`); sources sharing a basename with byte-identical content are duplicates of each other and collapse to one destination. Real conflicts are nested under real source-directory names via `_disambiguate`.
 
@@ -253,8 +251,7 @@ def compute_asset_destinations(slots: list[AssetSlot]) -> AssetPlan:
 
 
 def _link_asset(source: Path, dest_file: Path) -> Path:
-    """
-    Symlinks `dest_file` to `source`, or, if something else is at `dest_file`, a file of the same name in a folder for this source.
+    """Symlinks `dest_file` to `source`, or, if something else is at `dest_file`, a file of the same name in a folder for this source.
 
     Nothing is hashed, since a link either points at `source` or it does not.
 
@@ -311,8 +308,7 @@ def copy_asset(
     known_checksum: str | None = None,
     prefer_symlinks: bool = False,
 ) -> Path:
-    """
-    Copies `source` to `dest_file`, or, if `dest_file` holds something else, to a file of the same name in a folder for this content.
+    """Copies `source` to `dest_file`, or, if `dest_file` holds something else, to a file of the same name in a folder for this content.
 
     Nothing already there is overwritten, since every trial of a job shares the bundle and another one may be using it, whether it was bundled by this pass or an earlier one.
 
@@ -355,8 +351,7 @@ def copy_asset(
 def apply_asset_destinations(
     slots: list[AssetSlot], destinations: dict[Path, Path], rel_to_xml: Path
 ) -> None:
-    """
-    Rewrites each slot's attribute in place with the resolved bundle destinations.
+    """Rewrites each slot's attribute in place with the resolved bundle destinations.
 
     Every `DepPath` item is resolved again and looked up directly in `destinations`; a `DepPath` with no entry there (a missing file, never bundled) is left as its resolved absolute path, matching the pre-existing behavior of this crawler. Non-`DepPath` items pass through untouched.
 

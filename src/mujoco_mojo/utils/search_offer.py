@@ -1,5 +1,4 @@
-"""
-What Reloaded and the Dojo do about search by meaning: indexing as they start when the chosen model's index is out of date, offering a model when none is chosen, and saying whether searches use it now.
+"""What Reloaded and the Dojo do about search by meaning: indexing as they start when the chosen model's index is out of date, offering a model when none is chosen, and saying whether searches use it now.
 
 Nothing of SensAI's is imported until the settings call for it, so this can be used without the `sensai` extra.
 """
@@ -35,6 +34,7 @@ class SearchStatus(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     by_meaning: bool
+    """Whether searches rank by meaning."""
     detail: str
     """What to say about that, with how to search by meaning when it does not."""
 
@@ -43,11 +43,13 @@ class SearchStatus(BaseModel):
 
 
 def search_status(with_signals: bool = False) -> SearchStatus | None:
-    """
-    How SensAI searches now, or None while it does not answer from the docs. It reads the docs and the API the first time, so call it off the thread that draws.
+    """How SensAI searches now, or None while it does not answer from the docs. It reads the docs and the API the first time, so call it off the thread that draws.
 
     Args:
         with_signals: Whether to say how a trial's signals are searched too, which only the Dojo has.
+
+    Returns:
+        The status, or None.
 
     """
     sensai = MujocoMojoSettings().sensai
@@ -123,8 +125,11 @@ class IndexOffer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     model: SearchModel
+    """The model offered."""
     title: str
+    """The title of the question."""
     message: str
+    """The text of the question."""
 
 
 def index_offer() -> IndexOffer | None:
@@ -150,8 +155,10 @@ def index_offer() -> IndexOffer | None:
 
 
 def accept_offer(offer: IndexOffer) -> subprocess.Popen[bytes]:
-    """
-    Names the offered model in the global settings and starts indexing.
+    """Names the offered model in the global settings and starts indexing.
+
+    Returns:
+        The indexing process.
 
     Raises:
         ValueError: If a project settings file or an environment variable still names another model, so indexing would not use the one offered.
@@ -166,8 +173,7 @@ def accept_offer(offer: IndexOffer) -> subprocess.Popen[bytes]:
 
 
 def index_if_stale() -> subprocess.Popen[bytes] | None:
-    """
-    Starts indexing when a search model is chosen and the docs or API, as they are now, have no index. Choosing the model was the yes, so nothing is asked. It reads the docs and the API, so call it off the thread that draws.
+    """Starts indexing when a search model is chosen and the docs or API, as they are now, have no index. Choosing the model was the yes, so nothing is asked. It reads the docs and the API, so call it off the thread that draws.
 
     Returns:
         The indexing process, or None when there was nothing to start.

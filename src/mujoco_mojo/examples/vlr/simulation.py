@@ -1,5 +1,4 @@
-"""
-Example: a vertically landed rocket (VLR) with spring-damped landing gear.
+"""Example: a vertically landed rocket (VLR) with spring-damped landing gear.
 
 The rocket body free-falls from `Inputs.STARTING_HEIGHT`, then its four legs
 absorb the landing through a spring at each leg plus contact with the ground
@@ -19,7 +18,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 import numpy as np
 from pydantic import Field
@@ -77,9 +76,7 @@ class GearInput(mojo.UserData):
 
     @property
     def SPRING_INIT_LENGTH(self) -> float:
-        """
-        Distance between the spring's two attachment sites when the leg is
-        at its resting `ANGLE` — i.e. the spring's natural (rest) length.
+        """Distance between the spring's two attachment sites when the leg is at its resting `ANGLE` — i.e. the spring's natural (rest) length.
 
         The leg's hinge and the spring's two attachment points form a
         side-angle-side triangle: we know both side lengths (`SPRING_LEG_OFFSET`
@@ -112,16 +109,19 @@ INPUTS = Inputs()
 
 # --8<-- [start:side]
 class Side(StrEnum):
-    """
-    One of the four positions, spaced evenly around the rocket's body tube,
-    where a landing gear leg is mounted. Named after the world-frame
-    direction each side faces: `PX`/`MX` face +X/-X, `PY`/`MY` face +Y/-Y.
+    """One of the four positions, spaced evenly around the rocket's body tube, where a landing gear leg is mounted.
+
+    Named after the world-frame direction each side faces: `PX`/`MX` face +X/-X, `PY`/`MY` face +Y/-Y.
     """
 
     PX = "px"
+    """The leg on the positive x side."""
     MX = "mx"
+    """The leg on the negative x side."""
     PY = "py"
+    """The leg on the positive y side."""
     MY = "my"
+    """The leg on the negative y side."""
 
     @property
     def clocking_angle(self) -> float:
@@ -153,11 +153,7 @@ class Side(StrEnum):
 
 # --8<-- [start:landing_gear_kinematics]
 class LandingGear(mojo.UserData):
-    """
-    A single landing gear leg: a rigid leg with a footpad at the tip, hinged
-    to the rocket body, with a spring connecting the leg back to the body to
-    absorb the landing.
-    """
+    """A single landing gear leg: a rigid leg with a footpad at the tip, hinged to the rocket body, with a spring connecting the leg back to the body to absorb the landing."""
 
     leg_spring_site: mojo.AnySite
     """Attachment point for the spring, on the leg."""
@@ -167,6 +163,7 @@ class LandingGear(mojo.UserData):
 
     @classmethod
     def new(cls, frame: mojo.Frame, side_id: Side) -> Self:
+        """Builds one landing leg on a frame."""
         # Make a leg with a footpad angled at the ground
         body = mojo.Body(
             name=mojo.BodyName(f"{side_id}_leg"),
@@ -268,6 +265,7 @@ class Rocket(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the rocket to the model."""
         assert mojo_model.mjcf.worldbody  # For type hinting
 
         # Make the body with the geometry
@@ -326,6 +324,7 @@ class Ground(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the ground to the model."""
         assert mojo_model.mjcf.worldbody  # For type hinting
 
         # Configure ground grid and plane
@@ -368,8 +367,7 @@ class Ground(mojo.UserData):
 
 # --8<-- [start:thin_wrapper]
 class VLRModel(mojo.UserData):
-    """
-    Root user-data container for the whole model.
+    """Root user-data container for the whole model.
 
     `generate()` builds this and stores it on `mojo_model.user_data`;
     `runtime()` later reads it back out via `mojo_model.get_user_data()` to
@@ -388,6 +386,7 @@ class VLRModel(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Builds the whole vertically landing rocket model."""
         mojo_model.mjcf.model = mojo.ModelName("Vertically Landing Rocket")
         mojo_model.mjcf.worldbody = mojo.WorldBody()
 
@@ -420,13 +419,16 @@ class VLRModel(mojo.UserData):
 
 
 # --8<-- [start:generate]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
-    """
-    Generates the MJCF model and samples distributions.
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
+    """Generates the MJCF model and samples distributions.
 
     This is one of the two entry points mujoco_mojo calls for every
     trial (the other is `runtime()`, below) — it builds and returns the
     MJCF model, but doesn't step the simulation.
+
+    Returns:
+        The model that was built.
+
     """
     mojo_model.us = US
     mojo_model.user_data = VLRModel.new(mojo_model)
@@ -462,17 +464,20 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
-    """
-    Executes the physics simulation.
+    """Executes the physics simulation.
 
     The other entry point mujoco_mojo calls for every trial, after
     `generate()` has built and compiled the MJCF model. `state` wraps the
     live `mjModel`/`mjData`; `runtime_manager` (opened as `rm` below) is
     what forces and recorders get registered against and what actually
     advances the simulation each `rm.step()`.
+
+    Returns:
+        The model.
+
     """
     with runtime_manager as rm:
         vlr_model = mojo_model.get_user_data(VLRModel)

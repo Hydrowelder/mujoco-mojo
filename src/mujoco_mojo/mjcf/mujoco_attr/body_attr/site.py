@@ -1,3 +1,5 @@
+"""The `<site>` element and its shapes."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -88,8 +90,7 @@ _site_end = ("pose", "user")
 
 
 class SiteBase(XMLModel, ABC):
-    """
-    This element creates a site, which is a simplified and restricted kind of geom. A small subset of the geom attributes are available here; see the geom element for their detailed documentation. Semantically sites represent locations of interest relative to the body frames. Sites do not participate in collisions and computation of body masses and inertias. The geometric shapes that can be used to render sites are limited to a subset of the available geom types. However sites can be used in some places where geoms are not allowed: mounting sensors, specifying via-points of spatial tendons, constructing slider-crank transmissions for actuators.
+    """This element creates a site, which is a simplified and restricted kind of geom. A small subset of the geom attributes are available here; see the geom element for their detailed documentation. Semantically sites represent locations of interest relative to the body frames. Sites do not participate in collisions and computation of body masses and inertias. The geometric shapes that can be used to render sites are limited to a subset of the available geom types. However sites can be used in some places where geoms are not allowed: mounting sensors, specifying via-points of spatial tendons, constructing slider-crank transmissions for actuators.
 
     This is also used to determine the `SensorObjectType` using the `Sensor.get_sensor_object_type` staticmethod.
     """
@@ -134,8 +135,8 @@ class SiteBase(XMLModel, ABC):
         )
 
     def rt_quat(self, state: MjState) -> Vec4:
-        """
-        Returns the (w, x, y, z) quaternion from the site's rotation matrix.
+        """Returns the (w, x, y, z) quaternion from the site's rotation matrix.
+
         Uses MuJoCo's internal C utility for speed.
         """
         quat = np.empty(4)
@@ -174,8 +175,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime X displacement between this site and 'other'.
+        """Returns the runtime X displacement between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -193,8 +193,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Y displacement between this site and 'other'.
+        """Returns the runtime Y displacement between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -212,8 +211,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Z displacement between this site and 'other'.
+        """Returns the runtime Z displacement between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -284,8 +282,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime X linear velocity between this site and 'other'.
+        """Returns the runtime X linear velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -303,8 +300,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Y linear velocity between this site and 'other'.
+        """Returns the runtime Y linear velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -322,8 +318,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Z linear velocity between this site and 'other'.
+        """Returns the runtime Z linear velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -345,8 +340,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime X angular velocity between this site and 'other'.
+        """Returns the runtime X angular velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -364,8 +358,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Y angular velocity between this site and 'other'.
+        """Returns the runtime Y angular velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -383,8 +376,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Z angular velocity between this site and 'other'.
+        """Returns the runtime Z angular velocity between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -401,10 +393,13 @@ class SiteBase(XMLModel, ABC):
         return norm(self.rt_velocities(other=other, state=state)[0:3])
 
     def rt_acc(self, state: MjState) -> Vec6:
-        """
-        Returns the 6D acceleration vector (ang, lin) in world coordinates.
+        """Returns the 6D acceleration vector (ang, lin) in world coordinates.
 
         This reads `mjData.cacc`/`cdof_dot` under the hood (via `mj_objectAcceleration`), which require `mj_rnePostConstraint` to have run. This method calls `state.ensure_rne_post_constraint()` itself before reading, so it's always fresh.
+
+        Raises:
+            TypeError: If the class has no MuJoCo object type.
+
         """
         if self._mjt_obj is None:
             raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
@@ -456,8 +451,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime X linear acceleration between this site and 'other'.
+        """Returns the runtime X linear acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -475,8 +469,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Y linear acceleration between this site and 'other'.
+        """Returns the runtime Y linear acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -494,8 +487,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Z linear acceleration between this site and 'other'.
+        """Returns the runtime Z linear acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -517,8 +509,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime X angular acceleration between this site and 'other'.
+        """Returns the runtime X angular acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -536,8 +527,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Y angular acceleration between this site and 'other'.
+        """Returns the runtime Y angular acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -555,8 +545,7 @@ class SiteBase(XMLModel, ABC):
         state: MjState,
         relative_to: AnySite | None = None,
     ) -> float:
-        """
-        Returns the runtime Z angular acceleration between this site and 'other'.
+        """Returns the runtime Z angular acceleration between this site and 'other'.
 
         If 'relative_to' is provided the coordinate system for that site will be used.
         """
@@ -590,8 +579,7 @@ class SiteBase(XMLModel, ABC):
             "xaccr",
         ],
     ) -> None:
-        """
-        Registers specific channels for logging. Requires a named site.
+        """Registers specific channels for logging. Requires a named site.
 
         | Channel | Description                            | Type |
         |:--------|:---------------------------------------|:-----|
@@ -616,6 +604,9 @@ class SiteBase(XMLModel, ABC):
         Args:
             signal_manager: The signal manager to register the sampler with.
             channels: The site data channels to log. Pass a list to select channels, or a dict mapping channel name to metadata overrides (or `None`) to select channels and attach per-channel metadata in one step.
+
+        Raises:
+            ValueError: If the site has no name.
 
         """
         from mujoco_mojo.runtime.signal_manager import resolve_signal_manager
@@ -795,8 +786,7 @@ class SiteBox(SiteBase):
 
 
 class SiteMesh(SiteBase, ProximityMixin):
-    """
-    This element creates a mesh site.
+    """This element creates a mesh site.
 
     The pose of a mesh site places the mesh's center of mass, with its principal axes along the site's axes, and not the origin of the mesh file. A geom allows for this and a site does not, so a `SiteMesh` does not sit where a `GeomMesh` with the same pose does.
 
@@ -817,6 +807,7 @@ class SiteMesh(SiteBase, ProximityMixin):
         return self.name
 
     def trimesh(self, mj_model: mujoco.MjModel) -> Trimesh:
+        """The site's compiled mesh as a `Trimesh`."""
         import trimesh
 
         # get mesh id and data from mujoco

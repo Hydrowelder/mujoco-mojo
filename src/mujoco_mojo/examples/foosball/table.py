@@ -1,3 +1,5 @@
+"""The table, its goals and its walls."""
+
 import math
 from typing import Self
 
@@ -26,6 +28,7 @@ class GoalMouth(BaseModel):
     """The floor axis the goal line runs along."""
 
     half_width: float
+    """Half the width of the goal's mouth."""
 
     def closing_speed(self, position: np.ndarray, velocity: np.ndarray) -> float:
         """How fast the ball closes on the middle of the goal, or 0 when it is moving away or its heading would cross the goal line outside the mouth."""
@@ -47,14 +50,16 @@ class GoalMouth(BaseModel):
 
 
 class Table(mojo.UserData):
+    """The table, with its goal zones."""
+
     body: mojo.Body
+    """The body that carries the table's geoms."""
     goal_zones: dict[Side, mojo.SiteBox]
     """The volume behind each goal mouth, by the side that defends it."""
 
     @classmethod
     def add_side_wall(cls, body: mojo.Body, side: Side) -> None:
-        """
-        Adds side of field walls to keep the ball in play.
+        """Adds side of field walls to keep the ball in play.
 
         Args:
             body (mojo.Body): The table body to attach to.
@@ -97,8 +102,7 @@ class Table(mojo.UserData):
 
     @classmethod
     def add_goal_wall(cls, body: mojo.Body, side: Side) -> None:
-        """
-        Adds end of field walls with a hole in it to serve as a goal.
+        """Adds end of field walls with a hole in it to serve as a goal.
 
         Args:
             body (mojo.Body): The table body to attach to.
@@ -159,8 +163,7 @@ class Table(mojo.UserData):
 
     @classmethod
     def add_goal_box(cls, body: mojo.Body, side: Side) -> None:
-        """
-        Adds the two rectangles marked on the field in front of a side's goal, an inner one as wide as the goal mouth and an outer one around it.
+        """Adds the two rectangles marked on the field in front of a side's goal, an inner one as wide as the goal mouth and an outer one around it.
 
         The goal wall closes each rectangle, so each is drawn as three lines. These get added as sites to ensure they are not included in collisions.
 
@@ -213,8 +216,7 @@ class Table(mojo.UserData):
 
     @classmethod
     def add_field_markings(cls, body: mojo.Body) -> None:
-        """
-        Adds markings on the field. Adds the centerline, the goal boxes, and alignment dots.
+        """Adds markings on the field. Adds the centerline, the goal boxes, and alignment dots.
 
         These get added as sites to ensure they are not included in collisions.
 
@@ -283,12 +285,14 @@ class Table(mojo.UserData):
 
     @classmethod
     def add_goal_zone(cls, body: mojo.Body, side: Side) -> mojo.SiteBox:
-        """
-        Adds the volume the ball is in once it has gone through a side's goal mouth, as a faint box that is not part of any collision.
+        """Adds the volume the ball is in once it has gone through a side's goal mouth, as a faint box that is not part of any collision.
 
         Args:
             body (mojo.Body): The table body to attach to.
             side (Side): Which side defends the goal.
+
+        Returns:
+            mojo.SiteBox: The zone.
 
         """
         goal_line = TableDimension.LENGTH / 2 - TableDimension.THICKNESS / 2
@@ -342,6 +346,7 @@ class Table(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Builds the table and adds it to the model."""
         assert mojo_model.mjcf.worldbody
 
         body = mojo.Body(

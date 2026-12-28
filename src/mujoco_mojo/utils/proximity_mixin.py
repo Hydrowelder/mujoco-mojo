@@ -1,3 +1,5 @@
+"""What an object needs to have its distance measured."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -26,6 +28,8 @@ logger = get_logger(__name__)
 
 
 class ProximityMixin(MojoBaseModel, ABC):
+    """An object with a surface that distances can be measured to."""
+
     _baked_mesh: Trimesh | None = PrivateAttr(default=None)
     """Internal trimesh representation of the volume."""
 
@@ -57,11 +61,13 @@ class ProximityMixin(MojoBaseModel, ABC):
         return f"{type(self).__name__}:{self._proximity_name()}"
 
     def vertex_max_norm(self, mj_model: mujoco.MjModel) -> tuple[float, Vec3]:
-        """
-        Calculates the tightest sphere that encompasses all vertices, centered at the mesh's bounding box center.
+        """Calculates the tightest sphere that encompasses all vertices, centered at the mesh's bounding box center.
 
         Returns:
             tuple[float, Vec3]: Tight radius and the local centroid offset.
+
+        Raises:
+            TypeError: If the volume has no mesh data.
 
         """
         if self._local_verts is None:
@@ -128,8 +134,7 @@ class ProximityMixin(MojoBaseModel, ABC):
         )
 
     def bake_cad(self, state: MjState) -> None:
-        """
-        Reads the CAD file of the volume's mesh and puts the shape where MuJoCo put the mesh, in the frame of the volume.
+        """Reads the CAD file of the volume's mesh and puts the shape where MuJoCo put the mesh, in the frame of the volume.
 
         Raises:
             ValueError: If the model has no unit system, the mesh has no `cad_file`, or the file cannot be read or does not have the extents of the compiled mesh.
@@ -193,8 +198,7 @@ class ProximityMixin(MojoBaseModel, ABC):
         logger.debug(f"Read the CAD shape of {self._proximity_name()}")
 
     def clear_unpickleable(self) -> None:
-        """
-        Clear the collision managers and other unpicklable objects.
+        """Clear the collision managers and other unpicklable objects.
 
         This should be called before serializing/pickling the self for multiprocessing.
         """

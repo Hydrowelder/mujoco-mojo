@@ -1,3 +1,5 @@
+"""Checks that the changelog has a dated entry for the tag being pushed."""
+
 import datetime
 import re
 import sys
@@ -7,6 +9,7 @@ from mujoco_mojo.utils.changelog import parse_changelog
 
 
 def main() -> int:
+    """Returns 0 when the changelog matches the tag, else 1."""
     changelog_path = Path("CHANGELOG.md")
     if not changelog_path.exists():
         print("ERROR: CHANGELOG.md file not found!", file=sys.stderr)

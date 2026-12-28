@@ -20,8 +20,11 @@ class UnitConversion(BaseModel):
     """A conversion into `unit`: `converted = value * scale + offset`."""
 
     unit: str
+    """The unit converted to."""
     scale: float
+    """The factor to multiply by."""
     offset: float
+    """The offset to add."""
 
 
 class UnitConversions(BaseModel):

@@ -105,14 +105,21 @@ class CorrelationColumn(BaseModel):
     """An input, metric, or requirement of the matrix."""
 
     key: str
+    """The column's key in the job table."""
     kind: Kind
+    """Whether it is an input, metric or requirement."""
     name: str
+    """The column's name."""
     label: str
+    """The name shown on the page."""
     category: str | None = None
     """Category of an input, which the page lists inputs under."""
     unit: str | None = None
+    """The unit of the values."""
     lower: float | None = None
+    """The lower limit, when there is one."""
     upper: float | None = None
+    """The upper limit, when there is one."""
     is_score: bool = False
     """Whether the column is an optimization's scores."""
     direction: Direction | None = None
@@ -156,7 +163,9 @@ class InputDraw(BaseModel):
     """The number drawn, in the unit the input was declared in, or a categorical input's choice."""
 
     z_score: float | None = None
+    """How many standard deviations from the mean, where the distribution has them."""
     percentile: float | None = None
+    """Where the draw falls in the distribution."""
     nominal: bool = False
     """Whether it is the nominal trial, which was not drawn at random."""
 
@@ -165,10 +174,12 @@ class InputDraws(BaseModel):
     """An input's distribution and what each trial drew of it."""
 
     column: CorrelationColumn
+    """The input."""
     distribution: dict[str, Any]
     """The distribution with nothing sampled, as `trial_dists.dist_entry` gives it."""
 
     draws: list[InputDraw]
+    """What each trial drew."""
 
 
 class ScoreHistory(BaseModel):
@@ -178,7 +189,9 @@ class ScoreHistory(BaseModel):
     """The trial folders' names."""
 
     numbers: list[int]
+    """The number of each trial."""
     scores: list[float]
+    """The value each trial ended with."""
     column: str
     """The key of the column the values are from, such as `metric:score`."""
 
@@ -199,10 +212,15 @@ class Correlation(BaseModel):
     """The rank correlation of one input with one output."""
 
     input: str
+    """The key of the input."""
     output: str
+    """The key of the output."""
     r: float
+    """The rank correlation."""
     trials: int
+    """How many trials had both values."""
     noise_floor: float
+    """The size of `r` that unrelated columns would rarely reach."""
 
 
 class CorrelationReport(BaseModel):
@@ -215,8 +233,11 @@ class CorrelationReport(BaseModel):
     """What the matrix leaves out that a reader might look for, or empty."""
 
     inputs: list[CorrelationColumn] = Field(default_factory=list)
+    """The rows of the matrix."""
     outputs: list[CorrelationColumn] = Field(default_factory=list)
+    """The columns of the matrix."""
     pairs: list[Correlation] = Field(default_factory=list)
+    """The cells of the matrix."""
 
 
 class TrialPoint(BaseModel):
@@ -226,7 +247,9 @@ class TrialPoint(BaseModel):
     """The trial folder's name."""
 
     x: float
+    """The value across."""
     y: float
+    """The value up."""
 
     passed: bool | None
     """The trial's verdict, for a requirement or a metric with limits."""
@@ -236,11 +259,14 @@ class PairPoints(BaseModel):
     """The trials behind one cell of the matrix."""
 
     input: CorrelationColumn
+    """The input plotted across."""
     output: CorrelationColumn
+    """The output plotted up."""
     trials: list[str]
     """Each point's trial folder name."""
 
     x: list[float]
+    """The input's values."""
     y: list[float]
     """The metric's values, or for a requirement 1 for a pass and 0 for a fail."""
 
@@ -255,10 +281,15 @@ class AnyEffect(BaseModel):
     """How much one output depends on one input in any way."""
 
     input: str
+    """The key of the input."""
     output: str
+    """The key of the output."""
     strength: float
+    """How strongly the output depends on the input."""
     p_value: float
+    """How likely unrelated columns are to reach this strength."""
     trials: int
+    """How many trials had both values."""
     stands_out: bool
     """Whether unrelated columns would rarely reach this strength."""
 
@@ -267,7 +298,9 @@ class AnyEffectReport(BaseModel):
     """The matrix of any effect, over the rows and columns of the correlation matrix."""
 
     reason: str = ""
+    """Why there is nothing to show, or empty."""
     pairs: list[AnyEffect] = Field(default_factory=list)
+    """The cells of the matrix."""
 
 
 class RankedGroup(BaseModel):
@@ -280,6 +313,7 @@ class RankedGroup(BaseModel):
     """What the first input explains, then the first two, and so on to the whole group."""
 
     trials: int
+    """How many trials the group was fitted over."""
     beyond_chance: bool
     """Whether the last input adds more than an unrelated one would be likely to, allowing for how many groups were searched."""
 
@@ -288,7 +322,9 @@ class GroupRanking(BaseModel):
     """The groups of inputs of one size that explain most of one metric, as far as the search for them has come."""
 
     reason: str = ""
+    """Why there is nothing to show, or empty."""
     size: int = 2
+    """How many inputs each group has."""
     largest: int = 2
     """The most inputs a group can be asked for."""
 
@@ -296,7 +332,9 @@ class GroupRanking(BaseModel):
     """Most explained first. While searching, those of the search before, if there was one."""
 
     searching: bool = False
+    """Whether the search is still going."""
     done: int = 0
+    """The fits made so far."""
     total: int = 0
     """The fits the search has made, and about how many it makes."""
 
@@ -314,8 +352,11 @@ class TradeOff(BaseModel):
     """A metric over two inputs: the trials, and a surface fitted to them with lines where it is at the values that matter."""
 
     first: CorrelationColumn
+    """The input across."""
     second: CorrelationColumn
+    """The input up."""
     output: CorrelationColumn
+    """The metric."""
     trials: list[str]
     """Each point's trial folder name."""
 
@@ -332,7 +373,9 @@ class TradeOff(BaseModel):
     """Each trial's verdict, for a metric with limits."""
 
     nominal: TrialPoint | None = None
+    """The nominal trial's point, or none when it lacks a value."""
     nominal_value: float | None = None
+    """The nominal trial's value of the metric."""
     surface: SurfaceFit | None = None
     """`None` with too few trials to fit one."""
 
@@ -341,14 +384,17 @@ class RuleReport(BaseModel):
     """A rule of thumb for one metric or requirement."""
 
     output: CorrelationColumn
+    """The metric or requirement."""
     reason: str = ""
     """Why there is no rule, or empty."""
 
     rule: Rule | None = None
+    """The rule, or none when there is none to give."""
     trials: list[str] = Field(default_factory=list)
     """The trial folder name behind each of the rule's points."""
 
     passed: list[bool] | None = None
+    """Each trial's verdict, for a requirement or a metric with limits."""
     nominal: TrialPoint | None = None
     """The nominal trial, at what the rule says of it across and what it measured up."""
 
@@ -357,13 +403,19 @@ class Share(BaseModel):
     """How often something happened over the trials, and the range its probability lies in."""
 
     count: int
+    """How many times it happened."""
     trials: int
+    """Out of how many trials."""
     probability: float
+    """The share of trials it happened in."""
     low: float
+    """The low end of the probability's range."""
     high: float
+    """The high end of the probability's range."""
 
     @classmethod
     def of(cls, count: int, trials: int, confidence: float) -> Share:
+        """The share of a count over trials with its confidence range."""
         low, high = share_interval(count, trials, confidence)
         return cls(
             count=count, trials=trials, probability=count / trials, low=low, high=high
@@ -374,26 +426,42 @@ class RequirementRate(BaseModel):
     """How often one requirement passed, and whether it is met. See `JobTable.pass_rates`."""
 
     requirement: str
+    """The requirement's name."""
     passed: int
+    """How many trials passed."""
     trials: int
+    """How many trials gave a verdict or were counted as failed."""
     pass_rate: float
+    """The share of trials that passed."""
     lower_bound: float
+    """The pass probability that is demonstrated at the confidence."""
     upper_bound: float
+    """The high end of the pass probability."""
     no_verdict: int
+    """How many trials gave no verdict."""
     of_trials: int
+    """The trials that `allowed` is out of."""
     allowed: int
+    """How many failures still meet the requirement."""
     verdict: Verdict
+    """Whether the requirement is met."""
     more: int | None = None
+    """How many more passing trials would meet it."""
     more_failures: int | None = None
+    """How many more failures it can take."""
     checks: CheckSettings | None = None
+    """How often the requirement was checked."""
 
 
 class RequirementsReport(BaseModel):
     """Whether each requirement is met: passes as often as asked."""
 
     reason: str = ""
+    """Why there is nothing to show, or empty."""
     coverage: float = 0.99
+    """The pass probability asked for."""
     confidence: float = CONFIDENCE
+    """The confidence asked for."""
     allowed_failures: int = 0
     """The fewest failures the trials needed are planned around."""
 
@@ -404,22 +472,31 @@ class RequirementsReport(BaseModel):
     """The random trials counted: the finished ones, and the errored ones with `errors_fail`. A requirement some gave no verdict on has fewer."""
 
     of_trials: int = 0
+    """The trials that `allowed` is out of."""
     allowed: int = 0
     """How many of `of_trials` could fail and still meet a requirement. See `job_table.pass_allowance`."""
 
     errored: int = 0
+    """How many trials errored."""
     errors_fail: bool = False
+    """Whether errored trials count as failures."""
     requirements: list[RequirementRate] = Field(default_factory=list)
+    """The rate of each requirement."""
 
 
 class MetricBound(BaseModel):
     """What a share of all possible trials stay within, for one metric."""
 
     column: CorrelationColumn
+    """The metric."""
     limits_vary: bool
+    """Whether trials had different limits."""
     under: float | None
+    """The value that the share of trials stays under."""
     over: float | None
+    """The value that the share of trials stays over."""
     trials: int
+    """How many trials gave a value."""
     left_out: int
     """Ended trials the bound says nothing about: they errored, were terminated, or gave no value."""
 
@@ -428,20 +505,27 @@ class BoundsReport(BaseModel):
     """The bounds on each metric."""
 
     reason: str = ""
+    """Why there is nothing to show, or empty."""
     coverage: float = 0.99
+    """The share of all trials the bounds hold."""
     confidence: float = CONFIDENCE
+    """The confidence in the bounds."""
     needed: int = 0
     """The fewest trials a bound of this coverage takes."""
 
     metrics: list[MetricBound] = Field(default_factory=list)
+    """The bounds of each metric."""
 
 
 class MetricValues(BaseModel):
     """What the counted trials measured of one metric."""
 
     column: CorrelationColumn
+    """The metric."""
     values: list[float]
+    """The value of each counted trial."""
     nominal: float | None = None
+    """The nominal trial's value."""
     at: float | None = None
     """A value asked about, in the recorded unit."""
 
@@ -653,8 +737,7 @@ def pair_fits(
     through: FitPoint | None = None,
     unit: str | None = None,
 ) -> FitReport | None:
-    """
-    Curves fitted to the counted trials of a metric against an input, with where each reaches the metric's limits, or `None` when there is no such pair.
+    """Curves fitted to the counted trials of a metric against an input, with where each reaches the metric's limits, or `None` when there is no such pair.
 
     Args:
         job: The job.
@@ -663,6 +746,9 @@ def pair_fits(
         kinds: The curves to fit.
         through: A point every curve passes through, its value in the unit the metric was recorded in.
         unit: The unit to fit the metric in, one that its recorded unit converts to. `None` is the recorded one.
+
+    Returns:
+        The fits, or `None`.
 
     Raises:
         ValueError: The output is a requirement, whose passes and fails take no curve, or the metric cannot be shown in `unit`.
@@ -757,13 +843,15 @@ def _found_rule(
 def rule_report(
     job: JobStatus, output: str, unit: str | None = None
 ) -> RuleReport | None:
-    """
-    The rule of thumb for a metric or requirement, with the trials behind its points, or `None` when `output` is neither of `job`. See `JobTable.rule`.
+    """The rule of thumb for a metric or requirement, with the trials behind its points, or `None` when `output` is neither of `job`. See `JobTable.rule`.
 
     Args:
         job: The job.
         output: Column key of the metric or requirement.
         unit: The unit to give a metric and its rule in, one that its recorded unit converts to. `None` is the recorded one.
+
+    Returns:
+        The report, or `None`.
 
     Raises:
         ValueError: The output cannot be shown in `unit`.
@@ -845,8 +933,7 @@ def group_ranking(
     count: int = GROUPS_SHOWN,
     seconds: float | None = SEARCH_SECONDS,
 ) -> GroupRanking | None:
-    """
-    The groups of inputs that explain most of a metric, searching for them for a while first.
+    """The groups of inputs that explain most of a metric, searching for them for a while first.
 
     Args:
         job: The job.
@@ -913,8 +1000,7 @@ def trade_off(
     target: float | None = None,
     unit: str | None = None,
 ) -> TradeOff | None:
-    """
-    A metric over two inputs, with a surface fitted to the counted trials and the lines where it is at the metric's limits and at `target`. A metric with neither gets a few lines through its middle.
+    """A metric over two inputs, with a surface fitted to the counted trials and the lines where it is at the metric's limits and at `target`. A metric with neither gets a few lines through its middle.
 
     Args:
         job: The job.
@@ -1000,8 +1086,7 @@ def requirements_report(
     errors_fail: bool = False,
     allowed_failures: int | None = None,
 ) -> RequirementsReport:
-    """
-    Whether the trials of `job` meet each requirement: show it passes at least as often as `coverage`. See `JobTable.pass_rates`.
+    """Whether the trials of `job` meet each requirement: show it passes at least as often as `coverage`. See `JobTable.pass_rates`.
 
     Args:
         job: The job.
@@ -1009,6 +1094,9 @@ def requirements_report(
         confidence: How sure to be, between 0 and 1. `None` is `default_confidence`.
         errors_fail: Count errored trials as failures.
         allowed_failures: The fewest failures to plan the trials needed around. `None` is `default_allowed_failures`.
+
+    Returns:
+        The report.
 
     """
     if job.job_type == JobType.OPTIMIZE:
@@ -1048,13 +1136,15 @@ def requirements_report(
 def bounds_report(
     job: JobStatus, coverage: float | None = None, confidence: float | None = None
 ) -> BoundsReport:
-    """
-    What the share `coverage` of all possible trials stays within, for each metric of `job`. See `JobTable.percentile_bounds`.
+    """What the share `coverage` of all possible trials stays within, for each metric of `job`. See `JobTable.percentile_bounds`.
 
     Args:
         job: The job.
         coverage: The share, between 0 and 1. `None` is `JobTable.default_coverage`.
         confidence: How sure to be of the bounds, between 0 and 1. `None` is `default_confidence`.
+
+    Returns:
+        The report.
 
     """
     table = cached_table(job)
@@ -1096,14 +1186,16 @@ def metric_values(
     at: float | None = None,
     confidence: float | None = None,
 ) -> MetricValues | None:
-    """
-    The values a metric's bounds are taken from, or `None` when `metric` is not a metric of `job`.
+    """The values a metric's bounds are taken from, or `None` when `metric` is not a metric of `job`.
 
     Args:
         job: The job.
         metric: Column key of the metric.
         at: A value, in the unit the metric was recorded in, to say how likely a trial is to land at or under.
         confidence: How sure to be of the range that probability lies in. `None` is `default_confidence`.
+
+    Returns:
+        The values, or `None`.
 
     """
     table = cached_table(job)

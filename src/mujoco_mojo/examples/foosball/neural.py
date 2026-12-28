@@ -108,6 +108,7 @@ class NeuralController(Controller):
     @field_validator("weights")
     @classmethod
     def count_weights(cls, weights: list[float]) -> list[float]:
+        """Checks that there is one weight for each of the net's parameters."""
         if len(weights) != N_WEIGHTS:
             raise ValueError(f"The net has {N_WEIGHTS} weights, not {len(weights)}")
         return weights
@@ -118,9 +119,11 @@ class NeuralController(Controller):
         return -self.side.sign
 
     def slide_target(self, bar: Bar, state: mojo.MjState) -> float:
+        """Where the net wants the bar to be along its axis."""
         return self.decide(state)[bar.pos][0]
 
     def rotate_target(self, bar: Bar, state: mojo.MjState) -> float:
+        """The angle the net wants the bar turned to."""
         return self.decide(state)[bar.pos][1]
 
     def decide(self, state: mojo.MjState) -> dict[BarPos, tuple[float, float]]:

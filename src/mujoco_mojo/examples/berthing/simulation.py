@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Self
+from typing import Any, Self
 
 import numpy as np
 from pydantic import PrivateAttr
@@ -205,7 +205,7 @@ class Berthing(mojo.UserData):
 
 
 # --8<-- [start:generate]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Generates the MJCF model."""
     mojo_model.us = US
     mojo_model.user_data = Berthing.new(mojo_model)
@@ -235,8 +235,8 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
     """Runs the berthing through its phases: approach, capture, berth and release. Each part that needs a control has a method for it, and this only calls them."""
     with runtime_manager as rm:

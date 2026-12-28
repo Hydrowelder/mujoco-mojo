@@ -1,5 +1,4 @@
-"""
-Tests for Reloaded's `sensai` command: how the controller reads it and reports the conversation, and how `ask` puts a question to the docs agent.
+"""Tests for Reloaded's `sensai` command: how the controller reads it and reports the conversation, and how `ask` puts a question to the docs agent.
 
 No real model is called. The controller's tests replace `ask`, and `ask`'s own tests give the docs agent a scripted `FunctionModel`.
 """

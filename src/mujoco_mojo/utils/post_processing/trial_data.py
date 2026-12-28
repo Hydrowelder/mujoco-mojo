@@ -161,8 +161,10 @@ class TrialData(BaseModel):
 
     @classmethod
     def read(cls, trial_dir: Path | str) -> TrialData:
-        """
-        Reads a trial folder, such as `<workdir>/trials/trial_0`.
+        """Reads a trial folder, such as `<workdir>/trials/trial_0`.
+
+        Returns:
+            The trial's data.
 
         Raises:
             FileNotFoundError: If the trial has no telemetry, as one that failed before its runtime saved any.

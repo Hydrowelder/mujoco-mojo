@@ -1,3 +1,7 @@
+"""A model that starts from a keyframe."""
+
+from typing import Any
+
 import numpy as np
 
 import mujoco_mojo as mojo
@@ -18,7 +22,8 @@ class Handoff(mojo.UserData):
 
 
 # --8<-- [start:model]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
+    """Builds the model and its keyframes."""
     mojo_model.us = mojo.UnitSystem.si()
     mojo_model.mjcf.assets = [
         mojo.Asset(
@@ -168,9 +173,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model from the keyframe."""
     handoff = mojo_model.get_user_data(Handoff)
     elbow, base = handoff.elbow, handoff.base
     assert elbow.name

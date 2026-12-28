@@ -1,5 +1,4 @@
-"""
-Rules of thumb for how inputs work together on an outcome: a short formula over as many of them as it takes, what each input is worth against the leading one, and where the formula meets the outcome's limits.
+"""Rules of thumb for how inputs work together on an outcome: a short formula over as many of them as it takes, what each input is worth against the leading one, and where the formula meets the outcome's limits.
 
 A formula is either a sum of inputs, their squares and their products in pairs, or a scaling law, the inputs raised to powers and multiplied, such as `3.1·stiffness^0.5·mass^-0.5`. Terms are added one at a time, the one explaining most first, and only while it explains more than chance would give the best of all the candidates. How good a formula is, is measured on trials held out while it was found.
 
@@ -68,6 +67,7 @@ class RuleStep(BaseModel):
     """The term as TeX."""
 
     inputs: list[str]
+    """The inputs the term uses."""
     explained: float
     """The share of the outcome's variation explained with this term and those before it, over the trials fitted."""
 
@@ -76,6 +76,7 @@ class InputEffect(BaseModel):
     """What one input of a formula does, with the others at their means."""
 
     input: str
+    """The key of the input."""
     low: float
     """Its 10th percentile among the trials."""
 
@@ -102,6 +103,7 @@ class PassRule(BaseModel):
     """How many trials it gets right, each judged by a formula found without it."""
 
     trials: int
+    """How many trials were judged."""
     guessing: int
     """How many calling every trial by the more common verdict would get right."""
 
@@ -128,6 +130,7 @@ class Rule(BaseModel):
     """The share of the outcome's variation explained on trials held out while the formula was found, from 0 to 1."""
 
     steps: list[RuleStep]
+    """The terms in the order they were added."""
 
     effects: list[InputEffect]
     """The leading input first."""
@@ -145,6 +148,7 @@ class Rule(BaseModel):
     """What a formula found without each trial says of it."""
 
     nominal_predicted: float | None = None
+    """What the formula says of the nominal trial."""
 
     def method_text(self) -> str:
         """The steps of `method` in one line, numbered."""
@@ -587,8 +591,7 @@ def find_rule(
     upper: float | None = None,
     nominal: Sequence[float] | None = None,
 ) -> Rule | None:
-    """
-    A formula for a number over as many inputs as it takes, a sum or a scaling law, whichever does better on trials held out. A scaling law is looked for when the number is always above zero, over the inputs that are.
+    """A formula for a number over as many inputs as it takes, a sum or a scaling law, whichever does better on trials held out. A scaling law is looked for when the number is always above zero, over the inputs that are.
 
     Args:
         inputs: A column for each input and a row for each trial. All of it has to be finite.
@@ -679,8 +682,7 @@ def find_pass_rule(
     *,
     nominal: Sequence[float] | None = None,
 ) -> Rule | None:
-    """
-    A formula for a pass or fail, and the score it divides them at. The formula is a sum fitted to 1 for a pass and 0 for a fail.
+    """A formula for a pass or fail, and the score it divides them at. The formula is a sum fitted to 1 for a pass and 0 for a fail.
 
     Args:
         inputs: A column for each input and a row for each trial. All of it has to be finite.

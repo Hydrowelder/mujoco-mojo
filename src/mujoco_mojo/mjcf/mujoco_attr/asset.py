@@ -1,3 +1,5 @@
+"""The `<asset>` element."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -26,30 +28,37 @@ class Asset(XMLModel):
     tag = "asset"
 
     children = ("meshes", "hfields", "skins", "textures", "materials", "models")
+    """The fields written as child elements."""
 
     meshes: list[AnyMesh] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The mesh assets."""
     hfields: list[HField] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The height field assets."""
     skins: list[DeformableSkin] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The skin assets."""
     textures: list[AnyTexture] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The texture assets."""
     materials: list[Material] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The material assets."""
     models: list[Model] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
+    """The model assets, which can be attached to this one."""
 
     # TODO add validator that makes sure each material has a texture that exists (if material.texture is not None)

@@ -1,5 +1,4 @@
-"""
-The classes against the XML reference that ships with the installed MuJoCo.
+"""The classes against the XML reference that ships with the installed MuJoCo.
 
 An upgrade that adds an element or an attribute fails here until a class covers it or `scripts/mjcf_ignore.txt` says why not.
 """

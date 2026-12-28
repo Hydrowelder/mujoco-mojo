@@ -1,5 +1,4 @@
-"""
-Removing spikes and drift from a signal, shared by the plot's filters and the Signal Lab.
+"""Removing spikes and drift from a signal, shared by the plot's filters and the Signal Lab.
 
 A missing sample stays missing and counts for nothing.
 """
@@ -19,10 +18,13 @@ MAD_SCALE = 1.4826
 
 
 def hampel(signal: pl.Series, window: int, sigmas: float) -> pl.Series:
-    """
-    `signal` with each outlier replaced by the median around it.
+    """`signal` with each outlier replaced by the median around it.
 
     A sample is an outlier when it is more than `sigmas` scaled median absolute deviations from the median of the `window` samples centered on it. Each stretch between missing samples is taken alone.
+
+    Returns:
+        The cleaned signal.
+
     """
     values = values_of(signal)
     result = values.copy()
@@ -37,8 +39,10 @@ def hampel(signal: pl.Series, window: int, sigmas: float) -> pl.Series:
 
 
 def detrend(signal: pl.Series, time: pl.Series | None, order: int) -> pl.Series:
-    """
-    `signal` with a polynomial of degree `order` fitted to it against `time` subtracted, or against the sample number without one.
+    """`signal` with a polynomial of degree `order` fitted to it against `time` subtracted, or against the sample number without one.
+
+    Returns:
+        The detrended signal.
 
     Raises:
         ValueError: If there are not more samples than the degree.

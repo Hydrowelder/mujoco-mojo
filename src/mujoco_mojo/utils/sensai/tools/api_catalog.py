@@ -1,5 +1,4 @@
-"""
-Finding the Python classes and functions of the installed `mujoco_mojo`, and of the `stochas` names it re-exports, for the docs agent SensAI answers "how do I use Mojo" with.
+"""Finding the Python classes and functions of the installed `mujoco_mojo`, and of the `stochas` names it re-exports, for the docs agent SensAI answers "how do I use Mojo" with.
 
 Nothing extra ships for this. The installed source and its docstrings are what the docs site's API reference is written from, and griffe, which mkdocstrings reads them with and pydantic-ai depends on, reads them here without running them. So SensAI reads the version that is installed, including what no guide covers, such as the `mjcf` model elements the site's reference leaves out.
 """
@@ -91,6 +90,7 @@ class ApiEntry(BaseModel):
     """The module whose reference page it is on."""
 
     kind: Literal["module", "class", "function", "method", "value"]
+    """What sort of object it is."""
 
     import_line: str
     """The import that makes `name` work."""
@@ -357,8 +357,8 @@ def search_api(query: str, limit: int = _MAX_HITS) -> list[ApiEntry]:
     near = similarities("api", _embedded, query)
     scored: list[tuple[bool, float, ApiEntry]] = []
     for i, entry in enumerate(api_entries()):
-        # a module with nothing written about it only repeats a name
-        if entry.kind == "module" and entry.target.docstring is None:
+        # a module with no more than a line about it only repeats a name
+        if entry.kind == "module" and "\n" not in _doc(entry.target):
             continue
         boost = _boost(entry, named)
         # meaning and words are not on one scale, so the first of each pair keeps them apart, with a spelled out name ahead
@@ -620,10 +620,13 @@ def _member_text(owner: ApiEntry, member: str, limit: int) -> str:
 
 
 def read_api(name: str, limit: int = _READ_LIMIT) -> str:
-    """
-    One module, class, function, method, attribute or value written out, with how to import it and a link.
+    """One module, class, function, method, attribute or value written out, with how to import it and a link.
 
     A name that several things have is answered with their full names, and one that is not there with what is close, not an error.
+
+    Returns:
+        The text.
+
     """
     wanted = name.strip().strip("`").split("(")[0].strip().strip(".")
     if not wanted:

@@ -1,3 +1,5 @@
+"""The MuJoCo model and data of a run, with the values derived from them."""
+
 from __future__ import annotations
 
 from collections.abc import Generator
@@ -20,7 +22,9 @@ class MjState:
     """Pairs MjModel and MjData for passing through runtime methods."""
 
     model: mujoco.MjModel
+    """The compiled MuJoCo model."""
     data: mujoco.MjData
+    """The MuJoCo simulation data."""
     us: UnitSystem | None = field(default=None, repr=False, compare=False)
     """Physical unit system declared on the model. Set automatically from `mojo_model.us` at simulation startup. When set, telemetry channels report concrete units (e.g. `"meter"`) instead of abstract Pint dimensions (e.g. `"[length]"`)."""
 
@@ -52,8 +56,7 @@ class MjState:
 
     @contextmanager
     def rk4_stage(self) -> Generator[None]:
-        """
-        Marks that loads are being evaluated inside a stage of an RK4 step, where `data` holds that stage's state but MuJoCo has not yet solved its contacts.
+        """Marks that loads are being evaluated inside a stage of an RK4 step, where `data` holds that stage's state but MuJoCo has not yet solved its contacts.
 
         `cfrc_int`/`cfrc_ext`/`cacc` cannot be computed there, so `ensure_rne_post_constraint()` keeps the values it computed before the step and raises if it has none.
         """
@@ -64,18 +67,20 @@ class MjState:
             self._in_rk4_stage = False
 
     def invalidate_rne_post_constraint(self) -> None:
-        """
-        Marks `data.cfrc_int`/`cfrc_ext`/`cacc` as stale, so the next `ensure_rne_post_constraint()` call recomputes them.
+        """Marks `data.cfrc_int`/`cfrc_ext`/`cacc` as stale, so the next `ensure_rne_post_constraint()` call recomputes them.
 
         Call this whenever `qpos`/`qvel`/`qacc` change (e.g. before `mj_forward`/`mj_step`), since those quantities are otherwise left holding values computed against the previous state.
         """
         self._rne_post_constraint_fresh = False
 
     def ensure_rne_post_constraint(self) -> None:
-        """
-        Calls `mujoco.mj_rnePostConstraint` if it hasn't already run since the last `invalidate_rne_post_constraint()`, refreshing `data.cfrc_int`/`cfrc_ext`/`cacc`.
+        """Calls `mujoco.mj_rnePostConstraint` if it hasn't already run since the last `invalidate_rne_post_constraint()`, refreshing `data.cfrc_int`/`cfrc_ext`/`cacc`.
 
         MuJoCo does not populate these via `mj_forward`/`mj_step` alone, only as a side effect of certain sensor types. Accessors that read them (e.g. `Joint.rt_cfrc_int`, `Site.rt_acc`, `Geom.rt_xacc`) call this themselves, and the freshness flag means repeated reads within the same step only pay for the call once.
+
+        Raises:
+            RuntimeError: If first read inside a stage of an RK4 step, where the forces cannot be computed.
+
         """
         self._rne_post_constraint_requested = True
         if not self._rne_post_constraint_fresh:

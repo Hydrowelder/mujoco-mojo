@@ -1,3 +1,5 @@
+"""Two boxes pushed apart by springs."""
+
 # --8<-- [start:imports]
 from pathlib import Path
 from typing import Any, Literal
@@ -17,16 +19,18 @@ US = mojo.UnitSystem.si()
 
 
 class Handoff(mojo.UserData):
-    """
-    User-defined interconnect between the generator and runtime function.
+    """User-defined interconnect between the generator and runtime function.
+
     Retains MJCF definitions for use in the physics loop.
     """
 
     box1_rot: mojo.AnySite
+    """The site on the first box whose frame the results are reported in."""
     springs: dict[
         Literal["pz", "mz"],
         tuple[mojo.AnySite, mojo.AnySite, mojo.NamedValue[Any], mojo.NamedValue[Any]],
     ] = Field(default_factory=dict)
+    """The attachment sites, stiffness and stroke of the spring at each location."""
 
     def define_spring(
         self,
@@ -35,6 +39,7 @@ class Handoff(mojo.UserData):
         box2: mojo.Body,
         mojo_model: mojo.MojoModel,
     ) -> None:
+        """Adds a spring's attachment sites to the boxes and records the spring."""
         mult = 1 if loc == "pz" else -1
 
         box1.sites.append(
@@ -81,6 +86,7 @@ class Handoff(mojo.UserData):
         self.springs.update({loc: (base, tip, stiffness, stroke)})
 
     def add_spring_force(self, loc: Literal["pz", "mz"]) -> None:
+        """Applies the force of the spring at a location."""
         base, tip, stiffness, stroke = self.springs[loc]
 
         # --8<-- [start:forces]
@@ -104,7 +110,7 @@ class Handoff(mojo.UserData):
 
 # --8<-- [start:generate]
 # --8<-- [start:generate-handle]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Generates the MJCF model and samples distributions."""
     # --8<-- [end:generate-handle]
     mojo_model.us = US  # add an optional unit system
@@ -255,8 +261,8 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
     """Executes the physics simulation."""
     # --8<-- [end:runtime-handle]

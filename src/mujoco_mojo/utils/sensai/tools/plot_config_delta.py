@@ -1,5 +1,4 @@
-"""
-Applying a small edit to the trial viewer's plot config, the way SensAI changes the plot.
+"""Applying a small edit to the trial viewer's plot config, the way SensAI changes the plot.
 
 The edit works as `model_patch` describes: only what changes is sent, and `null` never deletes anything. This module adds what is particular to a plot: a signal or column it names has to be in the trial, a new signal gets the next color of the palette, and a signal is removed with `remove_plot_signals`. A refused edit raises `PatchError` with a message the agent can act on, instead of landing in the plot.
 """
@@ -27,10 +26,13 @@ __all__ = [
 
 
 def compact_plot_config(config: PlotConfig) -> dict[str, Any]:
-    """
-    The config without anything that has its default value, so a prompt carries only what has been set.
+    """The config without anything that has its default value, so a prompt carries only what has been set.
 
     Filters stay whole when there are any, since their `type` is a default value too and the filter would be unreadable without it. A signal always keeps its color, which has no default.
+
+    Returns:
+        The set values.
+
     """
     full = config.model_dump(mode="json")
     default = PlotConfig().model_dump(mode="json")
@@ -150,13 +152,15 @@ def _normalize_patch(
 def apply_plot_config_delta(
     config: PlotConfig, delta: Mapping[str, Any], columns: Collection[str] = ()
 ) -> PlotConfig:
-    """
-    The config with the edit `delta` applied. `config` itself is not changed.
+    """The config with the edit `delta` applied. `config` itself is not changed.
 
     Args:
         config: The current plot config.
         delta: The edit, as a JSON Merge Patch in which `null` is never a removal. Keys may be written as field names or in camelCase.
         columns: The columns of the trial. When there are any, a signal or x-axis column the edit names has to be one of them; when there are none (nothing is known about the trial) names are not checked.
+
+    Returns:
+        The new config.
 
     Raises:
         PatchError: If a field does not exist, a signal is not in the trial, or the result is not a valid config. The message says what to fix.
@@ -174,8 +178,10 @@ def apply_plot_config_delta(
 
 
 def remove_plot_signals(config: PlotConfig, names: Collection[str]) -> PlotConfig:
-    """
-    The config without the signals named. `config` itself is not changed.
+    """The config without the signals named. `config` itself is not changed.
+
+    Returns:
+        The new config.
 
     Raises:
         PatchError: If no name is given, or a name is not plotted. The message lists what is plotted.

@@ -1,5 +1,4 @@
-"""
-Ranking by meaning for the docs and Python API searches, with the embedding model that `sensai.search_model` names.
+"""Ranking by meaning for the docs and Python API searches, with the embedding model that `sensai.search_model` names.
 
 A listed model is downloaded once into `SEARCH_DIR`, pinned to a revision and its files to their hashes. A model of the user's own is read from their folder, or asked for from their provider. The vectors of what is searched are built from the installed docs and code and kept in `SEARCH_DIR`, so neither ships with the package. An index is named by what went into it, so installs of different Mojo versions can share the folder.
 
@@ -95,7 +94,9 @@ class ModelSpec(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     repo: str
+    """The model's repository."""
     revision: str
+    """The pinned revision."""
 
     files: dict[str, str]
     """The SHA-256 of each file to download, by its path in the repo. The first is the ONNX model."""
@@ -104,11 +105,15 @@ class ModelSpec(BaseModel):
     """How one vector is made from the tokens', for a model that does not give one itself."""
 
     max_tokens: int
+    """The longest text the model takes, in tokens."""
     padding: str
     """The tokenizer's text for the padding added to a short input."""
     pad_id: int
+    """The token used for padding."""
     query: str = _QUERY
+    """The template a query is put into."""
     passage: str = _PASSAGE
+    """The template a passage is put into."""
 
 
 MODELS: dict[SearchModel, ModelSpec] = {
@@ -330,8 +335,10 @@ def _prefixed(prefix: str, template: str) -> str:
 
 
 def _source(model: SearchModel) -> _Source:
-    """
-    How `model` is set up.
+    """How `model` is set up.
+
+    Returns:
+        The setup.
 
     Raises:
         ValueError: If a model of the user's own is not fully set up.
@@ -792,14 +799,16 @@ def _in_memory(
 def similarities_in_memory(
     pieces: Sequence[tuple[str, str]], query: str
 ) -> list[float] | None:
-    """
-    How near in meaning each of `pieces` is to `query`, higher being nearer, or None when the search has to match words.
+    """How near in meaning each of `pieces` is to `query`, higher being nearer, or None when the search has to match words.
 
     A piece is a heading and the text under it, such as a signal's name and its description. Each is embedded once and its vector kept in memory, found again by a hash of its text, so what is searched can change from one call to the next (another trial's signals, a lab saved since) and only the texts not seen before are embedded. They are embedded by a thread, and the search matches words until all of them are done. Nothing is written to disk.
 
     Args:
         pieces: What is searched, in the order the scores are wanted.
         query: What is searched for.
+
+    Returns:
+        A score for each piece, or None.
 
     """
     ready = _in_memory(pieces)
@@ -826,8 +835,7 @@ def similarities_in_memory(
 
 
 def similarities(corpus: str, entries: Entries, query: str) -> list[float] | None:
-    """
-    How near in meaning each entry is to `query`, higher being nearer, or None when the search has to match words.
+    """How near in meaning each entry is to `query`, higher being nearer, or None when the search has to match words.
 
     That is when no model is chosen, while its index is not ready, and when the model cannot be used. The first search starts getting the index ready, and one that fails is not tried again by this process.
 
@@ -835,6 +843,9 @@ def similarities(corpus: str, entries: Entries, query: str) -> list[float] | Non
         corpus: A name for this set of entries, the same each time.
         entries: Gives what is searched, only called when an index has to be made.
         query: What is searched for.
+
+    Returns:
+        A score for each entry, or None.
 
     """
     model = chosen_model()

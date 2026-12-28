@@ -1,3 +1,5 @@
+"""The `<rgba>` element of `<visual>`."""
+
 import numpy as np
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -7,9 +9,7 @@ __all__ = ["VisualRGBA"]
 
 
 class VisualRGBA(XMLModel):
-    """
-    The settings in this element control the color and transparency (rgba) of various decorative objects. We will call this combined attribute "color" to simplify terminology below. All values should be in the range [0 1]. An alpha value of 0 disables the rendering of the corresponding object.
-    """
+    """The settings in this element control the color and transparency (rgba) of various decorative objects. We will call this combined attribute "color" to simplify terminology below. All values should be in the range [0 1]. An alpha value of 0 disables the rendering of the corresponding object."""
 
     tag = "rgba"
 

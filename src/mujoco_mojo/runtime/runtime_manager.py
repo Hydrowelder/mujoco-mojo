@@ -1,3 +1,5 @@
+"""The manager that steps a simulation with its loads, recordings and requirements."""
+
 from __future__ import annotations
 
 import threading
@@ -8,6 +10,7 @@ from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, Protocol, Self, runtime_checkable
 
 import mujoco
@@ -132,10 +135,12 @@ class RuntimeManager:
 
     @property
     def requirement_results(self) -> list[RequirementResult]:
+        """The results of the requirements."""
         return self.requirements.results
 
     @property
     def metric_results(self) -> list[MetricResult]:
+        """The results of the metrics."""
         return self.requirements.metric_results
 
     @property
@@ -166,8 +171,20 @@ class RuntimeManager:
         self._context_token = _current.set(self)
         return self
 
-    def __exit__(self, exc_type, exc, tb):
-        """Ensure all telemetry is flushed even if the simulation crashed. Also saves recordings"""
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        """Ensure all telemetry is flushed even if the simulation crashed.
+
+        Also saves recordings
+
+        Raises:
+            RuntimeError: If it was never entered.
+
+        """
         if self._context_token is None:
             raise RuntimeError("The runtime manager was exited without being entered")
         _current.reset(self._context_token)
@@ -206,6 +223,7 @@ class RuntimeManager:
             raise RuntimeError(msg) from None
 
     def save_recordings(self) -> None:
+        """Writes the videos that have frames."""
         # a recorder can be registered without ever capturing a frame (e.g. this
         # run had recording disabled) - save()/close() below are no-ops for those,
         # but the log shouldn't claim work was done that wasn't
@@ -236,6 +254,7 @@ class RuntimeManager:
         self._resolved = True
 
     def add_load(self, load: Load) -> None:
+        """Registers a load to apply each step."""
         for _l in self.loads:
             if load.name == _l.name:
                 logger.warning(
@@ -244,6 +263,7 @@ class RuntimeManager:
         self.loads.append(load)
 
     def add_proximity(self, proximity: Proximity) -> None:
+        """Registers a proximity to measure each step."""
         if any(p.name == proximity.name for p in self.proximities):
             logger.warning(
                 f"A proximity named {proximity.name} has already been registered, so the two log to the same signals. Give one a `name`"
@@ -252,6 +272,7 @@ class RuntimeManager:
         self.proximities.append(proximity)
 
     def add_video_recorder(self, video_recorder: VideoRecorder) -> None:
+        """Registers a video recorder."""
         self.video_recorders.append(video_recorder)
 
     def remove_video_recorder(self, video_recorder: VideoRecorder) -> None:
@@ -266,6 +287,7 @@ class RuntimeManager:
         )
 
     def add_tracer(self, tracer: Tracer) -> None:
+        """Registers a tracer."""
         self.tracers.append(tracer)
 
     # --- requirements API ---
@@ -284,8 +306,7 @@ class RuntimeManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> None:
-        """
-        Register a named pass/fail check evaluated at end of trial and optionally during simulation.
+        """Register a named pass/fail check evaluated at end of trial and optionally during simulation.
 
         Args:
             fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> (passed, message)` where `passed` is `True`, `False`, or `None` (undetermined; only meaningful during live checks).
@@ -326,8 +347,7 @@ class RuntimeManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> Callable[[RequirementFn], RequirementFn]:
-        """
-        Registers a pass/fail check that runs automatically when the trial ends. Results are collected in `requirements.results` and written to `requirements.json` alongside the trial telemetry.
+        """Registers a pass/fail check that runs automatically when the trial ends. Results are collected in `requirements.results` and written to `requirements.json` alongside the trial telemetry.
 
         The decorated function must accept `(mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None)` and return `(passed, message)` where `passed` is `True`, `False`, or `None` (undetermined yet; a no-op during live checks, a failure if still undetermined at end of trial). `mojo_model` provides access to user data and named values. `state` is the last simulation state. `df` is the full trial telemetry parquet at end-of-trial, or `None` during live evaluations (see `every`).
 
@@ -341,6 +361,9 @@ class RuntimeManager:
             latch_on_fail: When `every` is set, once a live check fails, `fn` is never called again; the failing verdict is replayed for free. Defaults to `True`, purely a compute-saving option, since the trial's outcome is already identical to the default sticky-failure behavior regardless of latching. Pass `False` to keep calling `fn` after a failure anyway.
             latch_on_pass: When `every` is set, once a live check passes, `fn` is never called again; the passing verdict is replayed for the rest of the trial. This is the only way to get "once passed, stays passed" semantics without ending the whole simulation via `terminate_on_pass`. Defaults to `False` since, unlike `latch_on_fail`, it changes the outcome (a later failure would otherwise still be observed and would still fail the requirement).
             post_result: Post a telemetry column to the signal manager after evaluating the requirement if True.
+
+        Returns:
+            The decorator, which gives the function back unchanged.
 
         Example:
             `@rm.requirement(every=100, terminate_on_fail=True)`
@@ -379,8 +402,7 @@ class RuntimeManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> None:
-        """
-        Register a number measured at the end of the trial, and optionally during simulation. Results are collected in `metric_results` and written to `metrics.json` alongside the trial telemetry. A metric with a limit is also a requirement, so its verdict is in `requirement_results` too and everything `add_requirement` says about live checks holds for it.
+        """Register a number measured at the end of the trial, and optionally during simulation. Results are collected in `metric_results` and written to `metrics.json` alongside the trial telemetry. A metric with a limit is also a requirement, so its verdict is in `requirement_results` too and everything `add_requirement` says about live checks holds for it.
 
         Args:
             fn: Callable `(MojoModel, MjState, MojoDataFrame | None) -> float | None` returning the number in model units, or `None` when there is none to give. It can return `(value, message)` instead, and the message is saved with the result and, for a metric with limits, is the requirement's message. `state` is the last simulation state and `df` the full trial telemetry, or `None` during live checks.
@@ -434,8 +456,10 @@ class RuntimeManager:
         latch_on_pass: bool = False,
         post_result: bool = True,
     ) -> Callable[[MetricFn], MetricFn]:
-        """
-        Decorator form of `add_metric`, which documents the arguments. Returns the function unchanged.
+        """Decorator form of `add_metric`, which documents the arguments.
+
+        Returns:
+            The decorator, which gives the function back unchanged.
 
         Example:
             `@rm.metric(unit=us.inch, upper=12 * us.inch)`
@@ -467,8 +491,7 @@ class RuntimeManager:
     def last_passed(
         self, name_or_fn: str | RequirementFn | MetricFn, state: MjState
     ) -> bool | None:
-        """
-        Returns the cached live-check result for a requirement or metric at the current sim time, or `None` if there is no verdict yet.
+        """Returns the cached live-check result for a requirement or metric at the current sim time, or `None` if there is no verdict yet.
 
         Accepts either its name or the function itself. The decorator returns the original function unchanged, so the reference from `@rm.requirement(...)` can be passed directly instead of retyping its name. Passing a function that was never registered raises `ValueError`.
 
@@ -487,8 +510,7 @@ class RuntimeManager:
         return self.requirements.last_passed(name_or_fn, state)
 
     def last_value(self, name_or_fn: str | MetricFn) -> float | None:
-        """
-        Returns the number from the latest live check of a metric, in the metric's `unit`, or `None` before the first one.
+        """Returns the number from the latest live check of a metric, in the metric's `unit`, or `None` before the first one.
 
         Only a metric with `every` set has live checks. Accepts either its name or the function itself. A check that gave no number leaves the one before it.
 
@@ -517,14 +539,16 @@ class RuntimeManager:
         clear_qfrc_applied: bool = True,
         clear_ctrl: bool = True,
     ) -> None:
-        """
-        Calculates forces, integratess physics, and handles telemetry.
+        """Calculates forces, integratess physics, and handles telemetry.
 
         Args:
             state: The paired MuJoCo model and data instance.
             clear_xfrc_applied: If True, zero `xfrc_applied` (external forces) before applying loads.
             clear_qfrc_applied: If True, zero `qfrc_applied` (user-defined forces) before applying loads.
             clear_ctrl: If True, zero `ctrl` (actuator controls) before applying loads. Set to False if controls are set externally and should persist across steps, e.g. when not driven by an `ActuatorControl` every timestep.
+
+        Raises:
+            SimulationStopped: If a stop was requested.
 
         """
         # the three debug lines of a step format lazily, since they run every timestep

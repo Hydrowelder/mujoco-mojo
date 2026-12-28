@@ -23,10 +23,12 @@ here, only report on what's available.
 
 
 def return_column_manifest(ctx: RunContext[SensAIDeps]) -> ColumnManifest:
-    """
-    Call this once you've gathered whatever you need to answer the request, to finish with the current column manifest.
+    """Call this once you've gathered whatever you need to answer the request, to finish with the current column manifest.
 
-    Returns it directly rather than asking you to reconstruct it, since re-typing every column name yourself risks dropping or inventing one.
+    It is handed over directly rather than asking you to reconstruct it, since re-typing every column name yourself risks dropping or inventing one.
+
+    Returns:
+        The current column manifest.
 
     """
     return ctx.deps.column_manifest

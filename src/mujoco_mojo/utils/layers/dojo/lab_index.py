@@ -1,5 +1,4 @@
-"""
-What each saved lab reads and makes.
+"""What each saved lab reads and makes.
 
 The list of saved labs is asked for often, so what a file gave is kept and only the files that changed are read again.
 """
@@ -41,21 +40,31 @@ class LabSummary(BaseModel):
     """What can be told of a saved lab without running it. One that cannot be read has no signals and no outputs."""
 
     name: str
+    """The lab's name."""
     modified: int
     """When it was last changed, in milliseconds."""
     revision: str
+    """A hash of the lab's file."""
     signal_in_columns: list[str] = Field(default_factory=list)
+    """The columns its Signal In nodes read."""
     frame_columns: list[str] = Field(default_factory=list)
+    """The columns its frame settings read."""
     templates: list[str] = Field(default_factory=list)
+    """The templates it holds."""
     outputs: list[str] = Field(default_factory=list)
+    """The names of its Signal Outs."""
     notes: list[str] = Field(default_factory=list)
     """What the lab's Notes say, which the lab list's search reads."""
     is_template: bool = False
+    """Whether it can be used as a template."""
     template_inputs: list[str] = Field(default_factory=list)
+    """The names of its Template In ports."""
     template_outputs: list[str] = Field(default_factory=list)
+    """The names of its Template Out ports."""
     output_metadata: dict[str, ColumnMetadata] = Field(
         default_factory=dict, exclude=True
     )
+    """The metadata of each output."""
 
 
 # the file's modification and change times, size and inode, which tell whether it has to be read again
@@ -69,7 +78,9 @@ class SavedLab(BaseModel):
     """A saved lab as written and as read. Both are shared by everyone who asks, so neither may be changed."""
 
     raw: dict[str, Any]
+    """The file's contents."""
     graph: LabGraph
+    """The contents as a graph."""
 
 
 # what each file held when it was last read: the lab, or why it could not be read
@@ -136,8 +147,10 @@ def read_labs(folder: Path) -> list[LabSummary]:
 
 
 def read_graph(path: Path) -> SavedLab:
-    """
-    The lab in a file, read again only when the file changed.
+    """The lab in a file, read again only when the file changed.
+
+    Returns:
+        The lab.
 
     Raises:
         ValueError: If the file cannot be read as a lab, with why.

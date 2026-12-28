@@ -1,3 +1,5 @@
+"""Default values shared by the utilities."""
+
 from pathlib import Path
 from typing import Final
 

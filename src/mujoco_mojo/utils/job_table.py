@@ -1,5 +1,4 @@
-"""
-A job as a table with a row for each trial: what it drew of each input, what it measured, which requirements it passed, and how it ended. `read_job_table` reads one from a workdir, and `mujoco_mojo.utils.post_processing.output_statistics` plots it with Trendify.
+"""A job as a table with a row for each trial: what it drew of each input, what it measured, which requirements it passed, and how it ended. `read_job_table` reads one from a workdir, and `mujoco_mojo.utils.post_processing.output_statistics` plots it with Trendify.
 
 ```python
 table = mojo.utils.job_table.read_job_table(Path("mojo-models"))
@@ -373,11 +372,13 @@ class JobTable(BaseModel):
         return [column for column in self.columns if column.kind == kind]
 
     def finished(self, include_terminated: bool = False) -> pl.DataFrame:
-        """
-        The rows of the trials with results. Errored trials have none.
+        """The rows of the trials with results. Errored trials have none.
 
         Args:
             include_terminated: Also keep trials a requirement terminated. Their metrics were measured over a shorter run.
+
+        Returns:
+            The rows.
 
         """
         kept = [Completion.SUCCESS, Completion.FAILURE]
@@ -388,11 +389,13 @@ class JobTable(BaseModel):
         )
 
     def nominal(self, include_terminated: bool = False) -> pl.DataFrame:
-        """
-        The nominal trial's row, which is shown beside the statistics and not counted in them, since it was chosen rather than drawn at random. Empty when it has no results.
+        """The nominal trial's row, which is shown beside the statistics and not counted in them, since it was chosen rather than drawn at random. Empty when it has no results.
 
         Args:
             include_terminated: Also give it when a requirement terminated it.
+
+        Returns:
+            The row, or an empty frame.
 
         """
         return self.finished(include_terminated).filter(
@@ -400,11 +403,13 @@ class JobTable(BaseModel):
         )
 
     def sampled(self, include_terminated: bool = False) -> pl.DataFrame:
-        """
-        The rows statistics are taken from: every finished trial but the nominal one, which was not drawn at random.
+        """The rows statistics are taken from: every finished trial but the nominal one, which was not drawn at random.
 
         Args:
             include_terminated: Also keep trials a requirement terminated. Their metrics were measured over a shorter run.
+
+        Returns:
+            The rows.
 
         """
         return self.finished(include_terminated).filter(
@@ -416,8 +421,7 @@ class JobTable(BaseModel):
         return [c for c in self.of_kind("input") if self.data[c.key].dtype.is_float()]
 
     def correlations(self, include_terminated: bool = False) -> pl.DataFrame:
-        """
-        The Spearman rank correlation of each numeric input with each metric and requirement, where a pass counts as 1 and a fail as 0.
+        """The Spearman rank correlation of each numeric input with each metric and requirement, where a pass counts as 1 and a fail as 0.
 
         A pair is left out when fewer than three trials have both, or either never changes.
 
@@ -460,8 +464,7 @@ class JobTable(BaseModel):
         return pl.DataFrame(rows, schema=CORRELATION_SCHEMA)
 
     def any_effects(self, include_terminated: bool = False) -> pl.DataFrame:
-        """
-        How much each metric and requirement depends on each numeric input in any way, of which `correlations` only sees a steady rise or fall. See `mujoco_mojo.utils.dependence`.
+        """How much each metric and requirement depends on each numeric input in any way, of which `correlations` only sees a steady rise or fall. See `mujoco_mojo.utils.dependence`.
 
         Args:
             include_terminated: Also use terminated trials for metrics. Requirements always use them.
@@ -488,13 +491,15 @@ class JobTable(BaseModel):
     def group_search(
         self, metric: str, size: int = 2, include_terminated: bool = False
     ) -> GroupSearch:
-        """
-        A search for the groups of numeric inputs that explain most of a metric, by a low order surface fitted over each group. Nothing is fitted until it is advanced. See `mujoco_mojo.utils.input_groups`.
+        """A search for the groups of numeric inputs that explain most of a metric, by a low order surface fitted over each group. Nothing is fitted until it is advanced. See `mujoco_mojo.utils.input_groups`.
 
         Args:
             metric: Column key of the metric, such as `metric:peak_height`.
             size: How many inputs a group has.
             include_terminated: Also use the metrics of terminated trials.
+
+        Returns:
+            The search.
 
         """
         trials = self.sampled(include_terminated)
@@ -508,8 +513,7 @@ class JobTable(BaseModel):
     def input_pairs(
         self, metric: str, include_terminated: bool = False
     ) -> pl.DataFrame:
-        """
-        How much of a metric's variation each two numeric inputs explain together, by a low order surface fitted over the pair. See `mujoco_mojo.utils.curve_fits.explained_share`.
+        """How much of a metric's variation each two numeric inputs explain together, by a low order surface fitted over the pair. See `mujoco_mojo.utils.curve_fits.explained_share`.
 
         Args:
             metric: Column key of the metric, such as `metric:peak_height`.
@@ -538,8 +542,7 @@ class JobTable(BaseModel):
     def rule(
         self, output: str, include_terminated: bool = False
     ) -> tuple[Rule, list[int]] | None:
-        """
-        A rule of thumb for how the numeric inputs work together on a metric or a requirement: a formula, what each input is worth in it, and where trials pass. See `mujoco_mojo.utils.rules`.
+        """A rule of thumb for how the numeric inputs work together on a metric or a requirement: a formula, what each input is worth in it, and where trials pass. See `mujoco_mojo.utils.rules`.
 
         Args:
             output: Column key of a metric or requirement, such as `metric:peak_height`.
@@ -617,8 +620,7 @@ class JobTable(BaseModel):
         include_terminated: bool = False,
         confidence: float | None = None,
     ) -> pl.DataFrame:
-        """
-        For each metric, a value that the share `coverage` of all possible trials stays under, and one it stays over, each with a confidence of `confidence`.
+        """For each metric, a value that the share `coverage` of all possible trials stays under, and one it stays over, each with a confidence of `confidence`.
 
         A bound is one of the measured values, chosen by how many there are, so nothing is assumed about how the metric is distributed. It takes at least `trials_needed(coverage, confidence)` of them.
 
@@ -673,8 +675,7 @@ class JobTable(BaseModel):
         errors_fail: bool = False,
         allowed_failures: int | None = None,
     ) -> pl.DataFrame:
-        """
-        How often each requirement passed over the sampled trials, terminated ones included, and whether that meets the probability `coverage` asks.
+        """How often each requirement passed over the sampled trials, terminated ones included, and whether that meets the probability `coverage` asks.
 
         The bounds and the verdict hold for a number of trials chosen beforehand. Adding trials until a requirement is met overstates the confidence.
 
@@ -759,12 +760,14 @@ class TrialCache:
 
 
 def read_job_table(workdir: Path, cache: TrialCache | None = None) -> JobTable:
-    """
-    Reads every trial of a job into a table. A trial without a readable status file is left out.
+    """Reads every trial of a job into a table. A trial without a readable status file is left out.
 
     Args:
         workdir: The job's working directory, which holds `trials/` and `stochas/`.
         cache: What an earlier read of this job kept, which is brought up to date.
+
+    Returns:
+        The table.
 
     """
     dists = read_distributions(workdir)

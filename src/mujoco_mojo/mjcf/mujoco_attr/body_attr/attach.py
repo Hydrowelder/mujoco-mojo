@@ -1,3 +1,5 @@
+"""The `<attach>` element."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.xml_model import XMLModel

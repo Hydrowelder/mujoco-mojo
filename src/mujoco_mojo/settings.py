@@ -94,8 +94,7 @@ PROJECT_SETTINGS_DIR_NAME = ".mujoco-mojo"
 
 
 def find_project_settings_file(start: Path | None = None) -> Path | None:
-    """
-    Searches `start` (default: the current directory) and then each parent directory for a project settings file, `.mujoco-mojo/settings.toml`, the way uv looks for its own configuration.
+    """Searches `start` (default: the current directory) and then each parent directory for a project settings file, `.mujoco-mojo/settings.toml`, the way uv looks for its own configuration.
 
     The nearest file wins and the search stops there: files in further parent directories are not merged in. The global settings directory is skipped, as is `~/.mujoco-mojo`, where the global settings were kept before version 2.8.6 and one could be left behind: either would otherwise be found as the "project" of anything under the home directory. A directory that cannot be read counts as not having a file.
 
@@ -129,8 +128,7 @@ def find_project_settings_file(start: Path | None = None) -> Path | None:
 
 
 def project_settings_file() -> Path:
-    """
-    Path to the project-local settings file in effect: the nearest `.mujoco-mojo/settings.toml` found by searching the current directory and its parents (see `find_project_settings_file`).
+    """Path to the project-local settings file in effect: the nearest `.mujoco-mojo/settings.toml` found by searching the current directory and its parents (see `find_project_settings_file`).
 
     If there isn't one, this is the file that would be created for the current directory, `<cwd>/.mujoco-mojo/settings.toml`, which is where `settings set --project` writes first.
 
@@ -168,10 +166,13 @@ class SlurmSettingsSource:
 
 
 def slurm_settings_sources() -> list[SlurmSettingsSource]:
-    """
-    The settings files that can contribute `[slurm]` entries, lowest priority first (global, then project), each read on its own.
+    """The settings files that can contribute `[slurm]` entries, lowest priority first (global, then project), each read on its own.
 
     `MujocoMojoSettings().slurm` only has the merged result, which hides a project file that wasn't found, since the project file is looked up relative to the current directory. This reports each file separately so a submission can say where it looked and what each one contributed.
+
+    Returns:
+        The sources.
+
     """
     sources: list[SlurmSettingsSource] = []
     for label, path in (
@@ -617,8 +618,7 @@ class SensAISettings(BaseModel):
 def move_sensai_settings(
     data: MutableMapping[str, Any], *, old_wins: bool = False
 ) -> None:
-    """
-    Moves SensAI's settings, in place, from `dojo.sensai`, where they were before they had a section of their own, to `sensai`, so a settings file or variable written before the move still loads. `data` is settings as a dict or a parsed `tomlkit` document.
+    """Moves SensAI's settings, in place, from `dojo.sensai`, where they were before they had a section of their own, to `sensai`, so a settings file or variable written before the move still loads. `data` is settings as a dict or a parsed `tomlkit` document.
 
     A key under both is taken from `sensai`, unless `old_wins`. A `dojo` table left empty is removed.
     """
@@ -804,6 +804,7 @@ class SlurmExtraSettings(RootModel[dict[str, SlurmScalar]]):
     )
 
     def sbatch_lines(self) -> list[str]:
+        """The extra `#SBATCH` lines of a job script."""
         return [
             f"#SBATCH --{key[len(_SBATCH_PREFIX) :]}={value}"
             for key, value in self.root.items()
@@ -811,6 +812,7 @@ class SlurmExtraSettings(RootModel[dict[str, SlurmScalar]]):
         ]
 
     def env_lines(self) -> list[str]:
+        """The environment variable exports of a job script."""
         return [
             f'export {key}="{value}"'
             for key, value in self.root.items()
@@ -1102,8 +1104,10 @@ class ReloadedSettings(BaseModel):
     )
 
     keys: ReloadedKeySettings = Field(default_factory=ReloadedKeySettings)
+    """Key bindings of Reloaded's terminal interface."""
 
     studio: ReloadedStudioSettings = Field(default_factory=ReloadedStudioSettings)
+    """Which of Studio's panels are shown."""
 
 
 class _RunDefaults(BaseModel):
@@ -1296,18 +1300,24 @@ class RunSettings(BaseModel):
     )
 
     monte_carlo: MonteCarloRunSettings = Field(default_factory=MonteCarloRunSettings)
+    """Settings of Monte Carlo runs."""
     single: SingleRunSettings = Field(default_factory=SingleRunSettings)
+    """Settings of single runs."""
     optimize: OptimizeRunSettings = Field(default_factory=OptimizeRunSettings)
+    """Settings of optimization runs."""
 
 
 _SCHEMA_HEADER = f"#:schema {SCHEMA_FILENAME}"
 
 
 def _ensure_schema_header(text: str) -> str:
-    """
-    Prepends the `#:schema settings.schema.json` header to raw TOML `text` if its first line isn't already that header, so a settings.toml written before schema support existed - or hand-edited to drop the line - gets it back on the next save.
+    """Prepends the `#:schema settings.schema.json` header to raw TOML `text` if its first line isn't already that header, so a settings.toml written before schema support existed - or hand-edited to drop the line - gets it back on the next save.
 
     Operates on the raw text rather than a parsed `tomlkit` document because `tomlkit.Container` keeps a private key->index map alongside its body list; splicing an item into `doc.body` directly (as opposed to through `Container.__setitem__`/`add`) leaves that map's indices stale and corrupts later in-place edits.
+
+    Returns:
+        The text with the header.
+
     """
     lines = text.splitlines()
     if lines and lines[0].strip() == _SCHEMA_HEADER:
@@ -1320,8 +1330,7 @@ def _merge_into_toml(
     data: dict[str, Any],
     model_cls: type[BaseModel] | None,
 ) -> None:
-    """
-    Writes `data` into an existing `tomlkit` document or table, key by key, so any comments and formatting attached to a key that already exists survive.
+    """Writes `data` into an existing `tomlkit` document or table, key by key, so any comments and formatting attached to a key that already exists survive.
 
     A key present in `doc` but absent from `data` is normally left alone rather than deleted - for a fixed-schema section (e.g. `[sensai]`), a key can only be absent from `data` because `exclude_none` omitted an unset `Optional` field, and leaving whatever was last written for it untouched is the right call. That reasoning doesn't hold for a free-form (`RootModel`-backed) table like `[slurm]`: every key in `data` there *is* the complete, authoritative set of entries the caller wants, so a table for one of those fields is fully replaced instead (stale keys deleted) - otherwise, removing an entry via the Dojo settings panel wouldn't actually delete it from settings.toml, and it would silently reappear on the next load.
 
@@ -1353,11 +1362,7 @@ def _merge_into_toml(
 
 
 def _enum_value_descriptions(enum_cls: type[Enum]) -> dict[str, str]:
-    """
-    Maps each member's own VALUE (not its Python attribute name) to the
-    attribute-docstring immediately following its assignment, e.g. a
-    GridMode.ALL member documented with its own docstring ("Major and minor
-    tick grid lines.") becomes `{"all": "Major and minor tick grid lines."}`.
+    """Maps each member's own VALUE (not its Python attribute name) to the attribute-docstring immediately following its assignment, e.g. a GridMode.ALL member documented with its own docstring ("Major and minor tick grid lines.") becomes `{"all": "Major and minor tick grid lines."}`.
 
     This is the same convention `ConfigDict(use_attribute_docstrings=True)`
     reads for model fields, applied here to plain Enum members instead -
@@ -1369,9 +1374,9 @@ def _enum_value_descriptions(enum_cls: type[Enum]) -> dict[str, str]:
     below attaches this as an `x-enum-descriptions` extension instead of
     trying to reshape `enum` into `oneOf`.
 
-    Returns {} if the source isn't available (e.g. a dynamically-built
-    enum) rather than raising - a missing per-value description just means
-    a caller's tooltip has nothing to show, not a broken schema endpoint.
+    Returns:
+        The descriptions by value, or {} if the source isn't available (e.g. a dynamically-built enum) rather than raising - a missing per-value description just means a caller's tooltip has nothing to show, not a broken schema endpoint.
+
     """
     try:
         source = inspect.getsource(enum_cls)
@@ -1413,8 +1418,7 @@ _PROVIDER_CREDENTIAL_NOTES: dict[ModelProvider, tuple[str, ...]] = {
 
 
 class GenerateJsonSchemaWithDefaults(GenerateJsonSchema):
-    """
-    Appends each field's default value to its `description`, so editors that only surface `description` on hover (e.g. VS Code's Even Better TOML) still show it, without hand-duplicating every `Field(default=...)` into its own description text.
+    """Appends each field's default value to its `description`, so editors that only surface `description` on hover (e.g. VS Code's Even Better TOML) still show it, without hand-duplicating every `Field(default=...)` into its own description text.
 
     Also attaches an `x-enum-descriptions` extension (value -> that member's own attribute-docstring, via `_enum_value_descriptions` above) to every enum schema - generic to any StrEnum with attribute-docstring'd members, not specific to whichever model happens to use this generator, so a consumer like the Dojo settings panel and PlotConfig's Plot Editor/JSON editor tooltips (dojo/plot_config.py) both get per-dropdown-option descriptions for free from the same one generator, rather than each redefining this behavior in its own subclass.
     """
@@ -1422,6 +1426,7 @@ class GenerateJsonSchemaWithDefaults(GenerateJsonSchema):
     def generate(
         self, schema: CoreSchema, mode: JsonSchemaMode = "validation"
     ) -> JsonSchemaValue:
+        """The settings schema with each setting's default and title filled in."""
         json_schema = super().generate(schema, mode=mode)
         defs = json_schema.get("$defs", {})
         self._append_defaults(json_schema, defs)
@@ -1430,9 +1435,7 @@ class GenerateJsonSchemaWithDefaults(GenerateJsonSchema):
         return json_schema
 
     def get_default_value(self, schema: core_schema.WithDefaultSchema) -> Any:
-        """
-        Pydantic's own default implementation only ever surfaces a static `default=`, never a `default_factory=` result, since a factory could be expensive or side-effecting. Every `default_factory` actually used across this codebase (`dict`, `list`, `lambda: SlurmExtraSettings({})`, and the nested settings-group constructors) is cheap and side-effect-free, so calling it here is safe, and it's what lets `_append_defaults` below show a real "Default: ..." for fields like `PlotConfig.y_axes`/`annotations`/`shapes` that would otherwise silently show none.
-        """
+        """Pydantic's own default implementation only ever surfaces a static `default=`, never a `default_factory=` result, since a factory could be expensive or side-effecting. Every `default_factory` actually used across this codebase (`dict`, `list`, `lambda: SlurmExtraSettings({})`, and the nested settings-group constructors) is cheap and side-effect-free, so calling it here is safe, and it's what lets `_append_defaults` below show a real "Default: ..." for fields like `PlotConfig.y_axes`/`annotations`/`shapes` that would otherwise silently show none."""
         default = super().get_default_value(schema)
         if default is not NoDefault:
             return default
@@ -1526,15 +1529,11 @@ class GenerateJsonSchemaWithDefaults(GenerateJsonSchema):
                     prop["title"] = prop_name.replace("_", " ").title()
 
     def enum_schema(self, schema: core_schema.EnumSchema) -> JsonSchemaValue:
+        """An enum's schema with a description for each of its values."""
         result = super().enum_schema(schema)
         descriptions = _enum_value_descriptions(schema["cls"])
         if schema["cls"] is ModelProvider:
-            # ModelProvider has no attribute-docstrings of its own (nothing worth
-            # saying statically beyond the provider's name) - what's useful here,
-            # each member's environment variable, only exists as a computed
-            # property (see ModelProvider.env_var_name's own docstring for why
-            # it can't be a lookup table), so it's merged in here instead of
-            # written by hand into descriptions above.
+            # a provider's environment variable says more here than its docstring, so it replaces it. the variable is a computed property (see ModelProvider.env_var_name), so no docstring can hold it
             descriptions = {
                 **descriptions,
                 **{
@@ -1572,8 +1571,7 @@ def _write_value(path: Path, parts: list[str], value: Any) -> None:
 
 
 class MujocoMojoSettings(BaseSettings):
-    """
-    Global user-level settings persisted to `settings.toml` in the user config folder (`CONFIG_DIR`), layered with an optional project-local override file, found by searching the current directory and its parents - the same User-settings-vs-Workspace-settings model VS Code uses.
+    """Global user-level settings persisted to `settings.toml` in the user config folder (`CONFIG_DIR`), layered with an optional project-local override file, found by searching the current directory and its parents - the same User-settings-vs-Workspace-settings model VS Code uses.
 
     Instantiate to load. Sources are checked in priority order: constructor kwargs > environment variables > `.env` file (`env_file` in `model_config`) > project settings file (`project_settings_file()`, the nearest `.mujoco-mojo/settings.toml` in the current directory or a parent) > global settings file (`CONFIG_DIR / "settings.toml"`) > defaults. Every field can be overridden at the project level, not just a specific subset - a project file is expected to hold only the handful of keys that genuinely differ from the global defaults (e.g. per-project SLURM extras or force-scaling), not a full copy. Environment variables (real ones and `.env` entries alike) use the prefix `MUJOCO_MOJO_` with `__` as the nested delimiter, e.g. `MUJOCO_MOJO_SENSAI__MAX_REQUESTS=20`.
     """
@@ -1648,6 +1646,7 @@ class MujocoMojoSettings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Sets where settings are read from and which source wins."""
         return (
             init_settings,
             env_settings,
@@ -1668,8 +1667,7 @@ class MujocoMojoSettings(BaseSettings):
 
     @classmethod
     def defaults(cls) -> MujocoMojoSettings:
-        """
-        Builds a fresh instance from pure code-level defaults, ignoring environment variables and any existing settings.toml.
+        """Builds a fresh instance from pure code-level defaults, ignoring environment variables and any existing settings.toml.
 
         A constructor kwarg left unset resolves against this class's other settings sources (env vars, then the TOML file) rather than the field's own default - that layering is the entire reason `BaseSettings` exists - so every field's default must be passed explicitly here to get a true reset. Iterating `model_fields` rather than hand-listing field names means a newly added settings field is automatically covered, with nothing to remember to update.
 
@@ -1685,8 +1683,7 @@ class MujocoMojoSettings(BaseSettings):
 
     @classmethod
     def set_project_value(cls, key: str, value: Any) -> Path:
-        """
-        Sets a single dotted-path setting (e.g. "general.symlink") in the project-local settings file, creating any intermediate tables as needed, without touching anything else already there.
+        """Sets a single dotted-path setting (e.g. "general.symlink") in the project-local settings file, creating any intermediate tables as needed, without touching anything else already there.
 
         `key.split(".")` is ambiguous for a free-form group like `slurm` (a `RootModel[dict[str, ...]]`), whose own keys legitimately contain literal dots (e.g. `"sbatch.account"`) - `"slurm.sbatch.account"` must set that one flat key, not descend two more table levels. Resolved by walking the *declared field types* (not the current data) until a `RootModel` field is reached; everything after that point is rejoined into a single literal key instead of split further.
 
@@ -1718,8 +1715,7 @@ class MujocoMojoSettings(BaseSettings):
 
     @classmethod
     def set_global_value(cls, key: str, value: Any) -> Path:
-        """
-        Sets a single setting in the global settings file, leaving everything else there as it is. Unlike `save()`, nothing that a project file or an environment variable overrides is written along with it.
+        """Sets a single setting in the global settings file, leaving everything else there as it is. Unlike `save()`, nothing that a project file or an environment variable overrides is written along with it.
 
         A project file or a variable that sets the same key still outranks what is written here.
 
@@ -1780,8 +1776,7 @@ class MujocoMojoSettings(BaseSettings):
         return parts, coerced[parts[-1]]
 
     def save(self, directory: Path | None = None, *, project: bool = False) -> Path:
-        """
-        Persist settings to `directory` (defaults to the global settings directory, `SETTINGS_DIR`), alongside a freshly (re)generated `settings.schema.json`/`.taplo.toml` pair (see `write_schema_files`) - one method covers both the global settings file and a project-local override file, so there's no separate `init_project_file`-style method to keep in sync with this one.
+        """Persist settings to `directory` (defaults to the global settings directory, `SETTINGS_DIR`), alongside a freshly (re)generated `settings.schema.json`/`.taplo.toml` pair (see `write_schema_files`) - one method covers both the global settings file and a project-local override file, so there's no separate `init_project_file`-style method to keep in sync with this one.
 
         `project=False` (the default - the global file): every field's current value is merged into `settings.toml` with `tomlkit`, preserving any comments or formatting added by hand. A key that exists in the file but no longer has a corresponding settings value (e.g. a removed `slurm` entry) is left as-is rather than deleted. The one value held back is a `sensai.search_model` of `none` that the file does not name yet, since naming it there says the user chose it.
 
@@ -1843,8 +1838,7 @@ class MujocoMojoSettings(BaseSettings):
 
     @classmethod
     def write_schema_files(cls, directory: Path | None = None) -> None:
-        """
-        Writes settings.schema.json and a companion .taplo.toml into `directory`, so taplo-based editors (VS Code's Even Better TOML, Neovim, etc.) get hover hints and validation for whatever settings.toml lives there. Safe to re-run any time, e.g. after upgrading mujoco-mojo changes the settings shape.
+        """Writes settings.schema.json and a companion .taplo.toml into `directory`, so taplo-based editors (VS Code's Even Better TOML, Neovim, etc.) get hover hints and validation for whatever settings.toml lives there. Safe to re-run any time, e.g. after upgrading mujoco-mojo changes the settings shape.
 
         The schema and taplo config are always colocated with the settings.toml they describe, rather than one directory's file referencing another's schema by absolute path - that cross-directory reference is exactly what broke under SSH/SSHFS-style setups where only one of the two directories (typically just the project one) is visible to the editor.
 

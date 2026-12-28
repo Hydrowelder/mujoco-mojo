@@ -426,9 +426,7 @@ def test_get_proximity_dispatcher(compiled_model: CompiledModel) -> None:
 
 
 def test_proximity_reciprocity(compiled_model: CompiledModel) -> None:
-    """
-    Test that A -> B distance is identical to B -> A distance, and that contact points (p1, p2) are correctly swapped.
-    """
+    """Test that A -> B distance is identical to B -> A distance, and that contact points (p1, p2) are correctly swapped."""
     geom_a = compiled_model.bunny_below_cup_geom
     geom_b = compiled_model.cup_geom
     for algo in MESH_ALGORITHMS:
@@ -481,8 +479,7 @@ def test_broadphase_cutoff(compiled_model: CompiledModel) -> None:
 
 
 def test_algorithm_distance_ordering(compiled_model: CompiledModel) -> None:
-    """
-    Test that different proximity algorithms produce consistent relative distances.
+    """Test that different proximity algorithms produce consistent relative distances.
 
     Generally, stricter algorithms (vertex-to-face, face-to-face) should produce larger or equal distances compared to broader approximations (sphere-to-sphere, convex hull).
     """

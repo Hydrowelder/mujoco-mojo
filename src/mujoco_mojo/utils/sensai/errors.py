@@ -13,8 +13,7 @@ _CLOSE_SECONDS = 0.05
 
 
 async def close_abandoned_streams() -> None:
-    """
-    Closes the streams a failed model request leaves open. Call it once a message is over, holding none of its errors, since those keep the streams reachable.
+    """Closes the streams a failed model request leaves open. Call it once a message is over, holding none of its errors, since those keep the streams reachable.
 
     pydantic-ai closes only the outermost stream of a Gemini reply, so the layers under a failed one stay, down to the connection, in a reference cycle until Python happens to collect it. Closed all at once as the event loop shuts down, they print `aclose(): asynchronous generator is already running`. A reply from a backup model leaves the first one's behind too.
     """

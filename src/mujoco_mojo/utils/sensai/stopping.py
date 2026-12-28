@@ -19,8 +19,10 @@ class WorkStopped(Exception):
 async def unless_stopped[T](
     work: Coroutine[Any, Any, T], stopped: Callable[[], Awaitable[bool]]
 ) -> T:
-    """
-    Runs `work` and returns its result, cancelling it when `stopped` says to, which is asked every `STOP_CHECK_SECONDS`.
+    """Runs `work`, cancelling it when `stopped` says to, which is asked every `STOP_CHECK_SECONDS`.
+
+    Returns:
+        The result of `work`.
 
     Raises:
         WorkStopped: `stopped` said to, and `work` has wound down.

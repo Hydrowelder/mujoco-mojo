@@ -1,3 +1,5 @@
+"""The `<actuator>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -45,6 +47,7 @@ class Actuator(XMLModel):
         "orientations",
         "plugins",
     )
+    """The fields written as child elements."""
 
     generals: list[ActuatorGeneral] = Field(
         default_factory=list,

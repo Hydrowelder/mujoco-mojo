@@ -1,3 +1,5 @@
+"""The `<dcmotor>` actuator."""
+
 from __future__ import annotations
 
 from typing import Self
@@ -16,8 +18,7 @@ logger = get_logger(__name__)
 
 
 class ActuatorDCMotor(ActuatorAudibleBase):
-    """
-    This element creates a DC motor actuator. See the DC motor technical note for complete mathematical formulations and parameter semantics, but we include a few important notes below. Note that dcmotor does not conform to the affine gain / bias structure of the general actuation model, except for the stateless case.
+    """This element creates a DC motor actuator. See the DC motor technical note for complete mathematical formulations and parameter semantics, but we include a few important notes below. Note that dcmotor does not conform to the affine gain / bias structure of the general actuation model, except for the stateless case.
 
     - resistance, motorconst and nominal are each optional, but some combination of them is required. See Section 2.1 of the technical note.
     - The control block is selected by input: any subset of `[pos, vel, ff]`, where `pos` and `vel` are setpoint inputs to the on-board PID controller and `ff` is a torque feedforward added to its output; the `voltage` input is the raw terminal voltage. The default is the plain voltage-commanded motor. With `input="none"` the actuator has no control inputs at all and acts as a purely passive device.
@@ -83,9 +84,7 @@ class ActuatorDCMotor(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_motor_definition(self) -> Self:
-        """
-        Enforce Section 2.1 of the tech note: at least one of resistance, motorconst, or nominal is required to derive the motor properties.
-        """
+        """Enforce Section 2.1 of the tech note: at least one of resistance, motorconst, or nominal is required to derive the motor properties."""
         # Check if all three are their default None state
         if all(v is None for v in (self.resistance, self.motorconst, self.nominal)):
             msg = "DC Motor requires an electromechanical definition. Provide at least one of: 'resistance', 'motorconst', or 'nominal'."
@@ -95,9 +94,7 @@ class ActuatorDCMotor(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_input(self) -> Self:
-        """
-        Enforce Section 2.5 of the tech note: `input` is an ordered, deduplicated subset of [pos, vel, ff, voltage], or the standalone sentinel `none`.
-        """
+        """Enforce Section 2.5 of the tech note: `input` is an ordered, deduplicated subset of [pos, vel, ff, voltage], or the standalone sentinel `none`."""
         if not self.input:
             msg = "input must not be empty. Use ActuatorInput.NONE for a purely passive motor."
             logger.error(msg)
@@ -127,9 +124,7 @@ class ActuatorDCMotor(ActuatorAudibleBase):
 
     @model_validator(mode="after")
     def validate_controller_gains(self) -> Self:
-        """
-        Enforce Section 2.5 of the tech note: the integrator requires the pos input, and any nonzero controller gain requires a controller-type input plus a resolvable motor constant.
-        """
+        """Enforce Section 2.5 of the tech note: the integrator requires the pos input, and any nonzero controller gain requires a controller-type input plus a resolvable motor constant."""
         kp, ki, kd = self.controller[0], self.controller[1], self.controller[2]
 
         if ki != 0 and ActuatorInput.POSITION not in self.input:

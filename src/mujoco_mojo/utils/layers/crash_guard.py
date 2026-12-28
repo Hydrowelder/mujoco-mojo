@@ -1,5 +1,4 @@
-"""
-Keeps the terminal usable when Reloaded dies without a chance to clean up after itself, e.g. a crash in native code, and saves where a crash happened.
+"""Keeps the terminal usable when Reloaded dies without a chance to clean up after itself, e.g. a crash in native code, and saves where a crash happened.
 
 The terminal UI switches the terminal to its own screen, turns mouse reporting on, and reads keys raw. A process that is killed outright, or that exits from inside native code (a library that gives up with a plain `exit`), never switches any of that back. Nothing inside the dead process can fix that, and nothing outside it can do it quickly enough: a shell started from a script sees the script exit normally, so it keeps the terminal as it finds it, raw, and starts its line editor there. The line editor takes a terminal with echo off to mean that echo is wanted off, so it shows nothing that is typed, and it keeps that state for every later prompt. A helper process woken the instant Reloaded died still lost that race to the shell.
 
@@ -133,10 +132,11 @@ def crash_message(crash_path: Path, status: int) -> str:
 
 
 def run_supervised(crash_path: Path) -> int | None:
-    """
-    Runs the command that is running now again, as a child process, waits for it, and gives the status to exit with. If the child was killed, or stopped in the middle of the terminal UI session without finishing it, the terminal is put right first.
+    """Runs the command that is running now again, as a child process, and waits for it. If the child was killed, or stopped in the middle of the terminal UI session without finishing it, the terminal is put right first.
 
-    Gives `None` when that is not wanted, which means the caller should just carry on and do the work: this already is the child, or there is no terminal to look after.
+    Returns:
+        The status to exit with, or `None` when that is not wanted, which means the caller should just carry on and do the work: this already is the child, or there is no terminal to look after.
+
     """
     if os.environ.get(SUPERVISED):
         _adopt_progress_pipe()
@@ -201,6 +201,7 @@ class CrashGuard:
     _faulthandler_was_on: bool = field(default=False, init=False, repr=False)
 
     def __enter__(self) -> "CrashGuard":
+        """Starts writing the trace of a native crash to the file."""
         self._faulthandler_was_on = faulthandler.is_enabled()
         self.crash_path.parent.mkdir(parents=True, exist_ok=True)
         self._file = self.crash_path.open("w")
@@ -209,6 +210,7 @@ class CrashGuard:
         return self
 
     def __exit__(self, *exc_info: object) -> None:
+        """Restores the fault handler and removes an unused file."""
         # none of this may raise, or it would hide whatever is already being raised
         try:
             self._restore_faulthandler()

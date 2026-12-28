@@ -1,3 +1,5 @@
+"""The `<frameyaxis>` sensor."""
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SensorAttachableName, SensorObjectType
 

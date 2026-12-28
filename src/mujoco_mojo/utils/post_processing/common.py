@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection
-
-import trendify
+from typing import TYPE_CHECKING
 
 from mujoco_mojo.utils.post_processing.trial_data import (
     is_first_trial,
@@ -13,6 +12,9 @@ from mujoco_mojo.utils.post_processing.trial_data import (
     trial_number,
     trial_plan,
 )
+
+if TYPE_CHECKING:
+    import trendify
 
 __all__ = [
     "DRAWN",
@@ -30,14 +32,15 @@ __all__ = [
 ]
 
 # one color for each meaning, so a color reads the same on every plot
-# what the trials drew or measured, and a trial that passed
-DRAWN = trendify.Color.CYAN_600
-# the nominal run
-NOMINAL = trendify.Color.ROSE_500
-# what is computed and not measured, such as an ideal distribution, a bound or a fit
-IDEAL = trendify.Color.VIOLET_600
-# a limit, and a trial that failed one
-LIMIT = trendify.Color.AMBER_500
+# these are `trendify.Color` values written out, so naming one does not import trendify
+# what the trials drew or measured, and a trial that passed (cyan 600)
+DRAWN = "#0891B2"
+# the nominal run (rose 500)
+NOMINAL = "#F43F5E"
+# what is computed and not measured, such as an ideal distribution, a bound or a fit (violet 600)
+IDEAL = "#7C3AED"
+# a limit, and a trial that failed one (amber 500)
+LIMIT = "#F59E0B"
 INK = "#191919"
 
 

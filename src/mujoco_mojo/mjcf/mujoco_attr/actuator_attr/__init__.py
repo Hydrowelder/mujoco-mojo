@@ -1,3 +1,5 @@
+"""The kinds of actuator."""
+
 from .adhesion import ActuatorAdhesion
 from .cylinder import ActuatorCylinder
 from .damper import ActuatorDamper

@@ -1,5 +1,4 @@
-"""
-Writes the checklist of implemented MJCF tags that the MJCF reference page (`docs/reference/mujoco_mojo/mjcf.md`) includes as a snippet.
+"""Writes the checklist of implemented MJCF tags that the MJCF reference page (`docs/reference/mujoco_mojo/mjcf.md`) includes as a snippet.
 
 The tree is read off the `children` fields of the XMLModel classes, starting at `Mujoco`, so it cannot drift from the code. Elements the MuJoCo schema has that mojo deliberately does not implement are listed from `mjcf_schema_ignore.txt` (its `unimplemented:` entries).
 
@@ -117,6 +116,7 @@ def render() -> str:
 
 
 def main() -> int:
+    """Writes the implemented tags checklist, or checks that it is current."""
     content = render()
     if "--check" in sys.argv[1:]:
         if OUTPUT.exists() and OUTPUT.read_text(encoding="utf-8") == content:

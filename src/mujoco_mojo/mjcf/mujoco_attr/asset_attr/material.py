@@ -1,3 +1,5 @@
+"""The `<material>` asset."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -35,6 +37,7 @@ class Material(XMLModel):
     )
 
     children = ("layers",)
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_MATERIAL
 
@@ -75,3 +78,4 @@ class Material(XMLModel):
     """Color and transparency of the material. All components should be in the range [0 1]. Note that the texture color (if assigned) and the color specified here are multiplied component-wise. Thus the default value of "1 1 1 1" has the effect of leaving the texture unchanged. When the material is applied to a model element which defines its own local rgba attribute, the local definition has precedence. Note that this "local" definition could in fact come from a defaults class. The remaining material properties always apply."""
 
     layers: list[Layer] = Field(default_factory=list, exclude_if=is_empty_list)
+    """The texture layers of the material."""

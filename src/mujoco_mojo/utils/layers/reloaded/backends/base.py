@@ -1,3 +1,5 @@
+"""What a viewer backend has to provide and may ask of Reloaded."""
+
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -15,7 +17,9 @@ __all__ = ["ConnectionInfo", "OnReloadCallback", "ViewerBackend", "ViewerControl
 class OnReloadCallback(Protocol):
     """Called with the model once it has been generated, so a viewer can show it."""
 
-    def __call__(self, state: MjState) -> Any: ...
+    def __call__(self, state: MjState) -> Any:
+        """Called with the state of a newly built model."""
+        ...
 
 
 class ViewerControls(Protocol):
@@ -41,19 +45,29 @@ class ViewerControls(Protocol):
         """Whether `run` has a runtime to run, or only generates."""
         ...
 
-    def status(self) -> "ControllerStatus": ...
+    def status(self) -> "ControllerStatus":
+        """The state of the controller."""
+        ...
 
     def submit(self, text: str) -> None:
         """Handles `text` as if it were typed in the terminal."""
         ...
 
-    def pause(self) -> None: ...
+    def pause(self) -> None:
+        """Pauses the run."""
+        ...
 
-    def resume(self) -> None: ...
+    def resume(self) -> None:
+        """Resumes the run."""
+        ...
 
-    def step(self, arg: str = "") -> None: ...
+    def step(self, arg: str = "") -> None:
+        """Steps a paused run."""
+        ...
 
-    def set_speed(self, arg: str) -> None: ...
+    def set_speed(self, arg: str) -> None:
+        """Sets the playback speed."""
+        ...
 
     def rerun(self) -> None:
         """Runs the last command again, if nothing is running."""
@@ -75,8 +89,7 @@ class ConnectionInfo:
 
 
 class ViewerBackend(Protocol):
-    """
-    What Reloaded needs from a viewer.
+    """What Reloaded needs from a viewer.
 
     A backend only shows state. It never owns the command loop, so the terminal UI and the unit tests can drive every backend the same way.
     """

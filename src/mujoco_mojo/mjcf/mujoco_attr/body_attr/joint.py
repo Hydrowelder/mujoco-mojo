@@ -1,3 +1,5 @@
+"""The `<joint>` element."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -69,10 +71,13 @@ _FORCE_SOURCES = {
 
 
 def _channel_descriptions(name: str, jnt_type: int) -> dict[str, str]:
-    """
-    The built-in `description` of each channel of the joint called `name`, which is of type `jnt_type`.
+    """The built-in `description` of each channel of the joint called `name`, which is of type `jnt_type`.
 
     A free joint splits into the `pos_`, `quat_`, `lin_` and `ang_` channels. MuJoCo expresses a free joint's linear parts in the world frame and every angular part of a free or ball joint in the local frame of the joint's body, so the descriptions say so. A hinge or slide joint's values are coordinates along its own axis, which have no frame to name.
+
+    Returns:
+        The descriptions, by channel.
+
     """
     if jnt_type == mujoco.mjtJoint.mjJNT_FREE:
         descriptions = {
@@ -327,23 +332,29 @@ class Joint(XMLModel):
         return state.data.xaxis[self.get_id(state.model)]
 
     def rt_cfrc_int(self, state: MjState) -> Vec6:
-        """
-        Reaction force/torque this joint transmits from the parent to its child body, in all 6 spatial directions (3 torque + 3 force, world frame, about the body's center of mass; mjData.cfrc_int).
+        """Reaction force/torque this joint transmits from the parent to its child body, in all 6 spatial directions (3 torque + 3 force, world frame, about the body's center of mass; mjData.cfrc_int).
 
         Unlike `rt_qfrc_constraint` (which is only nonzero when this joint's own DOFs are pressed against an active limit or equality constraint), this captures the joint's *complete* reaction, including ordinary side loads in directions the joint's DOFs don't even allow (e.g. a body's weight pressing on a hinge pin), since those directions are eliminated by the reduced-coordinate formulation rather than enforced by the constraint solver.
 
         MuJoCo only populates this via `mj_rnePostConstraint`, which `mj_forward`/`mj_step` don't call unless the model has a `force`, `torque`, `accelerometer`, `framelinacc`, or `frameangacc` sensor. This method calls `state.ensure_rne_post_constraint()` itself before reading, so it's always fresh; repeated calls within the same step (across joints, or via `rt_bearing_load`) only pay for the underlying `mj_rnePostConstraint` once, since `RuntimeManager.step()` invalidates the freshness flag for you each step.
+
+        Returns:
+            The torque and force.
+
         """
         state.ensure_rne_post_constraint()
         return state.data.cfrc_int[self._body_id(state)]
 
     def rt_bearing_load(self, state: MjState) -> float:
-        """
-        Magnitude of the joint's reaction force that represents a genuine structural "squeeze" on the joint, as opposed to whatever is driving its own DOF. Suitable as a normal force for bearing/pin friction that responds to ordinary side loads, not just constraint engagement (see `rt_cfrc_int`).
+        """Magnitude of the joint's reaction force that represents a genuine structural "squeeze" on the joint, as opposed to whatever is driving its own DOF. Suitable as a normal force for bearing/pin friction that responds to ordinary side loads, not just constraint engagement (see `rt_cfrc_int`).
 
         - hinge: full reaction force magnitude. Rotation is free, so all 3 translational directions (both along and perpendicular to the hinge axis) are rigid, and therefore squeeze.
         - ball: full reaction force magnitude. Rotation is free in every direction; translation is rigid, so the entire force vector is squeeze.
         - slide: only the reaction force component perpendicular to the slide axis. The component along the axis is what's driving translation (akin to `rt_qfrc_smooth`), not a squeeze load.
+
+        Returns:
+            The magnitude.
+
         """
         force = self.rt_cfrc_int(state)[3:6]
 
@@ -364,8 +375,7 @@ class Joint(XMLModel):
             MetadataLike | None,
         ] = ["qpos", "qvel"],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel           | Description                                                                                  | Hinge / Slide | Ball | Free        |
         |:------------------|:---------------------------------------------------------------------------------------------|:--------------|:-----|:------------|

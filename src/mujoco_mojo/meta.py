@@ -1,3 +1,5 @@
+"""Names, folders and other facts about the package."""
+
 import logging
 import shutil
 from collections.abc import Collection, Mapping
@@ -138,8 +140,7 @@ def move_legacy_files(
     leftovers: Collection[str] = LEGACY_LEFTOVERS,
     lock_dir: Path = STATE_DIR,
 ) -> list[str]:
-    """
-    Moves the files Mojo kept in `legacy_dir` to where each one now belongs, and removes the folder once nothing is left in it. It runs when this module is imported, so every process finds the files where it looks for them, and it does nothing once they are moved.
+    """Moves the files Mojo kept in `legacy_dir` to where each one now belongs, and removes the folder once nothing is left in it. It runs when this module is imported, so every process finds the files where it looks for them, and it does nothing once they are moved.
 
     Nothing is overwritten or lost: a file whose new place is taken already stays where it is, as does anything Mojo does not know, and both are logged. Processes that start together (a job's workers) take turns through a lock in `lock_dir`.
 

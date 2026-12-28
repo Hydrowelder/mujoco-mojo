@@ -1,3 +1,7 @@
+"""A job submitted to SLURM from Python."""
+
+from typing import Any
+
 # --8<-- [start:imports]
 from pathlib import Path
 
@@ -7,7 +11,7 @@ from mujoco_mojo.utils.slurm import SlurmConfig
 # --8<-- [end:imports]
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Stands in for your generator, which lives in an importable module such as `sim.py`."""
     return mojo_model
 

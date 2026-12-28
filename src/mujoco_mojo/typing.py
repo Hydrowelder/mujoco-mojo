@@ -1,3 +1,5 @@
+"""The types, enums and literal values used across the package."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -323,28 +325,46 @@ def empty_list_field() -> Any:
 
 
 class SignalCategory(StrEnum):
+    """The top level group of a recorded signal."""
+
     BODIES = "Bodies"
+    """Signals of bodies."""
     SITES = "Sites"
+    """Signals of sites."""
     LOADS = "Loads"
+    """Signals of loads."""
     JOINTS = "Joints"
+    """Signals of joints."""
     SENSORS = "Sensors"
+    """Signals of sensors."""
     GEOMS = "Geoms"
+    """Signals of geoms."""
     ACTUATORS = "Actuators"
+    """Signals of actuators."""
     TENDONS = "Tendons"
+    """Signals of tendons."""
     CAMERAS = "Cameras"
+    """Signals of cameras."""
     LIGHTS = "Lights"
+    """Signals of lights."""
     CONSTRAINTS = "Constraints"
+    """Signals of equality constraints."""
     PLUGINS = "Plugins"
+    """Signals of plugins."""
     DEFORMABLES = "Deformables"
+    """Signals of deformable objects."""
     PROXIMITIES = "Proximities"
+    """Signals of proximity measurements."""
     REQUIREMENTS = "Requirements"
+    """Results of requirements and metrics."""
     CUSTOM = "Custom"
+    """Signals that a runtime records itself."""
     LAB = "Lab"
+    """Signals computed by a Signal Lab graph."""
 
 
 class EulerSeq(StrEnum):
-    """
-    Euler rotation sequences.
+    """Euler rotation sequences.
 
     - Lowercase letters denote intrinsic rotations (about the rotating frame).
     - Uppercase letters denote extrinsic rotations (about the fixed parent frame).
@@ -411,7 +431,10 @@ class EulerSeq(StrEnum):
 
 
 class LayerRole(StrEnum):
-    """Role of the texture. The valid values, expected number of channels, and the role semantics are:"""
+    """Role of the texture.
+
+    The valid values, expected number of channels, and the role semantics are:
+    """
 
     RGB = "rgb"
     """3 channels. base color / albedo [red, green, blue]."""
@@ -738,14 +761,18 @@ class Coordinate(StrEnum):
     """In previous versions, this attribute could be used to specify whether frame positions and orientations are expressed in local or global coordinates, but the "global" option has since been removed, and will cause an error to be generated. In order to convert older models which used the "global" option, load and save them in MuJoCo 2.3.3 or older."""
 
     LOCAL = "local"
+    """Relative to the parent's frame."""
     GLOBAL = "global"
+    """Relative to the world frame."""
 
 
 class Angle(StrEnum):
     """This attribute specifies whether the angles in the MJCF model are expressed in units of degrees or radians. The compiler converts degrees into radians, and mjModel always uses radians. For URDF models the parser sets this attribute to "radian" internally, regardless of the XML setting."""
 
     RADIAN = "radian"
+    """Angles in radians."""
     DEGREE = "degree"
+    """Angles in degrees."""
 
 
 class InertiaFromGeom(StrEnum):
@@ -1269,8 +1296,7 @@ class ContactReduce(StrEnum):
 
 
 class ContactData(StrEnum):
-    """
-    Specification of which data field(s) to report from the selected contacts.
+    """Specification of which data field(s) to report from the selected contacts.
 
     Importantly, the data attribute can contain multiple sequential data types, as long as the relative order—as listed above—is maintained. For example, data = "found force dist" will return 5 numbers per contact (the concateneated values of [found, force, dist]), while data = "force found dist" is an error because found must come before force.
 
@@ -1356,7 +1382,10 @@ class TextureMIME(StrEnum):
 
 
 class ActuatorInput(StrEnum):
-    """Specifies the input signal semantics. (see tech note, Section 2.5)"""
+    """Specifies the input signal semantics.
+
+    (see tech note, Section 2.5)
+    """
 
     VOLTAGE = "voltage"
     """The control directly sets applied motor voltage"""
@@ -1420,6 +1449,8 @@ class CameraOutput(StrEnum):
 
 
 class RangefinderData(StrEnum):
+    """The values a rangefinder can report."""
+
     DIST = "dist"
     """The distance from the ray origin to the nearest geom surface, -1 if no surface was hit. If this data type is included, rays will be visualized as lines."""
 
@@ -1542,33 +1573,53 @@ def _pydantic_ai_provider_source(provider_id: str) -> str | None:
 
 class ModelProvider(StrEnum):
     OPEN_AI = "OpenAI"
+    """OpenAI's models."""
     ANTHROPIC = "Anthropic"
+    """Anthropic's models."""
     GOOGLE = "Google"
+    """Google's models through the Gemini API."""
     GOOGLE_CLOUD = "Google Cloud"
+    """Google's models through Google Cloud."""
     X_AI = "xAI"
+    """xAI's models."""
     BEDROCK = "Bedrock"
+    """Models through AWS Bedrock."""
     CEREBRAS = "Cerebras"
+    """Models served by Cerebras."""
     COHERE = "Cohere"
+    """Cohere's models."""
     CRUSOE = "Crusoe"
+    """Models served by Crusoe."""
     GITHUB_COPILOT = "GitHub Copilot"
+    """Models through GitHub Copilot."""
     GROQ = "Groq"
+    """Models served by Groq."""
     HUGGING_FACE = "Hugging Face"
+    """Models served through Hugging Face."""
     MISTRAL = "Mistral"
+    """Mistral's models."""
     OLLAMA = "Ollama"
+    """Models served by Ollama."""
     OPEN_AI_CODEX = "OpenAI Codex"
+    """Models through OpenAI Codex."""
     OPEN_ROUTER = "OpenRouter"
+    """Models through OpenRouter."""
     SNOWFLAKE_CORTEX = "Snowflake Cortex"
+    """Models through Snowflake Cortex."""
     Z_AI = "Z.AI"
+    """Z.AI's models."""
 
     def build_model(self, model_name: str, *, base_url: str | None = None) -> Model:
-        """
-        Builds a live `pydantic_ai` `Model` for this provider and `model_name`.
+        """Builds a live `pydantic_ai` `Model` for this provider and `model_name`.
 
         Delegates to `pydantic_ai.models.infer_model` - the same `provider:model` resolution `Agent('google:gemini-3-flash')` uses internally - instead of hand-mapping every provider to its own `Provider`/`Model` class pair here. `infer_model` already owns that mapping (and every provider's exact `Model` subclass) and pydantic_ai keeps it current as it adds providers, so re-deriving it in a `match` statement here only gives us a second copy that can drift out of sync. The provider is otherwise constructed exactly as `Agent('provider:model')` would build it - reading whatever environment variable that provider looks for by default (see `env_var_name`).
 
         `base_url` points the provider at an endpoint other than its default: a self-hosted OpenAI-compatible server, an API gateway or a proxy. It is required for `OLLAMA`, whose `pydantic_ai` provider, unlike most others, has no built-in localhost default and raises without one. Leave it `None` to keep the provider's own default endpoint.
 
         `pydantic_ai`'s `AnthropicProvider` only reads `ANTHROPIC_API_KEY` (sent as an `x-api-key` header) and never `ANTHROPIC_AUTH_TOKEN`, the bearer token that gateways in front of Anthropic's API usually expect. When only `ANTHROPIC_AUTH_TOKEN` is set, the provider is built around an `AsyncAnthropic` client given that token, through `AnthropicProvider(anthropic_client=...)`, the extension point `pydantic_ai` documents for credentials its own constructor doesn't cover. When `ANTHROPIC_API_KEY` is set it is used exactly as before, whether or not a token is also set.
+
+        Returns:
+            The model.
 
         Raises:
             ValueError: If `base_url` is given but this provider's `pydantic_ai` constructor doesn't accept one. Quietly ignoring it would send requests to an endpoint other than the one asked for.
@@ -1592,8 +1643,10 @@ class ModelProvider(StrEnum):
     def build_embedding_model(
         self, model_name: str, *, base_url: str | None = None
     ) -> EmbeddingModel:
-        """
-        Builds a `pydantic_ai` embedding model for this provider and `model_name`, with the provider set up as `build_model` sets it up.
+        """Builds a `pydantic_ai` embedding model for this provider and `model_name`, with the provider set up as `build_model` sets it up.
+
+        Returns:
+            The embedding model.
 
         Raises:
             ValueError: If `base_url` is given but this provider doesn't accept one.
@@ -1636,8 +1689,7 @@ class ModelProvider(StrEnum):
 
     @property
     def env_var_name(self) -> str | None:
-        """
-        Best-effort: the primary environment variable this provider's own `pydantic_ai` module documents for its credentials (e.g. `GOOGLE_API_KEY`, or `AWS_ACCESS_KEY_ID` for Bedrock), or `None` if it doesn't use one this way - OpenAI Codex uses an OAuth device-code flow instead of any single env var.
+        """Best-effort: the primary environment variable this provider's own `pydantic_ai` module documents for its credentials (e.g. `GOOGLE_API_KEY`, or `AWS_ACCESS_KEY_ID` for Bedrock), or `None` if it doesn't use one this way - OpenAI Codex uses an OAuth device-code flow instead of any single env var.
 
         `pydantic_ai` has no structured "get this provider's env var" API - every provider module only ever states it as prose, in its own `__init__` docstring and error message. Rather than hand-copying eighteen of those into a lookup table here (exactly the "second copy that can drift out of sync" problem `build_model` above avoids), this reads that provider's own `pydantic_ai.providers.<name>` source file directly and looks for its "`X_Y_Z` environment variable" phrasing - never importing/executing that module, so this works whether or not the provider's optional SDK is installed, and returns `None` rather than raising when `pydantic_ai` itself isn't installed. Best-effort because it's pattern-matching prose, not calling a documented API: a `pydantic_ai` wording change could stop matching, in which case this returns `None` rather than something wrong.
 

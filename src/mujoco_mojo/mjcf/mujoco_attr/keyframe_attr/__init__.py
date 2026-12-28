@@ -1,3 +1,5 @@
+"""The keys of a keyframe and the states they are built from."""
+
 from .key import Key
 from .key_state import (
     ActuatorState,

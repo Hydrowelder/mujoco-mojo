@@ -1,5 +1,4 @@
-"""
-Builds the documentation site from the source that ships in the package (`DOCS_SOURCE_DIR`), keeps it in `DOCS_SITES_DIR` (`~/.cache/mujoco-mojo/docs/v<version>/` on Linux), and serves it.
+"""Builds the documentation site from the source that ships in the package (`DOCS_SOURCE_DIR`), keeps it in `DOCS_SITES_DIR` (`~/.cache/mujoco-mojo/docs/v<version>/` on Linux), and serves it.
 
 Building needs the `docs` extra (Zensical and the API reference plugins). Serving does not: it is a static folder behind the web server that Mojo already has, so a version that was built once can be served without those packages.
 
@@ -151,10 +150,13 @@ def _cdn_url(page: Path, url: str, docs_dir: Path, ref: str) -> str | None:
 
 
 def link_missing_assets(docs_dir: Path, ref: str) -> int:
-    """
-    Points each image, video, video poster and video source in the pages of `docs_dir` that is not there at the same file on the CDN at `ref`, keeping the part after the file name (`#only-dark`). Anything inside a code block is left alone. A tag's attributes have to be on the line it opens on. Returns how many links it changed.
+    """Points each image, video, video poster and video source in the pages of `docs_dir` that is not there at the same file on the CDN at `ref`, keeping the part after the file name (`#only-dark`). Anything inside a code block is left alone. A tag's attributes have to be on the line it opens on.
 
     This rule, a link to a file that is missing, is the whole of it: a build from a checkout that has the files changes nothing, and nothing has to list what the bundle leaves out.
+
+    Returns:
+        How many links it changed.
+
     """
     changed = 0
 
@@ -241,10 +243,16 @@ def build_docs(
     source_dir: Path = DOCS_SOURCE_DIR,
     package_dir: Path | None = None,
 ) -> Path:
-    """
-    Builds the docs site of `version` and returns its folder (`docs_site_dir`). A site that is already built is returned as it is unless `rebuild` is set.
+    """Builds the docs site of `version`. A site that is already built is left as it is unless `rebuild` is set.
 
     The build runs in a scratch copy of the bundled source beside the result, since the builder writes next to its config and wants its output folder inside the config's folder, and the bundle is in the install, which may be read-only. The scratch copy is removed whether the build works or not, and the site only appears in its place once it is whole, so a failed build leaves nothing behind. `package_dir` is the package the API reference is written from (the installed one).
+
+    Returns:
+        The site's folder (`docs_site_dir`).
+
+    Raises:
+        DocsBuildError: If the build fails or makes no site.
+
     """
     require_docs_extra()
     target = docs_site_dir(version)

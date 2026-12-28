@@ -1,3 +1,5 @@
+"""The `<keyframe>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -15,6 +17,7 @@ class Keyframe(XMLModel):
     tag = "keyframe"
 
     children = ("keys",)
+    """The fields written as child elements."""
 
     keys: list[Key] = Field(
         default_factory=list,

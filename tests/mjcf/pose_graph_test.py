@@ -27,8 +27,7 @@ class _TwoBranch(NamedTuple):
 
 
 def _two_branch_model() -> _TwoBranch:
-    """
-    Two bodies off worldbody: arm at [1,0,0], torso at [-1,0,0].
+    """Two bodies off worldbody: arm at [1,0,0], torso at [-1,0,0].
 
     sensor site sits at [0,0,0.5] local to arm, so [1,0,0.5] in world.
     """
@@ -106,8 +105,8 @@ def test_cross_branch_translation() -> None:
 
 
 def test_cross_branch_rotation() -> None:
-    """
-    Arm rotated 90deg around Z at origin; site at [1,0,0] local -> [0,1,0] world.
+    """Arm rotated 90deg around Z at origin; site at [1,0,0] local -> [0,1,0] world.
+
     Expressed in torso at [0,-1,0], result should be [0,2,0].
     """
     site = SiteSphere(size=0.05, pose=PoseQuat(pos=np.array([1.0, 0.0, 0.0])))
@@ -129,8 +128,8 @@ def test_cross_branch_rotation() -> None:
 
 
 def test_deep_tree_pose() -> None:
-    """
-    Three levels deep: world -> a (1,0,0) -> b (0,1,0) -> c (0,0,1).
+    """Three levels deep: world -> a (1,0,0) -> b (0,1,0) -> c (0,0,1).
+
     World pos of c should be [1,1,1].
     """
     body_c = Body(pose=PoseQuat(pos=np.array([0.0, 0.0, 1.0])))
@@ -160,10 +159,7 @@ def test_frame_pose_in_worldbody() -> None:
 
 
 def test_nested_frame_pose() -> None:
-    """
-    Nested frames: body at [1,0,0], frame_a at [0,1,0], frame_b at [0,0,1].
-    frame_b world pos = [1,1,1].
-    """
+    """Nested frames: body at [1,0,0], frame_a at [0,1,0], frame_b at [0,0,1]. frame_b world pos = [1,1,1]."""
     frame_b = Frame(pose=PoseQuat(pos=np.array([0.0, 0.0, 1.0])))
     frame_a = Frame(pose=PoseQuat(pos=np.array([0.0, 1.0, 0.0])))
     frame_a.frames.append(frame_b)

@@ -30,6 +30,7 @@ class OfferAnswer(BaseModel):
     """What the user chose. Not now needs no request."""
 
     answer: Literal["yes", "never"]
+    """Index now, or do not ask again."""
 
 
 @router.get("")
@@ -56,6 +57,7 @@ class SignalsBody(BaseModel):
     """A trial's signals, which the picker searches by meaning."""
 
     columns: list[str]
+    """The trial's signals."""
     column_metadata: dict[str, Any] = Field(default_factory=dict)
     """Each signal's `description`, `quantity` and `unit`, for the ones that have them."""
 
@@ -64,7 +66,9 @@ class SignalsRegistered(BaseModel):
     """Whether the trial's signals are searched by meaning, and the key to search them by."""
 
     enabled: bool
+    """Whether signals can be searched by meaning."""
     key: str = ""
+    """What to search the registered signals with."""
     ready: bool = False
     """Whether every signal is embedded already."""
 
@@ -73,7 +77,9 @@ class SignalMatches(BaseModel):
     """The signals RAG search finds for a query."""
 
     ready: bool
+    """Whether the signals have been embedded."""
     names: list[str]
+    """The signals near the query."""
 
 
 # the signals of the last few trials opened, found again by the key `register_signals` made
@@ -117,7 +123,9 @@ class SignalsSearch(BaseModel):
     """What the picker searches for, and what it lists."""
 
     key: str
+    """The key given when the signals were registered."""
     q: str
+    """The query."""
     only: list[str] | None = None
     """What the picker lists, when that is not every signal. Others are not searched, so the best of them is the best the picker can use. A base such as `Bodies/b/quat` stands for its components."""
 
@@ -157,13 +165,16 @@ class NodesSearch(BaseModel):
     """What the Add Node picker searches for. An empty query only starts embedding the nodes."""
 
     q: str
+    """The query."""
 
 
 class NodeMatches(BaseModel):
     """The nodes RAG search finds for a query."""
 
     enabled: bool
+    """Whether nodes can be searched by meaning."""
     ready: bool = False
+    """Whether the nodes have been embedded."""
     keys: list[str] = Field(default_factory=list)
     """The picker's keys: a node's type such as `Logic/select`, or a choice of it such as `Logic/match:eq`."""
 

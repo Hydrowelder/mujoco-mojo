@@ -1,5 +1,4 @@
-"""
-`Inertial.from_random` draws an inertial from distributions and redraws any that are not physical. These tests pin what a caller gets back and what is left on the model, so the method can be restructured without changing either.
+"""`Inertial.from_random` draws an inertial from distributions and redraws any that are not physical. These tests pin what a caller gets back and what is left on the model, so the method can be restructured without changing either.
 
 Expected values come from a separate copy of each distribution seeded the same way, so they follow whatever stream the installed numpy produces instead of being typed in.
 """
@@ -518,8 +517,7 @@ class NestedCase(NamedTuple):
 
 
 def nested_case(first_failure: str) -> NestedCase:
-    """
-    Names for two mass distributions whose draws make the given step fail first, with the outcome that follows.
+    """Names for two mass distributions whose draws make the given step fail first, with the outcome that follows.
 
     A mass is redrawn inside `from_random` while it is not positive, and the outer attempt is redone when `i1 - i2` is not positive. Each distribution keeps one stream throughout, so the pair that finally works is read straight off the two streams.
     """
@@ -548,8 +546,7 @@ def nested_case(first_failure: str) -> NestedCase:
 def test_from_random_twice_then_a_subtraction_survives_a_failure_at_any_step(
     first_failure: str,
 ) -> None:
-    """
-    Two inertials are drawn inside an outer transaction and subtracted. A non-positive mass is redrawn inside `from_random`; a subtraction that is not physical redoes the whole outer attempt.
+    """Two inertials are drawn inside an outer transaction and subtracted. A non-positive mass is redrawn inside `from_random`; a subtraction that is not physical redoes the whole outer attempt.
 
     The distributions are seeded once and `reset_rng=False` keeps them that way. With the default, every outer attempt would reseed them and repeat the draws that just failed.
     """

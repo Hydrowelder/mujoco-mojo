@@ -1,5 +1,4 @@
-"""
-Running saved labs on a trial's data, including labs that read other labs' outputs.
+"""Running saved labs on a trial's data, including labs that read other labs' outputs.
 
 The trial data route and SensAI's check of a lab both go through here, so they cannot differ on what a lab gives.
 """
@@ -96,10 +95,13 @@ def variable_names(executors: Iterable[LabExecutor]) -> set[str]:
 
 
 def dependency_order(reads: Mapping[str, Iterable[str]]) -> list[str]:
-    """
-    The labs of `reads`, which maps each to the signals it reads, with each after the labs whose outputs it reads.
+    """The labs of `reads`, which maps each to the signals it reads, with each after the labs whose outputs it reads.
 
     Labs in a loop cannot run in any order, and come out in no particular one.
+
+    Returns:
+        The names in order.
+
     """
     order: list[str] = []
     seen: set[str] = set()

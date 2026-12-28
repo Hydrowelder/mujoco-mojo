@@ -1,5 +1,4 @@
-"""
-Compares the docstrings of the XMLModel classes with MuJoCo's XML reference, as it ships inside the installed `mujoco` package. It only reports: no source file is changed.
+"""Compares the docstrings of the XMLModel classes with MuJoCo's XML reference, as it ships inside the installed `mujoco` package. It only reports: no source file is changed.
 
 Each reference entry is converted from reST to markdown, and a docstring matches when it has the same words in the same order, so markup, links, punctuation and the British spellings in `SPELLING` never count. Math is compared by the names it uses, so a formula written out as plain text can still be reported. A paragraph starting with `**Mojo:**`, and everything after it, is Mojo's own and is left out of the comparison.
 
@@ -67,10 +66,13 @@ LIST_ITEM_RE = re.compile(r"^(?:[-*]|\d+\.) ")
 
 
 def _described(group: list[str], block: str) -> list[str]:
-    """
-    Which of the anchors written one above another the text below them is about.
+    """Which of the anchors written one above another the text below them is about.
 
     The rest are only places to link to, such as the attributes an element shares with another one.
+
+    Returns:
+        The anchors the text is about.
+
     """
     lines = block.splitlines()
     if not lines:
@@ -217,6 +219,7 @@ def _inline(text: str, anchors: set[str], links: dict[str, str]) -> str:
 
 
 def to_markdown(block: str, anchors: set[str], links: dict[str, str]) -> str:
+    """Converts a block of the reference's reST to markdown."""
     lines = _strip_headings(block.splitlines())
     # attribute text is indented under its heading line, element text is not
     text = textwrap.dedent("\n".join(_directives(lines))).strip("\n")
@@ -255,8 +258,11 @@ class Item:
     """One docstring, under the class that writes it, with every reference entry that could be its source."""
 
     name: str
+    """The class or field that writes the docstring."""
     docstring: str | None
+    """The docstring as written."""
     anchors: set[str]
+    """The reference anchors it could come from."""
     location: str | None = None
     """Where the docstring is written, as `path/to/file.py#L12` from the repo root."""
 
@@ -342,6 +348,7 @@ def link_targets(items: list[Item]) -> dict[str, str]:
 
 
 def collect_items(anchors: set[str]) -> list[Item]:
+    """Every docstring that has a reference entry to be compared with."""
     paths = element_paths()
     items: dict[str, Item] = {}
 
@@ -395,10 +402,16 @@ def collect_items(anchors: set[str]) -> list[Item]:
 
 @dataclass
 class Result:
+    """A docstring and the reference entry closest to it."""
+
     item: Item
+    """The docstring."""
     anchor: str
+    """The reference anchor it was closest to."""
     reference: str
+    """The reference text as markdown."""
     ratio: float
+    """How alike the two are, from 0 to 1."""
 
 
 def compare(
@@ -419,6 +432,7 @@ def compare(
 
 
 def word_differences(reference: str, docstring: str) -> list[str]:
+    """Describes the words that differ between the reference and the docstring."""
     expected, actual = words(reference), words(docstring)
     matcher = SequenceMatcher(None, expected, actual, autojunk=False)
     out: list[str] = []
@@ -435,6 +449,7 @@ def word_differences(reference: str, docstring: str) -> list[str]:
 
 
 def show(result: Result) -> None:
+    """Prints the reference text and the differences."""
     console.rule(f"{result.item.name}  ({result.anchor}, {result.ratio:.0%})")
     console.print(result.reference, markup=False)
     console.print()
@@ -445,6 +460,7 @@ def show(result: Result) -> None:
 
 
 def main() -> None:
+    """Reports the docstrings that differ from the XML reference."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().split("\n")[0])
     parser.add_argument("names", nargs="*", help="`Class` or `Class.field` to show")
     parser.add_argument("--reference", type=Path, default=REFERENCE)

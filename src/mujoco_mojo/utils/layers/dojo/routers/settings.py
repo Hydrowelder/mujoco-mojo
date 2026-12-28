@@ -23,9 +23,7 @@ def _require_localhost(request: Request) -> None:
 
 
 def _walk_value_meta(model: BaseModel, prefix: str = "") -> dict[str, dict[str, Any]]:
-    """
-    Recursively walks a settings model instance, returning display metadata keyed by dotted field path for any leaf that needs it. Currently this is just `is_url` for a leaf whose current value is an `AnyUrl` instance - detected from the value's runtime type rather than the field name, so a future url-or-path field is covered automatically.
-    """
+    """Recursively walks a settings model instance, returning display metadata keyed by dotted field path for any leaf that needs it. Currently this is just `is_url` for a leaf whose current value is an `AnyUrl` instance - detected from the value's runtime type rather than the field name, so a future url-or-path field is covered automatically."""
     meta: dict[str, dict[str, Any]] = {}
     for name in type(model).model_fields:
         value = getattr(model, name)
@@ -42,9 +40,7 @@ def _walk_value_meta(model: BaseModel, prefix: str = "") -> dict[str, dict[str, 
 def _merge_preserving_secrets(
     current: BaseModel, posted: dict[str, Any]
 ) -> dict[str, Any]:
-    """
-    Overlays `posted` (the full settings tree as returned by the client, which always started from a `GET`) onto a dump of `current`, except for a `SecretStr` leaf whose posted value still equals its own masked display - there, the live, unmasked value is kept instead. This is what lets a secret field stay untouched in the UI without its real value getting clobbered by the mask string on save.
-    """
+    """Overlays `posted` (the full settings tree as returned by the client, which always started from a `GET`) onto a dump of `current`, except for a `SecretStr` leaf whose posted value still equals its own masked display - there, the live, unmasked value is kept instead. This is what lets a secret field stay untouched in the UI without its real value getting clobbered by the mask string on save."""
     merged = current.model_dump(mode="python", exclude_none=True)
     _overlay(type(current), current, merged, posted)
     return merged
@@ -75,10 +71,13 @@ def _overlay(
 def _validate_replacing[ModelT: BaseModel](
     model_cls: type[ModelT], data: dict[str, Any]
 ) -> ModelT:
-    """
-    Validates `data` against `model_cls` one top-level field at a time - each against its own declared type - then assembles the result via `model_construct`, rather than a single `model_cls.model_validate(data)` call.
+    """Validates `data` against `model_cls` one top-level field at a time - each against its own declared type - then assembles the result via `model_construct`, rather than a single `model_cls.model_validate(data)` call.
 
     This matters specifically for `model_cls=MujocoMojoSettings`, a `pydantic_settings.BaseSettings` subclass: its `model_validate` (like `__init__`) re-runs the same source layering `settings_customise_sources` defines (env vars, then settings.toml), and pydantic-settings deep-*merges* a dict-shaped field's value across sources rather than replacing it wholesale. That's correct for a field genuinely left unset, but wrong here - a field the client explicitly posted a full new value for (e.g. `slurm`, after deleting an entry in the Dojo settings panel) needs a real replace, or the deleted entry silently reappears, merged back in from whatever's still on disk. Each nested field here is validated against its own (plain `BaseModel`, not `BaseSettings`) type directly - which carries no such merging behavior - then the whole is assembled via `model_construct`, which (like `set_project_value`'s use of it elsewhere in settings.py) skips `BaseSettings`' own init/source-layering entirely, giving the wholesale-replace semantics an explicit POST body implies.
+
+    Returns:
+        The model.
+
     """
     validated: dict[str, Any] = {}
     for name, info in model_cls.model_fields.items():
@@ -100,10 +99,13 @@ def _is_secret_annotation(annotation: Any) -> bool:
 
 
 def _secret_exclude_spec(model_cls: type[BaseModel]) -> dict[str, Any]:
-    """
-    Recursively builds a pydantic-style nested `exclude` spec marking every `SecretStr`-typed field anywhere in `model_cls` - e.g. `{"dojo": {"password": True}}` - suitable for `model_dump(exclude=...)`.
+    """Recursively builds a pydantic-style nested `exclude` spec marking every `SecretStr`-typed field anywhere in `model_cls` - e.g. `{"dojo": {"password": True}}` - suitable for `model_dump(exclude=...)`.
 
     Type-based (via `_is_secret_annotation`) rather than value-based, so a field defaulting to `None` (like `dojo.password`) is still caught.
+
+    Returns:
+        The spec.
+
     """
     spec: dict[str, Any] = {}
     for name, info in model_cls.model_fields.items():
@@ -156,10 +158,13 @@ _SECRET_FIELD_NAMES = _flatten_exclude_spec(_SECRET_EXCLUDE_SPEC)
 
 
 def _dojo_settings_schema() -> dict[str, Any]:
-    """
-    The JSON Schema served to the Dojo web settings panel - every `SecretStr` field name (`password`) deleted entirely, wherever it appears anywhere in the schema tree (property definitions in `$defs`, and any nested-model field's whole-object `default` that would otherwise re-embed it), for the same "the browser has no need to know" reason as `_settings_payload` below.
+    """The JSON Schema served to the Dojo web settings panel - every `SecretStr` field name (`password`) deleted entirely, wherever it appears anywhere in the schema tree (property definitions in `$defs`, and any nested-model field's whole-object `default` that would otherwise re-embed it), for the same "the browser has no need to know" reason as `_settings_payload` below.
 
     Deliberately separate from `write_schema_files`'s `settings.schema.json` (used for local TOML/taplo editor intellisense) - that file is never served over a network and a user has every reason to see `password` there to configure it by hand, so it keeps the full, unmodified schema.
+
+    Returns:
+        The schema.
+
     """
     schema = MujocoMojoSettings.model_json_schema(
         schema_generator=GenerateJsonSchemaWithDefaults
@@ -219,10 +224,13 @@ async def post_settings_reset(request: Request) -> dict[str, Any]:
 
 @router.get("/color/resolve")
 async def resolve_color(value: str = "") -> dict[str, Any]:
-    """
-    Resolves arbitrary color input (a `Color` enum member name in any case, or a `#rrggbb` hex code) to its canonical hex and, if it matches one, `Color` member name - a read-only, general-purpose endpoint, not tied to a specific settings field, so any color picker in Dojo can resolve what a user typed against `Color.parse`'s normalization instead of re-implementing name/case matching client-side.
+    """Resolves arbitrary color input (a `Color` enum member name in any case, or a `#rrggbb` hex code) to its canonical hex and, if it matches one, `Color` member name - a read-only, general-purpose endpoint, not tied to a specific settings field, so any color picker in Dojo can resolve what a user typed against `Color.parse`'s normalization instead of re-implementing name/case matching client-side.
 
     Not localhost-gated, unlike the write endpoints above - this never modifies anything.
+
+    Returns:
+        Whether the input is valid, its hex and member name, and whether it hides.
+
     """
     try:
         parsed = Color.parse(value)

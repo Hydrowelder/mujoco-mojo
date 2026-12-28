@@ -1,3 +1,5 @@
+"""Actuators that can make the sound of a motor."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -33,8 +35,7 @@ class ActuatorAudibleBase(ActuatorBase, ABC):
         volume: float = 0.3,
         sample_rate: int = 48_000,
     ) -> AudioTrack:
-        """
-        Makes the whine of this actuator's motor from how fast it moved, as a `"sim"` `AudioTrack` for a `VideoRecorder`.
+        """Makes the whine of this actuator's motor from how fast it moved, as a `"sim"` `AudioTrack` for a `VideoRecorder`.
 
         The tone rises in pitch and loudness with speed, and is silent while the actuator is still. It is made to be heard, not to model a real motor.
 
@@ -52,6 +53,9 @@ class ActuatorAudibleBase(ActuatorBase, ABC):
             frequency: Pitch of the tone at `top_speed`, in Hz.
             volume: Gain of the track.
             sample_rate: Samples per unit of simulation time.
+
+        Returns:
+            The track.
 
         Raises:
             ValueError: If `times` and `velocities` do not match, hold fewer than two values or `times` does not increase, or `top_speed` is not positive.

@@ -1,3 +1,5 @@
+"""The `<frame>` element."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Self
@@ -50,8 +52,7 @@ _frame_children = (
 
 
 class Frame(XMLModel):
-    """
-    Frames specify a coordinate transformation which is applied to all child elements. During compilation the transformation they encode is accumulated in their direct children; frames are preserved when the model is saved.
+    """Frames specify a coordinate transformation which is applied to all child elements. During compilation the transformation they encode is accumulated in their direct children; frames are preserved when the model is saved.
 
     The frame meta-element is a pure coordinate transformation that can wrap any group of elements in the kinematic tree (under worldbody). At compile time the transformation is accumulated into the frame's direct children; frames have no counterpart in mjModel. Unlike the other meta-elements, frames are preserved when the model is saved: the frame is written with its pose and its contents in frame-relative coordinates, so a saved model reloads with the same frames. The attributes of the frame meta-element are documented below.
     """
@@ -67,6 +68,7 @@ class Frame(XMLModel):
         "massscale",
     )
     children = _frame_children
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_FRAME
 
@@ -179,6 +181,7 @@ class Frame(XMLModel):
     @field_validator("massscale")
     @classmethod
     def validate_massscale(cls, value: float) -> float:
+        """Rejects a mass scale that is negative or not finite."""
         if not np.isfinite(value) or value < 0:
             msg = "massscale must be finite and non-negative"
             logger.error(msg)
@@ -187,6 +190,7 @@ class Frame(XMLModel):
 
     @model_validator(mode="after")
     def validate_anisotropic_scale(self) -> Self:
+        """Rejects a scale that differs between axes unless the scaling is `geometry`."""
         if (
             not np.allclose(np.asarray(self.scale), np.asarray(self.scale)[0])
             and self.scaling != FrameScaling.GEOMETRY

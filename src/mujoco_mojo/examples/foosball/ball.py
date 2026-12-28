@@ -1,3 +1,5 @@
+"""The foosball ball."""
+
 import logging
 from typing import Self
 
@@ -11,10 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 class Ball(mojo.UserData):
+    """The ball and the body that carries it."""
+
     body: mojo.Body
+    """The ball's body."""
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the ball to the table."""
         assert mojo_model.mjcf.worldbody
 
         starting_height = 2 * US.inch

@@ -1,5 +1,4 @@
-"""
-SensAI's docs and job tools as a Model Context Protocol (MCP) server, for assistants outside Mojo such as Claude Code. `mujoco-mojo mcp` serves it over stdio.
+"""SensAI's docs and job tools as a Model Context Protocol (MCP) server, for assistants outside Mojo such as Claude Code. `mujoco-mojo mcp` serves it over stdio.
 
 No model runs here: the client picks the tools and writes the answer. The docs tools are the docs agent's own functions. The job agent's tools read the job the Dojo has open, and there is no Dojo here, so each has a counterpart that takes the job's working folder and calls the same report function.
 """

@@ -1,3 +1,5 @@
+"""The `<sensor>` element."""
+
 from pydantic import Field
 
 from mujoco_mojo.mjcf.mujoco_attr.body import Body
@@ -66,6 +68,13 @@ __all__ = ["Sensor"]
 
 
 class Sensor(XMLModel):
+    """This is a grouping element for sensor definitions.
+
+    It does not have attributes. The outputs of all sensors are concatenated in the field mjData.sensordata which has size mjModel.nsensordata. This data is not used in any internal computations.
+
+    In addition to the sensors created with the elements below, the top-level function `mj_step` computes the quantities mjData.cacc, mjData.cfrc_int and mjData.crfc_ext corresponding to body accelerations and interaction forces. Some of these quantities are used to compute the output of certain sensors (force, acceleration, etc.) but even if no such sensors are defined in the model, these quantities themselves are "features" that could be of interest to the user.
+    """
+
     tag = "sensor"
 
     children = (
@@ -119,6 +128,7 @@ class Sensor(XMLModel):
         "users",
         "plugin",
     )
+    """The fields written as child elements."""
 
     touches: list[SensorTouch] = Field(
         default_factory=list,
@@ -415,8 +425,7 @@ class Sensor(XMLModel):
         obj: Body | Camera | GeomBase | SiteBase,
         inertial: bool = True,
     ) -> SensorObjectType | None:
-        """
-        Determines the SensorObjectType for a given object.
+        """Determines the SensorObjectType for a given object.
 
         Args:
             obj (XMLModel): Object to determine type. Objects with a sensor object type are Body, Camera, GeomBase, and SiteBase.
@@ -424,6 +433,9 @@ class Sensor(XMLModel):
 
         Returns:
             SensorObjectType | None: Sensor object type (if valid) or None if there is no sensor object type.
+
+        Raises:
+            TypeError: If the object matches more than one type.
 
         """
         msg = "The object to have its SensorObjectType was found to have multiple valid types, which itself is invalid."

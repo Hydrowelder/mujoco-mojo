@@ -1,3 +1,5 @@
+"""The `<key>` element."""
+
 from typing import ClassVar, Self
 
 import mujoco
@@ -25,8 +27,7 @@ _DATA_FIELDS: dict[KeyVector, str] = {
 
 
 class Key(XMLModel):
-    """
-    This element sets the data for one of the keyframes. They are set in the order in which they appear here. If the number of elements specified in the given vectors is less than the size of the corresponding mjData array, missing entries will be set to their values in the default configuration.
+    """This element sets the data for one of the keyframes. They are set in the order in which they appear here. If the number of elements specified in the given vectors is less than the size of the corresponding mjData array, missing entries will be set to their values in the default configuration.
 
     Rather than writing the vectors by hand, which means knowing where each joint, actuator, or mocap body sits in them, list what to set in `states` and Mojo works the vectors out from the compiled model.
 
@@ -61,6 +62,7 @@ class Key(XMLModel):
 
     # neither is an MJCF attribute: `states` is written as the vectors it gives once the model is compiled, and `initial` is read by `Mujoco.prep_for_sim`
     non_xml_fields = ("states", "initial")
+    """The fields that are not written to the XML."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_KEY
 
@@ -122,10 +124,12 @@ class Key(XMLModel):
         return self
 
     def resolve(self, model: mujoco.MjModel) -> dict[KeyVector, np.ndarray]:
-        """
-        Lays this key's `states` out as MuJoCo's state vectors for `model`.
+        """Lays this key's `states` out as MuJoCo's state vectors for `model`.
 
         Each vector starts at the model's default (`qpos0` for positions, zero for velocities, controls, and activations, and the defined pose for mocap bodies) and only the entries of the objects in `states` change. Only the vectors some state fills in are returned, and an empty one (`act` in a model with no activation) is left out.
+
+        Returns:
+            The vectors.
 
         Raises:
             ValueError: If two states set the same object, or a state names an object the model does not have or gives it the wrong number of values.

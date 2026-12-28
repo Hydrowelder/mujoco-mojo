@@ -1,3 +1,5 @@
+"""Pausing, stepping and stopping a run from another thread."""
+
 import threading
 import time
 from collections.abc import Callable
@@ -43,8 +45,7 @@ class RunTarget:
 
 @dataclass(eq=False)
 class RunControl:
-    """
-    What a user interface asks of a run in progress: hold it, let it carry on, advance it a few steps at a time, or change its speed.
+    """What a user interface asks of a run in progress: hold it, let it carry on, advance it a few steps at a time, or change its speed.
 
     A speed of 0 is manual stepping: the run is held at every step and each `step` request lets one through. That meaning belongs to this class, so a `RuntimeManager` used without one still treats a `playback_speed` of 0 as unpaced.
 
@@ -82,6 +83,7 @@ class RunControl:
 
     @property
     def paused(self) -> bool:
+        """Whether the run is paused."""
         with self._condition:
             return self._paused
 
@@ -162,10 +164,13 @@ class RunControl:
         sim_time: float = 0.0,
         steps: int = 0,
     ) -> float:
-        """
-        Blocks the calling thread while the run is held, and returns how many seconds it was held for.
+        """Blocks the calling thread while the run is held.
 
         It returns at once when the run is not held, when a step is owed, or when `stop` is set. Calling it from the thread that steps the run is what holds the run. `sim_time` and `steps` say where the run is, which is how a target gets noticed: reaching it holds the run, and `on_hold` hears why.
+
+        Returns:
+            How many seconds it was held for.
+
         """
         reason: str | None = None
         with self._condition:

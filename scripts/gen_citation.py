@@ -33,6 +33,7 @@ def render(text: str, description: str, keywords: list[str]) -> str:
 
 
 def main() -> None:
+    """Writes the citation file from the project's metadata."""
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
     current = CITATION.read_text(encoding="utf-8")
     updated = render(current, project["description"], project["keywords"])

@@ -78,6 +78,7 @@ class EditFailed(Exception):
     """The plot or lab agent could not make the change. The message is what to tell the user, and the chat agent is not asked to put it in its own words: a model that was told the change failed would keep sending the same request to that agent again."""
 
     def __init__(self, message: str, route: str) -> None:
+        """Keeps which specialist gave up."""
         super().__init__(message)
         self.route = route
         """The specialist that gave up, as the tool traces name it."""
@@ -157,8 +158,7 @@ def _redirect_how(ctx: RunContext[SensAIDeps], request: str) -> str:
 async def ask_job_status_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
-    """
-    Forward a job-status request to the job-status agent and return its answer. It knows the job's progress, trials, timing, errors and logs, the requirements and metrics measured at the end of each trial, which inputs correlate with them, and the input distributions the trials were sampled from and what each trial drew. It needs no trial open.
+    """Forward a job-status request to the job-status agent and return its answer. It knows the job's progress, trials, timing, errors and logs, the requirements and metrics measured at the end of each trial, which inputs correlate with them, and the input distributions the trials were sampled from and what each trial drew. It needs no trial open.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `job_status_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
@@ -186,8 +186,7 @@ async def ask_job_status_agent(
 async def ask_column_manifest_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> ColumnManifest | str:
-    """
-    Forward a signal-column request to the column-manifest agent and return its answer. Signals are the time series in a trial's telemetry. A metric, a number measured at the end of each trial, is not a signal: ask_job_status_agent knows those.
+    """Forward a signal-column request to the column-manifest agent and return its answer. Signals are the time series in a trial's telemetry. A metric, a number measured at the end of each trial, is not a signal: ask_job_status_agent knows those.
 
     Args:
         ctx: The calling agent's run context - `ctx.model` (the same `FallbackModel` this run was given) has to be passed through explicitly, since `column_manifest_agent` has no `model=` of its own to fall back on; `ctx.deps`/`ctx.usage` share dashboard state and token accounting with the nested run the same way.
@@ -220,8 +219,7 @@ async def ask_column_manifest_agent(
 async def ask_docs_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
-    """
-    Forward a question about how to use MuJoCo Mojo, its Python API, or what changed in a release, to the docs agent and return its answer.
+    """Forward a question about how to use MuJoCo Mojo, its Python API, or what changed in a release, to the docs agent and return its answer.
 
     Use this for "how do I..." and "what is..." questions about Mojo itself: installing it, starting a project, the generate and runtime scripts, adding something to a model, running Monte Carlo jobs, SLURM, the Dojo, Reloaded, requirements, optimization, the examples, which setting does what, what a Python class, method or argument is for, and what changed in a release. It answers from the Mojo docs (the user guides, the command line reference and the changelog), the Python API and the list of settings, and links the page.
 
@@ -256,8 +254,7 @@ async def ask_docs_agent(
 async def ask_plot_config_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
-    """
-    Forward a plot request to the plot-config agent and return what it did or found.
+    """Forward a plot request to the plot-config agent and return what it did or found.
 
     Use this for any request about the trial viewer plot: reading its current state, changing \
     it (colors, axes, grid, signals, filters, ...), loading a saved plot profile, versus mode \
@@ -284,8 +281,7 @@ async def ask_plot_config_agent(
 async def ask_lab_agent(
     ctx: RunContext[SensAIDeps], request: str, asks_how: bool
 ) -> str:
-    """
-    Forward a Signal Lab request to the lab agent and return what it did or found.
+    """Forward a Signal Lab request to the lab agent and return what it did or found.
 
     Use this to make a new signal out of the trial's signals (a speed from a position, the \
     length of a vector, a difference, an integral, a smoothed copy under a new name, ...), \

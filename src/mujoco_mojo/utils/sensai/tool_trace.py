@@ -44,6 +44,7 @@ class ToolCallRecord(BaseModel):
     """The arguments the model sent, as JSON, cut to `ARGS_LENGTH`."""
 
     status: ToolStatus = "running"
+    """How the call ended, or that it is still running."""
 
     result: str | None = None
     """What the tool returned, or why it was refused, cut to `RESULT_LENGTH`. None while it runs and when it never returned."""
@@ -66,8 +67,7 @@ def _cut(text: str, limit: int) -> str:
 
 @dataclass
 class ToolTrace:
-    """
-    The tool calls one chat message made, from the chat agent and from every specialist it handed the request to.
+    """The tool calls one chat message made, from the chat agent and from every specialist it handed the request to.
 
     Each agent's run gets a handler from `handler` (the chat agent's own goes through `tap`), which records a call when it starts and its outcome when it ends, and tells `emit` so the chat can show each one live. `calls` is the whole list once the message is done.
     """
@@ -116,7 +116,7 @@ class ToolTrace:
                 args=_cut(event.part.args_as_json_str(), ARGS_LENGTH),
             )
             self.calls.append(record)
-            self._running[(agent, event.part.tool_call_id)] = record
+            self._running[agent, event.part.tool_call_id] = record
             await self._send("tool_start", record.model_dump())
         elif isinstance(event, FunctionToolResultEvent):
             record = self._running.pop((agent, event.tool_call_id), None)

@@ -1,5 +1,4 @@
-"""
-Finding a trial's signals by meaning, with the model that `sensai.search_model` names, when `sensai.search_signals` is on.
+"""Finding a trial's signals by meaning, with the model that `sensai.search_model` names, when `sensai.search_signals` is on.
 
 It only adds to the word search of `find_signals`: signals that name every word of a query come first and are never replaced, and these come after as close in meaning. Each signal is one piece, its name as words and the description, unit and quantity under it, and is embedded once and kept in memory (`similarities_in_memory`), so switching trials only embeds the signals the last one did not have. It is separate from the docs search on purpose: the docs hold nothing of the user's, and this sends the names and descriptions of their signals to the model, which for a provider leaves the machine.
 """
@@ -89,10 +88,13 @@ def by_meaning(
     exclude: Collection[str] = (),
     limit: int = MAX_BY_MEANING,
 ) -> list[str]:
-    """
-    The signals nearest `query` in meaning that are not in `exclude`, nearest first, or none when the search is off, is not ready or finds nothing near.
+    """Finds the signals nearest `query` in meaning that are not in `exclude`.
 
     The first search of a trial starts embedding its signals, so it finds nothing until they are done.
+
+    Returns:
+        Their names, nearest first, or none when the search is off, is not ready or finds nothing near.
+
     """
     if not columns or not enabled():
         return []

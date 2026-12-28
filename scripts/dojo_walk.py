@@ -1,5 +1,4 @@
-"""
-Walks the Dojo from the states the screenshots are taken from, pressing only what opens something, and reports which of the controls its templates describe can be reached, by which presses, and which cannot.
+"""Walks the Dojo from the states the screenshots are taken from, pressing only what opens something, and reports which of the controls its templates describe can be reached, by which presses, and which cannot.
 
     python scripts/dojo_walk.py                  # from every starting page
     python scripts/dojo_walk.py --start trial    # from one of them
@@ -269,7 +268,9 @@ class Press(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
+    """The name of the control to press."""
     area: str
+    """The area of the page that holds the control."""
     itself: bool
     """Whether the control named is what gets pressed when nothing stands before it, rather than only what is being made visible."""
     id: str = ""
@@ -286,6 +287,7 @@ class Look(BaseModel):
     """What a node of the graph shows of the controls asked about."""
 
     shown: list[str] = []
+    """The keys of the wanted controls that are on screen."""
     drawn: list[str] = []
     """Those that are on the page, seen or not."""
     presses: list[Press] = []
@@ -296,12 +298,19 @@ class Start(BaseModel):
     """A page the walk starts from: the states that lead to it, as a shot would take them."""
 
     name: str
+    """The name of the starting point."""
     page: str
+    """The page it starts on."""
     job: shots.Job
+    """The job the Dojo serves."""
     path: str
+    """The address to open."""
     storage: dict[str, str]
+    """What the browser's local storage holds."""
     states: tuple[shots.State, ...]
+    """The states to go through first."""
     celebrates: bool
+    """Whether the page is left to celebrate the finished job."""
     saves: bool = False
     """Whether the server is given `save_examples` before the page is loaded."""
 
@@ -310,15 +319,20 @@ class Route(BaseModel):
     """How a control was reached."""
 
     start: str
+    """The name of the starting point."""
     presses: tuple[str, ...]
+    """The labels pressed from there, in order."""
 
 
 class Found(BaseModel):
     """What the walk found, by the page, area and name of each control."""
 
     reached: dict[tuple[str, str], Route] = {}
+    """The route that first showed each control."""
     drawn: set[tuple[str, str]] = set()
+    """The controls that the page built, shown or not."""
     failed: list[str] = []
+    """The presses that could not be made."""
     pressed: set[tuple[str, str, str]] = set()
     """The buttons that were pressed, by page, label and panel."""
     covered: set[tuple[str, str, str]] = set()
@@ -329,11 +343,15 @@ class Step(BaseModel):
     """A node the walk just went to, for whoever shows its progress."""
 
     start: str
+    """The name of the starting point."""
     route: str
+    """The presses that lead here."""
     new: int
     """How many controls were reached there for the first time."""
     error: str = ""
+    """What went wrong, empty when nothing did."""
     visited: int
+    """How many places have been looked at so far."""
     planned: int
     """The nodes of this start gone to, and those known of."""
     reached: int
@@ -354,6 +372,7 @@ def key(name: str, area: str) -> str:
 
 
 def identity(control: PageControl) -> tuple[str, str]:
+    """The page and key that name a control across the walk."""
     return (control.page or "", key(control.name, control.area))
 
 
@@ -622,6 +641,7 @@ def bundle_tour_code() -> str:
 
 
 def press(page: Page, chosen: Press) -> None:
+    """Presses the control on the page."""
     element = page.evaluate_handle(PRESS_SCRIPT, chosen.model_dump()).as_element()
     if element is None:
         raise WalkError(f"there is nothing to press for {chosen.label}")
@@ -724,6 +744,7 @@ def crew(
 
 
 def progress_bars() -> Progress:
+    """The progress bars shown while the walk runs."""
     return Progress(
         SpinnerColumn(),
         TextColumn("{task.description}"),
@@ -791,6 +812,7 @@ def serve_examples(cache_dir: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Walks the Dojo and reports which described controls were reached."""
     begin = starts()
     parser = argparse.ArgumentParser(
         description="Report which of the Dojo's described controls can be reached."

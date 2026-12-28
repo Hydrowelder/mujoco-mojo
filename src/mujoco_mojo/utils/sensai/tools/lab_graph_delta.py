@@ -1,5 +1,4 @@
-"""
-Building and editing a Signal Lab graph, the way SensAI changes a lab.
+"""Building and editing a Signal Lab graph, the way SensAI changes a lab.
 
 The agent adds, edits and removes several nodes in one call, and either all of them change or none do. A node's settings are edited as `model_patch` describes, against that node's own model, so only what is sent changes. This module adds what is particular to a graph: what may feed what, and where a new node is put.
 
@@ -652,8 +651,7 @@ def add_node(
     templates: Mapping[str, Mapping[str, Any]] | None = None,
     variables: Collection[str] = (),
 ) -> LabDraft:
-    """
-    The draft with one more node, wired and set.
+    """The draft with one more node, wired and set.
 
     Args:
         draft: The lab as it is.
@@ -664,6 +662,9 @@ def add_node(
         columns: The signals of the trial.
         templates: The saved templates' graphs by name, for a node that runs one.
         variables: The names of the trial's values.
+
+    Returns:
+        The new draft.
 
     Raises:
         PatchError: If the node cannot be added as asked. The message says what to fix.
@@ -715,8 +716,10 @@ def edit_node(
     columns: Collection[str],
     variables: Collection[str] = (),
 ) -> LabDraft:
-    """
-    The draft with one node rewired, set or both. Whatever is not sent stays as it is.
+    """The draft with one node rewired, set or both. Whatever is not sent stays as it is.
+
+    Returns:
+        The new draft.
 
     Raises:
         PatchError: If the node cannot be changed as asked. The message says what to fix.
@@ -804,8 +807,10 @@ def add_nodes(
     templates: Mapping[str, Mapping[str, Any]] | None = None,
     variables: Collection[str] = (),
 ) -> LabDraft:
-    """
-    The draft with every node added, in order, so that one may be fed by an earlier one.
+    """The draft with every node added, in order, so that one may be fed by an earlier one.
+
+    Returns:
+        The new draft.
 
     Raises:
         PatchError: If any node cannot be added, in which case none are.
@@ -827,7 +832,9 @@ def add_nodes(
                 variables,
             )
         except PatchError as exc:
-            raise _in_batch(exc, new.name, len(nodes), "added") from exc
+            # raised by name, or the docstring check takes the helper for the exception
+            error = _in_batch(exc, new.name, len(nodes), "added")
+            raise error from exc
     return after
 
 
@@ -837,8 +844,10 @@ def edit_nodes(
     columns: Collection[str],
     variables: Collection[str] = (),
 ) -> LabDraft:
-    """
-    The draft with every edit made, in order.
+    """The draft with every edit made, in order.
+
+    Returns:
+        The new draft.
 
     Raises:
         PatchError: If any edit cannot be made, in which case none are.
@@ -858,13 +867,16 @@ def edit_nodes(
                 variables,
             )
         except PatchError as exc:
-            raise _in_batch(exc, edit.node, len(edits), "changed") from exc
+            error = _in_batch(exc, edit.node, len(edits), "changed")
+            raise error from exc
     return after
 
 
 def remove_nodes(draft: LabDraft, refs: Sequence[str]) -> tuple[LabDraft, list[str]]:
-    """
-    The draft without the nodes named, and the nodes that lost an input by it.
+    """The draft without the nodes named, and the nodes that lost an input by it.
+
+    Returns:
+        `(draft, cut)`, where `cut` names the nodes that lost an input.
 
     Raises:
         PatchError: If no node is named, or one does not exist.
@@ -886,8 +898,10 @@ def remove_nodes(draft: LabDraft, refs: Sequence[str]) -> tuple[LabDraft, list[s
 
 
 def make_template(draft: LabDraft) -> LabDraft:
-    """
-    A new draft that is a template made from the lab: every signal it reads, time aside, becomes an input, and every output becomes an output of the template.
+    """A new draft that is a template made from the lab: every signal it reads, time aside, becomes an input, and every output becomes an output of the template.
+
+    Returns:
+        The template's draft.
 
     Raises:
         PatchError: If the lab has no output, already is a template, or has a node that cannot read a template's input.

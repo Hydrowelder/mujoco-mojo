@@ -1,3 +1,5 @@
+"""Recording a run's signals to a parquet file."""
+
 from __future__ import annotations
 
 import json
@@ -31,8 +33,7 @@ _COLUMN_METADATA_KEY = "column_metadata"
 def resolve_signal_manager(
     signal_manager: SignalManager | None,
 ) -> SignalManager | None:
-    """
-    Returns `signal_manager` if given, otherwise falls back to the `SignalManager` of the innermost enclosing `RuntimeManager` `with` block.
+    """Returns `signal_manager` if given, otherwise falls back to the `SignalManager` of the innermost enclosing `RuntimeManager` `with` block.
 
     The result may still be `None` if that `RuntimeManager` simply has no `SignalManager` configured (telemetry recording disabled for this trial). Callers should treat `None` as "nothing to record to" rather than an error. Raises only if there is no active `RuntimeManager` context at all.
     """
@@ -116,24 +117,29 @@ class SignalManager:
 
     @staticmethod
     def default_output_name() -> Literal["telemetry.parquet"]:
+        """The file name that telemetry is written to."""
         return "telemetry.parquet"
 
     @property
     def db_name(self) -> str:
+        """The file name of this recording."""
         return self.default_output_name()
 
     @staticmethod
     def default_table_name() -> Literal["result"]:
+        """The name of the table in the telemetry."""
         return "result"
 
     @property
     def table_name(self) -> str:
+        """The name of the table of this recording."""
         return self.default_table_name()
 
     def _part_path(self, idx: int) -> Path:
         return self.export_path.with_name(f".{self.export_path.name}.part{idx:05d}")
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """Clears out telemetry left by an earlier run."""
         # ensure directory exists and connect
         self.export_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -192,8 +198,7 @@ class SignalManager:
         )
 
     def register_sampler(self, task: Callable[[MjState], Any]) -> None:
-        """
-        Registers `task` to be called with the state on every recorded step, so it can work out values of its own and `post` them.
+        """Registers `task` to be called with the state on every recorded step, so it can work out values of its own and `post` them.
 
         A recorded step is every `record_decimation`-th step while recording is on. A column that `task` does not post on a recorded step is empty (NaN) in that row.
         """
@@ -203,8 +208,7 @@ class SignalManager:
         )
 
     def track(self, getter: Callable[[], float], column: Column) -> None:
-        """
-        Registers `getter` to be called and posted on every recorded step, under `column`.
+        """Registers `getter` to be called and posted on every recorded step, under `column`.
 
         `getter` is called fresh on every recorded step, so it should look up a value that changes over the course of the simulation (e.g. a variable updated each step, an attribute, or an indexing operation) rather than a constant computed once. If the underlying value never changes after registration, `track` will simply keep posting that same value every step.
 
@@ -260,8 +264,7 @@ class SignalManager:
         return idx
 
     def post(self, value: float, column: Column) -> None:
-        """
-        Injects a value into the telemetry ledger under `column`.
+        """Injects a value into the telemetry ledger under `column`.
 
         The column's name places the signal in a hierarchical namespace that the dashboard uses to build a navigable tree view. Its metadata is persisted into the telemetry file's footer, but only the first time a column with this name is registered (metadata on later columns with the same name is ignored).
 
@@ -299,8 +302,7 @@ class SignalManager:
     def post_many(
         self, values: Sequence[float] | np.ndarray, columns: Sequence[Column]
     ) -> None:
-        """
-        Injects one value per column, the same as calling `post` for each pair but faster, since a sample's values reach the buffer in one write.
+        """Injects one value per column, the same as calling `post` for each pair but faster, since a sample's values reach the buffer in one write.
 
         Args:
             values (Sequence[float] | np.ndarray): One value for each column, in the order of `columns`.
@@ -331,8 +333,7 @@ class SignalManager:
         self._data_buffer[self._buffer_row_idx, idx] = values
 
     def post_vector(self, vector: np.ndarray, columns: Sequence[Column]) -> None:
-        """
-        Injects a vector's components followed by its magnitude, for four `columns` laid out as `x`, `y`, `z`, `m`.
+        """Injects a vector's components followed by its magnitude, for four `columns` laid out as `x`, `y`, `z`, `m`.
 
         Args:
             vector (np.ndarray): The vector, whose length is one less than the number of `columns`.
@@ -495,6 +496,7 @@ class SignalManager:
         self._part_paths.clear()
 
     def close(self) -> None:
+        """Writes what is buffered and merges the parts into one file."""
         # captured before flush()/_merge_parts() reset this state, so the log below
         # doesn't claim data was saved when recording was disabled for this run
         had_data = self._buffer_row_idx > 0 or bool(self._part_paths)

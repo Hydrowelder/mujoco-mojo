@@ -209,8 +209,7 @@ def test_the_stacks_of_a_crash_are_kept_and_nothing_is_left_after_a_normal_exit(
 def test_what_is_typed_at_the_prompt_after_a_crash_is_shown(
     tmp_path: Path,
 ) -> None:
-    """
-    The bug that matters, set up as it happens: an interactive bash, a script as the job, and a program that dies while the terminal is raw.
+    """The bug that matters, set up as it happens: an interactive bash, a script as the job, and a program that dies while the terminal is raw.
 
     The shell sees the script exit normally, so it keeps the raw terminal and starts its line editor on it, which then shows nothing that is typed.
     """

@@ -1,5 +1,4 @@
-"""
-A `trendify` record generator for a job's sampled inputs: a histogram of what every trial drew of each input, with the nominal marked and the ideal PDF or PMF drawn over the bars, and a table of what each trial drew.
+"""A `trendify` record generator for a job's sampled inputs: a histogram of what every trial drew of each input, with the nominal marked and the ideal PDF or PMF drawn over the bars, and a table of what each trial drew.
 
 Trendify calls it once for each trial folder, `<workdir>/trials/<trial>`. Every trial adds its own draws to each input's histogram and its own row to the table. The first trial also adds what a plot needs once, which is its format, the nominal line and the ideal curve. The curve is scaled to the number of draws and to the bin width, so it reads every trial's draws, and the other trials skip that work.
 """
@@ -9,15 +8,13 @@ from __future__ import annotations
 import math
 import textwrap
 from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import numpy as np
 import stochas
-import trendify
-from matplotlib.colors import to_rgba
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict
 
 from mujoco_mojo.stochas import NOMINAL_TRIAL_NUM
 from mujoco_mojo.utils.job_table import input_columns
@@ -42,6 +39,10 @@ from mujoco_mojo.utils.post_processing.common import (
     trial_plan,
 )
 from mujoco_mojo.utils.statusing import JobType
+
+# trendify and matplotlib are imported where they are used, so loading this module stays quick
+if TYPE_CHECKING:
+    import trendify
 
 logger = get_logger(__name__)
 
@@ -79,10 +80,9 @@ class InputColors(TypedDict):
 DEFAULT_COLORS: InputColors = {"drawn": DRAWN, "nominal": NOMINAL, "ideal": IDEAL}
 
 
-class _Look(BaseModel):
+@dataclass(frozen=True, kw_only=True)
+class _Look:
     """How the plots are drawn and tagged, the same for every input."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
     colors: InputColors
     renderer: trendify.Rastered | trendify.Vector
@@ -96,6 +96,9 @@ def _pdf_fill(
     pdf_fill: trendify.FillStyle | bool, color: str
 ) -> trendify.FillStyle | None:
     """The style the area under the PDF is shaded with, where `True` is a tint of the curve's `color`."""
+    import trendify
+    from matplotlib.colors import to_rgba
+
     if pdf_fill is True:
         red, green, blue, _ = to_rgba(color)
         return trendify.FillStyle(color=(red, green, blue, PDF_TINT))
@@ -116,8 +119,7 @@ def generate_records(
     tag_prefix: trendify.Tag | trendify.Tags = "inputs",
     warn: bool = True,
 ) -> trendify.RecordList:
-    """
-    Returns one trial's draws as histogram entries for each input and as its row of a table. The job's first trial also returns each input's format, nominal line and ideal curve.
+    """Returns one trial's draws as histogram entries for each input and as its row of a table. The job's first trial also returns each input's format, nominal line and ideal curve.
 
     Give trendify every trial of one job and no more, since the curve is scaled to all of the draws. Permutation inputs are left out.
 
@@ -138,6 +140,8 @@ def generate_records(
         The records, tagged `(*tag_prefix, <category>, <name>)` for each plot and `(*tag_prefix, "tables", "trials")` for the table, where the nominal trial of a Monte Carlo is listed by itself under `"nominal"`.
 
     """
+    import trendify
+
     _check_bins(bins)
     names, kinds = as_names(inputs), as_names(categories)
 
@@ -333,6 +337,8 @@ def _add_entries(
     look: _Look,
 ) -> None:
     """Adds this trial's draws of one input to its histogram."""
+    import trendify
+
     # every trial's style has to be equal, or the entries are binned as separate histograms
     style = trendify.HistogramStyle(
         label="drawn", bins=bins, color=look.colors["drawn"]
@@ -354,6 +360,8 @@ def _add_row(
     warn: bool,
 ) -> None:
     """Adds this trial's row to the table `tables/<table>`, with the columns `read_job_table` gives its inputs."""
+    import trendify
+
     tags: trendify.Tags = [(*prefix, "tables", table) for prefix in look.tag_prefixes]
     for column, drawn in input_columns(plotted, [named], warn=warn):
         if (value := drawn[0]) is not None:
@@ -372,6 +380,8 @@ def _add_plot_records(
     warn: bool,
 ) -> None:
     """Adds the plot's format, the nominal line and the ideal curve for one input. Adds nothing when no trial drew a number for it."""
+    import trendify
+
     values = _drawn_values(dist, draws)
     if values.size == 0:
         if warn:
@@ -458,6 +468,8 @@ def _add_pdf(
     fill: trendify.FillStyle | None,
 ) -> None:
     """Draws the PDF over the bars' range, scaled so its height is the count a bin would hold, and shades under it with `fill`."""
+    import trendify
+
     # a density times a width is a probability, and times the draws is a count
     width = edges[1] - edges[0]
     x = np.linspace(edges[0], edges[-1], CURVE_POINTS)
@@ -482,6 +494,8 @@ def _add_pmf(
     color: str,
 ) -> None:
     """Draws the PMF as one marker at the middle of each bar, at the count that bin would hold. `mass` is the probability of each of `integers`, which a bar may hold several of."""
+    import trendify
+
     # a value on an edge falls in the bin above it, except the last edge, which closes the last bin
     bin_of = np.minimum(
         np.searchsorted(edges, integers, side="right") - 1, len(edges) - 2

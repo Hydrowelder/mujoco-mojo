@@ -1,5 +1,6 @@
 """Tests for what reaches the terminal: a logger quieted with `quiet_in_terminal` logs below WARNING to the file only."""
 
+import importlib
 import logging
 import os
 from collections.abc import Iterator
@@ -58,6 +59,6 @@ def test_a_file_only_record_never_shows() -> None:
 
 def test_importing_sensai_turns_off_the_pydantic_ai_banner() -> None:
     """Every agent run goes through the package, so importing it is early enough."""
-    import mujoco_mojo.utils.sensai  # noqa: F401
+    importlib.import_module("mujoco_mojo.utils.sensai")
 
     assert "PYDANTIC_AI_NO_BANNER" in os.environ

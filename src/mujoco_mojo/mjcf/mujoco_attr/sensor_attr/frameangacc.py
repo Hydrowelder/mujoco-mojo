@@ -1,3 +1,5 @@
+"""The `<frameangacc>` sensor."""
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SensorAttachableName, SensorObjectType
 
@@ -5,8 +7,7 @@ __all__ = ["SensorFrameangacc"]
 
 
 class SensorFrameangacc(SensorBase):
-    """
-    This element creates a sensor that returns the 3D angular acceleration of the spatial frame of the object, in global coordinates.
+    """This element creates a sensor that returns the 3D angular acceleration of the spatial frame of the object, in global coordinates.
 
     The presence of this sensor in a model triggers a call to mj_rnePostConstraint during sensor computation.
     """

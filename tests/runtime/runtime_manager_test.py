@@ -744,8 +744,8 @@ def test_undetermined_live_results_excluded_from_failure_count(tmp_path: Path) -
 
     # all 5 evaluations are cached, including the undetermined ones
     assert len(mgr.requirements._live_cache) == 5
-    assert mgr.requirements._live_cache[("flaky", 0.1)] is None
-    assert mgr.requirements._live_cache[("flaky", 0.4)] is None
+    assert mgr.requirements._live_cache["flaky", 0.1] is None
+    assert mgr.requirements._live_cache["flaky", 0.4] is None
 
     mgr._last_state = state
     mgr._evaluate_requirements()
@@ -799,7 +799,7 @@ def test_undetermined_live_result_is_cached_but_otherwise_a_no_op() -> None:
     mgr.requirements.step(state, signal_manager=sm, mojo_model=mgr._mojo_model)
 
     assert mgr.last_passed("pending_goal", state) is None
-    assert mgr.requirements._live_cache[("pending_goal", 0.1)] is None
+    assert mgr.requirements._live_cache["pending_goal", 0.1] is None
     assert mgr.requirements._first_live_failure == {}
     sm.post.assert_not_called()
 
@@ -952,7 +952,7 @@ def test_latched_requirement_stops_growing_live_cache() -> None:
     # latches on the very first evaluation (t=0.1); no cache entries for the
     # 4 replay ticks that follow
     assert len(mgr.requirements._live_cache) == 1
-    assert mgr.requirements._live_cache[("flaky", 0.1)] is False
+    assert mgr.requirements._live_cache["flaky", 0.1] is False
 
 
 def test_last_passed_reflects_latched_verdict_at_any_later_time() -> None:

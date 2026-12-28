@@ -1,5 +1,4 @@
-"""
-What the plot-config agent needs to know to edit a plot config: a short list of its fields, a signal search, and a filter reference.
+"""What the plot-config agent needs to know to edit a plot config: a short list of its fields, a signal search, and a filter reference.
 
 The whole JSON schema of the config is far heavier than the agent needs, since it lists every filter type in full. The field list here has one line per field, built from the models' own descriptions so it cannot drift from them. Filters are looked up on demand, since there are dozens and most edits touch none.
 """
@@ -62,10 +61,13 @@ def match_words(
     limit: int = _MAX_SIGNAL_MATCHES,
     metadata: Mapping[str, ColumnMetadata] | None = None,
 ) -> list[str]:
-    """
-    The columns that have every word of `query` (case is ignored, and spaces, `/`, `:`, `_`, `.` and `-` separate words) in their name or, where `metadata` has some for them, as the start of a word of their description, quantity or unit.
+    """The columns that have every word of `query` (case is ignored, and spaces, `/`, `:`, `_`, `.` and `-` separate words) in their name or, where `metadata` has some for them, as the start of a word of their description, quantity or unit.
 
     That way `box1 angular velocity` finds `Bodies/box1/xvelr:y`, and `veloc` finds a `velocity`, while `y` does not find every description with a `y` somewhere in it. The columns with the most of the words in their name come first, then the shortest.
+
+    Returns:
+        The matching columns.
+
     """
     words = [w for w in re.split(r"[\s/:_.\-]+", query.lower()) if w]
     if not words:
@@ -167,10 +169,13 @@ def _param_text(param: dict[str, Any]) -> str:
 
 
 def filter_catalog(schema: list[dict[str, Any]], type_name: str | None = None) -> str:
-    """
-    The filter types a signal or the x-axis can be given, from the filter schema the filter editor uses.
+    """The filter types a signal or the x-axis can be given, from the filter schema the filter editor uses.
 
     Without `type_name` it is one line per type (name and what it does). With one, it is that type's parameters, how to write the filter entry, and nothing else.
+
+    Returns:
+        The text.
+
     """
     if type_name is None:
         return "\n".join(f"- {f['type']}: {f['description']}" for f in schema)

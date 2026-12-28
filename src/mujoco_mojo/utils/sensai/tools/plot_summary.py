@@ -1,5 +1,4 @@
-"""
-What the plots open in the trial viewer show, written for an agent that builds from them.
+"""What the plots open in the trial viewer show, written for an agent that builds from them.
 
 The lab agent cannot see the plot, so "the curve I plotted" or "that filtered signal" means nothing to it. This reads each plot's signals and the filters on them, which is what such a request points at.
 """

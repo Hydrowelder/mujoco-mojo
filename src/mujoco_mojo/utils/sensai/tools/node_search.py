@@ -1,5 +1,4 @@
-"""
-Finding Signal Lab nodes by meaning, with the model that `sensai.search_model` names, for the Add Node picker.
+"""Finding Signal Lab nodes by meaning, with the model that `sensai.search_model` names, for the Add Node picker.
 
 It only adds to the picker's own search: nodes that match the words come first and are never replaced, and these come after as close in meaning. A node, and each choice of its first setting, is one piece: its name as words, then what it does, what else it is called, and what its settings are. They are embedded once and kept in memory (`similarities_in_memory`), as the signals are. Unlike the signals' search it needs no switch of its own, since the texts are Mojo's own and nothing of the user's reaches the model.
 """
@@ -76,10 +75,13 @@ def prepare() -> bool:
 
 
 def by_meaning(query: str, limit: int = MAX_BY_MEANING) -> list[str]:
-    """
-    The keys of the nodes nearest `query` in meaning, nearest first, or none when the search is off, is not ready or finds nothing near.
+    """Finds the nodes nearest `query` in meaning.
 
     The first search starts embedding the nodes, so it finds nothing until they are done.
+
+    Returns:
+        Their keys, nearest first, or none when the search is off, is not ready or finds nothing near.
+
     """
     if not query.strip() or not enabled():
         return []

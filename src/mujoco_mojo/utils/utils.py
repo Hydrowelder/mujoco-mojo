@@ -1,3 +1,5 @@
+"""Small helpers used across the package."""
+
 from __future__ import annotations
 
 import ctypes
@@ -15,7 +17,7 @@ import time
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
-from xml.etree.ElementTree import tostring
+from xml.etree.ElementTree import Element, tostring
 
 import numpy as np
 from defusedxml import minidom
@@ -44,7 +46,8 @@ def norm(vector: np.ndarray) -> float:
     return math.sqrt(vector.dot(vector))
 
 
-def to_pretty_xml(element) -> str:
+def to_pretty_xml(element: Element) -> str:
+    """The element as indented XML text."""
     rough = tostring(element, "utf-8")
     reparsed = minidom.parseString(rough)
     # defusedxml has no types, so what its document writes is unknown to the checker
@@ -52,6 +55,7 @@ def to_pretty_xml(element) -> str:
 
 
 def is_empty_list(v: Any) -> bool:
+    """Whether the value is empty."""
     return not len(v)
 
 
@@ -76,8 +80,10 @@ def get_checksum(path: Path, retries: int = 5) -> str:
 
 
 def find_program(name: str) -> str:
-    """
-    The full path of the program `name` on `PATH`, for starting it as a process.
+    """The full path of the program `name` on `PATH`, for starting it as a process.
+
+    Returns:
+        The path.
 
     Raises:
         FileNotFoundError: If it is not on `PATH`.
@@ -120,10 +126,13 @@ X11_SOCKET_DIR = "/tmp/.X11-unix"  # noqa: S108 # NOSONAR(S5443) where X servers
 def display_listens(
     display: str, socket_dir: str = X11_SOCKET_DIR, timeout: float = 0.5
 ) -> bool | None:
-    """
-    Whether something accepts connections on the X `display`, such as `:0` or `localhost:10.0`, or `None` for a display of a kind that is not checked here.
+    """Whether something accepts connections on the X `display`, such as `:0` or `localhost:10.0`, or `None` for a display of a kind that is not checked here.
 
     This is only a connection. An SSH forward accepts one even when nothing is behind it, so it does not mean that windows can be opened.
+
+    Returns:
+        Whether something accepts, or `None`.
+
     """
     host, _, rest = display.rpartition(":")
     number = rest.split(".")[0]
@@ -184,10 +193,13 @@ def display_answers(
 
 
 def display_problem() -> str | None:
-    """
-    Says why a window cannot be opened on this machine's own display, or returns `None` if one probably can.
+    """Says why a window cannot be opened on this machine's own display.
 
     Only Linux is checked, because macOS and Windows always have a display. A `DISPLAY` is believed only if something answers on it: an old value left in a shell profile, or the address of an SSH forward that has since gone, makes native viewers give up at once.
+
+    Returns:
+        The reason, or `None` if a window probably can be opened.
+
     """
     if not sys.platform.startswith("linux") or os.environ.get("WAYLAND_DISPLAY"):
         return None
@@ -200,10 +212,13 @@ def display_problem() -> str | None:
 
 
 def headless_reason() -> str | None:
-    """
-    Says why a native window probably cannot be shown on this machine, or returns `None` if one can.
+    """Says why a native window probably cannot be shown on this machine.
 
     A machine reached over SSH counts as headless even with X forwarding, since the viewer is then far better served in a browser. Otherwise the display is checked, on Linux only.
+
+    Returns:
+        The reason, or `None` if a window can be shown.
+
     """
     if is_ssh_session():
         return "this is an SSH session"
@@ -211,12 +226,15 @@ def headless_reason() -> str | None:
 
 
 def web_client_available() -> bool:
-    """
-    Whether the browser viewer can run: MuJoCo has its native `state_payload` bindings, and there is a client to serve. The client is the one in the `mujoco-studio-wasm` package (MuJoCo 4.0.1 and later), the one built into the `mujoco.studio.web` package (earlier releases), or the one `MUJOCO_WEB_VIEWER_DIST` points at.
+    """Whether the browser viewer can run: MuJoCo has its native `state_payload` bindings, and there is a client to serve. The client is the one in the `mujoco-studio-wasm` package (MuJoCo 4.0.1 and later), the one built into the `mujoco.studio.web` package (earlier releases), or the one `MUJOCO_WEB_VIEWER_DIST` points at.
 
     Some builds (e.g. the 4.0.0 Windows wheel) have neither bindings nor a client, and a client from `MUJOCO_WEB_VIEWER_DIST` cannot make up for missing bindings.
 
     The bindings are imported, not looked up with `find_spec`. They are a submodule of MuJoCo's compiled extension that `mujoco.studio.web` registers in `sys.modules` when it is first imported, so there is no file for `find_spec` to find, and it only reports them once something else has imported that package (the first call here used to say no and the second yes).
+
+    Returns:
+        Whether the browser viewer can run.
+
     """
     try:
         importlib.import_module("mujoco.studio.web.state_payload")
@@ -250,8 +268,7 @@ def get_local_ip() -> str:
 
 
 def find_free_port(host: str, start_port: int, max_tries: int = 50) -> int:
-    """
-    Returns the first free port at or after `start_port` on `host`.
+    """Returns the first free port at or after `start_port` on `host`.
 
     Sets OS-appropriate socket reuse options (`SO_REUSEADDR` on POSIX, `SO_EXCLUSIVEADDRUSE` on Windows) so that ports sitting in `TIME_WAIT` from a recently closed server instance do not trigger false "occupied" readings.
 
@@ -291,8 +308,7 @@ def find_free_port(host: str, start_port: int, max_tries: int = 50) -> int:
 
 
 def is_ssh_session() -> bool:
-    """
-    Returns if the current session is connected via SSH.
+    """Returns if the current session is connected via SSH.
 
     Returns:
         bool: True if connected with SSH.

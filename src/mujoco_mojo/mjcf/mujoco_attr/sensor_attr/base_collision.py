@@ -1,3 +1,5 @@
+"""What the sensors that measure between geoms have in common."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -19,8 +21,7 @@ __all__ = ["SensorCollisionBase"]
 
 
 class SensorCollisionBase(SensorBase, ABC):
-    """
-    This is a base class for collision sensors.
+    """This is a base class for collision sensors.
 
     MuJoCo can simulate a wide variety of sensors as described in the sensor element below. User sensor types can also be defined, and are evaluated by the callback mjcb_sensor. Sensors do not affect the simulation. Instead their outputs are copied in the array mjData.sensordata and are available for user processing.
     """
@@ -76,6 +77,7 @@ class SensorCollisionBase(SensorBase, ABC):
 
     @model_validator(mode="after")
     def validate_targets(self) -> Self:
+        """Requires exactly one object on each side."""
         if sum(t is not None for t in (self.geom1, self.body1, self.site1)) != 1:
             msg = "Exactly one of geom1, body1 or site1 must be specified"
             logger.error(msg)

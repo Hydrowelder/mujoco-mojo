@@ -1,3 +1,5 @@
+"""The `<skin>` element."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -16,8 +18,7 @@ __all__ = ["DeformableSkin"]
 
 
 class DeformableSkin(XMLModel):
-    """
-    These are deformable meshes whose vertex positions and normals are computed each time the model is rendered. MuJoCo skins are only used for visualization and do not affect the physics in any way. In particular, collisions involve the geoms of the bodies to which the skin is attached, and not the skin itself. Unlike regular meshes which are referenced from geoms and participate in collisions, the skin is not referenced from anywhere else in the model. It is a stand-alone element that is used by renderer and not by the simulator.
+    """These are deformable meshes whose vertex positions and normals are computed each time the model is rendered. MuJoCo skins are only used for visualization and do not affect the physics in any way. In particular, collisions involve the geoms of the bodies to which the skin is attached, and not the skin itself. Unlike regular meshes which are referenced from geoms and participate in collisions, the skin is not referenced from anywhere else in the model. It is a stand-alone element that is used by renderer and not by the simulator.
 
     The skin has vertex positions and normals updated at runtime, and triangle faces and optional texture coordinates which are predefined. It also has "bones" used for updating. Bones are regular MuJoCo bodies referenced with the bone subelement. Each bone has a list of vertex indices and corresponding real-valued weights which specify how much the bone position and orientation influence the corresponding vertex. The vertex has local coordinates with respect to every bone that influences it. The local coordinates are computed by the model compiler, given global vertex coordinates and global bind poses for each body. The bind poses do not have to correspond to the model reference configuration qpos0. Note that the vertex positions and bone bind poses provided in the skin definition are always global, even if the model itself is defined in local coordinates.
 
@@ -47,6 +48,7 @@ class DeformableSkin(XMLModel):
 
     tag = "skin"
     compiler_asset_dir = "meshdir"
+    """The compiler setting naming the folder the file is looked for in."""
 
     attributes = (
         "name",
@@ -61,6 +63,7 @@ class DeformableSkin(XMLModel):
     )
 
     children = ("bones",)
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SKIN
 

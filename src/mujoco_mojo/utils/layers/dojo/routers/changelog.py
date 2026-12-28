@@ -25,27 +25,36 @@ logger = get_logger(__name__)
 
 
 class ChangelogEntryOut(ChangelogEntry):
+    """A release as the What's Changed window shows it."""
+
     is_new: bool
     """Whether this entry's version is newer than the last version the user explicitly acknowledged (see `POST /mark-seen`)."""
 
 
 class ChangelogResponse(BaseModel):
+    """What the What's Changed window is given."""
+
     entries: list[ChangelogEntryOut]
+    """The releases, newest first."""
     installed_version: str
+    """The version that is installed."""
     latest_version: str | None
     """The newest release, which `entries` may not reach yet (see `status`), or None if nothing could be loaded."""
     update_available: bool
     """Whether `latest_version` is newer than `installed_version` - independent of `is_new`/acknowledgment, and true across restarts until the user actually upgrades."""
     show_whats_changed: bool
+    """Whether the window may open by itself."""
     is_localhost: bool
     """Whether this request came from the machine running Dojo - the What's Changed toggle only writes to settings.toml when this is true, same restriction as the Settings panel."""
     status: ChangelogStatus | None = None
     """`current`, `notes_unavailable` (there is a newer release whose notes could not be fetched) or `unchecked` (PyPI could not be asked). None when nothing could be loaded."""
     error: str | None = None
+    """Why there is no changelog, when there is none."""
 
 
 @router.get("/data")
 async def get_changelog_data(request: Request) -> ChangelogResponse:
+    """The changelog and how it stands against this install."""
     loaded = await run_in_threadpool(load_changelog)
     if loaded is None:
         logger.warning("No changelog could be loaded from a saved copy or the package")
@@ -81,7 +90,10 @@ async def get_changelog_data(request: Request) -> ChangelogResponse:
 
 
 class MarkSeenRequest(BaseModel):
+    """The version the user has now seen."""
+
     version: str
+    """The version."""
 
 
 @router.post("/mark-seen")

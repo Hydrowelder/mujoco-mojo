@@ -1,5 +1,4 @@
-"""
-Takes the Dojo screenshots in the docs with Playwright, in the light and the dark theme, so they can be made again whenever the Dojo changes.
+"""Takes the Dojo screenshots in the docs with Playwright, in the light and the dark theme, so they can be made again whenever the Dojo changes.
 
 It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<guide>/<theme>/<name>.webp` for each shot, which is named `<guide>/<name>` after the docs page that shows it. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.
 
@@ -110,7 +109,9 @@ class Save(Protocol):
 
     def __call__(
         self, what: Page | Locator, *also: Locator, in_view: bool = False
-    ) -> None: ...
+    ) -> None:
+        """Saves a picture of the page or of the given parts of it."""
+        ...
 
 
 Runner = Callable[[Page, Save], None]
@@ -251,6 +252,7 @@ def clean_environment(home: Path) -> dict[str, str]:
 
 
 def free_port() -> int:
+    """A local port that nothing is listening on."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
@@ -643,6 +645,7 @@ def lab_node(
 
 
 def signal_in(node_id: int, pos: tuple[int, int], column: str) -> LabNode:
+    """A Signal In node that reads the column."""
     return lab_node(
         node_id,
         "Signal/signal_in",
@@ -656,6 +659,7 @@ def signal_in(node_id: int, pos: tuple[int, int], column: str) -> LabNode:
 def signal_out(
     node_id: int, pos: tuple[int, int], label: str, unit: str = ""
 ) -> LabNode:
+    """A Signal Out node with the given label and unit."""
     return lab_node(
         node_id,
         "Signal/signal_out",
@@ -716,6 +720,7 @@ def inspector(node_id: int, pos: tuple[int, int], signals: int = 1) -> LabNode:
 
 
 def note(node_id: int, pos: tuple[int, int], text: str) -> LabNode:
+    """A Note node holding the text."""
     return lab_node(node_id, "Display/note", pos, (260, 120), properties={"text": text})
 
 
@@ -908,14 +913,23 @@ class State:
     """A step that shots share: what it does to the page its parent `after` left. The states make a tree, and a shot replays the path from the root to its own state on a fresh page, so each starts from the same place."""
 
     name: str
+    """The name of the state."""
     describe: str
+    """What the state does."""
     reach: Callable[[Page], None]
+    """Does it to the page."""
     after: str | None
+    """The state it starts from, or none for a fresh page."""
     path: str | None
+    """Where to start, when it differs from the parent's."""
     job: Job | None
+    """The job it needs, when it differs from the parent's."""
     storage: dict[str, str]
+    """What it adds to the browser's local storage."""
     frozen_clock: bool
+    """Whether it needs the browser's clock frozen."""
     celebrates: bool
+    """Whether the page is left to celebrate the finished job."""
 
 
 STATES: dict[str, State] = {}
@@ -926,11 +940,17 @@ class Shot:
     """A leaf of the tree: the states it goes through, and what it then does and saves. The rest is gathered from them, the nearest winning."""
 
     name: str
+    """The name of the shot, which its picture is saved under."""
     job: Job
+    """The job the Dojo serves for it."""
     describe: str
+    """What the shot shows."""
     run: Runner
+    """Takes the picture once the states are reached."""
     states: tuple[State, ...]
+    """The states to go through, from the root."""
     storage: dict[str, str]
+    """What the browser's local storage holds."""
     path: str
     """Where to start, once the Dojo's address is known. `{trial}` names a trial."""
     frozen_clock: bool
@@ -1811,10 +1831,15 @@ class PageLog:
     """What a page reported while a shot ran: what its console and scripts complained of, the requests that failed, and the ones still waiting for an answer. A shot that fails has nothing else to say why."""
 
     console: list[str] = field(default_factory=list)
+    """What the console complained of."""
     errors: list[str] = field(default_factory=list)
+    """The errors the page's scripts raised."""
     failed: list[str] = field(default_factory=list)
+    """The requests that failed."""
     refused: list[str] = field(default_factory=list)
+    """The requests answered with an error status."""
     waiting: set[Request] = field(default_factory=set)
+    """The requests not yet answered."""
 
     def attach(self, page: Page) -> None:
         """Starts listening to `page`."""
@@ -1877,10 +1902,15 @@ class Session:
     """What every shot of one job shares: the browser, the Dojo serving the job, and where the images and the Dojo's home are."""
 
     browser: Browser
+    """The browser the shots are taken in."""
     base_url: str
+    """The address of the Dojo serving the job."""
     out: Path
+    """Where the pictures are written."""
     scale: float
+    """The device scale factor of the pictures."""
     home: Path
+    """The home folder the Dojo runs with."""
     now: datetime
     """The time a shot with a frozen clock sees (see `FROZEN_AFTER_JOB`)."""
     steps: Path | None
@@ -2228,6 +2258,7 @@ def run_workers(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Takes the screenshots named on the command line and returns the exit code."""
     parser = argparse.ArgumentParser(
         description="Take the Dojo screenshots for the docs."
     )

@@ -1,5 +1,4 @@
-"""
-The telemetry column model: a column's name, split into its parts, together with its metadata.
+"""The telemetry column model: a column's name, split into its parts, together with its metadata.
 
 Every column in a telemetry file is named `Category/subgroup/...:attr` (for example `Bodies/box1/xpos:x`). `Column` is the one place that builds and parses that grammar, so the writer (`SignalManager.post`) and any reader agree on it, and a name part that would corrupt it fails loudly at construction instead of silently landing in a different position.
 """
@@ -94,26 +93,32 @@ class Column(BaseModel):
         return hash((self.category, self.subgroups, self.attr, self.metadata))
 
     def __hash__(self) -> int:
+        """The cached hash of the column."""
         return self._hash
 
     def model_copy(
         self, *, update: Mapping[str, Any] | None = None, deep: bool = False
     ) -> Self:
+        """Copies the column without its cached hash."""
         copied = super().model_copy(update=update, deep=deep)
         # the copy carries this column's cached hash, which is stale once a field is updated
         vars(copied).pop("_hash", None)
         return copied
 
     def __str__(self) -> str:
+        """The column's name as written in telemetry."""
         name = "/".join((self.category, *self.subgroups))
         return f"{name}:{self.attr}" if self.attr else name
 
     @classmethod
     def parse(cls, name: str, metadata: ColumnMetadata | None = None) -> Column:
-        """
-        Splits a column name into its parts; the exact inverse of `str()`. Raises `ValueError` for a malformed name (an empty part).
+        """Splits a column name into its parts; the exact inverse of `str()`. Raises `ValueError` for a malformed name (an empty part).
 
         Each distinct name is parsed once per process and then served from a cache, so parsing every column of a large frame repeatedly costs a dictionary lookup per name. The returned `Column` is shared, which is safe because it is frozen.
+
+        Returns:
+            The column.
+
         """
         column = _parse(name)
         if metadata is None:
@@ -123,10 +128,13 @@ class Column(BaseModel):
         )
 
     def covers(self, other: Column) -> bool:
-        """
-        True if `other` is this column or lies beneath it: the same category, `other`'s subgroups start with this column's subgroups, and this column's `attr` is unset or equal to `other`'s. Metadata is ignored.
+        """True if `other` is this column or lies beneath it: the same category, `other`'s subgroups start with this column's subgroups, and this column's `attr` is unset or equal to `other`'s. Metadata is ignored.
 
         A partial column therefore selects a whole subtree: `Column(category="Bodies", subgroups=("box1",))` covers `Bodies/box1/xpos:x` and `Bodies/box1:ke_trans`.
+
+        Returns:
+            Whether this column covers `other`.
+
         """
         n = len(self.subgroups)
         return (
@@ -173,10 +181,13 @@ def _parse(name: str) -> Column:
 
 
 def covering_pattern(columns: Iterable[Column]) -> str:
-    """
-    One anchored regex matching every column name that any of `columns` covers (see `Column.covers`), with every name part escaped so it matches literally.
+    """One anchored regex matching every column name that any of `columns` covers (see `Column.covers`), with every name part escaped so it matches literally.
 
     It lets a frame select by `Column` inside polars' regex engine instead of parsing each column name in Python, which matters for frames with tens of thousands of columns.
+
+    Returns:
+        The regex.
+
     """
     return "^(?:" + "|".join(c._pattern_body() for c in columns) + ")$"
 
@@ -199,10 +210,16 @@ def fan_out(
 def pose_column_names(
     source: Column | str, pos_channel: str = "xpos", quat_channel: str = "quat"
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """
-    The telemetry column names holding an object's pose: `(x, y, z)` position names and `(w, x, y, z)` quaternion names, in that order.
+    """The telemetry column names holding an object's pose: `(x, y, z)` position names and `(w, x, y, z)` quaternion names, in that order.
 
-    `source` names the object, e.g. `Sites/A` or `Column(category="Sites", subgroups=("A",))`, and gives `Sites/A/xpos:x` through `Sites/A/quat:z` for the default channels. Cached per source, so repeated lookups cost a dictionary hit. Raises `ValueError` if `source` names a single column (has an attr) instead of an object.
+    `source` names the object, e.g. `Sites/A` or `Column(category="Sites", subgroups=("A",))`, and gives `Sites/A/xpos:x` through `Sites/A/quat:z` for the default channels. Cached per source, so repeated lookups cost a dictionary hit.
+
+    Returns:
+        The position names and the quaternion names.
+
+    Raises:
+        ValueError: If `source` names a single column (has an attr) instead of an object.
+
     """
     column = Column.parse(source) if isinstance(source, str) else source
     if column.attr is not None:

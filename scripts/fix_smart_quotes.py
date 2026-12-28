@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Replaces smart quotes and similar characters in the source files with plain ones."""
+
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,9 +24,11 @@ REPLACEMENTS = {
 
 
 def fix_file(file_path: Path) -> bool:
-    """
-    Fix smart quotes in a file.
-    Returns True if the file was modified.
+    """Fix smart quotes in a file.
+
+    Returns:
+        True if the file was modified.
+
     """
     try:
         text = file_path.read_text(encoding="utf-8", errors="ignore")
@@ -55,6 +59,7 @@ SKIP_DIRS = {"node_modules", "__pycache__", ".venv", ".git", "dist"}
 
 
 def main() -> None:
+    """Fixes every text file under the source folder and stages what changed."""
     for file_path in SRC_DIR.rglob("*.*"):
         if SKIP_DIRS & set(file_path.parts):
             continue

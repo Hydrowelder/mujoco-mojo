@@ -1,3 +1,5 @@
+"""The `<plugin>` element."""
+
 from __future__ import annotations
 
 from typing import Self
@@ -16,8 +18,7 @@ __all__ = ["Plugin"]
 
 
 class Plugin(XMLModel):
-    """
-    Engine plugins, introduced in MuJoCo 2.3.0, allow user-defined logic to be inserted into various parts of MuJoCo's computational pipeline. For example, custom sensor and actuator types can be implemented as plugins. Plugin features are referenced in the XML content of an MJCF model, allowing MJCF to remain an abstract physical description of a system even if the simulation requirements extend beyond MuJoCo's built-in capabilities.
+    """Engine plugins, introduced in MuJoCo 2.3.0, allow user-defined logic to be inserted into various parts of MuJoCo's computational pipeline. For example, custom sensor and actuator types can be implemented as plugins. Plugin features are referenced in the XML content of an MJCF model, allowing MJCF to remain an abstract physical description of a system even if the simulation requirements extend beyond MuJoCo's built-in capabilities.
 
     The plugin mechanism was designed to overcome the disadvantages of MuJoCo's physics callbacks. These global callbacks (usage example) are still available and useful for fast prototyping or when the user wishes to implement functionality in Python, but are generally deprecated as a stable mechanism for extended functionality. The central features of the plugin mechanism are:
 
@@ -30,6 +31,7 @@ class Plugin(XMLModel):
 
     attributes = ("plugin", "instance")
     children = ("configs",)
+    """The fields written as child elements."""
 
     plugin: PluginName | None = None
     """Plugin identifier, used for implicit plugin instantiation.
@@ -51,6 +53,7 @@ class Plugin(XMLModel):
 
     @model_validator(mode="after")
     def validate_plugin(self) -> Self:
+        """Requires a plugin or an instance name."""
         if not self.plugin and not self.instance:
             msg = "Must specify at least one of 'plugin' or 'instance'"
             logger.error(msg)

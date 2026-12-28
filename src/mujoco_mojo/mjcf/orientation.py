@@ -1,3 +1,5 @@
+"""The ways of giving an orientation."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -52,8 +54,7 @@ class OrientationType(StrEnum):
 
 
 class OrientationBase(XMLModel, ABC):
-    """
-    Defines the base model for orientations.
+    """Defines the base model for orientations.
 
     Several model elements have right-handed spatial frames associated with them. These are all the elements defined in the kinematic tree except for joints. A spatial frame is defined by its position and orientation. Specifying 3D positions is straightforward, but specifying 3D orientations can be challenging. This is why MJCF provides several alternative mechanisms. No matter which mechanism the user chooses, the frame orientation is always converted internally to a unit quaternion. Recall that a 3D rotation by angle aa around axis given by the unit vector (x,y,z) corresponds to the quaternion ((cos(a/2),sin(a/2)⋅(x,y,z)). Also recall that every 3D orientation can be uniquely specified by a single 3D rotation by some angle around some axis.
 
@@ -118,8 +119,7 @@ class OrientationBase(XMLModel, ABC):
         return Quat.from_matrix(res_mat)
 
     def inv(self) -> OrientationBase:
-        """
-        Returns the inverse orientation.
+        """Returns the inverse orientation.
 
         This is an orientation of the same kind for the orientation classes. It is typed as `OrientationBase` rather than `Self` because the pose classes also inherit from `PoseBase`, whose `inv` returns the inverse pose as a `PoseQuat` whatever orientation the pose is written in.
         """
@@ -169,8 +169,7 @@ class OrientationBase(XMLModel, ABC):
         up: Vec3 | None = None,
         negative_z: bool = True,
     ) -> Self:
-        """
-        Creates an orientation that points the Z-axis toward/away from a target.
+        """Creates an orientation that points the Z-axis toward/away from a target.
 
         The secondary (X/Y) axes are controlled either by `roll`, a rotation about the forward axis where `roll=0` places the local X axis as close to world +Z as possible, or by an explicit `up` vector for the rare case where an exact secondary direction is required. Passing `up` overrides `roll`.
 
@@ -184,6 +183,9 @@ class OrientationBase(XMLModel, ABC):
 
         Returns:
             Self: New instance of Orientation.
+
+        Raises:
+            ValueError: If `target` and `eye` are the same position.
 
         """
         target = np.asarray(target, dtype=float)
@@ -287,6 +289,7 @@ class Quat(OrientationBase):
     """If the quaternion is known, this is the preferred was to specify the frame orientation because it does not involve conversions. Instead it is normalized to unit length and copied into mjModel during compilation. When a model is saved as MJCF, all frame orientations are expressed as quaternions using this attribute."""
 
     type: Literal[OrientationType.QUAT] = OrientationType.QUAT
+    """Which kind of orientation this is."""
 
     attributes = ("quat",)
     _rotation_attr = "quat"
@@ -295,6 +298,7 @@ class Quat(OrientationBase):
     """Orientation of the frame. See Frame orientations. Defined as (w, x, y, z) quaternion order (the same as MuJoCo convention)."""
 
     def __eq__(self, other: object) -> bool:
+        """Whether both have the same quaternion."""
         if not isinstance(other, Quat):
             return NotImplemented
         return np.array_equal(self.quat, other.quat)
@@ -310,6 +314,7 @@ class Quat(OrientationBase):
         return cls(quat=np.array([q[3], q[0], q[1], q[2]]))
 
     def to_rotation(self) -> R:
+        """The orientation as a SciPy `Rotation`."""
         # determine the subtype to make a scipy Rotation object
         from scipy.spatial.transform import Rotation as R
 
@@ -320,12 +325,14 @@ class Quat(OrientationBase):
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq
     ) -> np.ndarray:
+        """The values written to the XML."""
         # Quaternions don't care about degrees or eulerseq
         if not isinstance(self.quat, np.ndarray):
             raise TypeError("quat is not an array")
         return self.quat
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseQuat:
+        """A pose at a position with this orientation."""
         from mujoco_mojo.mjcf.pose import PoseQuat
 
         return PoseQuat(pos=np.asarray(pos, dtype=float), **self.model_dump())
@@ -335,10 +342,12 @@ class AxisAngle(OrientationBase):
     """These are the quantities (x,y,z,a) mentioned above. The last number is the angle of rotation, in degrees or radians as specified by the angle attribute of compiler. The first three numbers determine a 3D vector which is the rotation axis. This vector is normalized to unit length during compilation, so the user can specify a vector of any non-zero length. Keep in mind that the rotation is right-handed; if the direction of the vector (x,y,z) is reversed this will result in the opposite rotation. Changing the sign of aa can also be used to specify the opposite rotation."""
 
     type: Literal[OrientationType.AXISANGLE] = OrientationType.AXISANGLE
+    """Which kind of orientation this is."""
     attributes = ("axisangle",)
     non_xml_fields = (
         "angle",
     )  # degrees-vs-radians is passed to to_xml as compiler_degrees instead
+    """The fields that are not written to the XML."""
     _rotation_attr = "axisangle"
 
     axisangle: Vec4 = np.array((1, 0, 0, 0))
@@ -349,14 +358,17 @@ class AxisAngle(OrientationBase):
 
     @property
     def is_degrees(self) -> bool:
+        """Whether the angle is in degrees."""
         return self.angle == Angle.DEGREE
 
     def __eq__(self, other: object) -> bool:
+        """Whether both have the same axis and angle."""
         if not isinstance(other, AxisAngle):
             return NotImplemented
         return np.array_equal(self.axisangle, other.axisangle)
 
     def to_rotation(self) -> R:
+        """The orientation as a SciPy `Rotation`."""
         from scipy.spatial.transform import Rotation as R
 
         axisangle = self.axisangle
@@ -384,6 +396,7 @@ class AxisAngle(OrientationBase):
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq
     ) -> np.ndarray:
+        """The values written to the XML, in the compiler's angle unit."""
         val = np.array(self.axisangle, dtype=float)
         if self.angle != target_degrees:
             # re-calculate only the 4th element (the angle)
@@ -424,6 +437,7 @@ class AxisAngle(OrientationBase):
         return self.model_copy(update={"axisangle": new_val})
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseAxisAngle:
+        """A pose at a position with this orientation."""
         from mujoco_mojo.mjcf.pose import PoseAxisAngle
 
         return PoseAxisAngle(pos=np.asarray(pos, dtype=float), **self.model_dump())
@@ -459,11 +473,13 @@ class Euler(OrientationBase):
     """Rotation angles around three coordinate axes. The sequence of axes around which these rotations are applied is determined by the eulerseq attribute of compiler and is the same for the entire model."""
 
     type: Literal[OrientationType.EULER] = OrientationType.EULER
+    """Which kind of orientation this is."""
     attributes = ("euler",)
     non_xml_fields = (
         "eulerseq",
         "angle",
     )  # passed to to_xml as compiler_eulerseq/compiler_degrees instead
+    """The fields that are not written to the XML."""
     _rotation_attr = "euler"
 
     euler: Vec3 = np.array((0, 0, 0))
@@ -477,14 +493,17 @@ class Euler(OrientationBase):
 
     @property
     def is_degrees(self) -> bool:
+        """Whether the angles are in degrees."""
         return self.angle == Angle.DEGREE
 
     def __eq__(self, other: object) -> bool:
+        """Whether both have the same angles."""
         if not isinstance(other, Euler):
             return NotImplemented
         return np.array_equal(self.euler, other.euler)
 
     def to_rotation(self) -> R:
+        """The orientation as a SciPy `Rotation`."""
         from scipy.spatial.transform import Rotation as R
 
         return R.from_euler(
@@ -494,6 +513,7 @@ class Euler(OrientationBase):
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq
     ) -> np.ndarray:
+        """The values written to the XML, in the compiler's angle unit and sequence."""
         # if everything is already a match return early
         if self.angle == target_degrees and self.eulerseq == target_eulerseq:
             if not isinstance(self.euler, np.ndarray):
@@ -506,14 +526,13 @@ class Euler(OrientationBase):
         )
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseEuler:
+        """A pose at a position with this orientation."""
         from mujoco_mojo.mjcf.pose import PoseEuler
 
         return PoseEuler(pos=np.asarray(pos, dtype=float), **self.model_dump())
 
     def with_eulerseq(self, seq: EulerSeq) -> Self:
-        """
-        Returns a new instance with a different Euler sequence, maintaining the same physical rotation.
-        """
+        """Returns a new instance with a different Euler sequence, maintaining the same physical rotation."""
         if seq == self.eulerseq:
             return self
 
@@ -550,6 +569,7 @@ class XYAxes(OrientationBase):
     """The first 3 numbers are the X axis of the frame. The next 3 numbers are the Y axis of the frame, which is automatically made orthogonal to the X axis. The Z axis is then defined as the cross-product of the X and Y axes."""
 
     type: Literal[OrientationType.XYAXES] = OrientationType.XYAXES
+    """Which kind of orientation this is."""
     attributes = ("xyaxes",)
     _rotation_attr = "xyaxes"
 
@@ -557,11 +577,13 @@ class XYAxes(OrientationBase):
     """Orientation of the frame. See Frame orientations."""
 
     def __eq__(self, other: object) -> bool:
+        """Whether both have the same axes."""
         if not isinstance(other, XYAxes):
             return NotImplemented
         return np.array_equal(self.xyaxes, other.xyaxes)
 
     def to_rotation(self) -> R:
+        """The orientation as a SciPy `Rotation`."""
         from scipy.spatial.transform import Rotation as R
 
         vecs = self.xyaxes
@@ -584,12 +606,14 @@ class XYAxes(OrientationBase):
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq | str
     ) -> np.ndarray:
+        """The values written to the XML."""
         # XYAxes don't care about degrees or eulerseq
         if not isinstance(self.xyaxes, np.ndarray):
             raise TypeError("xyaxes is not an array")
         return self.xyaxes
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseXYAxes:
+        """A pose at a position with this orientation."""
         from mujoco_mojo.mjcf.pose import PoseXYAxes
 
         return PoseXYAxes(pos=np.asarray(pos, dtype=float), **self.model_dump())
@@ -606,6 +630,7 @@ class ZAxis(OrientationBase):
     """The Z axis of the frame. The compiler finds the minimal rotation that maps the vector (0,0,1) into the vector specified here. This determines the X and Y axes of the frame implicitly. This is useful for geoms with rotational symmetry around the Z axis, as well as lights - which are oriented along the Z axis of their frame."""
 
     type: Literal[OrientationType.ZAXIS] = OrientationType.ZAXIS
+    """Which kind of orientation this is."""
     attributes = ("zaxis",)
     _rotation_attr = "zaxis"
 
@@ -613,11 +638,13 @@ class ZAxis(OrientationBase):
     """Orientation of the frame. See Frame orientations."""
 
     def __eq__(self, other: object) -> bool:
+        """Whether both have the same axis."""
         if not isinstance(other, ZAxis):
             return NotImplemented
         return np.array_equal(self.zaxis, other.zaxis)
 
     def to_rotation(self) -> R:
+        """The orientation as a SciPy `Rotation`."""
         from scipy.spatial.transform import Rotation as R
 
         z = self.zaxis
@@ -641,12 +668,14 @@ class ZAxis(OrientationBase):
     def get_xml_value(
         self, target_degrees: Angle, target_eulerseq: EulerSeq | str
     ) -> np.ndarray:
+        """The values written to the XML."""
         # ZAxis don't care about degrees or eulerseq
         if not isinstance(self.zaxis, np.ndarray):
             raise TypeError("zaxis is not an array")
         return self.zaxis
 
     def as_pose(self, pos: Vec3 | Pos) -> PoseZAxis:
+        """A pose at a position with this orientation."""
         from mujoco_mojo.mjcf.pose import PoseZAxis
 
         return PoseZAxis(pos=np.asarray(pos, dtype=float), **self.model_dump())

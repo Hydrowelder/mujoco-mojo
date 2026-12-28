@@ -1,5 +1,4 @@
-"""
-The jobs that the Dojo documentation screenshots show, so that every screenshot comes from a job with the same trials, signals, failures and error each time.
+"""The jobs that the Dojo documentation screenshots show, so that every screenshot comes from a job with the same trials, signals, failures and error each time.
 
 `scripts/gen_dojo_screenshots.py` runs this file in a child process to fill a work directory, then points a Dojo at it. It can also be run by hand to look at the jobs yourself:
 
@@ -209,6 +208,7 @@ def run_optimization(workdir: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Runs the job the screenshots are taken of."""
     parser = argparse.ArgumentParser(description="Run a job for the Dojo screenshots.")
     parser.add_argument("kind", choices=["monte-carlo", "optimize"])
     parser.add_argument("workdir", type=Path)

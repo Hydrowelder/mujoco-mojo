@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,7 +37,7 @@ _READER_LOCK = threading.Lock()
 
 def _require_ocp() -> None:
     try:
-        import OCP  # noqa: F401
+        importlib.import_module("OCP")
     except ModuleNotFoundError:
         msg = "The `cadquery-ocp-novtk` package is required to use CAD shapes. Install with `uv add mujoco-mojo[cad]` or `pip install mujoco-mojo[cad]`"
         logger.exception(msg)

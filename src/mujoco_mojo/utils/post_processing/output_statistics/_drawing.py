@@ -21,8 +21,11 @@ class Look(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
     renderer: trendify.Rastered | trendify.Vector
+    """How the plots are rendered."""
     grid: trendify.Grid
+    """The grid of the plots."""
     tag_prefixes: tuple[tuple[str | int, ...], ...]
+    """What each plot's tags begin with."""
 
     def tags(self, *parts: str) -> trendify.Tags:
         """The tags of a record, one under each prefix."""

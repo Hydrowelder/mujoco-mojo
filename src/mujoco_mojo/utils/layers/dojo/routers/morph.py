@@ -1,3 +1,5 @@
+"""The optimization dashboard, served inside the Dojo."""
+
 from pathlib import Path
 from typing import cast
 
@@ -16,16 +18,18 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 
 class WSGIPrefixRestorer:
-    """
-    Tiny ASGI middleware that restores the prefix stripped by Starlette's mount.
+    """Tiny ASGI middleware that restores the prefix stripped by Starlette's mount.
+
     This ensures the Optuna WSGI app sees the full path it expects.
     """
 
-    def __init__(self, app, prefix):
+    def __init__(self, app: ASGIApp, prefix: str) -> None:
+        """Wraps an app that expects the mount prefix in its paths."""
         self.app = app
         self.prefix = prefix
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Restores the prefix and passes the request on."""
         if scope["type"] == "http":
             # Restore the prefix (e.g., /api) to the path
             scope["path"] = self.prefix + scope["path"]
@@ -36,9 +40,11 @@ class PasswordGuard:
     """ASGI middleware that asks for the Dojo's password in front of a mounted app, which the dependencies of a router never reach."""
 
     def __init__(self, app: ASGIApp) -> None:
+        """Wraps an app."""
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Requires the password before passing a request on."""
         if scope["type"] == "http":
             shared.require_password(await shared.basic_auth(Request(scope)))
         await self.app(scope, receive, send)
@@ -83,5 +89,7 @@ def mount_optuna_engine(app: FastAPI, storage_url: str) -> None:
     optuna_wsgi = WSGIMiddleware(
         cast(WSGIApp, optuna_dashboard.wsgi(storage=storage_url))
     )
+    # its ASGI types are a2wsgi's own too, not Starlette's
+    optuna_asgi = cast(ASGIApp, optuna_wsgi)
     for prefix in ("/api", "/dashboard"):
-        app.mount(prefix, PasswordGuard(WSGIPrefixRestorer(optuna_wsgi, prefix)))
+        app.mount(prefix, PasswordGuard(WSGIPrefixRestorer(optuna_asgi, prefix)))

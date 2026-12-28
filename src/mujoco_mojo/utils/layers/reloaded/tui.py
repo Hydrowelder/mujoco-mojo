@@ -1,3 +1,5 @@
+"""Reloaded's terminal interface."""
+
 import asyncio
 import io
 import logging
@@ -249,10 +251,15 @@ class FieldView:
     """How one value of the session appears in the status bar."""
 
     key: str
+    """What identifies the field."""
     label: str
+    """The field's caption."""
     value: str
+    """The value shown."""
     style: str
+    """The style the value is drawn in."""
     kind: FieldKind
+    """How the field is edited."""
     raw: str = ""
     """What the editor starts with when an editable field is clicked."""
 
@@ -381,10 +388,13 @@ MARKDOWN_WIDTH = 80
 
 
 def render_markdown(text: str, width: int | None = None) -> Text:
-    """
-    Markdown, such as a SensAI answer, as text for the log pane: emphasis, lists, code and tables drawn the way Rich draws them, at the pane's `width`.
+    """Markdown, such as a SensAI answer, as text for the log pane: emphasis, lists, code and tables drawn the way Rich draws them, at the pane's `width`.
 
     A link is drawn as its text followed by its address in parentheses, not as a terminal hyperlink, so the terminal finds the address to open and a copied line keeps it.
+
+    Returns:
+        The text.
+
     """
     options = _MARKDOWN_CONSOLE.options.update_width(width or MARKDOWN_WIDTH)
     lines = _MARKDOWN_CONSOLE.render_lines(
@@ -664,10 +674,13 @@ def render_log_item(item: LogItem, width: int | None = None) -> Text:
 
 
 def selected_text(strip: Strip, start: int, end: int) -> str:
-    """
-    The text of `strip` from character `start` to `end` (to the end of the line if `end` is -1), the way it should be pasted.
+    """The text of `strip` from character `start` to `end` (to the end of the line if `end` is -1), the way it should be pasted.
 
     The log pads a record out so its location sits flush right. That padding is for the eye, so a selection that takes in the location gets the message and the location with two spaces between them, and trailing spaces never come along.
+
+    Returns:
+        The text to paste.
+
     """
     text = strip.text
     end = len(text) if end < 0 else min(end, len(text))
@@ -697,8 +710,7 @@ def highlighted(strip: Strip, style: Style) -> Strip:
 
 
 class SelectableLog(RichLog):
-    """
-    A `RichLog` whose lines can be selected with the mouse and copied.
+    """A `RichLog` whose lines can be selected with the mouse and copied.
 
     Textual only selects text in widgets that say where each piece of text is, and a plain `RichLog` does not, so dragging across it just scrolled. This one marks every line with its position and highlights the lines a drag touched in full. A line is either selected or not, so what is highlighted is exactly what gets copied. Copying hands over the text cleaned up for pasting.
     """
@@ -729,8 +741,7 @@ class SelectableLog(RichLog):
 
 @dataclass(eq=False)
 class LogBuffer:
-    """
-    Thread safe, bounded queue between everything that writes to the log pane and the UI.
+    """Thread safe, bounded queue between everything that writes to the log pane and the UI.
 
     Any thread can `put`, and it never blocks and never grows past `capacity`. When it is full the oldest item is dropped and counted. The UI `take`s a few at a time.
     """
@@ -763,8 +774,7 @@ class LogBuffer:
 
 
 class TuiLogHandler(logging.Handler):
-    """
-    Sends logging records to the log pane in place of the terminal handler, which would otherwise write over the screen.
+    """Sends logging records to the log pane in place of the terminal handler, which would otherwise write over the screen.
 
     `emit` only stores the record. Formatting happens later on the UI side, so a runtime that logs on every physics step pays almost nothing for being watched.
     """
@@ -783,6 +793,7 @@ class FieldEditor(Input):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "cancel", "Cancel", show=False)
     ]
+    """The editor's key bindings."""
 
     class Cancelled(Message):
         """The user pressed Escape."""
@@ -792,8 +803,7 @@ class FieldEditor(Input):
 
 
 class ParamField(Horizontal):
-    """
-    One labeled value in the status bar.
+    """One labeled value in the status bar.
 
     Clicking an `edit` field swaps its value for an editor, and clicking a `toggle` field flips it. The field only reports what the user did. The app passes it on to the controller, which decides whether the change is allowed.
     """
@@ -867,8 +877,7 @@ class ParamField(Horizontal):
 
 
 class KeyField(Horizontal):
-    """
-    The status bar's picker of the key every run starts from: the model's initial key, or one of the keys of the last model built.
+    """The status bar's picker of the key every run starts from: the model's initial key, or one of the keys of the last model built.
 
     Like `ParamField`, it only reports what was picked. The app passes it on to the controller, which refuses it during a run.
     """
@@ -975,6 +984,7 @@ class RemoveButton(Button):
     """Removes, or unpins, what is on its row. It never takes focus, so typing carries on."""
 
     can_focus = False
+    """The button never takes focus."""
 
     def __init__(self, tooltip: str) -> None:
         super().__init__("✕", compact=True, classes="col-remove", tooltip=tooltip)
@@ -1094,6 +1104,7 @@ class CompletingEditor(FieldEditor):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("tab", "complete", "Complete", show=False)
     ]
+    """The editor's key bindings."""
 
     def action_complete(self) -> None:
         self.action_end()
@@ -1321,6 +1332,7 @@ class PinToggle(Button):
     """A named value's pin, which a click turns on, holding the value where it is, or off. It never takes focus, so typing carries on."""
 
     can_focus = False
+    """The toggle never takes focus."""
 
     def __init__(self, named: NamedValueView) -> None:
         pinned = named.origin == "pinned"
@@ -1505,7 +1517,9 @@ class ArgumentsPane(TablePane):
     """The pane that lists the arguments the generator and the runtime are passed, locked during a run."""
 
     INTRO = ARGS_HELP
+    """The text at the top of the pane."""
     EMPTY = "No arguments yet."
+    """The text shown when there is nothing to list."""
 
     # each change builds the rows again, which is simple, and there are only ever a few
     arguments: reactive[tuple[ArgumentView, ...]] = reactive((), recompose=True)
@@ -1533,6 +1547,7 @@ class FunctionsPane(TablePane):
     """The pane that lists the generator, the runtime, and the objective, locked during a run."""
 
     INTRO = FUNCTIONS_HELP
+    """The text at the top of the pane."""
 
     functions: reactive[tuple[FunctionView, ...]] = reactive((), recompose=True)
     """The functions listed, from the session's status."""
@@ -1767,6 +1782,7 @@ class StatusBar(Horizontal):
         ("record", "toggle"),
         ("last", "info"),
     )
+    """The fields of the bar, in order."""
 
     def __init__(
         self,
@@ -1826,6 +1842,7 @@ class ExplainButton(Button):
     """Shows and hides the short hint, on the command line, that says what the command being typed will do. It never takes focus, so typing carries on."""
 
     can_focus = False
+    """The button never takes focus."""
 
     def __init__(self) -> None:
         super().__init__("?", id="explain-button")
@@ -1846,6 +1863,7 @@ class ControlButton(Button):
     """One of the buttons that control a run. Pressing it types its `command`. It never takes focus, so typing carries on."""
 
     can_focus = False
+    """The button never takes focus."""
 
     def __init__(
         self, command: str, label: str, tooltip: str, *, disabled: bool
@@ -1873,6 +1891,7 @@ class ControlBar(Horizontal):
         ("step", "Step", "submit('step')", "Advance the run by one step"),
         ("stop", "Stop", "submit('stop')", "Abort the run"),
     )
+    """The buttons of the bar, in order."""
 
     def __init__(
         self,
@@ -1913,6 +1932,7 @@ class CommandSuggester(Suggester):
     """Completes the command being typed, and also the command after `explain`, so `explain hel` becomes `explain help`."""
 
     EXPLAIN = "explain "
+    """The prefix of a command that asks what another does."""
 
     def __init__(self, commands: Iterable[str]) -> None:
         super().__init__(case_sensitive=False)
@@ -1952,8 +1972,10 @@ class CommandInput(Input):
         Binding("down", "history_next", "Next command", show=False),
         Binding("tab", "complete", "Complete", show=False),
     ]
+    """The command box's key bindings."""
 
     PLACEHOLDER = "Type a command, enter to repeat previous, or help"
+    """The hint shown in an empty command box."""
 
     def __init__(self, suggestions: Iterable[str], *, id: str | None = None) -> None:
         self._commands = CommandSuggester(suggestions)
@@ -2013,6 +2035,7 @@ class HelpScreen(ModalScreen[None]):
     """Lists the commands and key bindings."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,q", "dismiss", "Close")]
+    """The screen's key bindings."""
 
     def __init__(
         self,
@@ -2062,9 +2085,11 @@ class IndexOfferScreen(ModalScreen[OfferAnswer]):
 
     # so that Enter, or whatever was being typed, starts nothing
     AUTO_FOCUS = "#later"
+    """The button that has focus when the screen opens."""
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "dismiss('later')", "Not now")
     ]
+    """The screen's key bindings."""
 
     def __init__(self, offer: IndexOffer) -> None:
         super().__init__()
@@ -2092,17 +2117,20 @@ class IndexOfferScreen(ModalScreen[OfferAnswer]):
 
 
 class ReloadedApp(App[None]):
-    """
-    Terminal UI for a Reloaded session.
+    """Terminal UI for a Reloaded session.
 
     It owns no session logic. Everything the user types or clicks goes to the `ReloadedController`, and everything the controller reports comes back as events.
     """
 
     TITLE = APP_TITLE
+    """The app's title."""
     AUTO_FOCUS = "#command"
+    """What has focus when the app starts."""
     CSS_PATH = "tui.tcss"
+    """The app's stylesheet."""
     # Ctrl+P is Quick Open in VS Code, and the palette has nothing of ours in it
     ENABLE_COMMAND_PALETTE = False
+    """Whether Textual's command palette is offered."""
 
     def __init__(
         self,
@@ -2157,6 +2185,7 @@ class ReloadedApp(App[None]):
         controller.sink = self._deliver
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Whether a binding's action can be used now."""
         # the Run key has nothing to do without a runtime function, so grey it out
         if (
             action == "submit"
@@ -2174,10 +2203,12 @@ class ReloadedApp(App[None]):
         return True
 
     def get_theme_variable_defaults(self) -> dict[str, str]:
+        """The defaults of the stylesheet's own variables."""
         # the stylesheet is parsed before the mojo theme is selected, so it needs a value for each custom variable it uses
         return {"surface-inset": str(SURFACE_INSET), "scrim": str(SCRIM)}
 
     def compose(self) -> ComposeResult:
+        """Lays out the app."""
         yield StatusBar(
             self._controller.status(),
             title=APP_TITLE,
@@ -2221,6 +2252,7 @@ class ReloadedApp(App[None]):
         yield Footer(compact=True)
 
     def on_mount(self) -> None:
+        """Sets the theme and starts collecting output."""
         self.register_theme(MOJO_THEME)
         self.theme = MOJO_THEME.name
         self.ansi_theme_dark = MOJO_ANSI_THEME
@@ -2332,11 +2364,13 @@ class ReloadedApp(App[None]):
             self._from_background(lambda: self.notify("The search index is ready."))
 
     def on_unmount(self) -> None:
+        """Stops collecting output and shuts the controller down."""
         self.end_capture_print(self)
         self._remove_log_handler()
         self._controller.shutdown()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Runs the command that was entered."""
         if not isinstance(event.input, CommandInput):
             return
         value = event.value
@@ -2356,10 +2390,12 @@ class ReloadedApp(App[None]):
         self._controller.submit(text)
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        """Updates the explanation as the command is typed."""
         if isinstance(event.input, CommandInput):
             self._refresh_explain()
 
     def on_text_selected(self, event: events.TextSelected) -> None:
+        """Copies selected text to the clipboard."""
         # letting go of a drag over the log copies what it selected, so copying is not a separate step
         text = self.screen.get_selected_text()
         if text:
@@ -2371,6 +2407,7 @@ class ReloadedApp(App[None]):
             )
 
     def on_click(self, event: events.Click) -> None:
+        """Copies a clicked file location."""
         # a drag that ends over a location is a selection, not a click on the location
         if self.screen.get_selected_text():
             return
@@ -2382,6 +2419,7 @@ class ReloadedApp(App[None]):
             self.notify(location, title="Copied to the clipboard")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Runs the pressed button's command."""
         if isinstance(event.button, ExplainButton):
             event.stop()
             self.action_toggle_explain()
@@ -2390,6 +2428,7 @@ class ReloadedApp(App[None]):
             self._controller.submit(event.button.command)
 
     def on_param_field_edited(self, message: ParamField.Edited) -> None:
+        """Applies an edited setting."""
         match message.key:
             case "seed":
                 self._controller.set_seed(message.text)
@@ -2399,30 +2438,39 @@ class ReloadedApp(App[None]):
                 self._controller.set_speed(message.text)
 
     def on_key_field_picked(self, message: KeyField.Picked) -> None:
+        """Applies the picked keyframe."""
         self._controller.set_key(message.value)
 
     def on_argument_value_edited(self, message: ArgumentValue.Edited) -> None:
+        """Applies an edited argument."""
         self._controller.edit_argument(message.key, message.text)
 
     def on_argument_row_removed(self, message: ArgumentRow.Removed) -> None:
+        """Removes an argument."""
         self._controller.remove_argument(message.key)
 
     def on_function_path_edited(self, message: FunctionPath.Edited) -> None:
+        """Applies an edited function path."""
         self._controller.set_function(message.role, message.text)
 
     def on_function_row_removed(self, message: FunctionRow.Removed) -> None:
+        """Removes a function."""
         self._controller.remove_function(message.role)
 
     def on_overrides_path_edited(self, message: OverridesPath.Edited) -> None:
+        """Applies an edited overrides file."""
         self._controller.set_overrides(message.text)
 
     def on_pin_value_edited(self, message: PinValue.Edited) -> None:
+        """Applies an edited pinned value."""
         self._controller.edit_named_value(message.name, message.text)
 
     def on_named_value_row_pin_toggled(self, message: NamedValueRow.PinToggled) -> None:
+        """Pins or unpins a named value."""
         self._controller.toggle_pin(message.name)
 
     def on_param_field_toggled(self, message: ParamField.Toggled) -> None:
+        """Flips a switch."""
         match message.key:
             case "watch":
                 self._controller.toggle_watch()
@@ -2430,6 +2478,7 @@ class ReloadedApp(App[None]):
                 self._controller.toggle_record()
 
     async def on_controller_message(self, message: ControllerMessage) -> None:
+        """Shows what the controller reports."""
         match message.event:
             case StatusEvent(status=status):
                 self._apply_status(status)
@@ -2469,11 +2518,13 @@ class ReloadedApp(App[None]):
                 self._refresh_explain()
 
     def on_print(self, event: events.Print) -> None:
+        """Logs printed output."""
         text = event.text.rstrip("\n")
         if text:
             self._logs.put(Text(text, style=str(DANGER) if event.stderr else INK_BODY))
 
     def action_help(self) -> None:
+        """Shows the help screen."""
         labels: dict[str, list[str]] = {}
         for binding in self.shortcuts:
             labels.setdefault(binding.description, []).append(key_label(binding.key))
@@ -2487,6 +2538,7 @@ class ReloadedApp(App[None]):
         )
 
     def action_submit(self, command: str) -> None:
+        """Runs a command."""
         # the stop key stops what is in front: SensAI while its pane shows and it is working, and the run otherwise
         if (
             command == "stop"
@@ -2505,9 +2557,11 @@ class ReloadedApp(App[None]):
             command.focus()
 
     def action_toggle_pause(self) -> None:
+        """Pauses or resumes the run."""
         self._controller.toggle_pause()
 
     def on_command_input_switch_pane(self, _message: CommandInput.SwitchPane) -> None:
+        """Shows the next pane."""
         self.action_show_pane(next_pane(self._shown_pane()))
 
     def action_compact_sensai(self) -> None:
@@ -2539,6 +2593,7 @@ class ReloadedApp(App[None]):
             command.focus()
 
     def action_toggle_explain(self) -> None:
+        """Shows or hides the explanation."""
         self._set_explain(not self.query_one("#hint", Static).display)
         self.query_one(CommandInput).focus()
 
@@ -2563,6 +2618,7 @@ class ReloadedApp(App[None]):
         )
 
     async def action_quit(self) -> None:
+        """Stops the run and quits."""
         if self._quitting:
             return
         self._quitting = True
@@ -2664,10 +2720,13 @@ class ReloadedApp(App[None]):
         )
 
     def _routed(self, value: str) -> str | None:
-        """
-        What a line typed into the command box is for the controller, or `None` when it is nothing.
+        """Reads a line typed into the command box.
 
         While SensAI's pane shows, a line that is not one of Reloaded's commands is a question for it, so `sensai` need not be typed. While the functions show, `name=path` sets a function (`functions_command`), while the arguments show, a line adds an argument (`argument_command`), and while the named values show, `name=value` pins one (`values_command`). In any of them, an empty line does nothing rather than run the last command again.
+
+        Returns:
+            What the line is for the controller, or `None` when it is nothing.
+
         """
         shown = self._shown_pane()
         # the requirements are watched while a run goes, so typing there is as in the log

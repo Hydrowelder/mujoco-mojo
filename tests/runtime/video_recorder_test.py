@@ -21,12 +21,9 @@ CAM1 = CameraName("cam1")
 
 
 def _frames_visually_equal(a: np.ndarray, b: np.ndarray) -> bool:
-    """
-    True if two frames are equal modulo the ~1px anti-aliasing jitter that
-    GPU-backed renderers (e.g. macOS's glfw/Metal backend) can introduce between
-    otherwise-identical draws of the same scene. A real overlay (arrow/line/trace)
-    changes far more than a handful of pixels by a few intensity levels, so this
-    tolerance won't mask an actual gating bug.
+    """True if two frames are equal modulo the ~1px anti-aliasing jitter that GPU-backed renderers (e.g. macOS's glfw/Metal backend) can introduce between otherwise-identical draws of the same scene.
+
+    A real overlay (arrow/line/trace) changes far more than a handful of pixels by a few intensity levels, so this tolerance won't mask an actual gating bug.
     """
     diff = np.abs(a.astype(np.int16) - b.astype(np.int16))
     return bool(diff.max() <= 4 and int((diff.max(axis=-1) > 0).sum()) <= 4)

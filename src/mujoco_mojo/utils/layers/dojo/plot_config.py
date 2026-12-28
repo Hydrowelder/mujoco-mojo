@@ -1,5 +1,4 @@
-"""
-Pydantic models for the Dojo trial-viewer PlotConfig.
+"""Pydantic models for the Dojo trial-viewer PlotConfig.
 
 These are the single source of truth for both server-side validation (profile save/load) and the generated TypeScript types in `lib/generated/plot-config.generated.ts`.
 
@@ -611,6 +610,7 @@ class RectShape(BaseModel):
 
     @model_validator(mode="after")
     def validate_coords(self) -> Self:
+        """Puts the corners in order."""
         if self.x0 >= self.x1:
             self.x0, self.x1 = (self.x1, self.x0)
 
@@ -755,8 +755,7 @@ class PlotConfig(BaseModel):
     )
 
     def to_trendify_script(self, labs: LabFunctions | None = None) -> str:
-        """
-        Renders this plot as a Python function, `<title>_records(trial)`, that takes a `TrialData` and returns its Trendify records. Its format, lines, shapes and notes come only with the first trial (`trial.is_first`), so a job that plots every trial draws them once.
+        """Renders this plot as a Python function, `<title>_records(trial)`, that takes a `TrialData` and returns its Trendify records. Its format, lines, shapes and notes come only with the first trial (`trial.is_first`), so a job that plots every trial draws them once.
 
         It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo` and `import trendify`, so it is only the function, with no imports, and reaches Mojo through `mojo`. It reads the trial's telemetry and column metadata, applies the plot's display unit system, reference frame and filters with the MojoDataFrame methods that do the same, and returns a `Format2D` for the axes with a `Trace2D` for each signal and an `AxLine`, `Shape2D` or `Annotation2D` for each shape and note. What Trendify cannot draw (a logarithm in a base other than 10) is noted in a comment.
 
@@ -776,11 +775,13 @@ class PlotConfig(BaseModel):
     @field_validator("ref_frame", mode="before")
     @classmethod
     def validate_ref_frame(cls, v: Any) -> Any:
+        """Reads a missing reference frame as no frame."""
         # profiles and links saved before the frame became a pair store null for world
         return (None, None) if v is None else v
 
     @model_validator(mode="after")
     def validate_ranges(self) -> Self:
+        """Checks the axis ranges."""
         if (
             self.range_x is not None
             and self.range_x[0] is not None
@@ -855,8 +856,7 @@ class VersusState(BaseModel):
 
 
 class PlotProfile(VersusState):
-    """
-    A saved profile: the full set of open plot tabs, and the versus mode it was saved with.
+    """A saved profile: the full set of open plot tabs, and the versus mode it was saved with.
 
     Replaces the old profile format (a single bare `PlotConfig` per saved
     file) - see `routers/mosaic.py`'s `get_profile`/`save_profile` for how a
@@ -864,6 +864,7 @@ class PlotProfile(VersusState):
     """
 
     version: Literal[2] = 2
+    """The version of the profile's file format."""
 
     tabs: list[PlotProfileTab] = Field(
         min_length=1,

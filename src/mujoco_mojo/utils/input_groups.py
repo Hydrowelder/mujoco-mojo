@@ -44,6 +44,7 @@ class InputGroup(BaseModel):
     """What the first input explains, then the first two, and so on to the whole group, from 0 to 1."""
 
     trials: int
+    """How many trials the group was fitted over."""
 
     beyond_chance: bool
     """Whether the last input adds more than an unrelated one would be likely to, allowing for how many groups were searched."""
@@ -60,6 +61,7 @@ class GroupSearch:
     """What is explained, one for each draw."""
 
     size: int
+    """How many inputs each group has."""
 
     chance: float
     """How often unrelated inputs may pass for adding something."""
@@ -71,6 +73,7 @@ class GroupSearch:
     """About how many fits the search makes, exactly once it is finished."""
 
     finished: bool = field(default=False, init=False)
+    """Whether the search is over."""
 
     _fits: dict[frozenset[str], tuple[float | None, int]] = field(
         default_factory=dict, init=False
@@ -79,6 +82,7 @@ class GroupSearch:
     _steps: Iterator[None] = field(init=False)
 
     def __post_init__(self) -> None:
+        """Checks the group size."""
         if not 2 <= self.size <= MAX_GROUP_SIZE:
             raise ValueError(
                 f"A group has 2 to {MAX_GROUP_SIZE} inputs, not {self.size}"
@@ -107,8 +111,7 @@ class GroupSearch:
         return len(self._found)
 
     def advance(self, seconds: float | None = None) -> bool:
-        """
-        Fits groups for about `seconds`, or to the end when `None`.
+        """Fits groups for about `seconds`, or to the end when `None`.
 
         Args:
             seconds: How long to fit for. At least one fit is made.

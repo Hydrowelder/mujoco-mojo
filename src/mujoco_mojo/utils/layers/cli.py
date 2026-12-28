@@ -88,6 +88,7 @@ _SHADES = [
 
 
 def print_logo() -> None:
+    """Prints the logo."""
     body = Text(justify="center")
     for i, (line, shade) in enumerate(zip(_LOGO_LINES, _SHADES)):
         body.append(line, style=f"bold {shade}")
@@ -151,8 +152,7 @@ def _load_func(
 def _load_func(
     path: str, _return_module: bool = False, *, quiet: bool = False
 ) -> Callable[..., Any] | tuple[Callable[..., Any], ModuleType]:
-    """
-    Helper to dynamically import user logic, supporting classes and methods.
+    """Helper to dynamically import user logic, supporting classes and methods.
 
     The path is one of three forms: a dotted path (`pkg.module.Class.method`), where the longest importable prefix is the module; a module and an attribute path split by a colon (`pkg.module:Class.method`), the form entry points and uvicorn use; or a Python file and an attribute path split by a colon (`path/to/file.py:Class.method`), where the file is imported as a module named after it, with its folder on `sys.path` as it is for a script, so it can import its siblings and be reloaded.
 
@@ -261,7 +261,7 @@ def _load_func(
 
 
 def _process_kwargs(kwargs: list[str]) -> dict[str, Any]:
-    """Parses Keyword Args of the format: ["key=val", "name=gable"] into {"key": "val", "name": "gable"}"""
+    """Parses keyword arguments such as ["key=val", "name=gable"] into {"key": "val", "name": "gable"}."""
     processed_kwargs = {}
     for kv in kwargs:
         try:
@@ -681,6 +681,7 @@ cli_app = typer.Typer(
 
 
 def version_callback(value: bool) -> None:
+    """Prints the version and exits."""
     if value:
         console.print(f"[bold cyan]mujoco-mojo[/bold cyan] [bold white]{VERSION}")
         raise typer.Exit()
@@ -729,9 +730,7 @@ def main(
         ),
     ] = False,
 ) -> None:
-    """
-    [bold cyan]MuJoCo Mojo:[/bold cyan] High-performance and extensible physics simulation manager.
-    """
+    """[bold cyan]MuJoCo Mojo:[/bold cyan] High-performance and extensible physics simulation manager."""
 
 
 def _prepare_runner(
@@ -809,8 +808,7 @@ def run_monte_carlo(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Execute a Monte Carlo campaign.[/bold yellow]
+    """[bold yellow]Execute a Monte Carlo campaign[/bold yellow].
 
     This command handles the directory setup, distribution salting, and parallel execution of physics trials.
     """
@@ -957,8 +955,7 @@ def run_single(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Execute a single trial.[/bold yellow]
+    """[bold yellow]Execute a single trial[/bold yellow].
 
     This command handles the directory setup, distribution salting, and execution of exactly one physics trial (trial 0, the nominal run, unless [bold cyan]--trial-num[/bold cyan] targets a different one).
     """
@@ -1089,8 +1086,7 @@ def run_watch_workdir(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Keep a job's status current until it finishes.[/bold yellow]
+    """[bold yellow]Keep a job's status current until it finishes[/bold yellow].
 
     For jobs whose trials are run by other processes, such as the tasks of a SLURM job. They only write their own trial's status, so [bold]job_status.json[/bold] (elapsed time, trial durations) and the runtime report would otherwise stay as they were at submission. This checks the trials every few seconds and updates both, and exits by itself once every trial is done. Safe to stop with Ctrl+C and start again; the job is not affected.
     """
@@ -1114,8 +1110,7 @@ def run_watch_workdir(
 
 @docs_app.command(name="path")
 def docs_path() -> None:
-    """
-    [bold yellow]Print the folder that holds the documentation source.[/bold yellow]
+    """[bold yellow]Print the folder that holds the documentation source[/bold yellow].
 
     It is the same pages and `mkdocs.yml` as the online docs, as markdown, for the version you have installed, so it needs no network. The guides are in `docs/user-guides/` and the command line reference is `docs/reference/cli.md`. The images are left out. Only the path is printed, for scripts and coding assistants to use. To read the pages as a site, see `docs serve`.
     """
@@ -1139,8 +1134,7 @@ def _build_docs_with_status(rebuild: bool) -> Path:
 
 @docs_app.command(name="build")
 def docs_build(rebuild: DocsRebuildType = False) -> None:
-    r"""
-    [bold yellow]Build the documentation site for this version of mujoco-mojo.[/bold yellow]
+    r"""[bold yellow]Build the documentation site for this version of mujoco-mojo[/bold yellow].
 
     The site is the same as the online docs, built from the source that ships with the package and kept in your user cache folder (`~/.cache/mujoco-mojo/docs/v<version>` on Linux). It is built once per version: the command does nothing if it is already there, unless `--rebuild` is given. Building needs the `docs` extra (`pip install mujoco-mojo\[docs]`). Browsing the site afterwards does not, see `docs serve`. The folder is printed.
     """
@@ -1153,8 +1147,7 @@ def docs_serve(
     host: HostType = _SETTINGS.general.default_host,
     port: PortType = _SETTINGS.general.default_port,
 ) -> None:
-    r"""
-    [bold yellow]Browse the documentation site in a web browser.[/bold yellow]
+    r"""[bold yellow]Browse the documentation site in a web browser[/bold yellow].
 
     Serves the site built by `docs build`. If this version's docs are not built yet they are built first, which needs the `docs` extra (`pip install mujoco-mojo\[docs]`) once; after that nothing extra is needed.
     """
@@ -1203,8 +1196,7 @@ def docs_serve(
 
 @docs_app.command(name="index")
 def docs_index() -> None:
-    """
-    [bold yellow]Get SensAI's search of the docs and Python API ready now.[/bold yellow]
+    """[bold yellow]Get SensAI's search of the docs and Python API ready now[/bold yellow].
 
     Indexes this version's docs and API with the model that [bold cyan]sensai.search_model[/bold cyan] names, downloading a listed model first. No model is used until you choose one there. SensAI and [bold cyan]mujoco-mojo mcp[/bold cyan] do this by themselves on their first search, so run it to have it done ahead of time, such as before going offline, or to check a model of your own. It needs the [bold cyan]sensai[/bold cyan] extra.
     """
@@ -1266,8 +1258,7 @@ def docs_index() -> None:
 
 @docs_app.command(name="list")
 def docs_list() -> None:
-    """
-    [bold yellow]List the documentation sites that are built.[/bold yellow]
+    """[bold yellow]List the documentation sites that are built[/bold yellow].
 
     One line for each, the version and the folder it is in, oldest first, with a `*` before the installed version. A site is built by `docs build` (or by `docs serve`, the first time) and kept in your user cache folder (`~/.cache/mujoco-mojo/docs` on Linux), and one that an older install built is still there. Serve one with `docs serve --version`.
     """
@@ -1288,8 +1279,7 @@ def docs_list() -> None:
 
 @examples_app.command(name="list")
 def examples_list() -> None:
-    """
-    [bold yellow]List the examples that ship with mujoco-mojo.[/bold yellow]
+    """[bold yellow]List the examples that ship with mujoco-mojo[/bold yellow].
 
     Open one in Reloaded by its name with [bold]mujoco-mojo examples run[/bold]. The guides in the docs walk through their code.
     """
@@ -1335,8 +1325,7 @@ def examples_run(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Open an example in Reloaded.[/bold yellow]
+    """[bold yellow]Open an example in Reloaded[/bold yellow].
 
     The first line of Reloaded's log is the path to the example's source, which the terminal of an editor such as VS Code opens on Ctrl+click. Its trials are written to the workdir, and it needs no files beyond the package, so it runs offline.
     """
@@ -1396,8 +1385,7 @@ def examples_run(
 
 
 def _agents_follow_up(wrote: bool, snippet: str) -> None:
-    """
-    What `init` tells the user about `AGENTS.md` once it has run.
+    """What `init` tells the user about `AGENTS.md` once it has run.
 
     A project that already had one keeps it untouched, so the text to add is shown instead. And when a `CLAUDE.md` is in this folder or above it, Claude Code reads that and not `AGENTS.md`, so the line that imports it is shown too (unless the file has it already).
     """
@@ -1436,8 +1424,7 @@ def init_project(
         ),
     ] = False,
 ) -> None:
-    """
-    [bold yellow]Initialize a new empty mujoco-mojo project.[/bold yellow]
+    """[bold yellow]Initialize a new empty mujoco-mojo project[/bold yellow].
 
     Writes these to the current directory: a [bold cyan]simulation.py[/bold cyan] scaffold, the [bold cyan]scripts/run.sh[/bold cyan] and [bold cyan]scripts/reloaded.sh[/bold cyan] scripts, a project settings file, and an [bold cyan]AGENTS.md[/bold cyan] that points coding agents at the user guides (an existing [bold cyan]AGENTS.md[/bold cyan] is left alone). The scaffold contains stub implementations of [bold]generate[/bold], [bold]runtime[/bold], and [bold]UserData[/bold]. Pass [bold cyan]--optimizer[/bold cyan] to also include an [bold]objective[/bold] stub.
 
@@ -1607,8 +1594,7 @@ def settings_init(
         ),
     ] = False,
 ) -> None:
-    """
-    [bold yellow]Initialize a settings file with defaults.[/bold yellow]
+    """[bold yellow]Initialize a settings file with defaults[/bold yellow].
 
     Writes [bold cyan]settings.toml[/bold cyan] in your user config folder, [bold cyan]~/.config/mujoco-mojo[/bold cyan] on Linux (or, with [bold]--project[/bold], [bold cyan]./.mujoco-mojo/settings.toml[/bold cyan]) plus a [bold]settings.schema.json[/bold] and [bold].taplo.toml[/bold] colocated in the same directory, for TOML editor intellisense. Safe to re-run any time to refresh the schema, e.g. after upgrading mujoco-mojo. A project file is meant to hold only the specific keys that differ from the global settings (e.g. per-project SLURM extras or force-scaling), not a full copy - and gets its own self-contained schema, independent of the global one, so intellisense keeps working even when only the project directory is visible to your editor (e.g. opened over SSH/SSHFS without the home directory mounted).
     """
@@ -1676,8 +1662,7 @@ def settings_init(
 
 
 def _pad_for_subtitle(content: str, subtitle: str) -> str:
-    """
-    Appends a blank line of spaces to `content` if `subtitle` is longer than `content`'s longest line, so a Rich `Panel(expand=False)` sizes itself wide enough to show the full subtitle without truncating it.
+    """Appends a blank line of spaces to `content` if `subtitle` is longer than `content`'s longest line, so a Rich `Panel(expand=False)` sizes itself wide enough to show the full subtitle without truncating it.
 
     Args:
         content: The panel's body text (e.g. TOML source).
@@ -1718,8 +1703,7 @@ def settings_show(
         ),
     ] = SettingsScope.EFFECTIVE,
 ) -> None:
-    """
-    [bold yellow]Display settings.[/bold yellow]
+    """[bold yellow]Display settings[/bold yellow].
 
     By default, resolves values from all sources in priority order (environment variables, project settings file, global settings file, then defaults) and shows the resulting effective settings, with the API key masked. Pass [bold]--scope project[/bold] or [bold]--scope global[/bold] to instead show the raw, unmerged contents of just that one file (also masked).
     """
@@ -1829,8 +1813,7 @@ def settings_set_cmd(
         ),
     ] = False,
 ) -> None:
-    """
-    [bold yellow]Update a setting.[/bold yellow]
+    """[bold yellow]Update a setting[/bold yellow].
 
     Example: [bold cyan]mujoco-mojo settings set sensai.enabled true[/bold cyan]
 
@@ -1908,8 +1891,7 @@ def settings_reset(
         ),
     ] = False,
 ) -> None:
-    """
-    [bold yellow]Reset settings back to their defaults.[/bold yellow]
+    """[bold yellow]Reset settings back to their defaults[/bold yellow].
 
     Without [bold]--project[/bold]: overwrites every value in the global settings file ([bold cyan]~/.config/mujoco-mojo/settings.toml[/bold cyan] on Linux) with its default (comments you've added by hand are kept). With [bold]--project[/bold]: deletes the project-local override file entirely, since it's meant to hold only a small, deliberate diff, not a full copy of every setting.
     """
@@ -1969,8 +1951,7 @@ def run_reloaded(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Run a development session in a terminal UI, with the model shown in a MuJoCo viewer.[/bold yellow]
+    """[bold yellow]Run a development session in a terminal UI, with the model shown in a MuJoCo viewer[/bold yellow].
 
     Regenerates and reloads the MJCF model on command, or whenever your source files change, for rapid prototyping.
     """
@@ -2034,8 +2015,7 @@ def run_dojo(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Launch the Mojo Dojo to monitor the progress of a running job.[/bold yellow]
+    """[bold yellow]Launch the Mojo Dojo to monitor the progress of a running job[/bold yellow].
 
     This command reads status files in the workdir to give live updates.
     """
@@ -2157,8 +2137,7 @@ def _index_for_search() -> None:
 
 @cli_app.command(name="mcp")
 def run_mcp() -> None:
-    """
-    [bold yellow]Serve SensAI's docs and job tools to an AI assistant over MCP.[/bold yellow]
+    """[bold yellow]Serve SensAI's docs and job tools to an AI assistant over MCP[/bold yellow].
 
     The assistant starts this command and talks to it over stdin and stdout, so register it with the assistant instead of running it yourself, such as with [bold cyan]claude mcp add mujoco-mojo -- mujoco-mojo mcp[/bold cyan]. It needs the [bold cyan]sensai[/bold cyan] extra, but no model or API key.
     """
@@ -2208,8 +2187,7 @@ def run_optimizer(
     verbose: VerboseType = 0,
     quiet: QuietType = 0,
 ) -> None:
-    """
-    [bold yellow]Execute an automated Design Optimization study.[/bold yellow]
+    """[bold yellow]Execute an automated Design Optimization study[/bold yellow].
 
     This command uses Optuna to intelligently navigate the search space defined by [bold cyan]model.design_float[/bold cyan] and [bold cyan]model.design_categorical[/bold cyan] calls within your generator.
     """

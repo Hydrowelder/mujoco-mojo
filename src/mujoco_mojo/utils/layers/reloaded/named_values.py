@@ -28,10 +28,16 @@ def shown_value(stored: Any) -> Any:
 def pinned_value(
     name: str, value: Any, drawn: NamedValue[NDArray] | None
 ) -> NamedValue[NDArray]:
-    """
-    A named value held at `value`, for the overrides of the next generation.
+    """A named value held at `value`, for the overrides of the next generation.
 
-    It takes the shape, number type, unit, and other details of `drawn`, the value it replaces, and one number fills every place. With no `drawn` it is an array of what was given. Raises `ValueError`, saying why, for a value that is not numbers or does not fit.
+    It takes the shape, number type, unit, and other details of `drawn`, the value it replaces, and one number fills every place. With no `drawn` it is an array of what was given.
+
+    Returns:
+        The pinned value.
+
+    Raises:
+        ValueError: Saying why, for a value that is not numbers or does not fit.
+
     """
     try:
         array = np.asarray(value)

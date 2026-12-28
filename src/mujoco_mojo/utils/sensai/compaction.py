@@ -43,10 +43,13 @@ def conversation_compaction(
 
 
 def conversation_only(messages: Sequence[ModelMessage]) -> list[ModelMessage]:
-    """
-    The messages a conversation is carried on with: the questions, the answers and any summary of earlier ones, without the tool calls behind each answer.
+    """The messages a conversation is carried on with: the questions, the answers and any summary of earlier ones, without the tool calls behind each answer.
 
     A page the docs agent read can run to thousands of characters, and sent along with every later question it would fill the context with what the answer already says.
+
+    Returns:
+        The messages.
+
     """
     kept: list[ModelMessage] = []
     for message in messages:
@@ -77,10 +80,13 @@ def conversation_only(messages: Sequence[ModelMessage]) -> list[ModelMessage]:
 def anchored(
     conversation: list[ModelMessage], run: Sequence[ModelMessage]
 ) -> list[ModelMessage]:
-    """
-    `conversation` (from `conversation_only`) with its last answer carrying the provider's own count of the context up to it: the input tokens of the run's first request and the answer's output tokens.
+    """`conversation` (from `conversation_only`) with its last answer carrying the provider's own count of the context up to it: the input tokens of the run's first request and the answer's output tokens.
 
     That first request was everything before the answer in `conversation` (the conversation so far and the question) together with what goes with every request (the instructions and the tool definitions), which no estimate of the conversation's text sees. Harness's `estimate_context_tokens` counts from the latest answer with provider usage, so the gauge and the summary's trigger both count all of it. `run` is the run's own messages (`new_messages()`), whose tool calls the conversation no longer has; a model that reports no usage leaves `conversation` as it is.
+
+    Returns:
+        The conversation.
+
     """
     responses = [message for message in run if isinstance(message, ModelResponse)]
     if not responses or not conversation:

@@ -1,5 +1,4 @@
-"""
-The examples that ship with mujoco-mojo, which `mujoco-mojo examples run <name>` opens in Reloaded.
+"""The examples that ship with mujoco-mojo, which `mujoco-mojo examples run <name>` opens in Reloaded.
 
 Each example is a folder of its own, whose `simulation.py` has the `generate` and `runtime` functions, so it also runs like a model of your own, by its import path: `mujoco-mojo reloaded -g mujoco_mojo.examples.vlr.simulation.generate -r mujoco_mojo.examples.vlr.simulation.runtime`. The guides in the docs walk through their code.
 
@@ -17,11 +16,17 @@ class ExampleName(StrEnum):
     """The examples, by the name `mujoco-mojo examples run` takes."""
 
     VLR = "vlr"
+    """The `vlr` example."""
     BERTHING = "berthing"
+    """The `berthing` example."""
     BOXES_AND_SPRINGS = "boxes-and-springs"
+    """The `boxes-and-springs` example."""
     BOXES_AND_SPRINGS_OPTIMIZATION = "boxes-and-springs-optimization"
+    """The `boxes-and-springs-optimization` example."""
     TENNIS_RACKET = "tennis-racket"
+    """The `tennis-racket` example."""
     FOOSBALL = "foosball"
+    """The `foosball` example."""
 
 
 class Example(BaseModel):

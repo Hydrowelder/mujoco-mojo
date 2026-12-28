@@ -1,7 +1,4 @@
-"""
-Shared metadata model and helpers for tagging `SignalManager.post()`/`.track()` calls with their physical
-quantity, so callers don't need to hand-build Pint dimension/unit strings at every call site.
-"""
+"""Shared metadata model and helpers for tagging `SignalManager.post()`/`.track()` calls with their physical quantity, so callers don't need to hand-build Pint dimension/unit strings at every call site."""
 
 from __future__ import annotations
 
@@ -48,33 +45,42 @@ __all__ = [
 
 
 class Dimension(StrEnum):
-    """
-    Pint dimension expressions for physical quantities whose concrete unit depends on the
-    user's modeling scale (MuJoCo has no inherent unit system). Use with `dim()`, which
-    builds a `metadata={"dimension": ...}` entry for `SignalManager.post()`/`.track()`.
+    """Pint dimension expressions for physical quantities whose concrete unit depends on the user's modeling scale (MuJoCo has no inherent unit system).
+
+    Use with `dim()`, which builds a `metadata={"dimension": ...}` entry for `SignalManager.post()`/`.track()`.
     """
 
     LENGTH = "[length]"
+    """Length."""
     VELOCITY = "[length] / [time]"
+    """Length per time."""
     ACCELERATION = "[length] / [time] ** 2"
+    """Length per time squared."""
     FORCE = "[mass] * [length] / [time] ** 2"
+    """Force."""
     ENERGY = "[mass] * [length] ** 2 / [time] ** 2"
+    """Energy."""
     # Same Pint dimensionality as ENERGY (both reduce to mass*length^2/time^2). The term
     # order is deliberately different so Python's enum machinery doesn't collapse this into
     # an alias of ENERGY. Pint normalizes term order, so the two remain dimensionally
     # interchangeable. torque_metadata() adds an extra "quantity" key since Pint alone can't
     # tell torque and energy apart.
     TORQUE = "[length] ** 2 * [mass] / [time] ** 2"
+    """Torque."""
     LINEAR_MOMENTUM = "[mass] * [length] / [time]"
+    """Linear momentum."""
     ANGULAR_MOMENTUM = "[mass] * [length] ** 2 / [time]"
+    """Angular momentum."""
     TIME = "[time]"
+    """Time."""
     MASS = "[mass]"
+    """Mass."""
     DIMENSIONLESS = "[]"
+    """No dimension."""
 
 
 class TransformType(StrEnum):
-    """
-    How a signal must be re-expressed under `MojoDataFrame.mojo.change_frame()`.
+    """How a signal must be re-expressed under `MojoDataFrame.mojo.change_frame()`.
 
     `POINT`, `VECTOR`, and `QUATERNION` tag channels grouped into a `:x/:y/:z` (or `:w/:x/:y/:z`) family (see `rotatable_bases`/`quaternion_bases`), which `change_frame` refuses to touch untagged. `SCALAR` says the value does not depend on the frame at all. A lone scalar column needs no tag to be left alone, so tagging it is optional and states the intent; the tag matters for a group whose columns happen to be named `:x/:y/:z` (or `:w/:x/:y/:z`) without being a vector, which it keeps out of any rotation.
     """
@@ -103,8 +109,7 @@ def _is_unset(value: Any) -> bool:
 
 
 class ColumnMetadata(BaseModel):
-    """
-    Metadata describing one telemetry column, stored per column in the parquet footer.
+    """Metadata describing one telemetry column, stored per column in the parquet footer.
 
     The declared fields are the ones mujoco-mojo understands and validates. Any other key is kept as-is (`extra="allow"`), so callers can attach their own labels. Unset fields (`None` or an empty string) are omitted when dumping, so the serialized form only carries what was actually tagged.
     """

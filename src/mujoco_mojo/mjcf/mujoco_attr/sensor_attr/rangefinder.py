@@ -1,3 +1,5 @@
+"""The `<rangefinder>` sensor."""
+
 from __future__ import annotations
 
 from pydantic import model_validator
@@ -9,8 +11,7 @@ __all__ = ["SensorRangefinder"]
 
 
 class SensorRangefinder(SensorBase):
-    """
-    This element creates a rangefinder.
+    """This element creates a rangefinder.
 
     - If associated with a site, it measures the distance to the nearest geom surface, along the ray defined by the positive Z-axis of the site.
     - If associated with a camera, it outputs one distance measurement for each pixel in the camera image. Note that cameras face the negative Z-axis of their frame. The number of measurements in this case is equal to product of the camera's width and height resolutions.
@@ -48,9 +49,7 @@ class SensorRangefinder(SensorBase):
 
     @model_validator(mode="after")
     def coerce_and_validate_data(self) -> SensorRangefinder:
-        """
-        Silently deduplicates and reorders the data sequence to match the required MuJoCo spec: dist -> dir -> origin -> point -> normal -> depth.
-        """
+        """Silently deduplicates and reorders the data sequence to match the required MuJoCo spec: dist -> dir -> origin -> point -> normal -> depth."""
         if not self.data:
             self.data = (RangefinderData.DIST,)
             return self

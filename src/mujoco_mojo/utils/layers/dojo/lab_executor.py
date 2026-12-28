@@ -1,5 +1,4 @@
-"""
-Lab graph executor.
+"""Lab graph executor.
 
 Takes a saved lab's graph and executes it against a Polars DataFrame, returning
 the output series keyed by their Signal Out labels.
@@ -114,14 +113,18 @@ class Wired(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     node: int
+    """The id of the node the wire comes from."""
     slot: int
+    """The output slot of that node."""
     values: pl.Series
+    """The values on the wire."""
 
 
 class InspectorLine(BaseModel):
     """One line of an Inspector's plot."""
 
     y: Wired
+    """The values plotted."""
     x: Wired | None = None
     """What it is plotted against, or None for time."""
 
@@ -166,8 +169,7 @@ FILTER_NODES = {
 
 
 class LabExecutor:
-    """
-    Execute a lab's filter graph against a Polars DataFrame.
+    """Execute a lab's filter graph against a Polars DataFrame.
 
     Usage::
 
@@ -178,6 +180,7 @@ class LabExecutor:
     """
 
     def __init__(self, graph: dict[str, Any], inspectors: bool = True) -> None:
+        """Prepares a saved graph to be run."""
         # refuses a malformed graph; settings stay as written, so older labs still run
         LabGraph.model_validate(graph)
         self.graph = graph
@@ -312,14 +315,7 @@ class LabExecutor:
 
     @property
     def frame_dependencies(self) -> set[str]:
-        """
-        Parquet columns required by any Rotation or Translation node in this
-        graph: the quaternion's x/y/z/w components (Rotation only, when set),
-        the origin's x/y/z components (when set), and the x/y/z siblings of
-        the vector feeding the node's input (which must come directly from a
-        Signal In node - see the rotation/translation handling note in
-        `_apply`).
-        """
+        """Parquet columns required by any Rotation or Translation node in this graph: the quaternion's x/y/z/w components (Rotation only, when set), the origin's x/y/z components (when set), and the x/y/z siblings of the vector feeding the node's input (which must come directly from a Signal In node - see the rotation/translation handling note in `_apply`)."""
         deps: set[str] = set()
         for node in self.nodes.values():
             if self._bare_type(node) not in (
@@ -364,8 +360,7 @@ class LabExecutor:
 
     @property
     def output_metadata(self) -> dict[str, ColumnMetadata]:
-        """
-        Metadata declared on each Signal Out node, keyed by output label.
+        """Metadata declared on each Signal Out node, keyed by output label.
 
         Only the fields `ColumnMetadata` declares are read (taken from `ColumnMetadata.model_fields`), so a new field needs no change here. Empty values are ignored, and metadata that fails validation (for example an unknown unit) is skipped with a warning.
         """

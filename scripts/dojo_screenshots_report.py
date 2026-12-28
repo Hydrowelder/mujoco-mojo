@@ -1,5 +1,4 @@
-"""
-The page `gen_dojo_screenshots.py` writes beside its diff pictures: the tree of states and shots, with what each looked like in both themes and what changed. It needs no server, so it opens from the file system.
+"""The page `gen_dojo_screenshots.py` writes beside its diff pictures: the tree of states and shots, with what each looked like in both themes and what changed. It needs no server, so it opens from the file system.
 
 It lives apart from the script, which needs Playwright, so it can be tested without a browser.
 """
@@ -27,13 +26,19 @@ class Node:
     """A state or a shot of the tree."""
 
     id: str
+    """What identifies the node in the report."""
     kind: str
     """`state` or `shot`."""
     name: str
+    """The name of the state or shot."""
     parent: str | None
+    """The id of the state it starts from."""
     describe: str
+    """What the state or shot does."""
     path: str
+    """The page it starts on."""
     job: str
+    """The kind of job it needs."""
 
 
 def picture_path(name: str, theme: str) -> str:

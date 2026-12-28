@@ -1,9 +1,6 @@
-"""
-Parser for MuJoCo's `mjcf.schema` file: the single source of truth for the MJCF modeling
-language, introduced in MuJoCo 3.12.0 (see `src/xml/mjcf.schema` upstream). This is a small,
-custom brace-delimited DSL, not XML/YAML/JSON, so it needs a real parser rather than a generic
-loader. The full grammar is documented in the schema file's own header comment, which this
-parser follows directly.
+"""Parser for MuJoCo's `mjcf.schema` file: the single source of truth for the MJCF modeling language, introduced in MuJoCo 3.12.0 (see `src/xml/mjcf.schema` upstream).
+
+This is a small, custom brace-delimited DSL, not XML/YAML/JSON, so it needs a real parser rather than a generic loader. The full grammar is documented in the schema file's own header comment, which this parser follows directly.
 
 This module only builds the parsed representation (`Schema`, with `Enum`, `Group`, `Element`,
 `Attribute`, `Child`, and `Constraint` records) and checks it for internal consistency (e.g. a
@@ -22,7 +19,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from importlib import metadata
 from pathlib import Path
@@ -52,6 +49,8 @@ console = Console(soft_wrap=True)
 
 @dataclass
 class EnumMember:
+    """One keyword of an enum."""
+
     key: str
     """The keyword as written in MJCF (quotes stripped), e.g. "cube" or "2d"."""
 
@@ -59,21 +58,30 @@ class EnumMember:
     """The raw right-hand side: either a literal int or a C constant name (e.g. mjJNT_FREE)."""
 
     comment: str = ""
+    """The schema's comment on the member."""
 
 
 @dataclass
 class Enum:
+    """An enum declared in the schema."""
+
     name: str
+    """The enum's name in the schema."""
     c_type: str | None
     """The bound C enum type (e.g. mjtJoint), or None for a schema-only enum with no C binding."""
 
     members: list[EnumMember] = field(default_factory=list)
+    """The keywords in declaration order."""
     comment: str = ""
+    """The schema's comment on the enum."""
     line: int = 0
+    """The line of the schema that declares it."""
 
 
 @dataclass
 class AttrType:
+    """The type of an attribute."""
+
     kind: str
     """One of: double, float, int, bool, string, file, chars, enum, flags, id, ref."""
 
@@ -91,6 +99,7 @@ class AttrType:
     (unbounded)."""
 
     def __str__(self) -> str:
+        """The type as the schema writes it."""
         base = self.kind if self.ref is None else f"{self.kind}<{self.ref}>"
         if self.is_list:
             return f"{base}[]"
@@ -105,24 +114,38 @@ class AttrType:
 
 @dataclass
 class Attribute:
+    """An attribute of an element."""
+
     name: str
+    """The XML name of the attribute."""
     type: AttrType
+    """The type of its value."""
     default: str | None = None
     """Raw default expression as written (e.g. "auto", "-1", "{1, 0, 0, 0}"), or None if absent."""
 
     required: bool = False
+    """Whether the element has to give it."""
     nodefault: bool = False
+    """Whether the schema marks it as taking no default."""
     field_name: str | None = None
     """The bound C struct field, from `field=name`, when it differs from `name`."""
 
     pattern: str | None = None
+    """The schema's `pattern` facet."""
     min: str | None = None
+    """The smallest value allowed, as written."""
     max: str | None = None
+    """The largest value allowed, as written."""
     positive: bool = False
+    """Whether the value has to be positive."""
     reading_custom: bool = False
+    """Whether MuJoCo reads it with code of its own."""
     writing_custom: bool = False
+    """Whether MuJoCo writes it with code of its own."""
     comment: str = ""
+    """The schema's comment on the attribute."""
     line: int = 0
+    """The line of the schema that declares it."""
     source_group: str | None = None
     """Name of the group this attribute was spliced in from via `use`, or None if declared
     directly on the element."""
@@ -130,16 +153,22 @@ class Attribute:
 
 @dataclass
 class Child:
+    """A child element an element may hold."""
+
     name: str
+    """The child's element name."""
     cardinality: str
     """One of "?" (optional, at most one), "!" (required, exactly one), "*" (any number),
     "R" (any number, recursive)."""
 
     line: int = 0
+    """The line of the schema that declares it."""
 
 
 @dataclass
 class Constraint:
+    """A rule on which attributes may be given together."""
+
     kind: str
     """One of: exclusive, together, requires, oneof."""
 
@@ -148,10 +177,13 @@ class Constraint:
     schema) mean the bundle is complete only when all of them are present."""
 
     line: int = 0
+    """The line of the schema that declares it."""
 
 
 @dataclass
 class SetDirective:
+    """A field that an element sets by its tag alone."""
+
     field_name: str
     """The C struct field being hardcoded, e.g. "type" or "objtype"."""
 
@@ -159,22 +191,32 @@ class SetDirective:
     """The literal value assigned, usually a C constant (e.g. mjSENS_TOUCH)."""
 
     line: int = 0
+    """The line of the schema that declares it."""
 
 
 @dataclass
 class Group:
+    """A named set of attributes that elements share."""
+
     name: str
+    """The group's name."""
     variant: bool
     """True for `group name variant { ... }`: the group's attributes are mutually exclusive."""
 
     attributes: list[Attribute] = field(default_factory=list)
+    """The attributes in declaration order."""
     constraints: list[Constraint] = field(default_factory=list)
+    """The rules on the group's attributes."""
     line: int = 0
+    """The line of the schema that declares it."""
 
 
 @dataclass
 class Element:
+    """An element of the schema."""
+
     name: str
+    """The declaration's name."""
     struct: str | None
     """The bound mjs* C struct (e.g. mjsActuator), or None for a bare/grouping element."""
 
@@ -189,6 +231,7 @@ class Element:
     """From an element-level `field=name` facet (e.g. visual/global binds to mjVisual.global)."""
 
     used_groups: list[str] = field(default_factory=list)
+    """The groups it splices in."""
     attributes: list[Attribute] = field(default_factory=list)
     """Flattened attribute list in declaration order, including those spliced in via `use`."""
 
@@ -197,19 +240,29 @@ class Element:
     tag itself, not settable as an XML attribute."""
 
     children: list[Child] = field(default_factory=list)
+    """The child elements it may hold."""
     constraints: list[Constraint] = field(default_factory=list)
+    """The rules on its attributes."""
     comment: str = ""
+    """The schema's comment on the element."""
     line: int = 0
+    """The line of the schema that declares it."""
 
     def attribute_names(self) -> set[str]:
+        """The names of the element's attributes."""
         return {a.name for a in self.attributes}
 
 
 @dataclass
 class Schema:
+    """The parsed MJCF schema."""
+
     enums: dict[str, Enum] = field(default_factory=dict)
+    """The enums by name."""
     groups: dict[str, Group] = field(default_factory=dict)
+    """The attribute groups by name."""
     elements: dict[str, Element] = field(default_factory=dict)
+    """The elements by name."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -218,14 +271,17 @@ class Schema:
 
 
 def fetch_schema(ref: str | None = None) -> str:
-    """
-    Downloads the schema file at a MuJoCo tag, branch, or commit, showing a rich progress bar keyed off Content-Length.
+    """Downloads the schema file at a MuJoCo tag, branch, or commit, showing a rich progress bar keyed off Content-Length.
 
     The default is the tag of the installed MuJoCo release.
 
     Requests identity encoding: GitHub gzips the response by default, and requests
     transparently decompresses each chunk before it reaches us, so Content-Length (the
     compressed size) would otherwise undercount against the bytes we actually measure.
+
+    Returns:
+        The schema file's text.
+
     """
     ref = ref or metadata.version("mujoco")
     response = requests.get(
@@ -322,10 +378,7 @@ def _parse_type(raw: str) -> AttrType:
 
 
 def _parse_facets(raw: str | None) -> dict[str, str | bool]:
-    """
-    Splits a parenthesized facet string like 'min=0, max=5, reading=custom' into a dict of
-    bare-flag facets (value True) and key=value facets (value the unquoted string).
-    """
+    """Splits a parenthesized facet string like 'min=0, max=5, reading=custom' into a dict of bare-flag facets (value True) and key=value facets (value the unquoted string)."""
     facets: dict[str, str | bool] = {}
     if not raw:
         return facets
@@ -340,9 +393,9 @@ def _parse_facets(raw: str | None) -> dict[str, str | bool]:
 
 
 def _apply_attr_facets(attr: Attribute, facets: dict[str, str | bool]) -> None:
-    attr.required = bool(facets.get("required", False))
-    attr.nodefault = bool(facets.get("nodefault", False))
-    attr.positive = bool(facets.get("positive", False))
+    attr.required = bool(facets.get("required"))
+    attr.nodefault = bool(facets.get("nodefault"))
+    attr.positive = bool(facets.get("positive"))
     attr.reading_custom = facets.get("reading") == "custom"
     attr.writing_custom = facets.get("writing") == "custom"
     field_val = facets.get("field")
@@ -380,9 +433,14 @@ def _parse_constraint(kind: str, rest: str, lineno: int) -> Constraint:
 
 
 def parse_schema(text: str, *, show_progress: bool = True) -> Schema:
-    """
-    Parses the full mjcf.schema text into a `Schema`. Raises ValueError with a line number
-    on any construct it doesn't recognize, rather than silently skipping it.
+    """Parses the full mjcf.schema text into a `Schema`.
+
+    Returns:
+        The schema.
+
+    Raises:
+        ValueError: With a line number, on any construct it doesn't recognize, rather than silently skipping it.
+
     """
     schema = Schema()
     lines = text.splitlines()
@@ -499,13 +557,9 @@ def parse_schema(text: str, *, show_progress: bool = True) -> Schema:
 
 
 def _splice_groups(schema: Schema) -> None:
-    """
-    Expands each element's `use groupname` references into flattened attribute and
-    constraint lists, tagging each spliced attribute with the group it came from. `use` lines
-    were recorded separately from attributes, so this just appends group attributes/constraints
-    up front; declaration order within an element (own vs. used) is only preserved relative to
-    other `use`s/attributes, which is good enough for coverage purposes since the schema always
-    documents `use` before an element's own overrides.
+    """Expands each element's `use groupname` references into flattened attribute and constraint lists, tagging each spliced attribute with the group it came from.
+
+    `use` lines were recorded separately from attributes, so this just appends group attributes/constraints up front; declaration order within an element (own vs. used) is only preserved relative to other `use`s/attributes, which is good enough for coverage purposes since the schema always documents `use` before an element's own overrides.
     """
     for element in schema.elements.values():
         expanded_attrs: list[Attribute] = []
@@ -524,7 +578,7 @@ def _splice_groups(schema: Schema) -> None:
         element.constraints = expanded_constraints
 
 
-def _tracked(iterator, total: int) -> Iterator[Any]:
+def _tracked(iterator: Iterable[Any], total: int) -> Iterator[Any]:
     from rich.progress import track
 
     yield from track(
@@ -538,9 +592,11 @@ def _tracked(iterator, total: int) -> Iterator[Any]:
 
 
 def validate_schema(schema: Schema) -> list[str]:
-    """
-    Checks the parsed schema for dangling references. Returns a list of warning strings;
-    an empty list means the schema is internally consistent.
+    """Checks the parsed schema for dangling references.
+
+    Returns:
+        Warning strings; an empty list means the schema is internally consistent.
+
     """
     warnings: list[str] = []
 
@@ -646,6 +702,7 @@ def schema_from_command_line(description: str) -> str:
 
 
 def main() -> None:
+    """Parses the schema and prints a summary of it."""
     text = schema_from_command_line("Parses MuJoCo's mjcf.schema.")
     schema = parse_schema(text)
     warnings = validate_schema(schema)

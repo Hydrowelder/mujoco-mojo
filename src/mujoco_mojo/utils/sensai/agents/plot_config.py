@@ -199,8 +199,7 @@ def _search(
 async def find_signals(
     ctx: RunContext[SensAIDeps], queries: list[str]
 ) -> dict[str, list[str] | list[dict[str, str]]] | str:
-    """
-    Searches this trial's signals by name, and by description where they have one, so signals can be named exactly.
+    """Searches this trial's signals by name, and by description where they have one, so signals can be named exactly.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -217,8 +216,7 @@ async def find_signals(
 
 @plot_config_agent.tool(retries=3)
 async def add_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
-    """
-    Plots more signals, each in an automatic color. The signals already plotted stay plotted.
+    """Plots more signals, each in an automatic color. The signals already plotted stay plotted.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -227,13 +225,17 @@ async def add_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
     Returns:
         Which parts of the plot changed.
 
+    Raises:
+        ModelRetry: If no signal is named or the edit is refused.
+
     """
     config = ctx.deps.current_plot_config
     if config is None:
         return "No plot config is currently loaded, so nothing was changed."
     wanted = list(dict.fromkeys(names))
     if not wanted:
-        raise refusal(ctx, "Name at least one signal to add.")
+        error = refusal(ctx, "Name at least one signal to add.")
+        raise error
     return _edit(ctx, "add_signals", config, {"yAxes": {name: {} for name in wanted}})
 
 
@@ -241,8 +243,7 @@ async def add_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
 async def edit_signal(
     ctx: RunContext[SensAIDeps], name: str, changes: dict[str, Any]
 ) -> str:
-    """
-    Changes how one plotted signal is drawn. Whatever you leave out of `changes` stays as it is.
+    """Changes how one plotted signal is drawn. Whatever you leave out of `changes` stays as it is.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -252,24 +253,27 @@ async def edit_signal(
     Returns:
         Which parts of the plot changed.
 
+    Raises:
+        ModelRetry: If the signal is not plotted or the edit is refused.
+
     """
     config = ctx.deps.current_plot_config
     if config is None:
         return "No plot config is currently loaded, so nothing was changed."
     if name not in config.y_axes:
         plotted = ", ".join(config.y_axes) or "none"
-        raise refusal(
+        error = refusal(
             ctx,
             f'"{name}" is not plotted, so there is nothing to edit. Plotted signals: '
             f"{plotted}. To plot it, call add_signals.",
         )
+        raise error
     return _edit(ctx, "edit_signal", config, {"yAxes": {name: changes}})
 
 
 @plot_config_agent.tool(retries=3)
 async def edit_plot_config(ctx: RunContext[SensAIDeps], changes: dict[str, Any]) -> str:
-    """
-    Changes plot-wide fields such as the title, grid, axis ranges, legend or x-axis column. Whatever you leave out stays as it is. To add, remove or restyle signals use add_signals, remove_signals and edit_signal instead.
+    """Changes plot-wide fields such as the title, grid, axis ranges, legend or x-axis column. Whatever you leave out stays as it is. To add, remove or restyle signals use add_signals, remove_signals and edit_signal instead.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -287,8 +291,7 @@ async def edit_plot_config(ctx: RunContext[SensAIDeps], changes: dict[str, Any])
 
 @plot_config_agent.tool(retries=3)
 async def remove_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
-    """
-    Stops plotting signals. The signals that are not named stay plotted.
+    """Stops plotting signals. The signals that are not named stay plotted.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -296,6 +299,9 @@ async def remove_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
 
     Returns:
         Which parts of the plot changed.
+
+    Raises:
+        ModelRetry: If a signal cannot be removed.
 
     """
     config = ctx.deps.current_plot_config
@@ -306,7 +312,8 @@ async def remove_signals(ctx: RunContext[SensAIDeps], names: list[str]) -> str:
         edited = remove_plot_signals(config, names)
     except PatchError as exc:
         logger.info("SensAI remove_signals refused: %s", exc)
-        raise refusal(ctx, str(exc)) from exc
+        error = refusal(ctx, str(exc))
+        raise error from exc
     ctx.deps.edit_refusal = None
     return _commit(ctx, config, edited)
 
@@ -341,8 +348,7 @@ async def set_versus(
     min_sigma: float = 2.0,
     clear_pins: bool = False,
 ) -> str:
-    """
-    Changes versus mode, which draws other trials' traces behind the open trial's. What you leave out stays as it is, and pinned trials are added to the ones pinned already.
+    """Changes versus mode, which draws other trials' traces behind the open trial's. What you leave out stays as it is, and pinned trials are added to the ones pinned already.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -358,6 +364,9 @@ async def set_versus(
 
     Returns:
         What versus mode is set to now, and how many trials were left out if there were too many to add in one message.
+
+    Raises:
+        ModelRetry: If the change is refused.
 
     """
     state = ctx.deps.versus
@@ -431,7 +440,8 @@ async def set_versus(
         )
     except VersusError as exc:
         logger.info("SensAI set_versus refused: %s", exc)
-        raise refusal(ctx, str(exc)) from exc
+        error = refusal(ctx, str(exc))
+        raise error from exc
     ctx.deps.edit_refusal = None
     ctx.deps.versus = change.state
     ctx.deps.versus_trials_added += change.added
@@ -453,8 +463,7 @@ async def set_versus(
 async def describe_filters(
     ctx: RunContext[SensAIDeps], filter_type: str | None = None
 ) -> str:
-    """
-    Describes the filters a signal or the x-axis can have.
+    """Describes the filters a signal or the x-axis can have.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -469,8 +478,7 @@ async def describe_filters(
 
 @plot_config_agent.tool
 async def get_trendify_script(ctx: RunContext[SensAIDeps]) -> str:
-    """
-    Writes the Python function that draws the plot as Trendify records, for the user to paste into a `post_process.py`. This answers any question about putting the plot in Python or in a post-processing script.
+    """Writes the Python function that draws the plot as Trendify records, for the user to paste into a `post_process.py`. This answers any question about putting the plot in Python or in a post-processing script.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -489,8 +497,7 @@ async def get_trendify_script(ctx: RunContext[SensAIDeps]) -> str:
 
 @plot_config_agent.tool_plain
 def list_saved_plot_configs() -> list[str]:
-    """
-    List the names of every saved plot config profile.
+    """List the names of every saved plot config profile.
 
     Returns:
         Every saved profile's name (including sub-folder paths, e.g. 'robotics/baseline'), most recently modified first.
@@ -507,8 +514,7 @@ def list_saved_plot_configs() -> list[str]:
 
 @plot_config_agent.tool
 async def load_plot_config(ctx: RunContext[SensAIDeps], name: str) -> str:
-    """
-    Load a previously saved plot config profile by name, replacing the plot with it.
+    """Load a previously saved plot config profile by name, replacing the plot with it.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -523,14 +529,16 @@ async def load_plot_config(ctx: RunContext[SensAIDeps], name: str) -> str:
     """
     path = _resolve_profile_path(name)
     if not path.exists():
-        raise refusal(ctx, f"No saved profile named {name!r} found.")
+        error = refusal(ctx, f"No saved profile named {name!r} found.")
+        raise error
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         profile = _parse_profile(data, name)
     except (json.JSONDecodeError, ValidationError) as exc:
-        raise refusal(
+        error = refusal(
             ctx, f"Profile {name!r} failed validation and cannot be loaded: {exc}"
-        ) from exc
+        )
+        raise error from exc
     config = profile.tabs[profile.active_tab_index].config
     ctx.deps.edit_refusal = None
     ctx.deps.current_plot_config = config

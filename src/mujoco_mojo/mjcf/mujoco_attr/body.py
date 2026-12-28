@@ -1,3 +1,5 @@
+"""The `<body>` and `<worldbody>` elements."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -136,6 +138,7 @@ class Body(XMLModel):
 
     attributes = _body_attr
     children = _body_children
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_BODY
 
@@ -259,8 +262,7 @@ class Body(XMLModel):
     """Bodies assigned to body. Handled recursively."""
 
     def walk_bodies(self, include_self: bool = False) -> list[Body]:
-        """
-        Recursively traverses the kinematic tree to retrieve all descendant bodies.
+        """Recursively traverses the kinematic tree to retrieve all descendant bodies.
 
         This method performs a depth-first search (DFS) through the nested body hierarchy, including bodies wrapped in `Frame`s (which disappear at compile time but still contribute their bodies to the tree). It is particularly useful when called from the `worldbody` to get a flattened list of all physical entities in the simulation without including the world origin.
 
@@ -294,8 +296,8 @@ class Body(XMLModel):
         )
 
     def rt_quat(self, state: MjState) -> Vec4:
-        """
-        Returns the (w, x, y, z) quaternion from the body's rotation matrix.
+        """Returns the (w, x, y, z) quaternion from the body's rotation matrix.
+
         Uses MuJoCo's internal C utility for speed.
         """
         quat = np.empty(4)
@@ -334,10 +336,12 @@ class Body(XMLModel):
         return self.rt_spatial_vel(state)[0:3]
 
     def rt_qvel(self, state: MjState) -> Vec6:
-        """
-        Raw `mjData.qvel` slice for this body's free joint: `[vx, vy, vz, wx, wy, wz]`, the same layout `set_initial_velocity` writes.
+        """Raw `mjData.qvel` slice for this body's free joint: `[vx, vy, vz, wx, wy, wz]`, the same layout `set_initial_velocity` writes.
 
         This is MuJoCo's own free-joint convention, not `rt_spatial_vel`'s: the order is (lin, ang) here versus (ang, lin) there, and the frames differ too - the linear half is in the world frame, but the angular half is in the local frame fixed to the body's current orientation. `rt_spatial_vel`/`rt_ang_vel` give both halves in world-aligned axes at the center of mass, which is what most callers want; reach for this only when you need MuJoCo's raw representation.
+
+        Returns:
+            The six values.
 
         Raises:
             ValueError: If the body does not have exactly one free joint.
@@ -357,10 +361,13 @@ class Body(XMLModel):
         return state.data.qvel[qvel_adr : qvel_adr + 6]
 
     def rt_spatial_acc(self, state: MjState) -> Vec6:
-        """
-        Returns the 6D spatial acceleration (ang, lin) at the body CoM in the world frame.
+        """Returns the 6D spatial acceleration (ang, lin) at the body CoM in the world frame.
 
         Requires `mj_rnePostConstraint` to have run; calls `state.ensure_rne_post_constraint()` before reading so the result is always current.
+
+        Raises:
+            TypeError: If the class has no MuJoCo object type.
+
         """
         if self._mjt_obj is None:
             raise TypeError(f"{type(self).__name__} has no MuJoCo object type")
@@ -395,6 +402,7 @@ class Body(XMLModel):
         state: MjState,
         ref_point: Vec3 | Pos | AnyPose = np.array((0, 0, 0)),
     ) -> float:
+        """The body's gravitational potential energy relative to a reference point."""
         g = state.model.opt.gravity
 
         # early exit if gravity is off
@@ -438,8 +446,8 @@ class Body(XMLModel):
         )
 
     def rt_xiquat(self, state: MjState) -> Vec4:
-        """
-        Returns the (w, x, y, z) quaternion from the body's inertial rotation matrix.
+        """Returns the (w, x, y, z) quaternion from the body's inertial rotation matrix.
+
         Uses MuJoCo's internal C utility for speed.
         """
         quat = np.empty(4)
@@ -508,8 +516,7 @@ class Body(XMLModel):
             "ke_total",
         ],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel        | Description                                         | Type   |
         |:---------------|:----------------------------------------------------|:-------|
@@ -545,6 +552,9 @@ class Body(XMLModel):
         Args:
             signal_manager: The signal manager to register the sampler with.
             channels: The body data channels to log. Pass a list to select channels, or a dict mapping channel name to metadata overrides (or `None`) to select channels and attach per-channel metadata in one step.
+
+        Raises:
+            ValueError: If the body has no name.
 
         """
         from mujoco_mojo.runtime.signal_manager import resolve_signal_manager
@@ -679,8 +689,7 @@ class Body(XMLModel):
         angle: Angle = Angle.RADIAN,
         reference: AnyPose = PoseQuat(),
     ) -> None:
-        """
-        Sets the velocity (qvel) of a body with a free joint.
+        """Sets the velocity (qvel) of a body with a free joint.
 
         This method applies a rigid body velocity mapping. If the velocity is defined at a specific point in space (e.g., the center of a rotating system), this calculates the resulting linear velocity at the body's actual position. The angular velocity is then expressed in the body's own frame, which is where MuJoCo keeps a free joint's angular velocity.
 
@@ -757,10 +766,12 @@ class WorldBody(Body):
 
     attributes = ()
     children = _world_body_children
+    """The fields written as child elements."""
 
     # the top-level body cannot have any attributes or inertial, joint, or freejoint
     # child elements (MuJoCo: "World body cannot have joints")
     non_xml_fields = (*_body_attr, "inertial", "joints", "freejoints")
+    """The fields that are not written to the XML."""
 
     @staticmethod
     def get_com(
@@ -787,6 +798,7 @@ class WorldBody(Body):
     def validate_no_freejoints(
         cls, v: FreeJoint | list[FreeJoint]
     ) -> FreeJoint | list[FreeJoint]:
+        """Rejects free joints on the worldbody."""
         count = 1 if isinstance(v, FreeJoint) else len(v)
         if count != 0:
             msg = (

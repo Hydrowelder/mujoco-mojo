@@ -1,3 +1,5 @@
+"""Poses, a position together with an orientation."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -31,8 +33,8 @@ __all__ = [
 
 
 class PoseBase(Pos, OrientationBase, ABC):
-    """
-    Base class for objects representing a full 3D coordinate frame.
+    """Base class for objects representing a full 3D coordinate frame.
+
     Inherits math logic from Pos and rotation logic from OrientationBase.
     """
 
@@ -113,8 +115,7 @@ class PoseBase(Pos, OrientationBase, ABC):
         up: Vec3 | None = None,
         negative_z: bool = True,
     ) -> Self:
-        """
-        Creates a full Pose that points the Z-axis toward/away from a target.
+        """Creates a full Pose that points the Z-axis toward/away from a target.
 
         The secondary (X/Y) axes are controlled either by `roll`, a rotation about the forward axis where `roll=0` places the local X axis as close to world +Z as possible, or by an explicit `up` vector for the rare case where an exact secondary direction is required. Passing `up` overrides `roll`.
 
@@ -176,10 +177,13 @@ class PoseQuat(PoseBase, Quat):
         pos_channel: str = "xpos",
         quat_channel: str = "quat",
     ) -> Self:
-        """
-        Builds the pose of `source` (for example `Sites/A`) from one telemetry row, such as `df.row(i, named=True)`.
+        """Builds the pose of `source` (for example `Sites/A`) from one telemetry row, such as `df.row(i, named=True)`.
 
         Reads the seven columns `Sites/A/xpos:x` through `Sites/A/quat:z` (the names come from `Column`, the same grammar the writer uses, so they cannot drift) and raises a `ValueError` naming every missing one. The quaternion is taken by column name, so the `w, x, y, z` order is the MJCF one regardless of how the frame is laid out. For a whole trajectory use `MojoNamespace.pose_arrays`, which avoids building a model per row.
+
+        Returns:
+            The pose.
+
         """
         pos_names, quat_names = pose_column_names(source, pos_channel, quat_channel)
         if error := pose_missing_error(source, row, pos_channel, quat_channel):

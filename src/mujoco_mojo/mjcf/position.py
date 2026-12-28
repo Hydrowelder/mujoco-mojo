@@ -1,8 +1,11 @@
+"""A position in 3D."""
+
 from __future__ import annotations
 
 from typing import Any, Self
 
 import numpy as np
+from numpy.typing import DTypeLike
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import Vec3
@@ -40,25 +43,30 @@ class Pos(XMLModel):
     def lerp(
         self, other: Pos | Vec3 | list[float] | tuple[float, ...], t: float
     ) -> Pos:
-        """
-        Linearly interpolates between this position and another.
+        """Linearly interpolates between this position and another.
 
         Args:
             other: The target position.
             t: The interpolation factor (0.0 = self, 1.0 = other).
 
+        Returns:
+            The interpolated position.
+
         """
         return self * (1.0 - t) + Pos(np.asarray(other, dtype=float) * t)
 
     def __eq__(self, other: object) -> bool:
+        """Whether both are at the same position."""
         if not isinstance(other, Pos):
             return NotImplemented
         return np.array_equal(self.pos, other.pos)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: Any) -> Any:
+        """A coordinate or slice of the position."""
         return self.pos[key]
 
     def __len__(self) -> int:
+        """The number of coordinates."""
         return 3
 
     def _array(self) -> np.ndarray:
@@ -93,18 +101,23 @@ class Pos(XMLModel):
         """Divides the position by a scalar."""
         return Pos(self._array() / scalar)
 
-    def __array__(self, dtype=None, copy=None) -> np.ndarray:
+    def __array__(
+        self, dtype: DTypeLike | None = None, copy: bool | None = None
+    ) -> np.ndarray:
         """Allows np.asarray(my_pos) to work seamlessly."""
         return np.array(self.pos, dtype=dtype, copy=copy)
 
     @property
     def x(self) -> float:
+        """The x coordinate."""
         return float(self.pos[0])
 
     @property
     def y(self) -> float:
+        """The y coordinate."""
         return float(self.pos[1])
 
     @property
     def z(self) -> float:
+        """The z coordinate."""
         return float(self.pos[2])

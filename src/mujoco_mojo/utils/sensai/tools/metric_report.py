@@ -1,5 +1,4 @@
-"""
-What SensAI can say about what a job measured: the metrics of its trials and the bounds on them, how the sampled inputs correlate with its metrics and requirements, what they affect in ways a correlation misses, the rules of thumb for how they work together, and which two inputs explain a metric together.
+"""What SensAI can say about what a job measured: the metrics of its trials and the bounds on them, how the sampled inputs correlate with its metrics and requirements, what they affect in ways a correlation misses, the rules of thumb for how they work together, and which two inputs explain a metric together.
 
 Both read the job through `dojo/correlations.py`, which is what the Mosaic page draws from, so SensAI and the page cannot disagree on a number.
 """

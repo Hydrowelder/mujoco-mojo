@@ -1,3 +1,7 @@
+"""A Monte Carlo study to start from."""
+
+from typing import Any
+
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
 
@@ -10,7 +14,8 @@ class UserData(mojo.UserData):
     pass
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
+    """Builds the model of a trial."""
     user_data = UserData()
     mojo_model.mjcf.worldbody = mojo.WorldBody()
     mojo_model.user_data = user_data
@@ -21,9 +26,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Runs the simulation of a trial."""
     _user_data = mojo_model.get_user_data(UserData)
 
     with runtime_manager as rm:

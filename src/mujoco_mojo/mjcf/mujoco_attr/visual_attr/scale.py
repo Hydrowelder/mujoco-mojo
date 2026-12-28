@@ -1,12 +1,12 @@
+"""The `<scale>` element of `<visual>`."""
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 
 __all__ = ["VisualScale"]
 
 
 class VisualScale(XMLModel):
-    """
-    The settings in this element control the spatial extent of various decorative objects. In all cases, the rendered size equals the mean body size (see statistic element) multiplied by the value of an attribute documented below.
-    """
+    """The settings in this element control the spatial extent of various decorative objects. In all cases, the rendered size equals the mean body size (see statistic element) multiplied by the value of an attribute documented below."""
 
     tag = "scale"
 

@@ -1,3 +1,5 @@
+"""The distributions of the `stochas` package."""
+
 from stochas import (
     NOMINAL_TRIAL_NUM,
     AnyContinuousDist,

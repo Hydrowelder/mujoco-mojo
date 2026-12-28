@@ -1,5 +1,4 @@
-"""
-The digital rain Reloaded plays as it closes.
+"""The digital rain Reloaded plays as it closes.
 
 Every drop spells the word, so a trail reads "mujoco-mojo" from the bottom up, each column starting at a different letter. The head is the bright bottom end, so the start of the word is what shows brightest and the end is what fades. It is kept calm on purpose. A letter is set once, when a drop reaches it, and then holds still as the trail fades, and the trail fades from the accent color into the background. A fresh random glyph in every cell on every frame is what makes rain look blotchy.
 """
@@ -80,8 +79,11 @@ class Rain:
     """The falling letters as plain data, so the animation can be checked without a screen."""
 
     width: int
+    """Width in cells."""
     height: int
-    rng: random.Random = field(default_factory=random.Random)
+    """Height in cells."""
+    rng: random.Random = field(default_factory=random.SystemRandom)
+    """The source of the random letters and drops."""
     drops: dict[int, Drop] = field(init=False)
     """The drop in each column that has one."""
     letters: list[list[str]] = field(init=False)
@@ -89,6 +91,7 @@ class Rain:
     _step: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
+        """Fills the screen with drops."""
         # the first drops start anywhere above the screen, so they do not all fall as one curtain
         self.drops = {
             column: self._new_drop(self.height)
@@ -130,11 +133,13 @@ class MatrixRain(Widget):
     """Draws a `Rain` over the whole widget and keeps it falling."""
 
     def __init__(self, rng: random.Random | None = None) -> None:
+        """Sets the random source."""
         super().__init__()
         self._rng = rng or random.SystemRandom()
         self._rain: Rain | None = None
 
     def on_mount(self) -> None:
+        """Starts the animation."""
         self.set_interval(1 / FRAMES_PER_SECOND, self._advance)
 
     def _advance(self) -> None:
@@ -151,6 +156,7 @@ class MatrixRain(Widget):
         self.refresh()
 
     def render_line(self, y: int) -> Strip:
+        """Draws one line of the rain."""
         width = self.size.width
         rain = self._rain
         if rain is None or y >= rain.height:
@@ -181,13 +187,16 @@ class RainScreen(Screen[None]):
     """Fills the terminal with rain for a moment, then dismisses itself."""
 
     def __init__(self, seconds: float) -> None:
+        """Sets how long the rain falls."""
         super().__init__()
         self._seconds = seconds
 
     def compose(self) -> ComposeResult:
+        """Puts the rain on the screen."""
         yield MatrixRain()
 
     def on_mount(self) -> None:
+        """Starts the timer that closes the screen."""
         self.set_timer(self._seconds, self._finish)
 
     def _finish(self) -> None:

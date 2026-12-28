@@ -1,3 +1,5 @@
+"""The `<flex>` element."""
+
 from __future__ import annotations
 
 from typing import ClassVar, Literal
@@ -40,6 +42,7 @@ class Flex(XMLModel):
         "dof",
     )
     children = ("contact", "edge", "elasticity")
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SITE
 

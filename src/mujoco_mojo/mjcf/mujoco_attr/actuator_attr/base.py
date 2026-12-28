@@ -1,3 +1,5 @@
+"""What every actuator has in common."""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -298,8 +300,7 @@ class ActuatorBase(XMLModel, ABC):
             "act_dot",
         ],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel    | Description                                            | Type            |
         |:-----------|:--------------------------------------------------------|:----------------|
@@ -394,7 +395,7 @@ class ActuatorBase(XMLModel, ABC):
                         (str(i) for i in range(size)),
                         meta,
                     )
-                columns[(channel, size)] = cols
+                columns[channel, size] = cols
             return cols
 
         def sample(state: MjState) -> None:

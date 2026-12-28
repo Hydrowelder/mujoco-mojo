@@ -123,8 +123,7 @@ async def get_trials_by_duration(
     longest: bool = True,
     outcome: Outcome = "completed",
 ) -> str:
-    """
-    Ranks the finished trials by how long each took, so one call answers which trial was slowest or fastest. Use this instead of looking at trials one at a time.
+    """Ranks the finished trials by how long each took, so one call answers which trial was slowest or fastest. Use this instead of looking at trials one at a time.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -152,8 +151,7 @@ async def get_trials_by_duration(
 async def get_trial_scores(
     ctx: RunContext[SensAIDeps], count: int = 5, best: bool = True
 ) -> str:
-    """
-    Ranks an optimization's trials by the score the objective gave them, so one call answers which trial scored best. Only an optimization has scores.
+    """Ranks an optimization's trials by the score the objective gave them, so one call answers which trial scored best. Only an optimization has scores.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -188,8 +186,7 @@ async def get_requirement_results(
     errors_fail: bool = False,
     allowed_failures: int | None = None,
 ) -> str:
-    """
-    Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave. With a probability, also whether each requirement is met, passing at least that often, which answers whether the job meets a reliability target.
+    """Returns how each requirement did across the trials, most failures first. With a requirement named, also the trials that missed it and the reasons they gave. With a probability, also whether each requirement is met, passing at least that often, which answers whether the job meets a reliability target.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -247,8 +244,7 @@ async def get_trial_breakdown(ctx: RunContext[SensAIDeps]) -> str:
 
 @job_status_agent.tool
 async def get_trial_details(ctx: RunContext[SensAIDeps], trial_num: int) -> str:
-    """
-    Returns one trial's details: how it ended, the time of each step, how long it has run so far if it is running, and the result of each requirement with its message.
+    """Returns one trial's details: how it ended, the time of each step, how long it has run so far if it is running, and the result of each requirement with its message.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -279,8 +275,7 @@ async def get_job_configuration(ctx: RunContext[SensAIDeps]) -> str:
 async def get_recent_trials(
     ctx: RunContext[SensAIDeps], count: int = 5, outcome: Outcome = "any"
 ) -> str:
-    """
-    Lists the trials that finished most recently, newest first, each with how long ago it finished and how long it took, and for a failure the requirements it missed or for an error what its log says.
+    """Lists the trials that finished most recently, newest first, each with how long ago it finished and how long it took, and for a failure the requirements it missed or for an error what its log says.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -317,8 +312,7 @@ async def get_trial_log(
     count: int = 20,
     level: LogLevel = "any",
 ) -> str:
-    """
-    Returns the end of one trial's log: each entry's time, level and message, with a long traceback cut to its first and last lines.
+    """Returns the end of one trial's log: each entry's time, level and message, with a long traceback cut to its first and last lines.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -343,8 +337,7 @@ async def get_trial_log(
 
 @job_status_agent.tool
 async def compare_trials(ctx: RunContext[SensAIDeps], trial_nums: list[int]) -> str:
-    """
-    Compares trials side by side: how each ended, its time in each step, which requirements differ between them, and for an errored one what its log says.
+    """Compares trials side by side: how each ended, its time in each step, which requirements differ between them, and for an errored one what its log says.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -375,8 +368,7 @@ async def get_input_distributions(ctx: RunContext[SensAIDeps]) -> str:
 
 @job_status_agent.tool
 async def get_trial_inputs(ctx: RunContext[SensAIDeps], trial_num: int) -> str:
-    """
-    Returns what one trial drew for each input, in the unit the input was declared in, with how many standard deviations from the mean the draw is and its percentile.
+    """Returns what one trial drew for each input, in the unit the input was declared in, with how many standard deviations from the mean the draw is and its percentile.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -400,8 +392,7 @@ async def get_input_outliers(
     min_sigma: float = 2.0,
     count: int = 15,
 ) -> str:
-    """
-    Returns the trials that drew one input at least some number of standard deviations from its mean, most extreme first, with each draw.
+    """Returns the trials that drew one input at least some number of standard deviations from its mean, most extreme first, with each draw.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -431,8 +422,7 @@ async def get_input_outliers(
 async def get_metric_results(
     ctx: RunContext[SensAIDeps], metric: str = "", value: float | None = None
 ) -> str:
-    """
-    Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the least its limits are met, and the values a share of all possible trials should stay under and over.
+    """Returns the metrics, the numbers measured at the end of each trial, such as a peak force: each with its unit, limits, spread over the trials, nominal value and how many trials failed its limits. With a metric named, also its highest and lowest trials, the ones that failed, the least its limits are met, and the values a share of all possible trials should stay under and over.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -454,8 +444,7 @@ async def get_metric_results(
 async def get_correlations(
     ctx: RunContext[SensAIDeps], name: str = "", count: int = 5
 ) -> str:
-    """
-    Returns which sampled inputs move the results: the rank correlation of each input with each metric and requirement, strongest first, saying which are no stronger than chance, and the clear effects a correlation misses. With a metric or requirement named, also a rule of thumb, a formula for how the inputs work together on it and the condition for passing, and which two inputs together explain most of a metric. These are the numbers of the Mosaic page.
+    """Returns which sampled inputs move the results: the rank correlation of each input with each metric and requirement, strongest first, saying which are no stronger than chance, and the clear effects a correlation misses. With a metric or requirement named, also a rule of thumb, a formula for how the inputs work together on it and the condition for passing, and which two inputs together explain most of a metric. These are the numbers of the Mosaic page.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.

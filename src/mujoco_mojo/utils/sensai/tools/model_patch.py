@@ -1,5 +1,4 @@
-"""
-Applying a small edit to any Pydantic model, the way SensAI changes the plot and a lab's nodes.
+"""Applying a small edit to any Pydantic model, the way SensAI changes the plot and a lab's nodes.
 
 The agent never retypes a whole object. It sends only what changes, in the shape of a JSON Merge Patch (RFC 7386): an object merges into the model key by key, and anything else, a value or a list, replaces what was there. One difference from the RFC: `null` never deletes anything. Models write `null` for "nothing here", so reading it as a removal wiped what was meant to stay. `null` is only accepted as a value, for the fields that allow it (an automatic range, say). The result is validated, so a field the model does not have or a value out of range is refused with a message the agent can act on.
 """
@@ -146,8 +145,7 @@ def apply_patch[M: BaseModel](
     by_alias: bool = True,
     fields: Collection[str] | None = None,
 ) -> M:
-    """
-    `current` with the edit `patch` applied. `current` itself is not changed.
+    """`current` with the edit `patch` applied. `current` itself is not changed.
 
     Args:
         current: The model as it is.
@@ -155,6 +153,9 @@ def apply_patch[M: BaseModel](
         where: What is being edited, for the message of a refusal.
         by_alias: Whether the model is written with its aliases or its field names.
         fields: The fields that may be edited, or None for all of them.
+
+    Returns:
+        The edited model.
 
     Raises:
         PatchError: If a field does not exist, a needed value is null or the result is not valid.

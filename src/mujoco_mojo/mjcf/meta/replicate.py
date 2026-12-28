@@ -1,6 +1,6 @@
-"""
-!!! failure "Not Implemented"
-The Replicate class is not implemented. There is no plan to implement as its functionality is duplicated by that of Python itself. Its functionality within the Mujoco class is not implemented.
+"""!!! failure "Not Implemented" The Replicate class is not implemented.
+
+There is no plan to implement as its functionality is duplicated by that of Python itself. Its functionality within the Mujoco class is not implemented.
 """
 
 from __future__ import annotations
@@ -20,8 +20,7 @@ __all__ = ["Replicate"]
 
 
 class Replicate(XMLModel):
-    """
-    The replicate element duplicates the enclosed kinematic tree elements with incremental translational and rotational offsets, adding namespace suffixes to avoid name collisions. Appended suffix strings are integers in the range [0...count-1] with the minimum number of digits required to represent the total element count (i.e., if replicating 200 times, suffixes will be 000, 001, ... etc). All referencing elements are automatically replicated and namespaced appropriately. Detailed examples of models using replicate can be found in the model/replicate/ directory.
+    """The replicate element duplicates the enclosed kinematic tree elements with incremental translational and rotational offsets, adding namespace suffixes to avoid name collisions. Appended suffix strings are integers in the range [0...count-1] with the minimum number of digits required to represent the total element count (i.e., if replicating 200 times, suffixes will be 000, 001, ... etc). All referencing elements are automatically replicated and namespaced appropriately. Detailed examples of models using replicate can be found in the model/replicate/ directory.
 
     There are some caveats concerning keyframes when using replicate. Since mjs_attach is used to self-attach multiple times the enclosed kinematic tree, if this tree contains further attach elements, keyframes will not be replicated nor namespaced by replicate, but they will be attached and namespaced once by the innermost call of mjs_attach. See the limitations discussed in attachment.
 
@@ -68,6 +67,7 @@ class Replicate(XMLModel):
 
     attributes = ("count", "sep", "pos", "orientation")
     children = ("replications",)
+    """The fields written as child elements."""
 
     count: PositiveInt
     """The number of replicas. Must be positive."""

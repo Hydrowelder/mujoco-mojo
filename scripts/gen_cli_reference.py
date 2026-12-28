@@ -1,5 +1,4 @@
-"""
-Writes the command line reference of `mujoco-mojo` to `docs/reference/cli.md`.
+"""Writes the command line reference of `mujoco-mojo` to `docs/reference/cli.md`.
 
 The page is read off the Typer app itself, so every command, argument and option is on it with the type, default and help the command line gives, and it cannot drift from the code. It is a docs page like the others, in the Reference section: the docs site shows it, `scripts/gen_docs_source.py` bundles it into the package with the rest of the docs source, and SensAI answers questions about the commands from it.
 
@@ -55,10 +54,13 @@ _HEADER = (
 
 
 def markdown_text(markup: str) -> str:
-    """
-    A help text as markdown, with its Rich markup taken out the way `--help` takes it out.
+    """A help text as markdown, with its Rich markup taken out the way `--help` takes it out.
 
     The command line uses `[bold cyan]` for commands and code, which become backticks, and `[bold]` for emphasis; any other tag is dropped and its text kept. Lines of one paragraph are joined, as the terminal wraps them to its own width.
+
+    Returns:
+        The markdown.
+
     """
     text = re.sub(r"\[bold cyan\](.*?)\[/bold cyan\]", r"`\1`", markup, flags=re.DOTALL)
     text = re.sub(r"\[bold\](.*?)\[/bold\]", r"**\1**", text, flags=re.DOTALL)
@@ -313,6 +315,7 @@ def stale(page: str | None = None) -> bool:
 
 
 def main(argv: list[str]) -> int:
+    """Writes the command line reference page, or checks that it is current."""
     if "--render-to" in argv:
         # what `render` runs in its child process: this process's own reading of the command line
         target = Path(argv[argv.index("--render-to") + 1])

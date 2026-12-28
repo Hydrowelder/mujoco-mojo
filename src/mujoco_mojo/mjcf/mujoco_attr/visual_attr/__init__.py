@@ -1,3 +1,5 @@
+"""The children of `<visual>`."""
+
 from .global_ import VisualGlobal
 from .headlight import VisualHeadlight
 from .map import VisualMap

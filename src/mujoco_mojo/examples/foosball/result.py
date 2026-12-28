@@ -1,3 +1,5 @@
+"""The score of a game."""
+
 from pydantic import BaseModel, Field
 
 from .meta import Side
@@ -19,6 +21,7 @@ class Result(BaseModel):
     """How the game stands, which the runtime keeps up to date and the video's labels read."""
 
     status: str = "ball in play"
+    """What the video's label says about the game."""
     scored_on: Side | None = None
     """The side whose goal the ball went into, once it has."""
 

@@ -1,3 +1,5 @@
+"""The `<flexcomp>` element."""
+
 from __future__ import annotations
 
 from copy import deepcopy
@@ -36,8 +38,7 @@ logger = get_logger(__name__)
 
 
 class FlexComp(XMLModel):
-    """
-    This element is not a model element, but rather a macro which expands into multiple model elements representing a deformable entity. In particular this macro creates one flex element, a number of bodies that are children of the body in which the flexcomp is defined, and optionally one flex equality which constrains all flex edges to their initial length. A number of attributes are specified here and then passed through to the automatically-constructed flex. The primary role of flexcomp is to automate the creation of a (possibly large) collection of moving bodies with corresponding joints, and connect them with stretchable flex elements. See flex and deformable objects documentation for specifics on how flexes work. Here we only describe the automated construction process.
+    """This element is not a model element, but rather a macro which expands into multiple model elements representing a deformable entity. In particular this macro creates one flex element, a number of bodies that are children of the body in which the flexcomp is defined, and optionally one flex equality which constrains all flex edges to their initial length. A number of attributes are specified here and then passed through to the automatically-constructed flex. The primary role of flexcomp is to automate the creation of a (possibly large) collection of moving bodies with corresponding joints, and connect them with stretchable flex elements. See flex and deformable objects documentation for specifics on how flexes work. Here we only describe the automated construction process.
 
     An important distinction between flex and flexcomp is that the flex references bodies and specifies vertex coordinates in the frames of those bodies, while the flexcomp defines points. Each flexcomp point corresponds to one body and one vertex in the underlying flex. If the flexcomp point is pinned, the corresponding flex body is the parent body of the flexcomp, while the corresponding flex vertex coordinates equal the flexcomp point coordinates. If the flexcomp point is not pinned, a new child body is created at the coordinates of the flexcomp point (within the flexcomp parent body), and then the coordinates of the flex vertex within that new body are (0,0,0). The mechanism for pinning flexcomp points is explained below.
 
@@ -85,6 +86,7 @@ class FlexComp(XMLModel):
 
     tag = "flexcomp"
     compiler_asset_dir = "meshdir"
+    """The compiler setting naming the folder the file is looked for in."""
     attributes = (
         "name",
         "class_",
@@ -113,6 +115,7 @@ class FlexComp(XMLModel):
     )
 
     children = ("contacts", "edges", "elasticities", "pins", "plugin")
+    """The fields written as child elements."""
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_FLEX
 
@@ -275,6 +278,7 @@ class FlexComp(XMLModel):
 
     @model_validator(mode="after")
     def validate_mesh(self) -> Self:
+        """Checks that a referenced mesh is not combined with options it replaces."""
         if self.mesh is None:
             return self
 

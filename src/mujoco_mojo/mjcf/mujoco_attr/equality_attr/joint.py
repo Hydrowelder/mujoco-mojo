@@ -1,3 +1,5 @@
+"""The `<joint>` equality constraint."""
+
 from __future__ import annotations
 
 import numpy as np

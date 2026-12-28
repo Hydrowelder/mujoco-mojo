@@ -1,3 +1,5 @@
+"""The `<tendon>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -16,6 +18,7 @@ class Tendon(XMLModel):
     tag = "tendon"
 
     children = ("spatials", "fixeds")
+    """The fields written as child elements."""
 
     spatials: list[Spatial] = Field(
         default_factory=list,

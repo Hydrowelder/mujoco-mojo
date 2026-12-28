@@ -1,6 +1,4 @@
-"""
-Arithmetic, comparison and statistics over whole signals, shared by the Signal Lab and the scripts written from its labs.
-"""
+"""Arithmetic, comparison and statistics over whole signals, shared by the Signal Lab and the scripts written from its labs."""
 
 from __future__ import annotations
 

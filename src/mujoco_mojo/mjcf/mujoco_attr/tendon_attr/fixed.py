@@ -1,3 +1,5 @@
+"""The `<fixed>` tendon."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -23,6 +25,7 @@ class Fixed(TendonBase):
         "armature",
     )
     children = ("joints",)
+    """The fields written as child elements."""
 
     actuatorfrclimited: ActuatorForceLimited = ActuatorForceLimited.AUTO
     """This attribute specifies whether actuator forces acting on the tendon should be clamped. See Force limits for details. This attribute interacts with the actuatorfrcrange attribute. If this attribute is "false", actuator force clamping is disabled. If it is "true", actuator force clamping is enabled. If this attribute is "auto", and autolimits is set in compiler, actuator force clamping will be enabled if actuatorfrcrange is defined."""

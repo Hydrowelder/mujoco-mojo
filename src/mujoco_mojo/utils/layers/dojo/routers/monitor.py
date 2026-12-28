@@ -1,3 +1,5 @@
+"""The Monitor page and its stream of job status."""
+
 import asyncio
 import functools
 import json
@@ -25,8 +27,7 @@ ACTIVE_CONNECTIONS: set[asyncio.Queue[str]] = set()
 
 
 async def broadcast_updates() -> None:
-    """
-    This function refreshes the CURRENT_JOB and broadcasts to listeners simultaneously.
+    """This function refreshes the CURRENT_JOB and broadcasts to listeners simultaneously.
 
     When clients connect, they join the broadcast to recieve updates.
     """
@@ -161,10 +162,13 @@ async def get_job_status() -> dict[str, Any]:
 
 @router.get("/api/status/alive")
 async def get_alive() -> dict[str, Any]:
-    """
-    Answers whether the server is up and whether the job it shows is complete, for the page's connection check.
+    """Answers whether the server is up and whether the job it shows is complete, for the page's connection check.
 
     That check runs every few seconds and gives up after two, so it cannot be the job status route, which reads every trial again.
+
+    Returns:
+        Whether the job is complete, or the error when none is loaded.
+
     """
     job = shared.CURRENT_JOB
     if not job:
@@ -203,9 +207,7 @@ async def get_trial_status(trial_num: int) -> TrialStatus:
 
 @router.get("/api/status/stream")
 async def status_stream(request: Request) -> EventSourceResponse:
-    """
-    Streams job loading progress to the monitor via SSE.
-    """
+    """Streams job loading progress to the monitor via SSE."""
     client_queue: asyncio.Queue[str] = asyncio.Queue()
     ACTIVE_CONNECTIONS.add(client_queue)
 

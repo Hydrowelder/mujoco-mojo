@@ -1,5 +1,4 @@
-"""
-Trimming and logic on sampled signals, shared by the plot's filters and the Signal Lab.
+"""Trimming and logic on sampled signals, shared by the plot's filters and the Signal Lab.
 
 A sample is true when it is not zero, and missing when it is null or NaN.
 """
@@ -62,10 +61,13 @@ def trim(
     where: pl.Series | None = None,
     equals: float | None = None,
 ) -> pl.Series:
-    """
-    `signal` with the samples that are not wanted made missing.
+    """`signal` with the samples that are not wanted made missing.
 
     A sample is kept from `start` to `end`, both in the units of `time`, and where `where` equals `equals`, or is true when there is no `equals`. A missing condition removes the sample. Without `time` the bounds are not applied.
+
+    Returns:
+        The trimmed signal.
+
     """
     values = values_of(signal)
     keep = np.ones(len(values), dtype=bool)
@@ -84,10 +86,13 @@ def trim(
 
 
 def combine(operator: str, signals: list[pl.Series]) -> pl.Series:
-    """
-    Whether all (`and`), any (`or`) or an odd number (`xor`) of the signals are true at each sample.
+    """Whether all (`and`), any (`or`) or an odd number (`xor`) of the signals are true at each sample.
 
     A sample missing from any of them is missing from the result.
+
+    Returns:
+        The flags.
+
     """
     pairs = [_truth(signal) for signal in signals]
     truth = np.array([pair[0] for pair in pairs])

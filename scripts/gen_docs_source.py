@@ -1,5 +1,4 @@
-"""
-Writes the source of the documentation site into `src/mujoco_mojo/docs_source/`, so the package can build the site itself (`mujoco-mojo docs build`) and ship the pages for people, programs and SensAI to read.
+"""Writes the source of the documentation site into `src/mujoco_mojo/docs_source/`, so the package can build the site itself (`mujoco-mojo docs build`) and ship the pages for people, programs and SensAI to read.
 
 The site is built from `mkdocs.yml` and the pages in `docs/`, none of which ship in a wheel. This script copies what the build needs and leaves the weight behind:
 
@@ -180,6 +179,7 @@ def write() -> tuple[list[Path], list[Path]]:
 
 
 def main(argv: list[str]) -> int:
+    """Writes the docs source bundled in the package, or checks that it is current."""
     try:
         if "--check" in argv:
             out_of_date = stale()

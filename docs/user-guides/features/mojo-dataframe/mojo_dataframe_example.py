@@ -1,5 +1,4 @@
-"""
-Type-checked source for every code example in `docs/user-guides/features/mojo-dataframe/mojo-dataframe.md`.
+"""Type-checked source for every code example in `docs/user-guides/features/mojo-dataframe/mojo-dataframe.md`.
 
 The documentation embeds these snippets directly via `pymdownx.snippets` section markers (`--8<-- [start:name]` / `--8<-- [end:name]`), so the examples shown to users are exactly the code that ruff and ty validate. Run it after the Monte Carlo example (`python -m mujoco_mojo.examples.boxes_and_springs.simulation`), whose `monte_carlo_study` folder it reads.
 """
@@ -20,6 +19,7 @@ from mujoco_mojo.utils.signal_metadata import ColumnMetadata
 
 
 def load() -> MojoDataFrame:
+    """Reads a trial's telemetry in the ways the guide shows."""
     # --8<-- [start:load]
     # every trial folder holds the telemetry its runtime script requested
     TELEMETRY = Path("monte_carlo_study/trials/trial_0/telemetry.parquet")
@@ -39,6 +39,7 @@ def load() -> MojoDataFrame:
 
 
 def select(df: MojoDataFrame) -> None:
+    """Selects columns by body and by partial name."""
     # --8<-- [start:select]
     # everything one body recorded, including its scalar channels such as
     # `Bodies/box1:ke_total`
@@ -61,6 +62,7 @@ def select(df: MojoDataFrame) -> None:
 
 
 def parse_names(df: MojoDataFrame) -> None:
+    """Splits a column name into its parts."""
     # --8<-- [start:column]
     column = Column.parse("Bodies/box1/xpos:x")
     print(column.category, column.subgroups, column.attr)  # Bodies ('box1', 'xpos') x
@@ -77,6 +79,7 @@ def parse_names(df: MojoDataFrame) -> None:
 
 
 def poses(df: MojoDataFrame) -> None:
+    """Reads poses from the telemetry."""
     # --8<-- [start:poses]
     # the pose of a site or body at one row, as a `PoseQuat`
     pose = df.mojo.pose_at(0, "Sites/box1_rot_site")
@@ -89,6 +92,7 @@ def poses(df: MojoDataFrame) -> None:
 
 
 def discover(df: MojoDataFrame) -> None:
+    """Lists the signals the telemetry holds."""
     TELEMETRY = Path("monte_carlo_study/trials/trial_0/telemetry.parquet")
     # --8<-- [start:discover]
 
@@ -111,6 +115,7 @@ def discover(df: MojoDataFrame) -> None:
 
 
 def units(df: MojoDataFrame) -> MojoDataFrame:
+    """Converts the telemetry to another unit system."""
     # --8<-- [start:units]
     TELEMETRY = Path("monte_carlo_study/trials/trial_0/telemetry.parquet")
 
@@ -127,6 +132,7 @@ def units(df: MojoDataFrame) -> MojoDataFrame:
 
 
 def frames(df: MojoDataFrame) -> MojoDataFrame:
+    """Re-expresses the telemetry in a site's frame."""
     # --8<-- [start:frames]
     TELEMETRY = Path("monte_carlo_study/trials/trial_0/telemetry.parquet")
 
@@ -140,6 +146,7 @@ def frames(df: MojoDataFrame) -> MojoDataFrame:
 
 
 def enums() -> MojoDataFrame:
+    """Reads an enum signal back as its enum."""
     # --8<-- [start:enums]
     from enum import IntEnum
 
@@ -160,6 +167,7 @@ def enums() -> MojoDataFrame:
 
 
 def filters(df: MojoDataFrame) -> None:
+    """Smooths columns with a filter."""
     # --8<-- [start:filters]
     # one stack of filters for the columns you name
     smooth = df.mojo.with_filters(

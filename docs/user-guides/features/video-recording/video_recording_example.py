@@ -5,6 +5,8 @@ import tempfile
 from pathlib import Path
 
 # --8<-- [start:example]
+from typing import Any
+
 import numpy as np
 
 import mujoco_mojo as mojo
@@ -19,7 +21,7 @@ class Scene(mojo.UserData):
 
 
 # --8<-- [start:model]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
     assert mojo_model.mjcf.worldbody is None
     worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
@@ -93,9 +95,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model while recording video."""
     with runtime_manager as rm:
         scene = mojo_model.get_user_data(Scene)
         assert scene.camera.name

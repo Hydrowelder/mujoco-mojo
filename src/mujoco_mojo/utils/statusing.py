@@ -1,3 +1,5 @@
+"""The status of trials and jobs, as saved to disk."""
+
 from __future__ import annotations
 
 import getpass
@@ -224,10 +226,13 @@ class MetricResult(MojoBaseModel):
 def average_metrics(
     evaluations: Sequence[Sequence[MetricResult]],
 ) -> list[MetricResult]:
-    """
-    The metrics of a trial that was evaluated several times, one result for each metric named in `evaluations`, whose value is the mean of the evaluations that gave one.
+    """The metrics of a trial that was evaluated several times, one result for each metric named in `evaluations`, whose value is the mean of the evaluations that gave one.
 
     The last evaluation that has the metric gives the rest, such as its unit, limits and direction. The verdict is left to the mean, since an evaluation's own says nothing of it. A metric no evaluation gave a number for stays as the last one had it.
+
+    Returns:
+        The averaged metrics.
+
     """
     averaged: list[MetricResult] = []
     for name in dict.fromkeys(
@@ -265,10 +270,13 @@ def combine_requirements(
     evaluations: Sequence[Sequence[RequirementResult]],
     metrics: Sequence[MetricResult],
 ) -> list[RequirementResult]:
-    """
-    The requirements of a trial that was evaluated several times, one result for each requirement named in `evaluations`.
+    """The requirements of a trial that was evaluated several times, one result for each requirement named in `evaluations`.
 
     A metric's limits are judged on its mean in `metrics`, the averaged results. Any other requirement passes when it passed in every evaluation.
+
+    Returns:
+        The combined requirements.
+
     """
     judged = {metric.name: metric for metric in metrics if metric.passed is not None}
     combined: list[RequirementResult] = []
@@ -305,6 +313,8 @@ def combine_requirements(
 
 
 class StepStatus(MojoBaseModel):
+    """The timing of one step of a trial."""
+
     started: datetime | None = None
     """Time the step started.
 
@@ -325,20 +335,32 @@ class StepStatus(MojoBaseModel):
 
 class TimelineBin(TypedDict):
     t: float
+    """The time the bin starts."""
     label: str
+    """The bin's label."""
     n_success: int
+    """Trials that succeeded."""
     n_failed: int
+    """Trials that failed."""
     n_error: int
+    """Trials that errored."""
     n_running: int
+    """Trials running."""
     n_pending: int
+    """Trials not yet started."""
 
 
 class RequirementSummary(TypedDict):
     name: str
+    """The requirement's name."""
     n_passed: int
+    """Trials that passed it."""
     n_failed: int
+    """Trials that failed it."""
     n_trials: int
+    """Trials with a verdict."""
     pass_rate: float
+    """The share that passed."""
 
 
 class TrialStatus(MojoBaseModel):
@@ -405,6 +427,7 @@ class TrialStatus(MojoBaseModel):
 
     @contextmanager
     def record_step(self, step_name: Step) -> Generator[None, Any, None]:
+        """Times a step and records it in the status."""
         # get the current step to update
         self.step = step_name
 
@@ -514,8 +537,7 @@ def describe_kwargs(kwargs: Mapping[str, object]) -> dict[str, Any]:
 
 
 class JobStatus(MojoBaseModel):
-    """
-    Orchestrates the global state of a job.
+    """Orchestrates the global state of a job.
 
     This class acts as a cache and aggregator for the individual TrialStatus files on disk. It provides high-level metrics needed for dashboards and job resumption.
     """
@@ -570,6 +592,7 @@ class JobStatus(MojoBaseModel):
     """Time the job spent running in the runs before this one, which a resumed job takes over from the file it replaces (`continue_from_file`), so the total is not lost when the file is rewritten."""
 
     average_trial_duration: timedelta = Field(default=timedelta(0))
+    """The mean duration of a finished trial."""
 
     generator: tuple[str, Path | None, int | None]
     """What generator was used. Name of runtime, Path to the runtime, and linenumber."""
@@ -632,6 +655,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def n_remaining(self) -> int:
+        """Trials still to finish."""
         return self.n_trial - self.n_done
 
     def clear_cache(self) -> None:
@@ -685,10 +709,13 @@ class JobStatus(MojoBaseModel):
         return max(timedelta(0), max(ends) - min(starts))
 
     def reload_if_new_run(self) -> JobStatus | None:
-        """
-        Checks `workdir/JOB_STATUS_FNAME` for a `run_id` different from this instance's.
+        """Checks `workdir/JOB_STATUS_FNAME` for a `run_id` different from this instance's.
 
-        If the user reran their analysis (e.g. after deleting the workdir), the file on disk now belongs to a different run and this instance's cached state (trial cache, trial_nums, generator, etc.) is stale. Returns a freshly-loaded `JobStatus` for the new run if so, or `None` if the file is missing, unreadable, or still belongs to this run.
+        If the user reran their analysis (e.g. after deleting the workdir), the file on disk now belongs to a different run and this instance's cached state (trial cache, trial_nums, generator, etc.) is stale.
+
+        Returns:
+            A freshly-loaded `JobStatus` for the new run if so, or `None` if the file is missing, unreadable, or still belongs to this run.
+
         """
         path = self.workdir / JOB_STATUS_FNAME
         if not path.exists():
@@ -710,6 +737,7 @@ class JobStatus(MojoBaseModel):
         return self._cache.get(trial_num)
 
     def trial_num_to_path(self, trial_num: int) -> Path:
+        """The folder of a trial."""
         return self.workdir / "trials" / f"trial_{trial_num:{self.padding_style}}"
 
     def record_generation(self, trial_num: int, generation: int) -> None:
@@ -759,8 +787,7 @@ class JobStatus(MojoBaseModel):
         persist: bool = True,
         start_from_trials: bool = False,
     ) -> None:
-        """
-        Scans the workdir to identify which trials still need execution, but only for runs not already in the cache (i.e., completed).
+        """Scans the workdir to identify which trials still need execution, but only for runs not already in the cache (i.e., completed).
 
         Args:
             n_proc: Number of worker threads used to scan trial status files.
@@ -849,8 +876,7 @@ class JobStatus(MojoBaseModel):
                 self.dump_to_path(self.workdir / JOB_STATUS_FNAME)
 
     def _move_start_to_first_trial(self) -> None:
-        """
-        Moves `start_time` forward to the earliest time any trial started a step, and takes the same amount off the stored `elapsed` so the two stay consistent.
+        """Moves `start_time` forward to the earliest time any trial started a step, and takes the same amount off the stored `elapsed` so the two stay consistent.
 
         A trial that started before the job file was created belongs to an earlier run of a resumed job, so it is ignored and the start never moves earlier. Nothing changes until a trial has started.
         """
@@ -883,6 +909,7 @@ class JobStatus(MojoBaseModel):
     def total_runtimes(
         self,
     ) -> dict[Literal["pending", "generating", "solving", "total"], float]:
+        """The time spent in each step over all trials."""
         totals: dict[Literal["pending", "generating", "solving", "total"], float] = {
             "pending": 0.0,
             "generating": 0.0,
@@ -917,13 +944,12 @@ class JobStatus(MojoBaseModel):
 
     @property
     def pending_trial_nums(self) -> list[int]:
-        """Returns trial numbers which are either missing or marked as incomplete."""
+        """Trial numbers which are either missing or marked as incomplete."""
         return self.get_trial_nums_with_status(Completion.INCOMPLETE)
 
     @property
     def time_remaining_wall_clock(self) -> timedelta:
-        """
-        Calculates the estimated time ramianing based on elapsed wall-clock time.
+        """Calculates the estimated time ramianing based on elapsed wall-clock time.
 
         For simulations which were not resumed, this property is more accurate than the time_remaining_average_success property.
         """
@@ -938,8 +964,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def time_remaining_average_success(self) -> timedelta:
-        """
-        Calculates the estimated time remaining based on the average completed-trial duration (successes and requirement failures; errored trials are excluded).
+        """Calculates the estimated time remaining based on the average completed-trial duration (successes and requirement failures; errored trials are excluded).
 
         For simulations which were resumed, this property is more accurate than the time_remaining_wall_clock property.
         """
@@ -962,8 +987,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def parallelism(self) -> float:
-        """
-        How many trials run at once, which turns one trial's average duration into the job's throughput and time remaining.
+        """How many trials run at once, which turns one trial's average duration into the job's throughput and time remaining.
 
         For a job whose trials are run by other processes, such as the array tasks of a SLURM job, `n_proc` means nothing: it is the local default unless the user happened to set it for something else, and how many tasks run at once is up to the scheduler and changes as the cluster fills and empties. So it is measured instead, as the average number of trials in flight since the job began (see `_measured_parallelism`), and is `n_proc` only until a trial has run.
 
@@ -978,10 +1002,13 @@ class JobStatus(MojoBaseModel):
         return measured
 
     def _measured_parallelism(self) -> float | None:
-        """
-        The average number of trials in flight since the job began, or `None` before any trial has run.
+        """The average number of trials in flight since the job began, or `None` before any trial has run.
 
         It is the time the trials spent running, each from its first step to its end (or to now if it has not ended), divided by how long the job has run: 20 trials that each ran for the whole of a 150 second job give 20. Only the part of a trial inside the job's span counts, so a trial from an earlier run of a resumed job does not. A finished job's span ends when it did, not now, so its value does not fade as time passes.
+
+        Returns:
+            The average, or `None`.
+
         """
         now = datetime.now(UTC)
         until = self.start_time + self.elapsed if self.is_done else now
@@ -1004,14 +1031,17 @@ class JobStatus(MojoBaseModel):
 
     @property
     def n_done(self) -> int:
+        """Trials finished, however they ended."""
         return self.n_success + self.n_failed + self.n_error
 
     @property
     def progress(self) -> float:
+        """The share of trials finished, from 0 to 1."""
         return min(max(0, self.n_done / self.n_trial), 1)
 
     @property
     def end_time(self) -> datetime:
+        """When the job ended, or is expected to."""
         if self.is_done:
             # job is done
             return self.start_time + self.elapsed
@@ -1031,6 +1061,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def success_rate(self) -> float:
+        """The share of finished trials that succeeded."""
         return self.n_success / self.n_done if self.n_done else 0
 
     @property
@@ -1043,6 +1074,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def n_success(self) -> int:
+        """Trials that succeeded."""
         return len(self.success_trial_nums)
 
     @property
@@ -1057,6 +1089,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def success_trial_nums(self) -> list[int]:
+        """The numbers of the trials that succeeded."""
         return self.get_trial_nums_with_status(Completion.SUCCESS)
 
     @computed_field
@@ -1109,6 +1142,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def is_done(self) -> bool:
+        """Whether every trial has finished."""
         return self.progress == 1
 
     @staticmethod
@@ -1117,6 +1151,7 @@ class JobStatus(MojoBaseModel):
 
     @property
     def local_tzabbr(self) -> str:
+        """The abbreviation of the local time zone."""
         name = self._utc_to_local(datetime.now(UTC)).tzname() or ""
 
         # If the name is long (Windows style), take the first letter of each word
@@ -1429,10 +1464,13 @@ class JobStatus(MojoBaseModel):
             logger.info(f"MuJoCo Mojo report generated at {report_path}")
 
     def completion_timeline(self, n_bins: int = 40) -> list[TimelineBin]:
-        """
-        Reconstructs cumulative outcome counts over the job's wall-clock life, for the monitor's stacked progress histogram.
+        """Reconstructs cumulative outcome counts over the job's wall-clock life, for the monitor's stacked progress histogram.
 
         Each trial's completion time is taken as the latest recorded step end (`started + elapsed`). A trial counts as "running" from the moment it began generating or solving until it ends, or until now if it has not ended, so a trial that has since finished still shows as running over the time it ran. Claimed-but-not-yet-started trials (only `pending.started` set) count as pending. The axis runs from job start to now if any trial is currently running, or to the last completion event if the job is idle/abandoned (so a stalled job doesn't render a flat tail stretching to now). For each of `n_bins` evenly spaced timestamps in that range, the bin reports how many trials had succeeded, failed requirements, errored, or were running at that time; everything else is pending.
+
+        Returns:
+            The bins, or an empty list if there is no span to show.
+
         """
         with self._lock:
             statuses = list(self._cache.values())

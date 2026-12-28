@@ -1,5 +1,4 @@
-"""
-A page, served to this machine only, that compares two sets of the Dojo screenshots, A and B. A set is the pictures in the docs, the pictures in any commit, or a run saved under a name, so a change to the Dojo can be checked without committing anything: save a run, make the change, take another and compare the two.
+"""A page, served to this machine only, that compares two sets of the Dojo screenshots, A and B. A set is the pictures in the docs, the pictures in any commit, or a run saved under a name, so a change to the Dojo can be checked without committing anything: save a run, make the change, take another and compare the two.
 
 From the page a shot can be taken again into a set, the picture of a set can be put into the docs, and new runs can be taken or saved. Runs are kept with the screenshot script's other cached files, outside the repository.
 
@@ -61,14 +60,18 @@ class Library(BaseModel):
     root: Path
     """The repository, whose `docs` pages say which pictures are which."""
     assets: Path
+    """The folder of the docs' own pictures."""
     runs: Path
+    """The folder of the saved runs."""
 
 
 class Pair(BaseModel):
     """How a shot's picture in one theme compares between A and B."""
 
     shot: str
+    """The name of the shot."""
     theme: str
+    """The theme the picture is in."""
     missing: Literal["", "a", "b"] = ""
     """The side that has no picture, when one does not."""
     levels: list[int] = []
@@ -79,25 +82,40 @@ class Job(BaseModel):
     """The shots being taken or last taken."""
 
     label: str = ""
+    """What is being taken."""
     running: bool = False
+    """Whether shots are being taken now."""
     done: int = 0
+    """How many pictures have been written."""
     total: int = 0
     """How many pictures the job writes, or 0 when that cannot be counted as it goes."""
     failures: list[str] = []
+    """What went wrong with each shot that failed."""
 
 
 class TakeRequest(BaseModel):
+    """A request to take shots."""
+
     into: str
+    """The run to write the pictures into."""
     shot: str | None = None
+    """The one shot to take, or all of them."""
 
 
 class SaveRequest(BaseModel):
+    """A request to save the docs' pictures as a run."""
+
     run: str
+    """The name of the run."""
 
 
 class UseRequest(BaseModel):
+    """A request to put a run's picture into the docs."""
+
     source: str
+    """The run to take the picture from."""
     shot: str
+    """The shot whose picture is used."""
 
 
 def figures(text: str) -> dict[tuple[str, str], str]:
@@ -177,6 +195,7 @@ def reader(library: Library, name: str) -> Reader:
 
 
 def is_jpeg(picture: bytes) -> bool:
+    """Whether the picture's bytes are a JPEG."""
     return picture.startswith(b"\xff\xd8")
 
 
@@ -402,6 +421,7 @@ def create_app(library: Library, take: Take = take_shots) -> FastAPI:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Serves the comparison page and returns the exit code."""
     parser = argparse.ArgumentParser(
         description="Compare two sets of the Dojo screenshots in a browser."
     )

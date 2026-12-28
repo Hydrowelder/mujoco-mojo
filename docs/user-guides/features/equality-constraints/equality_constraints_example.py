@@ -4,6 +4,8 @@ import tempfile
 from pathlib import Path
 
 # --8<-- [start:example]
+from typing import Any
+
 import numpy as np
 
 import mujoco_mojo as mojo
@@ -19,7 +21,7 @@ class Scene(mojo.UserData):
 
 
 # --8<-- [start:model]
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """A ball above a fixed hook, and a weld that can catch the ball on the hook."""
     worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
 
@@ -68,9 +70,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model while watching the constrained bodies."""
     with runtime_manager as rm:
         scene = mojo_model.get_user_data(Scene)
 
@@ -110,7 +113,7 @@ def record_clip(path: Path) -> None:
     """Films the example from the side at half speed, with a label that says whether the weld is on, and saves it to `path`."""
 
     def generate_with_camera(
-        mojo_model: mojo.MojoModel, *args, **kwargs
+        mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
     ) -> mojo.MojoModel:
         mojo_model = generate(mojo_model, *args, **kwargs)
         assert mojo_model.mjcf.worldbody
@@ -133,8 +136,8 @@ def record_clip(path: Path) -> None:
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         scene = mojo_model.get_user_data(Scene)
 

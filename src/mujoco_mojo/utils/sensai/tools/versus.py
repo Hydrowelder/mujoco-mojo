@@ -21,8 +21,11 @@ class VersusChange(BaseModel):
     """A change's new state, how many trials it added, and how many pins it left out for want of room."""
 
     state: VersusState
+    """Versus mode after the change."""
     added: int = 0
+    """How many trials were added."""
     left_out: int = 0
+    """How many trials did not fit."""
 
 
 class VersusError(ValueError):
@@ -61,10 +64,16 @@ def change_versus(
     unpin: Iterable[int] = (),
     clear_pins: bool = False,
 ) -> VersusChange:
-    """
-    Applies a change to `state`: unpins and clears, sets the range, then adds pins lowest first while `room` trials remain.
+    """Applies a change to `state`: unpins and clears, sets the range, then adds pins lowest first while `room` trials remain.
 
     Pinning or setting a range turns versus mode on unless `enabled` says otherwise. A range that would add more than `room` is refused, since cutting it short picks a range nobody asked for; pins are cut short and the number left out is reported.
+
+    Returns:
+        The new state and counts.
+
+    Raises:
+        VersusError: If the change is refused.
+
     """
     pins = _non_negative("pin", pin)
     unpins = _non_negative("unpin", unpin)

@@ -1,8 +1,6 @@
-"""
-One-off script that cross-references the MJCF XML reference against the XMLModel
-subclasses implemented in mujoco_mojo. By default it fetches the latest reference
-directly from the MuJoCo docs; pass a local path to check against a specific copy
-instead (e.g. a pinned XMLreference.rst.txt).
+"""One-off script that cross-references the MJCF XML reference against the XMLModel subclasses implemented in mujoco_mojo.
+
+By default it fetches the latest reference directly from the MuJoCo docs; pass a local path to check against a specific copy instead (e.g. a pinned XMLreference.rst.txt).
 
 For every MJCF element it reports:
 - whether mujoco_mojo implements a class for it (matched by `tag`)
@@ -37,6 +35,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import importlib
 import inspect
 import math
 import re
@@ -101,17 +100,26 @@ ORIENTATION_COVERING_FIELDS = {"pose", "orientation"}
 
 @dataclass
 class SpecAttr:
+    """One attribute as the XML reference describes it."""
+
     description: str = ""
+    """The reference's description of the attribute."""
     # raw text trailing the first top-level comma in the `:at-val:` body, e.g.
     # '"0 0 1"', "optional", "required", or unparsed prose for the rare multi-clause cases
     default_raw: str = ""
+    """The default as the reference writes it, unparsed."""
 
 
 @dataclass
 class SpecElement:
+    """One element of the XML reference and its attributes."""
+
     name: str
+    """The element's XML tag."""
     description: str = ""
+    """The reference's description of the element."""
     attrs: dict[str, SpecAttr] = field(default_factory=dict)
+    """The element's attributes by name."""
 
 
 def _clean(text: str) -> str:
@@ -127,13 +135,11 @@ def _expand_names(raw_name: str) -> list[str]:
 
 
 def _parse_attr_default(val_text: str) -> str:
-    """
-    Splits an `:at-val:` body like `[false, true], "false"` or `real(3), "0 0 0"` into
-    its trailing default-value text, by finding the first top-level comma (ignoring
-    commas nested inside the type spec's brackets/parens, e.g. `[false, true]`).
+    """Splits an `:at-val:` body like `[false, true], "false"` or `real(3), "0 0 0"` into its trailing default-value text, by finding the first top-level comma (ignoring commas nested inside the type spec's brackets/parens, e.g. `[false, true]`).
 
-    Returns "" if no top-level comma is found (e.g. shared `:at:` lines whose `:at-val:`
-    is empty or absent).
+    Returns:
+        The default's text, or "" if no top-level comma is found (e.g. shared `:at:` lines whose `:at-val:` is empty or absent).
+
     """
     depth = 0
     for i, ch in enumerate(val_text):
@@ -147,6 +153,7 @@ def _parse_attr_default(val_text: str) -> str:
 
 
 def parse_spec(text: str) -> list[SpecElement]:
+    """Reads the elements and attributes out of the XML reference's text."""
     lines = text.splitlines()
     elements: list[SpecElement] = []
     # a header can expand to more than one name (e.g. "(world)body" -> "body" and
@@ -250,6 +257,7 @@ def parse_spec(text: str) -> list[SpecElement]:
 
 
 def merge_by_bare_name(elements: list[SpecElement]) -> dict[str, SpecElement]:
+    """Merges elements that share a tag into one entry per tag."""
     merged: dict[str, SpecElement] = {}
     for el in elements:
         bucket = merged.setdefault(el.name, SpecElement(name=el.name))
@@ -260,6 +268,7 @@ def merge_by_bare_name(elements: list[SpecElement]) -> dict[str, SpecElement]:
 
 
 def normalize_field_name(name: str) -> str:
+    """The XML name of a field, without the trailing underscore that avoids a Python keyword."""
     if name.endswith("_") and len(name) > 1:
         return name[:-1]
     return name
@@ -269,10 +278,12 @@ class IgnoreSet(set[str]):
     """The keys of one ignore category, which remembers the ones that were asked about and found, so an entry that never suppressed anything can be reported."""
 
     def __init__(self, keys: Iterable[str] = ()) -> None:
+        """Holds the ignored keys and tracks which of them were used."""
         super().__init__(keys)
         self.used: set[str] = set()
 
     def __contains__(self, key: object) -> bool:
+        """Whether a key is ignored, marking it as used when it is."""
         found = super().__contains__(key)
         if found and isinstance(key, str):
             self.used.add(key)
@@ -280,10 +291,13 @@ class IgnoreSet(set[str]):
 
 
 def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, IgnoreSet]:
-    """
-    Parses `mjcf_ignore.txt`-style lines of the form `<category>:<key>` into
-    {category: {key, ...}}. Blank lines and lines starting with `#` are skipped.
-    Missing file just means nothing is ignored.
+    """Parses `mjcf_ignore.txt`-style lines of the form `<category>:<key>` into {category: {key, ...}}.
+
+    Blank lines and lines starting with `#` are skipped. Missing file just means nothing is ignored.
+
+    Returns:
+        The ignored keys by category.
+
     """
     ignored: dict[str, IgnoreSet] = {}
     if not path.exists():
@@ -300,10 +314,13 @@ def load_ignore_file(path: Path = IGNORE_FILE) -> dict[str, IgnoreSet]:
 def unused_ignores(
     ignored: Mapping[str, IgnoreSet], categories: Iterable[str] | None = None
 ) -> list[str]:
-    """
-    The `<category>:<key>` entries that never suppressed a finding, so they can be deleted.
+    """The `<category>:<key>` entries that never suppressed a finding, so they can be deleted.
 
     Only categories whose checks have run mean anything, so pass those as `categories`.
+
+    Returns:
+        The entries, sorted.
+
     """
     wanted = set(categories) if categories is not None else None
     return sorted(
@@ -316,15 +333,17 @@ def unused_ignores(
 
 @functools.cache
 def _extract_field_docstrings(cls: type) -> dict[str, str]:
-    """
-    Parses the class's source to recover the bare string-literal "docstrings" this
-    project writes directly after each field assignment. These are a convention for
-    human/doc-tool readers only -- the interpreter discards them as statement
-    expressions, so they aren't reachable via normal runtime introspection.
+    """Parses the class's source to recover the bare string-literal "docstrings" this project writes directly after each field assignment.
+
+    These are a convention for human/doc-tool readers only -- the interpreter discards them as statement expressions, so they aren't reachable via normal runtime introspection.
 
     Only looks at `cls`'s own body; fields inherited from a base class (e.g. the
     `name`/`noise`/`cutoff`/... fields most sensor subclasses get from `SensorBase`)
     are not found here -- see `_field_docstrings_for_class` for the MRO-aware version.
+
+    Returns:
+        Each field's docstring by name, empty when the source cannot be read.
+
     """
     try:
         source = inspect.getsource(cls)
@@ -362,11 +381,13 @@ def _extract_field_docstrings(cls: type) -> dict[str, str]:
 
 
 def _field_docstrings_for_class(cls: type) -> dict[str, str]:
-    """
-    Merges `_extract_field_docstrings` across the whole MRO, so fields defined on a
-    base class (e.g. `SensorBase.name`) are attributed to every concrete subclass that
-    inherits them. Walking base-to-derived means a subclass's own docstring for a
-    field wins over an inherited one of the same name, if it redefines it.
+    """Merges `_extract_field_docstrings` across the whole MRO, so fields defined on a base class (e.g. `SensorBase.name`) are attributed to every concrete subclass that inherits them.
+
+    Walking base-to-derived means a subclass's own docstring for a field wins over an inherited one of the same name, if it redefines it.
+
+    Returns:
+        Each field's docstring by name.
+
     """
     docs: dict[str, str] = {}
     for base in reversed(cls.__mro__):
@@ -375,7 +396,9 @@ def _field_docstrings_for_class(cls: type) -> dict[str, str]:
 
 
 def collect_xml_model_classes() -> list[type[XMLModel]]:
-    import mujoco_mojo  # noqa: F401
+    """Every subclass of XMLModel that the package defines."""
+    # every class has to be defined before its subclasses can be listed
+    importlib.import_module("mujoco_mojo")
     from mujoco_mojo.mjcf.xml_model import XMLModel
 
     seen: set[type[XMLModel]] = set()
@@ -412,6 +435,7 @@ def _class_location(cls: type) -> str:
 
 
 def build_python_registry() -> dict[str, dict[str, Any]]:
+    """The attributes each XML tag has in Python."""
     registry: dict[str, dict[str, Any]] = {}
     for cls in collect_xml_model_classes():
         tag = getattr(cls, "tag", "")
@@ -458,18 +482,13 @@ def build_python_registry() -> dict[str, dict[str, Any]]:
 def _python_field_default(
     cls: type[XMLModel], field_name: str
 ) -> tuple[str, str | None]:
-    """
-    Classifies a Python field's default into ("required", None) when no default is
-    set, ("optional", None) when the default is None, ("composite", None) when the
-    default is a nested XMLModel (e.g. `pos: Pos = Pos(...)`, flattened into XML
-    attributes by a separate code path that's out of scope for this comparison),
-    ("discriminator", formatted_value) when the field is a single-value `Literal[...]`
-    (e.g. `type: Literal[GeomType.SPHERE]` on a discriminated geom subclass -- its
-    fixed value isn't meant to match the spec's generic default for the merged
-    element), or ("literal", formatted_value) otherwise, formatted the same way
-    `XMLModel.to_xml` formats it for the real XML output.
+    """Classifies a Python field's default into ("required", None) when no default is set, ("optional", None) when the default is None, ("composite", None) when the default is a nested XMLModel (e.g. `pos: Pos = Pos(...)`, flattened into XML attributes by a separate code path that's out of scope for this comparison), ("discriminator", formatted_value) when the field is a single-value `Literal[...]` (e.g. `type: Literal[GeomType.SPHERE]` on a discriminated geom subclass -- its fixed value isn't meant to match the spec's generic default for the merged element), or ("literal", formatted_value) otherwise, formatted the same way `XMLModel.to_xml` formats it for the real XML output.
 
     A name in `attributes` that is not a model field at all is a property that assembles its value from other fields (a mesh shape's `params`, for example). It has no default of its own to compare, so it is classified as ("property", None).
+
+    Returns:
+        `(kind, value)`, as described above.
+
     """
     from mujoco_mojo.mjcf.xml_model import XMLModel, _format_value
 
@@ -553,9 +572,7 @@ def _default_mismatch(
 
 
 def _spec_ranks(spec_el: SpecElement) -> dict[str, int]:
-    """
-    Where each attribute sits in the reference, by name. The `pose` and `orientation` fields stand for the group of position and orientation attributes, so they take the place of the first of those the element lists.
-    """
+    """Where each attribute sits in the reference, by name. The `pose` and `orientation` fields stand for the group of position and orientation attributes, so they take the place of the first of those the element lists."""
     ranks = {name: index for index, name in enumerate(spec_el.attrs)}
     group = {n: ranks[n] for n in ORIENTATION_GROUP if n in ranks}
     if group:
@@ -570,9 +587,7 @@ def _spec_ranks(spec_el: SpecElement) -> dict[str, int]:
 def _out_of_place(
     names: list[str], ranks: dict[str, int]
 ) -> tuple[list[str], list[str]]:
-    """
-    Compares the order of the names the reference also lists with the reference's own order. Returns the names that would have to move, which is as few as it takes to put the rest in order, and the names the reference lists in its order. Both are empty when nothing is out of place.
-    """
+    """Compares the order of the names the reference also lists with the reference's own order. Returns the names that would have to move, which is as few as it takes to put the rest in order, and the names the reference lists in its order. Both are empty when nothing is out of place."""
     shared = [n for n in names if n in ranks]
     # the longest run of names already in the reference's order stays where it is
     best: list[list[int]] = []
@@ -715,6 +730,7 @@ def find_child_gaps(
 
 
 def main() -> None:
+    """Compares the package with the XML reference and prints what differs."""
     if len(sys.argv) > 1:
         text = Path(sys.argv[1]).read_text(encoding="utf-8")
     else:

@@ -1,3 +1,5 @@
+"""The `<contact>` element of a flex."""
+
 from __future__ import annotations
 
 from copy import deepcopy

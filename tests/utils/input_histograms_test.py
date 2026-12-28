@@ -751,9 +751,9 @@ class TestBinsForEachInput:
         by_tag = {
             e.tags[0]: e.style.bins for e in of_type(records, trendify.HistogramEntry)
         }
-        assert by_tag[("inputs", "uncategorized", "drift")] == 3
+        assert by_tag["inputs", "uncategorized", "drift"] == 3
         # the other keeps the default, which is for the two trials the job has
-        assert by_tag[("inputs", "body", "mass")] == rice_bins(2)
+        assert by_tag["inputs", "body", "mass"] == rice_bins(2)
 
     @pytest.mark.parametrize("bins", [{"drift": 0}, {"drift": 4, "mass": -1}])
     def test_a_mapping_with_fewer_than_one_is_refused(

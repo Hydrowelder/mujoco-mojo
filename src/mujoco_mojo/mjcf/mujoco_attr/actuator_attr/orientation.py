@@ -1,3 +1,5 @@
+"""The `<orientation>` actuator."""
+
 from __future__ import annotations
 
 from typing import Literal, Self
@@ -22,8 +24,7 @@ __all__ = ["ActuatorOrientation"]
 
 
 class ActuatorOrientation(ActuatorBase):
-    """
-    This element creates an orientation servo: a geodesic PD controller on a relative orientation, targeting a ball joint or a site with a refsite. Unlike per-axis `position` servos, the servo acts jointly on the full orientation: the force is `kp * log(q^-1 q_target) - kv * omega`, exact for arbitrary axis combinations, with a unique equilibrium at every commanded orientation. The transmission has 3 force outputs; force, error and angular velocity are expressed in the child (joint or site) frame. The commanded orientation is given in the input` chart: an exponential-map vector (3 controls, the default) or a quaternion (4 controls). `forcerange` clamps the norm of the output torque, preserving its direction; the lower bound must be 0. Actuator sensors report one value per force output. The integrator variant, which stores the orientation setpoint in `act`, is available via `general` with `dyntype` "integrator" and is expmap-only.
+    """This element creates an orientation servo: a geodesic PD controller on a relative orientation, targeting a ball joint or a site with a refsite. Unlike per-axis `position` servos, the servo acts jointly on the full orientation: the force is `kp * log(q^-1 q_target) - kv * omega`, exact for arbitrary axis combinations, with a unique equilibrium at every commanded orientation. The transmission has 3 force outputs; force, error and angular velocity are expressed in the child (joint or site) frame. The commanded orientation is given in the input` chart: an exponential-map vector (3 controls, the default) or a quaternion (4 controls). `forcerange` clamps the norm of the output torque, preserving its direction; the lower bound must be 0. Actuator sensors report one value per force output. The integrator variant, which stores the orientation setpoint in `act`, is available via `general` with `dyntype` "integrator" and is expmap-only.
 
     The underlying general attributes are set as follows:
 
@@ -75,6 +76,7 @@ class ActuatorOrientation(ActuatorBase):
         "cranksite",
         "slidersite",
     )
+    """The fields that are not written to the XML."""
 
     ctrlrange: Vec2 = np.array((0, 0))
     """Range for clamping the control input, as described in `ctrlrange`. For this multi-input actuator, the same range limits are replicated and applied independently to each of the 3 (expmap) or 4 (quaternion) control inputs in the control block."""
@@ -96,8 +98,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def dyntype(self) -> Literal[DynType.NONE]:
-        """
-        Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
+        """Activation dynamics type for the actuator. The available dynamics types were already described in the Actuation model section. Repeating that description in somewhat different notation (corresponding to the mjModel and mjData fields involved).
 
         !!! note "Included for reference only"
         """
@@ -105,8 +106,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def gaintype(self) -> Literal[GainType.SO3]:
-        """
-        The gain and bias together determine the output of the force generation mechanism. For SO(3) transmissions the geodesic orientation error takes the place of length/velocity in the usual affine formula.
+        """The gain and bias together determine the output of the force generation mechanism. For SO(3) transmissions the geodesic orientation error takes the place of length/velocity in the usual affine formula.
 
         !!! note "Included for reference only"
         """
@@ -114,8 +114,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def biastype(self) -> Literal[BiasType.SO3]:
-        """
-        The gain and bias together determine the output of the force generation mechanism. For SO(3) transmissions the geodesic orientation error and angular velocity take the place of length/velocity in the usual affine formula.
+        """The gain and bias together determine the output of the force generation mechanism. For SO(3) transmissions the geodesic orientation error and angular velocity take the place of length/velocity in the usual affine formula.
 
         !!! note "Included for reference only"
         """
@@ -123,8 +122,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def dynprm(self) -> Vec3:
-        """
-        Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Activation dynamics parameters. The built-in activation types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -132,8 +130,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def gainprm(self) -> Vec3:
-        """
-        Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Gain parameters. The built-in gain types (except for muscle) use only the first parameter, but we provide additional parameters in case user callbacks implement a more elaborate model. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -141,8 +138,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @property
     def biasprm(self) -> Vec3:
-        """
-        Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
+        """Bias parameters. The affine bias type uses three parameters. The length of this array is not enforced by the parser, so the user can enter as many parameters as needed. These defaults are not compatible with muscle actuators; see muscle.
 
         !!! note "Included for reference only"
         """
@@ -150,6 +146,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @model_validator(mode="after")
     def validate_gains(self) -> Self:
+        """Rejects giving both `kv` and `dampratio`, or a negative value."""
         if self.kv != 0 and self.dampratio != 0:
             msg = "kv and dampratio are mutually exclusive"
             logger.error(msg)
@@ -158,6 +155,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @model_validator(mode="after")
     def validate_forcerange(self) -> Self:
+        """Requires the lower bound of the force range to be 0."""
         if self.forcerange[0] != 0:
             msg = "forcerange lower bound must be 0: forcerange clamps the torque norm, not a signed component."
             logger.error(msg)
@@ -166,6 +164,7 @@ class ActuatorOrientation(ActuatorBase):
 
     @model_validator(mode="after")
     def validate_transmission(self) -> Self:
+        """Requires exactly one of `joint` or `site`."""
         if sum(v is not None for v in (self.joint, self.site)) != 1:
             msg = "Exactly one of joint or site must be specified."
             logger.error(msg)

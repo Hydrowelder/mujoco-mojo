@@ -1,3 +1,5 @@
+"""Named colors and conversions between color formats."""
+
 import hashlib
 import re
 from enum import StrEnum
@@ -18,8 +20,7 @@ _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
 class Color(StrEnum):
-    """
-    Contains color aliases and converters to go between the various color formats. The color values are defined by the standard [Tailwind CSS](https://tailwindcss.com/docs/colors) color theme.
+    """Contains color aliases and converters to go between the various color formats. The color values are defined by the standard [Tailwind CSS](https://tailwindcss.com/docs/colors) color theme.
 
     MuJoCo uses a normalized rgba (all color channels clamped between 0 and 1). This enum defines with hex values, but they can be easily transformed with the provided methods (for example: `Color.WHITE.rgba`).
     """
@@ -271,10 +272,12 @@ class Color(StrEnum):
 
     @property
     def invisible(self) -> Vec4:
+        """The color fully transparent."""
         return self.with_alpha(0)
 
     @classmethod
     def random_rgba(cls) -> Vec4:
+        """A random opaque color."""
         return np.append((rng.random(3)), 1)
 
     @classmethod
@@ -287,8 +290,7 @@ class Color(StrEnum):
         mid: str | None = None,
         alpha: float = 1.0,
     ) -> Vec4:
-        """
-        Picks a color at a random point on the ramp from one color to another. The same arguments give the same color on every run, so give each thing to be colored its own `seed`.
+        """Picks a color at a random point on the ramp from one color to another. The same arguments give the same color on every run, so give each thing to be colored its own `seed`.
 
         Args:
             start (str): The color at one end of the ramp, as a `Color` or a hex code.
@@ -296,6 +298,9 @@ class Color(StrEnum):
             seed (str | int): What tells one pick from another, such as a geom's name.
             mid (str, optional): A color the ramp passes through halfway.
             alpha (float, optional): The opacity of the color picked. Defaults to 1.
+
+        Returns:
+            Vec4: The color.
 
         Example:
             ```python
@@ -315,11 +320,12 @@ class Color(StrEnum):
 
     @property
     def rgba(self) -> Vec4:
-        """Returns the normalized RGBA array for MuJoCo."""
+        """The normalized RGBA array for MuJoCo."""
         return Color.hex_to_rgba(self.value)
 
     @property
     def rgb(self) -> Vec3:
+        """The red, green and blue channels from 0 to 1."""
         return self.rgba[0:3]
 
     @classmethod
@@ -368,10 +374,14 @@ class Color(StrEnum):
 
     @classmethod
     def parse(cls, v: Any) -> str | None:
-        """
-        Normalizes arbitrary color input: `None`/`""` -> `None` (hidden/unset), a member name (case-insensitive) -> its canonical uppercase name, a `#rrggbb` hex code -> its canonical member name if that exact hex matches one, otherwise its uppercase hex form. Anything else raises `ValueError`.
+        """Normalizes arbitrary color input: `None`/`""` -> `None` (hidden/unset), a member name (case-insensitive) -> its canonical uppercase name, a `#rrggbb` hex code -> its canonical member name if that exact hex matches one, otherwise its uppercase hex form.
 
-        Returns a plain `str`, not a `Color`, since a caller (e.g. `VisualizationSettings`'s color fields) may need to store an arbitrary hex with no matching member, not just a member name - not every valid return value corresponds to an actual enum member.
+        Returns:
+            A plain `str`, not a `Color`, since a caller (e.g. `VisualizationSettings`'s color fields) may need to store an arbitrary hex with no matching member, not just a member name - not every valid return value corresponds to an actual enum member.
+
+        Raises:
+            ValueError: On anything else.
+
         """
         if v is None or v == "":
             return None

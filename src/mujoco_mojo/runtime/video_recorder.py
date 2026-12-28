@@ -1,3 +1,5 @@
+"""Recording a simulation to video."""
+
 from __future__ import annotations
 
 import shutil
@@ -59,8 +61,7 @@ _X264_PRESETS = (
 
 @dataclass
 class VideoRecorder:
-    """
-    Records a MuJoCo simulation to a video file.
+    """Records a MuJoCo simulation to a video file.
 
     Frames are captured at a fixed rate (`frame_rate`) relative to simulation time, not wall-clock time, so the output plays back at the exact rate specified regardless of how fast the simulation runs. The recorder skips `capture_frame` calls that fall between the interval boundaries, which prevents duplicate frames when the physics step is finer than 1/frame_rate.
 
@@ -406,8 +407,7 @@ class VideoRecorder:
         image_quality: int | None = None,
         lossless: bool = False,
     ) -> None:
-        """
-        Renders the current state and saves it as a single image to `path`, regardless of `recording_trigger` or `frame_rate` timing.
+        """Renders the current state and saves it as a single image to `path`, regardless of `recording_trigger` or `frame_rate` timing.
 
         The extension of `path` picks the format, from those Pillow can write. `.png`, `.bmp` and `.tif` keep every pixel. `.jpg`, `.webp` and `.avif` are smaller but lossy, and `.gif` is cut to 256 colors.
 
@@ -442,8 +442,7 @@ class VideoRecorder:
         logger.info(f"Snapshot saved to {path}")
 
     def save(self) -> None:
-        """
-        Finishes writing the video file.
+        """Finishes writing the video file.
 
         Supported formats:
         - `.mp4`: H.264 via ffmpeg; universally compatible.
@@ -593,8 +592,7 @@ class VideoRecorder:
             raise
 
     def close_renderer(self) -> None:
-        """
-        Releases the GL context held by the underlying MuJoCo renderer. Safe to call more than once.
+        """Releases the GL context held by the underlying MuJoCo renderer. Safe to call more than once.
 
         Call it from the thread that called `setup`: the renderer leaves its context current on that thread, and freeing it from another thread fails (on Windows, with a GLFW "context in use" error, and sometimes a crash).
         """
@@ -614,6 +612,7 @@ class VideoRecorder:
         self.close_renderer()
 
     def register_to_rm(self, runtime_manager: RuntimeManager | None = None) -> Self:
+        """Adds the recorder to a runtime manager, the current one by default."""
         from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 
         (runtime_manager or RuntimeManager.current()).add_video_recorder(self)

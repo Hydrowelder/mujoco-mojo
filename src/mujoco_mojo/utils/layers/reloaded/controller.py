@@ -1,3 +1,5 @@
+"""The commands of a Reloaded session and the state behind them."""
+
 import math
 import threading
 import time
@@ -237,20 +239,31 @@ def _words(command: str) -> str:
 
 
 class RunState(StrEnum):
+    """Whether a run is going."""
+
     IDLE = "idle"
+    """No run is going."""
     RUNNING = "running"
+    """A run is stepping."""
     PAUSED = "paused"
+    """A run is paused."""
     STOPPING = "stopping"
+    """A run has been asked to stop."""
 
 
 class Outcome(StrEnum):
     """How the most recent job ended."""
 
     SUCCESS = "success"
+    """The run ended normally."""
     SATISFIED = "satisfied"
+    """The run ended because its requirements were met."""
     TERMINATED = "terminated"
+    """A requirement ended the run."""
     STOPPED = "stopped"
+    """The user stopped the run."""
     FAILED = "failed"
+    """The run raised an error."""
     UNMET = "requirements failed"
     """The run finished, or a requirement ended it early, but a requirement failed."""
 
@@ -274,6 +287,7 @@ class ArgumentView:
     """One argument passed to the generator and the runtime, as the arguments pane lists it."""
 
     key: ArgumentKey
+    """Which argument it is."""
     value: str
     """The value's `repr`, which editing starts from. A literal's reads back as the same value."""
     type_name: str
@@ -283,6 +297,7 @@ class ArgumentView:
 
     @classmethod
     def of(cls, key: ArgumentKey, value: Any) -> "ArgumentView":
+        """The view of an argument's value."""
         return cls(key, repr(value), type_name(value), tuple(value_tokens(value)))
 
 
@@ -303,6 +318,7 @@ class FunctionView:
     """One of the session's functions, as the functions pane lists it."""
 
     role: FunctionRole
+    """Which of the session's functions it is."""
     path: str | None
     """The function's import path. `None` for a runtime or objective the session has none of, and for the generator of a session loaded from a saved config."""
     editable: bool
@@ -323,6 +339,7 @@ class NamedValueView:
     """One named value of the last model, as the values pane lists it, with the details its author gave it."""
 
     name: str
+    """The value's name."""
     value: str
     """The value as it is typed, which editing starts from: one number as itself, and an array as a list."""
     tokens: tuple[ValueToken, ...]
@@ -330,15 +347,19 @@ class NamedValueView:
     unit: str
     """The unit the value is in, the model's base unit for its quantity, or empty for none."""
     origin: ValueOrigin
+    """Where the value came from."""
     category: str
     """The group it was given, such as `Mass Property`, which the values pane makes a table of."""
     display_name: str | None = None
+    """The name shown in place of `name`."""
     source: str | None = None
     """Where the value comes from, such as a paper or a datasheet."""
     comment: str = ""
+    """The comment on the value."""
 
     @classmethod
     def of(cls, named: "NamedValue[NDArray]", origin: ValueOrigin) -> "NamedValueView":
+        """The view of a named value."""
         value = shown_value(named.stored_value)
         return cls(
             name=str(named.name),
@@ -364,15 +385,19 @@ class RequirementView:
     """One requirement, as the requirements pane lists it: where it stands while a run goes on, and its verdict once the run ends."""
 
     name: str
+    """The requirement's name."""
     check: str
     """When it is checked, such as `every 10 steps` or `end of run`."""
     verdict: RequirementVerdict
+    """Where the requirement stands."""
     at: float | None
     """The simulation time the verdict is from, or `None` without one."""
     message: str
+    """The message of its latest check."""
 
     @staticmethod
     def check_label(every: int | None) -> str:
+        """How often the requirement is checked, in words."""
         if every is None:
             return "end of run"
         return "every step" if every == 1 else f"every {every} steps"
@@ -411,14 +436,23 @@ class ControllerStatus:
     """Snapshot of everything the terminal UI shows about the session."""
 
     state: RunState
+    """Whether a run is going."""
     last_command: str
+    """The command an empty line repeats."""
     seed: int | None
+    """The seed of the random draws."""
     trial_num: int
+    """The trial number."""
     playback_speed: float
+    """How fast a run plays."""
     watch: bool
+    """Whether files are watched for changes."""
     record: bool
+    """Whether runs are recorded."""
     last_duration: float | None
+    """How long the last run took."""
     last_outcome: Outcome | None
+    """How the last run ended."""
     last_detail: str | None = None
     """What the most recent run's outcome was about: the error that failed it, or the requirement that ended it early."""
     key: str | None = None
@@ -484,10 +518,13 @@ def score_line(score: float, prior: float | None) -> str:
 
 
 def key_options(status: ControllerStatus) -> list[tuple[str, str]]:
-    """
-    The choices of a key picker, as (label, value) pairs whose value is what follows `key` in the command.
+    """The choices of a key picker, as (label, value) pairs whose value is what follows `key` in the command.
 
     `none` comes first, for the model's initial key (or its default state when no key is initial), then each key of the last model built, labeled with its number. The chosen key is added at the end when that model does not have it, so a picker can always show what is chosen.
+
+    Returns:
+        The choices.
+
     """
 
     def numbered(index: int, name: str) -> str:
@@ -548,6 +585,7 @@ class LogEvent:
     """A line for the log pane."""
 
     message: str
+    """The line to log."""
     markup: bool = True
     """Whether `message` is rich markup (the default) or plain text."""
     problem: bool = False
@@ -556,7 +594,10 @@ class LogEvent:
 
 @dataclass(frozen=True)
 class StatusEvent:
+    """The controller's state changed."""
+
     status: ControllerStatus
+    """The new state."""
 
 
 Pane = Literal["log", "sensai", "functions", "args", "values", "requirements"]
@@ -577,6 +618,7 @@ class ShowPaneEvent:
     """Show `pane` in the terminal UI's pane, in place of the other one."""
 
     pane: Pane
+    """The pane to show."""
 
 
 @dataclass(frozen=True)
@@ -601,6 +643,7 @@ class SensAIStreamEvent:
     """A piece of SensAI's answer as the model writes it, for the terminal UI to show before the answer is done, or None once it is over: what was shown of it and of SensAI's progress gives way to the whole answer, or to why there is none, which follows."""
 
     text: str | None
+    """A piece of the answer, or none when it has ended."""
 
 
 @dataclass(frozen=True)
@@ -608,6 +651,7 @@ class SensAIProgressEvent:
     """What SensAI is doing while it works out an answer, such as a search of the docs or a page it reads, for the terminal UI to show until the answer comes."""
 
     label: str
+    """What the agent is doing."""
 
 
 @dataclass(frozen=True)
@@ -625,6 +669,7 @@ class SensAIBusyEvent:
     """SensAI started or finished working on an answer or a summary, for the terminal UI to offer to stop it meanwhile."""
 
     busy: bool
+    """Whether SensAI is working."""
 
 
 @dataclass(frozen=True)
@@ -657,37 +702,67 @@ class ReloadedSession(Protocol):
     """The slice of `MojoReloaded` the controller reads, writes, and calls."""
 
     runtime: str | None
+    """The path of the runtime function."""
     workdir: Path
+    """The working directory."""
     seed: int | None
+    """The seed of the random draws."""
     trial_num: int
+    """The trial number."""
     watch: bool
+    """Whether files are watched for changes."""
     record: bool
+    """Whether runs are recorded."""
     playback_speed: float
+    """How fast a run plays."""
     stop_event: threading.Event
+    """Set to stop the run."""
     run_control: rt.RunControl
+    """Pauses and steps the run."""
     output_sink: Callable[[str], None] | None
+    """Where a run's output goes."""
     start_key: str | None
+    """The keyframe a run starts from."""
     overrides_path: Path | None
+    """The file of named values that override the model's."""
     key_names: tuple[str, ...]
+    """The keyframes of the model."""
     initial_key: str | None
+    """The keyframe the model starts from."""
     args: list[Any]
+    """The positional arguments of the functions."""
     kwargs: dict[str, Any]
+    """The keyword arguments of the functions."""
     generator: str | None
+    """The path of the generator function."""
     objective: str | None
+    """The path of the objective function."""
     pins: "dict[str, NamedValue[NDArray]]"
+    """Named values pinned for the next build."""
     named_values: "dict[str, NamedValue[NDArray]]"
+    """The named values of the last build."""
     file_overrides: frozenset[str]
+    """The names that the overrides file set."""
     requirement_results: "list[RequirementResult]"
+    """The requirement results of the last run."""
     metric_results: "list[MetricResult]"
+    """The metric results of the last run."""
     objective_score: float | None
+    """The score of the last run."""
 
-    def requirement_states(self) -> list[rt.RequirementState]: ...
+    def requirement_states(self) -> list[rt.RequirementState]:
+        """Where each requirement stands."""
+        ...
 
-    def set_function(self, role: FunctionRole, path: str | None) -> None: ...
+    def set_function(self, role: FunctionRole, path: str | None) -> None:
+        """Changes one of the session's functions."""
+        ...
 
     def generate_construct(
         self, use_runtime: bool, on_reload_callback: OnReloadCallback | None
-    ) -> MjState: ...
+    ) -> MjState:
+        """Builds the model and compiles it."""
+        ...
 
 
 def _discard(event: ControllerEvent) -> None:
@@ -710,8 +785,7 @@ def connection_lines(info: ConnectionInfo) -> list[str]:
 
 @dataclass(eq=False)
 class ReloadedController:
-    """
-    Holds the state of a Reloaded session and turns commands into jobs, without knowing how either is displayed.
+    """Holds the state of a Reloaded session and turns commands into jobs, without knowing how either is displayed.
 
     The terminal UI sends typed commands to `submit` and receives `ControllerEvent`s through the sink. The sink is called from whichever thread produced the event (the caller of `submit`, the job thread, or the file watcher), so it must be thread safe.
     """
@@ -752,6 +826,7 @@ class ReloadedController:
     )
 
     def __post_init__(self) -> None:
+        """Sets the command an empty line repeats."""
         self._last_command = "run" if self.session.runtime else "gen"
 
     @property
@@ -790,6 +865,7 @@ class ReloadedController:
             )
 
     def status(self) -> ControllerStatus:
+        """A snapshot of the controller's state."""
         with self._lock:
             return ControllerStatus(
                 state=self._state,
@@ -978,10 +1054,13 @@ class ReloadedController:
         return entries
 
     def describe(self, text: str) -> str:
-        """
-        Says in one very short plain sentence what submitting `text` would do right now.
+        """Says in one very short plain sentence what submitting `text` would do right now.
 
         It only reads the session's state and changes nothing, so the terminal UI can call it on every keystroke.
+
+        Returns:
+            The sentence.
+
         """
         raw = text.strip().lower()
         status = self.status()
@@ -1484,10 +1563,13 @@ class ReloadedController:
 
     @classmethod
     def is_command(cls, text: str) -> bool:
-        """
-        Whether `text` is one of Reloaded's commands, and not a question for SensAI. An empty line is not one.
+        """Whether `text` is one of Reloaded's commands, and not a question for SensAI. An empty line is not one.
 
         A command is known by its first word and whether it may take more: `seed abc` is the seed command with a bad number, and `help me` is not the help command.
+
+        Returns:
+            Whether it is a command.
+
         """
         if (
             cls.sensai_question(text) is not None
@@ -1546,8 +1628,7 @@ class ReloadedController:
             self._say("[dim]SensAI is not working on anything.[/dim]")
 
     def ask_sensai(self, question: str) -> None:
-        """
-        Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
+        """Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
 
         No question only shows the pane, `stop` stops what SensAI is working on, `compact` summarizes the conversation so far and `clear` starts a new one.
         """
@@ -1696,8 +1777,7 @@ class ReloadedController:
             self._log(_EXPLAIN_IS_NOT_AI)
 
     def run(self, arg: str = "") -> None:
-        """
-        Generates and runs the runtime, or carries a paused run on.
+        """Generates and runs the runtime, or carries a paused run on.
 
         `arg` is an optional speed followed by an optional target, as in `0.5`, `until time 3`, or `0.5 until step 500`. The speed is set first, so `run 0.5` is a run at half speed, and the run pauses itself when it reaches the target. For a run that is already going it only changes the speed or sets the target.
         """

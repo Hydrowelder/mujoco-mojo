@@ -151,11 +151,18 @@ exclude = ["typings"]
 exclude = ["*.md"]
 
 [tool.ruff.lint]
+# the DOC rules are all preview rules, and only the ones listed by code run
+preview = true
+explicit-preview-rules = true
 select = [
-    "ANN201",
-    "ANN202",
-    # "ANN",
+    "ANN",
     "D",
+    "DOC102", # documented parameter not in the signature
+    "DOC201", # missing Returns
+    "DOC202", # Returns on a function that returns nothing
+    "DOC402", # missing Yields
+    "DOC403", # Yields on a function that yields nothing
+    "DOC501", # missing Raises
     "RUF",
     "E",
     "F",
@@ -166,7 +173,6 @@ select = [
 
 ignore = [
     # modules
-    # "ANN", # flake8-annotations
     "COM", # flake8-commas
     "C90", # mccabe complexity
     "DJ",  # django
@@ -175,22 +181,7 @@ ignore = [
     "TID", # flake8-tidy-imports
 
     # specific rules
-    "D100",   # ignore missing docs
-    "D101",
-    "D102",
-    "D103",
-    "D104",
-    "D105",
-    "D106",
-    "D107",
-    "D200",
-    "D203",
-    "D205",
-    "D212",
-    "D400",
-    "D401",
-    "D404",
-    "D415",
+    "ANN401", # Any is often the right type, such as for passed-through kwargs
     "E402",   # false positives for local imports
     "E501",   # line too long
     "TRY003", # external messages in exceptions are too verbose
@@ -203,6 +194,9 @@ ignore = [
 # asserts are the intended form in tests, the guides' examples and the shipped examples
 # tests also run generated code and programs, and use made-up secrets, addresses and temp paths
 "tests/**" = [
+    "ANN",
+    "D1",   # no docstrings required, but the ones there are follow the style
+    "DOC",
     "S101",
     "S102",
     "S104",
@@ -218,6 +212,15 @@ ignore = [
 ]
 "docs/**" = ["S101"]
 "src/mujoco_mojo/examples/**" = ["S101"]
+# Typer prints a command's docstring as its --help, where these sections don't belong
+"src/mujoco_mojo/utils/layers/cli.py" = ["DOC201", "DOC501"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pydoclint]
+# a one-line docstring is not asked to repeat itself in a Returns or Raises section
+ignore-one-line-docstrings = true
 
 [tool.pyright]
 stubPath = "./typings"

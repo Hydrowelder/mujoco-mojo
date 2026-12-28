@@ -1,3 +1,5 @@
+"""The `<contact>` element."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -16,6 +18,7 @@ class Contact(XMLModel):
     tag = "contact"
 
     children = ("pairs", "excludes")
+    """The fields written as child elements."""
 
     pairs: list[Pair] = Field(default_factory=list, exclude_if=is_empty_list)
     """Pair elements assigned to Contact."""

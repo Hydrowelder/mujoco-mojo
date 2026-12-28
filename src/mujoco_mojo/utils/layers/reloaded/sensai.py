@@ -67,7 +67,9 @@ class Compacted:
     """A conversation summarized on request, and how full the context is with it."""
 
     history: list[ModelMessage]
+    """The conversation after summarizing."""
     context: ContextGauge
+    """How full the context is now."""
 
 
 class NoAnswer(Exception):
@@ -78,6 +80,7 @@ class Stopped(NoAnswer):
     """The question or summary was stopped before it was done."""
 
     def __init__(self, written: str = "") -> None:
+        """Keeps what had been written of the answer."""
         super().__init__("Stopped.")
         self.written = written
         """What the model had written of the answer by then."""
@@ -93,8 +96,10 @@ async def _until[T](work: Coroutine[Any, Any, T], stop: threading.Event | None) 
 
 
 def _ready() -> tuple[SensAISettings, FallbackModel]:
-    """
-    SensAI's settings and the models to ask, once it is sure there is something to ask.
+    """SensAI's settings and the models to ask, once it is sure there is something to ask.
+
+    Returns:
+        The settings and the model.
 
     Raises:
         NoAnswer: SensAI or its docs feature is off, or no model is set.
@@ -142,10 +147,12 @@ def ask(
     on_progress: Callable[[str], None] | None = None,
     stop: threading.Event | None = None,
 ) -> Answer:
-    """
-    Puts `question` to SensAI's docs agent and waits for the answer, so call it from a thread of its own. `history` is the conversation so far (an earlier `Answer.history`), which is sent along so a question can refer back to it, and summarized first when it fills `sensai.compact_at` of the context window. `on_text` is given the answer as the model writes it, a piece at a time and from the thread `ask` runs in, so it can be shown before it is done. `on_progress` is told what SensAI is doing before that, a line for each search and page it reads, from the same thread. Setting `stop` from another thread ends the wait.
+    """Puts `question` to SensAI's docs agent and waits for the answer, so call it from a thread of its own. `history` is the conversation so far (an earlier `Answer.history`), which is sent along so a question can refer back to it, and summarized first when it fills `sensai.compact_at` of the context window. `on_text` is given the answer as the model writes it, a piece at a time and from the thread `ask` runs in, so it can be shown before it is done. `on_progress` is told what SensAI is doing before that, a line for each search and page it reads, from the same thread. Setting `stop` from another thread ends the wait.
 
     Reloaded has no job, trial or plot for SensAI's other specialists to read, so the docs agent is the only one it has. It is asked directly and not through the Dojo's chat agent, which would spend a model request routing the question and another passing the answer on.
+
+    Returns:
+        The answer.
 
     Raises:
         Stopped: `stop` was set before the answer was done.
@@ -233,8 +240,10 @@ def _answering_model(messages: Sequence[ModelMessage]) -> str | None:
 def compact(
     history: Sequence[ModelMessage], stop: threading.Event | None = None
 ) -> Compacted:
-    """
-    Summarizes the conversation so far, all but its first question and its latest question and answer, and gives back what it goes on from. Call it from a thread of its own. Setting `stop` from another thread ends the wait.
+    """Summarizes the conversation so far, all but its first question and its latest question and answer, and gives back what it goes on from. Call it from a thread of its own. Setting `stop` from another thread ends the wait.
+
+    Returns:
+        The summarized conversation and its context gauge.
 
     Raises:
         Stopped: `stop` was set before the summary was done.

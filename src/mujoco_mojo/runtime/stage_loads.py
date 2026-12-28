@@ -1,5 +1,4 @@
-"""
-Loads that are evaluated at every stage of an RK4 step.
+"""Loads that are evaluated at every stage of an RK4 step.
 
 MuJoCo's RK4 integrator evaluates the model's own forces (joint damping, springs, contacts, actuators) at four states inside each step. A force written into `qfrc_applied` or `xfrc_applied` before `mj_step` is an input that MuJoCo holds fixed through all four, so a load that depends on position, velocity, or time is integrated with the first-order accuracy of an Euler step. `StagedLoads` makes a load see each stage's state instead, from the one hook MuJoCo calls at every stage, the control callback.
 
@@ -49,8 +48,7 @@ def _dispatch(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 
 @contextmanager
 def _on_each_stage(data: mujoco.MjData, handler: Callable[[], None]) -> Generator[None]:
-    """
-    Calls `handler` each time MuJoCo evaluates `data` while the block runs.
+    """Calls `handler` each time MuJoCo evaluates `data` while the block runs.
 
     The control callback is global to the process, so one dispatcher is installed for every simulation that is inside this block at once and each is found by the address of its data. The callback that was there is called as well and is put back when the last one leaves.
     """
@@ -89,8 +87,7 @@ class _Forces:
 
 @dataclass
 class StagedLoads:
-    """
-    Applies loads and steps the physics so that each load that is `evaluated_per_stage` sees the state of every RK4 stage.
+    """Applies loads and steps the physics so that each load that is `evaluated_per_stage` sees the state of every RK4 stage.
 
     Use `StagedLoads.of` to get one for a step. It is `None` when nothing needs it, which is every integrator but RK4 and any set of loads that are all sampled once per step.
     """
@@ -114,13 +111,16 @@ class StagedLoads:
     """How many times MuJoCo has evaluated the model in this step."""
 
     def __post_init__(self) -> None:
+        """Splits the loads into the held and the staged ones."""
         self.held = [load for load in self.loads if not load.evaluated_per_stage]
         self.staged = [load for load in self.loads if load.evaluated_per_stage]
 
     @classmethod
     def of(cls, state: MjState, loads: Sequence[Load]) -> Self | None:
-        """
-        The staged loads of a step, or `None` when the loads are applied once as always.
+        """The staged loads of a step, or `None` when the loads are applied once as always.
+
+        Returns:
+            The staged loads, or `None`.
 
         Raises:
             ValueError: The model disables actuation, where MuJoCo never calls the hook that evaluates the stages, so the loads would silently be held at the start of the step.
@@ -145,8 +145,7 @@ class StagedLoads:
             load.apply_load(state)
 
     def step(self) -> None:
-        """
-        Integrates one step, evaluating the staged loads at each stage after the first, then restores the forces to what `apply` wrote.
+        """Integrates one step, evaluating the staged loads at each stage after the first, then restores the forces to what `apply` wrote.
 
         Raises:
             RuntimeError: MuJoCo did not evaluate the model four times.

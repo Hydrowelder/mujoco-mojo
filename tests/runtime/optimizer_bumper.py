@@ -16,8 +16,7 @@ TRACKING_CAMERA_NAME = mojo.CameraName("tracker_cam")
 
 
 class Handoff(mojo.UserData):
-    """
-    This class exists to serve as a user defined interconnect between the generator and runtime function.
+    """This class exists to serve as a user defined interconnect between the generator and runtime function.
 
     It is here to allow encapsulation for defining MJCF elements, while retaining the simple ability to later use those definitions in the runtime.
     """

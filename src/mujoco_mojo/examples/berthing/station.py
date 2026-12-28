@@ -60,6 +60,7 @@ class Station(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the station to the model."""
         assert mojo_model.mjcf.worldbody  # for type hinting
 
         mojo_model.mjcf.assets.append(

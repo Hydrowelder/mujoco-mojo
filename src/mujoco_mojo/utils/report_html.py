@@ -49,8 +49,7 @@ def _alert(found: re.Match[str]) -> str:
 
 
 def render_report_html(markdown: str) -> str:
-    """
-    The whole page for a report written in markdown: its HTML with the Dojo's stylesheet and a small script inside, which follows the system's light or dark theme. The script (`report.ts`) turns the sections into the Dojo's expanders, and the progress bars and trial numbers into the Dojo's own, so a page with scripts off is still the plain report.
+    """The whole page for a report written in markdown: its HTML with the Dojo's stylesheet and a small script inside, which follows the system's light or dark theme. The script (`report.ts`) turns the sections into the Dojo's expanders, and the progress bars and trial numbers into the Dojo's own, so a page with scripts off is still the plain report.
 
     Args:
         markdown: The report, as `JobStatus.generate_report` writes it.

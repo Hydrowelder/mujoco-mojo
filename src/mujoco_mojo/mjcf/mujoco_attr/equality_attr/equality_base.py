@@ -1,3 +1,5 @@
+"""What every equality constraint has in common."""
+
 from abc import ABC
 from collections.abc import Mapping
 from typing import ClassVar
@@ -11,6 +13,8 @@ from mujoco_mojo.typing import EqualityName, Vec2, Vec5
 
 
 class EqualityBase(XMLModel, ABC):
+    """The base of the equality constraints."""
+
     tag = ""
 
     attributes = ("name", "class_", "active", "solref", "solimp")
@@ -38,8 +42,7 @@ class EqualityBase(XMLModel, ABC):
         return "site" if "site1" in attrs else "body"
 
     def set_active(self, mj_state: MjState, active: bool) -> None:
-        """
-        Sets the runtime activation state of the equality constraint.
+        """Sets the runtime activation state of the equality constraint.
 
         Args:
             mj_state: The paired MuJoCo model and data instance.

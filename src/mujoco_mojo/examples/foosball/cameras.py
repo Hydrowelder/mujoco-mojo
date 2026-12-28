@@ -1,3 +1,5 @@
+"""The cameras of the game's video and the sound of the motors."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -22,7 +24,9 @@ class MotorSounds:
     """The sound of the bars' motors on a video. A sound is made from how fast its servo moved, so the servos are listened to as the game goes and the audio is given to the recorder at the end."""
 
     recorder: rt.VideoRecorder
+    """The recorder the audio is given to."""
     bars: list[Bar]
+    """The bars whose servos are listened to."""
 
     _times: list[float] = field(default_factory=list, init=False)
     _speeds: list[np.ndarray] = field(default_factory=list, init=False)
@@ -74,11 +78,16 @@ class MotorSounds:
 
 
 class Cameras(mojo.UserData):
+    """The cameras the game is filmed with."""
+
     top_down: mojo.Camera
+    """The camera looking straight down at the table."""
     ball_camera: mojo.Camera
+    """The camera that follows the ball."""
 
     @classmethod
     def new(cls, table: Table, ball: Ball) -> Self:
+        """Adds the cameras to the model."""
         top_down = mojo.Camera(
             name=mojo.CameraName("top_down_camera"),
             pose=mojo.PoseQuat.look_at(

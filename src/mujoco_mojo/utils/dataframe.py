@@ -1,3 +1,5 @@
+"""Telemetry DataFrames and the `mojo` namespace on them."""
+
 from __future__ import annotations
 
 import json
@@ -91,10 +93,13 @@ def unit_conversion(
     target: UnitSystem,
     assume_source: UnitSystem | None = None,
 ) -> tuple[str, str] | None:
-    """
-    The conversion `with_unit_system` makes to a column with `metadata`: the unit its values are in, and the unit in `target` they become. The Dojo labels a column its display unit system converted with the second, so the label and the values agree.
+    """The conversion `with_unit_system` makes to a column with `metadata`: the unit its values are in, and the unit in `target` they become. The Dojo labels a column its display unit system converted with the second, so the label and the values agree.
 
     A column with a `unit` is converted from it. A column with only a `dimension` is converted when `assume_source` says which system it was recorded in. `None` means the column is left as it is: it has neither, its unit has no dimension (an angle, which a unit system has no unit for), or one of the systems leaves a dimension it needs unset.
+
+    Returns:
+        The unit the values are in and the unit they become, or `None`.
+
     """
     from mujoco_mojo.stochas import ureg
 
@@ -127,10 +132,13 @@ def unit_conversion(
 def origin_for_positions_only(
     f: AnyFilter, transform_type: TransformType | str | None
 ) -> AnyFilter:
-    """
-    Drops a rotation filter's frame origin unless the column is tagged as a position.
+    """Drops a rotation filter's frame origin unless the column is tagged as a position.
 
     The Dojo gives every series in a reference frame the same (quaternion, origin) pair, but only positions should be translated to the origin: velocities, forces and other free vectors are only rotated. Columns with no tag (older runs, custom signals, lab outputs) are treated as free vectors, which is the behavior before frames had an origin.
+
+    Returns:
+        `f`, or a copy of it with no frame origin.
+
     """
     if (
         isinstance(f, RotationFilter)
@@ -191,8 +199,8 @@ def _classify_quaternion_bases(
 
 
 class _MojoFrame(pl.DataFrame):
-    """
-    Internal implementation of MojoFrame to house static loaders.
+    """Internal implementation of MojoFrame to house static loaders.
+
     By using an underscored name, we avoid redeclaration errors later.
     """
 
@@ -225,9 +233,7 @@ class _MojoFrame(pl.DataFrame):
 
     @classmethod
     def from_pl(cls, df: pl.DataFrame) -> MojoDataFrame:
-        """
-        Converts a standard Polars DataFrame into a MojoFrame for the static analyzer.
-        """
+        """Converts a standard Polars DataFrame into a MojoFrame for the static analyzer."""
         return cast(MojoDataFrame, df)
 
     @classmethod
@@ -244,32 +250,80 @@ if TYPE_CHECKING:
     # 2. Polars methods (pl.DataFrame)
     # 3. namespace (MojoFrameProtocol)
     class MojoDataFrame(_MojoFrame):
-        """
-        A Polars `DataFrame` of telemetry, with Mojo's loaders for reading it back from a `telemetry.parquet` file and the `.mojo` namespace (see `MojoNamespace`) for selecting signals, poses, units and reference frames.
+        """A Polars `DataFrame` of telemetry, with Mojo's loaders for reading it back from a `telemetry.parquet` file and the `.mojo` namespace (see `MojoNamespace`) for selecting signals, poses, units and reference frames.
 
         Every Polars `DataFrame` has the namespace once `mujoco_mojo` is imported, and this class adds the loaders and type hints that keep the type through `select`, `filter`, `with_columns` and the rest.
         """
 
         @property
-        def mojo(self) -> MojoNamespace: ...
+        def mojo(self) -> MojoNamespace:
+            """The Mojo operations on this DataFrame."""
+            ...
 
         # override polars methods that return DataFrame so the type propagates
-        def select(self, *args: Any, **kwargs: Any) -> Self: ...
-        def filter(self, *args: Any, **kwargs: Any) -> Self: ...
-        def with_columns(self, *args: Any, **kwargs: Any) -> Self: ...
-        def sort(self, *args: Any, **kwargs: Any) -> Self: ...
-        def head(self, *args: Any, **kwargs: Any) -> Self: ...
-        def tail(self, *args: Any, **kwargs: Any) -> Self: ...
-        def limit(self, *args: Any, **kwargs: Any) -> Self: ...
-        def slice(self, *args: Any, **kwargs: Any) -> Self: ...
-        def rename(self, *args: Any, **kwargs: Any) -> Self: ...
-        def drop(self, *args: Any, **kwargs: Any) -> Self: ...
-        def drop_nulls(self, *args: Any, **kwargs: Any) -> Self: ...
-        def unique(self, *args: Any, **kwargs: Any) -> Self: ...
-        def sample(self, *args: Any, **kwargs: Any) -> Self: ...
-        def join(self, *args: Any, **kwargs: Any) -> Self: ...
-        def hstack(self, *args: Any, **kwargs: Any) -> Self: ...
-        def vstack(self, *args: Any, **kwargs: Any) -> Self: ...
+        def select(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `select`, keeping the Mojo type."""
+            ...
+
+        def filter(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `filter`, keeping the Mojo type."""
+            ...
+
+        def with_columns(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `with_columns`, keeping the Mojo type."""
+            ...
+
+        def sort(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `sort`, keeping the Mojo type."""
+            ...
+
+        def head(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `head`, keeping the Mojo type."""
+            ...
+
+        def tail(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `tail`, keeping the Mojo type."""
+            ...
+
+        def limit(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `limit`, keeping the Mojo type."""
+            ...
+
+        def slice(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `slice`, keeping the Mojo type."""
+            ...
+
+        def rename(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `rename`, keeping the Mojo type."""
+            ...
+
+        def drop(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `drop`, keeping the Mojo type."""
+            ...
+
+        def drop_nulls(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `drop_nulls`, keeping the Mojo type."""
+            ...
+
+        def unique(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `unique`, keeping the Mojo type."""
+            ...
+
+        def sample(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `sample`, keeping the Mojo type."""
+            ...
+
+        def join(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `join`, keeping the Mojo type."""
+            ...
+
+        def hstack(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `hstack`, keeping the Mojo type."""
+            ...
+
+        def vstack(self, *args: Any, **kwargs: Any) -> Self:
+            """Polars' `vstack`, keeping the Mojo type."""
+            ...
 else:
     # At runtime, it's just our internal class
     MojoDataFrame = _MojoFrame
@@ -292,13 +346,13 @@ class ColumnManifest(TypedDict):
 
 
 class MojoNamespace:
-    """
-    Enhanced Polars DataFrame for MuJoCo Mojo telemetry.
+    """Enhanced Polars DataFrame for MuJoCo Mojo telemetry.
 
     Supports hierarchical signal filtering and common physics transformations.
     """
 
-    def __init__(self, df: pl.DataFrame):
+    def __init__(self, df: pl.DataFrame) -> None:
+        """Wraps a DataFrame."""
         self._df = df
 
     @property
@@ -308,18 +362,20 @@ class MojoNamespace:
 
     @property
     def columns(self) -> list[Column]:
-        """
-        The frame's columns as parsed `Column`s (category, subgroups, and attr), in frame order. A column whose name does not follow the telemetry grammar (for example a Lab output with a free-form label) is left out.
+        """The frame's columns as parsed `Column`s (category, subgroups, and attr), in frame order. A column whose name does not follow the telemetry grammar (for example a Lab output with a free-form label) is left out.
 
         Parsing is cached per name, so this stays cheap for frames with thousands of columns.
         """
         return [c for name in self._df.columns if (c := _try_parse(name)) is not None]
 
     def select(self, *columns: Column | str) -> MojoDataFrame:
-        """
-        Keeps every column that is one of `columns` or lies beneath one, as decided by `Column.covers`. A string is parsed with `Column.parse`.
+        """Keeps every column that is one of `columns` or lies beneath one, as decided by `Column.covers`. A string is parsed with `Column.parse`.
 
         A partial column selects a subtree, so `select("Bodies/box1")` keeps `Bodies/box1/xpos:x` and `Bodies/box1:ke_trans`, while `select(Column(category="Bodies", attr="x"))` keeps every body's `:x` components. Names are matched as parts, never as patterns (each part is escaped), so an object name containing regex characters is matched literally.
+
+        Returns:
+            A frame of the columns kept, empty when no `columns` are given.
+
         """
         wanted = [Column.parse(c) if isinstance(c, str) else c for c in columns]
         if not wanted:
@@ -339,10 +395,13 @@ class MojoNamespace:
         pos_channel: str = "xpos",
         quat_channel: str = "quat",
     ) -> PoseQuat:
-        """
-        The pose of `source` (for example `Sites/A`) at row `index`.
+        """The pose of `source` (for example `Sites/A`) at row `index`.
 
         Reads only the seven pose columns of that one row, so the cost does not grow with the size of the frame. Raises a `ValueError` naming every missing column. For every row at once use `pose_arrays`.
+
+        Returns:
+            The pose at that row.
+
         """
         from mujoco_mojo.mjcf.pose import PoseQuat
 
@@ -366,10 +425,13 @@ class MojoNamespace:
         pos_channel: str = "xpos",
         quat_channel: str = "quat",
     ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        The pose of `source` over the whole frame as plain arrays: positions `(n_rows, 3)` and quaternions `(n_rows, 4)` in MJCF `w, x, y, z` order.
+        """The pose of `source` over the whole frame as plain arrays: positions `(n_rows, 3)` and quaternions `(n_rows, 4)` in MJCF `w, x, y, z` order.
 
         Prefer this over calling `pose_at` per row for a trajectory: it makes one array copy per group, where a per-row `PoseQuat` would validate a pydantic model for every row. Raises a `ValueError` naming every missing column.
+
+        Returns:
+            `(pos, quat)`, each with one row for each row of the frame.
+
         """
         pos_names, quat_names = pose_column_names(source, pos_channel, quat_channel)
         try:
@@ -395,11 +457,14 @@ class MojoNamespace:
         return _MojoFrame.from_pl(self._df.select(pl.col(rf"^[^/]+/{name}/.*$")))
 
     def select_channel(self, channel: str) -> MojoDataFrame:
-        """
-        Selects all components of a specific channel across any category.
+        """Selects all components of a specific channel across any category.
 
         Matches the logical 'folder' before the attribute separator.
         Example: 'xpos' matches 'Bodies/Hand/xpos:x' and 'Bodies/Hand/xpos:y'.
+
+        Returns:
+            A frame of the matching columns.
+
         """
         # Regex Breakdown:
         # ^.*/        -> Start and match any prefix ending in a slash (the path)
@@ -409,17 +474,23 @@ class MojoNamespace:
         return _MojoFrame.from_pl(self._df.select(pl.col(rf"^.*/{channel}(?::.*)?$")))
 
     def select_attribute(self, attr: str) -> MojoDataFrame:
-        """
-        Selects a specific attribute across all categories and objects.
+        """Selects a specific attribute across all categories and objects.
+
         Matches columns ending in ':attr' (e.g. attr='x' matches 'Bodies/racket/xpos:x' and 'Sensors/gyro/data:x').
+
+        Returns:
+            A frame of the matching columns.
+
         """
         return _MojoFrame.from_pl(self._df.select(pl.col(rf"^.*:{attr}$")))
 
     def select_path_part(self, part: str) -> MojoDataFrame:
-        """
-        Selects any column whose full path contains `part` as a substring, anywhere.
+        """Selects any column whose full path contains `part` as a substring, anywhere.
 
         Unlike the other `select_*` methods, this does not anchor to a specific position in the path (category, name, channel, or attribute) - it matches `part` wherever it appears.
+
+        Returns:
+            A frame of the matching columns.
 
         Example:
             `select_path_part("racket")` matches `Bodies/racket/xpos:x`, `Custom/MyGroup:racket`, and `Bodies/racket_arm/xpos:x`.
@@ -488,13 +559,15 @@ class MojoNamespace:
     def _get_base_map(
         self, extra_columns: list[str] | None = None
     ) -> dict[str, set[str]]:
-        """
-        Internal helper to group suffixes by their common prefixes.
+        """Internal helper to group suffixes by their common prefixes.
 
         Example:
             'Bodies/racket/xvelr:x', 'Bodies/racket/xvelr:y' -> {'Bodies/racket/xvelr': {'x', 'y'}}
 
         extra_columns are included in discovery but are not expected to exist in self._df.
+
+        Returns:
+            Each prefix mapped to its suffixes.
 
         """
         base_map: dict[str, set[str]] = {}
@@ -506,7 +579,7 @@ class MojoNamespace:
 
     @property
     def rotatable_bases(self) -> set[str]:
-        """Returns the unique base names for 3-component vectors (x, y, z)."""
+        """The unique base names for 3-component vectors (x, y, z)."""
         base_map = self._get_base_map()
         return {
             b
@@ -516,13 +589,13 @@ class MojoNamespace:
 
     @property
     def quaternion_bases(self) -> set[str]:
-        """Returns the unique base names for 4-component quaternions (w, x, y, z)."""
+        """The unique base names for 4-component quaternions (w, x, y, z)."""
         base_map = self._get_base_map()
         return {b for b, s in base_map.items() if {"w", "x", "y", "z"}.issubset(s)}
 
     @property
     def rotatable_columns(self) -> list[str]:
-        """Returns column names ending in `:x`, `:y`, or `:z` (excluding quaternions which end with `:w`)."""
+        """Column names ending in `:x`, `:y`, or `:z` (excluding quaternions which end with `:w`)."""
         expanded = []
         for base in self.rotatable_bases:
             expanded.extend([f"{base}:x", f"{base}:y", f"{base}:z"])
@@ -530,9 +603,7 @@ class MojoNamespace:
 
     @property
     def quaternion_columns(self) -> list[str]:
-        """
-        Returns all columns that form a full quaternion group. Specifically looks for columns ending with `quat:w`, `quat:x`, `quat:y`, `quat:z`.
-        """
+        """All columns that form a full quaternion group. Specifically looks for columns ending with `quat:w`, `quat:x`, `quat:y`, `quat:z`."""
         expanded = []
         for base in self.quaternion_bases:
             expanded.extend([f"{base}:w", f"{base}:x", f"{base}:y", f"{base}:z"])
@@ -580,8 +651,7 @@ class MojoNamespace:
         column_metadata: Mapping[str, ColumnMetadata] | None = None,
         assume_source: UnitSystem | None = None,
     ) -> MojoDataFrame:
-        """
-        Converts all columns with known units into the target unit system.
+        """Converts all columns with known units into the target unit system.
 
         For each column whose metadata carries a concrete `"unit"` key, applies a unit conversion from that stored unit into the equivalent unit in `target`. If `assume_source` is given, columns that only carry a `"dimension"` key (no concrete unit) are treated as if their source unit is the corresponding unit in `assume_source`, so they are converted too. A column whose unit has no dimension, such as an angle in degrees or radians, is left in the unit it was recorded in, since a unit system has no unit for it.
 
@@ -592,6 +662,9 @@ class MojoNamespace:
             path: Path to the parquet file to read column metadata from. Used when `column_metadata` is not passed directly.
             column_metadata: Pre-loaded metadata dict (from `MojoDataFrame.read_column_metadata()`). Takes precedence over `path`.
             assume_source: When set, columns with only a `"dimension"` tag (no `"unit"`) are converted as if they were expressed in the corresponding unit from this system.
+
+        Returns:
+            A frame with the converted columns. A column that fails to convert is left as it was.
 
         """
         from mujoco_mojo.utils.filters.filters import UnitFilter
@@ -630,8 +703,7 @@ class MojoNamespace:
         column_metadata: Mapping[str, ColumnMetadata] | None = None,
         invert: bool = True,
     ) -> MojoDataFrame:
-        """
-        Re-expresses every tagged point/vector/quaternion column in this frame relative to the frame defined by `origin_base` (position) and `quat_base` (orientation).
+        """Re-expresses every tagged point/vector/quaternion column in this frame relative to the frame defined by `origin_base` (position) and `quat_base` (orientation).
 
         Applies the correct transform per column by its declared `transform_type`: points are translated then rotated, vectors are rotated only, and quaternions are composed (`q' = q_b^-1 (x) q`). Every rotatable/quaternion column in the frame must be tagged (see `mujoco_mojo.utils.signal_metadata.TransformType`) or this raises - there is no untagged fallback, since guessing the wrong kind is exactly the silent-corruption bug this method exists to prevent.
 
@@ -676,8 +748,7 @@ class MojoNamespace:
         column_metadata: Mapping[str, ColumnMetadata] | None = None,
         strict: bool = False,
     ) -> MojoDataFrame:
-        """
-        Replaces the integer codes of every column that has an `enumeration_map` with their labels, as a `pl.Enum` column whose categories are ordered by code.
+        """Replaces the integer codes of every column that has an `enumeration_map` with their labels, as a `pl.Enum` column whose categories are ordered by code.
 
         Telemetry stores codes as floats, so a NaN, a null, a non-whole number, or a code missing from the map becomes null (the last raises instead with `strict=True`). The map itself stays in the metadata, so the Dojo and any later call can still read it.
 
@@ -766,8 +837,7 @@ class MojoNamespace:
         path: Path | str | None = None,
         column_metadata: Mapping[str, ColumnMetadata] | None = None,
     ) -> MojoDataFrame:
-        """
-        Applies specific filter stacks to mapped columns.
+        """Applies specific filter stacks to mapped columns.
 
         A filter that needs other columns, such as a rotation into a frame, a translation, or a derivative or integral with respect to another column, reads them from this frame as it was before any filter ran. A rotation's frame origin only moves a column tagged as a position (see `TransformType`), so pass `path` or `column_metadata` to give it the tags: with neither, every column is treated as a free vector and is only rotated. A filter whose `enabled` is False is skipped.
 
@@ -812,8 +882,7 @@ class MojoNamespace:
         path: Path | str | None = None,
         column_metadata: Mapping[str, ColumnMetadata] | None = None,
     ) -> MojoDataFrame:
-        """
-        Applies a sequential stack of filters to the specified or all numeric columns.
+        """Applies a sequential stack of filters to the specified or all numeric columns.
 
         Args:
             filters (list[AnyFilter]): List of Filter objects to apply in order (e.g., LowPass -> Derivative).

@@ -1,5 +1,4 @@
-"""
-mujoco_mojo is a collection of Python objects built to make working with MuJoCo via Python easier.
+"""mujoco_mojo is a collection of Python objects built to make working with MuJoCo via Python easier.
 
 It provides vast bindings for all MJCF XML schema objects, tools to convert to XML, run MuJoCo simulations, and more.
 
@@ -31,7 +30,9 @@ For ty, which finds a `.venv` in the project root on its own:
     extra-paths = ["typings"]
 """
 
-from mujoco_mojo.__about__ import __version__  # noqa: F401
+from typing import TYPE_CHECKING
+
+from mujoco_mojo.__about__ import __version__ as __version__
 
 from . import utils
 from .mj_state import MjState
@@ -314,8 +315,8 @@ from .typing import (
     GeomName,
     GeomType,
     GridLayoutStr,
+    HeadlightActive,
     HFieldName,
-    # HeadlightActive, # TODO: This will be enabled in a future update when it is relevant (11/6/26)
     Inertia,
     InertiaFromGeom,
     InertiaGroupRange,
@@ -377,6 +378,10 @@ from .typing import (
     Vec9,
     VecN,
 )
+
+# the imports above load these submodules, so this only names them for checkers
+if TYPE_CHECKING:
+    from . import mjcf, typing
 
 __all__ = [
     "NOMINAL_TRIAL_NUM",
@@ -515,7 +520,7 @@ __all__ = [
     "HField",
     "HFieldName",
     "HasPose",
-    # "HeadlightActive", # TODO: This will be enabled in a future update when it is relevant (11/6/26)
+    "HeadlightActive",
     "HypergeometricDistribution",
     "Inertia",
     "InertiaFromGeom",

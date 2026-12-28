@@ -1,3 +1,5 @@
+"""The model that the generator fills and the runtime reads."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -37,10 +39,13 @@ class MojoModel(MojoBaseModel, StochasBase):
 
     @property
     def trial_dir(self) -> Path:
-        """
-        Absolute path to this trial's workspace directory.
+        """Absolute path to this trial's workspace directory.
 
-        Set automatically after the generator runs. Available in runtime and objective functions. Raises `RuntimeError` if accessed inside the generator, where the directory has not yet been created.
+        Set automatically after the generator runs. Available in runtime and objective functions.
+
+        Raises:
+            RuntimeError: If accessed inside the generator, where the directory has not yet been created.
+
         """
         if self._trial_dir is None:
             raise RuntimeError(
@@ -66,8 +71,7 @@ class MojoModel(MojoBaseModel, StochasBase):
         return self.user_data
 
     def clear_unpickleable_data(self) -> None:
-        """
-        Clear unpickleable objects from the model tree before serialization.
+        """Clear unpickleable objects from the model tree before serialization.
 
         This walks through all geoms in the MJCF tree and clears cached collision managers and proximity queries that contain Cython objects which cannot be pickled for multiprocessing.
         """

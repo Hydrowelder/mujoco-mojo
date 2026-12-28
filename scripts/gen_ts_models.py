@@ -1,5 +1,4 @@
-"""
-Generate TypeScript types from the dojo's Pydantic models.
+"""Generate TypeScript types from the dojo's Pydantic models.
 
 Run from the repo root:
 
@@ -31,7 +30,7 @@ TS_LAB_CATALOG_OUT = TS_OUT.with_name("catalog.generated.ts")
 
 
 def _ref_name(ref: str) -> str:
-    """'#/$defs/FooBar' → 'FooBar'"""
+    """The model's name in a schema reference: '#/$defs/FooBar' → 'FooBar'."""
     return ref.rsplit("/", 1)[-1]
 
 
@@ -178,8 +177,7 @@ def _def_to_ts(
 def _top_level_interface(
     schema: dict[str, Any], defs: dict[str, Any], extra_unions: dict[str, str]
 ) -> str:
-    """
-    Generate the top-level model (PlotConfig) as an interface.
+    """Generate the top-level model (PlotConfig) as an interface.
 
     Every property is treated as required here, deliberately ignoring the
     schema's own "required" list (unlike _def_to_ts, used for nested $defs
@@ -199,6 +197,10 @@ def _top_level_interface(
     a newer field) already opts into that explicitly with Partial<PlotConfig>
     at the specific call site, rather than this base type being partial by
     default.
+
+    Returns:
+        The TypeScript interface.
+
     """
     name = schema.get("title", "PlotConfig")
     desc = schema.get("description", "")
@@ -216,6 +218,7 @@ def _top_level_interface(
 
 
 def main() -> None:
+    """Writes the TypeScript types generated from the Python models."""
     # Import inside main so sys.path manipulation is localised
     sys.path.insert(0, str(ROOT / "src"))
     from mujoco_mojo.utils.layers.dojo.plot_config import PLOT_COLORS, PlotConfig

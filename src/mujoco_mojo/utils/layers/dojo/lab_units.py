@@ -1,5 +1,4 @@
-"""
-The units of what a Signal Lab makes, worked out from the units of the signals it reads.
+"""The units of what a Signal Lab makes, worked out from the units of the signals it reads.
 
 Each node output is given a pint unit, only a dimension, or nothing when it cannot be told. No value is ever converted: a lab that adds `m` to `mm` adds the numbers, so its result has no unit, and that is reported.
 """
@@ -46,6 +45,7 @@ class Measure(BaseModel):
 
     @classmethod
     def of(cls, unit: Any) -> Measure:
+        """The measure of a unit."""
         return cls(unit=unit, dimensionality=unit.dimensionality)
 
     @property
@@ -60,6 +60,7 @@ class Measure(BaseModel):
 
     @property
     def text(self) -> str:
+        """The unit as written, else its dimension."""
         return self.unit_text or str(self.dimensionality)
 
 
@@ -350,10 +351,13 @@ def derive(
     metadata: Mapping[str, ColumnMetadata],
     template_inputs: Mapping[str, Measure | None] | None = None,
 ) -> tuple[dict[tuple[int, int], Measure | None], list[UnitWarning]]:
-    """
-    The measure of every node output of `graph`, by node id and output slot, and what did not agree.
+    """The measure of every node output of `graph`, by node id and output slot, and what did not agree.
 
     `template_inputs` gives the measures wired into the Template In nodes, by label, when `graph` is a template that another lab holds.
+
+    Returns:
+        The measures and the warnings.
+
     """
     measures: dict[tuple[int, int], Measure | None] = {}
     warnings: list[UnitWarning] = []

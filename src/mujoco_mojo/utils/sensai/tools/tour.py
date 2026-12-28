@@ -79,8 +79,11 @@ class TourStep(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
+    """The name of the control."""
     area: str = ""
+    """The area of the page that holds it."""
     say: str
+    """What the card says."""
     page: str = ""
     """The page it is on, when known. The browser opens that page first if it is on another."""
 
@@ -140,8 +143,10 @@ def describe_controls(controls: Sequence[PageControl]) -> str:
 
 
 def _find(controls: Sequence[PageControl], written: str) -> PageControl:
-    """
-    The control a model wrote, by its key or, when only one has it, by its name.
+    """The control a model wrote, by its key or, when only one has it, by its name.
+
+    Returns:
+        The control.
 
     Raises:
         ValueError: If there is no such control, or the name alone does not say which.
@@ -173,8 +178,10 @@ def _find(controls: Sequence[PageControl], written: str) -> PageControl:
 
 
 def _find_one(controls: Sequence[PageControl], written: str) -> tuple[PageControl, str]:
-    """
-    The control a model wrote and, when it is one of several alike, the ID of the one meant.
+    """The control a model wrote and, when it is one of several alike, the ID of the one meant.
+
+    Returns:
+        The control and the ID.
 
     Raises:
         ValueError: If there is no such control, a single control was given an ID, the ID is not one of those it has, or a trial's control was given no number.
@@ -215,8 +222,10 @@ def resolve_steps(
     names: Sequence[str],
     explanations: Sequence[str],
 ) -> list[TourStep]:
-    """
-    The tour a model asked for, checked against the page's controls.
+    """The tour a model asked for, checked against the page's controls.
+
+    Returns:
+        The steps.
 
     Raises:
         ValueError: With what to fix: the lists differ in length or are empty or too long, a control is not on the page, the first one cannot be seen yet, or every one only opens a panel that is open.

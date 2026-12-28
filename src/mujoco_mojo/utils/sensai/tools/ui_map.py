@@ -33,7 +33,9 @@ class Element(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tag: str
+    """The HTML tag."""
     attributes: dict[str, str]
+    """The tag's attributes."""
     parents: tuple[Element, ...] = ()
     """The elements it is inside, outermost first."""
 
@@ -143,7 +145,7 @@ def map_controls(html: str, page: str) -> list[PageControl]:
         # one written in the template, such as a setting's key; a trial's is bound to data
         item = element.own_and_above("data-tour-key")[-1:]
         if control is None:
-            found[(area, name)] = PageControl(
+            found[area, name] = PageControl(
                 name=name,
                 area=area,
                 about=f"{about}{whens}",
@@ -153,7 +155,7 @@ def map_controls(html: str, page: str) -> list[PageControl]:
                 entries=(area, name) in holders,
             )
         elif item and item[0] not in control.ids:
-            found[(area, name)] = control.model_copy(
+            found[area, name] = control.model_copy(
                 update={"ids": (*control.ids, *item)}
             )
     return list(found.values())
@@ -181,7 +183,7 @@ def with_ui_map(controls: Sequence[PageControl], page: str | None) -> list[PageC
         for control in map_controls(html, mapped):
             at = listed.get((control.area, control.name))
             if at is None:
-                listed[(control.area, control.name)] = len(found)
+                listed[control.area, control.name] = len(found)
                 found.append(control)
             elif mapped == page:
                 found[at] = found[at].model_copy(

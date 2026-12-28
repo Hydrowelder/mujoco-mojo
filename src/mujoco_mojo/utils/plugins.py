@@ -1,5 +1,4 @@
-"""
-What a model asks of MuJoCo's engine plugins, so a trial that is run again can be matched to the plugin it used.
+"""What a model asks of MuJoCo's engine plugins, so a trial that is run again can be matched to the plugin it used.
 
 The XML names a plugin by its identifier (`mujoco.sdf.torus`), not by the library that provides it, and MuJoCo has no call that says which library registered an identifier. What can be told is which libraries and packages were there to provide it, and their versions, so that is what a trial keeps: the libraries MuJoCo ships, each package that registers plugins through the `mujoco.plugins` entry point with the libraries it installed, and the libraries the model lists in `Mujoco.plugin_libraries`. A library that user code loads itself with `mujoco.mj_loadPluginLibrary` and does not list leaves nothing that MuJoCo can report, so it is not recorded.
 
@@ -111,8 +110,7 @@ def _resolved(path: str | Path) -> Path:
 
 
 def load_plugin_libraries(paths: Iterable[str | Path]) -> list[Path]:
-    """
-    Loads plugin libraries into MuJoCo so that a model can name the plugins they provide.
+    """Loads plugin libraries into MuJoCo so that a model can name the plugins they provide.
 
     Loading a library runs its code. Each path is loaded once per process, and a relative path is taken from the working directory.
 
@@ -140,8 +138,7 @@ def load_plugin_libraries(paths: Iterable[str | Path]) -> list[Path]:
 
 
 def load_plugin_libraries_if_allowed(model: Mujoco) -> None:
-    """
-    Loads the libraries `model` lists in `plugin_libraries` when the `general.load_plugin_libraries` setting is on.
+    """Loads the libraries `model` lists in `plugin_libraries` when the `general.load_plugin_libraries` setting is on.
 
     With the setting off the libraries are left alone, and a warning says so if any of them is not loaded yet, since the model then fails to compile on the plugin it names.
     """
@@ -177,8 +174,7 @@ def _shipped_libraries(
 
 
 def describe_plugins(model: Mujoco) -> PluginReport | None:
-    """
-    What `model` asks of engine plugins and what was there to provide them.
+    """What `model` asks of engine plugins and what was there to provide them.
 
     Args:
         model: The model to look at.

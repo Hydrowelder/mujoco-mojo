@@ -1,3 +1,5 @@
+"""The base model that Mojo's saved models build on, and the writing of files whole."""
+
 import shutil
 import tempfile
 import time
@@ -20,6 +22,7 @@ class MojoBaseModel(BaseModel):
     def dump_to_path(
         self, path: Path, indent: int | None = None, encoding: str = "utf-8"
     ) -> None:
+        """Writes the model to a JSON file, replacing it whole under a file lock."""
         lock_path = path.with_suffix(path.suffix + ".lock")
         with FileLock(lock_path):
             # a reader that does not take the lock sees the old file or the new one, never a half written one

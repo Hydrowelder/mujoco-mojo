@@ -1,5 +1,4 @@
-"""
-The Signal Lab's graph, in the JSON a lab is saved as, which is the shape of a LiteGraph graph.
+"""The Signal Lab's graph, in the JSON a lab is saved as, which is the shape of a LiteGraph graph.
 
 `LabGraph`, `LabNode` and `LabLink` describe its structure. `NODE_TYPES` describes each node: the inputs it has, the settings it accepts and how it is drawn. The Lab's editor builds its nodes from this (`editor_catalog`), so a new node needs nothing of its own in the browser.
 """
@@ -133,22 +132,27 @@ class LabLink(
 
     @property
     def id(self) -> int:
+        """The id of the link."""
         return self.root[0]
 
     @property
     def origin(self) -> int:
+        """The id of the node it starts at."""
         return self.root[1]
 
     @property
     def origin_slot(self) -> int:
+        """The output slot it starts at."""
         return self.root[2]
 
     @property
     def target(self) -> int:
+        """The id of the node it ends at."""
         return self.root[3]
 
     @property
     def target_slot(self) -> int:
+        """The input slot it ends at."""
         return self.root[4]
 
 
@@ -187,9 +191,11 @@ class LabGraph(BaseModel):
         return self
 
     def node(self, node_id: int) -> LabNode | None:
+        """The node with the id, if there is one."""
         return next((n for n in self.nodes if n.id == node_id), None)
 
     def link(self, link_id: int) -> LabLink | None:
+        """The link with the id, if there is one."""
         return next((link for link in self.links if link.id == link_id), None)
 
 
@@ -502,6 +508,7 @@ class NodeType(BaseModel):
 
     @property
     def name(self) -> str:
+        """The type's name without its group."""
         return self.key.split("/")[-1]
 
     @property
@@ -511,6 +518,7 @@ class NodeType(BaseModel):
 
     @property
     def min_inputs(self) -> int:
+        """How many inputs must be wired."""
         return len(self.inputs) - self.optional_inputs
 
     def choices(self, field: str) -> tuple[str, ...]:

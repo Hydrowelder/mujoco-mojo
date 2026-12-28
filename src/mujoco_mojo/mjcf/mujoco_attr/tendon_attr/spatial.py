@@ -1,3 +1,5 @@
+"""The `<spatial>` tendon."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -20,8 +22,7 @@ __all__ = ["Spatial"]
 
 
 class Spatial(TendonBase):
-    """
-    This element creates a spatial tendon, which is a minimum-length path passing through specified via-points and wrapping around specified obstacle geoms. The objects along the path are defined with the sub-elements site and geom below. One can also define pulleys which split the path in multiple branches. Each branch of the tendon path must start and end with a site. Obstacle geoms are either separated by sites, or form a wrapping chain of consecutive cylinders; both cases are solved without an iterative solver at the tendon level. This example illustrates a multi-branch tendon acting as a finger extensor, with a counter-weight instead of an actuator: tendon.xml. See Tendon wrapping for an overview.
+    """This element creates a spatial tendon, which is a minimum-length path passing through specified via-points and wrapping around specified obstacle geoms. The objects along the path are defined with the sub-elements site and geom below. One can also define pulleys which split the path in multiple branches. Each branch of the tendon path must start and end with a site. Obstacle geoms are either separated by sites, or form a wrapping chain of consecutive cylinders; both cases are solved without an iterative solver at the tendon level. This example illustrates a multi-branch tendon acting as a finger extensor, with a counter-weight instead of an actuator: tendon.xml. See Tendon wrapping for an overview.
 
     A cylinder on a hinge can also act as a spool, which the tendon is anchored to and winds around by any number of turns, like the drum of a winch. See the turns attribute of the geom sub-element.
 
@@ -44,6 +45,7 @@ class Spatial(TendonBase):
     )
 
     children = ("sites", "geoms", "pulleys")
+    """The fields written as child elements."""
 
     actuatorfrclimited: ActuatorForceLimited = ActuatorForceLimited.AUTO
     """This attribute specifies whether actuator forces acting on the tendon should be clamped. See Force limits for details. This attribute interacts with the actuatorfrcrange attribute. If this attribute is "false", actuator force clamping is disabled. If it is "true", actuator force clamping is enabled. If this attribute is "auto", and autolimits is set in compiler, actuator force clamping will be enabled if actuatorfrcrange is defined."""

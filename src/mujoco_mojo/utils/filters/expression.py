@@ -1,5 +1,4 @@
-"""
-One line of math over named signals, for the Signal Lab's Expression node.
+"""One line of math over named signals, for the Signal Lab's Expression node.
 
 The text is parsed with `ast` and only the syntax handled here is walked, so none of it is ever run as Python: a lab can come from anyone.
 """
@@ -179,10 +178,13 @@ def _as_name(label: object) -> str:
 
 
 def input_slots(labels: Sequence[object]) -> dict[str, int]:
-    """
-    The slot behind each name an expression can call an input, given the label of each of the node's inputs, None for one that was never renamed.
+    """The slot behind each name an expression can call an input, given the label of each of the node's inputs, None for one that was never renamed.
 
     Every input has its letter. A renamed input has its label too, unless the label is `t`, `pi`, `e`, a letter inputs go by or the label of another input.
+
+    Returns:
+        The slots, by name.
+
     """
     slots = {letter: slot for slot, letter in enumerate(INPUT_NAMES[: len(labels)])}
     renamed = [_as_name(label) for label in labels[: len(INPUT_NAMES)]]
@@ -254,10 +256,13 @@ def _value(node: ast.expr, variables: Mapping[str, np.ndarray]) -> Any:
 def evaluate(
     tree: ast.expr, variables: Mapping[str, pl.Series], rows: int
 ) -> pl.Series:
-    """
-    The value of a parsed expression at each of `rows` samples.
+    """The value of a parsed expression at each of `rows` samples.
 
     A sample is missing where any signal it reads is, or where the result is not a finite number. Every name it reads has to be in `variables`.
+
+    Returns:
+        The values.
+
     """
     read = {name: values_of(variables[name]) for name in names(tree)}
     with np.errstate(all="ignore"):

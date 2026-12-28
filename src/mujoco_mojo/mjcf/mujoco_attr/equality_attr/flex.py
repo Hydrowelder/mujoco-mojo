@@ -1,3 +1,5 @@
+"""The `<flex>` equality constraint."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase

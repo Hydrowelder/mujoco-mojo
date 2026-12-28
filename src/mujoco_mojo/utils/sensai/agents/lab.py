@@ -252,8 +252,7 @@ def _described(
 async def find_variables(
     ctx: RunContext[SensAIDeps], queries: list[str]
 ) -> dict[str, list[dict[str, str]]]:
-    """
-    Searches the values the open trial has one of, by name and by description, so one can be named exactly as a node's input.
+    """Searches the values the open trial has one of, by name and by description, so one can be named exactly as a node's input.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -302,8 +301,10 @@ def _columns(ctx: RunContext[SensAIDeps]) -> list[str]:
 def _named(
     deps: SensAIDeps, draft: engine.LabDraft, name: str
 ) -> tuple[engine.LabDraft, str]:
-    """
-    `draft` to be saved as `name`, and what to tell the model of it. An open lab that is saved keeps its name.
+    """`draft` to be saved as `name`, and what to tell the model of it. An open lab that is saved keeps its name.
+
+    Returns:
+        The draft and the message.
 
     Raises:
         PatchError: If nothing is left of the name once it is safe to save under.
@@ -381,8 +382,7 @@ async def _apply(
 async def add_nodes(
     ctx: RunContext[SensAIDeps], nodes: list[engine.NewNode], lab_name: str = ""
 ) -> str:
-    """
-    Adds nodes to the lab and wires them, all in one call. If one is refused, none are added.
+    """Adds nodes to the lab and wires them, all in one call. If one is refused, none are added.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -415,8 +415,7 @@ async def add_nodes(
 
 @lab_agent.tool(retries=3)
 async def edit_nodes(ctx: RunContext[SensAIDeps], edits: list[engine.NodeEdit]) -> str:
-    """
-    Changes what feeds nodes, their settings or both. Whatever you leave out stays as it is. If one change is refused, none are made.
+    """Changes what feeds nodes, their settings or both. Whatever you leave out stays as it is. If one change is refused, none are made.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -441,8 +440,7 @@ async def edit_nodes(ctx: RunContext[SensAIDeps], edits: list[engine.NodeEdit]) 
 
 @lab_agent.tool(retries=3)
 async def remove_nodes(ctx: RunContext[SensAIDeps], nodes: list[str]) -> str:
-    """
-    Removes nodes and their connections.
+    """Removes nodes and their connections.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -467,8 +465,7 @@ async def remove_nodes(ctx: RunContext[SensAIDeps], nodes: list[str]) -> str:
 
 @lab_agent.tool(retries=3)
 async def make_template(ctx: RunContext[SensAIDeps], lab_name: str = "") -> str:
-    """
-    Copies the lab into a new tab as a template: every signal it reads becomes an input and every output becomes an output of the template.
+    """Copies the lab into a new tab as a template: every signal it reads becomes an input and every output becomes an output of the template.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -494,8 +491,7 @@ async def make_template(ctx: RunContext[SensAIDeps], lab_name: str = "") -> str:
 async def copy_lab(
     ctx: RunContext[SensAIDeps], source: str = "", lab_name: str = ""
 ) -> str:
-    """
-    Copies a lab, nodes, wiring, settings and places as they are, into a new tab to change without touching the original.
+    """Copies a lab, nodes, wiring, settings and places as they are, into a new tab to change without touching the original.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -523,8 +519,7 @@ async def copy_lab(
 
 @lab_agent.tool(retries=3)
 async def name_lab(ctx: RunContext[SensAIDeps], name: str) -> str:
-    """
-    Names the lab being built, folders included. It is the name the user's Save writes to. A lab that is already saved keeps its name.
+    """Names the lab being built, folders included. It is the name the user's Save writes to. A lab that is already saved keeps its name.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -541,8 +536,7 @@ async def name_lab(ctx: RunContext[SensAIDeps], name: str) -> str:
 
 @lab_agent.tool(retries=3)
 async def propose_move(ctx: RunContext[SensAIDeps], labs: list[str], into: str) -> str:
-    """
-    Offers to move saved labs, or folders of them, into a folder. It puts a Move button under your reply, and nothing moves until the user presses it.
+    """Offers to move saved labs, or folders of them, into a folder. It puts a Move button under your reply, and nothing moves until the user presses it.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -552,15 +546,20 @@ async def propose_move(ctx: RunContext[SensAIDeps], labs: list[str], into: str) 
     Returns:
         What the Move button will do.
 
+    Raises:
+        ModelRetry: If no lab is named, or a move cannot be made.
+
     """
     logger.info("SensAI propose_move: %s into %s", labs, into)
+    if not labs:
+        error = refusal(ctx, "Name the saved labs to move.")
+        raise error
     try:
-        if not labs:
-            raise ValueError("Name the saved labs to move.")
         moves = [lab_check.proposed_move(source, into) for source in labs]
     except (ValueError, OSError) as exc:
         logger.info("SensAI propose_move refused: %s", exc)
-        raise refusal(ctx, str(exc)) from exc
+        error = refusal(ctx, str(exc))
+        raise error from exc
     ctx.deps.edit_refusal = None
     # a second offer for the same lab replaces the first
     sources = {m.source for m in moves}
@@ -575,8 +574,7 @@ async def propose_move(ctx: RunContext[SensAIDeps], labs: list[str], into: str) 
 
 @lab_agent.tool
 async def start_new_lab(ctx: RunContext[SensAIDeps]) -> str:
-    """
-    Starts an empty lab for a new signal, and leaves the open one as it is.
+    """Starts an empty lab for a new signal, and leaves the open one as it is.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -596,8 +594,7 @@ async def inspect_lab(
     saved_labs: list[str] | None = None,
     every_saved_lab: bool = False,
 ) -> str:
-    """
-    Checks labs for problems and changes nothing: inputs not wired, signals the open trial does not have, nodes passing their input through, units that disagree, and outputs that are all zeros, flat or have missing values.
+    """Checks labs for problems and changes nothing: inputs not wired, signals the open trial does not have, nodes passing their input through, units that disagree, and outputs that are all zeros, flat or have missing values.
 
     Args:
         ctx: The run context holding the dashboard state; it is not something you send.
@@ -630,8 +627,7 @@ async def inspect_lab(
 
 @lab_agent.tool_plain
 def describe_operations(operation: str) -> str:
-    """
-    What an operation does and what each of its settings means.
+    """What an operation does and what each of its settings means.
 
     Args:
         operation: One of the listed operations, such as "low_pass" or "signal_out".

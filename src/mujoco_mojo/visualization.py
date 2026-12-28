@@ -1,3 +1,5 @@
+"""Arrows and lines drawn into a MuJoCo scene."""
+
 from dataclasses import dataclass
 from typing import ClassVar, Protocol, runtime_checkable
 
@@ -19,11 +21,15 @@ _LINE_RADIUS = 0.01
 class Traceable(Protocol):
     """Anything with a world position that can be followed by a `Tracer`, e.g. a `Body`, `Site`, or `Geom`."""
 
-    def rt_pos(self, state: MjState) -> Vec3: ...
+    def rt_pos(self, state: MjState) -> Vec3:
+        """The object's position now."""
+        ...
 
 
 @dataclass
 class ArrowConfig:
+    """An arrow to draw."""
+
     pos: Vec3
     """World position of the arrow's tail."""
 
@@ -73,6 +79,7 @@ class ArrowConfig:
         geom.rgba = self.color
 
     def draw_in_scene(self, mj_model: mujoco.MjModel, scene: mujoco.MjvScene) -> None:
+        """Adds the arrow to the scene."""
         if scene.ngeom >= scene.maxgeom:
             logger.warning("Unable to draw arrow due to geom. quantity limit")
             return
@@ -160,6 +167,7 @@ class LineConfig:
         geom.label = self.label[:99]
 
     def draw_in_scene(self, scene: mujoco.MjvScene) -> None:
+        """Adds the line to the scene."""
         if scene.ngeom >= scene.maxgeom:
             logger.warning("Unable to draw line due to geom. quantity limit")
             return

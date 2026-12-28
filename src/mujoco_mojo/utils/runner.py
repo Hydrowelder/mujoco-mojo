@@ -1,3 +1,5 @@
+"""Running the trials of a job."""
+
 from __future__ import annotations
 
 import inspect
@@ -112,8 +114,7 @@ logger = get_logger(__name__)
 
 
 def _print_slurm_extras(console: Console, slurm: SlurmExtraSettings) -> None:
-    """
-    Prints which settings files were read and the extra `#SBATCH` lines and environment variables that will be added to the submission script.
+    """Prints which settings files were read and the extra `#SBATCH` lines and environment variables that will be added to the submission script.
 
     Each file is listed with where it was looked for, since the project file is the nearest `.mujoco-mojo/settings.toml` found searching the current directory and its parents. Environment variable values are not printed, only their names, since they are often credentials or license servers; the values are in the generated script.
     """
@@ -193,7 +194,9 @@ class MojoGenerator(Protocol):
 
     def __call__(
         self, mojo_model: MojoModel, /, *args: Any, **kwargs: Any
-    ) -> MojoModel: ...
+    ) -> MojoModel:
+        """Builds the model of a trial."""
+        ...
 
 
 class MojoRuntime(Protocol):
@@ -207,7 +210,9 @@ class MojoRuntime(Protocol):
         /,
         *args: Any,
         **kwargs: Any,
-    ) -> MojoModel: ...
+    ) -> MojoModel:
+        """Runs the simulation of a trial."""
+        ...
 
 
 class MojoObjective(Protocol):
@@ -221,7 +226,9 @@ class MojoObjective(Protocol):
         /,
         *args: Any,
         **kwargs: Any,
-    ) -> float: ...
+    ) -> float:
+        """Scores a trial."""
+        ...
 
 
 # --- shared arguments ---
@@ -239,10 +246,13 @@ OBJECTIVE_FIXED_ARGS = 3
 def accepted_kwarg_names(
     func: Callable[..., Any], n_fixed: int, args: Sequence[Any]
 ) -> set[str] | None:
-    """
-    The keyword names `func` can take once `n_fixed` leading arguments and the positional `args` are bound to it.
+    """The keyword names `func` can take once `n_fixed` leading arguments and the positional `args` are bound to it.
 
-    A name bound positionally is excluded, since passing it again by keyword would raise. Returns `None` when `func` takes `**kwargs`, or its signature cannot be read, because it then accepts anything.
+    A name bound positionally is excluded, since passing it again by keyword would raise.
+
+    Returns:
+        The names, or `None` when `func` takes `**kwargs` or its signature cannot be read, because it then accepts anything.
+
     """
     try:
         parameters = list(inspect.signature(func).parameters.values())
@@ -285,10 +295,13 @@ def validate_shared_kwargs(
     args: Sequence[Any],
     targets: Mapping[str, tuple[Callable[..., Any], int]],
 ) -> None:
-    """
-    Raises `ValueError` if a keyword argument is accepted by none of `targets`, which maps a role (such as `"generator"`) to its function and its number of fixed leading arguments.
+    """Raises `ValueError` if a keyword argument is accepted by none of `targets`, which maps a role (such as `"generator"`) to its function and its number of fixed leading arguments.
 
     A function that takes `**kwargs` accepts every key, so nothing is checked when any target does; this catches a misspelled key, which filtering would otherwise silently drop.
+
+    Raises:
+        ValueError: If a keyword argument is accepted by none of `targets`.
+
     """
     if not kwargs or not targets:
         return
@@ -316,6 +329,7 @@ def validate_shared_kwargs(
 
 class BaseConfig(MojoBaseModel):
     n_trial: int
+    """Number of trials to run."""
 
     n_proc: int = DEFAULT_N_PROC
     """Number of proccesses to allow.
@@ -354,8 +368,7 @@ class BaseConfig(MojoBaseModel):
 
     @property
     def padding_style(self) -> str:
-        """
-        This dynamically defines the padding style for trial numbers. This is helpful to ensure the filesystem consistently sorts the trials.
+        """This dynamically defines the padding style for trial numbers. This is helpful to ensure the filesystem consistently sorts the trials.
 
         Examples:
         - Suppose you n_trials is 2000 (and the nominal trial_num is 0)
@@ -377,6 +390,8 @@ class BaseConfig(MojoBaseModel):
 
 
 class MonteCarloConfig(BaseConfig):
+    """The configuration of a Monte Carlo job."""
+
     n_trial: int = DEFAULT_MC_N_TRIAL
     """Number of trials to run.
 
@@ -412,6 +427,8 @@ def open_study_storage(url: str) -> optuna.storages.RDBStorage:
 
 
 class OptimizerConfig(BaseConfig):
+    """The configuration of an optimization job."""
+
     n_trial: int = DEFAULT_OP_N_TRIAL
     """Number of trials to run."""
 
@@ -460,6 +477,7 @@ class OptimizerConfig(BaseConfig):
 
     @model_validator(mode="after")
     def validate_storage(self) -> Self:
+        """Requires storage when there is more than one process."""
         if self.n_proc > 1 and not self.storage:
             msg = f"Optimization configuration had more than one proc ({self.n_proc}) but no storage location defined."
             logger.error(msg)
@@ -468,6 +486,7 @@ class OptimizerConfig(BaseConfig):
 
     @model_validator(mode="after")
     def validate_population_size(self) -> Self:
+        """Rejects a population size for a sampler that has none."""
         if self.population_size is not None and not self.sampler.is_generational:
             generational = [s.value for s in Sampler if s.is_generational]
             msg = f"`population_size` applies to the {', '.join(generational)} samplers, not {self.sampler.value}."
@@ -523,8 +542,7 @@ class OptimizerConfig(BaseConfig):
 
 @dataclass
 class Trial:
-    """
-    Handles the lifecycle of a single simulation run.
+    """Handles the lifecycle of a single simulation run.
 
     The Trial object is responsible for the 'dirty work' of a Monte Carlo run:
     - Creating directories
@@ -551,6 +569,7 @@ class Trial:
 
     @property
     def shared_asset_dir(self) -> Path:
+        """The folder of the assets that trials share."""
         return self.base_dir.resolve() / "assets"
 
     @staticmethod
@@ -559,8 +578,7 @@ class Trial:
 
     @property
     def trial_dir(self) -> Path:
-        """
-        The absolute path to this trial's unique workspace.
+        """The absolute path to this trial's unique workspace.
 
         Example:
             If base_dir is './sims' and trial_num is 7 with '03d' padding,
@@ -616,8 +634,7 @@ class Trial:
         args: Sequence[Any],
         kwargs: Mapping[str, Any],
     ) -> tuple[MojoModel | None, TrialStatus, MjState | None]:
-        """
-        Executes the complete simulation pipeline for this trial.
+        """Executes the complete simulation pipeline for this trial.
 
         This method coordinates three main phases:
         1.  **Generation**: Calls the user-provided generator to build a `MojoModel` model.
@@ -634,6 +651,10 @@ class Trial:
 
         Returns:
             `(mojo_model, status, state)`. `mojo_model` is what the runtime returned, or the model it was given when it was stopped or raised, and `None` only if the model was never generated. `status.completion` says how the run went.
+
+        Raises:
+            KeyboardInterrupt: If the user interrupts the run.
+            BdbQuit: If the user quits the debugger.
 
         """
         status = TrialStatus(trial_num=self.trial_num)
@@ -790,17 +811,30 @@ class Trial:
 
 @dataclass
 class MojoRunner:
+    """Runs a job from the user's functions."""
+
     generator: MojoGenerator
+    """Builds the model of each trial."""
     generator_path: str | None = None  # e.g., "sim.generate"
+    """The import path of the generator."""
     runtime: MojoRuntime | None = DEFAULT_RUNTIME
+    """Runs the simulation of each trial."""
     runtime_path: str | None = None  # e.g., "sim.runtime"
+    """The import path of the runtime."""
     objective: MojoObjective | None = None
+    """Scores each trial of an optimization."""
     objective_path: str | None = None
+    """The import path of the objective."""
     seed: int | None = DEFAULT_SEED
+    """The seed of the random draws."""
     workdir: Path = DEFAULT_WORKDIR
+    """The working directory of the job."""
     model_config_name: str | None = DEFAULT_MODEL_CONFIG_NAME
+    """The file the model is saved to."""
     xml_name: str = DEFAULT_XML_NAME
+    """The file the model's XML is written to."""
     config: MonteCarloConfig | OptimizerConfig = field(default_factory=MonteCarloConfig)
+    """The job's configuration."""
 
     args: list[Any] = field(default_factory=list)
     """Positional arguments passed to the generator, the runtime, and the objective."""
@@ -816,8 +850,7 @@ class MojoRunner:
         return " ".join(flags)
 
     def validate_kwargs(self) -> None:
-        """
-        Raises `ValueError` if a keyword argument is accepted by none of the generator, the runtime, and the objective.
+        """Raises `ValueError` if a keyword argument is accepted by none of the generator, the runtime, and the objective.
 
         Each function is only given the keywords it accepts, so a misspelled one would otherwise be dropped silently. A function that takes `**kwargs` accepts everything, which turns the check off.
         """
@@ -834,6 +867,7 @@ class MojoRunner:
     def inspect_protocol(
         func: MojoGenerator | MojoRuntime | MojoObjective | None,
     ) -> tuple[str, Path | None, int | None]:
+        """The name, file and line of a user's function."""
         if func is None:
             return ("none defined", None, None)
         try:
@@ -857,6 +891,7 @@ class MojoRunner:
             return (f"{func}", None, None)
 
     def capture_environment(self) -> None:
+        """Writes the installed packages to the working directory."""
         req_path = self.workdir / "requirements.txt"
 
         # 1. Try 'uv' first (since it's the modern standard)
@@ -888,7 +923,8 @@ class MojoRunner:
         )
 
     @staticmethod
-    def force_remove_dir(countdown_from: int, path: Path):
+    def force_remove_dir(countdown_from: int, path: Path) -> None:
+        """Deletes a folder after a countdown."""
         if not path.exists():
             return
 
@@ -920,7 +956,9 @@ class MojoRunner:
         # locked and let the rest of the workdir clear out normally.
         skipped_dojo_script = False
 
-        def _on_rmtree_error(_func, error_path: str, exc: BaseException) -> None:
+        def _on_rmtree_error(
+            _func: Callable[..., object], error_path: str, exc: BaseException
+        ) -> None:
             nonlocal skipped_dojo_script
             error_path_obj = Path(error_path)
             if error_path_obj.name == "dojo.sh" and error_path_obj.parent == path:
@@ -1043,6 +1081,7 @@ class MojoRunner:
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
         trial_nums: list[int] | None = None,
     ) -> bool:
+        """Runs the job on this machine."""
         if isinstance(self.config, MonteCarloConfig):
             had_fails = self.run_monte_carlo(
                 global_overrides=global_overrides,
@@ -1060,7 +1099,7 @@ class MojoRunner:
 
     @property
     def slurm_trial_id(self) -> int | None:
-        """Returns the current SLURM task ID if running as part of an array job."""
+        """The current SLURM task ID if running as part of an array job."""
         tid = os.getenv("SLURM_ARRAY_TASK_ID")
         return int(tid) if tid is not None else None
 
@@ -1101,8 +1140,7 @@ class MojoRunner:
         return had_fails
 
     def _renumber_trial_folders(self, workdir: Path, new_padding_style: str) -> None:
-        """
-        Rename trial folders whose zero-padding no longer matches new_padding_style.
+        """Rename trial folders whose zero-padding no longer matches new_padding_style.
 
         This is needed when a job is resumed with a larger n_trial that widens the padding (e.g. 20 trials used 'trial_00'; expanding to 200 requires 'trial_000').
 
@@ -1135,12 +1173,13 @@ class MojoRunner:
     def execute_single_trial(
         self, trial_num: int, seed: int | None, overrides_payload: dict[str, Any]
     ) -> tuple[MojoModel | None, TrialStatus, MjState | None]:
-        """
-        Helper to package a Trial and run it.
+        """Helper to package a Trial and run it.
 
         The model and state are live in-process objects; callers that need to cross a ProcessPoolExecutor boundary (i.e. parallel MC) must use `_execute_trial_subprocess` instead, which drops the non-picklable objects before the result is serialized back.
 
-        Returns `(mojo_model, trial_status, state)`.
+        Returns:
+            `(mojo_model, trial_status, state)`.
+
         """
         overrides = NamedValueDict[NDArray].model_validate(overrides_payload)
 
@@ -1195,10 +1234,13 @@ class MojoRunner:
     def _execute_trial_subprocess(
         self, trial_num: int, seed: int | None, overrides_payload: dict[str, Any]
     ) -> TrialStatus:
-        """
-        Subprocess-safe wrapper around `execute_single_trial` for parallel MC.
+        """Subprocess-safe wrapper around `execute_single_trial` for parallel MC.
 
         Runs the trial in-process (including stochas writes), then drops the non-picklable MojoModel and MjState before returning so the result can be serialized back across the ProcessPoolExecutor boundary.
+
+        Returns:
+            The status of the trial.
+
         """
         _, trial_status, _ = self.execute_single_trial(
             trial_num, seed, overrides_payload
@@ -1334,6 +1376,7 @@ class MojoRunner:
         self,
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
     ) -> DesignValueDict:
+        """Builds one model to find the values an optimization can vary."""
         logger.info("Performing discovery pass to map design space")
         pass_dir = Trial._trial_dir(
             workdir=self.workdir,
@@ -1398,8 +1441,7 @@ class MojoRunner:
         metrics_by_eval: list[list[MetricResult]],
         requirements_by_eval: list[list[RequirementResult]],
     ) -> None:
-        """
-        Makes the trial's metrics and requirements those of all its evaluations, as each saved its own over the one before. Each metric is the mean of the evaluations, and its limits are judged on that.
+        """Makes the trial's metrics and requirements those of all its evaluations, as each saved its own over the one before. Each metric is the mean of the evaluations, and its limits are judged on that.
 
         A trial that ran to the end passes when every requirement does. The signals of the evaluations are not combined, so those are the last one's.
         """
@@ -1424,10 +1466,18 @@ class MojoRunner:
     def _score_candidate(
         self, trial_num: int, overrides_payload: dict[str, Any]
     ) -> tuple[float, TrialStatus]:
-        """
-        Plays every evaluation of one optimization candidate and returns the mean of their scores with one status that covers all of them.
+        """Plays every evaluation of one optimization candidate and returns the mean of their scores with one status that covers all of them.
 
         A candidate with no run worth scoring gets the worst score. Nothing here needs the study, so it can run in a worker process.
+
+        Returns:
+            `(score, status)`.
+
+        Raises:
+            TypeError: If the config is not an optimizer config.
+            ValueError: If there is no objective function.
+            RuntimeError: If no evaluation ran.
+
         """
         if not isinstance(self.config, OptimizerConfig):
             raise TypeError("A candidate needs an optimizer config")
@@ -1502,10 +1552,13 @@ class MojoRunner:
 
     @contextmanager
     def _worker_pool(self) -> Generator[ProcessPoolExecutor | None, None, None]:
-        """
-        The worker processes that score an optimization's candidates, or `None` when `n_proc` is 1 and they are scored here.
+        """The worker processes that score an optimization's candidates, or `None` when `n_proc` is 1 and they are scored here.
 
         Optuna's own `n_jobs` are threads, which take turns on one interpreter, so games that are mostly Python would not run any faster. They are started fresh instead of forked, since the study's threads and database connection are already running.
+
+        Yields:
+            The pool, or `None`.
+
         """
         if self.config.n_proc <= 1:
             yield None
@@ -1536,6 +1589,7 @@ class MojoRunner:
         self,
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
     ) -> bool:
+        """Runs an optimization job."""
         try:
             import joblib
             import optuna
@@ -1933,8 +1987,7 @@ class MojoRunner:
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
         trial_nums: list[int] | None = None,
     ) -> SlurmJob | None:
-        """
-        Sets up the workdir for a SLURM submission without asking anything.
+        """Sets up the workdir for a SLURM submission without asking anything.
 
         Creates the logs folder, persists the global overrides for the workers, writes `job_status.json`, and works out which trials still need to run (honoring `resume`).
 
@@ -2089,8 +2142,7 @@ class MojoRunner:
         skip_checks: bool = False,
         console: Console | None = None,
     ) -> SlurmSubmission | None:
-        """
-        Initializes a workdir and submits it to SLURM from a `SlurmConfig`, without asking anything.
+        """Initializes a workdir and submits it to SLURM from a `SlurmConfig`, without asking anything.
 
         Args:
             config: The resources to request.
@@ -2170,10 +2222,13 @@ class MojoRunner:
         global_overrides: NamedValueDict[NDArray] = NamedValueDict[NDArray](),
         trial_nums: list[int] | None = None,
     ) -> bool:
-        """
-        Orchestrates a Monte Carlo SLURM submission interactively.
+        """Orchestrates a Monte Carlo SLURM submission interactively.
 
         Prompts for the resources (checking each against the partition's limits), collects them in a `SlurmConfig`, and then hands everything to the same code `submit_slurm` uses. Just before submitting it offers to keep watching the job, which keeps `job_status.json` and the runtime report current (see `watch_job`).
+
+        Returns:
+            `True` if the submission failed or the user backed out at a warning.
+
         """
         from rich.console import Console
         from rich.markup import escape

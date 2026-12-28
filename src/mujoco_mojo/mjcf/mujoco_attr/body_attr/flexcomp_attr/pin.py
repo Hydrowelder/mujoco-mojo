@@ -1,3 +1,5 @@
+"""The `<pin>` element of a flexcomp."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -7,8 +9,7 @@ __all__ = ["FlexCompPin"]
 
 
 class FlexCompPin(XMLModel):
-    """
-    Each point is either pinned or not pinned. The effect of pinning was explained earlier. This element is used to specify which points are pinned. Note that each attribute below can be used to specify multiple pins, and in addition to that, the pin element itself can be repeated for user convenience. The effects are cumulative; pinning the same point multiple times is allowed.
+    """Each point is either pinned or not pinned. The effect of pinning was explained earlier. This element is used to specify which points are pinned. Note that each attribute below can be used to specify multiple pins, and in addition to that, the pin element itself can be repeated for user convenience. The effects are cumulative; pinning the same point multiple times is allowed.
 
     For interpolated flexcomps (trilinear or quadratic dof), degrees of freedom live on a 3D grid of `order * cellcount + 1` nodes per axis (`order` = 1 for trilinear, 2 for quadratic; see cellcount) rather than at mesh vertices. Pinning fixes these nodes: id and range use linear node indices (z fastest, then y, x), while grid and gridrange use node coordinates regardless of flexcomp type (for dim 2 or 3).
     """

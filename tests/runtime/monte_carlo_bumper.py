@@ -18,8 +18,7 @@ TRACERS_ENABLED = False
 
 
 def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
-    """
-    Draws one sample from every distribution type stochas supports.
+    """Draws one sample from every distribution type stochas supports.
 
     These draws don't feed into the model or the simulation in any way; this just exists to exercise every distribution type (with categories/units set) during a Monte Carlo run for testing.
     """
@@ -190,7 +189,7 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             n=20,
             p=0.5,
             category="counts",
-            unit=us.dimensionless,  #  binomial outputs are success counts (dimensionless integers)
+            unit=us.dimensionless,  # binomial outputs are success counts (dimensionless integers)
         )
     )
     mojo_model.sample_dist(
@@ -209,7 +208,7 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             nominal=2,
             p=0.5,
             category="counts",
-            unit=us.dimensionless,  #  geometric outputs are trial counts (dimensionless integers)
+            unit=us.dimensionless,  # geometric outputs are trial counts (dimensionless integers)
         )
     )
     mojo_model.sample_dist(
@@ -249,7 +248,7 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             M=20,
             K=20,
             category="counts",
-            unit=us.dimensionless,  #  hypergeometric outputs are draw counts (dimensionless integers)
+            unit=us.dimensionless,  # hypergeometric outputs are draw counts (dimensionless integers)
         )
     )
     mojo_model.sample_dist(
@@ -260,7 +259,7 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             alpha=5.0,
             beta=5.0,
             category="counts",
-            unit=us.dimensionless,  #  beta-binomial outputs are success counts (dimensionless integers)
+            unit=us.dimensionless,  # beta-binomial outputs are success counts (dimensionless integers)
         )
     )
     mojo_model.sample_dist(
@@ -279,7 +278,7 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             nominal=4.0,
             p=4,
             category="statistics",
-            unit=us.dimensionless,  #  chi-squared outputs are dimensionless test statistics
+            unit=us.dimensionless,  # chi-squared outputs are dimensionless test statistics
         )
     )
     x = float(
@@ -303,14 +302,13 @@ def perform_mock_draws(mojo_model: mojo.MojoModel) -> None:
             nu1=5.0,
             nu2=10.0,
             category="statistics",
-            unit=us.dimensionless,  #  F-distribution outputs are dimensionless variance ratios
+            unit=us.dimensionless,  # F-distribution outputs are dimensionless variance ratios
         )
     )
 
 
 class Handoff(mojo.UserData):
-    """
-    This class exists to serve as a user defined interconnect between the generator and runtime function.
+    """This class exists to serve as a user defined interconnect between the generator and runtime function.
 
     It is here to allow encapsulation for defining MJCF elements, while retaining the simple ability to later use those definitions in the runtime.
     """
@@ -800,8 +798,7 @@ def main() -> None:
 
 
 def profile(*, tracers_enabled: bool = True) -> None:
-    """
-    Profiles one Monte Carlo trial.
+    """Profiles one Monte Carlo trial.
 
     Run this twice - once with `tracers_enabled=True` and once with `False` - and diff the resulting `.prof` files (or the printed `tottime` tables) to see how much of the runtime is actually attributable to `Tracer`, as opposed to rendering/encoding or physics.
     """

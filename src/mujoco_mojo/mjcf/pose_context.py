@@ -1,3 +1,5 @@
+"""World poses of a model's elements before it is compiled."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,6 +28,7 @@ class HasPose(Protocol):
     """Structural type for any MJCF element that carries a pose."""
 
     pose: AnyPose
+    """The object's pose in its parent's frame."""
 
 
 def _to_T(posed: HasPose) -> np.ndarray:
@@ -40,8 +43,7 @@ def _from_T(T: np.ndarray) -> PoseQuat:
 
 
 class PoseContext:
-    """
-    Graph of all posed elements in a WorldBody tree for cross-branch pose resolution.
+    """Graph of all posed elements in a WorldBody tree for cross-branch pose resolution.
 
     Every element with a pose (`Body`, any site type, `Frame`, `Camera`, `Light`, etc.) is registered as a node keyed by Python object identity, so no naming is required.
 
@@ -52,6 +54,7 @@ class PoseContext:
     """
 
     def __init__(self, worldbody: WorldBody) -> None:
+        """Registers the pose of every element under the worldbody."""
         from pytransform3d.transform_manager import TransformManager
 
         self._tm = TransformManager()

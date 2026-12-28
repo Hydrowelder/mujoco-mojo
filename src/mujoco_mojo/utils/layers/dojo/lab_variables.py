@@ -1,5 +1,4 @@
-"""
-The values a trial has one of: its number, its named values and its metrics.
+"""The values a trial has one of: its number, its named values and its metrics.
 
 The Signal Lab's Variable node reads one as a signal that holds it at every sample, through a `Variable/<name>` column added to the trial's data.
 """
@@ -42,8 +41,11 @@ class TrialVariable(BaseModel):
     """`Trial/number`, `Named/<name>` (with `[i]` for one of several numbers) or `Metric/<name>`."""
 
     value: float
+    """The value in this trial."""
     unit: str | None = None
+    """The unit of the value."""
     description: str = ""
+    """What the value is."""
 
 
 def variable_column(name: str) -> str:

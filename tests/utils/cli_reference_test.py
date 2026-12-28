@@ -70,8 +70,7 @@ def small_app() -> typer.Typer:
         ] = 0,
         secret: Annotated[str, typer.Option(hidden=True, help="Not shown.")] = "s",
     ) -> None:
-        """
-        Build the [bold yellow]thing[/bold yellow].
+        """Build the [bold yellow]thing[/bold yellow].
 
         Takes a [bold cyan]target[/bold cyan]
         over two lines, and use [OPTIONS] as written.

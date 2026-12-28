@@ -1,3 +1,5 @@
+"""The `<pulley>` element of a spatial tendon."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.xml_model import XMLModel

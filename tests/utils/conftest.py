@@ -22,8 +22,7 @@ _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 @pytest.fixture
 def isolated_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """
-    Runs a CLI command in a temporary directory and puts the logging state back afterwards.
+    """Runs a CLI command in a temporary directory and puts the logging state back afterwards.
 
     Every command calls `setup_logger`, which replaces the root logger's handlers and opens `mojo.log` in the current directory. Left alone, that writes a log into the repository and leaves the file handle open for pytest to complain about.
     """
@@ -59,8 +58,7 @@ def no_release_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def default_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    Puts the `[statistics]` settings at their defaults, whatever the settings files of the machine say.
+    """Puts the `[statistics]` settings at their defaults, whatever the settings files of the machine say.
 
     A requirement's verdict and a metric's bounds read the pass probability, the confidence and the allowed failures from the settings, so a test that counts trials or expects a verdict fails for anyone who has changed them. An environment variable outranks the files, and a test that needs other values sets its own after this.
     """
@@ -86,8 +84,7 @@ def canvas_buttons() -> set[str]:
 
 @pytest.fixture
 def help_text() -> Callable[..., str]:
-    """
-    Returns a function that runs `mujoco-mojo <args> --help` and gives back its text without styling.
+    """Returns a function that runs `mujoco-mojo <args> --help` and gives back its text without styling.
 
     Typer styles its help whenever `GITHUB_ACTIONS`, `FORCE_COLOR`, or `PY_COLORS` is set, and Rich highlights an option name in pieces (`-` and `-arg` separately), so a plain `"--arg" in output` check passes on a laptop and fails in CI.
     """

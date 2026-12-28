@@ -1,3 +1,5 @@
+"""The `<torque>` sensor."""
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SiteName
 
@@ -5,8 +7,7 @@ __all__ = ["SensorTorque"]
 
 
 class SensorTorque(SensorBase):
-    """
-    This element creates a 3-axis torque sensor. This is similar to the force sensor above, but measures torque rather than force.
+    """This element creates a 3-axis torque sensor. This is similar to the force sensor above, but measures torque rather than force.
 
     The presence of this sensor in a model triggers a call to mj_rnePostConstraint during sensor computation.
     """

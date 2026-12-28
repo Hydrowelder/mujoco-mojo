@@ -1,3 +1,5 @@
+"""The `<hfield>` asset."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -17,8 +19,9 @@ __all__ = ["HField"]
 
 
 class HField(XMLModel):
-    """
-    This element creates a height field asset, which can then be referenced from geoms with type "hfield". A height field, also known as terrain map, is a 2D matrix of elevation data. The data can be specified in one of three ways:
+    """This element creates a height field asset, which can then be referenced from geoms with type "hfield".
+
+    A height field, also known as terrain map, is a 2D matrix of elevation data. The data can be specified in one of three ways:
 
     1. The elevation data can be loaded from a PNG file. The image is converted internally to gray scale, and the intensity of each pixel is used to define elevation; white is high and black is low.
 
@@ -39,6 +42,7 @@ class HField(XMLModel):
 
     tag = "hfield"
     compiler_asset_dir = "meshdir"
+    """The compiler setting naming the folder the file is looked for in."""
 
     attributes = (
         "name",
@@ -75,6 +79,7 @@ class HField(XMLModel):
 
     @model_validator(mode="before")
     def coerce_elevation(self) -> HField:
+        """Turns the elevation data into the grid that `nrow` and `ncol` describe."""
         elev = self.elevation
         nrow = self.nrow
         ncol = self.ncol
@@ -105,6 +110,7 @@ class HField(XMLModel):
     @field_validator("nrow", "ncol")
     @classmethod
     def validate_positive(cls, v: int) -> int:
+        """Rejects a negative `nrow` or `ncol`."""
         if v is not None and v < 0:
             msg = "nrow and ncol must be non-negative"
             logger.error(msg)

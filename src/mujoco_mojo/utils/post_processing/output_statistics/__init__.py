@@ -1,5 +1,4 @@
-"""
-A `trendify` record generator for what a Monte Carlo measured: tables of every trial, of the pass rates and of the bounds on each metric, a matrix of the rank correlation of each input with each metric and requirement and one of any effect, a histogram of each metric, a plot of each pair that stands out from chance, a rule of thumb for how the inputs work together on each metric and requirement, and the pairs of inputs that explain each metric, with a map of how they trade off.
+"""A `trendify` record generator for what a Monte Carlo measured: tables of every trial, of the pass rates and of the bounds on each metric, a matrix of the rank correlation of each input with each metric and requirement and one of any effect, a histogram of each metric, a plot of each pair that stands out from chance, a rule of thumb for how the inputs work together on each metric and requirement, and the pairs of inputs that explain each metric, with a map of how they trade off.
 
 An optimization gets the parts that still mean something when the optimizer chooses its designs, and a plot of its objective score.
 
@@ -10,8 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from pathlib import Path
-
-import trendify
+from typing import TYPE_CHECKING
 
 from mujoco_mojo.utils.job_table import (
     DESIGN_VARIABLES_NOTE,
@@ -27,27 +25,13 @@ from mujoco_mojo.utils.post_processing.common import (
     is_first_trial,
     read_job_status,
 )
-from mujoco_mojo.utils.post_processing.output_statistics._drawing import Look
-from mujoco_mojo.utils.post_processing.output_statistics._matrices import (
-    add_correlation_matrix,
-)
-from mujoco_mojo.utils.post_processing.output_statistics._optimization import (
-    optimization_records,
-)
-from mujoco_mojo.utils.post_processing.output_statistics._plots import (
-    add_any_effects,
-    add_input_pairs,
-    add_metric_histogram,
-    add_standout_plots,
-)
-from mujoco_mojo.utils.post_processing.output_statistics._rules import add_rules
-from mujoco_mojo.utils.post_processing.output_statistics._tables import (
-    add_bounds_table,
-    add_correlation_table,
-    add_pass_rate_table,
-    add_trial_table,
-)
 from mujoco_mojo.utils.statusing import JobType
+
+# the modules that draw import trendify and matplotlib, so they are imported where they are used
+if TYPE_CHECKING:
+    import trendify
+
+    from mujoco_mojo.utils.post_processing.output_statistics._drawing import Look
 
 __all__ = ["generate_records"]
 
@@ -72,8 +56,7 @@ def generate_records(
     tag_prefix: trendify.Tag | trendify.Tags = "outputs",
     warn: bool = True,
 ) -> trendify.RecordList:
-    """
-    Returns the statistics of a whole job from its first trial, and nothing from any other.
+    """Returns the statistics of a whole job from its first trial, and nothing from any other.
 
     The nominal trial and errored trials are left out of the statistics, and a Monte Carlo without metrics or requirements gives nothing. The nominal trial is still marked on each scatter plot, and a Monte Carlo lists it by itself in `tables/nominal`.
 
@@ -100,6 +83,21 @@ def generate_records(
         The records, tagged `(*tag_prefix, ...)`: each metric's histogram, the pass rates and the percentile bounds under `metrics`, everything about the inputs' effects under `correlation`, the trials under `tables`, and an optimization's score plot as `objective`.
 
     """
+    import trendify
+
+    from mujoco_mojo.utils.post_processing.output_statistics._drawing import Look
+    from mujoco_mojo.utils.post_processing.output_statistics._optimization import (
+        optimization_records,
+    )
+    from mujoco_mojo.utils.post_processing.output_statistics._plots import (
+        add_metric_histogram,
+    )
+    from mujoco_mojo.utils.post_processing.output_statistics._tables import (
+        add_bounds_table,
+        add_pass_rate_table,
+        add_trial_table,
+    )
+
     trial_dir = trial_dir.resolve()
     if not is_first_trial(trial_dir):
         return []
@@ -203,6 +201,19 @@ def _add_correlations(
     warn: bool,
 ) -> None:
     """The table and matrix of the rank correlations, a plot of each pair that stands out, and the same of what they miss, with the input pairs and the rules of thumb."""
+    from mujoco_mojo.utils.post_processing.output_statistics._matrices import (
+        add_correlation_matrix,
+    )
+    from mujoco_mojo.utils.post_processing.output_statistics._plots import (
+        add_any_effects,
+        add_input_pairs,
+        add_standout_plots,
+    )
+    from mujoco_mojo.utils.post_processing.output_statistics._rules import add_rules
+    from mujoco_mojo.utils.post_processing.output_statistics._tables import (
+        add_correlation_table,
+    )
+
     correlations = table.correlations(include_terminated)
     if correlations.is_empty():
         return

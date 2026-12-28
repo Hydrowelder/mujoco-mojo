@@ -1,5 +1,4 @@
-"""
-Puts the `attributes` of each MJCF class, and the fields the class declares, in the order MuJoCo's XML reference lists them.
+"""Puts the `attributes` of each MJCF class, and the fields the class declares, in the order MuJoCo's XML reference lists them.
 
 The order comes from `XMLreference.rst` as it ships inside the installed `mujoco` package, read by the same parser as `check_mjcf_spec_coverage.py`. An entry the reference does not list (Mojo's own, or a `children` field) stays in its own place while the others trade places around it. A class that several elements share (a sensor base, for one) is ordered by the element that lists the most of its attributes, and is left alone when another element disagrees.
 
@@ -55,25 +54,39 @@ class Edit:
     """Replaces the lines `start` up to `end` (0-based, `end` not included)."""
 
     start: int
+    """First line replaced, counted from 1."""
     end: int
+    """Last line replaced, counted from 1."""
     lines: list[str]
+    """The lines that replace them."""
 
 
 @dataclass
 class Note:
+    """A move made, or one skipped, in a class."""
+
     owner: str
+    """The class the note is about."""
     kind: str
     """`attributes` or `fields`."""
     text: str
+    """What moved, or why nothing did."""
 
 
 @dataclass
 class FileChange:
+    """What reordering does to one file."""
+
     path: Path
+    """The file."""
     old: str
+    """The text before."""
     new: str
+    """The text after."""
     moves: list[Note] = field(default_factory=list)
+    """What was reordered."""
     skips: list[Note] = field(default_factory=list)
+    """What had to stay as it was."""
 
 
 @dataclass
@@ -81,12 +94,15 @@ class Unit:
     """A field with its docstring and the comments directly above it."""
 
     name: str
+    """The field's name."""
     start: int
     """First line, counted from 1."""
     end: int
     """Last line, counted from 1."""
     first_stmt: int
+    """Index of the field's first statement in the class body."""
     last_stmt: int
+    """Index of the field's last statement in the class body."""
 
 
 # --- deciding the order ---
@@ -113,9 +129,7 @@ def descendant_tags(
 
 
 def sorted_groups(names: list[str], ranks: dict[str, int]) -> list[int]:
-    """
-    The indexes of `names` in the reference's order. The names the reference lists trade places among themselves, and one it does not list stays in its own place.
-    """
+    """The indexes of `names` in the reference's order. The names the reference lists trade places among themselves, and one it does not list stays in its own place."""
     listed = [index for index, name in enumerate(names) if name in ranks]
     order = list(range(len(names)))
     for slot, index in zip(
@@ -186,6 +200,7 @@ def plan_tuple(
     tags: set[str],
     spec: dict[str, SpecElement],
 ) -> tuple[list[Edit], list[Note], list[Note]]:
+    """Plans the reordering of an `attributes` tuple."""
     edits: list[Edit] = []
     moves: list[Note] = []
     skips: list[Note] = []
@@ -307,6 +322,7 @@ def plan_fields(
     tags: set[str],
     spec: dict[str, SpecElement],
 ) -> tuple[list[Edit], list[Note], list[Note]]:
+    """Plans the reordering of a class's fields."""
     edits: list[Edit] = []
     moves: list[Note] = []
     skips: list[Note] = []
@@ -350,6 +366,7 @@ def plan_file(
     tags: dict[type[XMLModel], set[str]],
     spec: dict[str, SpecElement],
 ) -> FileChange | None:
+    """Plans the reordering of every class in a file, or None when nothing changes."""
     old = path.read_text(encoding="utf-8")
     lines = old.splitlines(keepends=True)
     change = FileChange(path, old, old)
@@ -389,6 +406,7 @@ def plan_file(
 
 
 def main() -> None:
+    """Reorders the MJCF classes to match the XML reference, or checks that they do."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().split("\n")[0])
     parser.add_argument(
         "--check",

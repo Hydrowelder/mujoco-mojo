@@ -1,5 +1,4 @@
-"""
-Trains the neural player against the scripted one with two optimization jobs, the first on short games and the second on full ones.
+"""Trains the neural player against the scripted one with two optimization jobs, the first on short games and the second on full ones.
 
 Run `python -m mujoco_mojo.examples.foosball.train`, optionally followed by a file of weights to start from, such as the one `python -m mujoco_mojo.examples.foosball.imitate` writes. Each job ends with a `final_weights.json` in its folder, which is the `weights` argument of a job that plays the net. A run that was stopped with Ctrl+C carries on with the same command and `--resume` added, and `--short-only` stops after the first job.
 """

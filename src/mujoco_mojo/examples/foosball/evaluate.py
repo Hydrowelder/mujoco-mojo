@@ -1,5 +1,4 @@
-"""
-Plays players against the scripted one on the same serves, to see whether one is better.
+"""Plays players against the scripted one on the same serves, to see whether one is better.
 
 Run `python -m mujoco_mojo.examples.foosball.evaluate` followed by files of weights. The scripted player is played first, as black against itself, so that you can see how much of a difference is only luck. Each net then plays black, and a score of 0 means an even game.
 """

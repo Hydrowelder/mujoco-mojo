@@ -1,5 +1,4 @@
-"""
-A trial's sampled inputs set against the distributions they were drawn from.
+"""A trial's sampled inputs set against the distributions they were drawn from.
 
 The Dojo's distributions panel (`routers/mosaic.py`), the Mosaic's input distributions (`correlations.py`) and SensAI's job agent (`utils/sensai/tools/dist_report.py`) all read a job's saved distributions and a trial's saved draws. What a draw is in the unit its distribution was declared in, its z-score, the nominal, and the data a distribution is charted from are worked out here, once, so they cannot disagree.
 """
@@ -70,8 +69,7 @@ def read_named_values(trial_dir: Path) -> dict[str, Any]:
 
 
 def split_nominal(nominal_raw: object) -> tuple[float | None, str | None]:
-    """
-    Return (nominal, nominal_label) for a distribution's nominal value.
+    """Return (nominal, nominal_label) for a distribution's nominal value.
 
     A nominal may be any type (float, str, list...). Numbers and numeric strings are exposed as a float, other strings and sequences as a label (e.g. for categorical nominals like "class_A").
     """
@@ -106,8 +104,7 @@ def has_z_score(dist: stochas.AnyDist) -> bool:
 def z_and_percentile(
     dist: stochas.AnyDist, sampled: float | None
 ) -> tuple[float | None, float | None]:
-    """
-    Return (z_score, percentile) for a sampled value against a distribution.
+    """Return (z_score, percentile) for a sampled value against a distribution.
 
     The z-score is given only for a distribution with a `mu` and a `sigma` (`WITH_MU_AND_SIGMA`); every other one has a percentile alone.
     """
@@ -248,8 +245,7 @@ def _extract_sampled_permutations(
 
 
 def _chart_data(dist: stochas.AnyDist) -> dict[str, Any]:
-    """
-    Return chart data for a distribution.
+    """Return chart data for a distribution.
 
     Categorical distributions are detected by duck-typing `choices` and rendered
     as a bar chart. Permutations expose `items` but have no meaningful density to
@@ -337,8 +333,7 @@ def _chart_data(dist: stochas.AnyDist) -> dict[str, Any]:
 
 
 def dist_entry(dist: stochas.AnyDist, named_raw: dict[str, Any]) -> dict[str, Any]:
-    """
-    A distribution as the Dojo shows it: its parameters, nominal and chart data, with what `named_raw` drew of it.
+    """A distribution as the Dojo shows it: its parameters, nominal and chart data, with what `named_raw` drew of it.
 
     Args:
         dist: The distribution.

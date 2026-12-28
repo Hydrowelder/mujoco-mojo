@@ -1,5 +1,4 @@
-"""
-A Signal Lab written as Python: one function for each lab, `<lab>_signals(df, column_metadata)`, that adds the lab's outputs to a trial's telemetry as `Lab/<lab>/<label>`, so a script can use them as the Dojo does.
+"""A Signal Lab written as Python: one function for each lab, `<lab>_signals(df, column_metadata)`, that adds the lab's outputs to a trial's telemetry as `Lab/<lab>/<label>`, so a script can use them as the Dojo does.
 
 It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo`, so it has no imports and reaches Mojo through `mojo`. Each node becomes one statement that calls what the Lab itself calls: the filter classes, `calculus`, `logic`, `expression`, `signals` and `frequency` of `mojo.utils.filters`.
 """
@@ -547,10 +546,12 @@ def read_graphs(
     resolve: Callable[[str], Path],
     given: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Mapping[str, Any]]:
-    """
-    The graphs of the labs `names` and of every lab whose outputs they read, saved ones read from `resolve(name)`.
+    """The graphs of the labs `names` and of every lab whose outputs they read, saved ones read from `resolve(name)`.
 
     `given` holds graphs that stand in for the saved ones, such as the one on the canvas.
+
+    Returns:
+        The graphs, by lab name.
 
     Raises:
         LabScriptError: If a lab is not saved or cannot be read.
@@ -585,10 +586,12 @@ def read_graphs(
 def render_lab_functions(
     names: Collection[str], graphs: Mapping[str, Mapping[str, Any]]
 ) -> str:
-    """
-    The source of the functions of the labs `names` and of every lab whose outputs they read, each after the ones it calls.
+    """The source of the functions of the labs `names` and of every lab whose outputs they read, each after the ones it calls.
 
     `graphs` has every saved lab by name.
+
+    Returns:
+        The source.
 
     Raises:
         LabScriptError: If a lab cannot be written, or one is not in `graphs`.

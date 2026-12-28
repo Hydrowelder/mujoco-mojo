@@ -1,3 +1,5 @@
+"""The `<geom>` element of a spatial tendon."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -7,8 +9,7 @@ __all__ = ["SpatialGeom"]
 
 
 class SpatialGeom(XMLModel):
-    """
-    This element specifies a geom that acts as an obstacle for the tendon path. If the minimum-length path does not touch the geom it has no effect; otherwise the path wraps around the surface of the geom. Wrapping is computed analytically, which is why we restrict the geom types allowed here to spheres and cylinders. The latter are treated as having infinite length for tendon wrapping purposes. If a sidesite is defined, and its position is inside the geom, then the tendon is constrained to pass through the geom instead of passing around it.
+    """This element specifies a geom that acts as an obstacle for the tendon path. If the minimum-length path does not touch the geom it has no effect; otherwise the path wraps around the surface of the geom. Wrapping is computed analytically, which is why we restrict the geom types allowed here to spheres and cylinders. The latter are treated as having infinite length for tendon wrapping purposes. If a sidesite is defined, and its position is inside the geom, then the tendon is constrained to pass through the geom instead of passing around it.
 
     **Wrapping chains:** Consecutive cylinder geoms with no sites between them form a wrapping chain, which models a tendon running over several idlers, each of which it can lift off. The cylinders must have parallel axes and stay in one plane, and each geom in a wrapping chain needs a sidesite outside its cylinder, which selects the side of the geom that the tendon passes. See Wrapping chains and the wrapping chain figure for the path, the requirements and the limitations.
     """

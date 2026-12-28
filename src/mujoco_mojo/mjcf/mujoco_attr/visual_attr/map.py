@@ -1,12 +1,12 @@
+"""The `<map>` element of `<visual>`."""
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 
 __all__ = ["VisualMap"]
 
 
 class VisualMap(XMLModel):
-    """
-    This element is used to specify scaling quantities that affect both the visualization and built-in mouse perturbations. Unlike the scaling quantities in the next element which are specific to spatial extent, the quantities here are miscellaneous.
-    """
+    """This element is used to specify scaling quantities that affect both the visualization and built-in mouse perturbations. Unlike the scaling quantities in the next element which are specific to spatial extent, the quantities here are miscellaneous."""
 
     tag = "map"
 

@@ -1,5 +1,4 @@
-"""
-Parses mujoco-mojo's `CHANGELOG.md` into structured version entries, for Dojo's "What's Changed" footer button and for `scripts/verify_changelog_by_tag.py`'s pre-push check - one parser, so the two can't drift apart.
+"""Parses mujoco-mojo's `CHANGELOG.md` into structured version entries, for Dojo's "What's Changed" footer button and for `scripts/verify_changelog_by_tag.py`'s pre-push check - one parser, so the two can't drift apart.
 
 Whether a newer release exists is asked of PyPI. The notes are the changelog that ships inside the package, so nothing else is fetched unless there is a newer release, and then only its changelog. `load_changelog` never raises over the network: it says in its `status` what it could not reach.
 """
@@ -88,8 +87,11 @@ class ChangelogEntry(BaseModel):
     """One `## [X.Y.Z] - YYYY-MM-DD` release of the changelog, in the Keep a Changelog format."""
 
     version: str
+    """The release's version."""
     date: str | None
+    """The date of the release, or none for the unreleased section."""
     sections: list[ChangelogSection]
+    """What changed, by category."""
 
 
 def version_tuple(v: str) -> tuple[int, int, int]:
@@ -218,8 +220,7 @@ def _version_in(text: str) -> str:
 
 
 def fetch_latest_version(*, force_refresh: bool = False) -> str:
-    """
-    The newest release on PyPI, reusing an answer for `_CACHE_TTL_SECONDS`.
+    """The newest release on PyPI, reusing an answer for `_CACHE_TTL_SECONDS`.
 
     Synchronous by design, so it and everything it calls stay plain-function testable with no async test infra (this repo has none); call it from an async endpoint via `starlette.concurrency.run_in_threadpool`.
 
@@ -251,8 +252,7 @@ def fetch_latest_version(*, force_refresh: bool = False) -> str:
 
 
 def fetch_release_changelog(version: str) -> list[ChangelogEntry]:
-    """
-    The entries of the changelog as of `version`'s tag, from `CHANGELOG_CACHE_FILE` when the saved copy already has that release, else from `RELEASE_CHANGELOG_URL`, saving it.
+    """The entries of the changelog as of `version`'s tag, from `CHANGELOG_CACHE_FILE` when the saved copy already has that release, else from `RELEASE_CHANGELOG_URL`, saving it.
 
     Args:
         version: The release, as `fetch_latest_version` gives it.
@@ -304,10 +304,14 @@ def _parse_file(path: Path) -> list[ChangelogEntry]:
 
 
 class LoadedChangelog(BaseModel):
+    """The changelog together with the newest release it knows of."""
+
     entries: list[ChangelogEntry]
+    """The releases, newest first."""
     latest_version: str
     """The newest release, or the newest one the entries name when PyPI could not be asked."""
     status: ChangelogStatus
+    """Whether this install is behind the newest release."""
 
 
 def _newest(entries: list[ChangelogEntry]) -> tuple[int, int, int]:
@@ -325,10 +329,13 @@ def _warn_failed(what: str, exc: Exception) -> None:
 
 
 def load_changelog() -> LoadedChangelog | None:
-    """
-    The changelog, newest entry first, and the newest release.
+    """The changelog, newest entry first, and the newest release.
 
-    The bundled changelog is enough when it already reaches PyPI's newest release, otherwise that release's own is fetched. When PyPI can't be asked, the newer of the saved copy and the bundled one is used. Returns `None` only if PyPI can't be asked and neither has an entry.
+    The bundled changelog is enough when it already reaches PyPI's newest release, otherwise that release's own is fetched. When PyPI can't be asked, the newer of the saved copy and the bundled one is used.
+
+    Returns:
+        The changelog, or `None` only if PyPI can't be asked and neither has an entry.
+
     """
     bundled = _parse_file(BUNDLED_CHANGELOG_FILE)
     try:

@@ -1,6 +1,4 @@
-"""
-What reaches a lab's Inspector nodes on a trial, for the Signal Lab to draw.
-"""
+"""What reaches a lab's Inspector nodes on a trial, for the Signal Lab to draw."""
 
 from __future__ import annotations
 
@@ -29,20 +27,26 @@ class InspectorTrace(BaseModel):
     """One line of an Inspector's plot."""
 
     label: str
+    """The name of the line."""
     x: list[float]
+    """The x values."""
     y: list[float | None]
     """None where there is no finite value."""
     unit: str = ""
+    """The unit of the values."""
 
 
 class InspectorData(BaseModel):
     """What one Inspector node has to draw."""
 
     node: int
+    """The id of the Inspector node."""
     x_label: str = "time"
     """What runs along the x axis."""
     x_unit: str = ""
+    """The unit of the x axis."""
     traces: list[InspectorTrace] = Field(default_factory=list)
+    """The lines to draw."""
     message: str = ""
     """Why there is nothing, or not everything, to draw."""
 
@@ -113,10 +117,13 @@ def inspect(
     metadata: Mapping[str, ColumnMetadata],
     max_points: int,
 ) -> list[InspectorData]:
-    """
-    Every Inspector of a lab with the lines it has to draw on a trial.
+    """Every Inspector of a lab with the lines it has to draw on a trial.
 
     `resolve` finds the saved labs it reads from, and `metadata` gives the units of the signals it reads.
+
+    Returns:
+        The data of each Inspector.
+
     """
     inspectors = [node for node in graph.nodes if node.kind == "inspector"]
     if not inspectors:

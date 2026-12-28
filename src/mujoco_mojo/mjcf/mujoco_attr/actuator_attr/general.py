@@ -1,3 +1,5 @@
+"""The `<general>` actuator."""
+
 from __future__ import annotations
 
 from typing import Self
@@ -144,6 +146,7 @@ class ActuatorGeneral(ActuatorBase):
 
     @model_validator(mode="after")
     def validate_transmission(self) -> Self:
+        """Requires exactly one transmission target."""
         fields = [
             self.joint,
             self.jointinparent,

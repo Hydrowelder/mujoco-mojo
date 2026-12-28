@@ -1,3 +1,5 @@
+"""The `<contact>` element of a flexcomp."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.contact import FlexContact

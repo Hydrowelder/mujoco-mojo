@@ -38,11 +38,13 @@ def tex_number(value: float) -> str:
 
 
 def tex_sum(products: Sequence[tuple[float | None, str]]) -> list[str]:
-    """
-    A sum, as a piece of TeX for each of its products with the sign in front of it, so that a long one can be broken between them.
+    """A sum, as a piece of TeX for each of its products with the sign in front of it, so that a long one can be broken between them.
 
     Args:
         products: A coefficient, or `None` for none, and the TeX of what it multiplies, empty for a constant.
+
+    Returns:
+        The pieces.
 
     """
     pieces: list[str] = []

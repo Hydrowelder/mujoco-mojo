@@ -43,8 +43,11 @@ class Cell(BaseModel):
     """What the inputs are ranked by."""
 
     text: str
+    """What is written in the cell."""
     fill: str
+    """The cell's color."""
     stands_out: bool
+    """Whether the value is more than chance would give."""
 
 
 def blend(color: str, depth: float) -> str:

@@ -26,8 +26,10 @@ class IndexProgress(BaseModel):
     """What the indexing is doing now."""
 
     stage: str
+    """What is being indexed."""
 
     done: int = 0
+    """How many pieces have been embedded."""
 
     total: int = 0
     """0 when there is no telling how much there is to do."""

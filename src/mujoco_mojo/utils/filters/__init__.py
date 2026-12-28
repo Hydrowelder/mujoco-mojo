@@ -1,3 +1,5 @@
+"""The signal filters and the math behind them."""
+
 from . import calculus, cleanup, expression, frequency, logic, signals
 from .filters import (
     AbsoluteValueFilter,

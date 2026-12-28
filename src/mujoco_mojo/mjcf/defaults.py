@@ -1,3 +1,5 @@
+"""The angle unit and Euler sequence assumed when a model states none."""
+
 from __future__ import annotations
 
 import numpy as np

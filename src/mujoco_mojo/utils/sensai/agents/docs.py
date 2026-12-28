@@ -130,8 +130,7 @@ docs_agent: Agent[None, str] = Agent(
 
 @docs_agent.tool_plain
 def search_docs(query: str) -> str:
-    """
-    Finds the parts of the Mojo docs that best match some words, best first.
+    """Finds the parts of the Mojo docs that best match some words, best first.
 
     Args:
         query: What to look for, in a few words such as "submit a job to SLURM" or "early termination of a requirement". Plain words are enough: how, the and similar words are ignored, and an ending such as -ing or -s does not matter.
@@ -159,8 +158,7 @@ def search_docs(query: str) -> str:
 
 @docs_agent.tool_plain
 def read_docs(path: str, section: str = "") -> str:
-    """
-    Reads a page of the Mojo docs, or one section of it, with its title and docs site link on top.
+    """Reads a page of the Mojo docs, or one section of it, with its title and docs site link on top.
 
     Args:
         path: The page's path, as the list in your instructions and the search results give it, such as "user-guides/workflow/running-jobs/running-jobs.md".
@@ -176,8 +174,7 @@ def read_docs(path: str, section: str = "") -> str:
 
 @docs_agent.tool_plain
 def search_api(query: str) -> str:
-    """
-    Finds the classes, functions and methods of the Mojo Python API that best match a name or some words, best first. The API covers what the guides do not, such as every model element and every argument.
+    """Finds the classes, functions and methods of the Mojo Python API that best match a name or some words, best first. The API covers what the guides do not, such as every model element and every argument.
 
     Args:
         query: A name or a few words, such as "SensorAccelerometer", "with_unit_system" or "free joint velocity".
@@ -197,8 +194,7 @@ def search_api(query: str) -> str:
 
 @docs_agent.tool_plain
 def read_api(name: str) -> str:
-    """
-    Reads one class, function, method, argument or module of the Mojo Python API.
+    """Reads one class, function, method, argument or module of the Mojo Python API.
 
     Args:
         name: Its name, as a search_api result gives it, such as "mojo.SensorAccelerometer". A method or argument of a class is named after the class, such as "rt.RuntimeManager.step".
@@ -213,8 +209,7 @@ def read_api(name: str) -> str:
 
 @docs_agent.tool_plain
 def read_settings(section: str = "") -> str:
-    """
-    Reads the settings of MuJoCo Mojo: each one's key, the label the settings panel shows for it, the values it takes, its default and what it does.
+    """Reads the settings of MuJoCo Mojo: each one's key, the label the settings panel shows for it, the values it takes, its default and what it does.
 
     Args:
         section: Leave it out to list the sections. To read one, its name such as "dojo" or "sensai". To find settings by words instead, a few words such as "fullscreen" or "play a sound when the job ends".

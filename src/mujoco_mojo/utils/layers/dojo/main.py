@@ -1,3 +1,5 @@
+"""The Dojo's app and the routes that are not in a router."""
+
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -46,6 +48,7 @@ def _cleanup_webm_cache() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Does the app's startup work."""
     # prune the WebM files older versions cached beside the trials
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, _cleanup_webm_cache)
@@ -73,9 +76,7 @@ dojo_app.mount("/mojo-libraries", shared.libraries, name="mojo_libraries")
 
 
 def _serve_favicon_asset(filename: str) -> FileResponse:
-    """
-    Serves one generated favicon file straight from the cache directory (see favicons.py), at its conventional root-level path -- not under /mojo-static, since bookmarks/tab switchers/OS chrome probe these exact well-known paths directly, independent of any <link> tag in the page.
-    """
+    """Serves one generated favicon file straight from the cache directory (see favicons.py), at its conventional root-level path -- not under /mojo-static, since bookmarks/tab switchers/OS chrome probe these exact well-known paths directly, independent of any <link> tag in the page."""
     path = FAVICON_CACHE_DIR / filename
     if not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
@@ -84,35 +85,43 @@ def _serve_favicon_asset(filename: str) -> FileResponse:
 
 @dojo_app.get("/favicon.ico", include_in_schema=False)
 async def favicon_ico() -> FileResponse:
+    """Serves the favicon."""
     return _serve_favicon_asset("favicon.ico")
 
 
 @dojo_app.get("/apple-touch-icon.png", include_in_schema=False)
 async def apple_touch_icon() -> FileResponse:
+    """Serves the Apple touch icon."""
     return _serve_favicon_asset("apple-touch-icon.png")
 
 
 @dojo_app.get("/favicon-32x32.png", include_in_schema=False)
 async def favicon_32x32() -> FileResponse:
+    """Serves the 32 pixel favicon."""
     return _serve_favicon_asset("favicon-32x32.png")
 
 
 @dojo_app.get("/favicon-16x16.png", include_in_schema=False)
 async def favicon_16x16() -> FileResponse:
+    """Serves the 16 pixel favicon."""
     return _serve_favicon_asset("favicon-16x16.png")
 
 
 @dojo_app.get("/")
 async def root_redirect() -> RedirectResponse:
+    """Sends the root address to the monitor."""
     return RedirectResponse(url="/monitor")
 
 
 @dojo_app.exception_handler(status.HTTP_401_UNAUTHORIZED)
 async def auth_exception_handler(request: Request, exc: HTTPException) -> Response:
-    """
-    Catch 401 errors and render our custom HTML page.
-    Crucial: We MUST include the 'WWW-Authenticate' header so the browser
-    knows it should still try to show the login popup first.
+    """Catch 401 errors and render our custom HTML page.
+
+    Crucial: We MUST include the 'WWW-Authenticate' header so the browser knows it should still try to show the login popup first.
+
+    Returns:
+        The error page.
+
     """
     return shared.templates.TemplateResponse(
         request=request,
@@ -131,6 +140,7 @@ async def auth_exception_handler(request: Request, exc: HTTPException) -> Respon
 
 @dojo_app.exception_handler(status.HTTP_404_NOT_FOUND)
 async def not_found_exception_handler(request: Request, exc: HTTPException) -> Response:
+    """Shows the error page for a missing address."""
     return shared.templates.TemplateResponse(
         request=request,
         name="error.html",

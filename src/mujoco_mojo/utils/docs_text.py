@@ -1,5 +1,4 @@
-"""
-A page of the docs source as plain markdown, for a reader that is not the docs site (SensAI's docs agent reads the docs this way).
+"""A page of the docs source as plain markdown, for a reader that is not the docs site (SensAI's docs agent reads the docs this way).
 
 The pages in `DOCS_SOURCE_DIR` are written for the docs site, and read as plain text a few lines would mislead: the pictures are image files that do not ship, and some lines are site markup. This removes it:
 

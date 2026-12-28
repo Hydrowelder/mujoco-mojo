@@ -1,3 +1,5 @@
+"""The `<global>` element of `<visual>`."""
+
 from pydantic import PositiveFloat
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -6,9 +8,7 @@ __all__ = ["VisualGlobal"]
 
 
 class VisualGlobal(XMLModel):
-    """
-    While all settings in mjVisual are global, the settings here could not be fit into any of the other subsections. So this is effectively a miscellaneous subsection.
-    """
+    """While all settings in mjVisual are global, the settings here could not be fit into any of the other subsections. So this is effectively a miscellaneous subsection."""
 
     tag = "global"
 

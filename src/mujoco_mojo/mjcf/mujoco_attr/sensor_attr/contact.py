@@ -1,3 +1,5 @@
+"""The `<contact>` sensor."""
+
 from typing import Self
 
 from pydantic import model_validator
@@ -12,8 +14,8 @@ __all__ = ["SensorContact"]
 
 
 class SensorContact(SensorBase):
-    """
-    Motivation:
+    """Motivation.
+
         The array of contacts which occur during the main dynamics pipeline is inherently variable-sized. The purpose of the contact sensor is to report contact-related information in a fixed-size array. This is useful as input to learning-based agents and in environment logic.
 
         Unlike the purely geometric collision sensors that act independently of the dynamics pipeline, the contact sensor reports information that was discovered during the collision and constraint steps, extracting data from mjData.{contact, efc_force}, ignoring contacts that were filtered out by the standard mechanism and produce no force.
@@ -78,6 +80,7 @@ class SensorContact(SensorBase):
 
     @model_validator(mode="after")
     def validate_contact_sensor(self) -> Self:
+        """Checks the number of contacts and the objects they are matched by."""
         if self.num < 1:
             msg = "num must be >= 1"
             logger.error(msg)

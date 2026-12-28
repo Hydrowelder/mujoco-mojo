@@ -1,11 +1,6 @@
-"""
-Cross-references MuJoCo's authoritative `mjcf.schema` (see `scripts/mjcf_schema.py`) against
-the XMLModel subclasses implemented in mujoco_mojo. This is the schema-file-based counterpart
-to `check_mjcf_spec_coverage.py`, which scrapes and regex-parses the `XMLreference.rst.txt`
-docs page instead. The schema is structured and generated from/tested against the C headers,
-so it's an authoritative source rather than scraped prose -- this script reuses mojo's own
-Pydantic registry (`build_python_registry`) from the RST-based script rather than duplicating
-it, and reuses `mjcf_schema.schema_from_command_line`/`parse_schema` for the schema side.
+"""Cross-references MuJoCo's authoritative `mjcf.schema` (see `scripts/mjcf_schema.py`) against the XMLModel subclasses implemented in mujoco_mojo.
+
+This is the schema-file-based counterpart to `check_mjcf_spec_coverage.py`, which scrapes and regex-parses the `XMLreference.rst.txt` docs page instead. The schema is structured and generated from/tested against the C headers, so it's an authoritative source rather than scraped prose -- this script reuses mojo's own Pydantic registry (`build_python_registry`) from the RST-based script rather than duplicating it, and reuses `mjcf_schema.schema_from_command_line`/`parse_schema` for the schema side.
 
 For every schema element it reports:
 - whether mujoco_mojo implements a class for it (matched by `tag`, after resolving `xml=`
@@ -71,13 +66,9 @@ IGNORE_FILE = Path(__file__).with_name("mjcf_schema_ignore.txt")
 
 
 def merge_elements_by_tag(schema: Schema) -> dict[str, Element]:
-    """
-    Merges schema elements by their effective XML tag (`xml_tag` facet if present, else the
-    declaration name), unioning attributes/children/constraints across every declaration that
-    shares a tag. Mirrors `check_mjcf_spec_coverage.merge_by_bare_name`'s permissive merge for
-    the RST spec, and for the same reason: several schema elements share a tag by design (e.g.
-    `equality_joint`/`fixed_joint` both render as `<joint>` in different
-    contexts).
+    """Merges schema elements by their effective XML tag (`xml_tag` facet if present, else the declaration name), unioning attributes/children/constraints across every declaration that shares a tag.
+
+    Mirrors `check_mjcf_spec_coverage.merge_by_bare_name`'s permissive merge for the RST spec, and for the same reason: several schema elements share a tag by design (e.g. `equality_joint`/`fixed_joint` both render as `<joint>` in different contexts).
 
     `default_*`-named elements (e.g. `default_equality (xml=equality)`, `default_tendon
     (xml=tendon)`) are excluded entirely: these describe `<default>`-class attribute bundles, a
@@ -87,6 +78,10 @@ def merge_elements_by_tag(schema: Schema) -> dict[str, Element]:
     attribute list, producing "missing attribute" findings for fields mojo was never going to add
     to the container class in the first place -- confirmed as the cause of exactly that false
     positive on both `equality` and `tendon`.
+
+    Returns:
+        The merged elements, by XML tag.
+
     """
     merged: dict[str, Element] = {}
     for element in schema.elements.values():
@@ -107,10 +102,13 @@ def merge_elements_by_tag(schema: Schema) -> dict[str, Element]:
 
 
 def schema_child_pairs(schema: Schema, skip_tags: set[str]) -> set[tuple[str, str]]:
-    """
-    Every (parent tag, child tag) nesting the schema declares, from each element's own `child` entries (a child entry names a declaration, which is resolved to its XML tag).
+    """Every (parent tag, child tag) nesting the schema declares, from each element's own `child` entries (a child entry names a declaration, which is resolved to its XML tag).
 
     The `worldbody`, `frame`, and `replicate` elements are not merged with the `body` grammar they alias: the schema says their own child lists record what actually compiles. `default*` elements are skipped because mojo does not implement `<default>`, and so is any pair involving a tag in `skip_tags` (the elements the ignore file lists as intentionally unimplemented).
+
+    Returns:
+        The pairs.
+
     """
 
     def tag_of(declaration: str) -> str:
@@ -133,10 +131,13 @@ def schema_child_pairs(schema: Schema, skip_tags: set[str]) -> set[tuple[str, st
 
 
 def python_child_pairs() -> tuple[dict[tuple[str, str], set[str]], list[str]]:
-    """
-    Every (parent tag, child tag) nesting mojo models, from the fields each class lists in `children`, mapped to the `Class.field` names that provide it.
+    """Every (parent tag, child tag) nesting mojo models, from the fields each class lists in `children`, mapped to the `Class.field` names that provide it.
 
     Also returns the `Class.field` names listed in `children` that resolve to no `XMLModel` class, so a typo or an unresolved forward reference shows up instead of silently dropping a child.
+
+    Returns:
+        The pairs with their fields, and the unresolved names.
+
     """
     pairs: dict[tuple[str, str], set[str]] = {}
     unresolved: list[str] = []
@@ -155,12 +156,9 @@ def python_child_pairs() -> tuple[dict[tuple[str, str], set[str]], list[str]]:
 
 
 def _schema_attr_default(attr: Attribute) -> tuple[str, str | None] | None:
-    """
-    Classifies a schema attribute's default into the same (kind, value) shape
-    `check_mjcf_spec_coverage._python_field_default` uses for the Python side: ("required", None),
-    ("optional", None) for reference-like types with no default (matches mojo's `X | None = None`
-    convention), or ("literal", formatted_value). A brace-delimited array default is reformatted
-    to mojo's own space-separated `_format_value` convention so numeric comparison lines up.
+    """Classifies a schema attribute's default into the same (kind, value) shape `check_mjcf_spec_coverage._python_field_default` uses for the Python side: ("required", None), ("optional", None) for reference-like types with no default (matches mojo's `X | None = None` convention), or ("literal", formatted_value).
+
+    A brace-delimited array default is reformatted to mojo's own space-separated `_format_value` convention so numeric comparison lines up.
 
     Returns None (skip comparison entirely) when there's no reliable ground truth to compare
     against:
@@ -175,6 +173,10 @@ def _schema_attr_default(attr: Attribute) -> tuple[str, str | None] | None:
       distinguish a true zero-init from a hardcoded one, asserting either would risk reporting
       confident false positives -- skip rather than guess. Reference-like types remain safe to
       compare, since "no default" for those genuinely means absent, matching mojo's `X | None`.
+
+    Returns:
+        The (kind, value) pair, or None to skip the comparison.
+
     """
     if attr.reading_custom or attr.writing_custom:
         return None
@@ -197,9 +199,7 @@ def _schema_attr_default(attr: Attribute) -> tuple[str, str | None] | None:
 def _default_mismatch(
     attr: Attribute, cls: type[XMLModel], field_name: str
 ) -> str | None:
-    """
-    Returns a human-readable mismatch description, or None if the default checks out (or
-    isn't checkable -- see `_schema_attr_default`).
+    """Returns a human-readable mismatch description, or None if the default checks out (or isn't checkable -- see `_schema_attr_default`).
 
     One direction of required/optional disagreement is deliberately never reported: schema
     "optional" (no `required` facet) against python "required" (no default). Checked against the
@@ -211,6 +211,10 @@ def _default_mismatch(
     these as Pydantic-required is correct; asserting otherwise would be a confident false positive
     every time. The reverse direction (schema `required`, python optional) has no such excuse and
     stays a full finding -- also compile-tested this session (`config.key`) and confirmed real.
+
+    Raises:
+        ValueError: If a literal default to compare is missing.
+
     """
     from check_mjcf_spec_coverage import _python_field_default
 
@@ -241,6 +245,7 @@ def _default_mismatch(
 
 
 def main() -> None:
+    """Checks the package against MuJoCo's schema and prints what differs."""
     text = schema_from_command_line("Compares mujoco_mojo with MuJoCo's mjcf.schema.")
     schema = parse_schema(text)
     warnings = validate_schema(schema)
@@ -366,7 +371,7 @@ def main() -> None:
         f"  [bold]Modeled by mojo, not allowed by the schema under that parent[/bold] ({len(extra)})"
     )
     for parent, child in extra:
-        providers = ", ".join(sorted(python_pairs[(parent, child)]))
+        providers = ", ".join(sorted(python_pairs[parent, child]))
         console.print(
             f"    [yellow]{escape(parent)} > {escape(child)}[/yellow] [dim]{escape(providers)}[/dim]"
         )

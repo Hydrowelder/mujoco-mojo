@@ -1,3 +1,5 @@
+"""Reloaded's panels and overlays inside Studio."""
+
 import dataclasses
 import math
 import sys
@@ -49,10 +51,13 @@ logger = get_logger(__name__)
 
 
 def _browser_geom_cap() -> int:
-    """
-    How many extra geoms the browser viewer can draw.
+    """How many extra geoms the browser viewer can draw.
 
     Some mujoco builds (e.g. the 4.0.0 Windows wheel) ship Studio without the browser viewer and its `state_payload` module. The browser viewer is the only one with a cap, so without it there is none.
+
+    Returns:
+        The cap.
+
     """
     try:
         from mujoco.studio.web import state_payload
@@ -165,10 +170,11 @@ _FILL = -1.17549435e-38
 def fit_grid(
     count: int, cell: float, available: float, spacing: float
 ) -> tuple[int, float]:
-    """
-    Lays `count` equal cells, each at least `cell` wide, across a line `available` wide with `spacing` between them.
+    """Lays `count` equal cells, each at least `cell` wide, across a line `available` wide with `spacing` between them.
 
-    Returns how many go on each line and how wide each is drawn, which stretches a full line to the width. The cells of a last, shorter line keep that width, so the columns line up.
+    Returns:
+        How many go on each line and how wide each is drawn, which stretches a full line to the width. The cells of a last, shorter line keep that width, so the columns line up.
+
     """
     columns = max(1, min(count, int((available + spacing) // (cell + spacing))))
     width = max(cell, (available - spacing * (columns - 1)) / columns)
@@ -246,10 +252,13 @@ def _begin_rows(name: str) -> bool:
 
 
 def studio_speed(speed: float) -> float:
-    """
-    The speed to show on Studio's slider for a Reloaded `speed`.
+    """The speed to show on Studio's slider for a Reloaded `speed`.
 
     Studio's slider runs from 0.1 to 100 percent of real time, so anything faster than real time shows as 100 and manual stepping, which has no speed of its own, does too.
+
+    Returns:
+        The percentage.
+
     """
     if speed <= 0:
         return _REAL_TIME_PERCENT
@@ -262,13 +271,13 @@ def mojo_speed(percent: float) -> float:
 
 
 class MojoStepControl(plugin.SimPlugin):
-    """
-    Stands in for Studio's step control and history plugins, neither of which can be used: they would step the physics themselves, and Mojo's runtime does that.
+    """Stands in for Studio's step control and history plugins, neither of which can be used: they would step the physics themselves, and Mojo's runtime does that.
 
     It passes what the viewer's buttons ask for to Reloaded's controller, and shows the controller's pause and speed on the viewer's widgets, so Studio and the terminal agree. It consumes the viewer's reset and reload requests, because the built in handlers would replace or reset the model that the runtime is stepping.
     """
 
     def __init__(self, controls: ViewerControls) -> None:
+        """Keeps the controls."""
         self._controls = controls
         self._shown: tuple[bool, float] | None = None
         """The pause and speed last sent to the viewer, so they are only sent again when they change."""
@@ -376,8 +385,11 @@ class PanelRow:
     """One line of the Session section of Reloaded's window."""
 
     icon: str
+    """The row's icon."""
     label: str
+    """The row's label."""
     value: str
+    """The row's value."""
     color: Color | None = None
     """The theme color the value is drawn in, or `None` for the window's own text color."""
 
@@ -387,7 +399,9 @@ class MojoStatusSnapshot(messages.Snapshot):
     """What Reloaded's window shows about the session, on its way from the simulation thread to the viewer."""
 
     status: ControllerStatus
+    """The state of the controller."""
     has_runtime: bool
+    """Whether there is a runtime to run."""
     position: tuple[float, int] = (0.0, 0)
     """The simulation time and step count of the run in progress, or where the last run ended."""
 
@@ -429,6 +443,7 @@ class MojoCommands(plugin.SimPlugin):
     """Links Reloaded's window to Reloaded's controller: carries out what its buttons ask for, and sends it what the session is doing."""
 
     def __init__(self, controls: ViewerControls) -> None:
+        """Keeps the controls."""
         self._controls = controls
         self._shown: MojoStatusSnapshot | None = None
 
@@ -457,6 +472,7 @@ class MojoPanel(plugin.ViewerPlugin):
     """Reloaded's own window in the viewer, for what Studio's panels have no place for: the terminal's commands, speeds past real time, the session's settings, and what the session is doing."""
 
     def __init__(self) -> None:
+        """Starts with nothing to show."""
         self._latest: MojoStatusSnapshot | None = None
         self._width: float | None = None
         """The window's width as it was last drawn, which the user may have dragged, since its height is set again every frame."""
@@ -616,10 +632,13 @@ class MojoPanel(plugin.ViewerPlugin):
         return picked
 
     def _setting_field(self, name: str, shown: str, hint: str = "") -> str | None:
-        """
-        Draws the text field of the setting `name`, which shows `shown`, and returns what was typed once the user leaves the field after changing it (with Enter, Tab or a click elsewhere), or `None` before then.
+        """Draws the text field of the setting `name`, which shows `shown`.
 
         While the field is being typed in it keeps what is typed, not what the session says.
+
+        Returns:
+            What was typed, once the user leaves the field after changing it (with Enter, Tab or a click elsewhere), or `None` before then.
+
         """
         imgui.SetNextItemWidth(_FILL)
         text = imgui.InputTextWithHint(
@@ -662,13 +681,16 @@ class MojoOverlaySnapshot(messages.Snapshot):
     """The arrows and lines Mojo's runtime wants drawn over the model, on their way from the simulation thread to the viewer."""
 
     arrows: tuple[ArrowConfig, ...] = ()
+    """The arrows to draw."""
     lines: tuple[LineConfig, ...] = ()
+    """The lines to draw."""
 
 
 class MojoOverlay(plugin.ViewerPlugin):
     """Draws Mojo's force arrows, lines, and traces. The viewer thread owns the viewer's extra geoms, so they are made here, from the latest `MojoOverlaySnapshot`."""
 
     def __init__(self) -> None:
+        """Starts with nothing drawn."""
         self._latest = MojoOverlaySnapshot()
         self._drawn: MojoOverlaySnapshot | None = None
         """What the geoms this plugin put in the viewer were made from."""

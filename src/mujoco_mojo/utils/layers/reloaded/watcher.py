@@ -1,3 +1,5 @@
+"""Watching source files for changes."""
+
 import logging
 import sys
 import threading
@@ -28,10 +30,13 @@ _WATCH_LIMIT_HINT = (
 
 
 def watched_directories(root: Path) -> list[Path]:
-    """
-    The directories to watch for a reload under `root`: `root` itself and the directory of every imported module that lives under it.
+    """The directories to watch for a reload under `root`: `root` itself and the directory of every imported module that lives under it.
 
     That is the same set of modules a reload acts on, and watching only their directories keeps the number of watches small. Watching everything under `root` also watches build trees, virtual environments, and checkouts that happen to sit beneath it, which can use up the operating system's whole allowance of watches.
+
+    Returns:
+        The directories.
+
     """
     root = root.resolve()
     found = {root}
@@ -69,6 +74,7 @@ class FileWatcher:
 
     @property
     def running(self) -> bool:
+        """Whether the watching thread is alive."""
         return self._thread is not None and self._thread.is_alive()
 
     def start(self) -> None:

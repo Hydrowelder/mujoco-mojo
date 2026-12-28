@@ -1,3 +1,5 @@
+"""The `<elasticity>` element of a flex."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -9,8 +11,7 @@ __all__ = ["FlexElasticity"]
 
 
 class FlexElasticity(XMLModel):
-    """
-    **2D and 3D flexes** use a Saint Venant-Kirchhoff model discretized with piecewise linear finite elements, intended to simulate the compression or elongation of hyperelastic materials subjected to large displacements (finite rotations) and small strains, since it uses a nonlinear strain-displacement but a linear stress-strain relationship. See also deformable objects and this model.
+    """**2D and 3D flexes** use a Saint Venant-Kirchhoff model discretized with piecewise linear finite elements, intended to simulate the compression or elongation of hyperelastic materials subjected to large displacements (finite rotations) and small strains, since it uses a nonlinear strain-displacement but a linear stress-strain relationship. See also deformable objects and this model.
 
     For 3D flexes, the stretching energy density is `mu tr(eps^2) + lambda/2 tr(eps)^2`, where `eps` is the Green strain and `mu = E / (2 (1 + nu))`, `lambda = E nu / ((1 + nu) (1 - 2 nu))` are the Lamé parameters given by young `E` and poisson `nu`. For 2D flexes (shells of thickness `t`), the stretching (membrane) energy per unit area is `t` times the same density with the plane-stress parameter `lambda* = E nu / (1 - nu^2)` instead of `lambda`. The bending energy of 2D flexes uses an area-weighted Crouzeix-Raviart (CR1) triangle bending model (Quaglino, 2012, Section 4.1.3) measured from each interior edge's rest dihedral angle `theta_0,e`. It is exact for arbitrary curved rest meshes (zero rest force, including sharp creases) and for constant-curvature deformations on flat grids: bending a flat sheet into a cylinder of curvature `kappa` stores the Kirchhoff plate energy `D kappa^2 / 2` per unit area, with bending rigidity `D = E t^3 / (12 (1 - nu^2))`, and couples orthogonal curvatures through Poisson's ratio `nu` (anticlastic bending, twist, and spherical bending). Bending damping proportional to `damping` is frame-indifferent.
 

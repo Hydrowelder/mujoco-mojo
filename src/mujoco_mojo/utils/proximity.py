@@ -1,3 +1,5 @@
+"""Measuring the distance between volumes as a simulation runs."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -55,10 +57,12 @@ __all__ = ["Proximity"]
 
 
 def _proximityable_discriminator(v: Any) -> str:
-    """
-    Distinguishes the members of `Proximityable`'s discriminated union.
+    """Distinguishes the members of `Proximityable`'s discriminated union.
 
     `GeomMesh` and `SiteMesh` both declare `type: Literal[GeomType.MESH]` - it's the only way either spells "I'm the mesh variant" - so they share the exact same discriminator value, and a plain `Field(discriminator="type")` can't tell them apart: pydantic requires each union member to map to a unique tag, and raises at schema-build time otherwise. This checks the actual Python type instead. Only handles already-constructed instances, matching how `Proximity` is actually used throughout the codebase - direct object construction, never raw dict/JSON validation.
+
+    Returns:
+        The tag.
 
     """
     if isinstance(v, Body):
@@ -153,6 +157,7 @@ class Proximity(MojoBaseModel):
     @field_validator("volume_1", "volume_2")
     @classmethod
     def validate_volume_named(cls, v: Proximityable) -> Proximityable:
+        """Requires the volume to have a name."""
         if v.name is None:
             msg = "Unable to determine proximity to since volume is unamed"
             logger.error(msg)
@@ -162,6 +167,7 @@ class Proximity(MojoBaseModel):
     @field_validator("name")
     @classmethod
     def validate_pair_name(cls, v: str, info: ValidationInfo) -> str:
+        """Names the pair after its volumes when no name is given."""
         if not v:
             # the volumes are declared first, so they are here unless one of them was refused
             return "_to_".join(
@@ -178,6 +184,7 @@ class Proximity(MojoBaseModel):
 
     @model_validator(mode="after")
     def validate_names(self) -> Self:
+        """Rejects a volume measured against itself."""
         # MuJoCo only requires a name to be unique among elements of one kind
         same_kind = type(self.volume_1) is type(self.volume_2)
         if same_kind and self.volume_1.name == self.volume_2.name:
@@ -188,6 +195,7 @@ class Proximity(MojoBaseModel):
 
     @model_validator(mode="after")
     def validate_coarse_method(self) -> Self:
+        """Rejects `coarse_dist_max` without the convex hull method."""
         if self.coarse_method != ProximityType.CONVEX_HULL:
             if self.coarse_dist_max is None:
                 return self
@@ -283,6 +291,7 @@ class Proximity(MojoBaseModel):
         return self.volume_1, self.volume_2
 
     def register_to_rm(self, runtime_manager: RuntimeManager | None = None) -> Self:
+        """Adds the proximity to a runtime manager, the current one by default."""
         from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 
         (runtime_manager or RuntimeManager.current()).add_proximity(self)
@@ -292,8 +301,7 @@ class Proximity(MojoBaseModel):
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, bool]:
-        """
-        Calculates the shortest distance between two volumes using their bounding spheres.
+        """Calculates the shortest distance between two volumes using their bounding spheres.
 
         Args:
             state: The paired MuJoCo model and data instance.
@@ -349,8 +357,7 @@ class Proximity(MojoBaseModel):
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, ProximityType]:
-        """
-        Calculates the shortest distance between two volumes using their convex hull.
+        """Calculates the shortest distance between two volumes using their convex hull.
 
         Args:
             state: The paired MuJoCo model and data instance.
@@ -420,8 +427,7 @@ class Proximity(MojoBaseModel):
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, ProximityType]:
-        """
-        Calculates the vertex to face distance using a multi-phase Bounding Volume Hierarchy (BVH) query.
+        """Calculates the vertex to face distance using a multi-phase Bounding Volume Hierarchy (BVH) query.
 
         Phases:
             1. Broad Phase: Sphere-Sphere check (object level).
@@ -433,6 +439,9 @@ class Proximity(MojoBaseModel):
 
         Returns:
             tuple[float, Vec3, Vec3, ProximityType]: Unsigned (`>= 0`) minimum distance from volume_1 to volume_2, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which phase the exit occurred in.
+
+        Raises:
+            RuntimeError: If the volumes are not baked or have no vertices.
 
         """
         volume_1, volume_2 = self._mesh_volumes()
@@ -506,8 +515,7 @@ class Proximity(MojoBaseModel):
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, ProximityType]:
-        """
-        Calculates the face to face distance using a multi-phase Bounding Volume Hierarchy (BVH) query.
+        """Calculates the face to face distance using a multi-phase Bounding Volume Hierarchy (BVH) query.
 
         This is more accurate than the vertex to face method, which can miss a nearest point that lies between two edges.
 
@@ -521,6 +529,9 @@ class Proximity(MojoBaseModel):
 
         Returns:
             tuple[float, Vec3, Vec3, ProximityType]: Unsigned (`>= 0`) minimum distance from volume_1 to volume_2, world location of minimum distance on volume_1, world location of minimum distance on volume_2, and which phase the exit occurred in.
+
+        Raises:
+            RuntimeError: If the volumes are not baked or the query returns no contact data.
 
         """
         volume_1, volume_2 = self._mesh_volumes()
@@ -580,8 +591,7 @@ class Proximity(MojoBaseModel):
         self,
         state: MjState,
     ) -> tuple[float, Vec3, Vec3, ProximityType]:
-        """
-        Calculates the distance between the CAD shapes the two meshes were made from, using OpenCASCADE, which needs the `cad` extra.
+        """Calculates the distance between the CAD shapes the two meshes were made from, using OpenCASCADE, which needs the `cad` extra.
 
         The surfaces are not broken into triangles, so the distance is exact. It costs far more than the mesh methods, and the cost grows with the number of faces on the shapes.
 
@@ -597,6 +607,7 @@ class Proximity(MojoBaseModel):
 
         Raises:
             ValueError: If the model has no unit system, which the CAD file's units are converted to, or a CAD file cannot be read or does not match its mesh.
+            RuntimeError: If a volume has no CAD shape.
 
         """
         self._bake_cad(state)
@@ -722,8 +733,7 @@ class Proximity(MojoBaseModel):
         return best
 
     def get_proximity(self, state: MjState) -> tuple[float, Vec3, Vec3, ProximityType]:
-        """
-        Calculates the shortest distance between two volumes using the specified proximity method.
+        """Calculates the shortest distance between two volumes using the specified proximity method.
 
         This is a general dispatcher method that routes to different proximity calculation methods based on the `fine_method` parameter. Each mode offers different tradeoffs between speed and precision:
 
@@ -779,6 +789,7 @@ class Proximity(MojoBaseModel):
     def get_visuals(
         self, state: MjState, signal_manager: SignalManager | None = None
     ) -> LineConfig | None:
+        """The line between the closest points, when it is drawn."""
         if not self._vis_loaded:
             self._vis = MujocoMojoSettings().visualization
             self._vis_loaded = True
@@ -830,8 +841,7 @@ class Proximity(MojoBaseModel):
             "prox_type",
         ],
     ) -> None:
-        """
-        Registers specific channels for logging.
+        """Registers specific channels for logging.
 
         | Channel     | Description                                                            | Type   |
         |:------------|:-----------------------------------------------------------------------|:-------|

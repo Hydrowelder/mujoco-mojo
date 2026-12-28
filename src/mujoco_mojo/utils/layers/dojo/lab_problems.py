@@ -1,5 +1,4 @@
-"""
-What is wrong with a lab, for the Signal Lab to show on its nodes.
+"""What is wrong with a lab, for the Signal Lab to show on its nodes.
 
 `LabExecutor` does not report mistakes: a missing signal reads as zeros and a node that cannot work passes its input through. These are found from the wiring, the units and a run on the open trial.
 """
@@ -156,10 +155,13 @@ def find_problems(
     resolve: Callable[[str], Path],
     metadata: Mapping[str, ColumnMetadata],
 ) -> list[LabProblem]:
-    """
-    Everything found wrong with a lab, in the order of its nodes.
+    """Everything found wrong with a lab, in the order of its nodes.
 
     Without the `telemetry` of a trial only the wiring and the units are looked at. `resolve` finds the saved labs it reads from, and `metadata` gives the units of the signals it reads.
+
+    Returns:
+        The problems.
+
     """
     unwired = _unwired(_feeding_outputs(graph))
     found = list(unwired)

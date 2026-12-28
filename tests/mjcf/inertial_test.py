@@ -223,8 +223,7 @@ def test_from_random_with_euler_tuple(mojo_model: MojoModel) -> None:
 
 
 def test_non_positive_definite_failure() -> None:
-    """
-    Ensure non-physical inertia (negative eigenvalues) raises ValueError.
+    """Ensure non-physical inertia (negative eigenvalues) raises ValueError.
 
     To hit the model_validator (eigenvalue check), we use fullinertia
     with positive diagonals but a large off-diagonal that makes the

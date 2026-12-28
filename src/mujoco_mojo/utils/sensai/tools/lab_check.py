@@ -1,5 +1,4 @@
-"""
-What SensAI reads from disk for a lab: the open trial and the saved templates.
+"""What SensAI reads from disk for a lab: the open trial and the saved templates.
 
 `LabExecutor` does not report mistakes, so SensAI is told what each output came to on the open trial after each edit. The recorded signals are read from the trial's own file, and only the ones the lab needs.
 """
@@ -93,10 +92,13 @@ def saved_names() -> tuple[list[str], list[str]]:
 
 
 def with_lab_signals(manifest: ColumnManifest) -> ColumnManifest:
-    """
-    The manifest with the `Lab/<name>/<output>` signals of every saved lab that can run on its recorded ones.
+    """The manifest with the `Lab/<name>/<output>` signals of every saved lab that can run on its recorded ones.
 
     The browser leaves them out of a message, so it does not grow with every lab, and the labs are read here instead, where a file that did not change costs nothing. With no trial open there is nothing to run them on, so nothing is added.
+
+    Returns:
+        The manifest.
+
     """
     recorded = manifest["all"]
     if not recorded:
@@ -118,8 +120,10 @@ def with_lab_signals(manifest: ColumnManifest) -> ColumnManifest:
 
 
 def saved_lab(name: str) -> LabGraph:
-    """
-    The graph of the saved lab `name`.
+    """The graph of the saved lab `name`.
+
+    Returns:
+        The graph.
 
     Raises:
         PatchError: If no saved lab has that name or it cannot be read, saying which and what the saved labs are.
@@ -155,10 +159,12 @@ def usable_name(name: str) -> bool:
 
 
 def proposed_move(source: str, into: str) -> LabMove:
-    """
-    The move of a saved lab or folder into the folder `into`, checked against the labs as they are. Nothing is changed.
+    """The move of a saved lab or folder into the folder `into`, checked against the labs as they are. Nothing is changed.
 
     `source` may be the last part of a name when only one lab or folder ends in it.
+
+    Returns:
+        The move.
 
     Raises:
         ValueError: If the move cannot be made.
@@ -233,10 +239,13 @@ def inspect_labs(
     telemetry: Path | None,
     metadata: Mapping[str, ColumnMetadata],
 ) -> str:
-    """
-    What is wrong with the open lab, or with `saved` labs or `every_saved` one.
+    """What is wrong with the open lab, or with `saved` labs or `every_saved` one.
 
     A saved lab asked for by name is shown with its nodes, since the model cannot see it otherwise. When all are checked, only the ones with problems are listed, up to `_MOST_LISTED`.
+
+    Returns:
+        The report.
+
     """
     text = [
         "Checked on the open trial."
@@ -305,10 +314,13 @@ def trial_telemetry(job: JobStatus | None, trial_num: int | None) -> Path | None
 def input_metadata(
     telemetry: Path | None, browser: Mapping[str, ColumnMetadata]
 ) -> dict[str, ColumnMetadata]:
-    """
-    The metadata of the signals a lab may read, as they are recorded.
+    """The metadata of the signals a lab may read, as they are recorded.
 
     What the browser sent may be in the units the viewer shows, so the trial's file and the saved labs come first and it only fills in what they do not have.
+
+    Returns:
+        The metadata, by signal name.
+
     """
     found = dict(browser)
     try:

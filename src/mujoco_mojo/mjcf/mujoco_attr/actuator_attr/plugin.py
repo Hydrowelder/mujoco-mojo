@@ -1,3 +1,5 @@
+"""The actuator provided by a plugin."""
+
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.general import ActuatorGeneral

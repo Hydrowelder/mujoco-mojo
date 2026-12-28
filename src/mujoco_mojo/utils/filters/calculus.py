@@ -1,5 +1,4 @@
-"""
-The derivative and integral of sampled signals, shared by the plot's filters and the Signal Lab.
+"""The derivative and integral of sampled signals, shared by the plot's filters and the Signal Lab.
 
 A missing sample stays missing in the result. The derivative is taken over the samples that have a value, and the integral adds nothing across the ones that do not.
 """
@@ -31,10 +30,13 @@ def derivative(
     time: pl.Series | None = None,
     dt: float = 0.001,
 ) -> pl.Series:
-    """
-    The rate of change of `signal` against `wrt`, or against time when there is no `wrt`.
+    """The rate of change of `signal` against `wrt`, or against time when there is no `wrt`.
 
     Each rate is taken from the samples on both sides. Against `wrt` it is the rate of the signal over the rate of `wrt`, missing where `wrt` is not moving. Without `time` the samples are `dt` apart.
+
+    Returns:
+        The rate.
+
     """
     y = values_of(signal)
     t = np.arange(len(y)) * dt if time is None else values_of(time)
@@ -65,10 +67,13 @@ def integral(
     time: pl.Series | None = None,
     dt: float = 0.001,
 ) -> pl.Series:
-    """
-    The area under `signal` over `wrt`, or over time when there is no `wrt`, from zero at the first sample.
+    """The area under `signal` over `wrt`, or over time when there is no `wrt`, from zero at the first sample.
 
     Uses the trapezoidal rule. With neither `wrt` nor `time` the samples are `dt` apart. The total holds through a gap and carries on after it.
+
+    Returns:
+        The integral.
+
     """
     y = values_of(signal)
     along = wrt if wrt is not None else time

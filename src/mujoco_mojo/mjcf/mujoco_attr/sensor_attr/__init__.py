@@ -1,3 +1,5 @@
+"""The kinds of sensor."""
+
 from .accelerometer import SensorAccelerometer
 from .actuatorfrc import SensorActuatorfrc
 from .actuatorpos import SensorActuatorpos

@@ -1,5 +1,4 @@
-"""
-Fits the neural player to the scripted one, so that training starts from a net that already plays instead of one that does nothing.
+"""Fits the neural player to the scripted one, so that training starts from a net that already plays instead of one that does nothing.
 
 Run `python -m mujoco_mojo.examples.foosball.imitate`, optionally followed by where to write the weights, which are the `weights` argument of `generate` and the start of `python -m mujoco_mojo.examples.foosball.train`.
 """
@@ -36,6 +35,7 @@ class Fit(BaseModel):
     """What fitting the net to the scripted player came to, measured on the bar that goes for the ball at states the net was not fitted to."""
 
     weights: list[float]
+    """The fitted weights of the net."""
     error: tuple[float, float]
     """How far off the net is, as a root mean square for each output (slide, swing)."""
     spread: tuple[float, float]
@@ -48,6 +48,7 @@ class Samples(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     inputs: np.ndarray
+    """What the net sees, a row for each sample."""
     outputs: np.ndarray
     """The two outputs that would send the bar where the scripted player does, or leave it where it is when it only sweeps, which the net cannot tell the time for."""
     active: np.ndarray

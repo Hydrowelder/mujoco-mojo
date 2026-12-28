@@ -1,3 +1,5 @@
+"""The `<elasticity>` element of a flexcomp."""
+
 from copy import deepcopy
 
 import numpy as np
@@ -11,6 +13,8 @@ from mujoco_mojo.typing import FlexElastic2D, FlexSection, Vec2
 
 
 class FlexCompElasticity(XMLModel):
+    """The elastic properties of the flex that a flexcomp creates."""
+
     tag = "elasticity"
 
     attributes = (

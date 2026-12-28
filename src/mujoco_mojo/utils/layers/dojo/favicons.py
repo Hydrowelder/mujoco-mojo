@@ -1,5 +1,4 @@
-"""
-Derives raster favicon assets from light-logo.svg, for browser/OS chrome that can't use an SVG favicon at all.
+"""Derives raster favicon assets from light-logo.svg, for browser/OS chrome that can't use an SVG favicon at all.
 
 Mirrors the approach used by the (separate) flask-website project for the
 same problem:
@@ -23,6 +22,7 @@ for where this gets called, and ``CACHE_DIR`` for where the results land).
 """
 
 import hashlib
+import importlib
 import io
 import logging
 from pathlib import Path
@@ -59,7 +59,7 @@ _FAVICON_ICO_SIZES = (16, 32)
 def _cairo_available() -> bool:
     """Returns whether `cairosvg` can be imported, which also needs the Cairo system library (libcairo). cairosvg loads that library at import time, so a machine without it raises `OSError` here rather than `ImportError`."""
     try:
-        import cairosvg  # noqa: F401
+        importlib.import_module("cairosvg")
     except (ImportError, OSError):
         return False
     return True
@@ -84,8 +84,7 @@ def _rasterize(svg_bytes: bytes, size: int) -> bytes:
 def _generate_if_stale(
     cache_dir: Path, filename: str, size: int, svg_bytes: bytes, source_hash: str
 ) -> None:
-    """
-    Regenerates one derived PNG if it's missing or its recorded source hash doesn't match.
+    """Regenerates one derived PNG if it's missing or its recorded source hash doesn't match.
 
     The "recorded source hash" lives in a sidecar file (``<filename>.sha256``)
     written the last time this PNG was generated, rather than relying on file
@@ -114,8 +113,7 @@ def _generate_if_stale(
 
 
 def _generate_ico_if_stale(cache_dir: Path, svg_bytes: bytes, source_hash: str) -> None:
-    """
-    Regenerates favicon.ico (embedding both 16x16 and 32x32) if it's missing or stale.
+    """Regenerates favicon.ico (embedding both 16x16 and 32x32) if it's missing or stale.
 
     Renders each size in `_FAVICON_ICO_SIZES` independently via cairosvg
     (rather than letting Pillow's ICO writer downscale a single larger
@@ -157,8 +155,7 @@ def _generate_ico_if_stale(cache_dir: Path, svg_bytes: bytes, source_hash: str) 
 
 
 def ensure_favicons(logo_dir: Path, cache_dir: Path = CACHE_DIR) -> None:
-    """
-    (Re)generates every favicon derivative that's missing or stale.
+    """(Re)generates every favicon derivative that's missing or stale.
 
     Covers every PNG in `_FAVICON_TARGETS` plus favicon.ico. Each is handled
     independently -- one failing to render (a corrupt SVG, a read-only cache

@@ -1,5 +1,4 @@
-"""
-Finding things in the docs that ship with the package, for the docs agent SensAI answers "how do I use Mojo" with.
+"""Finding things in the docs that ship with the package, for the docs agent SensAI answers "how do I use Mojo" with.
 
 The pages are every `.md` file under `docs/` of the docs source that ships in the package (`DOCS_SOURCE_DIR`): the user guides, the command line reference, the changelog and the rest. Each is known by its path under `docs/`, and is read as plain markdown (`utils/docs_text.py` removes the site's markup). This splits each at its headings into sections, and ranks sections against a question by meaning (`semantic_search.py`), or by word when that is off or not ready (BM25, with the words of a heading counting for more).
 """
@@ -68,19 +67,24 @@ class Section(BaseModel):
     """The part of a page under one heading, up to the next heading of any level."""
 
     path: str
+    """The page it is on."""
     headings: tuple[str, ...]
     """The page's title, then each heading above this one, then this section's own."""
     level: int
+    """The level of its heading."""
     body: str
+    """The text under the heading."""
     repeat: int = 0
     """How many earlier headings of the page read the same, which the site's anchor has to tell apart."""
 
     @property
     def title(self) -> str:
+        """The section's own heading."""
         return self.headings[-1]
 
     @property
     def label(self) -> str:
+        """The headings that lead to the section."""
         return " > ".join(self.headings)
 
     @property
@@ -99,11 +103,15 @@ class DocsPage(BaseModel):
     path: str
     """Its path under `docs/`, such as `user-guides/workflow/getting-started.md`, `reference/cli.md` or `changelog.md`."""
     title: str
+    """The page's title."""
     text: str
+    """The page's text."""
     sections: list[Section]
+    """The page split at its headings."""
 
     @property
     def url(self) -> str:
+        """The page's address on the site."""
         return docs_url(self.path)
 
 
@@ -111,8 +119,11 @@ class Hit(BaseModel):
     """A section that matched a search, with the line that matched best."""
 
     section: Section
+    """The section found."""
     score: float
+    """How well it matched."""
     snippet: str
+    """A short piece of its text."""
 
 
 def slugify(heading: str) -> str:
@@ -228,6 +239,7 @@ class Ranking:
     """Ranks entries, each a heading and the text under it, against the words of a question (BM25)."""
 
     def __init__(self, entries: Iterable[tuple[str, str]]) -> None:
+        """Counts the words of each entry."""
         self.counts: list[Counter[str]] = []
         for heading, body in entries:
             bag = Counter(search_terms(body))
@@ -380,10 +392,13 @@ def read_docs(
     limit: int = _READ_LIMIT,
     directory: Path = DOCS_SOURCE_DIR,
 ) -> str:
-    """
-    A page, or one section of it, with its title and docs site link on top.
+    """A page, or one section of it, with its title and docs site link on top.
 
     A page longer than `limit` characters is cut there with a note listing its sections, so a reader can ask for one. A path or section that is not there is answered with what is, not an error.
+
+    Returns:
+        The text.
+
     """
     page = _find_docs_page(path, directory)
     if page is None:

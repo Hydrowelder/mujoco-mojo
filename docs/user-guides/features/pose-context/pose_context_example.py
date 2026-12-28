@@ -1,3 +1,5 @@
+"""Reading world poses from a model before it is compiled."""
+
 import numpy as np
 
 import mujoco_mojo as mojo

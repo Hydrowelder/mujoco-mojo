@@ -1,3 +1,5 @@
+"""The `<weld>` equality constraint."""
+
 from __future__ import annotations
 
 from typing import Annotated, Literal
@@ -12,8 +14,7 @@ __all__ = ["AnyEqualityWeld", "EqualityWeldBody", "EqualityWeldSite"]
 
 
 class EqualityWeldBody(EqualityBase):
-    """
-    This element creates a weld equality constraint. It attaches two bodies to each other, removing all relative degrees of freedom between them (softly of course, like all other constraints in MuJoCo). The two bodies are not required to be close to each other. The relative body position and orientation being enforced by the constraint solver is the one in which the model was defined. Note that two bodies can also be welded together rigidly, by defining one body as a child of the other body, without any joint elements in the child body.
+    """This element creates a weld equality constraint. It attaches two bodies to each other, removing all relative degrees of freedom between them (softly of course, like all other constraints in MuJoCo). The two bodies are not required to be close to each other. The relative body position and orientation being enforced by the constraint solver is the one in which the model was defined. Note that two bodies can also be welded together rigidly, by defining one body as a child of the other body, without any joint elements in the child body.
 
     Using body1 (and optionally anchor, relpose, body2). When using this specification, the constraint is assumed to be satisfied at the configuration in which the model is defined.
     """
@@ -29,6 +30,7 @@ class EqualityWeldBody(EqualityBase):
     )
 
     type: Literal["body"] = "body"
+    """Which form of the constraint this is, the one between bodies."""
 
     body1: BodyName
     """Name of the first body participating in the constraint."""
@@ -47,8 +49,7 @@ class EqualityWeldBody(EqualityBase):
 
 
 class EqualityWeldSite(EqualityBase):
-    """
-    This element creates a weld equality constraint. It attaches two bodies to each other, removing all relative degrees of freedom between them (softly of course, like all other constraints in MuJoCo). The two bodies are not required to be close to each other. The relative body position and orientation being enforced by the constraint solver is the one in which the model was defined. Note that two bodies can also be welded together rigidly, by defining one body as a child of the other body, without any joint elements in the child body.
+    """This element creates a weld equality constraint. It attaches two bodies to each other, removing all relative degrees of freedom between them (softly of course, like all other constraints in MuJoCo). The two bodies are not required to be close to each other. The relative body position and orientation being enforced by the constraint solver is the one in which the model was defined. Note that two bodies can also be welded together rigidly, by defining one body as a child of the other body, without any joint elements in the child body.
 
     site1 and site2 (both required). When using this specification, the frames of the two sites will be aligned by the constraint, regardless of their position in the default configuration. An example of this specification is shown in this model.
     """
@@ -57,6 +58,7 @@ class EqualityWeldSite(EqualityBase):
     attributes = (*EqualityBase.attributes, "site1", "site2", "torquescale")
 
     type: Literal["site"] = "site"
+    """Which form of the constraint this is, the one between sites."""
 
     site1: SiteName
     """Name of a site belonging to the first body participating in the constraint. When specified, site2 must also be specified. The (site1, site2) specification is a more flexible alternative to the body-based specification, and is different in two ways. First, the sites are not required to overlap at the default configuration; if they do not overlap then the sites will "snap together" at the beginning of the simulation. Second, changing the site position and orientation in mjModel.site_pos and mjModel.site_quat at runtime will correctly change the position and orientation of the constraint (i.e. the content of mjModel.eq_data has no effect when this semantic is used, with the exception of torquescale)."""

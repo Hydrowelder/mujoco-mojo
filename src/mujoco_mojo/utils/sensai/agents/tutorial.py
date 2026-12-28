@@ -61,8 +61,7 @@ not about using the dashboard.
 def show_steps(
     ctx: RunContext[SensAIDeps], controls: list[str], explanations: list[str]
 ) -> str:
-    """
-    Make the tour of the page.
+    """Make the tour of the page.
 
     Args:
         ctx: The run context.
@@ -71,6 +70,9 @@ def show_steps(
 
     Returns:
         That the tour is ready.
+
+    Raises:
+        ModelRetry: If the tour is refused.
 
     """
     logger.info("SensAI show_steps %s", controls)
@@ -99,8 +101,7 @@ tutorial_agent: Agent[SensAIDeps, str] = Agent(
 
 @tutorial_agent.tool(prepare=offered_when(lambda features: features.job_status))
 async def ask_job_status_agent(ctx: RunContext[SensAIDeps], request: str) -> str:
-    """
-    Ask the job-status agent, to learn which trial or metric the tour has to name.
+    """Ask the job-status agent, to learn which trial or metric the tour has to name.
 
     Args:
         ctx: The run context.
@@ -130,8 +131,7 @@ tutorial_agent.tool(prepare=offered_when(lambda features: features.signals))(
 async def plan_tour(
     deps: SensAIDeps, request: str, model: Model, usage: RunUsage
 ) -> None:
-    """
-    Puts the tour for `request` on `deps.tour`, after its answer is written.
+    """Puts the tour for `request` on `deps.tour`, after its answer is written.
 
     A model that fails here leaves the reply without a button, since the answer is already there.
 

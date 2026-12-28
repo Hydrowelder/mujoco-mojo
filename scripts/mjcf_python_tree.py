@@ -1,5 +1,4 @@
-"""
-The MJCF element tree that mojo models, read off the `children` fields of the XMLModel classes.
+"""The MJCF element tree that mojo models, read off the `children` fields of the XMLModel classes.
 
 Shared by `check_mjcf_schema_coverage.py` (which compares it with the schema) and `gen_mjcf_tags.py` (which writes it out as the checklist on the MJCF reference page), so both agree on what is nested where.
 """
@@ -33,10 +32,13 @@ def xml_model_classes_in(annotation: object) -> list[type[XMLModel]]:
 
 
 def child_fields(cls: type[XMLModel]) -> list[tuple[str, list[type[XMLModel]]]]:
-    """
-    Each field `cls` lists in `children`, in that order, with the tagged `XMLModel` classes its annotation names.
+    """Each field `cls` lists in `children`, in that order, with the tagged `XMLModel` classes its annotation names.
 
     A field that resolves to no tagged class has an empty list, which is how a typo in `children` or an unresolved forward reference shows up instead of silently dropping a child.
+
+    Returns:
+        Each field's name with its classes.
+
     """
     fields: list[tuple[str, list[type[XMLModel]]]] = []
     for field_name in getattr(cls, "children", ()):

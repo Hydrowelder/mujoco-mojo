@@ -1,3 +1,5 @@
+"""What the Dojo's app and routers share."""
+
 import base64
 import functools
 import ipaddress
@@ -49,8 +51,7 @@ VITE_DEV = os.environ.get("MOJO_DOJO_DEV", "").lower() in {"1", "true", "yes"}
 
 
 class _StripHtmlComments(Extension):
-    """
-    Leaves the templates' HTML comments out of the pages, since they are notes for whoever reads the source.
+    """Leaves the templates' HTML comments out of the pages, since they are notes for whoever reads the source.
 
     The template is edited as Jinja loads it, so a page costs nothing extra and nothing that is filled into it is touched.
     """
@@ -236,6 +237,7 @@ template_globals["is_localhost"] = is_localhost
 def set_globals(
     workdir: Path, owner: str, job_type: JobType, has_study: bool = False
 ) -> None:
+    """Sets the job the Dojo serves."""
     global WORKDIR
 
     workdir = workdir.resolve()

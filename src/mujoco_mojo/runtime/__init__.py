@@ -1,3 +1,5 @@
+"""What a runtime uses to drive and record a simulation."""
+
 from .audio_track import AudioCodec, AudioTiming, AudioTrack
 from .frame_labels import LabelAnchor, LabelConfig, LabelJustify
 from .load import (

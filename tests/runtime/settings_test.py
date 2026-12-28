@@ -182,9 +182,7 @@ def test_dumping_the_settings_never_returns_a_secret_value() -> None:
 
 
 def test_dojo_web_response_never_mentions_secret_fields_at_all() -> None:
-    """
-    The schema and values payload the Dojo web settings panel actually receives (`_dojo_settings_schema`/`_settings_payload`, as served by `GET/POST /settings`) must not contain the literal field name `password` anywhere - not just mask its value - since the frontend has no legitimate need to know this field exists. Regression test for two bugs found while building this: a nested-model field's schema entry re-embeds a whole-object copy of its default one level up (leaking a secret field's name back in after removing it from `properties`), and a value-based `isinstance(value, SecretStr)` check misses `password`, whose default is `None`, not a `SecretStr` instance.
-    """
+    """The schema and values payload the Dojo web settings panel actually receives (`_dojo_settings_schema`/`_settings_payload`, as served by `GET/POST /settings`) must not contain the literal field name `password` anywhere - not just mask its value - since the frontend has no legitimate need to know this field exists. Regression test for two bugs found while building this: a nested-model field's schema entry re-embeds a whole-object copy of its default one level up (leaking a secret field's name back in after removing it from `properties`), and a value-based `isinstance(value, SecretStr)` check misses `password`, whose default is `None`, not a `SecretStr` instance."""
     settings = MujocoMojoSettings(
         dojo=DojoSettings.model_validate({"password": "SUPER_SECRET_VALUE"})
     )
@@ -291,8 +289,7 @@ def test_bare_constructor_does_not_reset_nested_defaults(
 def test_defaults_pattern_covers_any_field_without_hand_listing_them(
     tmp_path: Path,
 ) -> None:
-    """
-    The pattern `defaults()` uses - iterating `model_fields` and calling `get_default(call_default_factory=True)` - generically resets any `BaseSettings` subclass's nested fields, so a newly added settings field needs no corresponding update to `defaults()` to be covered.
+    """The pattern `defaults()` uses - iterating `model_fields` and calling `get_default(call_default_factory=True)` - generically resets any `BaseSettings` subclass's nested fields, so a newly added settings field needs no corresponding update to `defaults()` to be covered.
 
     Exercised against a throwaway local class rather than `MujocoMojoSettings` itself, so this doesn't touch the real settings class's compiled schema.
     """

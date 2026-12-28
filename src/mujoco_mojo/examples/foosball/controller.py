@@ -1,3 +1,5 @@
+"""The scripted player."""
+
 import math
 
 import numpy as np
@@ -39,6 +41,7 @@ class Plan(BaseModel):
     """What a controller has decided for one step, which every servo of its bars reads."""
 
     time: float
+    """The simulation time the plan was made at."""
     bar: Bar
     """The bar that goes for the ball."""
     figure: Figure
@@ -55,8 +58,11 @@ class Controller(mojo.UserData):
     """The dumbest player that still goes for the ball. The figure that is easiest to bring to the ball has its bar slide so the edge of the figure sends the ball toward the other side's goal, and swings once the ball is in reach and the bar is lined up. Every other bar sweeps from side to side on a schedule of its own, cocked if the ball is behind it."""
 
     side: Side
+    """The side the controller plays."""
     bars: list[Bar]
+    """The bars the controller moves."""
     ball: Ball
+    """The ball it plays."""
 
     _plan: Plan | None = PrivateAttr(default=None)
     _angle: dict[BarPos, float] = PrivateAttr(default_factory=dict)

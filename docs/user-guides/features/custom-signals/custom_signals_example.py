@@ -1,5 +1,4 @@
-"""
-Type-checked source for the code examples in `docs/user-guides/features/custom-signals/custom-signals.md`.
+"""Type-checked source for the code examples in `docs/user-guides/features/custom-signals/custom-signals.md`.
 
 The documentation embeds these snippets directly via `pymdownx.snippets` section markers (`--8<-- [start:name]` / `--8<-- [end:name]`), so the examples shown to users are exactly the code that ruff and the type checkers validate. If an API change breaks an example, the checkers fail on this file instead of the documentation silently rotting. Nothing here is run.
 """
@@ -7,6 +6,7 @@ The documentation embeds these snippets directly via `pymdownx.snippets` section
 from __future__ import annotations
 
 from enum import IntEnum
+from typing import Any
 
 import mujoco_mojo as mojo
 import mujoco_mojo.runtime as rt
@@ -26,9 +26,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model, recording custom signals as it goes."""
     # built once: the sampler runs on every recorded step
     contacts = mojo.utils.Column(
         category=mojo.SignalCategory.CUSTOM,
@@ -57,9 +58,10 @@ def runtime_with_track(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model, recording a tracking target and its error."""
     # --8<-- [start:track]
     target = 0.5
     error = 0.0
@@ -88,9 +90,10 @@ def runtime_with_a_stale_track(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model with a tracked column that is not written on every step."""
     height = mojo.utils.Column(
         category=mojo.SignalCategory.CUSTOM,
         subgroups=("ball",),
@@ -129,6 +132,8 @@ spring_stretch = mojo.utils.Column(
 
 # --8<-- [start:enum]
 class Mode(IntEnum):
+    """The states recorded in the enum signal."""
+
     IDLE = 0
     RUNNING = 1
 

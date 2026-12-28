@@ -33,8 +33,7 @@ __all__ = ["MetricFn", "MetricSpec", "load_metrics"]
 def load_metrics(
     path: Path, unit_system: UnitSystem | None = None
 ) -> dict[str, MetricResult]:
-    """
-    Reads the metrics a trial saved, keyed by name. Each value is in its metric's `unit`.
+    """Reads the metrics a trial saved, keyed by name. Each value is in its metric's `unit`.
 
     Args:
         path: The trial's folder, or a file in it such as the `telemetry` path an objective is given.
@@ -100,6 +99,7 @@ class MetricSpec(RequirementSpec):
 
     @property
     def noun(self) -> str:
+        """What messages call this spec."""
         return "metric"
 
     @property
@@ -109,6 +109,7 @@ class MetricSpec(RequirementSpec):
 
     @property
     def decides(self) -> bool:
+        """Whether the metric can pass or fail, which it can with limits."""
         return self.has_limits
 
     def resolved(self, unit_system: UnitSystem | None) -> MetricSpec:
@@ -179,6 +180,7 @@ class MetricSpec(RequirementSpec):
         return CheckOutcome(passed, said or self._describe(result), value, note)
 
     def undetermined_message(self, message: str) -> str:
+        """The message for a metric with no verdict."""
         # the message already says there was no number
         return message
 

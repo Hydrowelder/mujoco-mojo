@@ -1,6 +1,9 @@
+"""A foosball match between two controllers."""
+
 import itertools
 import logging
 from pathlib import Path
+from typing import Any
 
 from pydantic import SerializeAsAny
 
@@ -25,23 +28,31 @@ GAME_LENGTH = 25 * US.second
 
 
 class Game(mojo.UserData):
+    """The table, ball, cameras and controllers of one match."""
+
     table: Table
+    """The table."""
     ball: Ball
+    """The ball."""
     cameras: Cameras
+    """The cameras that film the match."""
     controllers: list[SerializeAsAny[Controller]]
+    """The controller of each side."""
     result: Result
+    """The score so far."""
 
 
 def generate(
     mojo_model: mojo.MojoModel,
-    *args,
+    *args: Any,
     black: Algorithm = Algorithm.SCRIPTED,
     yellow: Algorithm = Algorithm.SCRIPTED,
     weights: Path | None = None,
     reach: float = WEIGHT_REACH,
     serve_group: int = 0,
-    **kwargs,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Builds the table, ball and controllers of a match."""
     if serve_group:
         # the serve is drawn from the trial number, so this has that many trials in a row play the same serve, which scores them on equal terms. trial 0 is the nominal one and goes with the first group
         mojo_model.with_trial_num(1 + (max(mojo_model.trial_num, 1) - 1) // serve_group)
@@ -118,27 +129,47 @@ def add_metrics(
     # each function's docstring is the metric's comment, which the Dojo shows as markdown
 
     @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
-    def goals_scored(mojo_model, state, df) -> float:
+    def goals_scored(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None,
+    ) -> float:
         """Goals the side scored, 0 or 1 in a game."""
         return result.goals_for(side)
 
     @runtime_manager.metric(direction=mojo.Direction.MINIMIZE)
-    def goals_conceded(mojo_model, state, df) -> float:
+    def goals_conceded(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None,
+    ) -> float:
         """Goals scored against the side, 0 or 1 in a game."""
         return result.goals_against(side)
 
     @runtime_manager.metric(lower=0.5, direction=mojo.Direction.MAXIMIZE)
-    def goal_difference(mojo_model, state, df) -> float:
+    def goal_difference(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None,
+    ) -> float:
         """Goals scored minus goals conceded, which has to be at least half a goal for the side to be winning."""
         return result.goals_for(side) - result.goals_against(side)
 
     @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
-    def shots_at_goal(mojo_model, state, df) -> float:
+    def shots_at_goal(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None,
+    ) -> float:
         """How far the ball was sent at the opponent's goal while headed for its mouth, in table lengths."""
         return result.shots_at[side.opponent]
 
     @runtime_manager.metric(direction=mojo.Direction.MAXIMIZE)
-    def ball_territory(mojo_model, state, df) -> float:
+    def ball_territory(
+        mojo_model: mojo.MojoModel,
+        state: mojo.MjState,
+        df: mojo.utils.MojoDataFrame | None,
+    ) -> float:
         """Where the ball was on average while in play, from -1 at the side's own end to 1 at the opponent's."""
         return result.territory_for(side)
 
@@ -147,12 +178,13 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
+    *args: Any,
     video: bool = True,
     game_length: float = GAME_LENGTH,
     record_signals: bool = True,
-    **kwargs,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Plays the match."""
     game = mojo_model.get_user_data(Game)
 
     if not record_signals:

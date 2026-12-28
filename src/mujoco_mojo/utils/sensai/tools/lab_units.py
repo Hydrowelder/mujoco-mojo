@@ -1,5 +1,4 @@
-"""
-The units SensAI writes into a lab's Signal Outs, so the model does not do the arithmetic.
+"""The units SensAI writes into a lab's Signal Outs, so the model does not do the arithmetic.
 
 They are worked out by `dojo/lab_units.py`, which the Signal Lab's problems list uses too.
 """
@@ -18,10 +17,13 @@ __all__ = ["apply_units"]
 def apply_units(
     before: LabGraph, after: LabGraph, metadata: Mapping[str, ColumnMetadata]
 ) -> list[str]:
-    """
-    Writes the worked-out units into the Signal Outs of `after`, and returns what the model should be told.
+    """Writes the worked-out units into the Signal Outs of `after`.
 
     A Signal Out with no unit or dimension is filled. One that held what was worked out from `before`, and was not set again since, follows the graph. Anything else was stated, by the model or the user, and is kept, with a note when it does not match.
+
+    Returns:
+        What the model should be told.
+
     """
     measures, warnings = derive(after, metadata)
     notes = [warning.text for warning in warnings]

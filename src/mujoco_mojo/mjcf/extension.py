@@ -1,3 +1,5 @@
+"""The `<extension>` element and its plugins."""
+
 from __future__ import annotations
 
 from typing import ClassVar
@@ -38,6 +40,7 @@ class ExtensionPluginInstance(XMLModel):
 
     attributes = ("name",)
     children = ("configs",)
+    """The fields written as child elements."""
 
     name: PluginName
     """Name of the plugin instance."""
@@ -58,6 +61,7 @@ class ExtensionPlugin(XMLModel):
 
     attributes = ("plugin",)
     children = ("instances",)
+    """The fields written as child elements."""
 
     plugin: PluginName
     """Identifier of the plugin."""
@@ -75,6 +79,7 @@ class Extension(XMLModel):
     tag = "extension"
 
     children = ("plugins",)
+    """The fields written as child elements."""
 
     plugins: list[ExtensionPlugin] = Field(
         default_factory=list,

@@ -1,5 +1,4 @@
-"""
-Tests for how the SensAI agents change the plot: the plot-config agent's tools, and the chat route that sends the browser an updated config only when the plot really changed.
+"""Tests for how the SensAI agents change the plot: the plot-config agent's tools, and the chat route that sends the browser an updated config only when the plot really changed.
 
 No real model is called. A scripted `FunctionModel` plays the part of the model, calling the tools a model would, so these check what the server does with each call.
 """

@@ -1,12 +1,12 @@
+"""The `<quality>` element of `<visual>`."""
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 
 __all__ = ["VisualQuality"]
 
 
 class VisualQuality(XMLModel):
-    """
-    This element specifies settings that affect the quality of the rendering. Larger values result in higher quality but possibly slower speed. Note that simulate.cc displays the frames per second (FPS). The target FPS is 60 Hz; if the number shown in the visualizer is substantially lower, this means that the GPU is over-loaded and the visualization should somehow be simplified.
-    """
+    """This element specifies settings that affect the quality of the rendering. Larger values result in higher quality but possibly slower speed. Note that simulate.cc displays the frames per second (FPS). The target FPS is 60 Hz; if the number shown in the visualizer is substantially lower, this means that the GPU is over-loaded and the visualization should somehow be simplified."""
 
     tag = "quality"
 

@@ -1,3 +1,5 @@
+"""The `<mesh>` asset and the meshes built from shapes."""
+
 from __future__ import annotations
 
 import threading
@@ -82,21 +84,37 @@ _builtin_mesh_attr = (*_mesh_start, "builtin", "params", "material")
 
 class MeshAttributes(TypedDict):
     name: NotRequired[MeshName | None]
+    """Name of the mesh."""
     class_: NotRequired[str | None]
+    """Defaults class of the mesh."""
     content_type: NotRequired[str | None]
+    """Media type of the file."""
     file: NotRequired[DepPath | None]
+    """The mesh file."""
     scale: NotRequired[Vec3]
+    """Scaling along each axis."""
     inertia: NotRequired[Inertia]
+    """How the inertia is computed from the mesh."""
     smoothnormal: NotRequired[bool]
+    """Whether vertex normals are averaged without leaving out large angles."""
     maxhullvert: NotRequired[int]
+    """Most vertices the convex hull may have."""
     vertex: NotRequired[tuple[tuple[float, float, float], ...] | None]
+    """Vertex positions given directly."""
     normal: NotRequired[tuple[tuple[float, float, float], ...] | None]
+    """Vertex normals given directly."""
     texcoord: NotRequired[tuple[tuple[float, float], ...] | None]
+    """Texture coordinates given directly."""
     face: NotRequired[tuple[tuple[int, int, int], ...] | None]
+    """Vertex indices of each triangle."""
     facetexcoord: NotRequired[tuple[tuple[int, int, int], ...] | None]
+    """Texture coordinate indices of each triangle."""
     refpos: NotRequired[Vec3]
+    """Reference position that the vertices are moved by."""
     refquat: NotRequired[Vec4]
+    """Reference orientation that the vertices are rotated by."""
     material: NotRequired[MaterialName | None]
+    """Fallback material of the geoms that use the mesh."""
 
 
 class MeshBase(XMLModel, ABC):
@@ -106,6 +124,7 @@ class MeshBase(XMLModel, ABC):
 
     attributes = _mesh_attr
     compiler_asset_dir = "meshdir"
+    """The compiler setting naming the folder the file is looked for in."""
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_MESH
 
     name: MeshName | None = None
@@ -222,7 +241,7 @@ class MeshBase(XMLModel, ABC):
         vertex: Literal[False] = False,
         save_dir: DepPath = ...,
         save_preview: Path | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> list[Self]: ...
 
     @classmethod
@@ -235,7 +254,7 @@ class MeshBase(XMLModel, ABC):
         vertex: Literal[True] = ...,
         save_dir: None = None,
         save_preview: Path | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> list[Self]: ...
 
     @classmethod
@@ -249,8 +268,7 @@ class MeshBase(XMLModel, ABC):
         save_preview: Path | None = None,
         **kwargs: Any,
     ) -> list[Self]:
-        """
-        Loads a mesh using trimesh before decomposing it using [CoACD](https://github.com/SarahWeiii/CoACD).
+        """Loads a mesh using trimesh before decomposing it using [CoACD](https://github.com/SarahWeiii/CoACD).
 
         This comes at the cost of file space, import speed, and runtime (especially for calculating minimum geometric distances).
 
@@ -268,6 +286,11 @@ class MeshBase(XMLModel, ABC):
 
         Returns:
             list[Mesh]: Resulting mesh objects.
+
+        Raises:
+            ValueError: If `vertex` is False and there is no `save_dir`.
+            ModuleNotFoundError: If `coacd` is not installed.
+            TypeError: If the file does not load as one triangle mesh, or a part has no color visuals.
 
         Example:
             Default settings (threshold=0.05, max_convex_hulls=-1), using [Bottle.obj](https://github.com/SarahWeiii/CoACD/blob/main/examples/Bottle.obj)
@@ -370,8 +393,7 @@ class MeshBase(XMLModel, ABC):
 
 
 class Mesh(MeshBase):
-    """
-    This element creates a mesh asset, which can then be referenced from geoms. If the referencing geom type is mesh the mesh is instantiated in the model, otherwise a geometric primitive is automatically fitted to it; see the geom element below.
+    """This element creates a mesh asset, which can then be referenced from geoms. If the referencing geom type is mesh the mesh is instantiated in the model, otherwise a geometric primitive is automatically fitted to it; see the geom element below.
 
     MuJoCo works with triangulated meshes. They can be loaded from binary STL files, OBJ files or MSH files with custom format described below, or vertex and face data specified directly in the XML. Software such as MeshLab can be used to convert from other mesh formats to STL or OBJ. While any collection of triangles can be loaded as a mesh and rendered, collision detection works with the convex hull of the mesh as explained in Collision detection. For collisions, nearly coplanar hull faces (whose normals are within 0.01 rad) are merged into flat polygons, and hull vertices slightly protruding from such a polygon are ignored, so the collision shape can be slightly smaller than the convex hull. The mesh appearance (including texture mapping) is controlled by the material and rgba attributes of the referencing geom, similarly to height fields.
 
@@ -415,13 +437,17 @@ class Mesh(MeshBase):
     """
 
     builtin: Literal["none"] = "none"
+    """The built-in shape, `none` for a mesh read from a file or given as data."""
 
     xml_ignored_attributes = ("builtin",)
+    """The attributes that are left out of the XML."""
 
     children = ("plugin",)
+    """The fields written as child elements."""
 
     # MJCF has no such attribute, only `Proximity` reads it
     non_xml_fields = ("cad_file",)
+    """The fields that are not written to the XML."""
 
     plugin: Plugin | None = None
     """Associate this mesh with an engine plugin. Either plugin or instance are required."""
@@ -435,10 +461,16 @@ class Mesh(MeshBase):
         mesh: trimesh.Trimesh | trimesh.Scene,
         **kwargs: Unpack[MeshAttributes],
     ) -> Self:
-        """
-        Creates a Mesh instance from a trimesh object.
+        """Creates a Mesh instance from a trimesh object.
 
         Automatically extracts vertices, faces, and (if present) normals/texcoords.
+
+        Returns:
+            The new mesh.
+
+        Raises:
+            TypeError: If `mesh` does not come to a single mesh.
+
         """
         import trimesh
         import trimesh.visual
@@ -485,8 +517,7 @@ class Mesh(MeshBase):
         save_dir: Path | None = None,
         **kwargs: Unpack[MeshAttributes],
     ) -> Self:
-        """
-        Creates a Mesh from a CAD file or an OpenCASCADE shape, meshing its surfaces.
+        """Creates a Mesh from a CAD file or an OpenCASCADE shape, meshing its surfaces.
 
         Every part goes into the one mesh, placed where the file or shape puts it. Needs the `cad` extra (`pip install mujoco-mojo[cad]`).
 
@@ -498,6 +529,12 @@ class Mesh(MeshBase):
             tolerance (float, optional): How closely the mesh follows curved surfaces (OpenCASCADE's linear deflection), in the model's length unit and before `scale`, such as `0.1 * us.millimeter`. A smaller value makes more triangles. It is a target and not a strict limit, since the middle of a triangle can sit nearly twice as far off. It sets the fit of the mesh, which collisions and the mesh algorithms of `Proximity` work from, and has no effect on `ProximityType.CAD_TO_CAD`, which measures the CAD shape. Defaults to 0.01 mm.
             save_dir (Path, optional): Where to write the mesh, as `<name>.obj`. Without it the vertices go into the XML, which grows large for a detailed part. A relative one starts from the working directory, so give an absolute one if the model sets `meshdir` or `assetdir`, which bundling puts in front of a relative path.
             **kwargs (MeshAttributes): Standard MuJoCo mesh attributes. `name` defaults to the file's name.
+
+        Returns:
+            The new mesh.
+
+        Raises:
+            ValueError: If a shape is given without a `name` and a `save_dir`, or no surfaces could be meshed.
 
         Example:
             ```python
@@ -576,8 +613,7 @@ class Mesh(MeshBase):
         base_at_zero: bool = True,
         **kwargs: Unpack[MeshAttributes],
     ) -> Self:
-        """
-        Generates a conical frustum (tapered cylinder).
+        """Generates a conical frustum (tapered cylinder).
 
         Args:
             radius_bottom (float): Radius at z = -height/2.
@@ -588,6 +624,9 @@ class Mesh(MeshBase):
             engine (BooleanEngineType): Which engine to use for boolean subtraction (only used for hollow volumes, recommended to use "manifold" but requires `manifold3d`).
             base_at_zero (bool): Whether or not to shift the volume so it sits on z=0 instead of underground.
             **kwargs (MeshAttributes): Standard MuJoCo mesh attributes (name, inertia, etc.)
+
+        Returns:
+            The new mesh.
 
         Example:
             <img src="https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/frustums.jpg" width="300" />
@@ -643,8 +682,7 @@ class Mesh(MeshBase):
         base_at_zero: bool = True,
         **kwargs: Unpack[MeshAttributes],
     ) -> Self:
-        """
-        Generates an open-top box with physical wall thickness (concave bin).
+        """Generates an open-top box with physical wall thickness (concave bin).
 
         Args:
             width (float): Total outer dimension along X.
@@ -654,6 +692,9 @@ class Mesh(MeshBase):
             engine (BooleanEngineType): Engine to use for boolean subtraction.
             base_at_zero (bool): Shift volume so it sits on z=0 instead of underground.
             **kwargs (MeshAttributes): Standard MuJoCo mesh attributes (name, inertia, etc.)
+
+        Returns:
+            The new mesh.
 
         """
         import trimesh
@@ -678,16 +719,17 @@ class Mesh(MeshBase):
 
 
 class MeshSphere(MeshBase):
-    """
-    Repeated subdivisions of a unit icosahedron ("icosphere").
+    """Repeated subdivisions of a unit icosahedron ("icosphere").
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/s.png" width="300" />
     """
 
     builtin: Literal["sphere"] = "sphere"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("subdivision",)
+    """The fields that are not written to the XML."""
 
     subdivision: int
     """integer in [0-4]: The number of subdivisions to apply to icosahedron faces."""
@@ -695,6 +737,7 @@ class MeshSphere(MeshBase):
     @field_validator("subdivision")
     @classmethod
     def validate_subdivision(cls, v: int) -> int:
+        """Requires a subdivision level from 0 to 4."""
         if not 0 <= v <= 4:
             msg = "subdivision must be in [0, 4]"
             logger.error(msg)
@@ -708,16 +751,17 @@ class MeshSphere(MeshBase):
 
 
 class MeshHemisphere(MeshBase):
-    """
-    Quad-projected hemisphere.
+    """Quad-projected hemisphere.
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/h.png" width="300" />
     """
 
     builtin: Literal["hemisphere"] = "hemisphere"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution",)
+    """The fields that are not written to the XML."""
 
     resolution: int
     """integer in [0-10]: Equator discretization of one hemisphere quadrant."""
@@ -725,6 +769,7 @@ class MeshHemisphere(MeshBase):
     @field_validator("resolution")
     @classmethod
     def validate_resolution(cls, v: int) -> int:
+        """Requires a resolution from 0 to 10."""
         if not 0 <= v <= 10:
             msg = "resolution must be in [0, 10]"
             logger.error(msg)
@@ -738,16 +783,17 @@ class MeshHemisphere(MeshBase):
 
 
 class MeshCone(MeshBase):
-    """
-    Cone mesh from top and bottom polygons.
+    """Cone mesh from top and bottom polygons.
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/c.png" width="300" />
     """
 
     builtin: Literal["cone"] = "cone"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("nvert", "radius")
+    """The fields that are not written to the XML."""
 
     nvert: int
     """integer >= 3: The number of vertices in the polygon."""
@@ -758,6 +804,7 @@ class MeshCone(MeshBase):
     @field_validator("nvert")
     @classmethod
     def validate_nvert(cls, v: int) -> int:
+        """Requires at least 3 vertices."""
         if v < 3:
             msg = "nvert must be >= 3"
             logger.error(msg)
@@ -767,6 +814,7 @@ class MeshCone(MeshBase):
     @field_validator("radius")
     @classmethod
     def validate_radius(cls, v: float) -> float:
+        """Requires a radius from 0 to 1."""
         if not 0 <= v <= 1:
             msg = "radius must be in [0, 1]"
             logger.error(msg)
@@ -780,16 +828,17 @@ class MeshCone(MeshBase):
 
 
 class MeshSupersphere(MeshBase):
-    """
-    Supersphere (superellipsoid) shape.
+    """Supersphere (superellipsoid) shape.
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/ss.png" width="300" />
     """
 
     builtin: Literal["supersphere"] = "supersphere"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "e", "n")
+    """The fields that are not written to the XML."""
 
     resolution: int
     """integer >= 3: Longitude and latitude discretization."""
@@ -803,6 +852,7 @@ class MeshSupersphere(MeshBase):
     @field_validator("resolution")
     @classmethod
     def validate_resolution(cls, v: int) -> int:
+        """Requires a resolution of at least 3."""
         if v < 3:
             msg = "resolution must be >= 3"
             logger.error(msg)
@@ -812,6 +862,7 @@ class MeshSupersphere(MeshBase):
     @field_validator("e", "n")
     @classmethod
     def validate_non_negative(cls, v: float) -> float:
+        """Rejects a negative exponent."""
         if v < 0:
             msg = "must be >= 0"
             logger.error(msg)
@@ -825,16 +876,17 @@ class MeshSupersphere(MeshBase):
 
 
 class MeshTorus(MeshBase):
-    """
-    Supertorus (generalized torus) shape.
+    """Supertorus (generalized torus) shape.
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/st.png" width="300" />
     """
 
     builtin: Literal["supertorus"] = "supertorus"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("resolution", "radius", "s", "t")
+    """The fields that are not written to the XML."""
 
     resolution: int
     """integer >= 3: Discretization of both circumferences."""
@@ -851,6 +903,7 @@ class MeshTorus(MeshBase):
     @field_validator("resolution")
     @classmethod
     def validate_resolution(cls, v: int) -> int:
+        """Requires a resolution of at least 3."""
         if v < 3:
             msg = "resolution must be >= 3"
             logger.error(msg)
@@ -860,6 +913,7 @@ class MeshTorus(MeshBase):
     @field_validator("radius")
     @classmethod
     def validate_radius(cls, v: float) -> float:
+        """Requires a radius above 0 and at most 1."""
         if not 0 < v <= 1:
             msg = "radius must be in (0, 1]"
             logger.error(msg)
@@ -869,6 +923,7 @@ class MeshTorus(MeshBase):
     @field_validator("s", "t")
     @classmethod
     def validate_positive(cls, v: float) -> float:
+        """Requires a positive value."""
         if v <= 0:
             msg = "must be > 0"
             logger.error(msg)
@@ -882,16 +937,17 @@ class MeshTorus(MeshBase):
 
 
 class MeshWedge(MeshBase):
-    """
-    Slice of a unit spherical shell.
+    """Slice of a unit spherical shell.
 
     <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/w.png" width="300" />
     """
 
     builtin: Literal["wedge"] = "wedge"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("res_phi", "res_theta", "fov_phi", "fov_theta", "gamma")
+    """The fields that are not written to the XML."""
 
     res_phi: int
     """integer >= 0: Vertical resolution of the slice."""
@@ -911,6 +967,7 @@ class MeshWedge(MeshBase):
     @field_validator("res_phi", "res_theta")
     @classmethod
     def validate_non_negative(cls, v: int) -> int:
+        """Rejects a negative resolution."""
         if v < 0:
             msg = "must be >= 0"
             logger.error(msg)
@@ -920,6 +977,7 @@ class MeshWedge(MeshBase):
     @field_validator("fov_phi")
     @classmethod
     def validate_fov_phi(cls, v: float) -> float:
+        """Requires `fov_phi` above 0 and at most 180 degrees."""
         if not 0 < v <= 180:
             msg = "fov_phi must be in (0, 180]"
             logger.error(msg)
@@ -929,6 +987,7 @@ class MeshWedge(MeshBase):
     @field_validator("fov_theta")
     @classmethod
     def validate_fov_theta(cls, v: float) -> float:
+        """Requires `fov_theta` between 0 and 90 degrees."""
         if not 0 < v < 90:
             msg = "fov_theta must be in (0, 90)"
             logger.error(msg)
@@ -938,6 +997,7 @@ class MeshWedge(MeshBase):
     @field_validator("gamma")
     @classmethod
     def validate_gamma(cls, v: float) -> float:
+        """Requires `gamma` from 0 to 1."""
         if not 0 <= v <= 1:
             msg = "gamma must be in [0, 1]"
             logger.error(msg)
@@ -954,9 +1014,11 @@ class MeshPlate(MeshBase):
     """A rectangular plate with given resolution in each dimension. This mesh is designed to be used by the tactile sensor, which reports data at the vertices."""
 
     builtin: Literal["plate"] = "plate"
+    """The built-in shape of this mesh."""
 
     attributes = _builtin_mesh_attr
     non_xml_fields = ("res_x", "res_y")
+    """The fields that are not written to the XML."""
 
     res_x: int
     """integer > 0: Horizontal resolution of the plate."""
@@ -967,6 +1029,7 @@ class MeshPlate(MeshBase):
     @field_validator("res_x", "res_y")
     @classmethod
     def validate_positive(cls, v: int) -> int:
+        """Requires a positive resolution."""
         if v <= 0:
             msg = "must be > 0"
             logger.error(msg)
@@ -1060,10 +1123,12 @@ class MeshGrid(_MeshCountSpacingDim):
     """A regular grid of vertices. If `dim` is 3 (default), creates a volumetric tetrahedral mesh. If `dim` is 2, creates a triangulated 2D surface mesh."""
 
     builtin: Literal["grid"] = "grid"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
     @model_validator(mode="after")
     def validate_count(self) -> Self:
+        """Requires positive counts."""
         if any(c <= 0 for c in self.count):
             msg = "count must be positive"
             logger.error(msg)
@@ -1085,6 +1150,7 @@ class MeshBox(_MeshShell):
     """A procedural box mesh. If `dim` is 3 (default), creates a volumetric tetrahedral mesh. If `dim` is 2, creates a triangular surface mesh."""
 
     builtin: Literal["box"] = "box"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
 
@@ -1092,6 +1158,7 @@ class MeshCylinder(_MeshShell):
     """A procedural cylinder mesh. If `dim` is 3 (default), creates a volumetric tetrahedral mesh. If `dim` is 2, creates a triangular surface mesh."""
 
     builtin: Literal["cylinder"] = "cylinder"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
 
@@ -1099,6 +1166,7 @@ class MeshEllipsoid(_MeshShell):
     """A procedural ellipsoid mesh. If `dim` is 3 (default), creates a volumetric tetrahedral mesh. If `dim` is 2, creates a triangular surface mesh."""
 
     builtin: Literal["ellipsoid"] = "ellipsoid"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
 
@@ -1106,6 +1174,7 @@ class MeshSquare(_MeshCountSpacingFlat):
     """A 2D triangulated square surface mesh. `count` is the number of vertices along the x and y axes (the last must be 1). Because it has no volume, a `legacy` mesh inertia (including an explicit one) is changed to `shell`."""
 
     builtin: Literal["square"] = "square"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
 
@@ -1113,6 +1182,7 @@ class MeshDisc(_MeshCountSpacingFlat):
     """A 2D triangulated disc surface mesh. `count` is the number of vertices along the radial and angular directions (the last must be 1). Because it has no volume, a `legacy` mesh inertia (including an explicit one) is changed to `shell`."""
 
     builtin: Literal["disc"] = "disc"
+    """The built-in shape of this mesh."""
     attributes = _builtin_mesh_attr
 
 

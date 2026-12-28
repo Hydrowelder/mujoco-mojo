@@ -1,3 +1,5 @@
+"""States of single objects that a keyframe can be built from."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -60,8 +62,7 @@ def _unit_quat(quat: np.ndarray, what: str) -> np.ndarray:
 
 
 class KeyStateBase(MojoBaseModel, ABC):
-    """
-    One object's share of a keyframe: the values a `Key` gives a joint, a free body, an actuator, or a mocap body.
+    """One object's share of a keyframe: the values a `Key` gives a joint, a free body, an actuator, or a mocap body.
 
     Each state names the object it sets, and finds where that object's values go in MuJoCo's state vectors from the compiled model, so the order of those vectors never has to be known. A `Key` holds these in `states`, and the vectors are worked out when the model is written or compiled. A state can also be written into a running simulation with `write`.
     """
@@ -80,15 +81,16 @@ class KeyStateBase(MojoBaseModel, ABC):
 
 
 class JointState(KeyStateBase):
-    """
-    The position and velocity of a hinge, slide, or ball joint.
+    """The position and velocity of a hinge, slide, or ball joint.
 
     The values are in MuJoCo's own units and conventions, the same as the joint's slice of `qpos` and `qvel`. A free joint is set with `FreeBodyState` instead, which takes a pose and world-frame velocities.
     """
 
     kind: Literal["joint"] = "joint"
+    """Which kind of state this is."""
 
     writes = ("qpos", "qvel")
+    """The state vectors it writes into."""
 
     joint: JointName
     """Name of the joint, passed as the joint's own `.name`."""
@@ -101,9 +103,11 @@ class JointState(KeyStateBase):
 
     @property
     def target(self) -> str:
+        """The object the state is of, for messages."""
         return f"joint '{self.joint}'"
 
     def write(self, state: MjState) -> None:
+        """Writes the joint's position and velocity into the state."""
         model = state.model
         jid = _object_id(model, mujoco.mjtObj.mjOBJ_JOINT, self.joint, "joint")
 
@@ -133,8 +137,7 @@ class JointState(KeyStateBase):
 
 
 class FreeBodyState(KeyStateBase):
-    """
-    The pose and velocity of a body with a free joint.
+    """The pose and velocity of a body with a free joint.
 
     The pose and velocities are given in the world frame, and are converted to MuJoCo's convention, where the angular velocity of a free joint is expressed in the body's own frame. Setting either velocity sets both, with the one left unset at zero.
 
@@ -142,8 +145,10 @@ class FreeBodyState(KeyStateBase):
     """
 
     kind: Literal["free_body"] = "free_body"
+    """Which kind of state this is."""
 
     writes = ("qpos", "qvel")
+    """The state vectors it writes into."""
 
     body: BodyName
     """Name of the body, passed as the body's own `.name`."""
@@ -166,9 +171,11 @@ class FreeBodyState(KeyStateBase):
 
     @property
     def target(self) -> str:
+        """The object the state is of, for messages."""
         return f"free body '{self.body}'"
 
     def write(self, state: MjState) -> None:
+        """Writes the free body's pose and velocity into the state."""
         model = state.model
         bid = _object_id(model, mujoco.mjtObj.mjOBJ_BODY, self.body, "body")
 
@@ -223,8 +230,10 @@ class ActuatorState(KeyStateBase):
     """The control and activation of an actuator."""
 
     kind: Literal["actuator"] = "actuator"
+    """Which kind of state this is."""
 
     writes = ("ctrl", "act")
+    """The state vectors it writes into."""
 
     actuator: ActuatorName
     """Name of the actuator, passed as the actuator's own `.name`."""
@@ -237,9 +246,11 @@ class ActuatorState(KeyStateBase):
 
     @property
     def target(self) -> str:
+        """The object the state is of, for messages."""
         return f"actuator '{self.actuator}'"
 
     def write(self, state: MjState) -> None:
+        """Writes the actuator's control and activation into the state."""
         model = state.model
         aid = _object_id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, self.actuator, "actuator")
 
@@ -262,8 +273,10 @@ class MocapState(KeyStateBase):
     """The pose of a mocap body (a body with `mocap=True`)."""
 
     kind: Literal["mocap"] = "mocap"
+    """Which kind of state this is."""
 
     writes = ("mpos", "mquat")
+    """The state vectors it writes into."""
 
     body: BodyName
     """Name of the mocap body, passed as the body's own `.name`."""
@@ -273,9 +286,11 @@ class MocapState(KeyStateBase):
 
     @property
     def target(self) -> str:
+        """The object the state is of, for messages."""
         return f"mocap body '{self.body}'"
 
     def write(self, state: MjState) -> None:
+        """Writes the mocap body's pose into the state."""
         model = state.model
         bid = _object_id(model, mujoco.mjtObj.mjOBJ_BODY, self.body, "body")
 
