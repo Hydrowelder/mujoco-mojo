@@ -82,7 +82,6 @@ The Dojo's web pages include the open-source packages below, whose code ships wi
 | [is-mobile](https://www.npmjs.com/package/is-mobile/v/5.0.0)                                     | 5.0.0   | MIT          |
 | [is-string-blank](https://www.npmjs.com/package/is-string-blank/v/1.0.1)                         | 1.0.1   | MIT          |
 | [katex](https://www.npmjs.com/package/katex/v/0.19.1)                                            | 0.19.1  | MIT          |
-| [litegraph.js](https://www.npmjs.com/package/litegraph.js/v/0.7.18)                              | 0.7.18  | MIT          |
 | [lz-string](https://www.npmjs.com/package/lz-string/v/1.5.0)                                     | 1.5.0   | MIT          |
 | [marked](https://www.npmjs.com/package/marked/v/18.0.4)                                          | 18.0.4  | MIT          |
 | [mouse-event-offset](https://www.npmjs.com/package/mouse-event-offset/v/3.0.2)                   | 3.0.2   | MIT          |
@@ -1402,30 +1401,6 @@ The Dojo's web pages include the open-source packages below, whose code ships wi
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
-    ```
-
-??? quote "litegraph.js 0.7.18"
-
-    ```text
-    Copyright (C) 2013 by Javi Agenjo
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in
-    all copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-    THE SOFTWARE.
     ```
 
 ??? quote "lz-string 1.5.0"

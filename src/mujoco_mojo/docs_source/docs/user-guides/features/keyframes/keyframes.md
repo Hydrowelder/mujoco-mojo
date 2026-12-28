@@ -19,7 +19,8 @@ Free joints add a second trap: MuJoCo keeps a free joint's angular velocity in t
 A `Key` takes a list of `states`, each naming the object it sets. When the model is compiled, Mojo looks each one up and writes the vectors for you. Everything a key does not mention keeps the model's default: joints stay where they were defined, at rest.
 
 ``` python
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
+    """Builds the model and its keyframes."""
     mojo_model.us = mojo.UnitSystem.si()
     mojo_model.mjcf.assets = [
         mojo.Asset(
@@ -198,9 +199,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model from the keyframe."""
     handoff = mojo_model.get_user_data(Handoff)
     elbow, base = handoff.elbow, handoff.base
     assert elbow.name

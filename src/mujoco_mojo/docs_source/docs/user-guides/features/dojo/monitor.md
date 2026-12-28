@@ -7,8 +7,8 @@
 ---
 
 <figure markdown="span">
-    ![Monitor dashboard view](../../../assets/user-guides/light-monitor-view.jpg#only-light){ width="85%" height="auto" }
-    ![Monitor dashboard view](../../../assets/user-guides/dark-monitor-view.jpg#only-dark){ width="85%" height="auto" }
+    ![Monitor dashboard view](../../../assets/user-guides/monitor/light/view.webp#only-light){ width="85%" height="auto" }
+    ![Monitor dashboard view](../../../assets/user-guides/monitor/dark/view.webp#only-dark){ width="85%" height="auto" }
     <figcaption>A preview of the <b>Monitor</b> page showing a completed progress bar, job statistics, the timeline of the job, and links to <b>Mosaic</b> to assess individual trials.</figcaption>
 </figure>
 
@@ -55,8 +55,8 @@ The stat cards at the top of the page provide an instantaneous look at your run'
 Under the cards, a stacked bar chart shows how the job moved through time. Each bar is one slice of the job's wall-clock life, and its segments count the trials in each state then: **Success**, **Failure**, **Error**, **Running** and **Pending**. It shows at a glance when the job sped up, when a batch of trials began to fail, or whether it stalled.
 
 <figure markdown="span">
-    ![Progress over time chart](../../../assets/user-guides/light-monitor-timeline.jpg#only-light){ width="85%" height="auto" }
-    ![Progress over time chart](../../../assets/user-guides/dark-monitor-timeline.jpg#only-dark){ width="85%" height="auto" }
+    ![Progress over time chart](../../../assets/user-guides/monitor/light/timeline.webp#only-light){ width="85%" height="auto" }
+    ![Progress over time chart](../../../assets/user-guides/monitor/dark/timeline.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The <b>Progress Over Time</b> chart of a finished job.</figcaption>
 </figure>
 
@@ -81,8 +81,8 @@ Simulations can take hours, so the Dojo tells you what happened without you watc
 - **Chime and celebration:** when the job completes, confetti is thrown and a chime plays if you have unmuted it, with a seasonal theme around some holidays. This happens once per job in each browser, so a reload does not replay it.
 
 <figure markdown="span">
-    ![Notification history](../../../assets/user-guides/light-notifications.jpg#only-light){ width="40%" height="auto" }
-    ![Notification history](../../../assets/user-guides/dark-notifications.jpg#only-dark){ width="40%" height="auto" }
+    ![Notification history](../../../assets/user-guides/monitor/light/notifications.webp#only-light){ width="40%" height="auto" }
+    ![Notification history](../../../assets/user-guides/monitor/dark/notifications.webp#only-dark){ width="40%" height="auto" }
     <figcaption>The notification history, opened from the bell in the toolbar.</figcaption>
 </figure>
 

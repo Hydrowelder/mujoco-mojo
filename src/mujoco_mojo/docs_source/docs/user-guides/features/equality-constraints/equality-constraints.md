@@ -140,6 +140,8 @@ Each kind goes in the matching list of an `Equality`: `connects`, `welds`, `join
 ??? example "All Code"
 
     ``` python
+    from typing import Any
+
     import numpy as np
 
     import mujoco_mojo as mojo
@@ -154,7 +156,7 @@ Each kind goes in the matching list of an `Equality`: `connects`, `welds`, `join
         hook_site: mojo.SiteSphere
 
 
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """A ball above a fixed hook, and a weld that can catch the ball on the hook."""
         worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
 
@@ -200,9 +202,10 @@ Each kind goes in the matching list of an `Equality`: `connects`, `welds`, `join
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
+        """Steps the model while watching the constrained bodies."""
         with runtime_manager as rm:
             scene = mojo_model.get_user_data(Scene)
 

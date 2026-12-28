@@ -34,9 +34,10 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
+    """Steps the model, recording custom signals as it goes."""
     # built once: the sampler runs on every recorded step
     contacts = mojo.utils.Column(
         category=mojo.SignalCategory.CUSTOM,
@@ -195,6 +196,8 @@ A signal that holds integer codes, like the state of a controller, can carry lab
 
 ``` python
 class Mode(IntEnum):
+    """The states recorded in the enum signal."""
+
     IDLE = 0
     RUNNING = 1
 

@@ -37,6 +37,7 @@ class Rocket(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the rocket to the model."""
         assert mojo_model.mjcf.worldbody  # For type hinting
 
         # Make the body with the geometry

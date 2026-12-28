@@ -26,6 +26,7 @@ class Ground(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the ground to the model."""
         assert mojo_model.mjcf.worldbody  # For type hinting
 
         # Configure ground grid and plane

@@ -37,8 +37,8 @@ Every page of the Dojo shares the same frame, so you always know where you are a
 [^1]: Reads from your settings ([`mujoco-mojo settings show`](../../../reference/cli.md#mujoco-mojo-settings-show)) if you've set one; the value shown is the out-of-the-box default.
 
 <figure markdown="span">
-    ![Dojo toolbar](../../../assets/user-guides/light-page-frame.jpg#only-light){ width="85%" height="auto" }
-    ![Dojo toolbar](../../../assets/user-guides/dark-page-frame.jpg#only-dark){ width="85%" height="auto" }
+    ![Dojo toolbar](../../../assets/user-guides/dojo/light/page-frame.webp#only-light){ width="85%" height="auto" }
+    ![Dojo toolbar](../../../assets/user-guides/dojo/dark/page-frame.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The header of every page: the tool tabs, the toolbar, and the job's owner and workdir.</figcaption>
 </figure>
 
@@ -57,7 +57,7 @@ Every page of the Dojo shares the same frame, so you always know where you are a
 
 **Footer:** A pill shows **Live** (green) while the Dojo is connected to its server and **Down** (red) when it is not, with how long ago the last update arrived, or **Final Data** once the job is done. Beside it, the installed version opens the [What's Changed](#whats-changed) window, and the sparkle button at the bottom right opens [SensAI](sensai.md) when it is enabled.
 
-On a page with more than one section, a table of contents runs down the left side, with a link to this documentation at its foot. Click a section to jump to it, which also expands it if it was collapsed. The list button at the bottom left hides the contents and brings them back, and your browser remembers your choice. In fullscreen and in narrow windows they start hidden. The button then opens them over the page, and they close after a jump, a click elsewhere or ++esc++.
+On a page with more than one section, a table of contents runs down the left side, with a link to this documentation at its foot. Click a section to jump to it, which also expands it if it was collapsed. The list button at the bottom left hides the contents and brings them back, and your browser remembers your choice. Fullscreen remembers a choice of its own. In narrow windows they start hidden, and the button then opens them over the page, and they close after a jump, a click elsewhere or ++esc++.
 
 Once you scroll down any page, an arrow button appears at the bottom left that takes you back to the top.
 
@@ -72,7 +72,7 @@ Dojo isn't just a local tool; it is designed for the modern, distributed enginee
 Dojo is built on a "Share First" principle. By serving the dashboard on your local network, anyone with the URL can view the live progress of a Monte Carlo run.
 
 - **The Host Flag:** To make Dojo shareable or viewable on a mobile device, launch with `--host 0.0.0.0`. Mojo will automatically detect your local IP and provide a "Mobile URL" in the terminal.
-- **Basic Auth:** If you are sharing results on a public-facing server, use the `--password` flag (or the `dojo.password` setting). This enables a login screen where users can enter any username and your specified password to keep your data private.
+- **Password:** `--password` (or the `dojo.password` setting) makes the Dojo ask for a password, with any username. It keeps out someone who stumbles onto the port, but the Dojo serves plain HTTP, so anyone who can read the network traffic can read the password too, and nothing limits how often it can be guessed. Only use `--host 0.0.0.0` on a network you trust, and never on a server open to the internet. To reach the Dojo from another computer otherwise, leave it at the default host and forward the port over SSH (`ssh -L <port>:127.0.0.1:<port> you@server`), which encrypts the connection.
 - **Read-only settings:** the settings panel can only be changed from the machine running the Dojo. Anyone else who opens it sees the settings but cannot edit them.
 
 ### Responsive and Universal UI
@@ -137,8 +137,8 @@ Dojo is split into environments depending on your current needs:
 The gear in the toolbar opens the settings panel, an editor for your global settings file (`~/.config/mujoco-mojo/settings.toml` on Linux). It reads the same settings as [`mujoco-mojo settings`](../../../reference/cli.md#mujoco-mojo-settings), so a change made here applies to the command line too.
 
 <figure markdown="span">
-    ![Settings panel](../../../assets/user-guides/light-settings-panel.jpg#only-light){ width="85%" height="auto" }
-    ![Settings panel](../../../assets/user-guides/dark-settings-panel.jpg#only-dark){ width="85%" height="auto" }
+    ![Settings panel](../../../assets/user-guides/dojo/light/settings-panel.webp#only-light){ width="85%" height="auto" }
+    ![Settings panel](../../../assets/user-guides/dojo/dark/settings-panel.webp#only-dark){ width="85%" height="auto" }
     <figcaption>The settings panel, opened with the gear in the toolbar, with its sections on the left and the description of the field under the mouse at the bottom.</figcaption>
 </figure>
 
@@ -158,7 +158,7 @@ The gear in the toolbar opens the settings panel, an editor for your global sett
 
 The version in the footer opens a window that lists the release notes, newest first, with a menu of versions on the left. A badge on the button pulses when a newer release exists. The window opens by itself the first time you launch after an update, when the changelog has entries you have not seen, and those entries are marked **New**. Turn that off from inside the window, or with `dojo.show_whats_changed`.
 
-The Dojo fetches the changelog from GitHub. If it cannot reach GitHub it falls back to a saved copy, or the one bundled with your install, and tells you so.
+The Dojo asks PyPI for the newest release and shows the release notes bundled with your install. When there is a newer release, it fetches that release's notes from the jsDelivr CDN. If either cannot be reached, the window says that it may be missing releases.
 
 ---
 

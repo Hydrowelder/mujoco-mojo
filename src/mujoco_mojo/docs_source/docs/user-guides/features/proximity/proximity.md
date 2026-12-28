@@ -272,6 +272,7 @@ Running the example needs the [`cad` extra](#measuring-cad-shapes), since it mak
     import functools
     import tempfile
     from pathlib import Path
+    from typing import Any
 
     import numpy as np
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
@@ -406,7 +407,7 @@ Running the example needs the [`cad` extra](#measuring-cad-shapes), since it mak
 
 
     def generate(
-        mojo_model: mojo.MojoModel, *args, cad_dir: Path, **kwargs
+        mojo_model: mojo.MojoModel, *args: Any, cad_dir: Path, **kwargs: Any
     ) -> mojo.MojoModel:
         """Two rows of rings fixed in place, a ball above each that falls through its hole, and a camera that watches all of them."""
         mojo_model.us = mojo.UnitSystem.si()
@@ -541,9 +542,9 @@ Running the example needs the [`cad` extra](#measuring-cad-shapes), since it mak
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
+        *args: Any,
         record: bool = False,
-        **kwargs,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         """Measures the distance between each ball and its ring as the balls fall through them, and films it when `record` is set."""
         with runtime_manager as rm:

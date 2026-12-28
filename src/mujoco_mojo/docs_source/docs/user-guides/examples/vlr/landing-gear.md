@@ -12,16 +12,19 @@ We begin by defining an enumeration called `Side`. This `StrEnum` is used as a c
 
 ``` python
 class Side(StrEnum):
-    """
-    One of the four positions, spaced evenly around the rocket's body tube,
-    where a landing gear leg is mounted. Named after the world-frame
-    direction each side faces: `PX`/`MX` face +X/-X, `PY`/`MY` face +Y/-Y.
+    """One of the four positions, spaced evenly around the rocket's body tube, where a landing gear leg is mounted.
+
+    Named after the world-frame direction each side faces: `PX`/`MX` face +X/-X, `PY`/`MY` face +Y/-Y.
     """
 
     PX = "px"
+    """The leg on the positive x side."""
     MX = "mx"
+    """The leg on the negative x side."""
     PY = "py"
+    """The leg on the positive y side."""
     MY = "my"
+    """The leg on the negative y side."""
 
     @property
     def clocking_angle(self) -> float:
@@ -93,11 +96,7 @@ After adding the leg we also add two sites, one attached to the leg, and the oth
 
 ``` python
 class LandingGear(mojo.UserData):
-    """
-    A single landing gear leg: a rigid leg with a footpad at the tip, hinged
-    to the rocket body, with a spring connecting the leg back to the body to
-    absorb the landing.
-    """
+    """A single landing gear leg: a rigid leg with a footpad at the tip, hinged to the rocket body, with a spring connecting the leg back to the body to absorb the landing."""
 
     leg_spring_site: mojo.AnySite
     """Attachment point for the spring, on the leg."""
@@ -107,6 +106,7 @@ class LandingGear(mojo.UserData):
 
     @classmethod
     def new(cls, frame: mojo.Frame, side_id: Side) -> Self:
+        """Builds one landing leg on a frame."""
         # Make a leg with a footpad angled at the ground
         body = mojo.Body(
             name=mojo.BodyName(f"{side_id}_leg"),

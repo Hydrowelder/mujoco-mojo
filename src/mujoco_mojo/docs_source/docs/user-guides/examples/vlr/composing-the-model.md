@@ -21,13 +21,16 @@ After declaring the units, we go into our custom logic to create the model (`VLR
 The `options` tag is used to set some key parameters like the simulation timestep, integrator, and contact parameters. At the end, the modified `mojo_model` is returned for future steps.
 
 ``` python
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
-    """
-    Generates the MJCF model and samples distributions.
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
+    """Generates the MJCF model and samples distributions.
 
     This is one of the two entry points mujoco_mojo calls for every
     trial (the other is `runtime()`, below) — it builds and returns the
     MJCF model, but doesn't step the simulation.
+
+    Returns:
+        The model that was built.
+
     """
     mojo_model.us = US
     mojo_model.user_data = VLRModel.new(mojo_model)
@@ -81,8 +84,7 @@ Our `VLRModel` will have a few things defined by the end of the `classmethod`:
 
 ``` python
 class VLRModel(mojo.UserData):
-    """
-    Root user-data container for the whole model.
+    """Root user-data container for the whole model.
 
     `generate()` builds this and stores it on `mojo_model.user_data`;
     `runtime()` later reads it back out via `mojo_model.get_user_data()` to
@@ -101,6 +103,7 @@ class VLRModel(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Builds the whole vertically landing rocket model."""
         mojo_model.mjcf.model = mojo.ModelName("Vertically Landing Rocket")
         mojo_model.mjcf.worldbody = mojo.WorldBody()
 

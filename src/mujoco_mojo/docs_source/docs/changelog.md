@@ -7,14 +7,17 @@
 ### Added
 
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
-- A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
-- Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
-- `Mesh.new_from_cad` makes a mesh from a STEP, IGES or BREP file, or an OpenCASCADE shape, with the new `cad` extra
-- `Color.random_between` picks a color between two or three others, the same one for the same `seed`
-- A geom's `can_collide_with` tells whether its collision masks let it collide with another
-- `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
-- A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
-- `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
+- Function paths
+    - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
+    - Reloaded's Functions pane checks a path as you type and completes it with Tab, as does the overrides path
+- Models
+    - `Mesh.new_from_cad` makes a mesh from a STEP, IGES or BREP file, or an OpenCASCADE shape, with the new `cad` extra
+    - A geom's `can_collide_with` tells whether its collision masks let it collide with another
+    - `Color.random_between` picks a color between two or three others, the same one for the same `seed`
+- Plugins
+    - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
+    - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
+    - `Mujoco.plugin_libraries` lists the plugin libraries a model needs, `load_plugin_libraries()` loads them, and the `general.load_plugin_libraries` setting loads them when a model is compiled
 - Proximity
     - `calc_time` gives how long a pair's latest calculation took, and `request` can log it
     - A `CONVEX_HULL` `coarse_method` with a `coarse_dist_max`, so a surface method only runs once the hulls are close
@@ -26,30 +29,34 @@
     - Its lab and plot edits appear as it makes them, and stay when you stop it
     - It draws mermaid diagrams in its replies, as do Signal Lab notes, with mermaid fetched from a CDN
     - A Continue button on its reply goes on after a message runs out of model requests
+    - Its tutorials can point at one choice of a dropdown or list, such as a video or a category
     - A setting, `search_signals`, to find a trial's signals by meaning with the search model, separate from the docs search, which also adds a RAG search section to the signal pickers
-- Signal Lab nodes
-    - An Expression node works out one line of math over its inputs
-    - Select, Logic, Not, and Timing nodes
-    - A Match node picks the signal whose case matches a selector
-    - A Note node documents a lab, with `$...$` math, and the Search labs box finds its words
-    - A Variable node gives the trial number, a named value or a metric as a signal
-    - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
-    - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
-    - A Signal Out node can put its signal on the plot
-    - Nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
-- Signal Lab editor
-    - The Add Node list is searchable, by meaning too with a search model, and shows each node's description, inputs, and settings
-    - Resting on a node's ? icon shows what it does
-    - Ctrl+G groups the selected nodes into one, and Ctrl+Shift+G ungroups it
-    - It shows a lab's lineage, and opens the lab behind a signal or template
-    - Resting on the middle of a wire plots the signal on it
-    - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
-    - A lab can be copied as Python, and a plot's Trendify script includes the labs it uses
+- Signal Lab
+    - Nodes
+        - An Expression node works out one line of math over its inputs
+        - Select, Logic, Not, and Timing nodes
+        - A Match node picks the signal whose case matches a selector
+        - A Note node documents a lab in markdown with math, and the Search labs box finds its words
+        - A Variable node gives the trial number, a named value or a metric as a signal
+        - An Inspector node plots the signals wired to it on the canvas, with an Expand button for a large plot
+        - An FFT node gives the amplitude and frequency of a signal, to inspect or plot
+        - A Signal Out node can put its signal on the plot
+        - Nodes can be bypassed (Ctrl+/), dropped onto a wire, and pulled out with Shift+drag
+    - Editor
+        - The Add Node list is searchable, by meaning too with a search model, and shows each node's description, inputs, and settings
+        - Resting on a node's ? icon shows what it does
+        - Ctrl+G groups the selected nodes into one, and Ctrl+Shift+G ungroups it
+        - It shows a lab's lineage, and opens the lab behind a signal or template
+        - Resting on the middle of a wire plots the signal on it
+        - It marks the nodes that have problems and lists them, and warns before a save replaces a lab that changed somewhere else
+        - A lab can be copied as Python, and a plot's Trendify script includes the labs it uses
+        - A minimap, snap to grid (on by default), and a double-click on a node's corner to fit it to its contents
 - Filters
     - Frequency filters set in Hz (low, high, band pass, band stop), and Gaussian, Hampel, Detrend, and Rolling RMS or standard deviation filters, in plots, `MojoDataFrame`, and the Signal Lab
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
+- `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 
 ### Changed
 
@@ -57,17 +64,29 @@
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
     - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
-- `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
-- Clearance lines, traces, and load arrows are only worked out on the steps that draw them
-- Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
-- A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
-- The Signal Lab's trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
-- Signal Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
-- The Signal Lab's Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, its shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
-- The Signal Lab's canvas, nodes, and menus follow the light theme
-- A danger confirmation in the Dojo is confirmed by holding its button or Enter, and the button fills as you hold
-- The Dojo fetches the library that draws `$...$` math from a CDN, or takes your own copy from the folder named by `dojo.library_folder`
+- Signal Lab
+    - A new node editor of the Dojo's own replaces LiteGraph, smaller to load, themed like the rest of the Dojo, and opening saved labs as before
+    - Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
+    - The trigonometry, comparison, and statistics nodes are merged into one node of each kind, plus Across Signals for statistics over several signals
+    - The Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, the shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
+    - The canvas, nodes, and menus follow the light theme
+    - It has the theme selector
+- Dojo
+    - The whole page changes theme at one speed
+    - Page loading should be snappier
+    - Pages are smaller, as the comments in their templates are no longer sent
+    - The table of contents starts open in fullscreen too, and SensAI starts open and pinned except on small screens
+    - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
+    - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
+    - The library that draws `$...$` math is fetched from a CDN, or taken from your own copy in the folder named by `dojo.library_folder`
+- Models
+    - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
+    - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
+- Speed
+    - Clearance lines, traces, and load arrows are only worked out on the steps that draw them
+    - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - The downloads are smaller: the wheel no longer carries the Dojo's TypeScript sources and tests, nor the source archive the docs' images and videos
+- A locally built docs site loads its images from the jsDelivr CDN, so browsers keep them instead of asking GitHub again after five minutes
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 
 ### Removed
@@ -81,28 +100,56 @@
     - `CONVEX_HULL` past `dist_max` gives the hull distance and its points, not `dist_max` with the bounding sphere points
     - Reading a pair between steps no longer makes the next step log the old distance
     - A geom, site or body can be measured against one of another kind with the same name
-- Trials no longer overwrite each other's files in the shared `assets` folder
-- The Monitor no longer shows a partly loaded job while its status is being re-read
-- Another process can no longer read a half written settings or asset file
-- Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
-- SensAI's resize handle no longer thins beside your messages
+- Signal Lab
+    - A lab is no longer called circular when a lab it reads just can't run on the trial
+    - Long chains of labs run much faster
+    - A color chosen for a node is no longer lost when its lab is reopened
+    - Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
+- Filters
+    - Derivative and Integral use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step
+    - A missing sample is no longer read as zero, or as the first or last value of a signal
+- Dojo
+    - Pages no longer jump in width or show half-drawn controls while they load
+    - Refreshing with the Signal Lab open no longer shows it out of place before it jumps to fill the window
+    - The Monitor no longer shows a partly loaded job while its status is being re-read
+    - SensAI's resize handle no longer thins beside your messages
+    - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
+    - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
+    - A distribution parameter just under 1000 is no longer listed as 1
+    - SensAI no longer offers a tutorial that only opens a panel already open
+    - SensAI's tutorials point at the trial, signal or node you ask about, not the first of its kind
+    - A saved profile that can't be loaded is marked in the list, and its error says only what is wrong
+    - Loading a profile can be undone, so it no longer discards unsaved plots
+    - As a page loads, SensAI shows a spinner until its messages are drawn, then scrolls to where you were without jumping
+    - The distribution chart popup no longer opens underneath a docked SensAI
+    - A screen reader now says how wide a sidebar is on its resize handle
+    - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
+    - The Mosaic's Pareto front takes the new colors when the theme changes
+    - The update check asks PyPI, so it no longer fails when GitHub's raw file host returns a 503
+    - A page squeezed between both sidebars has the same margins in fullscreen as out of it
+- Models
+    - Euler angles converted in Python to or from another orientation or `eulerseq` follow MuJoCo's convention instead of its opposite, so those results change
+    - An `AxisAngle` in degrees is written correctly for a radian compiler, and `with_angle` no longer changes the original
+    - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
+    - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
+    - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
+- Files
+    - Trials no longer overwrite each other's files in the shared `assets` folder
+    - Another process can no longer read a half written settings or asset file
 - Reloaded applies the Studio `show_view_gizmo` setting
-- `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
-- A `Plugin` with only an `instance` is accepted, where it was refused as having neither
 - The type stub instructions cover all of MuJoCo Studio
-- Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
-- The Signal Lab no longer calls a lab circular when a lab it reads just can't run on the trial
-- Long chains of labs run much faster
-- Signal Lab Derivative and Integral with nothing wired to `wrt` use the trial's time instead of assuming a 1 ms step, so saved labs give different values
-- Derivative and Integral filters use their `wrt_col` signal even when it isn't plotted, instead of assuming a 1 ms step
-- Filters no longer read a missing sample as zero, or as the first or last value of a signal
 
 ### Security
 
 - A backslash in a plot's unit or label is shown as written in the Dojo, and no longer reaches MathJax as a TeX command
-- The release workflow's token is read-only by default, and only the publish job can write
-- Releases on PyPI carry a signed attestation of the workflow that built them
+- Releases
+    - The release workflow's token is read-only by default, and only the publish job can write
+    - PyPI releases carry a signed attestation of the workflow that built them
 - **Breaking:** the browser viewer of `reloaded` and `examples run` listened on every network interface, with no authentication, and now listens on this machine only; `--host 0.0.0.0` (or `general.default_host`) opens it to the network
+- The Dojo's `--password` did not cover the embedded Optuna dashboard, which anyone who could reach the port could read and change
+- The rest of the package now follows the flake8-bandit security rules (Ruff's `S` rules)
+    - XML that defines entities is refused
+    - Arguments and paths written into SLURM scripts are quoted
 
 ## [2.9.0] - 2026-12-14
 

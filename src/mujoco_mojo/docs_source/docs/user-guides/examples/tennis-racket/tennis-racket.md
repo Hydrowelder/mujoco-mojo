@@ -51,7 +51,7 @@ I_major = 2400.0  # Swing axis (Z)
 ??? example "Generator Code"
 
     ``` python
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """Generates the tennis racket model with distinct inertial properties."""
         mojo_model.us = US
 
@@ -294,6 +294,7 @@ if __name__ == "__main__":
     """Example: a racket spun about its middle axis, which flips over and over, as the [tennis racket theorem](https://en.wikipedia.org/wiki/Tennis_racket_theorem) says it should."""
 
     from pathlib import Path
+    from typing import Any
 
     import numpy as np
 
@@ -307,12 +308,15 @@ if __name__ == "__main__":
 
 
     class Handoff(mojo.UserData):
+        """What the generator passes to the runtime."""
+
         racket: mojo.Body
+        """The racket's body."""
 
 
 
 
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """Generates the tennis racket model with distinct inertial properties."""
         mojo_model.us = US
 
@@ -447,8 +451,8 @@ if __name__ == "__main__":
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         """Records the racket's nutation as it flips. It starts spinning from the model's initial key, `spin`."""
         assert mojo_model.mjcf.worldbody

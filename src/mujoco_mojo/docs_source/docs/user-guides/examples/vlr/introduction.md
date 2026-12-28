@@ -44,7 +44,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 import numpy as np
 from pydantic import Field
@@ -111,9 +111,7 @@ This is also the first place where you see the use of our unit system (`US`). Si
 
         @property
         def SPRING_INIT_LENGTH(self) -> float:
-            """
-            Distance between the spring's two attachment sites when the leg is
-            at its resting `ANGLE` — i.e. the spring's natural (rest) length.
+            """Distance between the spring's two attachment sites when the leg is at its resting `ANGLE` — i.e. the spring's natural (rest) length.
 
             The leg's hinge and the spring's two attachment points form a
             side-angle-side triangle: we know both side lengths (`SPRING_LEG_OFFSET`

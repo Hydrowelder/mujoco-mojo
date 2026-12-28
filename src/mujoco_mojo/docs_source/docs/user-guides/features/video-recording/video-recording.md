@@ -20,7 +20,7 @@
 A recorder films a camera that is named in the model. The camera can be fixed in the world, as here, or attached to a moving body, and then the video moves with that body. This model has a ball above a tilted wedge, so the ball bounces off sideways, a fixed camera beside the ball's path, and a spotlight overhead:
 
 ``` python
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
     assert mojo_model.mjcf.worldbody is None
     worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
@@ -397,6 +397,8 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
 ??? example "All Audio Code"
 
     ``` python
+    from typing import Any
+
     import numpy as np
 
     import mujoco_mojo as mojo
@@ -412,7 +414,7 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
         camera: mojo.Camera
 
 
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """An arm that a motor swings around, with a camera facing it."""
         assert mojo_model.mjcf.worldbody is None
         worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
@@ -479,9 +481,10 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
+        """Steps the model while recording video with audio."""
         with runtime_manager as rm:
             scene = mojo_model.get_user_data(Scene)
             assert scene.camera.name
@@ -544,6 +547,8 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
 ??? example "All Code"
 
     ``` python
+    from typing import Any
+
     import numpy as np
 
     import mujoco_mojo as mojo
@@ -557,7 +562,7 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
         camera: mojo.Camera
 
 
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
         assert mojo_model.mjcf.worldbody is None
         worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
@@ -628,9 +633,10 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
+        """Steps the model while recording video."""
         with runtime_manager as rm:
             scene = mojo_model.get_user_data(Scene)
             assert scene.camera.name

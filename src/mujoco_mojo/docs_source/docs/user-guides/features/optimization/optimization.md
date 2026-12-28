@@ -111,9 +111,7 @@ To score on numbers the runtime already measured, read its [metrics](../requirem
         telemetry: Path,
         state: mojo.MjState,
     ) -> float:
-        """
-        Score the trial: Low relative angular velocity (stability) weighted against high translational kinetic energy.
-        """
+        """Score the trial: Low relative angular velocity (stability) weighted against high translational kinetic energy."""
         metrics = rt.load_metrics(telemetry, mojo_model.us)
         spin, ke = metrics["relative_spin"], metrics["translational_ke"]
         if spin.value is None or ke.value is None or spin.unit is None or ke.unit is None:
@@ -194,8 +192,10 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
 ??? example "Example: Full Optimization Script"
 
     ``` python
+    """Optimizing the springs that push two boxes apart."""
+
     from pathlib import Path
-    from typing import Literal
+    from typing import Any, Literal
 
     import numpy as np
     from pydantic import Field
@@ -207,17 +207,19 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
 
 
     class Handoff(mojo.UserData):
-        """
-        User-defined interconnect between the generator and runtime function. Encapsulates MJCF elements for seamless reference in the physics loop.
-        """
+        """User-defined interconnect between the generator and runtime function. Encapsulates MJCF elements for seamless reference in the physics loop."""
 
         box1: mojo.Body
+        """The first box."""
         box2: mojo.Body
+        """The second box."""
         box1_rot: mojo.AnySite
+        """The site on the first box whose frame the results are reported in."""
         springs: dict[
             Literal["pz", "mz"],
             tuple[mojo.AnySite, mojo.AnySite, float, float, float],
         ] = Field(default_factory=dict)
+        """The attachment sites, stiffness, stroke and preload of the spring at each location."""
 
         def define_spring(
             self,
@@ -226,6 +228,7 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
             box2: mojo.Body,
             mojo_model: mojo.MojoModel,
         ) -> None:
+            """Adds a spring's attachment sites to the boxes and records the spring."""
             mult = 1 if loc == "pz" else -1
 
             # Add attachment sites to the bodies
@@ -277,6 +280,7 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
             self.springs.update({loc: (base, tip, stiffness, stroke, preload)})
 
         def add_spring_force(self, loc: Literal["pz", "mz"]) -> None:
+            """Applies the force of the spring at a location."""
             base, tip, stiffness, stroke, preload = self.springs[loc]
 
             spring_force = rt.PointToPointForce.stroke_compression_spring(
@@ -294,7 +298,7 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
             spring_force.request()
 
 
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """Assembles the world and identifies optimization design variables."""
         mojo_model.mjcf.assets = [
             mojo.Asset(
@@ -393,8 +397,8 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         """Executes the physics loop and flushes telemetry."""
         with runtime_manager as rm:
@@ -454,9 +458,7 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
         telemetry: Path,
         state: mojo.MjState,
     ) -> float:
-        """
-        Score the trial: Low relative angular velocity (stability) weighted against high translational kinetic energy.
-        """
+        """Score the trial: Low relative angular velocity (stability) weighted against high translational kinetic energy."""
         metrics = rt.load_metrics(telemetry, mojo_model.us)
         spin, ke = metrics["relative_spin"], metrics["translational_ke"]
         if spin.value is None or ke.value is None or spin.unit is None or ke.unit is None:

@@ -28,8 +28,8 @@ Like the generate script, the runtime script follows a strict protocol. It recei
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         """Executes the physics simulation."""
     ```
@@ -235,8 +235,8 @@ When the context manager for `rm` is over, all your requested telemetry and vide
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         """Executes the physics simulation."""
 

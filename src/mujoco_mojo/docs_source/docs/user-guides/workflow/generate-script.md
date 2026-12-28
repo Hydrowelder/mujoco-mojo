@@ -24,7 +24,7 @@ It also **must** return a `mojo.MojoModel`.
 ???+ example "Example: MojoGenerate Handle"
 
     ``` python
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """Generates the MJCF model and samples distributions."""
     ```
 
@@ -50,16 +50,18 @@ We use a `Handoff` dataclass or Pydantic BaseModel to encapsulate these referenc
 
 
     class Handoff(mojo.UserData):
-        """
-        User-defined interconnect between the generator and runtime function.
+        """User-defined interconnect between the generator and runtime function.
+
         Retains MJCF definitions for use in the physics loop.
         """
 
         box1_rot: mojo.AnySite
+        """The site on the first box whose frame the results are reported in."""
         springs: dict[
             Literal["pz", "mz"],
             tuple[mojo.AnySite, mojo.AnySite, mojo.NamedValue[Any], mojo.NamedValue[Any]],
         ] = Field(default_factory=dict)
+        """The attachment sites, stiffness and stroke of the spring at each location."""
 
         def define_spring(
             self,
@@ -68,6 +70,7 @@ We use a `Handoff` dataclass or Pydantic BaseModel to encapsulate these referenc
             box2: mojo.Body,
             mojo_model: mojo.MojoModel,
         ) -> None:
+            """Adds a spring's attachment sites to the boxes and records the spring."""
             mult = 1 if loc == "pz" else -1
 
             box1.sites.append(
@@ -112,6 +115,7 @@ We use a `Handoff` dataclass or Pydantic BaseModel to encapsulate these referenc
             self.springs.update({loc: (base, tip, stiffness, stroke)})
 
         def add_spring_force(self, loc: Literal["pz", "mz"]) -> None:
+            """Applies the force of the spring at a location."""
             base, tip, stiffness, stroke = self.springs[loc]
 
             spring_force = rt.PointToPointForce.stroke_compression_spring(
@@ -311,7 +315,7 @@ Lets tie things up! At the end of your `generate` function, you attach your `Han
 ??? example "Example: Full Generate Script"
 
     ``` python
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """Generates the MJCF model and samples distributions."""
         mojo_model.us = US  # add an optional unit system
         skybox_folder = (mojo.DepPath() / "textures" / "stars").resolve()

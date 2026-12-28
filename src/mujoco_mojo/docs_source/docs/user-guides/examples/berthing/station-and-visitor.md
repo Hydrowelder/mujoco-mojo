@@ -195,6 +195,7 @@ class Station(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the station to the model."""
         assert mojo_model.mjcf.worldbody  # for type hinting
 
         mojo_model.mjcf.assets.append(
@@ -289,6 +290,7 @@ class Visitor(mojo.UserData):
 
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
+        """Adds the visiting vehicle to the model."""
         assert mojo_model.mjcf.worldbody  # for type hinting
 
         mojo_model.mjcf.assets.append(
@@ -360,6 +362,7 @@ Two small parts finish the scene. `Environment` is a dark gradient sky and the s
 
         @classmethod
         def new(cls, mojo_model: mojo.MojoModel) -> Self:
+            """Adds the sky, lights and surroundings to the model."""
             assert mojo_model.mjcf.worldbody  # for type hinting
 
             # the viewer finds a skybox on its own, so nothing refers to it by name

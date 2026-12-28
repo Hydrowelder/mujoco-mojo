@@ -90,7 +90,7 @@ class Berthing(mojo.UserData):
 `generate` calls `Berthing.new` and stores the result on `mojo_model.user_data`, so the runtime can read it back with `get_user_data(Berthing)`. It also sets the options for the whole model. Contacts stay on, with [contact settings](station-and-visitor.md#shared-helpers) on each geom deciding which parts can touch.
 
 ``` python
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Generates the MJCF model."""
     mojo_model.us = US
     mojo_model.user_data = Berthing.new(mojo_model)
