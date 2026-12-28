@@ -207,6 +207,19 @@ html {
   background-color: color-mix(in srgb, white 35%, transparent);
 }
 
+/* what a tour points at (lib/sensai/tour.ts). on the control itself, so whatever opens over it covers the outline */
+[data-tour-ringed] {
+  outline: 2px solid var(--color-accent-500) !important;
+  outline-offset: 2px !important;
+}
+
+/* one with square corners is rounded while outlined. in the base layer, so any radius of its own still wins */
+@layer base {
+  [data-tour-ringed] {
+    border-radius: var(--radius-lg);
+  }
+}
+
 /* Prevents Alpine.js elements from flickering before they load */
 [x-cloak]:not([x-cloak="keep"]) {
   display: none !important;
@@ -444,6 +457,17 @@ html[data-dock-right] body {
   margin-left: var(--page-left);
   margin-right: 0;
   max-width: min(var(--page-width), calc(100% - var(--page-left)));
+}
+
+/* a toast is centered over the page's column, which its data-dock-room gives it, or over the Signal Lab's canvas while
+   the lab covers the window */
+html:has([data-covers-window]) .toast-place {
+  margin-left: 0;
+  max-width: none;
+}
+
+html:has([data-covers-window][data-lab-list]) .toast-place {
+  margin-left: min(var(--lab-list-width), 50vw);
 }
 
 /* a line down a docked sidebar's inner edge shows where to grab it */

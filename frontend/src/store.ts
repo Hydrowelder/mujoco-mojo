@@ -16,6 +16,7 @@ import { tableOfContents } from "./lib/shell/toc";
 import { announceResize } from "./lib/shell/dock";
 import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
 import { searchOffer } from "./lib/shell/search-offer";
+import { quickTour } from "./lib/shell/quick-tour";
 import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/shell/theme";
 import { indexProgress, searchStatus } from "./lib/shell/index-progress";
 import { expander } from "./lib/shell/expander";
@@ -100,6 +101,7 @@ window.mojoScrollY = pageScrollY;
 window.settingsDropdown = settingsDropdown;
 window.tableOfContents = tableOfContents;
 window.mojoSearchOffer = searchOffer;
+window.mojoQuickTour = quickTour;
 window.mojoIndexProgress = indexProgress;
 window.mojoSearchStatus = searchStatus;
 // the state of every section that collapses
@@ -200,6 +202,8 @@ document.addEventListener("alpine:init", () => {
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,
+    // whether a page's quick tour is being offered or played (lib/shell/quick-tour.ts)
+    quickTour: false,
     loadStartTime: Date.now(),
     isComplete: false,
     isMuted: localStorage.getItem("mojo_muted") !== "false",

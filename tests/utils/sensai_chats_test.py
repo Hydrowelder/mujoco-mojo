@@ -70,6 +70,21 @@ class TestSavedChats:
         assert chats["t1"]["title"] == CHAT["title"]
         assert chats["t1"]["job"] == "/jobs/one"
 
+    def test_closing_a_chat_does_not_change_its_time(self, local: TestClient) -> None:
+        local.put("/sensai/chats/t1", json=CHAT)
+
+        local.put("/sensai/chats/t1", json={**CHAT, "open": False})
+
+        assert local.get("/sensai/chats").json()["chats"][0]["updated"] == 1
+
+    def test_a_chat_whose_messages_have_no_time_takes_its_files(
+        self, local: TestClient, tmp_path: Path
+    ) -> None:
+        local.put("/sensai/chats/t1", json={**CHAT, "messages": [{"role": "user"}]})
+        written = int((tmp_path / "sensai" / "t1.json").stat().st_mtime * 1000)
+
+        assert local.get("/sensai/chats").json()["chats"][0]["updated"] == written
+
     def test_no_chats_yet_is_an_empty_list(self, local: TestClient) -> None:
         assert local.get("/sensai/chats").json() == {"chats": []}
 

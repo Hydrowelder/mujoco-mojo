@@ -2,7 +2,7 @@
 // working copy; this sends each change to the files and takes the chats back when a page loads. they are the user's
 // and not a job's, so any job can continue one
 
-import { MAX_TABS, blankTab, normalizeTabs, type SensAITab } from "./chat";
+import { blankTab, normalizeTabs, type SensAITab } from "./chat";
 
 export const CHATS_URL = "/sensai/chats";
 
@@ -128,18 +128,17 @@ function sameRecord(a: SensAITab, b: SensAITab): boolean {
 }
 
 // the chats to show once the saved ones are read: the browser's (`local`) in their order, brought up to date from the
-// files, then the ones only the files have, oldest first. one whose file is closed goes, and one with no file stays,
-// since it may not have been saved yet. a browser with nothing but an empty chat takes the saved ones in its place. a
-// chat its file does not change is the same object, so that the page does not draw its messages again
+// files. which are open is the browser's own, so one that only the files have is left to the history button, and a
+// cleared browser starts empty. one whose file is closed goes, and one with no file stays, since it may not have been
+// saved yet. a chat its file does not change is the same object, so that the page does not draw its messages again
 export function restoreTabs(
   local: SensAITab[],
   open: SensAITab[],
   ids: Set<string>,
   inProgress: (id: string) => boolean,
 ): SensAITab[] {
-  const fresh = local.length === 1 && local[0]!.messages.length === 0 && !local[0]!.draft;
   const stored = new Map(open.map((t) => [t.id, t]));
-  const kept = (fresh && open.length > 0 ? [] : local).flatMap((own) => {
+  const kept = local.flatMap((own) => {
     if (inProgress(own.id)) return [own];
     const theirs = stored.get(own.id);
     if (!theirs) return ids.has(own.id) ? [] : [own];
@@ -147,10 +146,7 @@ export function restoreTabs(
     const { title, autoTitled, job, messages, context, contextUsage } = theirs;
     return [{ ...own, title, autoTitled, job, messages, context, contextUsage }];
   });
-  const have = new Set(kept.map((t) => t.id));
-  const added = open.filter((t) => !have.has(t.id)).sort((a, b) => (a.messages[0]?.ts ?? 0) - (b.messages[0]?.ts ?? 0));
-  const tabs = [...kept, ...added].slice(-MAX_TABS);
-  return tabs.length > 0 ? tabs : [blankTab([])];
+  return kept.length > 0 ? kept : [blankTab([])];
 }
 
 // a job as the list of closed chats names it: the last folder of its path

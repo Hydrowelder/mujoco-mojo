@@ -703,7 +703,8 @@ function sensai() {
     // saves the open chat's place as the page goes, for the next one to put the list
     // back. a closed window has no list on the screen to read
     _savePlace() {
-      if (!this.open) return;
+      // with nothing saved the site data was cleared under this page, which must not put the chats back
+      if (!this.open || localStorage.getItem(TABS_KEY) === null) return;
       const showing = this.activeId;
       // another browser tab's chats first, so that saving does not undo them
       this._adoptSavedChats();

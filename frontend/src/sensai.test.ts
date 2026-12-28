@@ -1442,6 +1442,11 @@ describe("the saved chats", () => {
   let local: boolean;
 
   const said = (content: string): SensAIMessage[] => [{ role: "user", content, ts: 1 }];
+  // a chat this browser has open, with its file
+  const keptOpen = (id: string, saved: Saved): void => {
+    files.set(id, saved);
+    localStorage.setItem("sensai-tabs", JSON.stringify([{ id, ...saved }]));
+  };
 
   beforeEach(() => {
     files = new Map();
@@ -1460,14 +1465,36 @@ describe("the saved chats", () => {
     });
   });
 
-  it("opens the chats that were left open", async () => {
-    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
-    files.set("t2", { title: "Closed", open: false, messages: said("bye") });
+  it("brings the browser's open chats up to date from their files", async () => {
+    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
+    files.set("t1", { title: "Renamed elsewhere", open: true, messages: said("hello") });
 
     const s = await boot();
 
-    expect(s.tabs.map((t) => t.title)).toEqual(["Earlier"]);
+    expect(s.tabs.map((t) => t.title)).toEqual(["Renamed elsewhere"]);
     expect(s.activeId).toBe("t1");
+  });
+
+  it("starts empty in a cleared browser, with the saved chats in the history", async () => {
+    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+
+    const s = await boot();
+    await s.toggleHistory();
+
+    expect(s.tabs.map((t) => t.messages)).toEqual([[]]);
+    expect(s.history.map((c) => c.id)).toEqual(["t1"]);
+  });
+
+  it("does not write the chats back when the site data was cleared under an open window", async () => {
+    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
+    const before = await boot();
+    before.open = true;
+    before.$refs = { messages: document.createElement("div") };
+
+    localStorage.clear();
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(localStorage.getItem("sensai-tabs")).toBeNull();
   });
 
   it("saves a chat once something is said in it", async () => {
@@ -1485,7 +1512,7 @@ describe("the saved chats", () => {
   });
 
   it("keeps a closed chat's file and opens it again from the history", async () => {
-    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
     const s = await boot();
 
     s.closeTab("t1");
@@ -1502,6 +1529,37 @@ describe("the saved chats", () => {
     expect(files.get("t1")?.open).toBe(true);
   });
 
+  it("goes on from the summary after a compacted chat is closed and opened again", async () => {
+    const long = Array.from({ length: 60 }, (_, i): SensAIMessage => ({
+      role: i % 2 ? "assistant" : "user",
+      content: `message ${i} ${"x".repeat(2000)}`,
+      ts: i + 1,
+    }));
+    keptOpen("t1", { title: "Long", open: true, messages: long });
+    const summary = [{ role: "summary", content: "what was said so far" }];
+    compactAnswer = { compacted: true, conversation: summary, context: { fraction: 0.1, estimated: true } };
+    const before = await boot();
+    before.local = true;
+    await before.compact();
+    before.closeTab("t1");
+    await settle();
+
+    // a new page with nothing kept by the browser, so only the file can carry the summary
+    localStorage.clear();
+    const s = await boot();
+    await s.reopen("t1");
+    const sent = ask(s, "and then?");
+    await settle();
+
+    expect(first(s).context).toEqual(summary);
+    // every message is still there to read
+    expect(first(s).messages.slice(0, long.length).map((m) => m.content)).toEqual(long.map((m) => m.content));
+    expect(first(s).contextUsage).toEqual({ fraction: 0.1, estimated: true });
+    expect((calls.at(-1)!.body as unknown as { message_history: unknown }).message_history).toEqual(summary);
+    calls.at(-1)!.reply.answer("this");
+    await sent;
+  });
+
   it("deletes a chat from the history", async () => {
     files.set("t1", { title: "Earlier", open: false, messages: said("hello") });
     const s = await boot();
@@ -1514,7 +1572,7 @@ describe("the saved chats", () => {
   });
 
   it("carries a chat about another job over, so it can be continued", async () => {
-    files.set("t1", { title: "Earlier", open: true, job: "/other", messages: said("hello") });
+    keptOpen("t1", { title: "Earlier", open: true, job: "/other", messages: said("hello") });
     const s = await boot();
     expect(s.tabs.map((t) => t.title)).toEqual(["Earlier"]);
 

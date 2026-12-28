@@ -21,6 +21,8 @@ from mujoco_mojo.meta import DOCS_ASSETS_DIR, DOCS_SOURCE_DIR, LIBRARIES_DIR
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.statusing import JOB_STATUS_FNAME, JobStatus, JobType
 
+from .quick_tour import quick_tour
+
 __all__ = [
     "CURRENT_JOB",
     "HERE",
@@ -232,6 +234,7 @@ def is_localhost(request: Request) -> bool:
 # base.html holds the SensAI sidebar's room for the first paint, so it has to know ahead of the page's own /sensai/config request whether there will be a sidebar and whose browser this is
 template_globals["sensai_enabled"] = lambda: MujocoMojoSettings().sensai.enabled
 template_globals["is_localhost"] = is_localhost
+template_globals["quick_tour"] = quick_tour
 
 
 def set_globals(

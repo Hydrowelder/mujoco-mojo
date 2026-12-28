@@ -1,0 +1,18 @@
+{# The card at the top right that offers something and leaves the page usable. It is not the confirm dialog, where Enter would say yes. It stands beside a docked sidebar and above the SensAI window (z-550), which would otherwise hide it. The caller gives the buttons; `title` and `message` are Alpine expressions. #}
+{% macro offer_card(show, title, message) %}
+<div x-show="{{ show }}"
+     x-cloak
+     x-transition
+     role="dialog"
+     :aria-label="{{ title }}"
+     data-tour-skip
+     class="card fixed top-4 right-[calc(var(--dock-right,0px)+1.5rem)] z-560 w-96 max-w-[calc(100vw-3rem)] space-y-3 px-5 py-4 shadow-2xl">
+    <p class="text-sm font-black tracking-widest text-ink-strong uppercase"
+       x-text="{{ title }}"></p>
+    <p class="text-sm leading-relaxed text-ink-secondary"
+       x-text="{{ message }}"></p>
+    <div class="flex flex-wrap justify-end gap-2 pt-1">
+        {{ caller() }}
+    </div>
+</div>
+{% endmacro %}

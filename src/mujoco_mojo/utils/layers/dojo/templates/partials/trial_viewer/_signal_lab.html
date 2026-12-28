@@ -14,6 +14,7 @@
      data-tour-opener="Open Signal Lab"
      x-show="labOpen"
      :data-covers-window="labOpen"
+     :data-lab-list="labListOpen"
      data-tour-when=""
      x-transition:enter="transition-opacity duration-150"
      x-transition:enter-start="opacity-0"
@@ -348,6 +349,7 @@
                 class="btn-icon shrink-0 btn-secondary"
                 data-tour="Close Signal Lab"
                 data-about="Goes back to the plot; the tabs keep their unsaved changes"
+                data-tour-close
                 title="Close (Esc)">
             <svg class="h-5 w-5"
                  fill="none"

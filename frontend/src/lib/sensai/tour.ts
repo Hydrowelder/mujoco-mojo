@@ -1,5 +1,5 @@
 // plays a tour: dims the page, rings one control at a time and waits for the user to
-// click it. nothing is ever clicked for them
+// click it. no step is ever done for them, though a quick tour puts away what an earlier one opened
 
 import { isTextBox } from "../shell/escape-guard";
 import { pickNext } from "./placeholder";
@@ -31,6 +31,8 @@ export const LOOK_MS = 30;
 export const SETTLE_MS = 600;
 // the longest a page reached by a tour is waited for
 export const LOAD_MS = 5000;
+// how long a quick tour keeps placing its card anew while the page scrolls to the next control
+export const GLIDE_MS = 900;
 // how long the last card stays, and how long it takes to fade
 export const DONE_MS = 5000;
 export const FADE_MS = 500;
@@ -39,6 +41,68 @@ const PICKED_FROM = ':not(button, a, input, select, textarea, summary, [role="bu
 
 const MARGIN = 8;
 const RING = 4;
+// marks the control pointed at, which styles/main.css outlines
+const RINGED = "data-tour-ringed";
+// the Dojo's tooltips (styles/tooltips.css). a floating panel that no tour step can name is one too, such as a
+// signal's description, while menus and popups are not
+const TOOLTIPS = ".tooltip-panel, .tooltip-hidden, .tooltip-shown, .panel:not([data-tour-area])";
+// what may be opened over the control pointed at, and is then tinted where it covers what is left bright
+const COVERS = "[data-tour-area], [data-tour-opener], .dropdown-panel, .sensai-panel, .toc-nav";
+const TINT = "rgb(0 0 0 / 0.45)";
+
+function floats(el: Element, view: Window): boolean {
+  const { position } = view.getComputedStyle(el);
+  return position === "absolute" || position === "fixed";
+}
+
+// what is left of `box` outside `cut`
+function outside(box: Edges, cut: Edges): Edges[] {
+  if (box.right <= cut.left || cut.right <= box.left || box.bottom <= cut.top || cut.bottom <= box.top) return [box];
+  const { left, right } = box;
+  const top = Math.max(box.top, cut.top);
+  const bottom = Math.min(box.bottom, cut.bottom);
+  return [
+    { left, right, top: box.top, bottom: cut.top },
+    { left, right, top: cut.bottom, bottom: box.bottom },
+    { left, right: cut.left, top, bottom },
+    { left: cut.right, right, top, bottom },
+  ].filter((part) => part.right > part.left && part.bottom > part.top);
+}
+
+// clips an element whose corner is at `left`, `top` in the window, box shadow and all, to everywhere but `holes`
+function clipAround(holes: Edges[], left: number, top: number): string {
+  // an even-odd path fills where two holes overlap, so each is cut to what the ones before it leave
+  const apart = holes.reduce<Edges[]>(
+    (done, hole) => [...done, ...done.reduce((parts, cut) => parts.flatMap((part) => outside(part, cut)), [hole])],
+    [],
+  );
+  if (apart.length === 0) return "";
+  const cuts = apart.map((hole) => pathOf(hole, left, top));
+  return `path(evenodd, "M-99999 -99999H99999V99999H-99999Z${cuts.join("")}")`;
+}
+
+// a box as a path, from a corner at `left`, `top` in the window
+const pathOf = (box: Edges, left = 0, top = 0): string =>
+  `M${box.left - left} ${box.top - top}H${box.right - left}V${box.bottom - top}H${box.left - left}Z`;
+
+// what two boxes share, or null
+function shared(a: Edges, b: Edges): Edges | null {
+  const part = {
+    top: Math.max(a.top, b.top),
+    bottom: Math.min(a.bottom, b.bottom),
+    left: Math.max(a.left, b.left),
+    right: Math.min(a.right, b.right),
+  };
+  return part.right > part.left && part.bottom > part.top ? part : null;
+}
+
+// a box with the ring's room around it
+const padded = (box: Edges): Edges => ({
+  top: box.top - RING,
+  bottom: box.bottom + RING,
+  left: box.left - RING,
+  right: box.right + RING,
+});
 
 // what the last card says, one picked at random
 export const DONE_TEXTS = [
@@ -69,7 +133,15 @@ export interface TourOptions {
   page?: string | null;
   // how many steps of this tour were gone through on the pages before
   done?: number;
+  // a quick tour: it has Back and Next, only a step's `press` moves it on, and a step the page has nothing for is
+  // passed over
+  walk?: boolean;
+  // called once the tour has gone, saying whether every step was gone through
+  onEnd?: (finished: boolean) => void;
 }
+
+// stops the tour that is up, its timers and listeners included
+let stopRunning = (): void => undefined;
 
 // a step that leaves the page, ending its part of the tour
 interface Step extends TourStep {
@@ -84,22 +156,34 @@ interface Edges {
   right: number;
 }
 
-const within = (at: number, size: number, room: number): number =>
-  Math.max(MARGIN, Math.min(at, room - size - MARGIN));
+const within = (at: number, size: number, end: number, start = 0): number =>
+  Math.max(start + MARGIN, Math.min(at, end - size - MARGIN));
+
+// the stretch of the window between the table of contents and the SensAI window, which the card stays in
+function betweenSidebars(doc: Document): { left: number; right: number } {
+  const edges = (selector: string): DOMRect[] =>
+    Array.from(doc.querySelectorAll(selector), (el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
+  return {
+    left: Math.max(0, ...edges(".toc-nav").map((box) => box.right)),
+    right: Math.min(doc.defaultView?.innerWidth ?? Infinity, ...edges(".sensai-panel").map((box) => box.left)),
+  };
+}
 
 // where the card goes. clear of a panel the control is in, so the rest of it stays in sight: left of it, else right,
 // under or over, trying each of `panels` in turn. with no panel, or no room by any, under the control or over it
 export function cardPosition(
   target: { top: number; bottom: number; left: number },
   card: { width: number; height: number },
-  view: { width: number; height: number },
+  // `width` is where the room for the card ends, and `left` where it starts
+  view: { width: number; height: number; left?: number },
   panels: Edges[] = [],
 ): { top: number; left: number } {
+  const start = view.left ?? 0;
   const level = within(target.top, card.height, view.height);
-  const across = within(target.left, card.width, view.width);
+  const across = within(target.left, card.width, view.width, start);
   for (const panel of panels) {
     const before = panel.left - MARGIN - card.width;
-    if (before >= MARGIN) return { top: level, left: before };
+    if (before >= start + MARGIN) return { top: level, left: before };
     const after = panel.right + MARGIN;
     if (after + card.width <= view.width - MARGIN)
       return { top: level, left: after };
@@ -111,11 +195,56 @@ export function cardPosition(
   }
   const below = target.bottom + MARGIN + RING;
   const above = target.top - MARGIN - RING - card.height;
+  // with no room either side, as by a tall section, it goes over the foot of the window, clear of the heading
   const top =
     below + card.height <= view.height - MARGIN
       ? below
-      : Math.max(MARGIN, above);
+      : above >= MARGIN
+        ? above
+        : Math.max(MARGIN, view.height - card.height - MARGIN);
   return { top, left: across };
+}
+
+// the box around them all
+function around(elements: Element[]): Edges {
+  const boxes = elements.map((el) => el.getBoundingClientRect());
+  return {
+    top: Math.min(...boxes.map((b) => b.top)),
+    bottom: Math.max(...boxes.map((b) => b.bottom)),
+    left: Math.min(...boxes.map((b) => b.left)),
+    right: Math.max(...boxes.map((b) => b.right)),
+  };
+}
+
+// the popups and menus that are up, each naming what opens it
+const openPopups = (doc: Document, shown: IsShown): Element[] =>
+  Array.from(doc.querySelectorAll("[data-tour-area][data-tour-opener]")).filter(shown);
+
+// what a quick tour leaves out of the tint along with a control: the popup it is in or has opened, and that
+// popup's dropdowns, so that what there is to pick from can be read. one that covers the window is a place of
+// its own, which stays tinted
+function litAround(control: Element, doc: Document, shown: IsShown): Element[] {
+  const name = controlName(control).toLowerCase();
+  const popups = openPopups(doc, shown).filter(
+    (popup) =>
+      !popup.matches("[data-covers-window]") &&
+      (popup.contains(control) || popup.getAttribute("data-tour-opener")?.toLowerCase() === name),
+  );
+  const menus = popups.flatMap((popup) => Array.from(popup.querySelectorAll(".dropdown-panel")).filter(shown));
+  return [control, ...popups, ...menus];
+}
+
+// how a quick tour scrolls to a control: smoothly, so that it is plain where the page has gone
+function glide(el: Element, view: Window): ScrollIntoViewOptions {
+  const { top, bottom, height } = el.getBoundingClientRect();
+  const away = top < 0 || bottom > view.innerHeight;
+  const still = view.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  return {
+    // one taller than most of the window is shown from its top
+    block: !away ? "nearest" : height > view.innerHeight * 0.6 ? "start" : "center",
+    inline: "nearest",
+    behavior: still ? "auto" : "smooth",
+  };
 }
 
 // the panels and floating boxes an element is in, outermost first
@@ -368,9 +497,23 @@ export function startTour(
   const doc = options.doc ?? document;
   const shown = options.shown ?? isShown;
   const view = doc.defaultView ?? window;
-  doc.getElementById(TOUR_ID)?.remove();
-  if (planned.length === 0) return () => undefined;
-  const { steps, later, more } = forThisPage(planned, doc, shown, options.page);
+  stopRunning();
+  const walk = options.walk ?? false;
+  // whether a step's control can be seen, or brought out by pressing something that can
+  const reachable = (step: TourStep): boolean => {
+    const wanted = findControl(step, doc, shown);
+    if (wanted !== null && shown(wanted)) return true;
+    return !step.if_shown && openersOf(step, wanted, doc, shown).some(shown);
+  };
+  // a step with a press, or one `if_shown`, may only have something to show once the ones before it are done
+  const plan: Step[] = walk ? planned.filter((step) => step.press || step.if_shown || reachable(step)) : [];
+  const { steps, later, more } = walk
+    ? { steps: [...plan], later: [], more: 0 }
+    : forThisPage(planned, doc, shown, options.page);
+  if (steps.length === 0) {
+    options.onEnd?.(false);
+    return () => undefined;
+  }
   const done = options.done ?? 0;
 
   // at the page's own origin, which is what the ring and card are placed from
@@ -379,10 +522,20 @@ export function startTour(
   const ring = make(
     doc,
     "div",
-    "fixed z-1000 pointer-events-none rounded-lg border-2 border-accent-500",
+    "fixed z-1000 pointer-events-none rounded-lg",
   );
-  ring.style.boxShadow = "0 0 0 9999px rgb(0 0 0 / 0.45)";
   ring.dataset["tourRing"] = "";
+  // the box around the control tints the page around itself. a quick tour may leave more untinted than that, so has
+  // one apart. the outline is on the control, where whatever opens over it covers it
+  const veil = walk ? make(doc, "div", ring.className) : null;
+  if (veil) veil.dataset["tourVeil"] = "";
+  const tint = veil ?? ring;
+  tint.style.boxShadow = `0 0 0 9999px ${TINT}`;
+  // tints what has been opened over the part left bright
+  const patch = make(doc, "div", "fixed inset-0 z-1000 pointer-events-none");
+  patch.dataset["tourPatch"] = "";
+  patch.style.background = TINT;
+  patch.hidden = true;
   const card = make(
     doc,
     "div",
@@ -399,17 +552,19 @@ export function startTour(
   );
   const lost = make(doc, "p", "text-xs text-warning-500", LOST_TEXT);
   const buttons = make(doc, "div", "flex justify-end gap-2");
-  const skip = make(doc, "button", "btn btn-secondary text-xs", "Skip");
-  const stopButton = make(doc, "button", "btn btn-secondary text-xs", "Stop");
-  skip.type = stopButton.type = "button";
-  buttons.append(skip, stopButton);
+  // what moves on: past a step whose press is waited for, or to the next one of a walk
+  const skip = make(doc, "button", `btn ${walk ? "btn-primary" : "btn-secondary"} text-xs`, walk ? "Next" : "Skip");
+  const back = make(doc, "button", "btn btn-secondary text-xs disabled:opacity-40", "Back");
+  const stopButton = make(doc, "button", `btn btn-secondary text-xs${walk ? " mr-auto" : ""}`, "Stop");
+  skip.type = back.type = stopButton.type = "button";
+  buttons.append(...(walk ? [stopButton, back, skip] : [skip, stopButton]));
   const heading = make(doc, "div", "flex items-center gap-2");
   heading.append(makeCap(doc), count);
   card.append(heading, say, name, lost, buttons);
   // where it waits until there is a control to sit beside, after which it stays by the last one
   card.style.top = `${view.innerHeight / 3}px`;
   card.style.left = `${Math.max(MARGIN, view.innerWidth / 3)}px`;
-  root.append(ring, card);
+  root.append(...(veil ? [veil] : []), ring, patch, card);
   doc.body.append(root);
 
   let index = 0;
@@ -424,6 +579,17 @@ export function startTour(
     left: number;
   } | null = null;
   let pinned = false;
+  // what is left out of the tint: the ringed control, first, and any popup with it
+  let lit: Element[] = [];
+  // the tooltips of what is left bright, which the tint is not drawn over either
+  let tips: Element[] = [];
+  // what the pointer is on, which is what tells whose a tooltip is: many are drawn away from their control
+  let pointed: Element | null = null;
+  // the floating boxes on top of some of what is left bright, which are no part of it
+  let covering: Element[] = [];
+  let ringed: Element | null = null;
+  // how many more looks the card is placed anew, while the page scrolls to the control
+  let gliding = 0;
   // the step's control once found, so that the whole page is not searched again each time
   let known: Element | null = null;
   // the wait for the next step's control, while which the last step stays up
@@ -431,8 +597,16 @@ export function startTour(
   let fading = 0;
   let lostFor = 0;
   let stopped = false;
+  // a walk that had nothing to show was not gone through
+  let seen = false;
 
   const current = (): Step | undefined => steps[index];
+
+  const outline = (el: Element | null): void => {
+    if (el !== ringed) ringed?.removeAttribute(RINGED);
+    el?.setAttribute(RINGED, "");
+    ringed = el;
+  };
 
   // a step that only opens what the next one is in, which is open already: clicking would close it
   const opensTheOpen = (): boolean => {
@@ -447,6 +621,21 @@ export function startTour(
     );
   };
 
+  // a walk names one piece of data's control, such as a signal's, which another's stands in for
+  const standIn = (): void => {
+    const step = plan[index];
+    if (step) steps[index] = withStandIns([step], doc, shown)[0]!;
+  };
+
+  // moves a walk in the direction `by` to a step there is something to show for
+  const seek = (by: number): void => {
+    for (; ; index += by) {
+      standIn();
+      const step = current();
+      if (!step || (reachable(step) && !opensTheOpen())) return;
+    }
+  };
+
   // the ring around the control the card is beside, and the card. once it is over,
   // only the card, which stays with the last control. both are placed in the page,
   // so the browser scrolls them with the control instead of this chasing it. this
@@ -459,6 +648,24 @@ export function startTour(
     ring.style.left = `${box.left - RING - origin.left}px`;
     ring.style.width = `${box.width + 2 * RING}px`;
     ring.style.height = `${box.height + 2 * RING}px`;
+    const holes = tips.map((tip) => tip.getBoundingClientRect());
+    if (!veil) ring.style.clipPath = clipAround(holes, box.left - RING, box.top - RING);
+    // the tint stays in the window's own coordinates: placed in the page, a body that scrolls beside a docked
+    // sidebar would clip it at the sidebar's edge
+    if (veil) {
+      const area = around(lit);
+      veil.style.top = `${area.top - RING}px`;
+      veil.style.left = `${area.left - RING}px`;
+      veil.style.width = `${area.right - area.left + 2 * RING}px`;
+      veil.style.height = `${area.bottom - area.top + 2 * RING}px`;
+      veil.style.clipPath = clipAround(holes, area.left - RING, area.top - RING);
+    }
+    const bright = padded(veil ? around(lit) : box);
+    const dark = covering
+      .flatMap((el) => shared(el.getBoundingClientRect(), bright) ?? [])
+      .flatMap((part) => holes.reduce((parts, tip) => parts.flatMap((p) => outside(p, tip)), [part]));
+    patch.hidden = dark.length === 0;
+    patch.style.clipPath = patch.hidden ? "" : `path("${dark.map((part) => pathOf(part)).join("")}")`;
     card.style.top = `${box.top + offset.top - origin.top}px`;
     card.style.left = `${box.left + offset.left - origin.left}px`;
   };
@@ -469,18 +676,28 @@ export function startTour(
     const box = anchor.getBoundingClientRect();
     pinned = isPinned(anchor, view);
     ring.style.position = card.style.position = pinned ? "fixed" : "absolute";
+    // the tint's corners follow those of the outermost box it is around
+    const size = (el: Element): number => {
+      const { width, height } = el.getBoundingClientRect();
+      return width * height;
+    };
+    const outermost = lit.reduce((widest, el) => (size(el) > size(widest) ? el : widest), anchor);
+    tint.style.borderRadius = `${(Number.parseFloat(view.getComputedStyle(outermost).borderTopLeftRadius) || 0) + RING}px`;
     // the side is picked once, so scrolling does not flip it
-    const panels = panelsAround(anchor, view)
+    const panels: Edges[] = panelsAround(anchor, view)
       .map((panel) => panel.getBoundingClientRect())
       .filter((b) => b.width > 0 && b.height > 0);
+    // a popup lit along with the control is not to be covered either
+    if (lit.length > 1) panels.unshift(around(lit));
+    const room = betweenSidebars(doc);
     const shape =
-      [box, ...panels].map((b) => `${b.width} ${b.height}`).join() +
-      ` ${card.offsetHeight}`;
+      [box, ...panels].map((b) => `${b.right - b.left} ${b.bottom - b.top}`).join() +
+      ` ${card.offsetHeight} ${room.left} ${room.right}`;
     if (!offset || offset.anchor !== anchor || offset.shape !== shape) {
       const spot = cardPosition(
         box,
         { width: card.offsetWidth, height: card.offsetHeight },
-        { width: view.innerWidth, height: view.innerHeight },
+        { width: room.right, height: view.innerHeight, left: room.left },
         panels,
       );
       offset = {
@@ -505,6 +722,18 @@ export function startTour(
     return known;
   };
 
+  // whether a floating box is over some of what is left bright, going by what the browser has on top there
+  const covers = (el: Element, up: Element[]): boolean => {
+    if (tips.includes(el) || !shown(el) || !floats(el, view)) return false;
+    if (lit.some((part) => part.contains(el) || el.contains(part))) return false;
+    const part = shared(el.getBoundingClientRect(), padded(around(lit)));
+    if (!part) return false;
+    const under = doc.elementsFromPoint((part.left + part.right) / 2, (part.top + part.bottom) / 2);
+    // past any tooltip over it
+    const top = under.find((found) => !root.contains(found) && (el.contains(found) || !up.some((tip) => tip.contains(found))));
+    return top !== undefined && el.contains(top);
+  };
+
   // keeps up with menus opening and closing
   const follow = (): void => {
     if (settling) return;
@@ -516,9 +745,7 @@ export function startTour(
     const wanted = controlOf(step);
     // in a panel or section that is closed: the ring goes to what opens it
     const opener =
-      wanted && shown(wanted)
-        ? undefined
-        : openersOf(step, wanted, doc, shown).find(shown);
+      wanted && shown(wanted) ? undefined : openersOf(step, wanted, doc, shown).find(shown);
     target = opener ?? (wanted && shown(wanted) ? wanted : null);
     reopening = opener !== undefined;
     // the one asked for by its id is not listed: the ring shows the list, and no press on it counts
@@ -530,15 +757,21 @@ export function startTour(
     const first = when
       ? `${step.name} shows ${when}.`
       : opener
-        ? `Open ${controlName(opener)} first.`
+        ? // a quick tour's way there may be a switch, which is not opened
+          `${walk ? "Press" : "Open"} ${controlName(opener)} first.`
         : "";
     const text = first || step.say;
     if (say.textContent !== text) say.textContent = text;
     // a switch is often an input too small to see inside the label that is drawn
-    const drawn = target?.matches('input[type="checkbox"], input[type="radio"]')
+    let drawn = target?.matches('input[type="checkbox"], input[type="radio"]')
       ? (target.closest("label") ?? target)
       : (target ?? (list && shown(list) ? list : null));
+    // a section that is only read about is ringed whole: a ring on its heading would ask for a press
+    if (walk && !step.press && !opener && drawn?.matches(".expander-header")) drawn = drawn.closest("[data-toc]") ?? drawn;
+    lit = drawn ? (walk ? litAround(drawn, doc, shown) : [drawn]) : [];
     ring.hidden = drawn === null;
+    if (veil) veil.hidden = ring.hidden;
+    outline(drawn);
     lostFor = drawn && !absent ? 0 : lostFor + FOLLOW_MS;
     lost.hidden = lostFor < LOST_MS;
     if (!lost.hidden) {
@@ -547,35 +780,73 @@ export function startTour(
       const why = needs ? `This only shows ${needs}.` : gone;
       if (lost.textContent !== why) lost.textContent = why;
     }
-    if (!drawn) return;
+    if (!drawn) {
+      patch.hidden = true;
+      return;
+    }
     anchor = drawn;
     if (drawn !== scrolledTo) {
       scrolledTo = drawn;
       // a canvas that pans, such as the Signal Lab's, takes this and brings the control into view itself
       const reveal = new view.CustomEvent("mojo:tour-reveal", { bubbles: true, cancelable: true });
-      if (drawn.dispatchEvent(reveal)) drawn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (drawn.dispatchEvent(reveal)) {
+        drawn.scrollIntoView?.(walk ? glide(drawn, view) : { block: "nearest", inline: "nearest" });
+        if (walk) gliding = Math.ceil(GLIDE_MS / FOLLOW_MS);
+      }
+    } else if (gliding > 0) {
+      gliding -= 1;
     }
+    if (gliding > 0) offset = null;
+    const up = Array.from(doc.querySelectorAll(TOOLTIPS)).filter((el) => shown(el) && floats(el, view));
+    // one that comes up with the pointer on something left bright is its own, and stays so until it goes
+    const own = lit.some((part) => part.contains(pointed));
+    tips = up.filter((tip) => own || tips.includes(tip));
+    covering = Array.from(doc.querySelectorAll(`${COVERS}, ${TOOLTIPS}`)).filter((el) => covers(el, up));
     place();
+  };
+
+  // puts away what the last step left open, so that it neither hides this one nor muddles it
+  const tidy = (wanted: Element | null): void => {
+    const open = openPopups(doc, shown);
+    if (open.length === 0 || (wanted && open.some((popup) => popup.contains(wanted)))) return;
+    // one that covers the page stays through a click elsewhere, so it marks its close button
+    for (const popup of open) popup.querySelector<HTMLElement>("[data-tour-close]")?.click();
+    doc.body.click();
   };
 
   const show = (): void => {
     view.clearTimeout(settling);
     settling = 0;
-    while (opensTheOpen()) index += 1;
+    if (walk) seek(1);
+    else while (opensTheOpen()) index += 1;
     const step = current();
     known = null;
     scrolledTo = null;
     lostFor = 0;
     if (step) {
+      seen = true;
       count.textContent = `Step ${done + index + 1} of ${done + steps.length + later.length + more}`;
       const which = step.id ? ` [${step.id}]` : "";
-      name.textContent = (step.area ? `${step.area} > ${step.name}` : step.name) + which;
+      // a section is its own area, which would name it twice
+      name.textContent = (step.area && step.area !== step.name ? `${step.area} > ${step.name}` : step.name) + which;
       // skipping the way to the next page would leave the rest of the tour behind
       skip.hidden = step.leaves !== undefined;
+      if (walk) {
+        back.disabled = index === 0;
+        skip.textContent = index === steps.length - 1 ? "Done" : "Next";
+        tidy(findControl(step, doc, shown));
+      }
       follow();
       return;
     }
+    // the last press of a walk is Done, which needs no card after it
+    if (walk) {
+      stop();
+      return;
+    }
     ring.remove();
+    patch.remove();
+    outline(null);
     count.textContent = "Done";
     lastDoneText = doneText();
     say.textContent = lastDoneText;
@@ -594,11 +865,23 @@ export function startTour(
     show();
   };
 
+  const previous = (): void => {
+    const at = index;
+    index -= 1;
+    seek(-1);
+    if (index < 0) index = at;
+    show();
+  };
+
   // after a click, the next step is put up once its control is there and has stopped
   // moving, as a panel grows while it opens. until then the last one stays, not a gap
   const nextWhenReady = (waited = 0, before = ""): void => {
     if (waited === 0) index += 1;
-    while (opensTheOpen()) index += 1;
+    standIn();
+    while (opensTheOpen()) {
+      index += 1;
+      standIn();
+    }
     const step = current();
     const wanted = step && controlOf(step);
     const box = wanted && shown(wanted) ? wanted.getBoundingClientRect() : null;
@@ -613,8 +896,19 @@ export function startTour(
     );
   };
 
+  // whether a click does what the step asks. a walk asks for its `press`, and any other tour for the control
+  const isPress = (clicked: Element, control: Element): boolean => {
+    if (walk) {
+      const press = current()?.press;
+      const hit = press ? clicked.closest(press) : null;
+      return hit !== null && control.contains(hit);
+    }
+    const label = control.matches("input") ? control.closest("label") : null;
+    return control.contains(clicked) || (label?.contains(clicked) ?? false);
+  };
+
   const onClick = (event: Event): void => {
-    const clicked = event.target as Node;
+    const clicked = event.target as Element;
     if (card.contains(clicked)) return;
     // once it is over, carrying on with the page puts the card away
     if (!current()) {
@@ -622,8 +916,7 @@ export function startTour(
       return;
     }
     if (!target || reopening || current()?.leaves) return;
-    const label = target.matches("input") ? target.closest("label") : null;
-    if (!target.contains(clicked) && !label?.contains(clicked)) return;
+    if (!isPress(clicked, target)) return;
     const at = index;
     target = null;
     // after the page has handled the click, so the menu it opens is there for the next step
@@ -632,6 +925,10 @@ export function startTour(
       known = null;
       nextWhenReady();
     }, 0);
+  };
+
+  const onPoint = (event: Event): void => {
+    pointed = event.target as Element;
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -656,9 +953,13 @@ export function startTour(
     view.removeEventListener("scroll", move, true);
     view.removeEventListener("resize", resized);
     doc.removeEventListener("click", onClick, true);
+    doc.removeEventListener("mouseover", onPoint, true);
     view.removeEventListener("keydown", onKey, true);
     view.removeEventListener("pagehide", onLeave);
     root.remove();
+    outline(null);
+    // the index is past the last step only once it was moved on from
+    options.onEnd?.(seen && index >= steps.length);
   };
 
   // a press on the card must not read as a click away, which would close the menu being shown
@@ -673,14 +974,17 @@ export function startTour(
     card.addEventListener(type, (event) => event.stopPropagation());
   }
   skip.addEventListener("click", next);
+  back.addEventListener("click", previous);
   stopButton.addEventListener("click", stop);
   doc.addEventListener("click", onClick, true);
+  doc.addEventListener("mouseover", onPoint, true);
   view.addEventListener("keydown", onKey, true);
   // in the capture phase, so the scrolling of a panel is heard as well as the page's
   view.addEventListener("scroll", move, { capture: true, passive: true });
   view.addEventListener("resize", resized);
   view.addEventListener("pagehide", onLeave);
   const timer = view.setInterval(follow, FOLLOW_MS);
+  stopRunning = stop;
   show();
   return stop;
 }

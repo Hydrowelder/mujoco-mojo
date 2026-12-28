@@ -677,6 +677,8 @@ export interface DojoStore extends SettingsPanelState {
   // the number of the trial open in the trial viewer, which SensAI sends with a
   // message; null on every other page
   trialNum: number | null;
+  // whether a page's quick tour is being offered or played
+  quickTour: boolean;
   loadStartTime: number;
   isComplete: boolean;
   isMuted: boolean;

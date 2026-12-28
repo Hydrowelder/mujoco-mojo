@@ -604,6 +604,319 @@ describe("a control that waits for something else", () => {
   });
 });
 
+describe("a walk", () => {
+  const ended = vi.fn();
+
+  beforeEach(() => {
+    ended.mockReset();
+    const gone = { name: "Gone", area: "", say: "Nothing has this name." };
+    stop = startTour([STEPS[0]!, gone, STEPS[1]!], { shown, walk: true, onEnd: ended });
+  });
+
+  it("moves with Next and Back, not with a click on the page", () => {
+    expect(card()).toContain("Step 1 of 2");
+    expect(button("Back").disabled).toBe(true);
+    click("#open");
+    expect(card()).toContain("Step 1 of 2");
+
+    button("Next").click();
+    expect(card()).toContain("Step 2 of 2");
+    button("Back").click();
+    expect(card()).toContain("Step 1 of 2");
+  });
+
+  it("leaves out a step whose control is not on the page", () => {
+    button("Next").click();
+    expect(card()).toContain("Notes > Add");
+  });
+
+  it("goes at Done, and says so", () => {
+    button("Next").click();
+    button("Done").click();
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("is not finished when stopped, on the last step too", () => {
+    button("Next").click();
+    button("Stop").click();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("ends once when another tour takes its place", () => {
+    stop = startTour(STEPS, { shown });
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(card()).toContain("Step 1 of 2");
+  });
+
+  it("ends at once with nothing to show", () => {
+    ended.mockReset();
+    startTour([{ name: "Gone", area: "", say: "" }], { shown, walk: true, onEnd: ended });
+    // one for the walk it replaced, one for itself
+    expect(ended).toHaveBeenCalledTimes(2);
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+  });
+});
+
+describe("a walk with presses", () => {
+  const ended = vi.fn();
+  const signals = { name: "Signals", area: "", say: "List them.", press: "button" };
+  const tick = { name: "Signal list", area: "Menu", say: "Tick one.", press: "label" };
+  const settings = { name: "Settings of (any)", area: "", say: "Open its settings.", press: "button" };
+  const notes = { name: "Notes", area: "", say: "Read them." };
+
+  const find = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
+  const walk = (steps = [signals, tick, settings, notes]): void => {
+    ended.mockReset();
+    stop = startTour(steps, { shown, walk: true, onEnd: ended });
+  };
+
+  beforeEach(() => {
+    stop();
+    document.body.innerHTML = `
+      <button id="signals">Signals</button>
+      <div id="menu" data-hidden data-tour="Signal list" data-tour-area="Menu" data-tour-opener="Signals">
+        <span id="folder">Bodies</span><label id="row">speed</label>
+      </div>
+      <div id="chips"></div>
+      <button>Notes</button>
+    `;
+    find("#signals").addEventListener("click", () => find("#menu").removeAttribute("data-hidden"));
+    find("#row").addEventListener("click", () => {
+      find("#chips").innerHTML = `<button id="chip" data-tour-item="Settings of" aria-label="Settings of speed"></button>`;
+    });
+  });
+
+  it("goes on once the user has done what the step asks", () => {
+    walk();
+    click("#signals");
+    expect(card()).toContain("Tick one.");
+    // a press elsewhere in the control is not it
+    click("#folder");
+    expect(card()).toContain("Tick one.");
+    click("#row");
+    expect(card()).toContain("Settings of speed");
+    click("#chip");
+    expect(card()).toContain("Read them.");
+    button("Done").click();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("points at what brings out a step whose opener was passed", () => {
+    walk();
+    button("Next").click();
+    expect(card()).toContain("Press Signals first.");
+    click("#signals");
+    vi.advanceTimersByTime(FOLLOW_MS);
+    expect(card()).toContain("Step 2 of 4");
+    expect(card()).toContain("Tick one.");
+  });
+
+  it("passes over a step the page has nothing for, both ways", () => {
+    walk();
+    button("Next").click();
+    button("Next").click();
+    expect(card()).toContain("Step 4 of 4");
+    button("Back").click();
+    expect(card()).toContain("Step 2 of 4");
+  });
+
+  it("passes over a press that would close what is open", () => {
+    find("#menu").removeAttribute("data-hidden");
+    walk();
+    expect(card()).toContain("Tick one.");
+  });
+
+  it("is finished by the last press", () => {
+    walk([signals]);
+    click("#signals");
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("is not finished with nothing to show", () => {
+    walk([settings]);
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+  });
+});
+
+describe("what a walk leaves in sight", () => {
+  const profiles = { name: "Saved Profiles", area: "", say: "Look.", press: "" };
+  const close = { name: "Close lab", area: "Profiles", say: "Close it.", press: "button", if_shown: true };
+  const logs = { name: "Logs", area: "Logs", say: "What was logged." };
+
+  const find = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
+  const at = (selector: string, box: DOMRect): void => {
+    find(selector).getBoundingClientRect = () => box;
+  };
+  const boxOf = (part: string): number[] => {
+    const { top, left, width, height } = find(`#${TOUR_ID} [data-tour-${part}]`).style;
+    return [top, left, width, height].map((value) => Number.parseFloat(value));
+  };
+  const open = (): void => {
+    find("#popup").removeAttribute("data-hidden");
+    vi.advanceTimersByTime(FOLLOW_MS);
+  };
+
+  beforeEach(() => {
+    stop();
+    document.body.innerHTML = `
+      <button id="opener">Saved Profiles</button>
+      <div id="popup" data-hidden data-tour-area="Profiles" data-tour-opener="Saved Profiles">
+        <button id="close" data-tour-close>Close lab</button>
+      </div>
+      <div id="section" data-toc="Logs"><button id="heading" class="expander-header" data-tour="Logs">Logs</button></div>
+    `;
+    at("#opener", new DOMRect(500, 100, 40, 40));
+    at("#popup", new DOMRect(200, 100, 250, 300));
+    at("#close", new DOMRect(210, 110, 20, 20));
+    at("#section", new DOMRect(10, 200, 600, 400));
+    at("#heading", new DOMRect(10, 200, 600, 30));
+  });
+
+  it("leaves a popup the control opened untinted, and rings the control alone", () => {
+    stop = startTour([profiles, logs], { shown, walk: true });
+    open();
+
+    expect(boxOf("ring")).toEqual([96, 496, 48, 48]);
+    expect(boxOf("veil")).toEqual([96, 196, 348, 308]);
+  });
+
+  it("tints a popup that covers the window, but for the control", () => {
+    find("#popup").setAttribute("data-covers-window", "");
+    open();
+    stop = startTour([close], { shown, walk: true });
+
+    expect(boxOf("veil")).toEqual([106, 206, 28, 28]);
+  });
+
+  it("puts a popup away when the next step is elsewhere", () => {
+    stop = startTour([profiles, logs], { shown, walk: true });
+    open();
+    const pressed: EventTarget[] = [];
+    const note = (event: Event): void => void pressed.push(event.target!);
+    document.addEventListener("click", note);
+
+    button("Next").click();
+
+    // its own close button, then a click elsewhere for the popups that close at one
+    expect(pressed).toEqual([find("#close"), document.body]);
+    document.removeEventListener("click", note);
+  });
+
+  it("shows a close step only when there is something to close", () => {
+    const steps = [{ ...profiles, press: "button" }, close, logs];
+    stop = startTour(steps, { shown, walk: true });
+    button("Next").click();
+    expect(card()).toContain("Step 3 of 3");
+
+    button("Back").click();
+    find("#opener").addEventListener("click", () => find("#popup").removeAttribute("data-hidden"));
+    click("#opener");
+    expect(card()).toContain("Close it.");
+  });
+
+  it("shows a step that only reads, once what it is about has been opened", () => {
+    const inside = { ...close, say: "Look inside.", press: "" };
+    stop = startTour([{ ...profiles, press: "button" }, inside, logs], { shown, walk: true });
+    find("#opener").addEventListener("click", () => find("#popup").removeAttribute("data-hidden"));
+    click("#opener");
+
+    expect(card()).toContain("Look inside.");
+  });
+
+  it("outlines the control itself, until the tour is over", () => {
+    stop = startTour([profiles, logs], { shown, walk: true });
+    expect(find("#opener").hasAttribute("data-tour-ringed")).toBe(true);
+
+    button("Next").click();
+    expect(find("#opener").hasAttribute("data-tour-ringed")).toBe(false);
+    expect(find("#section").hasAttribute("data-tour-ringed")).toBe(true);
+
+    stop();
+    expect(document.querySelector("[data-tour-ringed]")).toBeNull();
+  });
+
+  const pointAt = (selector: string): void => void find(selector).dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+
+  it("tints a tooltip of something else, where it covers the control too", () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="tip" class="tooltip-panel" style="position: fixed">Help</div>');
+    at("#tip", new DOMRect(510, 130, 100, 100));
+    document.elementsFromPoint = () => [find("#tip")];
+    stop = startTour([profiles], { shown, walk: true });
+    pointAt("#heading");
+    vi.advanceTimersByTime(FOLLOW_MS);
+
+    expect(find(`#${TOUR_ID} [data-tour-veil]`).style.clipPath).toBe("");
+    expect(find(`#${TOUR_ID} [data-tour-patch]`).style.clipPath).toBe('path("M510 130H544V144H510Z")');
+  });
+
+  it("cuts the control's own tooltips out of the tint, and no menu", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div id="menu" class="dropdown-panel" data-tour-area="Signals" style="position: absolute">Signals</div>' +
+        '<div id="tip" class="tooltip-panel" style="position: fixed">Help</div>' +
+        '<div id="note" class="panel" style="position: fixed">What a signal is</div>',
+    );
+    at("#menu", new DOMRect(300, 90, 30, 20));
+    at("#tip", new DOMRect(510, 90, 30, 20));
+    // over the tooltip's lower right corner, which must not be tinted again for being in two holes
+    at("#note", new DOMRect(530, 100, 30, 20));
+    document.elementsFromPoint = () => [];
+    stop = startTour([profiles], { shown, walk: true });
+    pointAt("#opener");
+    vi.advanceTimersByTime(FOLLOW_MS);
+    // still theirs once the pointer has moved off onto them
+    pointAt("#tip");
+    vi.advanceTimersByTime(FOLLOW_MS);
+
+    // placed in the window, so a body scrolling beside a docked sidebar does not clip it
+    const veil = find(`#${TOUR_ID} [data-tour-veil]`);
+    expect(veil.className).toContain("fixed");
+    expect(veil.style.position).toBe("");
+    // the tooltip whole, then what the note adds under it and beside it
+    expect(veil.style.clipPath).toMatch(/99999ZM14 -6H44V14H14ZM34 14H64V24H34ZM44 4H64V14H44Z"\)$/);
+
+    find("#tip").setAttribute("data-hidden", "");
+    find("#note").setAttribute("data-hidden", "");
+    vi.advanceTimersByTime(FOLLOW_MS);
+    expect(veil.style.clipPath).toBe("");
+  });
+
+  it("tints what is opened over the control, where it covers it", () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="menu" class="dropdown-panel" style="position: absolute">Signals</div>');
+    at("#menu", new DOMRect(510, 130, 100, 100));
+    let top = "#menu";
+    document.elementsFromPoint = () => [find(top)];
+    stop = startTour([profiles], { shown, walk: true });
+    vi.advanceTimersByTime(FOLLOW_MS);
+
+    const patch = find(`#${TOUR_ID} [data-tour-patch]`);
+    expect(patch.hidden).toBe(false);
+    expect(patch.style.clipPath).toBe('path("M510 130H544V144H510Z")');
+
+    // one the control is on top of covers nothing
+    top = "#opener";
+    vi.advanceTimersByTime(FOLLOW_MS);
+    expect(patch.hidden).toBe(true);
+  });
+
+  it("gives the tint the corners of the box it is around", () => {
+    find("#opener").style.borderTopLeftRadius = "16px";
+    stop = startTour([profiles], { shown, walk: true });
+
+    expect(find(`#${TOUR_ID} [data-tour-veil]`).style.borderRadius).toBe("20px");
+  });
+
+  it("rings the whole of a section it only tells about", () => {
+    stop = startTour([logs], { shown, walk: true });
+
+    expect(boxOf("ring")).toEqual([196, 6, 608, 408]);
+    expect(card()).not.toContain("Logs > Logs");
+  });
+});
+
 describe("where the card goes", () => {
   const view = { width: 1000, height: 800 };
   const size = { width: 300, height: 100 };
@@ -622,6 +935,18 @@ describe("where the card goes", () => {
     const dialog = { top: 100, bottom: 700, left: 350, right: 800 };
     expect(cardPosition(target, size, view, [all, dialog])).toEqual({ top: 300, left: 42 });
     expect(cardPosition(target, size, view, [all])).toEqual({ top: 342, left: 500 });
+  });
+
+  it("stays between the sidebars", () => {
+    const between = { ...view, width: 700, left: 250 };
+    expect(cardPosition({ top: 100, bottom: 130, left: 900 }, size, between)).toEqual({ top: 142, left: 392 });
+    expect(cardPosition({ top: 100, bottom: 130, left: 10 }, size, between)).toEqual({ top: 142, left: 258 });
+    // no room left of the panel once the sidebar is counted, so it goes right of it
+    const panel = { top: 100, bottom: 600, left: 400, right: 450 };
+    expect(cardPosition({ top: 300, bottom: 330, left: 420 }, size, { ...view, left: 250 }, [panel])).toEqual({
+      top: 300,
+      left: 458,
+    });
   });
 
   it("is under the control", () => {

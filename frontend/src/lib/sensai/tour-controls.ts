@@ -19,6 +19,10 @@ export interface TourStep {
   page?: string;
   // which of several controls alike is meant (data-tour-key), such as a trial's number
   id?: string;
+  // a quick tour's: a selector of what is pressed in the control to go on. without one the step is only read
+  press?: string;
+  // a quick tour's: passed over unless its control is showing
+  if_shown?: boolean;
 }
 
 // what is left of a tour while the browser goes to another page

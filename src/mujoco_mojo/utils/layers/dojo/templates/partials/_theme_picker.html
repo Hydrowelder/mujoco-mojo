@@ -3,7 +3,7 @@
     <!-- set to light -->
     <button type="button"
             @click="$store.dojo.setTheme('light')"
-            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            class="rounded-md px-1.5 transition-all hover:scale-110 active:scale-95"
             :class="$store.dojo.theme === 'light' ? 'bg-chip shadow-sm text-warning-500' : 'text-ink-secondary'"
             data-tour="Light theme"
             data-about="Shows the Dojo in light colors"
@@ -21,7 +21,7 @@
     <!-- set to system -->
     <button type="button"
             @click="$store.dojo.setTheme('system')"
-            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            class="rounded-md px-1.5 transition-all hover:scale-110 active:scale-95"
             :class="$store.dojo.theme === 'system' ? 'bg-chip shadow-sm text-accent-500' : 'text-ink-secondary'"
             data-tour="System theme"
             data-about="Makes the Dojo light or dark as the system is"
@@ -39,7 +39,7 @@
     <!-- set to dark -->
     <button type="button"
             @click="$store.dojo.setTheme('dark')"
-            class="rounded-md px-2 transition-all hover:scale-110 active:scale-95"
+            class="rounded-md px-1.5 transition-all hover:scale-110 active:scale-95"
             :class="$store.dojo.theme === 'dark' ? 'bg-chip shadow-sm text-info-400' : 'text-ink-secondary'"
             data-tour="Dark theme"
             data-about="Shows the Dojo in dark colors"

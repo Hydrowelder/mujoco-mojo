@@ -154,6 +154,14 @@ The gear in the toolbar opens the settings panel, an editor for your global sett
 
 ---
 
+## Quick Tour
+
+The first time you open the trial viewer on the machine running the Dojo, a card offers a quick tour of the page. It is hands-on: tick a signal, change its line and compare trials as the card asks, and it moves on as you do, stopping to show you the plot after each change. What you change on the plot stays changed. **Next** and **Back** move without doing a step, and ++esc++ leaves.
+
+The graduation cap in the top bar plays the tour again. Finishing the tour or choosing **Don't ask again** turns off `dojo.offer_trial_viewer_tour`.
+
+---
+
 ## What's Changed
 
 The version in the footer opens a window that lists the release notes, newest first, with a menu of versions on the left. A badge on the button pulses when a newer release exists. The window opens by itself the first time you launch after an update, when the changelog has entries you have not seen, and those entries are marked **New**. Turn that off from inside the window, or with `dojo.show_whats_changed`.

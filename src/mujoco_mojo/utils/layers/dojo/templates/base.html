@@ -231,12 +231,13 @@
             </div>
 
             <!-- asks for the width of its buttons and grows to what the job's names need, so a long workdir is cut short
-           before this moves to a line of its own -->
+           before this moves to a line of its own, where it starts at the left like the rest. the basis is that of the row
+           of buttons, so raise it with a new one -->
             <div x-data
-                 class="ml-auto flex w-full min-w-0 flex-col items-stretch gap-3 md:w-auto md:max-w-max md:grow md:basis-90">
+                 class="flex w-full min-w-0 flex-col items-stretch gap-3 md:w-auto md:max-w-max md:grow md:basis-98">
                 <!-- control buttons: refresh · mute · theme · fullscreen -->
                 {# their colors and labels come from Alpine, so the row holds its place unseen until they are there #}
-                <div class="flex flex-wrap items-center gap-2"
+                <div class="flex flex-wrap items-center gap-1.5"
                      x-cloak="keep">
                     {% if status_code is not defined %}
 
@@ -278,6 +279,27 @@
                                   stroke-linejoin="round"
                                   stroke-width="2"
                                   d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                        </svg>
+                    </button>
+                    {% endif %}
+
+                    {% if tour_page %}
+                    <!-- replays the page's quick tour -->
+                    <button type="button"
+                            @click="$dispatch('mojo:quick-tour')"
+                            class="btn-icon btn-secondary"
+                            data-tour="Quick tour"
+                            data-about="Walks through the page's controls, one at a time"
+                            title="Quick tour"
+                            aria-label="Quick tour">
+                        <svg class="h-5 w-5"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.75"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             viewBox="0 0 24 24">
+                            <path d="M12 4 2 9l10 5 10-5-10-5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6" />
                         </svg>
                     </button>
                     {% endif %}
@@ -659,41 +681,49 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 -translate-y-12"
-         class="pointer-events-none fixed top-10 left-1/2 z-1000 -translate-x-1/2">
-        <div class="flex items-center gap-3 rounded-full border px-6 py-3 shadow-2xl transition-colors"
-             :class="{
+         class="pointer-events-none fixed top-10 right-(--dock-right,0px) left-0 z-1000">
+        <div class="toast-place flex justify-center px-4"
+             data-dock-room="centered"
+             :data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'">
+            <div class="flex items-center gap-3 rounded-full border px-6 py-3 shadow-2xl transition-colors"
+                 :class="{
            'bg-accent-500 border-accent-500 text-white': $store.dojo.globalToast.type === 'success',
            'bg-danger-500 border-danger-500 text-white': $store.dojo.globalToast.type === 'error',
            'bg-neutral border-neutral text-white': $store.dojo.globalToast.type === 'info'
          }">
-            <svg class="h-4 w-4 shrink-0"
-                 fill="none"
-                 stroke="currentColor"
-                 viewBox="0 0 24 24">
-                <path x-show="$store.dojo.globalToast.type === 'success'"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="3"
-                      d="M5 13l4 4L19 7" />
-                <path x-show="$store.dojo.globalToast.type === 'error'"
-                      style="display: none;"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="3"
-                      d="M6 18L18 6M6 6l12 12" />
-                <path x-show="$store.dojo.globalToast.type === 'info'"
-                      style="display: none;"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="3"
-                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span class="font-mono text-base font-black tracking-widest uppercase"
-                  x-text="$store.dojo.globalToast.message"></span>
+                <svg class="h-4 w-4 shrink-0"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
+                    <path x-show="$store.dojo.globalToast.type === 'success'"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="3"
+                          d="M5 13l4 4L19 7" />
+                    <path x-show="$store.dojo.globalToast.type === 'error'"
+                          style="display: none;"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="3"
+                          d="M6 18L18 6M6 6l12 12" />
+                    <path x-show="$store.dojo.globalToast.type === 'info'"
+                          style="display: none;"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="3"
+                          d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span class="font-mono text-base font-black tracking-widest uppercase"
+                      x-text="$store.dojo.globalToast.message"></span>
+            </div>
         </div>
     </div>
 
     {% include "partials/_toc.html" %}
+
+    {% if tour_page %}
+    {% include "partials/_quick_tour.html" %}
+    {% endif %}
 
     {% include "partials/_search_offer.html" %}
 

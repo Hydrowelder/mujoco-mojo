@@ -242,6 +242,8 @@ def clean_environment(home: Path) -> dict[str, str]:
         USERPROFILE=str(home),
         # the What's Changed window opens over the page on a first launch
         MUJOCO_MOJO_DOJO__SHOW_WHATS_CHANGED="false",
+        # and the quick tour's card over the trial viewer
+        MUJOCO_MOJO_DOJO__OFFER_TRIAL_VIEWER_TOUR="false",
         # the chat button is only drawn when SensAI is on; the chat shots fill the chat themselves, so no model is called
         MUJOCO_MOJO_SENSAI__ENABLED="true",
         # naming no search model, even as the default, keeps the chat from offering to turn RAG search on, and nothing is indexed or downloaded

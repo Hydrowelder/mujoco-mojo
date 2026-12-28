@@ -59,7 +59,7 @@ class ChatSummary(BaseModel):
     job: str
     """The working directory its latest question was about."""
     updated: int
-    """When the file was last changed, in milliseconds since the epoch."""
+    """When its latest message was written, in milliseconds since the epoch."""
     messages: int
     """How many messages it has."""
 
@@ -79,9 +79,16 @@ def _read(path: Path) -> SavedChat | None:
         return None
 
 
+def _last_said(chat: SavedChat, path: Path) -> int:
+    """When the chat's latest message was written, or else when its file was."""
+    # the file is also rewritten by closing or reopening the chat, which is not using it
+    times = [m["ts"] for m in chat.messages if isinstance(m.get("ts"), int | float)]
+    return int(max(times, default=path.stat().st_mtime * 1000))
+
+
 @router.get("")
 def list_chats() -> ChatList:
-    """Every saved chat, the latest changed first."""
+    """Every saved chat, the latest spoken in first."""
     chats = []
     for path in SENSAI_DIR.glob("*.json"):
         chat = _read(path)
@@ -93,7 +100,7 @@ def list_chats() -> ChatList:
                 title=chat.title,
                 open=chat.open,
                 job=chat.job,
-                updated=int(path.stat().st_mtime * 1000),
+                updated=_last_said(chat, path),
                 messages=len(chat.messages),
             )
         )
@@ -113,7 +120,7 @@ def get_chat(chat_id: ChatId) -> SavedChat:
 
 @router.put("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
 def put_chat(chat_id: ChatId, body: SavedChat) -> None:
-    """Saves a chat. An unchanged one is not written again, so its time stays that of its last change."""
+    """Saves a chat. An unchanged one is not written again."""
     SENSAI_DIR.mkdir(parents=True, exist_ok=True)
     path = SENSAI_DIR / f"{chat_id}.json"
     text = json.dumps(body.model_dump(mode="json"), indent=2, ensure_ascii=False)

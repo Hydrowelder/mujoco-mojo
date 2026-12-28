@@ -96,9 +96,9 @@ describe("the sections the table of contents lists", () => {
   });
 
   // the page always says how it is laid out, so that a sidebar docked later finds it ready
-  it("marks the header and the footer with how the page is laid out", () => {
+  it("marks the header, the footer and the toast with how the page is laid out", () => {
     const bound = read("base.html").match(/:data-dock-room="([^"]+)"/g) ?? [];
-    expect(bound).toHaveLength(2);
+    expect(bound).toHaveLength(3);
     for (const binding of bound) expect(binding).toBe(`:data-dock-room="$store.dojo.isFullscreen ? 'full' : 'centered'"`);
     expect(read("base.html")).not.toContain("data-toc-room");
   });

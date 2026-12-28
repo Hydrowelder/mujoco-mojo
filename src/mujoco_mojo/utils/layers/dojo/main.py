@@ -18,6 +18,7 @@ from .favicons import CACHE_DIR as FAVICON_CACHE_DIR
 from .favicons import ensure_favicons
 from .routers import changelog as changelog_router
 from .routers import monitor, morph, mosaic
+from .routers import quick_tour as quick_tour_router
 from .routers import search_offer as search_offer_router
 from .routers import sensai_lazy
 from .routers import settings as settings_router
@@ -163,6 +164,9 @@ dojo_app.include_router(
 )
 dojo_app.include_router(
     search_offer_router.router, prefix="/search-offer", dependencies=dependencies
+)
+dojo_app.include_router(
+    quick_tour_router.router, prefix="/quick-tour", dependencies=dependencies
 )
 if _sensai_installed:
     dojo_app.include_router(

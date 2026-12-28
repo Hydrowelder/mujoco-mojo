@@ -79,6 +79,7 @@
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
     - The library that draws `$...$` math is fetched from a CDN, or taken from your own copy in the folder named by `dojo.library_folder`
+    - Notifications are centered over the page or the Signal Lab's canvas, clear of the sidebars
 - Models
     - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
     - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
@@ -113,6 +114,7 @@
     - Refreshing with the Signal Lab open no longer shows it out of place before it jumps to fill the window
     - The Monitor no longer shows a partly loaded job while its status is being re-read
     - SensAI's resize handle no longer thins beside your messages
+    - Closing a SensAI chat no longer dates it as just used
     - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
     - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
     - A distribution parameter just under 1000 is no longer listed as 1
@@ -170,6 +172,7 @@
     - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers
     - Added a Pareto Front of any two metrics, which starts from each metric's direction
 - Dojo trial viewer
+    - A quick tour of the page, offered on the first visit and replayed from the header
     - Added an **Equal Axes** option to the Plot Editor
     - The plot typesets `$...$` math in its titles, signal labels, notes, and shape labels, and the notes and shapes lists, signal chips, and plot tabs show that math too
 - SensAI

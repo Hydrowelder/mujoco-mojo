@@ -1,0 +1,16 @@
+{# A page's quick tour (lib/shell/quick-tour.ts). The page sets `tour_page`, and its Quick tour button sends `mojo:quick-tour`. Only the machine running the Dojo is offered it, since an answer writes its settings. #}
+{% from "partials/_offer_card.html" import offer_card %}
+<div x-data='mojoQuickTour({{ quick_tour(tour_page, request is defined and is_localhost(request)) | tojson }})'
+     @mojo:quick-tour.window="play()">
+    {% call offer_card("offering", "'New here?'", "'A quick tour shows the main controls of this page, one at a time.'") %}
+    <button type="button"
+            class="btn mr-auto btn-secondary text-sm"
+            @click="never()">Don't ask again</button>
+    <button type="button"
+            class="btn btn-secondary text-sm"
+            @click="later()">Not now</button>
+    <button type="button"
+            class="btn btn-primary text-sm"
+            @click="play()">Take the tour</button>
+    {% endcall %}
+</div>

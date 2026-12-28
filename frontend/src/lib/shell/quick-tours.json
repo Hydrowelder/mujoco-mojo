@@ -1,0 +1,29 @@
+{
+  "trial_viewer": [
+    { "name": "Y-Axes (add signals)", "say": "Press here to list the trial's signals.", "press": "button" },
+    { "name": "Y-Axis signals", "area": "Y-Axis menu", "say": "Tick a signal to draw it.", "press": "label" },
+    { "name": "Plot", "say": "The signals you have ticked are drawn here." },
+    { "name": "Settings of (any)", "say": "Press a signal's name to open its filters and line style.", "press": "button" },
+    { "name": "Color picker", "area": "Signal settings", "say": "Pick a color for the line.", "press": "[aria-label=Color]" },
+    { "name": "Apply Changes", "area": "Signal settings", "say": "Press to put the change on the plot.", "press": "button" },
+    { "name": "Plot", "say": "The line has its new color." },
+    { "name": "Edit Plot Configuration", "say": "Press to open the settings of the whole plot.", "press": "button" },
+    { "name": "Gridlines", "area": "Plot configuration", "say": "Draw major, minor or no gridlines. Pick one.", "press": ".dropdown-option" },
+    { "name": "Plot", "say": "The gridlines follow your choice." },
+    { "name": "Versus mode", "say": "Versus mode draws other trials faintly behind this one. Switch it on, or press Next if it is on.", "press": "button" },
+    { "name": "Versus range", "say": "Press here to choose which trials are compared.", "press": "*" },
+    { "name": "Range presets", "area": "Versus", "say": "Pick how many trials each side of this one to compare with.", "press": "button" },
+    { "name": "Apply", "say": "Press to draw them.", "press": "button" },
+    { "name": "Plot", "say": "The other trials are drawn faintly behind this one." },
+    { "name": "Saved Profiles", "say": "Profiles keep your plot tabs under a name. Press it to look, or Next to go on.", "press": "button" },
+    { "name": "Profile menu", "area": "Profiles", "say": "Name your open plot tabs and press Save. Saved ones are listed below, to load on any trial.", "if_shown": true },
+    { "name": "Open Signal Lab", "say": "Build new signals from the recorded ones. Press it to look, or Next to go on.", "press": "button" },
+    { "name": "Close Signal Lab", "area": "Signal Lab", "say": "The Signal Lab has its own guide in the docs. Press the close button to return to the plot.", "press": "button", "if_shown": true },
+    { "name": "Animation", "area": "Animation", "say": "Plays any videos recorded for this trial." },
+    { "name": "Distributions", "area": "Distributions", "say": "The random inputs this trial drew, and where each falls in its distribution." },
+    { "name": "Trial Execution", "area": "Trial Execution", "say": "How long each step took, with any requirements and metrics." },
+    { "name": "Logs", "area": "Logs", "say": "What the trial logged, with filters by level and text." },
+    { "name": "Configuration", "area": "Configuration", "say": "The plot's settings as JSON, to edit by hand." },
+    { "name": "Trial number", "say": "Jumps to any trial by its number. It leaves this page, so try it after the tour." }
+  ]
+}

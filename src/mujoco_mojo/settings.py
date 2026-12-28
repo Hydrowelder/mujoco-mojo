@@ -726,6 +726,12 @@ class DojoSettings(BaseModel):
         description='Automatically open the "What\'s Changed" modal on Dojo launch when the changelog shows entries added since you last launched it. Toggleable from inside the modal itself, or here.',
     )
 
+    offer_trial_viewer_tour: bool = Field(
+        default=True,
+        title="Offer Trial Viewer Tour",
+        description="Offer a quick tour of the trial viewer when it opens on the machine running the Dojo. Finishing the tour, or choosing not to be asked again, turns this off.",
+    )
+
     profile_sort_mode: SortMode = Field(
         default=SortMode.MODIFIED,
         title="Profile Sort Mode",

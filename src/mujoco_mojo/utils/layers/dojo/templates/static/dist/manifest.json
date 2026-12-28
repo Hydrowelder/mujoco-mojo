@@ -3,7 +3,7 @@
     "file": "assets/cdn.js",
     "name": "cdn",
     "imports": [
-      "_render.js"
+      "_preload-helper.js"
     ]
   },
   "_color-picker.js": {
@@ -43,6 +43,7 @@
     "file": "assets/hydrate.js",
     "name": "hydrate",
     "imports": [
+      "_preload-helper.js",
       "_table-columns.js",
       "_render.js"
     ],
@@ -58,11 +59,15 @@
       "_rolldown-runtime.js"
     ]
   },
+  "_preload-helper.js": {
+    "file": "assets/preload-helper.js",
+    "name": "preload-helper"
+  },
   "_render.js": {
     "file": "assets/render.js",
     "name": "render",
     "imports": [
-      "_sidebar-width.js"
+      "_preload-helper.js"
     ],
     "dynamicImports": [
       "node_modules/katex/dist/katex.mjs"
@@ -72,15 +77,11 @@
     "file": "assets/rolldown-runtime.js",
     "name": "rolldown-runtime"
   },
-  "_sidebar-width.js": {
-    "file": "assets/sidebar-width.js",
-    "name": "sidebar-width"
-  },
   "_stored-flag.js": {
     "file": "assets/stored-flag.js",
     "name": "stored-flag",
     "imports": [
-      "_sidebar-width.js"
+      "_preload-helper.js"
     ]
   },
   "_table-columns.js": {
@@ -97,8 +98,12 @@
     "imports": [
       "_stored-flag.js",
       "_escape-guard.js",
-      "_sidebar-width.js"
+      "_preload-helper.js"
     ]
+  },
+  "_tour-controls.js": {
+    "file": "assets/tour-controls.js",
+    "name": "tour-controls"
   },
   "_tour.js": {
     "file": "assets/tour.js",
@@ -106,7 +111,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_escape-guard.js",
-      "_hydrate.js"
+      "_tour-controls.js"
     ]
   },
   "node_modules/katex/dist/katex.mjs": {
@@ -174,7 +179,7 @@
     "isDynamicEntry": true,
     "imports": [
       "_cdn.js",
-      "_render.js"
+      "_preload-helper.js"
     ]
   },
   "src/lib/shared/markdown/mermaid.ts": {
@@ -216,7 +221,7 @@
       "_render.js",
       "_dist-table.js",
       "_fetch-timeout.js",
-      "_sidebar-width.js",
+      "_preload-helper.js",
       "_theme-colors.js",
       "_format.js",
       "_toc.js"
@@ -233,9 +238,10 @@
     "isEntry": true,
     "imports": [
       "_hydrate.js",
+      "_preload-helper.js",
       "_render.js",
       "_stored-flag.js",
-      "_sidebar-width.js"
+      "_tour-controls.js"
     ],
     "dynamicImports": [
       "src/lib/shared/markdown/mermaid-loader.ts",
@@ -250,13 +256,16 @@
     "imports": [
       "_format.js",
       "_fetch-timeout.js",
-      "_sidebar-width.js",
+      "_preload-helper.js",
       "_theme-colors.js",
       "_toc.js",
       "_stored-flag.js",
       "_table-columns.js",
       "_escape-guard.js",
       "_color-picker.js"
+    ],
+    "dynamicImports": [
+      "_tour.js"
     ]
   },
   "src/styles/main.css": {
@@ -282,7 +291,7 @@
       "_dist-plot.js",
       "_tour.js",
       "_escape-guard.js",
-      "_sidebar-width.js",
+      "_preload-helper.js",
       "_fetch-timeout.js",
       "_plotly.js",
       "_color-picker.js",

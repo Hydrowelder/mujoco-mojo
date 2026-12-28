@@ -62,6 +62,7 @@ declare global {
     settingsDropdown(): object;
     tableOfContents(): object;
     mojoSearchOffer(): object;
+    mojoQuickTour(config: import("../lib/shell/quick-tour").QuickTourConfig): object;
     mojoIndexProgress(): object;
     mojoSearchStatus(): object;
     mojoScrollX(): number;

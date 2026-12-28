@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_TABS, type SensAITab } from "./chat";
+import type { SensAITab } from "./chat";
 import { CHATS_URL, chatFiles, chatRecord, jobName, restoreTabs } from "./chat-files";
 
 const tab = (id: string, said: string[] = ["hi"], extra: Partial<SensAITab> = {}): SensAITab => ({
@@ -138,9 +138,9 @@ describe("restoreTabs", () => {
   const idle = () => false;
   const ids = (tabs: SensAITab[]) => tabs.map((t) => t.id);
 
-  it("replaces a new browser's empty chat with the job's", () => {
+  it("leaves a cleared browser with its empty chat, whatever the files hold", () => {
     const tabs = restoreTabs([tab("blank", [])], [tab("a")], new Set(["a"]), idle);
-    expect(ids(tabs)).toEqual(["a"]);
+    expect(ids(tabs)).toEqual(["blank"]);
   });
 
   it("keeps the browser's order, draft and place, with the file's messages", () => {
@@ -157,11 +157,9 @@ describe("restoreTabs", () => {
     expect(tabs[0]).toBe(local);
   });
 
-  it("adds the chats only the job has, the oldest first", () => {
-    const newer = tab("new", [], { messages: [{ role: "user", content: "x", ts: 20 }] });
-    const older = tab("old", [], { messages: [{ role: "user", content: "x", ts: 10 }] });
-    const tabs = restoreTabs([tab("a")], [newer, older], new Set(["new", "old"]), idle);
-    expect(ids(tabs)).toEqual(["a", "old", "new"]);
+  it("opens no chat the browser did not have open", () => {
+    const tabs = restoreTabs([tab("a")], [tab("new"), tab("old")], new Set(["new", "old"]), idle);
+    expect(ids(tabs)).toEqual(["a"]);
   });
 
   it("drops a chat the job has closed and keeps one it has no file of", () => {
@@ -177,14 +175,6 @@ describe("restoreTabs", () => {
 
   it("always has a chat to type in", () => {
     expect(restoreTabs([], [], new Set(), idle)).toHaveLength(1);
-  });
-
-  it("holds no more chats than can be open, keeping the latest", () => {
-    const open = Array.from({ length: MAX_TABS + 2 }, (_, i) =>
-      tab(`t${i}`, [], { messages: [{ role: "user", content: "x", ts: i }] }),
-    );
-    const tabs = restoreTabs([], open, new Set(ids(open)), idle);
-    expect(ids(tabs)).toEqual(ids(open).slice(2));
   });
 });
 

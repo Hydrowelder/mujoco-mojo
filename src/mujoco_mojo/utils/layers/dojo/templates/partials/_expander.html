@@ -5,6 +5,8 @@
 {% macro expander_header(title, classes="", icon="") %}
 <button type="button"
         class="expander-header text-xl tracking-tight text-accent-500 hover:text-accent-400{% if classes %} {{ classes }}{% endif %}"
+        data-tour="{{ title }}"
+        data-about="Opens or closes the {{ title }} section"
         :aria-expanded="open"
         @mousedown.prevent="$event.button === 0 && toggle()"
         @keydown.enter.prevent="toggle()"
