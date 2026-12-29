@@ -124,6 +124,7 @@
     - Loading a profile can be undone, so it no longer discards unsaved plots
     - As a page loads, SensAI shows a spinner until its messages are drawn, then scrolls to where you were without jumping
     - The distribution chart popup no longer opens underneath a docked SensAI
+    - The Monitor's card tooltips no longer open underneath the table of contents
     - A screen reader now says how wide a sidebar is on its resize handle
     - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
     - The Mosaic's Pareto front takes the new colors when the theme changes
@@ -171,8 +172,9 @@
 - Dojo Mosaic
     - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers
     - Added a Pareto Front of any two metrics, which starts from each metric's direction
+- Dojo quick tours
+    - The Monitor, Mosaic, trial viewer, and Signal Lab each offer a tour on the first visit, replayed from their cap button
 - Dojo trial viewer
-    - A quick tour of the page, offered on the first visit and replayed from the header
     - Added an **Equal Axes** option to the Plot Editor
     - The plot typesets `$...$` math in its titles, signal labels, notes, and shape labels, and the notes and shapes lists, signal chips, and plot tabs show that math too
 - SensAI

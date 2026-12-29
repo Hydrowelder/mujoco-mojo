@@ -11,8 +11,17 @@ from mujoco_mojo.settings import MujocoMojoSettings
 class QuickTourPage(StrEnum):
     """A page with a quick tour."""
 
+    MONITOR = "monitor"
+    """The progress of the running job."""
+
+    MOSAIC = "mosaic"
+    """Every trial of the job and what they say about it."""
+
     TRIAL_VIEWER = "trial_viewer"
     """One trial's plots, video and logs."""
+
+    SIGNAL_LAB = "signal_lab"
+    """The node editor over the trial viewer, offered once it is open."""
 
     @property
     def setting(self) -> str:

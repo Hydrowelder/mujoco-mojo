@@ -197,7 +197,7 @@
 
                 {% if status_code is not defined %}
                 {# equal columns, so every tab is as wide as the widest and the bold active one does not change the widths #}
-                <nav
+                <nav data-tour="Pages"
                      class="relative grid w-fit auto-cols-fr grid-flow-col gap-1 rounded-lg border border-control bg-control/50 p-1 font-mono text-base tracking-widest uppercase shadow-xl">
                     {% set path = request.url.path %}
                     <a href="/monitor"
@@ -283,10 +283,14 @@
                     </button>
                     {% endif %}
 
-                    {% if tour_page %}
-                    <!-- replays the page's quick tour -->
+                    {% if tour_page or tour_note %}
+                    <!-- replays the page's quick tour, or says why the page has none (`tour_note`) -->
                     <button type="button"
-                            @click="$dispatch('mojo:quick-tour')"
+                            {% if tour_page %}
+                            @click="$dispatch('mojo:quick-tour', '{{ tour_page }}')"
+                            {% else %}
+                            @click="$store.dojo.toast('{{ tour_note }}', 'info')"
+                            {% endif %}
                             class="btn-icon btn-secondary"
                             data-tour="Quick tour"
                             data-about="Walks through the page's controls, one at a time"
@@ -314,6 +318,7 @@
 
                         <button @click="$store.dojo.openNotifications()"
                                 class="btn-icon relative btn-secondary"
+                                data-tour="Notification history"
                                 title="Notification history">
                             <svg class="h-5 w-5"
                                  fill="none"
@@ -449,6 +454,7 @@
                     <!-- settings button -->
                     <button @click="$store.dojo.openSettings()"
                             class="btn-icon btn-secondary"
+                            data-tour="Settings"
                             title="Settings">
                         <svg class="h-5 w-5"
                              fill="none"
@@ -495,7 +501,8 @@
 
                 <!-- job metadata -->
                 {% if status_code is not defined %}
-                <div class="card w-full space-y-1 p-3">
+                <div class="card w-full space-y-1 p-3"
+                     data-tour="Job details">
                     <div class="flex items-center gap-2">
                         <span class="w-auto text-sm font-black text-ink-secondary uppercase">Owner</span>
                         <p class="cursor-pointer truncate font-mono text-sm text-ink-body transition-colors hover:text-accent-500 dark:hover:text-accent-400"
@@ -584,7 +591,8 @@
              x-data
              x-cloak="keep">
             <!-- combined connection + sync pill -->
-            <div class="flex items-center rounded-full border bg-control/50 transition-all"
+            <div data-tour="Connection"
+                 class="flex items-center rounded-full border bg-control/50 transition-all"
                  :class="$store.dojo.isConnected ? 'border-success-500/30' : 'border-danger-500/30'"
                  :title="$store.dojo.isConnected ? 'Dojo Link Active' : 'Dojo Link Severed'">
 
@@ -630,6 +638,7 @@
            Same clickable-div pattern _macros.html's tab strip already
            uses (@click + role="button" + tabindex + @keydown.enter). -->
             <div @click="$store.dojo.openChangelog()"
+                 data-tour="Version"
                  role="button"
                  tabindex="0"
                  @keydown.enter="$store.dojo.openChangelog()"
@@ -723,6 +732,12 @@
 
     {% if tour_page %}
     {% include "partials/_quick_tour.html" %}
+    {% endif %}
+    {# the Signal Lab is a tour of its own, offered once it is open #}
+    {% if has_lab %}
+    {% with tour_page = "signal_lab" %}
+    {% include "partials/_quick_tour.html" %}
+    {% endwith %}
     {% endif %}
 
     {% include "partials/_search_offer.html" %}

@@ -304,6 +304,7 @@ import {
   type LabUpdateDetail,
 } from "./lib/sensai/lab";
 import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
+import { goTo } from "./lib/shell/leave";
 import {
   buildProfilePayload,
   profileActiveIndex,
@@ -2661,7 +2662,9 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
 
       // once a Lab the page opened into has been left, the page is no longer covered
       this.$watch("labOpen", () => {
-        (Alpine.store("dojo") as DojoStore).pageCovered = false;
+        const store = Alpine.store("dojo") as DojoStore;
+        store.pageCovered = false;
+        store.labOpen = this.labOpen;
       });
 
       const initialCols = activeColumns(this.config);
@@ -5051,7 +5054,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       )
         return;
       const paddedNum = String(this.warpId).padStart(this.paddingLen, "0");
-      window.location.href = `/mosaic/trial_${paddedNum}`;
+      goTo(`/mosaic/trial_${paddedNum}`);
     },
 
     getSignalColor(index: number): string {

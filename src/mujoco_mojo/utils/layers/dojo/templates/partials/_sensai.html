@@ -155,7 +155,6 @@
      x-cloak
      @keydown.escape.window="if (open) dismiss()"
      @click.away="dismiss()"
-     data-tour-skip
      class="fixed right-6 bottom-6 z-550">
 
     <!-- chat panel. its color is the question's (.sensai-question), which fades into it, so it has to be the panel's own.
@@ -169,6 +168,9 @@
          x-transition:leave-start="translate-x-0"
          x-transition:leave-end="translate-x-full"
          aria-label="SensAI"
+         data-tour-area="SensAI"
+         data-tour-opener="SensAI"
+         data-tour-skip
          class="sensai-panel fixed inset-y-0 right-0 flex flex-col border-l border-line bg-surface will-change-transform"
          :class="!beside && 'shadow-2xl'">
 
@@ -831,6 +833,7 @@
     <!-- FAB button, which opens and closes from the same corner. no `card`, whose white background would win over
        btn-primary's fill and hide the icon -->
     <button @click="toggle()"
+            data-tour="SensAI"
             class="btn relative flex h-11 w-11 items-center justify-center rounded-full shadow-lg"
             :class="open ? 'btn-primary' : 'btn-secondary'"
             title="SensAI">

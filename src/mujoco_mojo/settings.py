@@ -726,6 +726,24 @@ class DojoSettings(BaseModel):
         description='Automatically open the "What\'s Changed" modal on Dojo launch when the changelog shows entries added since you last launched it. Toggleable from inside the modal itself, or here.',
     )
 
+    offer_monitor_tour: bool = Field(
+        default=True,
+        title="Offer Monitor Tour",
+        description="Offer a quick tour of the Monitor when it opens on the machine running the Dojo. Finishing the tour, or choosing not to be asked again, turns this off.",
+    )
+
+    offer_mosaic_tour: bool = Field(
+        default=True,
+        title="Offer Mosaic Tour",
+        description="Offer a quick tour of the Mosaic when it opens on the machine running the Dojo. Finishing the tour, or choosing not to be asked again, turns this off.",
+    )
+
+    offer_signal_lab_tour: bool = Field(
+        default=True,
+        title="Offer Signal Lab Tour",
+        description="Offer a quick tour of the Signal Lab when it opens on the machine running the Dojo. Finishing the tour, or choosing not to be asked again, turns this off.",
+    )
+
     offer_trial_viewer_tour: bool = Field(
         default=True,
         title="Offer Trial Viewer Tour",

@@ -11,6 +11,8 @@
 
 <div x-data
      x-show="$store.dojo.changelogOpen"
+     data-tour-area="What's Changed"
+     data-tour-opener="Version"
      class="fixed inset-0 z-950 flex items-center justify-center p-4"
      style="display:none;"
      @keydown.escape.window="$store.dojo.closeChangelog()">
@@ -25,6 +27,7 @@
          @click="$store.dojo.closeChangelog()"></div>
 
     <div class="relative flex h-[80vh] w-full max-w-3xl flex-col"
+         data-tour-box
          x-transition:enter="transition duration-150 ease-out"
          x-transition:enter-start="opacity-0 scale-95"
          x-transition:enter-end="opacity-100 scale-100"
@@ -44,6 +47,8 @@
                 </div>
                 <button @click="$store.dojo.closeChangelog()"
                         class="btn-icon btn-secondary"
+                        data-tour="Close What's Changed"
+                        data-tour-close
                         title="Close">
                     <svg class="h-4 w-4"
                          fill="none"

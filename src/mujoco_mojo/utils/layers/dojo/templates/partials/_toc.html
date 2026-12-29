@@ -18,6 +18,7 @@
          x-transition:leave-start="translate-x-0"
          x-transition:leave-end="-translate-x-full"
          aria-label="Table of contents"
+         data-tour="Page sections"
          class="toc-nav fixed inset-y-0 left-0 flex flex-col border-r border-line pb-20 will-change-transform"
          :class="beside ? 'bg-[color-mix(in_srgb,var(--color-surface)_60%,var(--color-canvas))]' : 'bg-surface/60 backdrop-blur-lg backdrop-saturate-150 shadow-2xl'">
 
@@ -94,6 +95,7 @@
     <button type="button"
             x-show="$store.dojo.tocDocked || available"
             @click="toggle()"
+            data-tour="Table of contents"
             :aria-expanded="open"
             class="btn relative flex h-11 w-11 items-center justify-center rounded-full shadow-lg"
             :class="open ? 'btn-primary' : 'btn-secondary'"

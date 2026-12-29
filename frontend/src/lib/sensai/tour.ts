@@ -2,6 +2,7 @@
 // click it. no step is ever done for them, though a quick tour puts away what an earlier one opened
 
 import { isTextBox } from "../shell/escape-guard";
+import { LEAVING_EVENT } from "../shell/leave";
 import { pickNext } from "./placeholder";
 import {
   controlArea,
@@ -126,7 +127,15 @@ const doneText = (): string =>
 const LOST_TEXT =
   "This control is not showing. Open the menu or panel it is in, or stop the tour if it has been removed.";
 
+// what a quick tour is about, shown in a window of its own before the first step
+export interface TourIntro {
+  title: string;
+  about: string;
+  covers: string[];
+}
+
 export interface TourOptions {
+  intro?: TourIntro | undefined;
   doc?: Document;
   shown?: IsShown;
   // the Dojo page this is, so that steps on another one are reached through its header link
@@ -218,7 +227,7 @@ function around(elements: Element[]): Edges {
 
 // the popups and menus that are up, each naming what opens it
 const openPopups = (doc: Document, shown: IsShown): Element[] =>
-  Array.from(doc.querySelectorAll("[data-tour-area][data-tour-opener]")).filter(shown);
+  Array.from(doc.querySelectorAll("[data-tour-area][data-tour-opener], .dropdown-panel[data-tour-list]")).filter(shown);
 
 // what a quick tour leaves out of the tint along with a control: the popup it is in or has opened, and that
 // popup's dropdowns, so that what there is to pick from can be read. one that covers the window is a place of
@@ -228,7 +237,8 @@ function litAround(control: Element, doc: Document, shown: IsShown): Element[] {
   const popups = openPopups(doc, shown).filter(
     (popup) =>
       !popup.matches("[data-covers-window]") &&
-      (popup.contains(control) || popup.getAttribute("data-tour-opener")?.toLowerCase() === name),
+      (popup.contains(control) ||
+        (popup.getAttribute("data-tour-opener") ?? popup.getAttribute("data-tour-list"))?.toLowerCase() === name),
   );
   const menus = popups.flatMap((popup) => Array.from(popup.querySelectorAll(".dropdown-panel")).filter(shown));
   return [control, ...popups, ...menus];
@@ -251,7 +261,8 @@ function glide(el: Element, view: Window): ScrollIntoViewOptions {
 function panelsAround(el: Element, view: Window): Element[] {
   const panels: Element[] = [];
   for (
-    let box = el.parentElement;
+    // a control may be a box of its own, whole inside a panel that covers the window
+    let box = el.matches("[data-tour-box]") ? el : el.parentElement;
     box && box !== el.ownerDocument.body;
     box = box.parentElement
   ) {
@@ -277,6 +288,62 @@ function make<K extends keyof HTMLElementTagNameMap>(
   el.className = className;
   el.textContent = text;
   return el;
+}
+
+// a press on the tour's own must not read as a click away, which would close what is being shown
+function keepPresses(own: Element): void {
+  for (const type of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart"]) {
+    own.addEventListener(type, (event) => event.stopPropagation());
+  }
+}
+
+// the window a tour opens with, laid out as the Dojo's other modals are. a press beside it closes the tour
+function makeIntro(doc: Document, intro: TourIntro, start: () => void, close: () => void): HTMLElement {
+  const modal = make(doc, "div", "fixed inset-0 z-1000 flex items-center justify-center p-4");
+  const backdrop = make(doc, "div", "modal-backdrop");
+  const box = make(
+    doc,
+    "div",
+    "relative max-h-full w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-surface px-6 py-5 shadow-2xl ring-2 ring-accent-500",
+  );
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", intro.title);
+  const heading = make(doc, "div", "flex items-center gap-2");
+  heading.append(makeCap(doc), make(doc, "p", "text-base font-black tracking-widest text-ink-strong uppercase", intro.title));
+  const list = make(doc, "ul", "list-disc space-y-1 pl-5 text-sm text-ink-secondary");
+  list.append(...intro.covers.map((part) => make(doc, "li", "", part)));
+  const no = make(doc, "button", "btn btn-secondary text-sm", "Close");
+  const yes = make(doc, "button", "btn btn-primary text-sm", "Start");
+  no.type = yes.type = "button";
+  no.addEventListener("click", close);
+  backdrop.addEventListener("click", close);
+  yes.addEventListener("click", start);
+  const buttons = make(doc, "div", "flex justify-end gap-2 pt-1");
+  buttons.append(no, yes);
+  box.append(
+    heading,
+    make(doc, "p", "text-sm leading-relaxed text-ink-secondary", intro.about),
+    make(doc, "p", "text-sm font-bold text-ink-strong", "This tour covers"),
+    list,
+    buttons,
+  );
+  modal.append(backdrop, box);
+  modal.dataset["tourIntro"] = "";
+  keepPresses(modal);
+  return modal;
+}
+
+// the address a press takes this tab to, or null for one that stays on the page, such as a jump within it or a link
+// opened elsewhere
+function leavingFor(clicked: Element, event: MouseEvent, view: Window): string | null {
+  const link = clicked.closest<HTMLAnchorElement>("a[href]");
+  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return null;
+  if (link.hasAttribute("download") || (link.target && link.target !== "_self")) return null;
+  const to = new URL(link.href, view.location.href);
+  const here = new URL(view.location.href);
+  to.hash = here.hash = "";
+  return to.href === here.href ? null : link.href;
 }
 
 // what to click to bring a step's control into view, outermost first. one the page has
@@ -505,8 +572,11 @@ export function startTour(
     if (wanted !== null && shown(wanted)) return true;
     return !step.if_shown && openersOf(step, wanted, doc, shown).some(shown);
   };
-  // a step with a press, or one `if_shown`, may only have something to show once the ones before it are done
-  const plan: Step[] = walk ? planned.filter((step) => step.press || step.if_shown || reachable(step)) : [];
+  // whether a walk has, or may yet have, something to show for a step: one with a press, or `if_shown`, may only
+  // once the ones before it are done
+  const counted = (step: TourStep): boolean => Boolean(step.press || step.if_shown) || reachable(step);
+  // every step is kept, as a page may still be filling in, and each is passed over if it has nothing as it comes up
+  const plan: Step[] = walk && planned.some(counted) ? [...planned] : [];
   const { steps, later, more } = walk
     ? { steps: [...plan], later: [], more: 0 }
     : forThisPage(planned, doc, shown, options.page);
@@ -543,8 +613,11 @@ export function startTour(
   );
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-label", "Tutorial");
-  const count = make(doc, "div", "text-xs font-mono text-ink-muted");
-  const say = make(doc, "p", "text-ink-strong");
+  const title = make(doc, "div", "min-w-0 font-black text-ink-strong");
+  title.dataset["tourTitle"] = "";
+  title.hidden = true;
+  const count = make(doc, "div", "shrink-0 text-xs font-mono text-ink-muted");
+  const say =make(doc, "p", "text-ink-strong");
   const name = make(
     doc,
     "p",
@@ -559,13 +632,16 @@ export function startTour(
   skip.type = back.type = stopButton.type = "button";
   buttons.append(...(walk ? [stopButton, back, skip] : [skip, stopButton]));
   const heading = make(doc, "div", "flex items-center gap-2");
-  heading.append(makeCap(doc), count);
+  heading.append(makeCap(doc), title, count);
   card.append(heading, say, name, lost, buttons);
   // where it waits until there is a control to sit beside, after which it stays by the last one
   card.style.top = `${view.innerHeight / 3}px`;
   card.style.left = `${Math.max(MARGIN, view.innerWidth / 3)}px`;
   root.append(...(veil ? [veil] : []), ring, patch, card);
   doc.body.append(root);
+  // until it is started, a tour with an intro shows nothing but that
+  const unstarted = [...(veil ? [veil] : []), ring, card];
+  let opening: HTMLElement | null = null;
 
   let index = 0;
   let target: Element | null = null;
@@ -736,10 +812,15 @@ export function startTour(
 
   // keeps up with menus opening and closing
   const follow = (): void => {
-    if (settling) return;
+    if (settling || opening) return;
     const step = current();
     if (!step) {
       place();
+      return;
+    }
+    // a step on a close button is done however what it closes was closed
+    if (walk && known?.matches("[data-tour-close]") && !shown(known)) {
+      nextWhenReady();
       return;
     }
     const wanted = controlOf(step);
@@ -801,17 +882,23 @@ export function startTour(
     // one that comes up with the pointer on something left bright is its own, and stays so until it goes
     const own = lit.some((part) => part.contains(pointed));
     tips = up.filter((tip) => own || tips.includes(tip));
-    covering = Array.from(doc.querySelectorAll(`${COVERS}, ${TOOLTIPS}`)).filter((el) => covers(el, up));
+    // a window left bright behind its close button is there to be looked around, so what it opens is not tinted
+    const browsing = walk && lit.length > 1 && drawn.matches("[data-tour-close]");
+    covering = browsing ? [] : Array.from(doc.querySelectorAll(`${COVERS}, ${TOOLTIPS}`)).filter((el) => covers(el, up));
     place();
   };
 
   // puts away what the last step left open, so that it neither hides this one nor muddles it
   const tidy = (wanted: Element | null): void => {
-    const open = openPopups(doc, shown);
-    if (open.length === 0 || (wanted && open.some((popup) => popup.contains(wanted)))) return;
-    // one that covers the page stays through a click elsewhere, so it marks its close button
-    for (const popup of open) popup.querySelector<HTMLElement>("[data-tour-close]")?.click();
-    doc.body.click();
+    const away = (box: Element): boolean => !wanted || !box.contains(wanted);
+    // one that stays through a click elsewhere marks its close button, which the box that says what opens it holds
+    for (const button of doc.querySelectorAll<HTMLElement>("[data-tour-close]")) {
+      const box = button.closest("[data-tour-opener]");
+      if (box && shown(button) && away(box)) button.click();
+    }
+    // one that covers the window stays through a click too, so what it holds does not keep the rest open
+    const open = openPopups(doc, shown).filter((popup) => !popup.matches("[data-covers-window]"));
+    if (open.every(away)) doc.body.click();
   };
 
   const show = (): void => {
@@ -825,7 +912,14 @@ export function startTour(
     lostFor = 0;
     if (step) {
       seen = true;
-      count.textContent = `Step ${done + index + 1} of ${done + steps.length + later.length + more}`;
+      // a walk numbers only what there is something to show for
+      const before = walk ? steps.slice(0, index).filter(counted).length : index;
+      const after = walk ? steps.slice(index + 1).filter(counted).length : steps.length - index - 1 + later.length + more;
+      count.textContent = `Step ${done + before + 1} of ${done + before + 1 + after}`;
+      title.textContent = step.title ?? "";
+      title.hidden = !step.title;
+      // across from the title, or beside the cap without one
+      count.classList.toggle("ml-auto", !!step.title);
       const which = step.id ? ` [${step.id}]` : "";
       // a section is its own area, which would name it twice
       name.textContent = (step.area && step.area !== step.name ? `${step.area} > ${step.name}` : step.name) + which;
@@ -833,7 +927,7 @@ export function startTour(
       skip.hidden = step.leaves !== undefined;
       if (walk) {
         back.disabled = index === 0;
-        skip.textContent = index === steps.length - 1 ? "Done" : "Next";
+        skip.textContent = after === 0 ? "Done" : "Next";
         tidy(findControl(step, doc, shown));
       }
       follow();
@@ -901,7 +995,8 @@ export function startTour(
     if (walk) {
       const press = current()?.press;
       const hit = press ? clicked.closest(press) : null;
-      return hit !== null && control.contains(hit);
+      // or in a menu the control has opened
+      return hit !== null && litAround(control, doc, shown).some((part) => part.contains(hit));
     }
     const label = control.matches("input") ? control.closest("label") : null;
     return control.contains(clicked) || (label?.contains(clicked) ?? false);
@@ -909,7 +1004,14 @@ export function startTour(
 
   const onClick = (event: Event): void => {
     const clicked = event.target as Element;
-    if (card.contains(clicked)) return;
+    if (opening || asking || card.contains(clicked)) return;
+    const away = walk ? leavingFor(clicked, event as MouseEvent, view) : null;
+    if (away !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      void ask(away);
+      return;
+    }
     // once it is over, carrying on with the page puts the card away
     if (!current()) {
       stop();
@@ -931,8 +1033,35 @@ export function startTour(
     pointed = event.target as Element;
   };
 
+  // whether to leave the page a quick tour is on, asked before a link or a script does
+  let asking = false;
+  const ask = async (url: string): Promise<void> => {
+    if (asking) return;
+    asking = true;
+    // the tour's layers are over the Dojo's dialog. hidden this way they can still be measured
+    root.style.visibility = "hidden";
+    const answer = await view.mojoConfirm?.({
+      title: "Leave this page?",
+      message: "The tour is on this page, so it ends if you leave.",
+      confirmLabel: "Leave",
+      variant: "danger",
+    });
+    asking = false;
+    root.style.visibility = "";
+    if (answer === false) return;
+    // from the last step, leaving is as good as Done
+    if (!steps.slice(index + 1).some(counted)) index = steps.length;
+    stop();
+    view.location.assign(url);
+  };
+  const onLeaving = (event: Event): void => {
+    event.preventDefault();
+    void ask((event as CustomEvent<string>).detail);
+  };
+
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || isTextBox(event.target)) return;
+    // the dialog takes its own escape
+    if (event.key !== "Escape" || asking || isTextBox(event.target)) return;
     // ends the tour alone, not the menu or fullscreen under it
     event.stopImmediatePropagation();
     stop();
@@ -956,23 +1085,27 @@ export function startTour(
     doc.removeEventListener("mouseover", onPoint, true);
     view.removeEventListener("keydown", onKey, true);
     view.removeEventListener("pagehide", onLeave);
+    view.removeEventListener(LEAVING_EVENT, onLeaving);
     root.remove();
     outline(null);
     // the index is past the last step only once it was moved on from
     options.onEnd?.(seen && index >= steps.length);
   };
 
-  // a press on the card must not read as a click away, which would close the menu being shown
-  for (const type of [
-    "click",
-    "mousedown",
-    "mouseup",
-    "pointerdown",
-    "pointerup",
-    "touchstart",
-  ]) {
-    card.addEventListener(type, (event) => event.stopPropagation());
+  if (walk && options.intro) {
+    const start = (): void => {
+      opening?.remove();
+      opening = null;
+      for (const el of unstarted) el.hidden = false;
+      show();
+    };
+    opening = makeIntro(doc, options.intro, start, () => stop());
+    for (const el of unstarted) el.hidden = true;
+    root.append(opening);
   }
+
+  keepPresses(card);
+  if (walk) view.addEventListener(LEAVING_EVENT, onLeaving);
   skip.addEventListener("click", next);
   back.addEventListener("click", previous);
   stopButton.addEventListener("click", stop);
@@ -985,6 +1118,6 @@ export function startTour(
   view.addEventListener("pagehide", onLeave);
   const timer = view.setInterval(follow, FOLLOW_MS);
   stopRunning = stop;
-  show();
+  if (!opening) show();
   return stop;
 }

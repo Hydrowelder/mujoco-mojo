@@ -16,7 +16,7 @@ import { tableOfContents } from "./lib/shell/toc";
 import { announceResize } from "./lib/shell/dock";
 import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
 import { searchOffer } from "./lib/shell/search-offer";
-import { quickTour } from "./lib/shell/quick-tour";
+import { offerShows, quickTour } from "./lib/shell/quick-tour";
 import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/shell/theme";
 import { indexProgress, searchStatus } from "./lib/shell/index-progress";
 import { expander } from "./lib/shell/expander";
@@ -202,8 +202,14 @@ document.addEventListener("alpine:init", () => {
     columnManifest: null as ColumnManifest | null,
     versus: null as VersusState | null,
     trialNum: null as number | null,
-    // whether a page's quick tour is being offered or played (lib/shell/quick-tour.ts)
-    quickTour: false,
+    // the tours with an offer not yet answered, and whether one is playing (lib/shell/quick-tour.ts)
+    tourOffers: [] as string[],
+    tourPlaying: false,
+    // whether the Signal Lab covers the trial viewer, which starts that way when it was left open
+    labOpen: !!window.__mojoPageCovered,
+    get quickTour(): boolean {
+      return this.tourPlaying || this.tourOffers.some((page: string) => offerShows(page, this.labOpen));
+    },
     loadStartTime: Date.now(),
     isComplete: false,
     isMuted: localStorage.getItem("mojo_muted") !== "false",

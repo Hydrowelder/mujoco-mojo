@@ -156,9 +156,9 @@ The gear in the toolbar opens the settings panel, an editor for your global sett
 
 ## Quick Tour
 
-The first time you open the trial viewer on the machine running the Dojo, a card offers a quick tour of the page. It is hands-on: tick a signal, change its line and compare trials as the card asks, and it moves on as you do, stopping to show you the plot after each change. What you change on the plot stays changed. **Next** and **Back** move without doing a step, and ++esc++ leaves.
+The first time you open the Monitor, the Mosaic, the trial viewer, or the Signal Lab on the machine running the Dojo, a card offers a quick tour of it. The tour opens by saying what the page is for and what it will cover. It is hands-on where there is something to do, such as ticking a signal or adding a node, and moves on as you do, stopping to show you what changed. What you change stays changed. **Next** and **Back** move without doing a step, and ++esc++ leaves. A tour asks before you follow something to another page, since that would end it, and you hold **Leave** to go. The Monitor's tour starts with what the pages share: the top bar, the sidebar, the footer, and SensAI.
 
-The graduation cap in the top bar plays the tour again. Finishing the tour or choosing **Don't ask again** turns off `dojo.offer_trial_viewer_tour`.
+The graduation cap in the top bar, or in the Signal Lab's toolbar, plays the tour again. Finishing a tour turns off its setting (`dojo.offer_monitor_tour`, `dojo.offer_mosaic_tour`, `dojo.offer_trial_viewer_tour`, or `dojo.offer_signal_lab_tour`), and **Don't ask again** turns off all of them. Morph has no tour, since it is a third-party dashboard.
 
 ---
 

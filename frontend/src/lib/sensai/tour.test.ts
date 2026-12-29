@@ -18,6 +18,7 @@ import {
   withConfirms,
 } from "./tour";
 import { canStart, saveTour, takeTour } from "./tour-controls";
+import { goTo } from "../shell/leave";
 
 const shown = (el: Element): boolean => !el.closest("[data-hidden]");
 
@@ -56,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("a tour", () => {
@@ -824,6 +826,181 @@ describe("what a walk leaves in sight", () => {
     click("#opener");
 
     expect(card()).toContain("Look inside.");
+  });
+
+  it("leaves a menu that says whose it is untinted, and takes a press in it", () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="list" class="dropdown-panel" data-tour-list="Saved Profiles"><button id="pick">A</button></div>');
+    at("#list", new DOMRect(500, 150, 200, 100));
+    const picks = { ...profiles, press: ".dropdown-panel button" };
+    stop = startTour([picks, logs], { shown, walk: true });
+
+    expect(boxOf("veil")).toEqual([96, 496, 208, 158]);
+    click("#pick");
+    expect(card()).toContain("What was logged.");
+  });
+
+  it("keeps a step whose control the page has not filled in yet, and numbers it once it has", () => {
+    const late = { name: "Late", area: "", say: "Here now." };
+    stop = startTour([profiles, late], { shown, walk: true });
+    expect(card()).toContain("Step 1 of 1");
+
+    document.body.insertAdjacentHTML("beforeend", '<button data-tour="Late">Late</button>');
+    button("Done").click();
+    expect(card()).toContain("Here now.");
+    expect(card()).toContain("Step 2 of 2");
+  });
+
+  const windowed = () => {
+    document.body.innerHTML = `
+      <button id="gear" data-tour="Gear">Gear</button>
+      <div data-tour-area="Gear box" data-tour-opener="Gear" data-hidden>
+        <button data-tour="Shut" data-tour-close>Shut</button>
+      </div>
+      <button data-tour="Last">Last</button>
+    `;
+    const box = find("[data-tour-area]");
+    find("#gear").addEventListener("click", () => box.removeAttribute("data-hidden"));
+    stop = startTour(
+      [
+        { name: "Gear", area: "", say: "Open it.", press: "*" },
+        { name: "Shut", area: "Gear box", say: "Close it.", if_shown: true },
+        { name: "Last", area: "", say: "The end." },
+      ],
+      { shown, walk: true },
+    );
+    return box;
+  };
+
+  it("moves on from a close button once its window is closed, however that was", () => {
+    const box = windowed();
+    click("#gear");
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(card()).toContain("Close it.");
+
+    box.setAttribute("data-hidden", "");
+    vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+
+    expect(card()).toContain("The end.");
+  });
+
+  it("closes a picker over a popup that covers the window, and leaves that open", () => {
+    document.body.innerHTML = `
+      <div data-tour-area="Lab" data-tour-opener="Open Lab" data-covers-window>
+        <button id="close-lab" data-tour-close>Close Lab</button>
+        <button id="add" data-tour="Add">Add</button>
+        <div data-tour-opener="Add"><button id="close-picker" data-tour-close>Close picker</button></div>
+      </div>
+    `;
+    const add = { name: "Add", area: "Lab", say: "Add one." };
+    stop = startTour([add, { ...add, say: "And again." }], { shown, walk: true });
+    const pressed: (string | undefined)[] = [];
+    const note = (event: Event): void => void pressed.push((event.target as Element).id);
+    document.addEventListener("click", note);
+
+    button("Next").click();
+
+    expect(pressed).toContain("close-picker");
+    expect(pressed).not.toContain("close-lab");
+    document.removeEventListener("click", note);
+  });
+
+  const intro = { title: "Profiles", about: "Where tabs are kept.", covers: ["Saving", "Loading"] };
+
+  it("says what it is about first, and starts from there", () => {
+    stop = startTour([profiles, logs], { shown, walk: true, intro });
+    vi.advanceTimersByTime(FOLLOW_MS);
+
+    const opening = find(`#${TOUR_ID} [data-tour-intro]`);
+    expect(opening.textContent).toContain("Where tabs are kept.");
+    expect(Array.from(opening.querySelectorAll("li"), (item) => item.textContent)).toEqual(["Saving", "Loading"]);
+    expect(find(`#${TOUR_ID} [data-tour-ring]`).hidden).toBe(true);
+    expect(find("#opener").hasAttribute("data-tour-ringed")).toBe(false);
+
+    button("Start").click();
+    expect(document.querySelector("[data-tour-intro]")).toBeNull();
+    expect(find(`#${TOUR_ID} [data-tour-ring]`).hidden).toBe(false);
+    expect(card()).toContain("Step 1 of 2");
+  });
+
+  it("heads each card with its step's title, where it has one", () => {
+    stop = startTour([{ ...profiles, title: "Your profiles" }, logs], { shown, walk: true });
+    const heading = find(`#${TOUR_ID} [data-tour-title]`);
+    expect(heading.hidden).toBe(false);
+    expect(heading.textContent).toBe("Your profiles");
+
+    button("Next").click();
+    expect(heading.hidden).toBe(true);
+  });
+
+  it("is not finished when closed at its intro", () => {
+    const ended = vi.fn();
+    stop = startTour([profiles], { shown, walk: true, intro, onEnd: ended });
+
+    button("Close").click();
+
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  const link = (): void => document.body.insertAdjacentHTML("beforeend", '<a id="away" href="/mosaic">Mosaic</a><a id="within" href="#top">Top</a>');
+
+  // stands in for the Dojo's confirm dialog, answered by the test
+  const dialog = () => {
+    let answer: (leave: boolean) => void = () => {};
+    const asked = vi.fn((_opts: object) => new Promise<boolean>((resolve) => (answer = resolve)));
+    vi.stubGlobal("mojoConfirm", asked);
+    return { asked, answer: async (leave: boolean) => { answer(leave); await vi.advanceTimersByTimeAsync(0); } };
+  };
+
+  it("asks before a link leaves the page, and stays if told to", async () => {
+    link();
+    const followed = vi.fn();
+    find("#away").addEventListener("click", followed);
+    const confirm = dialog();
+    stop = startTour([profiles, logs], { shown, walk: true });
+
+    click("#within");
+    expect(confirm.asked).not.toHaveBeenCalled();
+    click("#away");
+    expect(followed).not.toHaveBeenCalled();
+    expect(confirm.asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Leave this page?", variant: "danger" }));
+    expect(find(`#${TOUR_ID}`).style.visibility).toBe("hidden");
+
+    // escape is the dialog's while it is up
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.getElementById(TOUR_ID)).not.toBeNull();
+
+    await confirm.answer(false);
+    expect(find(`#${TOUR_ID}`).style.visibility).toBe("");
+    expect(card()).toContain("Look.");
+  });
+
+  it("ends the tour and goes when told to leave, for a script's way too", async () => {
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const ended = vi.fn();
+    const confirm = dialog();
+    stop = startTour([profiles, logs], { shown, walk: true, onEnd: ended });
+
+    goTo("/mosaic/trial_1");
+    await confirm.answer(true);
+
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/mosaic/trial_1");
+    expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+    expect(document.getElementById(TOUR_ID)).toBeNull();
+    assign.mockRestore();
+  });
+
+  it("counts leaving from the last step as finishing", async () => {
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const ended = vi.fn();
+    const confirm = dialog();
+    stop = startTour([profiles], { shown, walk: true, onEnd: ended });
+
+    goTo("/mosaic");
+    await confirm.answer(true);
+
+    expect(ended).toHaveBeenCalledExactlyOnceWith(true);
+    assign.mockRestore();
   });
 
   it("outlines the control itself, until the tour is over", () => {

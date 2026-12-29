@@ -1,5 +1,6 @@
 {% extends "base.html" %} {% block title %}Monitor | MuJoCo Mojo{% endblock %}
 {% set page_name = "Monitor" %}
+{% set tour_page = "monitor" %}
 {% set page_script = "monitor.js" %}
 {% block content %}
 {% from 'partials/_expander.html' import collapsible %}
@@ -32,10 +33,11 @@
                 <div class="card card-hover flex flex-col justify-between p-6">
 
                     <div>
-                        <div class="mb-2 flex items-start justify-between">
+                        <!-- the tooltip is placed by this row, so it stays within the card and clear of a sidebar beside it -->
+                        <div class="relative mb-2 flex items-start justify-between">
                             <p class="text-xs font-black tracking-widest text-ink-secondary uppercase"
                                x-text="stat.label"></p>
-                            <div class="group relative">
+                            <div class="group">
                                 <svg class="h-4 w-4 cursor-help text-ink-muted transition-colors hover:text-accent-500 dark:hover:text-accent-400"
                                      fill="none"
                                      stroke="currentColor"
@@ -48,7 +50,7 @@
                                           stroke-linejoin="round"
                                           d="M12 16v-4m0-4h.01" />
                                 </svg>
-                                <div class="tooltip-panel right-0 w-64 text-xs leading-relaxed font-normal tracking-normal text-ink-body normal-case"
+                                <div class="tooltip-panel right-0 w-64 max-w-full text-xs leading-relaxed font-normal tracking-normal text-ink-body normal-case"
                                      x-text="stat.tooltip"></div>
                             </div>
                         </div>

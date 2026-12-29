@@ -23,6 +23,8 @@ export interface TourStep {
   press?: string;
   // a quick tour's: passed over unless its control is showing
   if_shown?: boolean;
+  // a quick tour's: heads the card
+  title?: string;
 }
 
 // what is left of a tour while the browser goes to another page

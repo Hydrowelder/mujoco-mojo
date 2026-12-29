@@ -52,6 +52,10 @@
       "src/lib/shared/markdown/mermaid.ts"
     ]
   },
+  "_leave.js": {
+    "file": "assets/leave.js",
+    "name": "leave"
+  },
   "_plotly.js": {
     "file": "assets/plotly.js",
     "name": "plotly",
@@ -111,6 +115,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_escape-guard.js",
+      "_leave.js",
       "_tour-controls.js"
     ]
   },
@@ -224,7 +229,8 @@
       "_preload-helper.js",
       "_theme-colors.js",
       "_format.js",
-      "_toc.js"
+      "_toc.js",
+      "_leave.js"
     ],
     "dynamicImports": [
       "_plotly.js",
@@ -292,6 +298,7 @@
       "_tour.js",
       "_escape-guard.js",
       "_preload-helper.js",
+      "_leave.js",
       "_fetch-timeout.js",
       "_plotly.js",
       "_color-picker.js",

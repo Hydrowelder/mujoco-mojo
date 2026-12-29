@@ -237,6 +237,7 @@ import {
   type Zoom,
 } from './lib/mosaic/input-draws';
 import { revealSection } from './lib/shell/toc';
+import { goTo } from './lib/shell/leave';
 import {
   categoryFacet,
   categoryGroups,
@@ -297,7 +298,7 @@ function openTrial(point: ChartPoint) {
   const trial = Array.isArray(data) ? data[0] : data;
   if (!trial) return;
   pointClick.click(() => {
-    window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+    goTo(`/mosaic/${encodeURIComponent(trial)}`);
   });
 }
 
@@ -903,7 +904,7 @@ function mosaic() {
 
     openEntered() {
       const trial = enteredTrial(this.shownTrials(), this.view.search);
-      if (trial) window.location.href = `/mosaic/${encodeURIComponent(trial)}`;
+      if (trial) goTo(`/mosaic/${encodeURIComponent(trial)}`);
     },
 
     async refreshTiles(showLoading = true) {
