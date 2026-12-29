@@ -140,6 +140,7 @@
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
     - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
     - `Mujoco.from_xml` reads shortened arrays such as `gear="1"`, spatial tendon paths, repeated `<worldbody>` elements, and lists of whole numbers
+    - `Mujoco.from_xml` keeps the order of actuators, sensors, tendons, and equalities, so their ids match the file's and keyframe `ctrl` drives the right actuators
     - A primitive geom fitted to a mesh needs no `size`, an actuator accepts a `tendon` or `cranksite`, and a frame sensor needs no `reftype`
     - A `FlexComp` no longer writes `flatskin="false"` unless you set it
     - A single number for a field such as a flex's `yield` no longer crashes when the XML is written

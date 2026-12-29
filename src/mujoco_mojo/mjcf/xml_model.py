@@ -47,7 +47,7 @@ __all__ = ["XMLModel"]
 
 
 # the order of these parents' children means something across their tags (ids, the sensor data layout, or the path of a spatial tendon), so they stay in the order the classes write them. The reference lists the tags in an order that has no such meaning, and a release that adds one in the middle would renumber a model
-_ORDER_MATTERS = frozenset({"actuator", "sensor", "equality", "tendon", "spatial"})
+ORDER_MATTERS = frozenset({"actuator", "sensor", "equality", "tendon", "spatial"})
 
 
 def _reference_order(names: Sequence[str], order: Sequence[str]) -> list[int]:
@@ -80,7 +80,7 @@ def _children_in_reference_order(
     tag: str, children: Sequence[Element]
 ) -> list[Element]:
     """The child elements in the order MuJoCo's XML reference lists them under this parent. Children with the same tag keep the order they were given."""
-    if tag in _ORDER_MATTERS:
+    if tag in ORDER_MATTERS:
         return list(children)
     order = _reference_order([c.tag for c in children], CHILD_ORDER.get(tag, ()))
     return [children[i] for i in order]

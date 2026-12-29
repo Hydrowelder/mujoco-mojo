@@ -128,12 +128,14 @@ def test_no_ignore_entry_is_left_over(coverage: SimpleNamespace) -> None:
     )
 
 
-def test_an_ignore_entry_that_excuses_nothing_is_reported() -> None:
-    generator = importlib.import_module("check_mjcf_spec_coverage")
-    ignored = {"unimplemented": generator.IgnoreSet(["used", "left"])}
+def test_an_ignore_entry_that_excuses_nothing_is_reported(
+    coverage: SimpleNamespace,
+) -> None:
+    checker = coverage.checker
+    ignored = {"unimplemented": checker.IgnoreSet(["used", "left"])}
     assert "used" in ignored["unimplemented"]
 
-    assert generator.unused_ignores(ignored) == ["unimplemented:left"]
+    assert checker.unused_ignores(ignored) == ["unimplemented:left"]
 
 
 def test_the_checks_notice_a_missing_child(coverage: SimpleNamespace) -> None:

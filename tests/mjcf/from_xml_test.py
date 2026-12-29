@@ -487,6 +487,52 @@ SPATIAL_TENDON = """
 """
 
 
+MIXED_SECTIONS = """
+<mujoco model="mixed">
+  <worldbody>
+    <body><joint name="j" type="slide"/><geom size="0.1"/><site name="a"/></body>
+    <site name="b" pos="1 0 0"/>
+  </worldbody>
+  <tendon>
+    <fixed name="f1"><joint joint="j" coef="1"/></fixed>
+    <spatial name="s"><site site="a"/><site site="b"/></spatial>
+    <fixed name="f2"><joint joint="j" coef="2"/></fixed>
+  </tendon>
+  <equality>
+    <joint name="e1" joint1="j"/>
+    <tendon name="e2" tendon1="f1"/>
+    <joint name="e3" joint1="j"/>
+  </equality>
+  <actuator>
+    <motor name="m" joint="j"/>
+    <general name="g" joint="j"/>
+    <motor name="n" joint="j"/>
+  </actuator>
+  <sensor>
+    <jointvel joint="j"/>
+    <jointpos joint="j"/>
+    <jointvel joint="j"/>
+  </sensor>
+  <keyframe><key ctrl="1 2 3"/></keyframe>
+</mujoco>
+"""
+
+
+def test_a_section_that_mixes_kinds_keeps_its_order() -> None:
+    model = Mujoco.from_xml(MIXED_SECTIONS, strict=True)
+
+    assert compiled(model.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(MIXED_SECTIONS)
+    )
+
+
+def test_a_problem_is_numbered_from_the_start_of_its_section() -> None:
+    xml = '<mujoco><actuator><motor joint="j"/><general joint="j"/><motor joint="j" nonsense="1"/></actuator></mujoco>'
+
+    with pytest.raises(ValueError, match=r"actuator\[0\]/motor\[1\]: unsupported"):
+        Mujoco.from_xml(xml)
+
+
 def test_a_spatial_tendons_path_keeps_its_order() -> None:
     model = Mujoco.from_xml(SPATIAL_TENDON, strict=True)
 

@@ -23,7 +23,7 @@ from pydantic.fields import FieldInfo
 from mujoco_mojo.mjcf.defaults import DEFAULT_ANGLE, DEFAULT_EULERSEQ
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.orientation import OrientationBase
-from mujoco_mojo.mjcf.xml_model import XMLModel
+from mujoco_mojo.mjcf.xml_model import ORDER_MATTERS, XMLModel
 from mujoco_mojo.typing import Angle, EulerSeq
 from mujoco_mojo.utils.log import get_logger
 
@@ -241,10 +241,30 @@ def _label(element: Element, index: int) -> str:
     return f"{element.tag} '{name}'" if name else f"{element.tag}[{index}]"
 
 
+def _runs(cls: type[XMLModel], element: Element) -> list[Element]:
+    """`element` split wherever writing it as one `cls` would move a child ahead of an earlier one."""
+    # `cls` writes its children field by field, so a run ends where a child's field comes before the last one's
+    ranks = {tag: cls.children.index(c.field) for tag, c in _children(cls).items()}
+    runs = [Element(element.tag, element.attrib)]
+    last = 0
+    for child in element:
+        # a child with no field stays in its run, where it is reported
+        rank = ranks.get(child.tag, last)
+        if rank < last:
+            runs.append(Element(element.tag, element.attrib))
+        runs[-1].append(child)
+        last = rank
+    return runs
+
+
 def _read(
-    cls: type[XMLModel], element: Element, ctx: _Context, path: str
+    cls: type[XMLModel],
+    element: Element,
+    ctx: _Context,
+    path: str,
+    seen: Counter[str] | None = None,
 ) -> dict[str, Any]:
-    """The dict that `cls.model_validate` takes for `element`, with what could not be read added to `ctx.problems`."""
+    """The dict that `cls.model_validate` takes for `element`, with what could not be read added to `ctx.problems`. Runs of one element share `seen`, so a path counts from the start of the element."""
     used: set[str] = set()
     out = _attributes(cls, element.attrib, ctx, path, used)
     for key in element.attrib:
@@ -252,7 +272,7 @@ def _read(
             ctx.problems.append(f"{path}: unsupported attribute '{key}'")
 
     table = _children(cls)
-    seen: Counter[str] = Counter()
+    seen = Counter() if seen is None else seen
     for child in element:
         child_path = f"{path}/{_label(child, seen[child.tag])}"
         seen[child.tag] += 1
@@ -265,17 +285,27 @@ def _read(
         except ValueError as error:
             ctx.problems.append(f"{child_path}: {error}")
             continue
-        value = _read(member, child, ctx, child_path)
-        if slot.discriminator is not None:
-            value[slot.discriminator] = member.model_fields[slot.discriminator].default
-        if slot.many:
-            out.setdefault(slot.field, []).append(value)
-        elif slot.field not in out:
-            out[slot.field] = value
-        elif child.tag == "worldbody":
-            _merge(out[slot.field], value, ctx, child_path)
-        else:
-            ctx.problems.append(f"{child_path}: only one is allowed")
+        # a section that mixes kinds is read as several, so that ids match the XML's
+        runs = (
+            _runs(member, child)
+            if slot.many and child.tag in ORDER_MATTERS
+            else [child]
+        )
+        counts: Counter[str] = Counter()
+        for run in runs:
+            value = _read(member, run, ctx, child_path, counts)
+            if slot.discriminator is not None:
+                value[slot.discriminator] = member.model_fields[
+                    slot.discriminator
+                ].default
+            if slot.many:
+                out.setdefault(slot.field, []).append(value)
+            elif slot.field not in out:
+                out[slot.field] = value
+            elif child.tag == "worldbody":
+                _merge(out[slot.field], value, ctx, child_path)
+            else:
+                ctx.problems.append(f"{child_path}: only one is allowed")
     return out
 
 

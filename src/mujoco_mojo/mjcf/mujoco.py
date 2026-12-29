@@ -384,7 +384,7 @@ class Mujoco(XMLModel):
 
         A relative file in the XML (a mesh, a texture) is completed the way MuJoCo finds it, with the compiler's `meshdir`, `texturedir`, `assetdir` and `strippath` and then the folder of the file, so it points at the file wherever you run from. XML text has no folder, so there a relative path stays relative to the working directory like every `DepPath`.
 
-        Elements are grouped by kind, so the order of different kinds within an element is not kept (the actuators of a `motor` and a `position` come out as all of one and then all of the other, which changes their order in `ctrl`).
+        `actuator`, `sensor`, `tendon`, and `equality` keep the order of the XML, so their ids, `ctrl`, and `sensordata` match it. A section that mixes kinds is read as several, so `actuators[0]` may hold only the first of them. Elsewhere elements are grouped by kind, so the order of different kinds within a `body` is not kept, which changes ids.
 
         Args:
             source: The XML text if it is a `str`, or the file to read if it is a `Path`.
