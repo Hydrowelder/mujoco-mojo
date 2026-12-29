@@ -176,7 +176,7 @@ class SensorBase(XMLModel, ABC):
 
     The interp value is for advanced use-cases, see Delays for details."""
 
-    interval: tuple[float, float] = (0, 0)
+    interval: tuple[float] | tuple[float, float] = (0, 0)
     """This attribute controls how often sensor values are recomputed. It is useful for modeling sensors that have a larger sampling period than the simulation timestep. Requires a history buffer (nsample > 0).
 
     This attribute is defined by two real-valued numbers, both in units of time, called interval = "period phase". It is possible to only specify the period, in which case the phase is assumed to be 0.

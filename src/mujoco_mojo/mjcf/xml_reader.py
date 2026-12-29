@@ -31,9 +31,6 @@ logger = get_logger(__name__)
 
 __all__ = ["read_xml"]
 
-# attributes that MuJoCo lets take fewer numbers than they hold (`gear="100"`), the rest staying at their defaults, where it refuses that for others (`pos="1 2"`)
-_MAY_BE_SHORT = ("gear", "friction", "solref", "solimp")
-
 
 @dataclass
 class _Context:
@@ -108,12 +105,14 @@ def _children(cls: type[XMLModel]) -> dict[str, _Child]:
         info = cls.model_fields[name]
         many = get_origin(info.annotation) is list
         members = _models(get_args(info.annotation)[0] if many else info.annotation)
-        table[members[0].tag] = _Child(
-            field=name,
-            members=members,
-            discriminator=_field_discriminator(info),
-            many=many,
-        )
+        # one field can hold several tags (a tendon's path), each with its own members
+        for tag in dict.fromkeys(member.tag for member in members):
+            table[tag] = _Child(
+                field=name,
+                members=tuple(member for member in members if member.tag == tag),
+                discriminator=_field_discriminator(info),
+                many=many,
+            )
     return table
 
 
@@ -158,7 +157,8 @@ def _convert(annotation: Any, text: str) -> Any:
         return text
     sequence = sequences[0]
     if _is_array(sequence):
-        return [float(word) for word in words]
+        number = int if _is_int_array(sequence) else float
+        return [number(word) for word in words]
     if get_origin(sequence) is tuple:
         args = get_args(sequence)
         # a variable length tuple of fixed length tuples is one flat list in XML
@@ -168,15 +168,10 @@ def _convert(annotation: Any, text: str) -> Any:
     return words
 
 
-def _fill_from_default(value: Any, default: Any) -> Any:
-    """Gives a short list the numbers it left out, which come from the field's default as in MuJoCo."""
-    if (
-        isinstance(value, list)
-        and isinstance(default, np.ndarray)
-        and len(value) < default.size
-    ):
-        return [*value, *default.ravel()[len(value) :].tolist()]
-    return value
+def _is_int_array(leaf: Any) -> bool:
+    # an integer array lists its allowed dtypes, where the others are `float | int`
+    dtypes = leaf.__args__[1]
+    return isinstance(dtypes, tuple) and np.int64 in dtypes
 
 
 def _is_array(leaf: Any) -> bool:
@@ -211,12 +206,7 @@ def _attributes(
                     out[name] = nested
             elif key in attrs:
                 used.add(key)
-                value = _convert(info.annotation, attrs[key])
-                out[name] = (
-                    _fill_from_default(value, info.default)
-                    if key in _MAY_BE_SHORT
-                    else value
-                )
+                out[name] = _convert(info.annotation, attrs[key])
         except ValueError as error:
             ctx.problems.append(f"{path}: attribute '{key}': {error}")
     return out
@@ -280,11 +270,26 @@ def _read(
             value[slot.discriminator] = member.model_fields[slot.discriminator].default
         if slot.many:
             out.setdefault(slot.field, []).append(value)
-        elif slot.field in out:
-            ctx.problems.append(f"{child_path}: only one is allowed")
-        else:
+        elif slot.field not in out:
             out[slot.field] = value
+        elif child.tag == "worldbody":
+            _merge(out[slot.field], value, ctx, child_path)
+        else:
+            ctx.problems.append(f"{child_path}: only one is allowed")
     return out
+
+
+def _merge(
+    into: dict[str, Any], more: dict[str, Any], ctx: _Context, path: str
+) -> None:
+    """Adds a repeated element to the one read before it, as MuJoCo does for `worldbody`."""
+    for key, value in more.items():
+        if key not in into:
+            into[key] = value
+        elif isinstance(value, list):
+            into[key] += value
+        elif into[key] != value:
+            ctx.problems.append(f"{path}: '{key}' differs from an earlier one")
 
 
 def read_xml[T: XMLModel](

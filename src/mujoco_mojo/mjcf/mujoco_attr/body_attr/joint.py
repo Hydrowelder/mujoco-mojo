@@ -19,10 +19,12 @@ from mujoco_mojo.typing import (
     JointLimited,
     JointName,
     JointType,
+    PartialVec2,
+    PartialVec3,
+    PartialVec5,
     SignalCategory,
     Vec2,
     Vec3,
-    Vec5,
     Vec6,
     VecN,
 )
@@ -175,19 +177,19 @@ class Joint(XMLModel):
     springdamper: Vec2 = np.array((0, 0))
     """When both numbers are positive, the compiler will override any stiffness and damping values specified with the attributes below, and will instead set them automatically so that the resulting mass-spring-damper for this joint has the desired time constant (first value) and damping ratio (second value). This is done by taking into account the joint inertia in the model reference configuration. Note that the format is the same as the solref parameter of the constraint solver."""
 
-    solreflimit: Vec2 = SOLREF_DEFAULT
+    solreflimit: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for simulating joint limits. See Solver parameters."""
 
-    solimplimit: Vec5 = SOLIMP_DEFAULT
+    solimplimit: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for simulating joint limits. See Solver parameters."""
 
-    solreffriction: Vec2 = SOLREF_DEFAULT
+    solreffriction: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for simulating dry friction. See Solver parameters."""
 
-    solimpfriction: Vec5 = SOLIMP_DEFAULT
+    solimpfriction: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for simulating dry friction. See Solver parameters."""
 
-    stiffness: Vec3 = np.array((0, 0, 0))
+    stiffness: PartialVec3 = np.array((0, 0, 0))
     """Joint stiffness. If this value is positive, a spring will be created with equilibrium position given by springref below. The spring force  is computed along with the other passive forces."""
 
     range: Vec2 = np.array((0, 0))
@@ -227,7 +229,7 @@ class Joint(XMLModel):
 
     Besides increasing the realism of joints with geared transmission, positive armature significantly improves simulation stability, even for small values, and is a recommended possible fix when encountering stability issues."""
 
-    damping: Vec3 = np.array((0, 0, 0))
+    damping: PartialVec3 = np.array((0, 0, 0))
     """Damping applied to all degrees of freedom created by this joint. Unlike friction loss which is computed by the constraint solver, damping is simply a force linear in velocity. It is included in the passive forces. Despite this simplicity, larger damping values can make numerical integrators unstable, which is why our Euler integrator handles damping implicitly. See Integration in the Computation chapter."""
 
     frictionloss: float = 0

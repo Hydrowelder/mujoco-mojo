@@ -65,6 +65,8 @@
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
     - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
+- Spatial tendons
+    - **Breaking:** `Spatial`'s `sites`, `geoms`, and `pulleys` are replaced by `path`, which keeps them in the order the tendon passes them
 - Signal Lab
     - A new node editor of the Dojo's own replaces LiteGraph, smaller to load, themed like the rest of the Dojo, and opening saved labs as before
     - Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
@@ -137,6 +139,10 @@
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
     - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
+    - `Mujoco.from_xml` reads shortened arrays such as `gear="1"`, spatial tendon paths, repeated `<worldbody>` elements, and lists of whole numbers
+    - A primitive geom fitted to a mesh needs no `size`, an actuator accepts a `tendon` or `cranksite`, and a frame sensor needs no `reftype`
+    - A `FlexComp` no longer writes `flatskin="false"` unless you set it
+    - A single number for a field such as a flex's `yield` no longer crashes when the XML is written
 - Files
     - Trials no longer overwrite each other's files in the shared `assets` folder
     - Another process can no longer read a half written settings or asset file

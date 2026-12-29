@@ -9,7 +9,7 @@ from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.elasticity import (
     FlexElasticity,
 )
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import FlexElastic2D, FlexSection, Vec2
+from mujoco_mojo.typing import FlexElastic2D, FlexSection, PartialVec2, Vec2
 
 
 class FlexCompElasticity(XMLModel):
@@ -58,7 +58,7 @@ class FlexCompElasticity(XMLModel):
     )
     """Same as in flex/elasticity. All attributes are passed through to the automatically-generated flex."""
 
-    yield_: Vec2 = np.array((0, 0))
+    yield_: PartialVec2 = np.array((0, 0))
     """Same as in flex/elasticity. All attributes are passed through to the automatically-generated flex."""
 
     elastic2d: FlexElastic2D = Field(

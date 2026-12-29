@@ -11,11 +11,12 @@ import numpy as np
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
+    PartialVec2,
+    PartialVec3,
+    PartialVec5,
     TendonLimited,
     TendonName,
     Vec2,
-    Vec3,
-    Vec5,
     VecN,
 )
 
@@ -63,16 +64,16 @@ class TendonBase(XMLModel, ABC):
     range: Vec2 = np.array((0, 0))
     """Range of allowed tendon lengths. Setting this attribute without specifying limited is an error, unless autolimits is set in compiler."""
 
-    solreflimit: Vec2 = SOLREF_DEFAULT
+    solreflimit: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for simulating tendon limits. See Solver parameters."""
 
-    solimplimit: Vec5 = SOLIMP_DEFAULT
+    solimplimit: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for simulating tendon limits. See Solver parameters."""
 
-    solreffriction: Vec2 = SOLREF_DEFAULT
+    solreffriction: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for simulating dry friction in the tendon. See Solver parameters."""
 
-    solimpfriction: Vec5 = SOLIMP_DEFAULT
+    solimpfriction: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for simulating dry friction in the tendon. See Solver parameters."""
 
     margin: float = 0
@@ -81,7 +82,7 @@ class TendonBase(XMLModel, ABC):
     frictionloss: float = 0
     """Friction loss caused by dry friction. To enable friction loss, set this attribute to a positive value."""
 
-    springlength: Vec2 = np.array((-1, -1))
+    springlength: PartialVec2 = np.array((-1, -1))
     """Spring resting position, can take either one or two values. If one value is given, it corresponds to the length of the tendon at rest. If it is -1, the tendon resting length is determined from the model reference configuration in mjModel.qpos0.
 
     Note that the default value of -1, which invokes the automatic length computation, was designed with spatial tendons in mind, which can only have nonegative length. In order to set the springlength of a fixed tendon to -1, use a nearby value like -0.99999.
@@ -90,7 +91,7 @@ class TendonBase(XMLModel, ABC):
 
     A spatial tendon with a springlength of "0 L", L > 0, is a cable: its spring and damping combine into a pull-only tension that vanishes when the tendon is shorter than L. Such a cable needs positive stiffness: without it, it applies no force at all."""
 
-    stiffness: Vec3 = np.array((0, 0, 0))
+    stiffness: PartialVec3 = np.array((0, 0, 0))
     """Tendon stiffness coefficients a,b,ca,b,c. A positive aa generates a linear spring force f(x)=-ax, acting along the tendon. Here xx is the tendon displacement defined by springlength.
 
     If the optional second and third components are set, they define a nonlinear polynomial spring force f(x)=-(ax+bx^2+cx^3). See Polynomial forces for details."""
@@ -98,7 +99,7 @@ class TendonBase(XMLModel, ABC):
     springyield: float = 0
     """Elastic yield threshold for the tendon spring. When positive, the tendon spring reference range is allocated in the mutable state vector `mjData.plastic` at offset `mjModel.tendon_plasticadr[i]` (2 entries, initialized from `mjModel.tendon_lengthspring`) and shifts permanently whenever the displacement outside the spring deadband exceeds springyield (ideal elasto-plasticity). For unilateral slack tendons with springlength="0 L" (L > 0), tensile yielding shifts only the upper bound L while keeping the lower bound pinned at 0. When 0 (default), plasticity is disabled (`mjModel.tendon_plasticadr[i] == -1`) and the spring is purely elastic; setting `mjModel.tendon_springyield[i] = 0` at runtime on an already-plastic tendon (`tendon_plasticadr[i] >= 0`) corresponds to zero yield threshold (full plastic slip)."""
 
-    damping: Vec3 = np.array((0, 0, 0))
+    damping: PartialVec3 = np.array((0, 0, 0))
     """Damping coefficients a,b,ca,b,c. A positive aa produces the standard dissipative linear damping force f(v)=-av.
 
     If the optional second and third components are set, they define a nonlinear polynomial damping force f(v)=-(av+bv|v|+cv^3). Note the anti-symmetrization of the quadratic term, ensuring that the force is an odd function of velocity. See Polynomial forces for details."""

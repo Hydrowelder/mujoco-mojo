@@ -13,7 +13,7 @@ from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.elasticity import (
     FlexElasticity,
 )
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import FlexName, MaterialName, Vec4, VecN
+from mujoco_mojo.typing import FlexName, MaterialName, Vec4, VecN, VecNInt
 
 __all__ = ["Flex"]
 
@@ -64,10 +64,10 @@ class Flex(XMLModel):
     texcoord: VecN | None = None
     """Texture coordinates. If omitted, texture mapping for this flex is disabled, even if a texture is specified in the material."""
 
-    elemtexcoord: VecN | None = None
+    elemtexcoord: VecNInt | None = None
     """Texture indices for each face. If omitted, texture are assumed to be vertex-based."""
 
-    element: VecN
+    element: VecNInt
     """For each element of the flex, this lists the zero-based indices of the vertices forming that flex element. We need two vertices to specify a capsule, three vertices to specify a triangle, and four vertices to specify a tetrahedron - which is why the number of indices equals (dim+1) times the number of elements. In 2D, the vertices should be listed in counter-clockwise order. In 1D and 3D the order is irrelevant; in 3D the model compiler will rearrange the vertices as needed. Repeated vertex indices within a flex element are not allowed. The topology of the flex is not enforced; it could correspond to a continuous soft body, or a collection of disconnected stretchable elements, or anything in-between."""
 
     flatskin: bool = False

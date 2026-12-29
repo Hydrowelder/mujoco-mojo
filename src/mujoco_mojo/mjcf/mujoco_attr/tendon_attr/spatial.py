@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from mujoco_mojo.mjcf.mujoco_attr.tendon_attr.spatial_attr.geom import SpatialGeom
 from mujoco_mojo.mjcf.mujoco_attr.tendon_attr.spatial_attr.pulley import SpatialPulley
@@ -31,6 +31,8 @@ class Spatial(TendonBase):
     **Visualization:** Tendon paths are visualized as in the image above, respecting the width, material and rgba attributes below. A special kind of visualization is used for unactuated 2-point tendons with range or springlength of the form [0 X], with positive X. Such tendons act like a cable, applying force only when stretched (including damped cables, whose damper does not act while slack). Therefore when not stretched, they are drawn as a catenary of length X, as in the clip on the right of this example model.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     tag = "spatial"
 
     attributes = (
@@ -44,7 +46,7 @@ class Spatial(TendonBase):
         "armature",
     )
 
-    children = ("sites", "geoms", "pulleys")
+    children = ("path",)
     """The fields written as child elements."""
 
     actuatorfrclimited: ActuatorForceLimited = ActuatorForceLimited.AUTO
@@ -68,20 +70,8 @@ class Spatial(TendonBase):
     armature: float = 0
     """Inertia associated with changes in tendon length. Setting this attribute to a positive value mm adds a kinetic energy term `1/2mv^2`, where v is the tendon velocity. Tendon inertia is most valuable when modeling the armature inertia in a linear actuator which contains a spinning element or the inertial motion of a fluid in a linear hydraulic actuator. In the illustration, we compare (left) a 3-dof system with a "tendon" implemented with a rotational joint and a slider joint with armature, attached to the world with a connect constraint and (right) an equivalent 1-dof model with an armature-bearing tendon. Like joint armature, this added inertia is only associated with changes in tendon length, and would not affect the dynamics of a moving fixed-length tendon. Because the tendon Jacobian J is position-dependent, tendon armature leads to an additional bias-force term `c = m * J * J_dot ^ T * q_dot`. Tendon armature is not supported on spatial tendons with geom wrapping. When a tendon's DOFs span multiple kinematic branches or trees, inertial coupling between branches is not included in the inertia matrix (each branch still receives its own contribution) and the compiler emits a warning."""
 
-    sites: list[SpatialSite] = Field(
+    path: list[SpatialSite | SpatialGeom | SpatialPulley] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
     )
-    """Pair elements assigned to Contact."""
-
-    geoms: list[SpatialGeom] = Field(
-        default_factory=list,
-        exclude_if=is_empty_list,
-    )
-    """Exclude elements assigned to Contact."""
-
-    pulleys: list[SpatialPulley] = Field(
-        default_factory=list,
-        exclude_if=is_empty_list,
-    )
-    """Exclude elements assigned to Contact."""
+    """The sites, wrapping geoms, and pulleys of the tendon, in the order the tendon passes them."""

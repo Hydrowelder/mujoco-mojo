@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from abc import ABC
 from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, cast
 
 import mujoco
 import numpy as np
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
@@ -23,11 +23,13 @@ from mujoco_mojo.typing import (
     Mat3,
     MaterialName,
     MeshName,
+    PartialVec2,
+    PartialVec3,
+    PartialVec5,
+    PartialVec6,
     SignalCategory,
-    Vec2,
     Vec3,
     Vec4,
-    Vec5,
     Vec6,
     VecN,
 )
@@ -171,7 +173,7 @@ class GeomBase(XMLModel, ABC):
     castshadow: bool = True
     """If this attribute is true, the geom casts shadows when illuminated by shadow-casting lights (those with castshadow set to true). Setting this to false disables shadow casting for this geom while still allowing it to receive shadows and be lit normally."""
 
-    friction: Vec3 = np.array((1, 0.005, 0.0001))
+    friction: PartialVec3 = np.array((1, 0.005, 0.0001))
     """Contact friction parameters for dynamically generated contact pairs. The first number is the sliding friction, acting along both axes of the tangent plane. The second number is the torsional friction, acting around the contact normal. The third number is the rolling friction, acting around both axes of the tangent plane. The friction parameters for the contact pair are combined depending on option/fricmix and priority, as explained in Contact parameters. See the general Contact section for descriptions of the semantics of this attribute."""
 
     mass: float | None = None
@@ -189,10 +191,10 @@ class GeomBase(XMLModel, ABC):
     )
     """Removed in MuJoCo 4.1.0. This attribute is still accepted for backwards compatibility but is ignored and is not saved. It will be removed in a future release. Equal-priority contacts now combine `solref` and `solimp` according to the global `option/solmix` attribute."""
 
-    solref: Vec2 = SOLREF_DEFAULT
+    solref: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for contact simulation. Equal-priority pairs combine these parameters according to option/solmix. See Solver parameters and Contact parameters."""
 
-    solimp: Vec5 = SOLIMP_DEFAULT
+    solimp: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for contact simulation. See Solver parameters."""
 
     margin: float = 0
@@ -201,7 +203,7 @@ class GeomBase(XMLModel, ABC):
     gap: float = 0
     """Additional contact detection buffer beyond margin. When this value is positive, contacts are detected at distance margin + gap but forces are only generated at distance margin. Contacts with distance between margin and margin + gap are included in mjData.contact as inactive contacts (with efc_address = -1). These inactive contacts can be used for custom computations, for example by adhesion actuators which use contacts in the gap zone to generate adhesive forces without producing contact forces. See margin and gap."""
 
-    surfacevel: Vec6 = np.array((0, 0, 0, 0, 0, 0))
+    surfacevel: PartialVec6 = np.array((0, 0, 0, 0, 0, 0))
     """Velocity of the geom's surface as seen by contacts, given as a velocity field sigma(x) with two components: a constant velocity v (first three numbers) and a rotational field with angular velocity ω (last three numbers) about the geom frame origin pp, both expressed in the geom frame:
 
     sigma(x)=v+ω*(x-p)
@@ -223,7 +225,7 @@ class GeomBase(XMLModel, ABC):
     fluidshape: FluidShape = FluidShape.NONE
     """"ellipsoid" activates the geom-level fluid interaction model based on an ellipsoidal approximation of the geom shape. When active, the model based on body inertia sizes is disabled for the body in which the geom is defined. See section on ellipsoid-based fluid interaction model for details."""
 
-    fluidcoef: Vec5 = np.array((0.5, 0.25, 1.5, 1.0, 1.0))
+    fluidcoef: PartialVec5 = np.array((0.5, 0.25, 1.5, 1.0, 1.0))
     """Dimensionless coefficients of fluid interaction model, as follows. See section on ellipsoid-based fluid interaction model for details.
 
     | Index | Description              | Symbol     | Default |
@@ -487,6 +489,7 @@ class GeomHField(GeomBase):
         *_geom_names,
         "type",
         *_geom_collision,
+        "size",
         *_geom_physics,
         "hfield",
         *_geom_end,
@@ -497,11 +500,41 @@ class GeomHField(GeomBase):
     The `hfield` type defines a height field geom. The geom must reference the desired height field asset with the hfield attribute below. The position and orientation of the geom set the position and orientation of the height field. The size of the geom is ignored, and the size parameters of the height field asset are used instead. See the description of the hfield element. Similar to planes, height field geoms can only be attached to the world body or to static children of the world.
     """
 
+    size: PartialVec3 | None = None
+    """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
+
     hfield: HFieldName
     """This attribute must be specified if and only if the geom type is "hfield". It references the height field asset to be instantiated at the position and orientation of the geom frame."""
 
 
-class GeomSphere(GeomBase):
+class _FittableGeom(GeomBase, ABC):
+    """A primitive geom, sized by its `size` or fitted to a mesh."""
+
+    _size_length: ClassVar[int]
+    """How many numbers `size` takes when there is no `fromto` to give the length."""
+
+    # each shape narrows this to the numbers it takes, which only `Any` allows
+    size: Any = None
+    mesh: MeshName | None = None
+
+    @model_validator(mode="after")
+    def require_size_or_mesh(self) -> Self:
+        """Requires every number of `size`, unless `fromto` or a fitted mesh supplies them."""
+        if self.mesh is not None:
+            return self
+        if self.size is None:
+            msg = f"A {type(self).__name__} needs a size, or a mesh to fit."
+            logger.error(msg)
+            raise ValueError(msg)
+        given = np.size(self.size)
+        if self.fromto is None and given < self._size_length:
+            msg = f"A {type(self).__name__} without a fromto takes {self._size_length} numbers in size, but {given} were given."
+            logger.error(msg)
+            raise ValueError(msg)
+        return self
+
+
+class GeomSphere(_FittableGeom):
     """This element creates a sphere geometry."""
 
     attributes = (
@@ -513,12 +546,14 @@ class GeomSphere(GeomBase):
         "mesh",
         *_geom_end,
     )
+    _size_length = 1
+
     type: Literal[GeomType.SPHERE] = GeomType.SPHERE
     """Type of geometric shape. The keywords have the following meaning:
 
     The `sphere` type defines a sphere. This and the next four types correspond to built-in geometric primitives. These primitives are treated as analytic surfaces for collision detection purposes, in many cases relying on custom pair- wise collision routines. Models including only planes, spheres, capsules and boxes are the most efficient in terms of collision detection. Other geom types invoke the general-purpose convex collider. The sphere is centered at the geom's position. Only one size parameter is used, specifying the radius of the sphere. Rendering of geometric primitives is done with automatically generated meshes whose density can be adjusted via quality. The sphere mesh is triangulated along the lines of latitude and longitude, with the Z axis passing through the north and south pole. This can be useful in wireframe mode for visualizing frame orientation."""
 
-    size: float
+    size: float | None = None
     """Radius of the sphere.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -528,7 +563,7 @@ class GeomSphere(GeomBase):
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
-class GeomCapsule(GeomBase):
+class GeomCapsule(_FittableGeom):
     """This element creates a capsule geometry."""
 
     attributes = (
@@ -540,13 +575,15 @@ class GeomCapsule(GeomBase):
         "mesh",
         *_geom_end,
     )
+    _size_length = 2
+
     type: Literal[GeomType.CAPSULE] = GeomType.CAPSULE
     """Type of geometric shape.
 
     The `capsule` type defines a capsule, which is a cylinder capped with two half-spheres. It is oriented along the Z axis of the geom's frame. When the geom frame is specified in the usual way, two size parameters are required: the radius of the capsule followed by the half-height of the cylinder part. However capsules as well as cylinders can also be thought of as connectors, allowing an alternative specification with the fromto attribute below. In that case only one size parameter is required, namely the radius of the capsule.
     """
 
-    size: Vec2 | float
+    size: PartialVec2 | float | None = None
     """Radius of the capsule; half-length of the cylinder part when not using the fromto specification.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -556,7 +593,7 @@ class GeomCapsule(GeomBase):
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
-class GeomEllipsoid(GeomBase):
+class GeomEllipsoid(_FittableGeom):
     """This element creates a ellipsoid geometry."""
 
     attributes = (
@@ -568,13 +605,15 @@ class GeomEllipsoid(GeomBase):
         "mesh",
         *_geom_end,
     )
+    _size_length = 3
+
     type: Literal[GeomType.ELLIPSOID] = GeomType.ELLIPSOID
     """Type of geometric shape.
 
     The `ellipsoid` type defines a ellipsoid. This is a sphere scaled separately along the X, Y and Z axes of the local frame. It requires three size parameters, corresponding to the three radii. Note that even though ellipsoids are smooth, their collisions are handled via the general-purpose convex collider. The only exception are plane-ellipsoid collisions which are computed analytically.
     """
 
-    size: Vec3
+    size: PartialVec3 | None = None
     """X radius; Y radius; Z radius.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -584,7 +623,7 @@ class GeomEllipsoid(GeomBase):
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
-class GeomCylinder(GeomBase):
+class GeomCylinder(_FittableGeom):
     """This element creates a cylinder geometry."""
 
     attributes = (
@@ -596,13 +635,15 @@ class GeomCylinder(GeomBase):
         "mesh",
         *_geom_end,
     )
+    _size_length = 2
+
     type: Literal[GeomType.CYLINDER] = GeomType.CYLINDER
     """Type of geometric shape.
 
     The `cylinder` type defines a cylinder. It requires two size parameters: the radius and half-height of the cylinder. The cylinder is oriented along the Z axis of the geom's frame. It can alternatively be specified with the fromto attribute below.
     """
 
-    size: Vec2 | float
+    size: PartialVec2 | float | None = None
     """Radius of the cylinder; half-length of the cylinder when not using the fromto specification.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -612,7 +653,7 @@ class GeomCylinder(GeomBase):
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
 
 
-class GeomBox(GeomBase):
+class GeomBox(_FittableGeom):
     """This element creates a box geometry."""
 
     attributes = (
@@ -624,13 +665,15 @@ class GeomBox(GeomBase):
         "mesh",
         *_geom_end,
     )
+    _size_length = 3
+
     type: Literal[GeomType.BOX] = GeomType.BOX
     """Type of geometric shape.
 
     The `box` type defines a box. Three size parameters are required, corresponding to the half-sizes of the box along the X, Y and Z axes of the geom's frame. Note that box-box collisions can generate up to 8 contact points.
     """
 
-    size: Vec3
+    size: PartialVec3 | None = None
     """X half-size; Y half-size; Z half-size.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -647,6 +690,7 @@ class GeomMesh(GeomBase, ProximityMixin):
         *_geom_names,
         "type",
         *_geom_collision,
+        "size",
         *_geom_physics,
         "mesh",
         *_geom_end,
@@ -656,6 +700,9 @@ class GeomMesh(GeomBase, ProximityMixin):
 
     The `mesh` type defines a mesh. The geom must reference the desired mesh asset with the mesh attribute. Note that mesh assets can also be referenced from other geom types, causing primitive shapes to be fitted; see below. The size is determined by the mesh asset and the geom size parameters are ignored. Unlike all other geoms, the position and orientation of mesh geoms after compilation do not equal the settings of the corresponding attributes here. Instead they are offset by the translation and rotation that were needed to center and align the mesh asset in its own coordinate frame. Recall the discussion of centering and alignment in the mesh element.
     """
+
+    size: PartialVec3 | None = None
+    """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
 
     mesh: MeshName
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
@@ -702,6 +749,7 @@ class GeomSDF(GeomBase):
         *_geom_names,
         "type",
         *_geom_collision,
+        "size",
         *_geom_physics,
         "mesh",
         *_geom_end,
@@ -711,6 +759,9 @@ class GeomSDF(GeomBase):
 
     The `sdf` type defines a signed distance field (SDF, also referred to as signed distance function). In order to visualize the SDF, a custom mesh must be specified using the mesh/plugin attribute. See the model/plugin/sdf/ directory for example models with SDF geometries. For more details regarding SDF plugins, see the Extensions chapter.
     """
+
+    size: PartialVec3 | None = None
+    """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
 
     mesh: MeshName
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""

@@ -46,8 +46,8 @@ warnings.filterwarnings(
 __all__ = ["XMLModel"]
 
 
-# the order of these parents' children sets the ids of the elements, and the sensor data layout, across the tags of the children, so they stay in the order the classes write them. The reference lists the tags in an order that has no such meaning, and a release that adds one in the middle would renumber a model
-_ORDER_SETS_IDS = frozenset({"actuator", "sensor", "equality", "tendon"})
+# the order of these parents' children means something across their tags (ids, the sensor data layout, or the path of a spatial tendon), so they stay in the order the classes write them. The reference lists the tags in an order that has no such meaning, and a release that adds one in the middle would renumber a model
+_ORDER_MATTERS = frozenset({"actuator", "sensor", "equality", "tendon", "spatial"})
 
 
 def _reference_order(names: Sequence[str], order: Sequence[str]) -> list[int]:
@@ -80,7 +80,7 @@ def _children_in_reference_order(
     tag: str, children: Sequence[Element]
 ) -> list[Element]:
     """The child elements in the order MuJoCo's XML reference lists them under this parent. Children with the same tag keep the order they were given."""
-    if tag in _ORDER_SETS_IDS:
+    if tag in _ORDER_MATTERS:
         return list(children)
     order = _reference_order([c.tag for c in children], CHILD_ORDER.get(tag, ()))
     return [children[i] for i in order]
@@ -283,7 +283,8 @@ class XMLModel(MojoBaseModel):
                 default = field_info.default
 
                 # determine if its equal to value
-                if isinstance(value, np.ndarray):
+                if isinstance(value, np.ndarray) or isinstance(default, np.ndarray):
+                    # either side of a `float | Vec` field may be the array
                     if np.array_equal(value, default):
                         continue
                 else:

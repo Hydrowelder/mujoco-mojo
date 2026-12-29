@@ -152,10 +152,12 @@ class ActuatorGeneral(ActuatorBase):
             self.jointinparent,
             self.site,
             self.body,
+            self.tendon,
+            self.cranksite,
         ]
 
         if sum(v is not None for v in fields) != 1:
-            msg = "Exactly one of joint, jointinparent, site, or body must be specified"
+            msg = "Exactly one of joint, jointinparent, site, body, tendon, or cranksite must be specified"
             logger.error(msg)
             raise ValueError(msg)
 

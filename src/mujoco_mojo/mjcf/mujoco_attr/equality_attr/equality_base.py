@@ -9,7 +9,7 @@ import mujoco
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import EqualityName, Vec2, Vec5
+from mujoco_mojo.typing import EqualityName, PartialVec2, PartialVec5
 
 
 class EqualityBase(XMLModel, ABC):
@@ -30,10 +30,10 @@ class EqualityBase(XMLModel, ABC):
     active: bool = True
     """If this attribute is set to "true", the constraint is active and the constraint solver will try to enforce it. The field mjModel.eq_active0 corresponds to this value, and is used to initialize mjData.eq_active, which is user-settable at runtime."""
 
-    solref: Vec2 = SOLREF_DEFAULT
+    solref: PartialVec2 = SOLREF_DEFAULT
     """Constraint solver parameters for equality constraint simulation. See Solver parameters."""
 
-    solimp: Vec5 = SOLIMP_DEFAULT
+    solimp: PartialVec5 = SOLIMP_DEFAULT
     """Constraint solver parameters for equality constraint simulation. See Solver parameters."""
 
     @classmethod

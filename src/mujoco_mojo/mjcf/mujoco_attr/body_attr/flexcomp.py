@@ -239,9 +239,7 @@ class FlexComp(XMLModel):
 
     Directly passed through to the automatically-generated flex object and have the same meaning."""
 
-    flatskin: bool = Field(
-        default_factory=lambda: deepcopy(Flex.model_fields["flatskin"].default),
-    )
+    flatskin: bool | None = None
     """This attribute determines whether 2D and 3D flexes that are rendered in flexskin mode will use smooth or flat shading. The default smooth shading is suitable in most cases, however if the object is intended to have visible sharp edges (such as a cube) then flat shading is more natural.
 
     Directly passed through to the automatically-generated flex object and have the same meaning."""

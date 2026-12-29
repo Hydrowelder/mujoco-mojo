@@ -78,7 +78,7 @@ def _spatial_tendon_model() -> Mujoco:
         body.sites.append(SiteSphere(name=SiteName(f"site_{name}"), size=0.01))
         bodies.append(body)
     sites = [SpatialSite(site=SiteName(f"site_{name}")) for name in ("a", "b")]
-    tendon = Tendon(spatials=[Spatial(name="t", springyield=0.5, sites=sites)])
+    tendon = Tendon(spatials=[Spatial(name="t", springyield=0.5, path=[*sites])])
     return Mujoco(worldbody=_world(*bodies), tendons=[tendon])
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import FlexElastic2D, FlexSection, Vec2
+from mujoco_mojo.typing import FlexElastic2D, FlexSection, PartialVec2, Vec2
 
 __all__ = ["FlexElasticity"]
 
@@ -66,7 +66,7 @@ class FlexElasticity(XMLModel):
     thickness: float = -1
     """Shell thickness, units of length; only used for 2D flexes. The stretching stiffness of 2D flexes is proportional to the thickness `t` and their bending stiffness to `t^3`, see elasticity. This thickness can be set equal to 2 times the radius in order to match the geometry, but is exposed separately since the radius might be constrained by considerations related to collision detection."""
 
-    yield_: float | Vec2 = np.array((0, 0))
+    yield_: float | PartialVec2 = np.array((0, 0))
     """Dimensionless plastic yield strain thresholds `eps_y` for stretching and bending of flexes. For non-interpolated 1D rods and 2D shells (including `dof="trilinear"` interpolated shells), a single value sets both entries, e.g., `yield="0.01"` is equivalent to `yield="0.01 0.01"`; for 3D volumetric flexes, a single value is the stretching threshold. A mode (stretching or bending) is plastic if its threshold is positive at compile time and the flex has that elastic mode; its plastic state is then allocated in `mjData.plastic` and the bit of the mode is set in `mjModel.flex_plasticmode[f]` (1: bending, 2: stretching). A mode whose threshold is zero has no plastic state and remains purely elastic, e.g., `yield="0.01 0"` makes only stretching plastic. As for joints and tendons, setting the threshold of a plastic mode to zero at runtime in `mjModel.flex_yield` (which has two columns) corresponds to zero yield strain (full plastic flow). If the stretching (first) threshold is positive, each 2D/3D element's (or interpolated cell's / cage triangle's) elastic stretching strain tensor is bounded by the von Mises (`J_2`) yield criterion (3D isochoric in 3D, plane-stress with out-of-plane thinning in tension in 2D) via radial return mapping. If the bending (second) threshold is positive, which requires a 1D rod or a 2D shell flex (a compiler error otherwise):
 
     - For 2D shells with bending enabled (`elastic2d` **bend** or **both**, either `dof="full"` or `dof="trilinear"`), each interior hinge's outer-fiber bending strain `t/2 |Δκ_e| <= eps_y` is bounded via return mapping directly in wrapped dihedral-angle space (supporting both flat and curved rest configurations), where `Δκ_e = l_0,e / (A_1 + A_2) Δθ_e` maps the elastic dihedral change across rest edge length `l_0,e` and adjacent triangle areas `A_1, A_2` to curvature. For example, `yield="0 0.001"` makes a shell yield in bending while its stretching remains elastic.

@@ -14,11 +14,11 @@ from mujoco_mojo.typing import (
     FrictionMix,
     Integrator,
     Jacobian,
+    PartialVec2,
+    PartialVec5,
     Solver,
     SolverMix,
-    Vec2,
     Vec3,
-    Vec5,
 )
 
 __all__ = ["Option"]
@@ -87,13 +87,13 @@ class Option(XMLModel):
     o_margin: float = 0
     """This attribute replaces the margin parameter of all active contact pairs when Contact override is enabled. Otherwise MuJoCo uses the element-specific margin attribute of geom or pair depending on how the contact pair was generated. See also Collision detection in the Computation chapter. The related gap parameter does not have a global override."""
 
-    o_solref: Vec2 = SOLREF_DEFAULT
+    o_solref: PartialVec2 = SOLREF_DEFAULT
     """These attributes replace the solref parameters of all active contact pairs when contact override is enabled. See Solver parameters for details."""
 
-    o_solimp: Vec5 = SOLIMP_DEFAULT
+    o_solimp: PartialVec5 = SOLIMP_DEFAULT
     """These attributes replace the solimp parameters of all active contact pairs when contact override is enabled. See Solver parameters for details."""
 
-    o_friction: Vec5 = FRICTION_DEFAULT
+    o_friction: PartialVec5 = FRICTION_DEFAULT
     """These attributes replace the friction parameters of all active contact pairs when contact override is enabled. See Solver parameters for details."""
 
     integrator: Integrator = Integrator.EULER

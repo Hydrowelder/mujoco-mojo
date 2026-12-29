@@ -19,13 +19,13 @@ from mujoco_mojo.typing import (
     ActuatorForceLimited,
     ActuatorName,
     JointName,
+    PartialVec3,
+    PartialVec6,
     SensorInterp,
     SignalCategory,
     SiteName,
     TendonName,
     Vec2,
-    Vec3,
-    Vec6,
     VecN,
 )
 from mujoco_mojo.utils.column import Column, fan_out
@@ -124,10 +124,10 @@ class ActuatorBase(XMLModel, ABC):
     lengthrange: Vec2 = np.array((0, 0))
     """Range of feasible lengths of the actuator's transmission. See Length Range."""
 
-    gear: Vec6 = np.array((1, 0, 0, 0, 0, 0))
+    gear: PartialVec6 = np.array((1, 0, 0, 0, 0, 0))
     """This attribute scales the length (and consequently moment arms, velocity and force) of the actuator, for all transmission types. It is different from the gain in the force generation mechanism, because the gain only scales the force output and does not affect the length, moment arms and velocity. For actuators with scalar transmission, only the first element of this vector is used. The remaining elements are needed for joint, jointinparent and site transmissions where this attribute is used to specify 3D force and torque axes."""
 
-    damping: Vec3 = np.array((0, 0, 0))
+    damping: PartialVec3 = np.array((0, 0, 0))
     """Viscous damping coefficients, contributed by the actuator to its transmission target (joint or tendon only). The damping value is scaled by gear squared, because the gear ratio scales both forces and velocities, leading to reflected damping (analogous to reflected inertia). Like joint damping, coefficients correspond to linear, quadratic and cubic velocity. See Polynomial forces for details.
 
     Several actuator shortcuts have a kv attribute which maps to -biasprm[2] and has similar semantics to damping: (e.g., position/kv). The differences between these attributes are:

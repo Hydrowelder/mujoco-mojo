@@ -410,8 +410,89 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
 
 
 def test_an_element_that_may_appear_once_cannot_appear_twice() -> None:
+    inertial = '<inertial pos="0 0 0" mass="1"/>'
+
     with pytest.raises(ValueError, match="only one is allowed"):
-        Mujoco.from_xml("<mujoco><worldbody/><worldbody/></mujoco>")
+        Mujoco.from_xml(
+            f"<mujoco><worldbody><body>{inertial}{inertial}</body></worldbody></mujoco>"
+        )
+
+
+def test_repeated_worldbodies_are_merged() -> None:
+    model = Mujoco.from_xml(
+        '<mujoco><worldbody><geom size="1"/></worldbody><worldbody><geom size="2"/></worldbody></mujoco>',
+        strict=True,
+    )
+
+    assert model.worldbody is not None
+    assert [geom.size for geom in model.worldbody.geoms] == [1, 2]
+
+
+def test_an_array_mujoco_lets_be_short_is_kept_as_written() -> None:
+    model = Mujoco.from_xml(
+        '<mujoco><worldbody><geom size="1" friction="0.5"/></worldbody></mujoco>',
+        strict=True,
+    )
+
+    assert 'friction="0.5"' in written(model)
+    # MuJoCo fills the rest with its own defaults
+    assert model.to_mj_model().geom_friction[0].tolist() == [0.5, 0.005, 0.0001]
+
+
+def test_a_single_number_for_a_field_with_an_array_default_is_written() -> None:
+    xml = '<mujoco><deformable><flex name="f" dim="1" body="world" vertex="0 0 0 1 0 0" element="0 1"><elasticity yield="0.01"/></flex></deformable></mujoco>'
+
+    model = Mujoco.from_xml(xml, strict=True)
+
+    assert 'yield="0.01"' in written(model)
+
+
+def test_an_array_longer_than_mujoco_takes_is_refused() -> None:
+    with pytest.raises(ValueError, match="friction"):
+        Mujoco.from_xml(
+            '<mujoco><worldbody><geom size="1" friction="1 2 3 4"/></worldbody></mujoco>',
+            strict=True,
+        )
+
+
+def test_a_list_of_whole_numbers_is_read() -> None:
+    model = Mujoco.from_xml(
+        '<mujoco><deformable><skin name="s" vertex="0 0 0 1 0 0 0 1 0" face="0 1 2"/></deformable></mujoco>',
+        strict=True,
+    )
+
+    face = model.deformables[0].skins[0].face
+    assert face is not None
+    assert face.tolist() == [0, 1, 2]
+
+
+SPATIAL_TENDON = """
+<mujoco model="spatial">
+  <worldbody>
+    <site name="a" pos="0 0 1"/>
+    <site name="b" pos="0 0 2"/>
+    <site name="c" pos="1 0 1"/>
+    <site name="d" pos="1 0 2"/>
+  </worldbody>
+  <tendon>
+    <spatial name="t">
+      <site site="a"/>
+      <site site="b"/>
+      <pulley divisor="2"/>
+      <site site="c"/>
+      <site site="d"/>
+    </spatial>
+  </tendon>
+</mujoco>
+"""
+
+
+def test_a_spatial_tendons_path_keeps_its_order() -> None:
+    model = Mujoco.from_xml(SPATIAL_TENDON, strict=True)
+
+    assert compiled(model.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(SPATIAL_TENDON)
+    )
 
 
 def test_a_value_that_is_not_a_number_names_its_attribute() -> None:

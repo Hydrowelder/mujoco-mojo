@@ -92,6 +92,10 @@ __all__ = [
     "MaterialName",
     "MeshName",
     "ModelName",
+    "PartialVec2",
+    "PartialVec3",
+    "PartialVec5",
+    "PartialVec6",
     "Passthrough",
     "PluginName",
     "ProximityType",
@@ -124,6 +128,7 @@ __all__ = [
     "Vec7",
     "Vec9",
     "VecN",
+    "VecNInt",
 ]
 
 logger = get_logger(__name__)
@@ -272,6 +277,21 @@ if TYPE_CHECKING:
     type VecN = _VecBase
     """An N-element numeric array of arbitrary length."""
 
+    type VecNInt = _VecBase
+    """An N-element integer array of arbitrary length, such as vertex ids."""
+
+    type PartialVec2 = _VecBase
+    """One or two numbers, for an attribute where MuJoCo fills what is left out."""
+
+    type PartialVec3 = _VecBase
+    """Up to three numbers, for an attribute where MuJoCo fills what is left out."""
+
+    type PartialVec5 = _VecBase
+    """Up to five numbers, for an attribute where MuJoCo fills what is left out."""
+
+    type PartialVec6 = _VecBase
+    """Up to six numbers, for an attribute where MuJoCo fills what is left out."""
+
     type Mat2 = _VecBase
     """A 2x2 numeric matrix."""
 
@@ -307,6 +327,12 @@ else:
     Vec7 = Annotated[NDArray[Shape["7"], float | int], ...]
     Vec9 = Annotated[NDArray[Shape["9"], float | int], ...]
     VecN = Annotated[NDArray[Shape["*"], float | int], ...]  # noqa: F722
+    VecNInt = Annotated[NDArray[Shape["*"], int], ...]  # noqa: F722
+
+    PartialVec2 = Annotated[NDArray[Shape["1-2"], float | int], ...]
+    PartialVec3 = Annotated[NDArray[Shape["1-3"], float | int], ...]
+    PartialVec5 = Annotated[NDArray[Shape["1-5"], float | int], ...]
+    PartialVec6 = Annotated[NDArray[Shape["1-6"], float | int], ...]
 
     Mat2 = Annotated[NDArray[Shape["2, 2"], float | int], ...]
     Mat3 = Annotated[NDArray[Shape["3, 3"], float | int], ...]

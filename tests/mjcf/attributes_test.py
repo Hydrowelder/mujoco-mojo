@@ -15,6 +15,10 @@ from mujoco_mojo.mjcf import (
     Flag,
     FlexComp,
     FreeJoint,
+    GeomBox,
+    GeomCapsule,
+    GeomCylinder,
+    GeomEllipsoid,
     GeomSphere,
     Joint,
     Key,
@@ -450,7 +454,7 @@ def test_a_tendon_with_capstan_friction_compiles(tensionref: TendonRef) -> None:
         name="rope",
         tensionref=tensionref,
         stiffness=np.array((10, 0, 0)),
-        sites=[
+        path=[
             SpatialSite(site=SiteName("start")),
             SpatialSite(site=SiteName("bend"), capstan=0.1),
             SpatialSite(site=SiteName("end")),
@@ -547,3 +551,27 @@ def test_a_flex_can_have_a_material_per_element() -> None:
 def test_the_wrong_number_of_flex_materials_is_left_for_mujoco_to_report() -> None:
     with pytest.raises(ValueError, match="material size"):
         _material_rod([SKIN, BONE]).to_mj_model()
+
+
+@pytest.mark.parametrize(
+    ("geom", "size"),
+    [
+        pytest.param(GeomCapsule, 0.1, id="capsule-radius-only"),
+        pytest.param(GeomCylinder, [0.1], id="cylinder-one"),
+        pytest.param(GeomEllipsoid, [0.1, 0.2], id="ellipsoid-two"),
+        pytest.param(GeomBox, [0.1], id="box-one"),
+    ],
+)
+def test_a_geom_short_of_size_numbers_needs_a_fromto(
+    geom: type[GeomBox | GeomCapsule | GeomCylinder | GeomEllipsoid],
+    size: float | list[float],
+) -> None:
+    with pytest.raises(ValueError, match="without a fromto"):
+        geom.model_validate({"size": size})
+
+    worldbody = WorldBody()
+    worldbody.geoms.append(
+        geom.model_validate({"size": size, "fromto": np.array((0, 0, 0, 0, 0, 1))})
+    )
+
+    assert Mujoco(worldbody=worldbody).to_mj_model().ngeom == 1

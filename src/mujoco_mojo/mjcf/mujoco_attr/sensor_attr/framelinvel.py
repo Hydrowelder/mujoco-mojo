@@ -19,7 +19,7 @@ class SensorFramelinvel(SensorBase):
     objname: SensorAttachableName
     """The name of the object to which the sensor is attached."""
 
-    reftype: SensorObjectType
+    reftype: SensorObjectType | None = None
     """The type of object to which the frame-of-reference is attached. The semantics are identical to the objtype attribute. If reftype and refname are given, the sensor values will be measured with respect to this frame. If they are not given, sensor values will be measured with respect to the global frame."""
 
     refname: SensorAttachableName | None = None

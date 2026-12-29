@@ -343,6 +343,10 @@ from .typing import (
     MatN,
     MeshName,
     ModelName,
+    PartialVec2,
+    PartialVec3,
+    PartialVec5,
+    PartialVec6,
     Passthrough,
     PluginName,
     ProximityType,
@@ -377,6 +381,7 @@ from .typing import (
     Vec7,
     Vec9,
     VecN,
+    VecNInt,
 )
 
 # the imports above load these submodules, so this only names them for checkers
@@ -589,6 +594,10 @@ __all__ = [
     "Option",
     "Pair",
     "ParetoDistribution",
+    "PartialVec2",
+    "PartialVec3",
+    "PartialVec5",
+    "PartialVec6",
     "Passthrough",
     "PermutationDistribution",
     "Plugin",
@@ -710,6 +719,7 @@ __all__ = [
     "Vec7",
     "Vec9",
     "VecN",
+    "VecNInt",
     "Visual",
     "VisualGlobal",
     "VisualHeadlight",

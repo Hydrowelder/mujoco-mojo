@@ -9,7 +9,13 @@ from pydantic import Field
 
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import GeomBase
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import AdhesionSide, SelfCollide, Vec2, Vec3, Vec5
+from mujoco_mojo.typing import (
+    AdhesionSide,
+    PartialVec2,
+    PartialVec3,
+    PartialVec5,
+    SelfCollide,
+)
 
 __all__ = ["FlexContact"]
 
@@ -63,7 +69,7 @@ class FlexContact(XMLModel):
     )
     """Same meaning as regular geom attributes."""
 
-    friction: Vec3 = Field(
+    friction: PartialVec3 = Field(
         default_factory=lambda: deepcopy(GeomBase.model_fields["friction"].default),
     )
     """Same meaning as regular geom attributes."""
@@ -74,12 +80,12 @@ class FlexContact(XMLModel):
     )
     """Same meaning as regular geom attributes."""
 
-    solref: Vec2 = Field(
+    solref: PartialVec2 = Field(
         default_factory=lambda: deepcopy(GeomBase.model_fields["solref"].default),
     )
     """Same meaning as regular geom attributes."""
 
-    solimp: Vec5 = Field(
+    solimp: PartialVec5 = Field(
         default_factory=lambda: deepcopy(GeomBase.model_fields["solimp"].default),
     )
     """Same meaning as regular geom attributes."""

@@ -11,7 +11,7 @@ from pydantic import Field
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.skin_attr.bone import Bone
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import DeformableSkinName, MaterialName, Vec4, VecN
+from mujoco_mojo.typing import DeformableSkinName, MaterialName, Vec4, VecN, VecNInt
 from mujoco_mojo.utils.utils import is_empty_list
 
 __all__ = ["DeformableSkin"]
@@ -79,7 +79,7 @@ class DeformableSkin(XMLModel):
     texcoord: VecN | None = None
     """Vertex 2D texture coordinates, between 0 and 1. Note that skin and geom texturing are somewhat different. Geoms can use automated texture coordinate generation while skins cannot. This is because skin data are computed directly in global coordinates. So if the material references a texture, one should specify explicit texture coordinates for the skin using this attribute. Otherwise the texture will appear to be stationary in the world while the skin moves around (creating an interesting effect but probably not as intended)."""
 
-    face: VecN | None = None
+    face: VecNInt | None = None
     """Trinagular skin faces. Each face is a triple of vertex indices, which are integers between zero and nvert-1."""
 
     inflate: float = 0

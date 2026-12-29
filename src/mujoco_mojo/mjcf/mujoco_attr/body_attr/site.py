@@ -18,9 +18,10 @@ from mujoco_mojo.typing import (
     Mat3,
     MaterialName,
     MeshName,
+    PartialVec2,
+    PartialVec3,
     SignalCategory,
     SiteName,
-    Vec2,
     Vec3,
     Vec4,
     Vec6,
@@ -715,7 +716,7 @@ class SiteCapsule(SiteBase):
     The `capsule` type defines a capsule, which is a cylinder capped with two half-spheres. It is oriented along the Z axis of the geom's frame. When the geom frame is specified in the usual way, two size parameters are required: the radius of the capsule followed by the half-height of the cylinder part. However capsules as well as cylinders can also be thought of as connectors, allowing an alternative specification with the fromto attribute below. In that case only one size parameter is required, namely the radius of the capsule.
     """
 
-    size: Vec2 | float | None = None
+    size: PartialVec2 | float | None = None
     """Radius of the capsule; half-length of the cylinder part when not using the fromto specification.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -735,7 +736,7 @@ class SiteEllipsoid(SiteBase):
     The `ellipsoid` type defines a ellipsoid. This is a sphere scaled separately along the X, Y and Z axes of the local frame. It requires three size parameters, corresponding to the three radii. Note that even though ellipsoids are smooth, their collisions are handled via the general-purpose convex collider. The only exception are plane-ellipsoid collisions which are computed analytically.
     """
 
-    size: Vec3 | None = None
+    size: PartialVec3 | None = None
     """X radius; Y radius; Z radius.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -755,7 +756,7 @@ class SiteCylinder(SiteBase):
     The `cylinder` type defines a cylinder. It requires two size parameters: the radius and half-height of the cylinder. The cylinder is oriented along the Z axis of the geom's frame. It can alternatively be specified with the fromto attribute below.
     """
 
-    size: Vec2 | float | None = None
+    size: PartialVec2 | float | None = None
     """Radius of the cylinder; half-length of the cylinder when not using the fromto specification.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
@@ -775,7 +776,7 @@ class SiteBox(SiteBase):
     The `box` type defines a box. Three size parameters are required, corresponding to the half-sizes of the box along the X, Y and Z axes of the geom's frame. Note that box-box collisions can generate up to 8 contact points.
     """
 
-    size: Vec3 | None = None
+    size: PartialVec3 | None = None
     """X half-size; Y half-size; Z half-size.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import BodyName, Vec3, Vec4, VecN
+from mujoco_mojo.typing import BodyName, Vec3, Vec4, VecN, VecNInt
 
 __all__ = ["Bone"]
 
@@ -30,7 +30,7 @@ class Bone(XMLModel):
     bindquat: Vec4
     """Global body orientation corresponding to the bind pose."""
 
-    vertid: VecN
+    vertid: VecNInt
     """Integer indices of the vertices influenced by this bone. The vertex index corresponds to the order of the vertex in the skin mesh. The number of vertex indices specified here (nvert) must equal the number of vertex weights specified with the next attribute. The same vertex may be influenced by multiple bones, and each vertex must be influenced by at least one bone."""
 
     vertweight: VecN
