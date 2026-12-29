@@ -106,6 +106,14 @@ def test_an_output_with_nothing_wired_in_says_so_once(telemetry: Path) -> None:
     assert found(build(out(0)), telemetry) == [(1, "Nothing is wired into it.")]
 
 
+def test_an_output_with_no_name_is_reported(telemetry: Path) -> None:
+    graph = build(signal("pos"), out(1, label="", unit="m"))
+
+    assert found(graph, telemetry) == [
+        (2, "It has no name, so its output is called out_2.")
+    ]
+
+
 def test_a_node_that_cannot_work_is_reported(telemetry: Path) -> None:
     graph = build(
         signal("pos"), ("Smoothing/rolling_mean", {"window": "wide"}, [1]), out(2)

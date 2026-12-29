@@ -6,8 +6,6 @@ Nothing of SensAI's is imported until the settings call for it, so this can be u
 from __future__ import annotations
 
 import subprocess
-import sys
-import threading
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -15,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from mujoco_mojo.meta import SEARCH_INDEX_LOG_FILE
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.typing import SearchModel
+from mujoco_mojo.utils.detached import start_detached
 
 __all__ = [
     "IndexOffer",
@@ -206,34 +205,6 @@ def stop_offering() -> None:
 
 def start_indexing() -> subprocess.Popen[bytes]:
     """Runs `mujoco-mojo docs index` in a process of its own, which goes on if this one exits. What it prints goes to `SEARCH_INDEX_LOG_FILE`."""
-    # -P keeps the folder this was started from off the import path, which -m would put first
-    command = [
-        sys.executable,
-        "-P",
-        "-m",
-        "mujoco_mojo.utils.layers.cli",
-        "docs",
-        "index",
-    ]
-    SEARCH_INDEX_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with SEARCH_INDEX_LOG_FILE.open("wb") as log:
-        # its own group, so that Ctrl+C in this terminal does not stop it
-        if sys.platform == "win32":
-            process = subprocess.Popen(  # noqa: S603, this program started again
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-            )
-        else:
-            process = subprocess.Popen(  # noqa: S603, this program started again
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
-    # collects it when it ends, however long this process lives on
-    threading.Thread(target=process.wait, daemon=True).start()
-    return process
+    return start_detached(
+        ["mujoco_mojo.utils.layers.cli", "docs", "index"], SEARCH_INDEX_LOG_FILE
+    )

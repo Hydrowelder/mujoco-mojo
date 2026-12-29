@@ -667,8 +667,8 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
     view.setView(next);
   }
 
-  function fitView(): void {
-    setTransform(fit(graph.nodes.map(nodeBox), roomWidth(), roomHeight()));
+  function fitView(boxes: Box[] = graph.nodes.map(nodeBox), atMost?: number): void {
+    setTransform(fit(boxes, roomWidth(), roomHeight(), atMost));
     view.drawPlots();
   }
 
@@ -786,6 +786,11 @@ export function createEditor(root: HTMLElement, catalog: Catalog, host: EditorHo
 
     addNodeOfType,
     setProperty,
+    // a change made to the graph from outside the canvas, kept as a step
+    edit(change: (graph: LabGraphJson) => void): void {
+      change(graph);
+      commit();
+    },
     loadTemplate,
     removeSelection,
     copySelection,

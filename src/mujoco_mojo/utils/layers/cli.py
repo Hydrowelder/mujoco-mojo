@@ -2115,6 +2115,7 @@ def run_dojo(
 
     # here rather than in the app's startup, which tests run too
     threading.Thread(target=_index_for_search, daemon=True).start()
+    threading.Thread(target=_build_tour_demo, daemon=True).start()
 
     # uvicorn.run(dojo_app, host=host, port=port, log_level="info")
     uvicorn.run(dojo_app, host=host, port=port, log_level="critical")
@@ -2133,6 +2134,25 @@ def _index_for_search() -> None:
         return
     if process is not None and process.wait() != 0:
         logger.error(f"Indexing failed. See {home_relative(SEARCH_INDEX_LOG_FILE)}")
+
+
+def _build_tour_demo() -> None:
+    """Runs the job the quick tours are shown on, while any tour is still to be offered, and logs a failure."""
+    from mujoco_mojo.utils.layers.dojo import demo_job
+    from mujoco_mojo.utils.layers.dojo.quick_tour import QuickTourPage, quick_tour
+
+    logger = get_logger(__name__)
+    try:
+        if not any(quick_tour(page, local=True)["offer"] for page in QuickTourPage):
+            return
+        process = demo_job.start_building()
+    except (OSError, ValueError) as e:
+        logger.error(f"The quick tour's demo did not start: {e}")
+        return
+    if process is not None and process.wait() != 0:
+        logger.error(
+            f"The quick tour's demo failed. See the logs in {home_relative(demo_job.workdir().parent)}"
+        )
 
 
 @cli_app.command(name="mcp")

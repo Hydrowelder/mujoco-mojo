@@ -394,6 +394,7 @@
                data-tour-when="while the saved labs list is not hidden"
                data-tour-area="Saved labs"
                data-tour-opener="Show or hide saved labs"
+               data-tour-inset
                class="lab-list relative flex min-h-0 shrink-0 flex-col border-r border-line bg-surface">
             <!-- the right edge, dragged to set the width or double clicked to put the default back -->
             <!-- beautify ignore:start -->
@@ -901,6 +902,7 @@
                          id="lab-canvas"
                          aria-label="Lab canvas"
                          data-tour="Lab canvas"
+                         data-tour-inset
                          data-about="Holds the filter nodes and their wires; double click it to add a node, and right-click a node for its menu"
                          tabindex="0"
                          class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-inset-line focus-visible:ring-inset"
@@ -1170,6 +1172,8 @@
                                             RAG search</div>
                                         <button type="button"
                                                 :data-index="i"
+                                                :data-tour-node="entry.node.type"
+                                                data-tour-inset
                                                 @mousedown.prevent
                                                 @mousemove="selected = i"
                                                 @click="add(entry)"
@@ -1419,12 +1423,12 @@
                  data-tour-when="after pressing the signal on a node"
                  data-tour-opener="Browse signal"
                  @click.self="nodePickingColumn = null"
-                 class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
+                 class="fixed inset-y-0 right-(--dock-right,0px) left-0 z-600 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                  style="display:none;">
                 <div data-tour="Node signal picker"
                      data-about="Picks the signal that a node reads"
                      data-tour-box
-                     class="flex max-h-[70vh] w-80 flex-col space-y-3 panel">
+                     class="flex h-[70vh] w-80 flex-col space-y-3 panel">
 
                     <!-- header -->
                     <div class="flex shrink-0 items-center justify-between border-b border-subtle pb-2">
@@ -1504,6 +1508,8 @@
                                             {{ tree_indent_guides('row') }}
                                             <button @click="selectNodeColumn(row.item)"
                                                     data-tour-pick="signal"
+                                                    :data-tour-column="row.item"
+                                                    data-tour-inset
                                                     :class="mojoLabIsCyclicInput && mojoLabIsCyclicInput(row.item)
                                             ? 'text-warning-500 dark:text-warning-400 hover:bg-warning-500/10 line-through'
                                             : 'text-ink-secondary hover:bg-accent-500/20 hover:text-accent-700 dark:hover:text-accent-200'"
@@ -1531,7 +1537,7 @@
                  data-tour-when="after pressing the quaternion on a node"
                  data-tour-opener="Browse quaternion"
                  @click.self="nodePickingQuat = null"
-                 class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
+                 class="fixed inset-y-0 right-(--dock-right,0px) left-0 z-600 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                  style="display:none;">
                 <div class="flex max-h-[70vh] w-80 flex-col space-y-3 panel">
 
@@ -1621,7 +1627,7 @@
                  data-tour-when="after pressing the origin on a node"
                  data-tour-opener="Browse origin"
                  @click.self="nodePickingOrigin = null"
-                 class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
+                 class="fixed inset-y-0 right-(--dock-right,0px) left-0 z-600 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                  style="display:none;">
                 <div class="flex max-h-[70vh] w-80 flex-col space-y-3 panel">
 
@@ -1774,7 +1780,7 @@
          }"
                  x-init="$watch('nodePickingTemplate', v => { if (v !== null) { search = ''; _load(); } })"
                  @click.self="nodePickingTemplate = null"
-                 class="fixed inset-0 z-600 flex items-start justify-center bg-scrim/80 pt-16 backdrop-blur-sm"
+                 class="fixed inset-y-0 right-(--dock-right,0px) left-0 z-600 flex items-center justify-center bg-scrim/80 p-4 backdrop-blur-sm"
                  style="display:none;">
                 <div class="flex max-h-[70vh] w-96 flex-col space-y-3 panel">
 

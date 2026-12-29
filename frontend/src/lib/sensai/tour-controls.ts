@@ -25,6 +25,20 @@ export interface TourStep {
   if_shown?: boolean;
   // a quick tour's: heads the card
   title?: string;
+  // a quick tour's: what is to be built before it goes on, which the page knows how to check and do
+  goal?: string;
+  // a quick tour's: a selector of the part of the control to point at, with `say` telling how to get to it
+  spot?: string;
+  // a quick tour's: a selector of where the control is to be dragged to, outlined as it is
+  to?: string;
+  // a quick tour's: selectors of what else stays untinted, each cut out of the tint on its own
+  also?: string[];
+  // a quick tour's: the card and tint go while the pointer is on what is ringed, for what that brings up
+  hover?: boolean;
+  // a quick tour's: the control comes a moment after what brings it, so it is waited for
+  late?: boolean;
+  // a quick tour's: of several ways into the control, a selector around the one to ring
+  via?: string;
 }
 
 // what is left of a tour while the browser goes to another page

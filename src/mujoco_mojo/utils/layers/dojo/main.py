@@ -155,7 +155,7 @@ async def not_found_exception_handler(request: Request, exc: HTTPException) -> R
     )
 
 
-dependencies = [Depends(shared.require_password)]
+dependencies = [Depends(shared.require_password), Depends(shared.follow_demo)]
 dojo_app.include_router(monitor.router, prefix="/monitor", dependencies=dependencies)
 dojo_app.include_router(mosaic.router, prefix="/mosaic", dependencies=dependencies)
 dojo_app.include_router(morph.router, prefix="/morph", dependencies=dependencies)

@@ -17,6 +17,8 @@ import { announceResize } from "./lib/shell/dock";
 import { pageScrollX, pageScrollY } from "./lib/shell/page-scroll";
 import { searchOffer } from "./lib/shell/search-offer";
 import { offerShows, quickTour } from "./lib/shell/quick-tour";
+import { settleDemo } from "./lib/shell/tour-demo";
+import { loadFlag } from "./lib/shared/stored-flag";
 import { chooseTheme, savedTheme, type ThemeChoice } from "./lib/shell/theme";
 import { indexProgress, searchStatus } from "./lib/shell/index-progress";
 import { expander } from "./lib/shell/expander";
@@ -84,6 +86,16 @@ import "./lib/shared/widgets/color-picker";
 // see types/global.d.ts for why every other entry bundle keeps referencing
 // the bare `Alpine` global instead of importing its own separate copy.
 window.Alpine = Alpine;
+
+// ahead of Alpine's start, so no component reads what a quick tour's demo sets aside
+settleDemo({
+  onDemo: !!window.__mojoOnDemo,
+  cookie: window.__mojoDemoCookie ?? "",
+  path: location.pathname,
+  reload: () => location.reload(),
+});
+// the first paint went by what was there before the demo's setup took its place
+window.__mojoPageCovered = !!window.__mojoHasLab && loadFlag("mojo:lab:open");
 
 // Expose time helpers as globals - HTML templates call them in x-text expressions.
 window.formatTimeAgo = formatTimeAgo;

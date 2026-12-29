@@ -13,7 +13,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.log import get_logger
-from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, TrialStatus
+from mujoco_mojo.utils.statusing import TRIAL_STATUS_FNAME, JobStatus, TrialStatus
 
 from .. import shared
 
@@ -124,7 +124,7 @@ async def get_monitor(request: Request) -> HTMLResponse:
         name="monitor.html",
         context={
             "request": request,
-            "job": shared.CURRENT_JOB,
+            "job": shared.current_job(),
             "chime_src": chime_src,
             "chime_enabled": dojo_settings.chime_enabled,
         },
@@ -143,14 +143,15 @@ async def get_custom_chime() -> FileResponse:
 @router.get("/api/status/job")
 async def get_job_status() -> dict[str, Any]:
     """Returns aggregate job status for the monitor and trial viewer pages."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if not job:
         return {"error": "No job loaded"}
 
     loop = asyncio.get_running_loop()
 
     if new_job := await loop.run_in_executor(None, job.reload_if_new_run):
-        shared.CURRENT_JOB = job = new_job
+        job = new_job
+        shared.replace_job(job)
 
     await loop.run_in_executor(
         None,
@@ -170,14 +171,15 @@ async def get_alive() -> dict[str, Any]:
         Whether the job is complete, or the error when none is loaded.
 
     """
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if not job:
         return {"error": "No job loaded"}
 
     loop = asyncio.get_running_loop()
 
     if new_job := await loop.run_in_executor(None, job.reload_if_new_run):
-        shared.CURRENT_JOB = job = new_job
+        job = new_job
+        shared.replace_job(job)
 
     return {"is_complete": job.is_done}
 
@@ -185,12 +187,13 @@ async def get_alive() -> dict[str, Any]:
 @router.get("/api/status/trial/{trial_num}")
 async def get_trial_status(trial_num: int) -> TrialStatus:
     """Returns step-level execution details for a specific trial."""
-    if not shared.CURRENT_JOB:
+    job = shared.current_job()
+    if not job:
         raise HTTPException(status_code=503, detail="No job loaded")
 
-    status = shared.CURRENT_JOB.get_trial_status(trial_num)
+    status = job.get_trial_status(trial_num)
     if status is None:
-        path = shared.CURRENT_JOB.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME
+        path = job.trial_num_to_path(trial_num) / TRIAL_STATUS_FNAME
         if path.exists():
             try:
                 loop = asyncio.get_running_loop()
@@ -205,9 +208,24 @@ async def get_trial_status(trial_num: int) -> TrialStatus:
     return status
 
 
+async def _finished_job(
+    request: Request, job: JobStatus | None
+) -> AsyncIterator[dict[str, Any]]:
+    """The stream of the demo, which has run: its end state once, then nothing until the page goes. It stays out of the broadcast, which is the real job's."""
+    yield {"comment": "connected"}
+    if job:
+        status = await asyncio.to_thread(job.to_monitor_json)
+        yield {"data": json.dumps({"type": "final", "status": status})}
+    while not await request.is_disconnected():
+        await asyncio.sleep(AUTOREFRESH_PERIOD)
+
+
 @router.get("/api/status/stream")
 async def status_stream(request: Request) -> EventSourceResponse:
     """Streams job loading progress to the monitor via SSE."""
+    if shared.on_demo():
+        return EventSourceResponse(_finished_job(request, shared.current_job()))
+
     client_queue: asyncio.Queue[str] = asyncio.Queue()
     ACTIVE_CONNECTIONS.add(client_queue)
 

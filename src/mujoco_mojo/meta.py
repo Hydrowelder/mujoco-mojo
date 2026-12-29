@@ -94,6 +94,9 @@ FAVICONS_DIR: Final[Path] = CACHE_DIR / "favicons"
 SEARCH_DIR: Final[Path] = CACHE_DIR / "search"
 """SensAI's search: the embedding models it downloaded, under `models/`, and the vectors of the docs and API, under `indexes/`."""
 
+DEMO_DIR: Final[Path] = CACHE_DIR / "demo"
+"""The jobs the Dojo's quick tours are shown on, a folder for each version of the demo (`v1`)."""
+
 CHANGELOG_CACHE_FILE: Final[Path] = CACHE_DIR / "changelog_cache.md"
 """The last release changelog fetched successfully, kept as the raw text so a later parser change still reads it. It saves fetching that release's notes again, and stands in when PyPI cannot be asked for a newer one."""
 

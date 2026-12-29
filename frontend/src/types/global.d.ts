@@ -166,6 +166,14 @@ declare global {
     ): void;
     mojoLabSetInspecting?(loading: boolean): void;
     mojoLabToggleBypass?(): void;
+    // the quick tour's goals on the canvas (lib/lab/editor/goals.ts)
+    mojoLabGoalMet?(goal: string): boolean;
+    mojoLabMakeGoal?(goal: string): void;
+    mojoLabGoalWrong?(goal: string): string;
+    mojoLabGoalReached?(goal: string): void;
+    // whether this page shows the quick tours' demo job, and the cookie that asks for it (base.html)
+    __mojoOnDemo?: boolean;
+    __mojoDemoCookie?: string;
     // set by the script lib/shared/markdown/mermaid-loader.ts fetches. only what the Dojo calls
     mermaid?: {
       initialize(config: object): void;

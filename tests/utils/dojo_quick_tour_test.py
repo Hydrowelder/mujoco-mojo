@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from mujoco_mojo import settings as settings_module
 from mujoco_mojo.settings import MujocoMojoSettings
 from mujoco_mojo.utils.layers.dojo import shared
+from mujoco_mojo.utils.layers.dojo.lab_graph import editor_catalog
 from mujoco_mojo.utils.layers.dojo.quick_tour import QuickTourPage, quick_tour
 from mujoco_mojo.utils.layers.dojo.routers import quick_tour as tour_router
 from mujoco_mojo.utils.sensai.tools.ui_map import (
@@ -25,8 +26,22 @@ from mujoco_mojo.utils.sensai.tools.ui_map import (
 
 FRONTEND = Path(__file__).parents[2] / "frontend/src"
 STEPS_FILE = FRONTEND / "lib/shell/quick-tours.json"
-# a press on what a script draws, which is looked for in that script
-BUILT = {".lab-pick": FRONTEND / "lib/lab/editor/view.ts"}
+# the kinds of setting the Lab's nodes put a button beside, which opens a list to pick from
+PICKED = {"signal", "variable", "quaternion", "origin", "template"}
+
+
+def canvas_controls() -> set[tuple[str, str]]:
+    """What the Lab's editor draws on its nodes, in an area named after the node: each port and setting by its name, and a Browse button for one picked from a list."""
+    found = set[tuple[str, str]]()
+    for node in editor_catalog():
+        for side in ("input", "output"):
+            for port in node[f"{side}s"]:
+                found.add((node["title"], f"{side} {port}"))
+        for setting in node["settings"]:
+            found.add((node["title"], setting["name"]))
+            if setting["widget"] in PICKED:
+                found.add((node["title"], f"Browse {setting['widget']}"))
+    return found
 
 
 class Step(BaseModel):
@@ -40,6 +55,20 @@ class Step(BaseModel):
     area: str = ""
     press: str = ""
     if_shown: bool = False
+    goal: str = ""
+    """What has to be built before the tour goes on, a key of `LAB_GOALS` in the frontend."""
+    spot: str = ""
+    """A selector of the part of the control that is pointed at."""
+    to: str = ""
+    """A selector of where the control is dragged to."""
+    also: list[str] = Field(default_factory=list)
+    """Selectors of what else stays untinted."""
+    hover: bool = False
+    """Whether the card and tint go while the pointer is on what is ringed."""
+    late: bool = False
+    """Whether the control is waited for, as it comes a moment after what brings it."""
+    via: str = ""
+    """A selector around the one of several ways into the control that is ringed."""
 
 
 class Tour(BaseModel):
@@ -106,10 +135,17 @@ def area(element: Element) -> str:
     return area_of(element) or frame
 
 
+def unnumbered(name: str) -> str:
+    """A name without the number that tells a second node or growing input from the first, such as `Signal In 2` or `input signal2`."""
+    return re.sub(r" ?\d+$", "", name)
+
+
 @pytest.mark.parametrize("page", list(QuickTourPage))
 def test_every_step_is_a_control_of_the_page(page: QuickTourPage) -> None:
     found = controls_of(page)
     named = {(area(element), element.attributes.get("data-tour")) for element in found}
+    if page is QuickTourPage.SIGNAL_LAB:
+        named |= canvas_controls()
     # one button for each piece of data, such as `Settings of <signal>`
     items = {
         (area(element), element.attributes.get("data-tour-item")) for element in found
@@ -118,7 +154,7 @@ def test_every_step_is_a_control_of_the_page(page: QuickTourPage) -> None:
     missing = [
         step.name
         for step in TOURS[page].steps
-        if (step.area, step.name) not in named
+        if (unnumbered(step.area), unnumbered(step.name)) not in named
         and (step.area, step.name.removesuffix(" (any)")) not in items
     ]
 
@@ -161,8 +197,9 @@ def test_every_press_is_something_in_the_control_or_its_menu(
     found = controls_of(page)
 
     def pressable(step: Step) -> bool:
-        if script := BUILT.get(step.press):
-            return step.press.removeprefix(".") in script.read_text(encoding="utf-8")
+        # a button on a node is pressed itself
+        if (step.area, step.name) in canvas_controls():
+            return step.press == "*"
         controls = [
             element
             for element in found
@@ -189,6 +226,40 @@ def test_every_press_is_something_in_the_control_or_its_menu(
         return False
 
     assert [s.name for s in TOURS[page].steps if s.press and not pressable(s)] == []
+
+
+def test_every_part_a_lab_step_points_at_is_something_the_lab_draws() -> None:
+    catalog = editor_catalog()
+    named = {
+        "data-tour-node": {node["type"] for node in catalog},
+        "data-tour-area": {node["title"] for node in catalog} | {"Lab menu"},
+    }
+    template = (TEMPLATES / "partials/trial_viewer/_signal_lab.html").read_text(
+        encoding="utf-8"
+    )
+
+    editor = (STEPS_FILE.parents[1] / "lab/editor/view.ts").read_text(encoding="utf-8")
+
+    for step in TOURS[QuickTourPage.SIGNAL_LAB].steps:
+        for selector in filter(None, [step.spot, step.via, *step.also]):
+            # a class the editor puts on what it draws
+            if selector.startswith("."):
+                assert f'"{selector[1:]}"' in editor, selector
+                continue
+            found = re.fullmatch(r"\[(data-tour-[a-z]+)='([^']+)'\]", selector)
+            assert found, f"teach this test the selector {selector!r}"
+            attribute, value = found[1], found[2]
+            if attribute in named:
+                assert unnumbered(value) in named[attribute], selector
+            else:
+                assert f":{attribute}=" in template, selector
+        if step.to:
+            port = re.fullmatch(
+                r"\[data-tour-area='([^']+)'\] \[data-tour='([^']+)'\]", step.to
+            )
+            assert port, f"teach this test the selector {step.to!r}"
+            drawn = (unnumbered(port[1]), unnumbered(port[2]))
+            assert drawn in canvas_controls(), step.to
 
 
 def test_every_page_with_a_tour_has_its_steps() -> None:

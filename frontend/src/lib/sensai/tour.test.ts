@@ -904,6 +904,296 @@ describe("what a walk leaves in sight", () => {
     document.removeEventListener("click", note);
   });
 
+  describe("a step with a goal", () => {
+    const built = new Set<string>();
+    const goals = { met: (goal: string) => built.has(goal), make: vi.fn((goal: string) => void built.add(goal)) };
+    const add = { name: "Add", area: "", say: "Add one.", goal: "node" };
+    const last = { name: "Last", area: "", say: "The end." };
+
+    const walked = () => {
+      built.clear();
+      goals.make.mockClear();
+      document.body.innerHTML = `<div data-tour="Add"><input></div><button data-tour="Last">Last</button><textarea></textarea>`;
+      stop = startTour([add, last], { shown, walk: true, goals });
+      vi.advanceTimersByTime(FOLLOW_MS);
+    };
+
+    it("goes on once the goal is met", () => {
+      walked();
+      vi.advanceTimersByTime(SETTLE_MS);
+      expect(card()).toContain("Add one.");
+
+      built.add("node");
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+
+      expect(card()).toContain("The end.");
+    });
+
+    it("waits while something is still being typed", () => {
+      walked();
+      find("input").focus();
+      built.add("node");
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+      expect(card()).toContain("Add one.");
+
+      find("input").blur();
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+
+      expect(card()).toContain("The end.");
+    });
+
+    it("does not wait for typing outside the control", () => {
+      walked();
+      find("textarea").focus();
+
+      built.add("node");
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+
+      expect(card()).toContain("The end.");
+    });
+
+    it("is done by Next", () => {
+      walked();
+
+      button("Next").click();
+
+      expect(goals.make).toHaveBeenCalledWith("node");
+      expect(card()).toContain("The end.");
+    });
+
+    it("stays to be read when met already, and Next does nothing more", () => {
+      walked();
+      button("Next").click();
+      goals.make.mockClear();
+
+      button("Back").click();
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+      expect(card()).toContain("Add one.");
+      button("Next").click();
+
+      expect(goals.make).not.toHaveBeenCalled();
+    });
+
+    it("says what was done instead, until the step changes", () => {
+      const reached = vi.fn();
+      let complaint = "That added the wrong one.";
+      document.body.innerHTML = `<div data-tour="Add"></div><button data-tour="Last">Last</button>`;
+      built.clear();
+      stop = startTour([add, last], { shown, walk: true, goals: { ...goals, wrong: () => complaint, reached } });
+      vi.advanceTimersByTime(FOLLOW_MS);
+      const note = find(`#${TOUR_ID} [data-tour-note]`);
+      expect([note.hidden, note.textContent]).toEqual([false, "That added the wrong one."]);
+
+      // as when the mistake has been taken back
+      complaint = "";
+      vi.advanceTimersByTime(FOLLOW_MS);
+      expect(note.hidden).toBe(false);
+      expect(reached).not.toHaveBeenCalled();
+
+      built.add("node");
+      vi.advanceTimersByTime(FOLLOW_MS + SETTLE_MS);
+
+      expect(reached).toHaveBeenCalledExactlyOnceWith("node");
+      expect([note.hidden, note.textContent]).toEqual([true, ""]);
+    });
+  });
+
+  describe("a step pointing at part of its control", () => {
+    const pick = { name: "Picker", area: "", say: "Press Add and pick B.", spot: "#b" };
+
+    const picker = (hidden: string) => {
+      document.body.innerHTML = `
+        <button data-tour="Add">Add</button>
+        <div data-tour="Picker" data-tour-opener="Add" data-tour-when="after pressing Add"${hidden}><button id="a">A</button><button id="b">B</button></div>
+        <button id="beside">Beside</button>
+      `;
+      stop = startTour([pick], { shown, walk: true });
+      vi.advanceTimersByTime(FOLLOW_MS);
+    };
+
+    it("rings the part", () => {
+      picker("");
+
+      ringedAt("#b");
+    });
+
+    it("rings what opens a closed one, and still says what to pick", () => {
+      picker(" data-hidden");
+
+      ringedAt("[data-tour=Add]");
+      expect(card()).toContain("Press Add and pick B.");
+      expect(card()).not.toContain("first");
+    });
+
+    it("outlines where the control is to be dragged, until it moves on", () => {
+      document.body.innerHTML = `<button data-tour="Add">Add</button><button id="beside">Beside</button><button data-tour="Last">Last</button>`;
+      stop = startTour(
+        [
+          { name: "Add", area: "", say: "", to: "#beside" },
+          { name: "Last", area: "", say: "" },
+        ],
+        { shown, walk: true },
+      );
+      vi.advanceTimersByTime(FOLLOW_MS);
+      expect(find("#beside").hasAttribute("data-tour-ringed")).toBe(true);
+      expect(find("[data-tour=Add]").hasAttribute("data-tour-ringed")).toBe(true);
+
+      button("Next").click();
+
+      expect(find("#beside").hasAttribute("data-tour-ringed")).toBe(false);
+    });
+
+    it("gets out of the way while the pointer is on what it rings", () => {
+      document.body.innerHTML = `<button data-tour="Add">Add</button><button id="beside">Beside</button>`;
+      stop = startTour([{ name: "Add", area: "", say: "Rest on it.", hover: true }], { shown, walk: true });
+      const layers = () =>
+        ["[role=dialog]", "[data-tour-veil]"].map((layer) => find(`#${TOUR_ID} ${layer}`).style.visibility);
+      const point = (selector: string): void => {
+        find(selector).dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        vi.advanceTimersByTime(FOLLOW_MS);
+      };
+
+      point("[data-tour=Add]");
+      expect(layers()).toEqual(["hidden", "hidden"]);
+
+      point("#beside");
+      expect(layers()).toEqual(["", ""]);
+    });
+
+    it("waits for a late step's control, which comes a moment after what brings it", () => {
+      document.body.innerHTML = `<button data-tour="Add">Add</button>`;
+      stop = startTour(
+        [
+          { name: "Add", area: "", say: "Press it." },
+          { name: "Warnings", area: "", say: "Read them.", late: true },
+        ],
+        { shown, walk: true },
+      );
+      button("Next").click();
+      vi.advanceTimersByTime(SETTLE_MS * 2);
+      expect(card()).toContain("Press it.");
+
+      document.body.insertAdjacentHTML("beforeend", `<button data-tour="Warnings">1</button>`);
+      vi.advanceTimersByTime(SETTLE_MS);
+      expect(card()).toContain("Read them.");
+    });
+
+    it("rings the way in that the step names, of several into its control", () => {
+      document.body.innerHTML = `
+        <div data-tour-area="Signal In"><button data-tour="Browse">Browse</button></div>
+        <div data-tour-area="Signal In 2"><button data-tour="Browse">Browse</button></div>
+        <div data-tour-area="Picker" data-tour-opener="Browse" data-hidden><div data-tour="List">Signals</div></div>`;
+      stop = startTour(
+        [{ name: "List", area: "Picker", say: "Pick one.", spot: "b", via: "[data-tour-area='Signal In 2']" }],
+        { shown, walk: true },
+      );
+      vi.advanceTimersByTime(FOLLOW_MS);
+
+      const ringed = [...document.querySelectorAll("[data-tour-ringed]")];
+      expect(ringed.map((el) => el.parentElement!.getAttribute("data-tour-area"))).toEqual(["Signal In 2"]);
+    });
+
+    it("leaves what else it names untinted", () => {
+      document.body.innerHTML = `<button data-tour="Add">Add</button><div id="beside">Beside</div>`;
+      const box = (el: Element, left: number): void => {
+        el.getBoundingClientRect = () => new DOMRect(left, 0, 40, 20);
+      };
+      box(find("[data-tour=Add]"), 10);
+      box(find("#beside"), 200);
+      stop = startTour([{ name: "Add", area: "", say: "", also: ["#beside", "#gone"] }], { shown, walk: true });
+      vi.advanceTimersByTime(FOLLOW_MS);
+
+      // one box around the ringed control and what is named with it, with what is between them tinted again
+      const veil = find(`#${TOUR_ID} [data-tour-veil]`);
+      expect([veil.style.left, veil.style.width]).toEqual(["6px", "238px"]);
+      const patch = find(`#${TOUR_ID} [data-tour-patch]`);
+      expect(patch.hidden).toBe(false);
+      expect(patch.style.clipPath).toContain("M54 -4H196V24H54Z");
+      // and the corners of each rounded
+      expect(patch.style.clipPath.match(/A4 4 0 0 0/g)).toHaveLength(8);
+    });
+  });
+
+  describe("stopping early", () => {
+    const stopped = async (leave: boolean, press: () => void) => {
+      const confirm = dialog();
+      const ended = vi.fn();
+      stop = startTour([profiles, logs], { shown, walk: true, onEnd: ended });
+      vi.advanceTimersByTime(FOLLOW_MS);
+      press();
+      expect(confirm.asked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ variant: "danger" }));
+      // not asked twice, and out of the dialog's way
+      press();
+      expect(confirm.asked).toHaveBeenCalledOnce();
+      expect(find(`#${TOUR_ID}`).style.visibility).toBe("hidden");
+      await confirm.answer(leave);
+      return ended;
+    };
+
+    const escape = (): void => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    it.each([
+      ["Stop", () => button("Stop").click()],
+      ["Escape", escape],
+    ])("is asked about by %s", async (_, press) => {
+      const ended = await stopped(true, press);
+
+      expect(document.getElementById(TOUR_ID)).toBeNull();
+      expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it("goes on when not confirmed", async () => {
+      const ended = await stopped(false, () => button("Stop").click());
+
+      expect(find(`#${TOUR_ID}`).style.visibility).toBe("");
+      expect(ended).not.toHaveBeenCalled();
+    });
+
+    it("is not asked about on the last step", () => {
+      const confirm = dialog();
+      stop = startTour([profiles], { shown, walk: true });
+
+      button("Stop").click();
+
+      expect(confirm.asked).not.toHaveBeenCalled();
+      expect(document.getElementById(TOUR_ID)).toBeNull();
+    });
+
+    it("is not asked about outside a quick tour", () => {
+      const confirm = dialog();
+      stop = startTour([profiles, logs], { shown });
+
+      button("Stop").click();
+
+      expect(confirm.asked).not.toHaveBeenCalled();
+      expect(document.getElementById(TOUR_ID)).toBeNull();
+    });
+  });
+
+  it("leaves a window that covers the page up for what floats over it", () => {
+    document.body.innerHTML = `
+      <div data-tour-area="Lab" data-tour-opener="Open Lab" data-covers-window>
+        <button id="close-lab" data-tour-close>Close Lab</button>
+        <button data-tour="Add">Add</button>
+      </div>
+      <div data-tour-afloat><button data-tour="Ask">Ask</button></div>
+    `;
+    const closed = vi.fn();
+    find("#close-lab").addEventListener("click", closed);
+    stop = startTour(
+      [
+        { name: "Add", area: "Lab", say: "Add one." },
+        { name: "Ask", area: "", say: "Or ask." },
+      ],
+      { shown, walk: true },
+    );
+
+    button("Next").click();
+
+    expect(card()).toContain("Or ask.");
+    expect(closed).not.toHaveBeenCalled();
+  });
+
   const intro = { title: "Profiles", about: "Where tabs are kept.", covers: ["Saving", "Loading"] };
 
   it("says what it is about first, and starts from there", () => {

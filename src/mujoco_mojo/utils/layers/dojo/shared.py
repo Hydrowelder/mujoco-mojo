@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -25,12 +26,19 @@ from .quick_tour import quick_tour
 
 __all__ = [
     "CURRENT_JOB",
+    "DEMO_JOB",
     "HERE",
     "VITE_DEV",
     "asset_url",
+    "current_job",
+    "current_workdir",
+    "demo_cookie",
+    "follow_demo",
     "is_localhost",
     "libraries",
+    "on_demo",
     "preload_urls",
+    "replace_job",
     "set_globals",
     "static",
     "template_globals",
@@ -43,6 +51,9 @@ FRONTEND_DIR = HERE.parents[4] / "frontend"
 DIST_DIR = HERE / "templates" / "static" / "dist"
 WORKDIR: Path | None = None
 CURRENT_JOB: JobStatus | None = None
+DEMO_JOB: JobStatus | None = None
+"""The job the quick tours are shown on, loaded once a tour asks for it. A request with the tour's cookie is answered from it instead of `CURRENT_JOB`."""
+_ON_DEMO: ContextVar[bool] = ContextVar("on_demo", default=False)
 AUTH_PASSWORD: str | None = None
 
 # the env var MOJO_DOJO_DEV (set by scripts/dev_dojo.sh) points the templates at the
@@ -68,7 +79,62 @@ class _StripHtmlComments(Extension):
         return self._COMMENT.sub(lambda m: m[1] or "\n" * m[0].count("\n"), source)
 
 
-templates = Jinja2Templates(directory=HERE / "templates")
+def demo_cookie(request: Request) -> str:
+    """The cookie that has a browser's requests answered from the demo. Cookies are shared by every port of a host, so it is named for this one."""
+    return f"mojo_demo_{request.url.port or 80}"
+
+
+async def follow_demo(request: Request) -> None:
+    """A dependency of every route: decides which job this request is answered from."""
+    _ON_DEMO.set(
+        DEMO_JOB is not None
+        and request.cookies.get(demo_cookie(request)) == "1"
+        and is_localhost(request)
+    )
+
+
+def on_demo() -> bool:
+    """Whether this request is answered from the demo."""
+    return _ON_DEMO.get()
+
+
+def current_job() -> JobStatus | None:
+    """The job this request is answered from."""
+    return DEMO_JOB if on_demo() else CURRENT_JOB
+
+
+def replace_job(job: JobStatus) -> None:
+    """Keeps `job` in place of the one this request is answered from, for when another run takes over its workdir."""
+    global CURRENT_JOB, DEMO_JOB
+    if on_demo():
+        DEMO_JOB = job
+    else:
+        CURRENT_JOB = job
+
+
+def current_workdir() -> Path | None:
+    """The workdir of the job this request is answered from."""
+    return DEMO_JOB.workdir if on_demo() and DEMO_JOB else WORKDIR
+
+
+def _demo_context(request: Request) -> dict[str, Any]:
+    """What a page says about its job, put over the template globals for the demo."""
+    if not (on_demo() and DEMO_JOB):
+        return {"on_demo": False}
+    return {
+        "on_demo": True,
+        "workdir_name": "tour demo",
+        "workdir_path": str(DEMO_JOB.workdir),
+        "job_status_path": str(DEMO_JOB.workdir / JOB_STATUS_FNAME),
+        "owner": DEMO_JOB.started_by,
+        "job_type": DEMO_JOB.job_type,
+        "has_study": False,
+    }
+
+
+templates = Jinja2Templates(
+    directory=HERE / "templates", context_processors=[_demo_context]
+)
 templates.env.add_extension(_StripHtmlComments)
 
 
@@ -234,6 +300,7 @@ def is_localhost(request: Request) -> bool:
 # base.html holds the SensAI sidebar's room for the first paint, so it has to know ahead of the page's own /sensai/config request whether there will be a sidebar and whose browser this is
 template_globals["sensai_enabled"] = lambda: MujocoMojoSettings().sensai.enabled
 template_globals["is_localhost"] = is_localhost
+template_globals["demo_cookie"] = demo_cookie
 template_globals["quick_tour"] = quick_tour
 
 

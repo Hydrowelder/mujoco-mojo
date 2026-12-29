@@ -176,7 +176,7 @@ The round list button in the bottom left corner shows or hides the **Saved labs*
 
 The Lab keeps working when something is off: a signal the trial does not have reads as zeros, and a node that cannot work passes its input through unchanged. So it checks the lab on the trial in front of you as you build it, and marks each node that has a problem with a **!**. A warning button with their number appears on the toolbar, and pressing a problem in its list takes you to the node.
 
-It reports inputs that are not wired, signals the trial does not have, nodes that could not work, units that do not agree, and outputs that are all zeros, flat or have missing values. An output can be all zeros or flat for a good reason, such as the speed of a body at rest.
+It reports inputs that are not wired, outputs with no name, signals the trial does not have, nodes that could not work, units that do not agree, and outputs that are all zeros, flat or have missing values. An output can be all zeros or flat for a good reason, such as the speed of a body at rest.
 
 <figure markdown="span">
     ![Problems](../../../assets/user-guides/signal-lab/light/problems.webp#only-light){ width="85%" height="auto" }

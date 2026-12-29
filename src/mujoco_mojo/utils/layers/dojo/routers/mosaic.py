@@ -371,9 +371,10 @@ async def get_mosaic(request: Request) -> HTMLResponse:
 
 async def _latest_job() -> JobStatus | None:
     """The job being shown, replaced first if another run has taken over its workdir."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job and (new_job := await asyncio.to_thread(job.reload_if_new_run)):
-        shared.CURRENT_JOB = job = new_job
+        job = new_job
+        shared.replace_job(job)
     return job
 
 
@@ -405,7 +406,7 @@ async def get_valid_trials() -> dict[str, list[str]]:
 @router.get("/api/trials/columns")
 async def get_trial_columns() -> list[CorrelationColumn]:
     """The inputs, metrics, and requirements the Mosaic's tiles can be sorted and filtered by."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return []
     try:
@@ -419,7 +420,7 @@ async def get_trial_columns() -> list[CorrelationColumn]:
 @router.get("/api/trials/values")
 async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool | str]:
     """Each trial's value in one column, such as `metric:peak_height`, by trial folder name."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -435,7 +436,7 @@ async def get_trial_values(column: str = Query(...)) -> dict[str, float | bool |
 @router.get("/api/scores")
 async def get_score_history(column: str | None = None) -> ScoreHistory | None:
     """The score of each trial of an optimization, or nothing for a job that has none. `column` is the key of a metric to give instead, such as `metric:peak_height`."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return None
     try:
@@ -451,7 +452,7 @@ async def get_score_history(column: str | None = None) -> ScoreHistory | None:
 @router.get("/api/inputs/draws")
 async def get_input_draws(column: str = Query(...)) -> InputDraws:
     """An input's distribution and what each trial drew of it. `column` is its column key, such as `input:mass`."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -467,7 +468,7 @@ async def get_input_draws(column: str = Query(...)) -> InputDraws:
 @router.get("/api/correlations")
 async def get_correlations() -> CorrelationReport:
     """The rank correlation of each input of the job with each metric and requirement."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return CorrelationReport(reason="No job loaded.")
     try:
@@ -483,7 +484,7 @@ async def get_correlation_pair(
     source: str = Query(...), output: str = Query(...)
 ) -> PairPoints:
     """The trials behind one cell of the correlation matrix. `source` and `output` are column keys, such as `input:mass` and `metric:peak_height`."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -508,7 +509,7 @@ async def get_correlation_fits(
     unit: str | None = Query(None),
 ) -> FitReport:
     """Curves fitted to a metric's plot against an input. `through_x` and `through_y`, given together, are a point every curve passes through, its value in the recorded unit, and `unit` is the unit to fit the metric in."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     if (through_x is None) != (through_y is None):
@@ -537,7 +538,7 @@ async def get_correlation_fits(
 @router.get("/api/correlations/any-effect")
 async def get_any_effects() -> AnyEffectReport:
     """How much each metric and requirement of the job depends on each input in any way."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return AnyEffectReport(reason="No job loaded.")
     try:
@@ -552,7 +553,7 @@ async def get_rule(
     output: str = Query(...), unit: str | None = Query(None)
 ) -> RuleReport:
     """A rule of thumb for how the inputs work together on a metric or requirement. `output` is its column key, and `unit` the unit to give a metric's rule in."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -572,7 +573,7 @@ async def get_input_groups(
     output: str = Query(...), size: int = Query(2, ge=2, le=MAX_GROUP_SIZE)
 ) -> GroupRanking:
     """The groups of `size` inputs that explain most of one metric. `output` is its column key, such as `metric:peak_height`. Each request searches for a short while, so ask again while `searching`."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -594,7 +595,7 @@ async def get_trade_off(
     unit: str | None = Query(None),
 ) -> TradeOff:
     """A metric over two inputs, with the lines where a surface fitted to the trials is at the metric's limits and at `target`, a value in the recorded unit. `unit` is the unit to give the metric in."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -620,7 +621,7 @@ async def get_requirements(
     allowed_failures: int | None = Query(None, ge=0, le=10_000),
 ) -> RequirementsReport:
     """Whether each requirement is met: passes at least as often as `coverage`, with a confidence of `confidence`, counting errored trials as failures with `errors_fail`, and saying what it takes to allow `allowed_failures`. What is left out comes from the `statistics` settings."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return RequirementsReport(reason="No job loaded.")
     try:
@@ -643,7 +644,7 @@ async def get_bounds(
     confidence: float | None = Query(None, gt=0, lt=1),
 ) -> BoundsReport:
     """What the share `coverage` of all possible trials stays within, for each metric, at `confidence`. Either left out comes from the `statistics` settings."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         return BoundsReport(reason="No job loaded.")
     try:
@@ -660,7 +661,7 @@ async def get_metric_values(
     confidence: float | None = Query(None, gt=0, lt=1),
 ) -> MetricValues:
     """What the counted trials measured of one metric, by its column key, and how likely a trial is to land at or under `at`, a value in the recorded unit."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if job is None:
         raise HTTPException(status_code=503, detail="No job loaded")
     try:
@@ -1188,7 +1189,7 @@ def _lab_trial(trial_id: str | None) -> tuple[Path | None, dict[str, ColumnMetad
     from mujoco_mojo.runtime.signal_manager import SignalManager
 
     telemetry = None
-    if shared.CURRENT_JOB and trial_id:
+    if shared.current_job() and trial_id:
         path = _resolve_trial_dir(trial_id) / SignalManager.default_output_name()
         telemetry = path if path.exists() else None
     metadata = lab_index.column_metadata(lab_index.read_labs(_get_lab_dir()))
@@ -1438,7 +1439,7 @@ async def get_trial_data(
     """
     from mujoco_mojo.runtime.signal_manager import SignalManager
 
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if not job:
         raise HTTPException(status_code=404, detail="No job active")
 
@@ -1738,7 +1739,7 @@ def _convert_gif_to_webm_sync(gif_path: Path, webm_path: Path) -> None:
 
 def _resolve_trial_dir(trial_id: str) -> Path:
     """Resolves and validates a trial directory path, guarding against path traversal."""
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if not job:
         raise HTTPException(status_code=503, detail="No job active")
     trials_root = (job.workdir / "trials").resolve()
@@ -1816,7 +1817,7 @@ async def get_trial_media_file(trial_id: str, filename: str) -> FileResponse:
 async def get_trial_dists(trial_id: str) -> dict[str, Any]:
     """Returns per-trial distribution configs merged with sampled values and PDF/PMF data."""
     trial_dir = _resolve_trial_dir(trial_id)
-    job = shared.CURRENT_JOB
+    job = shared.current_job()
     if not job:
         raise HTTPException(status_code=503, detail="No job active")
 

@@ -72,12 +72,12 @@ export const centerOn = (view: View, point: Point, width: number, height: number
 });
 
 // every box in view, or the home view when there is none
-export function fit(boxes: Box[], width: number, height: number): View {
+export function fit(boxes: Box[], width: number, height: number, atMost = 2): View {
   const bounds = boundsOf(boxes);
   if (!bounds) return homeView();
   const scale = Math.min(
     Math.max(Math.min(width / (bounds.width + FIT_MARGIN * 2), height / (bounds.height + FIT_MARGIN * 2)), 0.2),
-    2,
+    atMost,
   );
   const middle: Point = [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2];
   return centerOn({ scale, offset: [0, 0] }, middle, width, height);

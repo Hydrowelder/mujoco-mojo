@@ -52,6 +52,18 @@ def _feeding_outputs(graph: LabGraph) -> list[LabNode]:
     return [node for node in graph.nodes if node.id in seen]
 
 
+def _unnamed(nodes: list[LabNode]) -> list[LabProblem]:
+    """A problem for each Signal Out with no name, saying what its output is called instead."""
+    return [
+        LabProblem(
+            node=node.id,
+            message=f"It has no name, so its output is called out_{node.id}.",
+        )
+        for node in nodes
+        if node.kind == "signal_out" and not node.properties.get("label")
+    ]
+
+
 def _unwired(nodes: list[LabNode]) -> list[LabProblem]:
     found = []
     for node in nodes:
@@ -164,7 +176,7 @@ def find_problems(
 
     """
     unwired = _unwired(_feeding_outputs(graph))
-    found = list(unwired)
+    found = [*unwired, *_unnamed(graph.nodes)]
     try:
         measures, warnings = lab_units.derive(graph, metadata)
         found.extend(

@@ -6,6 +6,7 @@ import type { DojoStore } from "../../../models";
 import type { LabPickerNode } from "../canvas/picker";
 import { catalogOf, kindOf, type NodeSpec } from "./catalog";
 import { createEditor, type EditorHost, type LabEditor } from "./editor";
+import { LAB_GOALS, LAYOUT, place, strays, takeBack } from "./goals";
 import type { LabGraphJson } from "./graph";
 import { bindEditor, type LabBindings, type PageHooks } from "./interact";
 import type { LabContext } from "./status";
@@ -180,6 +181,29 @@ export function install(specs: readonly NodeSpec[]): void {
   window.mojoLabGroup = () => editor?.group();
   window.mojoLabUngroup = () => editor?.ungroup();
   window.mojoLabToggleBypass = () => editor?.bypass();
+
+  // the quick tour's: whether the canvas has what a step asks for, and building it
+  window.mojoLabGoalMet = (goal) => !!editor && !!LAB_GOALS[goal]?.met(editor.graph());
+  // the canvas is framed for the whole of the tour's lab as its first node goes in, and then left as it is
+  const change = (apply: (graph: LabGraphJson) => void): void => {
+    const before = editor?.graph().nodes.length;
+    editor?.edit(apply);
+    const first = before === 0 || (before === 1 && editor?.graph().nodes.length === 1);
+    if (first) editor?.fitView([LAYOUT], 1);
+  };
+  window.mojoLabMakeGoal = (goal) => change((graph) => LAB_GOALS[goal]?.make(graph, catalog));
+  window.mojoLabGoalWrong = (goal) => {
+    const wanted = LAB_GOALS[goal];
+    if (!editor || !wanted) return "";
+    let said = "";
+    // the graph is only changed, and a step of undo only made, with something to take back
+    if (strays(editor.graph(), wanted).length) change((graph) => (said = takeBack(graph, catalog, wanted)));
+    return said || (wanted.wrong?.(editor.graph(), catalog) ?? "");
+  };
+  window.mojoLabGoalReached = (goal) => {
+    const reached = LAB_GOALS[goal];
+    if (reached?.adds || reached?.copies) change((graph) => place(graph, reached));
+  };
 
   window.mojoLabMarkProblems = (problems) =>
     editor?.markProblems(problems.flatMap((p) => (p.node === null ? [] : [{ node: p.node }])));

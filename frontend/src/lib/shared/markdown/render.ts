@@ -71,6 +71,8 @@ const blockMath: TokenizerAndRendererExtension = {
 // modifier, so that a sum such as x+y stays as written. code is left alone
 const KEY_COMBO = /^(?:Ctrl|Cmd|Shift|Alt|Option|⌘|⌃|⇧|⌥)(?:\+(?:[A-Z][A-Za-z\d]*|[\d/]|click|drag))+(?!\w)/;
 
+const keys = (names: string[]): string => names.map((key) => `<kbd>${escapeHtml(key)}</kbd>`).join("+");
+
 const keyCombo: TokenizerAndRendererExtension = {
   name: "keyCombo",
   level: "inline",
@@ -80,15 +82,31 @@ const keyCombo: TokenizerAndRendererExtension = {
     const found = !/\w$/.test(tokens.at(-1)?.raw ?? "") && KEY_COMBO.exec(src);
     return found ? { type: "keyCombo", raw: found[0] } : undefined;
   },
+  renderer: (token) => keys(token.raw.split("+")),
+};
+
+// the Mac's own keys are shown by the symbol on them
+const KEY_SYMBOLS: Record<string, string> = { cmd: "⌘", option: "⌥" };
+
+// keys in the docs' own markup, such as ++enter++ or ++ctrl+c++
+const keyMarkup: TokenizerAndRendererExtension = {
+  name: "keyMarkup",
+  level: "inline",
+  start: (src) => src.indexOf("++"),
+  tokenizer(src) {
+    const found = /^\+\+([a-z\d]+(?:\+[a-z\d]+)*)\+\+/.exec(src);
+    return found ? { type: "keyMarkup", raw: found[0], text: found[1] } : undefined;
+  },
   renderer: (token) =>
-    token.raw
-      .split("+")
-      .map((key) => `<kbd>${escapeHtml(key)}</kbd>`)
-      .join("+"),
+    keys(
+      String(token["text"])
+        .split("+")
+        .map((key) => KEY_SYMBOLS[key] ?? key.charAt(0).toUpperCase() + key.slice(1)),
+    ),
 };
 
 const sensaiMarked = new Marked({
-  extensions: [blockMath, inlineMath, keyCombo],
+  extensions: [blockMath, inlineMath, keyCombo, keyMarkup],
   hooks: {
     // the Dojo's data table (styles/main.css). raw html is escaped, so only a markdown table writes these tags
     postprocess: (html: string) =>
@@ -131,4 +149,9 @@ const sensaiMarked = new Marked({
 // read-only code editor. `breaks` keeps a single line end as one, for text typed into a box
 export function renderMarkdown(text: string, { breaks = false } = {}): string {
   return sensaiMarked.parse(text, { breaks, async: false });
+}
+
+// the same without paragraphs, for words that go inside an element of their own
+export function renderInline(text: string): string {
+  return sensaiMarked.parseInline(text, { async: false });
 }

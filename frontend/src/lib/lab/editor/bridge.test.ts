@@ -138,6 +138,51 @@ describe("editing", () => {
   });
 });
 
+describe("the quick tour's goals", () => {
+  it("takes back a wrong pick, and puts the right one in its place", () => {
+    window.mojoLabAddNode!("Signal/signal_out", {}, { pos: [70, 70] });
+
+    expect(window.mojoLabGoalWrong!("signal_in")).toContain("That added Signal Out");
+    expect(graph().nodes).toEqual([]);
+    expect(window.mojoLabGoalWrong!("signal_in")).toBe("");
+
+    window.mojoLabAddNode!("Signal/signal_in", {}, { pos: [70, 70] });
+    expect(window.mojoLabGoalMet!("signal_in")).toBe(true);
+    window.mojoLabGoalReached!("signal_in");
+
+    expect(graph().nodes[0]!.pos).toEqual([0, 0]);
+  });
+
+  it("frames the canvas for the first node, and leaves it there after", () => {
+    window.mojoLabMakeGoal!("signal_in");
+    const framed = structuredClone(viewport());
+
+    window.mojoLabAddNode!("Display/inspector", {}, { pos: [2000, 900] });
+    window.mojoLabGoalReached!("inspector");
+    window.mojoLabMakeGoal!("signal_out");
+
+    expect(viewport()).toEqual(framed);
+  });
+
+  it("does a goal the user passes over", () => {
+    window.mojoLabMakeGoal!("watched");
+
+    expect(window.mojoLabGoalMet!("watched")).toBe(true);
+    expect(root().querySelectorAll(".lab-wire")).toHaveLength(1);
+  });
+
+  it("puts a pasted pair in its place", () => {
+    window.mojoLabMakeGoal!("copied");
+    const copy = graph().nodes.filter((n) => n.type === "Signal/signal_in")[1]!;
+    const placed = [...copy.pos];
+    copy.pos = [900, 900];
+
+    window.mojoLabGoalReached!("copied");
+
+    expect(graph().nodes.filter((n) => n.type === "Signal/signal_in")[1]!.pos).toEqual(placed);
+  });
+});
+
 // a press, a move and a release, which is a drag
 const drag = (target: Element, to: [number, number], keys: PointerEventInit = {}) => {
   const send = (type: string, [x, y]: [number, number]) =>

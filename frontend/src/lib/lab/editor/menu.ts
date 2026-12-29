@@ -115,6 +115,7 @@ export function labMenu() {
   function list(className: string): HTMLDivElement {
     const made = document.createElement("div");
     made.className = className;
+    made.dataset["tourOpener"] = "Lab canvas";
     made.dataset["tourArea"] = "Lab menu";
     made.setAttribute("role", "menu");
     document.body.append(made);

@@ -213,6 +213,11 @@ html {
   outline-offset: 2px !important;
 }
 
+/* one that fills its box, such as the Lab's canvas, has an outside outline cut off or painted over */
+[data-tour-inset][data-tour-ringed] {
+  outline-offset: -2px !important;
+}
+
 /* one with square corners is rounded while outlined. in the base layer, so any radius of its own still wins */
 @layer base {
   [data-tour-ringed] {
@@ -353,10 +358,11 @@ kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* a tooltip that lists shortcuts, and the Signal Lab's menus, are there to be read, so their keys are larger than
-   the hint beside a box */
+/* a tooltip that lists shortcuts, the Signal Lab's menus, and a tour's card are there to be read, so their keys are
+   larger than the hint beside a box */
 .tooltip-panel kbd,
-.lab-menu kbd {
+.lab-menu kbd,
+[data-tour-say] kbd {
   padding: 3px 6px;
   font-size: 0.8125rem;
 }

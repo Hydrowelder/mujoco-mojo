@@ -42,7 +42,7 @@ async def get_config(request: Request) -> JSONResponse:
         {
             **MujocoMojoSettings().sensai.model_dump(mode="json"),
             "is_localhost": shared.is_localhost(request),
-            "workdir": str(shared.WORKDIR or ""),
+            "workdir": str(shared.current_workdir() or ""),
         }
     )
 

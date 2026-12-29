@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderMarkdown } from "./render";
+import { renderInline, renderMarkdown } from "./render";
 
 const NEW_TAB = ' target="_blank" rel="noopener noreferrer"';
 
@@ -147,6 +147,10 @@ describe("renderMarkdown", () => {
         expect(renderMarkdown(text), text).not.toContain("<kbd>");
       }
       expect(renderMarkdown("(Ctrl+/)")).toBe("<p>(<kbd>Ctrl</kbd>+<kbd>/</kbd>)</p>\n");
+      expect(renderInline("++ctrl+c++ or ++enter++, in C++ and i++")).toBe(
+        "<kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Enter</kbd>, in C++ and i++",
+      );
+      expect(renderInline("++cmd+c++")).toBe("<kbd>⌘</kbd>+<kbd>C</kbd>");
       expect(renderMarkdown("see https://a.b/Ctrl+G")).not.toContain("<kbd>");
     });
 

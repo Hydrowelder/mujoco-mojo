@@ -45,7 +45,7 @@
     "imports": [
       "_preload-helper.js",
       "_table-columns.js",
-      "_render.js"
+      "_math.js"
     ],
     "dynamicImports": [
       "src/lib/shared/code/view.ts",
@@ -55,6 +55,16 @@
   "_leave.js": {
     "file": "assets/leave.js",
     "name": "leave"
+  },
+  "_math.js": {
+    "file": "assets/math.js",
+    "name": "math",
+    "imports": [
+      "_preload-helper.js"
+    ],
+    "dynamicImports": [
+      "node_modules/katex/dist/katex.mjs"
+    ]
   },
   "_plotly.js": {
     "file": "assets/plotly.js",
@@ -72,9 +82,6 @@
     "name": "render",
     "imports": [
       "_preload-helper.js"
-    ],
-    "dynamicImports": [
-      "node_modules/katex/dist/katex.mjs"
     ]
   },
   "_rolldown-runtime.js": {
@@ -114,6 +121,7 @@
     "name": "tour",
     "imports": [
       "_rolldown-runtime.js",
+      "_render.js",
       "_escape-guard.js",
       "_leave.js",
       "_tour-controls.js"
@@ -226,6 +234,7 @@
       "_render.js",
       "_dist-table.js",
       "_fetch-timeout.js",
+      "_math.js",
       "_preload-helper.js",
       "_theme-colors.js",
       "_format.js",
@@ -245,6 +254,7 @@
     "imports": [
       "_hydrate.js",
       "_preload-helper.js",
+      "_math.js",
       "_render.js",
       "_stored-flag.js",
       "_tour-controls.js"
@@ -304,7 +314,8 @@
       "_color-picker.js",
       "_render.js",
       "_table-columns.js",
-      "_cdn.js"
+      "_cdn.js",
+      "_math.js"
     ],
     "dynamicImports": [
       "src/lib/shared/code/codemirror.ts",

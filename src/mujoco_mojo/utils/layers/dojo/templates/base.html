@@ -91,6 +91,9 @@
         window.__mojoHasLab = {{ 'true' if has_lab is defined else 'false' }};
         window.__mojoSensaiEnabled = {{ 'true' if sensai_available and sensai_enabled() else 'false' }};
         window.__mojoSensaiLocal = {{ 'true' if request is defined and is_localhost(request) else 'false' }};
+        // whether this page shows the quick tours' demo job, and the cookie that asks for it (lib/shell/tour-demo.ts)
+        window.__mojoOnDemo = {{ 'true' if on_demo is defined and on_demo else 'false' }};
+        window.__mojoDemoCookie = {{ (demo_cookie(request) if request is defined else '') | tojson }};
 
     </script>
     <script id="first-layout">

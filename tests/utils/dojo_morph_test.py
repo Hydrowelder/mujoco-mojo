@@ -91,6 +91,7 @@ def test_morph_is_offered_only_with_a_saved_study(
         morph, "mount_optuna_engine", lambda app, url: mounted.append(url)
     )
     monkeypatch.setattr(cli, "_index_for_search", lambda: None)
+    monkeypatch.setattr(cli, "_build_tour_demo", lambda: None)
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
 
     result = CliRunner().invoke(cli.cli_app, ["dojo", str(tmp_path)])
@@ -126,6 +127,7 @@ def test_opening_the_dojo_to_the_network_is_logged_as_a_warning(
     monkeypatch.setattr(shared, "AUTH_PASSWORD", None)
     monkeypatch.setattr(shared, "set_globals", lambda **kwargs: None)
     monkeypatch.setattr(cli, "_index_for_search", lambda: None)
+    monkeypatch.setattr(cli, "_build_tour_demo", lambda: None)
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
 
     result = CliRunner().invoke(cli.cli_app, ["dojo", str(tmp_path), "--host", host])

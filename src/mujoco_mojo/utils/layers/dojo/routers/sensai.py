@@ -579,7 +579,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
     deps = SensAIDeps(
         lab=lab,
         lab_name=lab_name,
-        job_status=shared.CURRENT_JOB,
+        job_status=shared.current_job(),
         column_manifest=column_manifest,
         current_plot_config=current_plot_config,
         other_plots=parse_plots(body.other_plots),

@@ -167,7 +167,8 @@ function monitor() {
     },
 
     handleCompletion() {
-      if (this.hasCelebrated) return;
+      // the quick tours' demo finished long ago, and is not the user's run
+      if (this.hasCelebrated || window.__mojoOnDemo) return;
 
       // Use localStorage so the notification only fires once per job across all page navigations.
       // The key is the job's start_time - unique per job run.
