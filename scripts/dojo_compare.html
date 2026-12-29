@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dojo screenshot compare</title>
 <style>
-  :root { color-scheme: light dark; --edge: color-mix(in srgb, currentColor 18%, transparent); --held: color-mix(in srgb, currentColor 14%, Canvas); --changed: #d97706; --only: #0891b2; --failed: #e11d48; }
+  :root { color-scheme: light dark; --edge: color-mix(in srgb, currentColor 18%, transparent); --held: color-mix(in srgb, currentColor 14%, Canvas); --changed: #d97706; --only: #0891b2; --failed: #e11d48; --accepted: #16a34a; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr); height: 100vh; overflow: hidden; }
   header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--edge); }
@@ -14,9 +14,12 @@
   button, select, input { font: inherit; color: inherit; }
   button, select { background: Canvas; border: 1px solid var(--edge); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
   button:disabled { opacity: .4; cursor: default; }
+  header button, .bar button, .tools button { display: inline-flex; gap: 6px; align-items: center; }
+  .icon { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   button[aria-pressed="true"] { background: var(--held); }
   #status { flex-basis: 100%; white-space: pre-wrap; font-size: 12px; opacity: .75; }
   #status:empty { display: none; }
+  #progress { flex-basis: 100%; width: 100%; height: 10px; }
   #status.failed { color: var(--failed); opacity: 1; }
   nav { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--edge); }
   .tools { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--edge); }
@@ -24,12 +27,20 @@
   .tools div { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
   .tools label { display: flex; gap: 6px; align-items: center; }
   #list { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
-  #list button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 3px 6px; }
+  .tools .picked span { display: flex; gap: 6px; }
+  #list .row { display: flex; gap: 2px; align-items: center; }
+  #list input { flex: none; margin: 0; }
+  #list button { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 0; border: 0; background: none; text-align: left; padding: 3px 6px; }
   #list button:hover { background: color-mix(in srgb, currentColor 7%, Canvas); }
   #list button[aria-pressed="true"] { background: var(--held); }
   #list .folder { font-weight: 600; }
   #list .chevron { width: 10px; flex: none; opacity: .6; }
-  #list .files button { padding-left: 24px; }
+  #list .files .row { padding-left: 16px; }
+  /* the dot's place in a row, which the mark of a reviewed shot takes over */
+  .mark { width: 12px; height: 12px; flex: none; stroke-width: 3.5; }
+  .mark.accepted { color: var(--accepted); }
+  .mark.rejected { color: var(--failed); }
+  #list .dot, .graph .dot { margin: 0 2px; }
   #list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #list .count { margin-left: auto; flex: none; font-size: 12px; font-weight: 400; opacity: .6; font-variant-numeric: tabular-nums; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 1px solid var(--edge); }
@@ -76,22 +87,30 @@
 </head>
 <body>
 <header>
-  <label title="The A side: the pictures you compare from">A <select id="a"></select></label>
-  <button id="swap" title="Swap A and B">&#8644;</button>
-  <label title="The B side: the pictures you compare to">B <select id="b"></select></label>
-  <label title="A pixel counts as changed when a color of it moved by more than this">ignore up to <input id="tolerance" type="range" min="0" max="64" value="8"> <output id="levels"></output> levels</label>
-  <label title="A picture counts as changed with more changed pixels than this">changed above <input id="pixels" type="number" min="0" step="50" value="100"> pixels</label>
-  <button id="save" title="Keep a copy of the pictures in the docs now as a named run, to compare against later" data-busy="Keep a copy of the pictures in the docs now as a named run, to compare against later">Save docs as a run</button>
-  <button id="run" title="Take every shot from this working tree into a new named run, which takes a few minutes" data-busy="Take every shot from this working tree into a new named run, which takes a few minutes">Take a new run</button>
-  <button id="graph" aria-pressed="false" title="Show the states and the shots taken from them as a graph, with changed shots colored (key g)">graph</button>
+  <label title="The older pictures, which you compare against">Before <select id="a"></select></label>
+  <button id="swap" data-icon="swap" title="Swap Before and After">Swap</button>
+  <label title="The newer pictures, which you are checking">After <select id="b"></select></label>
+  <label title="A pixel counts as changed only when one of its colors moved by more than this, out of 255">Ignore color shifts up to <input id="tolerance" type="range" min="0" max="64" value="32"> <output id="levels"></output></label>
+  <label title="A shot is marked as changed when more pixels than this differ">Mark a shot over <input id="pixels" type="number" min="0" step="50" value="1000"> changed pixels</label>
+  <button id="save" data-icon="save" title="Keep a copy of the pictures now in the docs, to compare against later" data-busy="Keep a copy of the pictures now in the docs, to compare against later">Save docs pictures</button>
+  <button id="run" data-icon="camera" title="Screenshot every page from your current code and keep them under a name, which takes a few minutes. The docs are not changed" data-busy="Screenshot every page from your current code and keep them under a name, which takes a few minutes. The docs are not changed">Retake all shots</button>
+  <button id="graph" data-icon="tree" aria-pressed="false" title="Show the shots as a tree of the steps that lead to each, with the changed ones colored (key g)">Tree view</button>
+  <progress id="progress" aria-label="screenshots taken" hidden></progress>
   <div id="status"></div>
 </header>
 <nav>
   <div class="tools">
-    <input id="filter" type="search" placeholder="filter shots" aria-label="filter shots" title="List only the shots whose name or description has all of these words">
+    <input id="filter" type="search" placeholder="search shots" aria-label="search shots" title="List only the shots whose name or description has all of these words">
     <div>
-      <button id="only" aria-pressed="false" title="List only the shots that changed or that one side lacks">changed only</button>
+      <button id="only" data-icon="funnel" aria-pressed="false" title="List only the shots that changed, or that only one side has">Only changed</button>
       <label title="Order of the folders and their shots">sort <select id="sort"><option value="change">most changed</option><option value="name">name</option></select></label>
+    </div>
+    <div class="picked">
+      <label title="Check every shot listed"><input id="all" type="checkbox"> <span id="count">all</span></label>
+      <span>
+        <button id="accept" data-icon="accepted" title="Put the After pictures of the checked shots in the docs, and mark them accepted" disabled>Accept</button>
+        <button id="reject" data-icon="rejected" title="Put the Before pictures of the checked shots in the docs, and mark them rejected" disabled>Reject</button>
+      </span>
     </div>
   </div>
   <div id="list"></div>
@@ -121,6 +140,13 @@ let pairs = new Map();
 let busy = false;
 // added to picture addresses, so a picture that was taken again is fetched again
 let stamp = 0;
+// the shots checked in the tree, and the one checked last, which shift and a click reaches from
+const checked = new Set();
+let lastChecked = "";
+// what was decided about each shot between two sets, kept in this browser
+const MARKS = "dojo-compare-marks";
+const marks = JSON.parse(localStorage.getItem(MARKS) ?? "{}");
+const markOf = (name) => `${a} ${b} ${name}`;
 // folders of the tree that were closed by hand
 const closed = new Set();
 // the same while a filter is typed, when every folder starts open so that no match is hidden
@@ -139,6 +165,41 @@ const toggle = (label, pressed, title, onclick) => {
   button.setAttribute("aria-pressed", String(pressed));
   return button;
 };
+// line drawings on a 24 by 24 grid
+const ICONS = {
+  swap: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4",
+  save: "M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7",
+  camera: "M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7",
+  tree: "M4 4v14h6M4 9h6M14 6h6v6h-6zM14 15h6v6h-6z",
+  funnel: "M4 5h16l-6 7v7l-4-2v-5z",
+  accepted: "M4 12l5 5L20 6",
+  rejected: "M6 6l12 12M18 6 6 18",
+  fit: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+};
+const icon = (name) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+};
+for (const button of document.querySelectorAll("[data-icon]")) button.prepend(icon(button.dataset.icon));
+
+// the side that has a picture, when the other one lacks it
+const onlySide = (missing) => (missing === "a" ? "After" : "Before");
+const countOf = (row) => (row.missing ? `${onlySide(row.missing)} only` : row.count.toLocaleString());
+
+// a tick or a cross for a shot that was accepted or rejected, and else its dot
+function markFor(row) {
+  if (!row.verdict) return make("span", { className: "dot " + row.status });
+  const drawing = icon(row.verdict);
+  drawing.classList.add("mark", row.verdict);
+  return drawing;
+}
+
 const address = (path, query) => `${path}?${new URLSearchParams({ ...query, v: stamp })}`;
 const say = (words, failed = false) => {
   $("status").textContent = words;
@@ -161,7 +222,11 @@ const rows = () => shots.map((shot) => {
   const missing = own.find((pair) => pair.missing)?.missing;
   const count = Math.max(0, ...own.map(moved));
   const status = missing ? "only" : count > Number($("pixels").value) ? "changed" : "same";
-  return { ...shot, missing, count, status, there: own.length > 0 };
+  const seen = own.map((pair) => pair.seen).join(" ");
+  // a decision holds only while both pictures are the ones it was made about
+  const mark = marks[markOf(shot.name)];
+  const verdict = mark?.seen === seen ? mark.verdict : "";
+  return { ...shot, missing, count, status, seen, verdict, there: own.length > 0 };
 }).filter((row) => row.there);
 
 function listed() {
@@ -178,7 +243,8 @@ function matching() {
   const only = $("only").getAttribute("aria-pressed") === "true";
   return listed().filter((row) => {
     const text = `${row.name} ${row.describe}`.toLowerCase();
-    return (!only || row.status !== "same") && wanted.every((word) => text.includes(word));
+    // accepting can leave nothing to differ, and the shot stays listed to show its mark
+    return (!only || row.status !== "same" || row.verdict) && wanted.every((word) => text.includes(word));
   });
 }
 
@@ -193,12 +259,43 @@ function folders(order) {
 const flat = (tree) => tree.flatMap(([, own]) => own);
 
 function file(row) {
-  const count = row.missing ? `only ${row.missing === "a" ? "B" : "A"}` : row.count.toLocaleString();
-  const state = row.missing ? `only ${row.missing === "a" ? "B" : "A"} has this picture` : `${count} pixels changed`;
+  const count = countOf(row);
+  const state = [row.missing ? `only ${onlySide(row.missing)} has this picture` : `${count} pixels changed`, row.verdict].filter(Boolean).join(", ");
   const button = toggle("", row.name === selected, `Show ${row.name} (${state})\n${row.describe}`, () => select(row.name));
   button.className = "file";
-  button.append(make("span", { className: "dot " + row.status }), make("span", { className: "name" }, stemOf(row.name)), make("span", { className: "count" }, count));
-  return button;
+  button.append(markFor(row), make("span", { className: "name" }, stemOf(row.name)), make("span", { className: "count" }, count));
+  button.setAttribute("aria-label", `${row.name}, ${state}`);
+  const box = make("input", { type: "checkbox", title: "Check this shot (shift and click checks everything from the last one)", onclick: (event) => check(row.name, box.checked, event.shiftKey) });
+  box.dataset.shot = row.name;
+  box.setAttribute("aria-label", `check ${row.name}`);
+  return make("div", { className: "row" }, box, button);
+}
+
+// the shots that are both checked and listed, so nothing filtered out of sight is acted on
+const picked = () => matching().map((row) => row.name).filter((name) => checked.has(name));
+
+function check(name, on, range) {
+  const order = flat(folders(matching())).map((row) => row.name);
+  const [from, to] = [order.indexOf(lastChecked), order.indexOf(name)];
+  const names = range && from >= 0 ? order.slice(Math.min(from, to), Math.max(from, to) + 1) : [name];
+  for (const each of names) checked[on ? "add" : "delete"](each);
+  lastChecked = name;
+  showChecked();
+}
+
+// the boxes and the two buttons follow what is checked, without drawing the tree again
+function showChecked() {
+  const boxOf = (box, names) => {
+    const count = names.filter((name) => checked.has(name)).length;
+    box.checked = count > 0 && count === names.length;
+    box.indeterminate = count > 0 && count < names.length;
+  };
+  for (const box of $("list").querySelectorAll("input[data-shot]")) box.checked = checked.has(box.dataset.shot);
+  for (const box of $("list").querySelectorAll("input[data-folder]")) boxOf(box, JSON.parse(box.dataset.folder));
+  boxOf($("all"), matching().map((row) => row.name));
+  const count = picked().length;
+  $("count").textContent = count ? `${count} checked` : "all";
+  $("accept").disabled = $("reject").disabled = busy || !count;
 }
 
 function folder([name, own]) {
@@ -226,7 +323,14 @@ function folder([name, own]) {
     show();
   };
   show();
-  return make("div", {}, header, files);
+  const names = own.map((row) => row.name);
+  const box = make("input", { type: "checkbox", title: `Check every shot listed in ${name || "docs"}`, onclick: () => {
+    for (const each of names) checked[box.checked ? "add" : "delete"](each);
+    showChecked();
+  } });
+  box.dataset.folder = JSON.stringify(names);
+  box.setAttribute("aria-label", `check the shots of ${name || "docs"}`);
+  return make("div", {}, make("div", { className: "row" }, box, header), files);
 }
 
 function renderList() {
@@ -235,6 +339,7 @@ function renderList() {
   const order = listed();
   const changed = order.filter((row) => row.status !== "same").length;
   document.title = `${changed} of ${order.length} changed · Dojo screenshot compare`;
+  showChecked();
 }
 
 // the size the pictures of a stage are laid out at, which is the largest of them
@@ -283,7 +388,7 @@ function placeAll() {
   if (!box) return;
   arrange(box);
   for (const stage of box.querySelectorAll(".stage")) place(stage);
-  $("view").querySelector(".fit").textContent = camera.zoom === 1 ? "fit" : `fit (${camera.zoom.toFixed(1)}x)`;
+  $("view").querySelector(".fit span").textContent = camera.zoom === 1 ? "Fit" : `Fit (${camera.zoom.toFixed(1)}x)`;
 }
 
 function fit() {
@@ -346,10 +451,10 @@ function handle(stage) {
 function picture(shot, theme) {
   const pair = pairs.get(`${shot.name} ${theme}`);
   if (!pair) return null;
-  const count = pair.missing ? `only in ${pair.missing === "a" ? "B" : "A"}` : `${moved(pair).toLocaleString()} pixels changed`;
+  const count = pair.missing ? `only in ${onlySide(pair.missing)}` : `${moved(pair).toLocaleString()} pixels changed`;
   const src = (of) => address("/api/picture", { of, shot: shot.name, theme });
   const image = (url, layer) => make("img", { src: url, className: layer, alt: `${shot.name}, ${theme}`, draggable: false, onload: placeAll });
-  const link = make("a", { target: "_blank", title: "Open this picture by itself in a new tab" }, "open");
+  const link = make("a", { target: "_blank", title: "Open this picture by itself in a new tab" }, "Full size");
   const stage = make("div", { className: "stage" });
   if (pair.missing) {
     const url = src(pair.missing === "a" ? b : a);
@@ -382,11 +487,28 @@ function setMode(next) {
   placeAll();
 }
 
-const setName = (set) => set.replace(":", ": ");
+const BUSY = "Wait until the shots being taken are done";
 
-function action(label, title, run) {
-  const button = make("button", { onclick: run, disabled: busy, title: busy ? "Wait for the run being taken to finish" : title }, label);
+function setName(set) {
+  if (set === "docs") return "the docs";
+  const name = set.slice(set.indexOf(":") + 1);
+  return set.startsWith("run:") ? `"${name}"` : `commit ${name}`;
+}
+
+function action(drawing, label, title, run) {
+  const button = make("button", { onclick: run, disabled: busy, title: busy ? BUSY : title }, icon(drawing), label);
   button.dataset.busy = title;
+  return button;
+}
+
+// accepts or rejects one shot, pressed in while that is what was decided
+function decide(verdict, label, shot) {
+  const [side, set] = verdict === "accepted" ? ["After", b] : ["Before", a];
+  const title = set === "docs"
+    ? `Leave the docs as they are, and mark this shot ${verdict}`
+    : `Put the ${side} pictures of this shot (${setName(set)}) in the docs, and mark it ${verdict}`;
+  const button = action(verdict, label, title, () => attempt(() => judge([shot.name], verdict)));
+  button.setAttribute("aria-pressed", String(shot.verdict === verdict));
   return button;
 }
 
@@ -394,34 +516,77 @@ function setBusy(running) {
   busy = running;
   for (const button of document.querySelectorAll("[data-busy]")) {
     button.disabled = busy;
-    button.title = busy ? "Wait for the run being taken to finish" : button.dataset.busy;
+    button.title = busy ? BUSY : button.dataset.busy;
   }
+  showChecked();
+}
+
+// accepting puts the After pictures in the docs and rejecting the Before ones, and either marks the shot
+async function judge(names, verdict) {
+  const [side, source] = verdict === "accepted" ? ["b", b] : ["a", a];
+  const found = rows().filter((row) => names.includes(row.name));
+  // once the docs' own pictures were replaced, deciding the other way has nothing to put back
+  const stuck = source === "docs" ? found.filter((row) => row.verdict && row.verdict !== verdict && marks[markOf(row.name)].copied) : [];
+  const decided = found.filter((row) => !stuck.includes(row));
+  // the docs need nothing from themselves, from a side without the shot, or for a shot that did not change
+  const copies = source === "docs" ? [] : decided.filter((row) => row.status !== "same" && row.missing !== side);
+  if (names.length > 1) {
+    const effect = copies.length ? `The docs pictures of ${copies.length} will be replaced with those from ${setName(source)}.` : "The docs are not changed.";
+    if (!confirm(`${verdict === "accepted" ? "Accept" : "Reject"} ${decided.length} shots? ${effect}`)) return;
+  }
+  setBusy(true);
+  const failures = [];
+  for (const row of copies) {
+    try {
+      await ask("/api/use", { source, shot: row.name });
+    } catch (error) {
+      failures.push(`${row.name}: ${error.message}`);
+      decided.splice(decided.indexOf(row), 1);
+    }
+  }
+  if (copies.length) {
+    stamp += 1;
+    await compare();
+  }
+  const now = new Map(rows().map((row) => [row.name, row.seen]));
+  for (const row of decided) {
+    const copied = copies.includes(row) || Boolean(marks[markOf(row.name)]?.copied);
+    marks[markOf(row.name)] = { verdict, seen: now.get(row.name), copied };
+  }
+  localStorage.setItem(MARKS, JSON.stringify(marks));
+  checked.clear();
+  setBusy(false);
+  render();
+  const report = [`${decided.length} ${verdict}${copies.length ? `, ${copies.length - failures.length} replaced in the docs` : ""}`];
+  if (stuck.length) report.push(`left ${stuck.map((row) => row.name).join(", ")} as before: the docs pictures to go back to were already replaced`);
+  const other = verdict === "accepted" ? a : b;
+  if (other === "docs" && decided.some((row) => row.missing === side)) report.push("the docs keep pictures that only they have, which this page cannot remove");
+  say([...report, ...failures].join("\n"), failures.length > 0 || stuck.length > 0);
 }
 
 function view(shot) {
   const modes = [
-    ["a", "A", "Show the pictures of A (key 1)"],
-    ["b", "B", "Show the pictures of B (key 2)"],
-    ["diff", "diff", "Show what differs: cyan is what B has, rose is what A had (key 3)"],
-    ["slide", "slide", "Show A left of a divider and B right of it (key 4)"],
+    ["a", "Before", "Show the older picture (key 1)"],
+    ["b", "After", "Show the newer picture (key 2)"],
+    ["diff", "Changes", "Show what differs: cyan is new, rose is old (key 3)"],
+    ["slide", "Slider", "Show Before left of a divider you can move, and After right of it (key 4)"],
   ].map(([key, label, title]) => {
     const button = toggle(label, mode === key, title, () => setMode(key));
     button.dataset.key = key;
     return button;
   });
-  const slider = make("input", { type: "range", className: "cut", min: 0, max: 100, value: cut * 100, title: "Move the divider: A is left of it and B is right", oninput: () => { cut = slider.value / 100; placeAll(); } });
-  slider.setAttribute("aria-label", "A on the left, B on the right");
-  const whole = make("button", { className: "fit", onclick: fit, title: "Show the whole picture again (key 0, or double click a picture). The wheel or + and - zoom, dragging moves" }, "fit");
-  const retake = b === "docs" ? "Take this shot again and replace its pictures in the docs" : `Take this shot again into ${setName(b)}`;
+  const slider = make("input", { type: "range", className: "cut", min: 0, max: 100, value: cut * 100, title: "Move the divider: Before is left of it and After is right", oninput: () => { cut = slider.value / 100; placeAll(); } });
+  slider.setAttribute("aria-label", "Before on the left, After on the right");
+  const whole = make("button", { className: "fit", onclick: fit, title: "Show the whole picture again (key 0, or double click a picture)" }, icon("fit"), make("span", {}, "Fit"));
   const actions = [
-    b.startsWith("commit:") ? null : action("Retake in B", retake, () => take(b, shot.name)),
-    a === "docs" || shot.missing === "a" ? null : action("Use A in docs", `Replace the docs pictures of this shot with those of A (${setName(a)})`, () => use(a, shot.name)),
-    b === "docs" || shot.missing === "b" ? null : action("Use B in docs", `Replace the docs pictures of this shot with those of B (${setName(b)})`, () => use(b, shot.name)),
+    b.startsWith("commit:") ? null : action("camera", `Retake into ${setName(b)}`, `Screenshot this page again from your current code, and replace its pictures in ${setName(b)}`, () => take(b, shot.name)),
+    decide("accepted", "Accept", shot),
+    decide("rejected", "Reject", shot),
   ];
   return [
-    make("h2", {}, shot.name),
+    make("h2", {}, shot.verdict ? markFor(shot) : null, ` ${shot.name}`),
     make("div", {}, shot.describe),
-    make("div", { className: "bar" }, ...modes, slider, whole, make("span", { className: "meta" }, "diff: cyan is what B has, rose is what A had. Wheel zooms, drag moves."), make("span", { className: "gap" }), ...actions),
+    make("div", { className: "bar" }, ...modes, slider, whole, make("span", { className: "meta" }, "Cyan is new, rose is old. Scroll to zoom, drag to move."), make("span", { className: "gap" }), ...actions),
     make("div", { className: "themes" }, ...themes.map((theme) => picture(shot, theme))),
   ];
 }
@@ -462,8 +627,6 @@ function placeTree(root) {
   for (const child of root.children.values()) walk(child, 0);
   return { nodes, edges, width: Math.max(0, ...nodes.map((at) => at.x)) + NODE_WIDTH, height: line * ROW };
 }
-
-const countOf = (row) => (row.missing ? `only ${row.missing === "a" ? "B" : "A"}` : row.count.toLocaleString());
 
 // the node the preview is of
 let previewed = null;
@@ -521,7 +684,7 @@ function graphNode({ node, x, y }, largest) {
     onpointerleave: hidePreview,
     onfocus: () => showPreview(button, row ? row.name : node.state, about, row),
     onblur: hidePreview,
-  }, make("span", { className: "name" }, title));
+  }, row?.verdict ? markFor(row) : null, make("span", { className: "name" }, title));
   if (row) {
     button.className = `shot ${row.status}${row.name === selected ? " picked" : ""}`;
     if (row.status !== "same") button.append(make("span", { className: "count" }, countOf(row)));
@@ -559,7 +722,7 @@ function renderGraph() {
   const [left, top] = [before?.scrollLeft ?? 0, before?.scrollTop ?? 0];
   const scroller = make("div", { className: "graph", onscroll: hidePreview }, sheet);
   $("view").replaceChildren(
-    make("div", { className: "meta" }, "Hover a shot to see it, press it to compare it. Amber shots changed, filled more strongly the more they did, cyan ones are on one side only, and a dashed state leads to one of either."),
+    make("div", { className: "meta" }, "Hover over a shot to see it, and click it to compare. Amber shots changed (stronger means more), cyan ones are on one side only, and a dashed step leads to one of either."),
     scroller,
   );
   // drawn again where it was, moved only as far as it takes to show the picked shot
@@ -619,8 +782,8 @@ function choices(chosen, side) {
     if (name.startsWith("commit:") && !commits.includes(name.slice(7))) commits.push(name.slice(7));
   }
   $(side).replaceChildren(
-    option("docs", "docs, as they are now"),
-    ...runs.map((run) => option("run:" + run, "run: " + run)),
+    option("docs", "the docs, as they are now"),
+    ...runs.map((run) => option("run:" + run, "saved: " + run)),
     ...commits.map((rev) => option("commit:" + rev, "commit: " + rev)),
     option("other", "another commit…"),
   );
@@ -650,8 +813,17 @@ async function load() {
   if (found.job.running) watch(found.job);
 }
 
+function showProgress(job) {
+  const bar = $("progress");
+  bar.hidden = !job.running;
+  // a bar with no value only moves: a single shot is not counted, and there is nothing to count until the first picture
+  if (job.total && job.done) Object.assign(bar, { max: job.total, value: job.done });
+  else bar.removeAttribute("value");
+}
+
 async function watch(job) {
   setBusy(job.running);
+  showProgress(job);
   if (job.running) {
     say(job.total ? `${job.label}: ${job.done} of ${job.total} pictures` : `${job.label}…`);
     setTimeout(() => attempt(async () => watch(await ask("/api/job"))), 1000);
@@ -665,25 +837,27 @@ async function watch(job) {
 
 const attempt = (work) => work().catch((error) => say(error.message, true));
 const take = (into, shot) => attempt(async () => watch(await ask("/api/take", { into, shot })));
-const use = (source, shot) => attempt(async () => {
-  await ask("/api/use", { source, shot });
-  stamp += 1;
-  await compare();
-  say(`the docs now have the pictures of ${shot} from ${source}`);
-});
+
+$("accept").onclick = () => attempt(() => judge(picked(), "accepted"));
+$("reject").onclick = () => attempt(() => judge(picked(), "rejected"));
+$("all").onclick = () => {
+  const on = $("all").checked;
+  for (const row of matching()) checked[on ? "add" : "delete"](row.name);
+  showChecked();
+};
 
 $("run").onclick = () => {
-  const name = prompt("Name of the new run (every shot is taken, which takes a few minutes)");
+  const name = prompt("Every page will be screenshotted from your current code, which takes a few minutes. The docs are not changed.\n\nName these screenshots, so you can pick them under Before or After:");
   if (name) take("run:" + name, null);
 };
 $("save").onclick = () => attempt(async () => {
-  const name = prompt("Keep the pictures in the docs now as the run named");
+  const name = prompt("A copy of every screenshot now in the docs will be kept.\n\nName this copy:");
   if (!name) return;
   await ask("/api/save", { run: name });
   await load();
   choices(a, "a");
   choices(b, "b");
-  say(`saved as run: ${name}`);
+  say(`saved the docs' pictures as ${name}`);
 });
 for (const side of ["a", "b"]) {
   $(side).onchange = () => {
@@ -711,7 +885,8 @@ $("only").onclick = () => {
 $("graph").onclick = () => { graph = !graph; render(); };
 
 addEventListener("keydown", (event) => {
-  if (event.ctrlKey || event.metaKey || event.altKey || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
+  // a checkbox takes only the space bar, so the other keys still work after one is clicked
+  if (event.ctrlKey || event.metaKey || event.altKey || (["INPUT", "SELECT"].includes(event.target.tagName) && event.target.type !== "checkbox")) return;
   const tree = folders(matching());
   const all = flat(tree);
   // up and down move through what the tree shows, and n also looks inside closed folders
@@ -724,7 +899,7 @@ addEventListener("keydown", (event) => {
   let next;
   if (event.key === "ArrowDown") next = shown[at + 1];
   else if (event.key === "ArrowUp") next = shown[at - 1];
-  else if (event.key === "n") next = [...all.slice(from + 1), ...all.slice(0, from + 1)].find((row) => row.status !== "same");
+  else if (event.key === "n") next = [...all.slice(from + 1), ...all.slice(0, from + 1)].find((row) => row.status !== "same" && !row.verdict);
   else if (event.key === "0") fit();
   else if (stage && (event.key === "+" || event.key === "=")) zoomBy(1.25, stage, ...middle());
   else if (stage && event.key === "-") zoomBy(0.8, stage, ...middle());

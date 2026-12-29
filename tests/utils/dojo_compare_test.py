@@ -2,6 +2,7 @@
 
 import importlib
 import io
+import re
 import time
 from pathlib import Path
 from types import ModuleType
@@ -238,5 +239,30 @@ def test_the_graph_is_given_the_states_of_every_shot(
     assert all(name in found["states"] for path in states.values() for name in path)
 
 
+def test_a_pair_is_told_apart_once_either_picture_changes(app: ModuleType) -> None:
+    def seen(first: int, second: int) -> str:
+        pair = app.compare_pair(
+            lambda *_: drawn(first), lambda *_: drawn(second), SHOT, "light"
+        )
+        return str(pair.seen)
+
+    once, again = seen(10, 20), seen(10, 20)
+
+    assert once == again
+    assert len({once, seen(30, 20), seen(10, 30), seen(20, 10)}) == 4
+
+
 def test_the_page_is_served(app: ModuleType, library: object) -> None:
     assert "Dojo screenshot compare" in client(app, library).get("/").text
+
+
+def test_the_page_starts_at_the_limits_the_screenshot_script_uses(
+    app: ModuleType, library: object
+) -> None:
+    text = client(app, library).get("/").text
+    starts = dict(re.findall(r'<input id="(tolerance|pixels)"[^>]*value="(\d+)"', text))
+
+    assert starts == {
+        "tolerance": str(app.shots.PIXEL_TOLERANCE),
+        "pixels": str(app.shots.CHANGED_PIXELS),
+    }

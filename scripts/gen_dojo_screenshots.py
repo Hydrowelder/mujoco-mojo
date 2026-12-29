@@ -80,6 +80,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from pydantic import TypeAdapter
 
 from mujoco_mojo.meta import (
     APP_NAME,
@@ -300,6 +301,13 @@ def cached_job(
     make_job(kind, workdir, env)
     (folder / COMPLETE_MARKER).touch()
     return workdir
+
+
+def job_ended(workdir: Path) -> datetime:
+    """When the job in `workdir` says it finished, which the job script fixes (see its `pin_times`)."""
+    status = json.loads((workdir / "job_status.json").read_text())
+    elapsed = TypeAdapter(timedelta).validate_python(status["elapsed"])
+    return datetime.fromisoformat(status["start_time"]) + elapsed
 
 
 @contextlib.contextmanager
@@ -2107,9 +2115,7 @@ def shoot(
             if not group:
                 continue
             workdir = cached_job(job, args.cache_dir, env, refresh=args.refresh_jobs)
-            finished = datetime.fromtimestamp(
-                (workdir.parent / COMPLETE_MARKER).stat().st_mtime
-            )
+            finished = job_ended(workdir)
             with serve(workdir, env) as base_url:
                 session = Session(
                     browser,

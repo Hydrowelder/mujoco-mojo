@@ -12,6 +12,10 @@ The Monte Carlo job is the docs' own example (`mujoco_mojo.examples.boxes_and_sp
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
+import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -39,6 +43,80 @@ FASTEST_SPIN = 0.5
 """The most `box1` may be left turning at, in rad/s. Most trials keep under it, but too few to show 95% of all would."""
 
 SEED = 42
+
+PINNED_START = datetime(2026, 2, 5, 5, 29, 45, tzinfo=UTC)
+"""When every job says it started, the moment Mojo 1.0.0 was tagged, so the times the Dojo shows are the same however long ago the job was made."""
+
+FIRST_TRIAL_AFTER = timedelta(seconds=1.5)
+"""How long after its start a job's first trial begins."""
+
+
+def pin_times(workdir: Path) -> None:
+    """Replaces the times a finished job recorded, and the folder its logs name, with ones that are the same every time the job is made."""
+    job_file = workdir / "job_status.json"
+    job = json.loads(job_file.read_text())
+    # when each process is free to take its next trial
+    free = [PINNED_START + FIRST_TRIAL_AFTER] * job["n_proc"]
+    steps = {"pending": 0.001, "generating": 0.03, "solving": 0.2}
+    timed: list[float] = []
+    starts: dict[int, tuple[datetime, datetime]] = {}
+
+    for folder in sorted((workdir / "trials").iterdir()):
+        status_file = folder / "trial_status.json"
+        status = json.loads(status_file.read_text())
+        process = free.index(min(free))
+        began = now = free[process]
+        # made up, but uneven, so the slowest and fastest trials are not all alike
+        spread = (status["trial_num"] * 37 % 101) / 1000
+        for name, usual in steps.items():
+            step = status[name]
+            if step["started"] is None:
+                continue
+            seconds = usual + (spread if name == "solving" else 0)
+            step["started"] = now.isoformat()
+            if step["elapsed"] is not None:
+                step["elapsed"] = seconds
+            now += timedelta(seconds=seconds)
+        free[process] = now
+        starts[status["trial_num"]] = (began, now)
+        if status["completion"] in ("success", "failure"):
+            timed.append((now - began).total_seconds())
+        status_file.write_text(json.dumps(status))
+        pin_log(folder / "mojo.log", began, now, workdir)
+
+    job["start_time"] = PINNED_START.isoformat()
+    job["elapsed"] = f"PT{(max(free) - PINNED_START).total_seconds():.6f}S"
+    job["average_trial_duration"] = f"PT{sum(timed) / len(timed):.6f}S"
+    job_file.write_text(json.dumps(job))
+    pin_study(workdir / "study.db", starts)
+
+
+def pin_log(log: Path, began: datetime, ended: datetime, workdir: Path) -> None:
+    """Spreads a trial's log entries evenly over its run, and names the job's folder without the machine's path to it."""
+    entries = [json.loads(line) for line in log.read_text().splitlines()]
+    gap = (ended - began) / max(len(entries) - 1, 1)
+    for index, entry in enumerate(entries):
+        entry["timestamp"] = (began + gap * index).timestamp() * 1000
+        entry["message"] = entry["message"].replace(str(workdir), workdir.name)
+    log.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+
+
+def pin_study(study: Path, times: dict[int, tuple[datetime, datetime]]) -> None:
+    """Gives the trials of an optimization's study the times their status files have."""
+    if not study.exists():
+        return
+    with contextlib.closing(sqlite3.connect(study)) as database, database:
+        database.executemany(
+            "UPDATE trials SET datetime_start = ?, datetime_complete = ? WHERE number = ?",
+            [
+                (
+                    began.replace(tzinfo=None).isoformat(" "),
+                    ended.replace(tzinfo=None).isoformat(" "),
+                    number,
+                )
+                for number, (began, ended) in times.items()
+            ],
+        )
 
 
 def trial_number(mojo_model: mojo.MojoModel) -> int:
@@ -197,7 +275,8 @@ def run_optimization(workdir: Path) -> None:
         workdir=workdir,
         config=mojo.utils.OptimizerConfig(
             n_trial=N_OPTIMIZATION_TRIAL,
-            n_proc=4,
+            # with more, the sampler proposes from whichever trials have finished, which differs from run to run
+            n_proc=1,
             direction=mojo.Direction.MINIMIZE,
             sampler=mojo.Sampler.TPE,
             storage=f"sqlite:///{workdir / 'study.db'}",
@@ -221,6 +300,7 @@ def main(argv: list[str] | None = None) -> None:
         run_monte_carlo(workdir)
     else:
         run_optimization(workdir)
+    pin_times(workdir)
 
 
 if __name__ == "__main__":

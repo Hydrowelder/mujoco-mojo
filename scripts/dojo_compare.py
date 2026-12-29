@@ -1,4 +1,4 @@
-"""A page, served to this machine only, that compares two sets of the Dojo screenshots, A and B. A set is the pictures in the docs, the pictures in any commit, or a run saved under a name, so a change to the Dojo can be checked without committing anything: save a run, make the change, take another and compare the two.
+"""A page, served to this machine only, that compares two sets of the Dojo screenshots, Before and After. A set is the pictures in the docs, the pictures in any commit, or a run saved under a name, so a change to the Dojo can be checked without committing anything: save a run, make the change, take another and compare the two.
 
 From the page a shot can be taken again into a set, the picture of a set can be put into the docs, and new runs can be taken or saved. Runs are kept with the screenshot script's other cached files, outside the repository.
 
@@ -9,6 +9,7 @@ Pictures are matched across commits by the docs page that shows them, their alt 
 """
 
 import argparse
+import hashlib
 import importlib
 import io
 import json
@@ -76,6 +77,8 @@ class Pair(BaseModel):
     """The side that has no picture, when one does not."""
     levels: list[int] = []
     """How many pixels are each number of color levels apart, from 0 to 255. Empty when the two files are the same."""
+    seen: str = ""
+    """A fingerprint of the two pictures, by which the page tells whether either changed since the shot was accepted or rejected."""
 
 
 class Job(BaseModel):
@@ -217,16 +220,17 @@ def comparable(a: bytes, b: bytes) -> tuple[io.BytesIO, io.BytesIO]:
 def compare_pair(a: Reader, b: Reader, shot: str, theme: str) -> Pair | None:
     """How the picture of `shot` in `theme` compares, or None when neither set has it."""
     first, second = a(shot, theme), b(shot, theme)
+    if first is None and second is None:
+        return None
+    pictures = hashlib.sha256(first or b"")
+    pictures.update(hashlib.sha256(second or b"").digest())
+    pair = Pair(shot=shot, theme=theme, seen=pictures.hexdigest()[:16])
     if first is None or second is None:
-        if first is second:
-            return None
-        return Pair(shot=shot, theme=theme, missing="a" if first is None else "b")
-    if first == second:
-        return Pair(shot=shot, theme=theme)
-    old, new = comparable(first, second)
-    return Pair(
-        shot=shot, theme=theme, levels=shots.change_levels(new, old).histogram()
-    )
+        pair.missing = "a" if first is None else "b"
+    elif first != second:
+        old, new = comparable(first, second)
+        pair.levels = shots.change_levels(new, old).histogram()
+    return pair
 
 
 def use_in_docs(library: Library, source: str, shot: str) -> None:
@@ -402,10 +406,15 @@ def create_app(library: Library, take: Take = take_shots) -> FastAPI:
         if request.shot is None:
             if request.into == DOCS_SET or folder.exists():
                 raise SetError("every shot is taken into a new run only")
-            label = f"taking a new run, {request.into.removeprefix('run:')}"
+            label = f'taking every screenshot, saved as "{request.into.removeprefix("run:")}"'
         else:
             known(request.shot)
-            label = f"taking {request.shot} into {request.into}"
+            into = (
+                "the docs"
+                if request.into == DOCS_SET
+                else f'"{request.into.removeprefix("run:")}"'
+            )
+            label = f"taking {request.shot} into {into}"
         start(label, request.shot, folder)
         return current_job()
 
