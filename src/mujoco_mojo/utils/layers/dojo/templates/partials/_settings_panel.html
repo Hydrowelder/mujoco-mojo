@@ -875,6 +875,18 @@
                             <div x-show="$store.dojo.settingsFilteredSections().length === 0"
                                  class="py-10 text-center font-mono text-sm text-ink-muted">
                                 No settings match "<span x-text="$store.dojo.settingsSearchQuery"></span>"
+                                <div x-show="$store.dojo.settingsSearchQuery.trim().toLowerCase() === 'gravity'"
+                                     class="mt-4">
+                                    <!-- the game is fetched on the first press, so the button says it heard,
+                                         and says when it could not: a browser keeps a failed import until a reload -->
+                                    <button type="button"
+                                            data-tour-skip
+                                            x-data="{ launch: 'ready' }"
+                                            :disabled="launch === 'loading'"
+                                            @click="launch = 'loading'; $store.dojo.openLander().then(() => launch = 'ready', () => launch = 'failed')"
+                                            x-text="{ ready: '🚀 Apply some anyway?', loading: '🚀 Fueling...', failed: 'Launch scrubbed. Reload the page to try again.' }[launch]"
+                                            class="btn-secondary-sm">🚀 Apply some anyway?</button>
+                                </div>
                             </div>
                             <template x-for="group in $store.dojo.settingsFilteredSections()"
                                       :key="group.path">

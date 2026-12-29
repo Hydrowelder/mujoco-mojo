@@ -1,0 +1,307 @@
+// how each world looks: its sky and what hangs in it, the hills far off, and the ground
+
+import { heightAt, random, SPAN } from "./sim";
+
+type Ctx = CanvasRenderingContext2D;
+
+interface Clouds {
+  color: string;
+  count: number;
+  size: (w: number) => number; // half the width of the smallest, for a screen `w` wide
+}
+
+// where the view is, m: `along` the world, and `up` from where it sits for a landing
+export interface Eye {
+  along: number;
+  up: number;
+}
+const LEVEL: Eye = { along: 0, up: 0 };
+
+export interface Look {
+  sky: [string, string]; // top, horizon
+  soil: [string, string]; // at the surface, deep down
+  rim: string; // the surface's edge
+  far: string;
+  ball: [string, string]; // lit and shaded, for the world's button
+  ridge(u: number): number; // the far hills' height, 0 to 1
+  above(ctx: Ctx, w: number, h: number): void;
+  clouds?: Clouds;
+  dust?: string; // what the wind carries, on a world that has wind
+  detail(ctx: Ctx, x: number, y: number, r: number): void; // one thing in the ground
+}
+
+function ellipse(ctx: Ctx, color: string, x: number, y: number, rx: number, ry = rx): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
+function shape(ctx: Ctx, color: string, points: [number, number][]): void {
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  points.forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.stroke();
+}
+
+// a sphere lit from the upper left, with `face` painted on it
+function planet(ctx: Ctx, x: number, y: number, r: number, [lit, shade]: [string, string], face?: () => void): void {
+  const light = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 8, x, y, r);
+  light.addColorStop(0, lit);
+  light.addColorStop(1, shade);
+  ctx.save();
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.clip();
+  face?.();
+  ctx.restore();
+}
+
+// `value` brought into 0 to `length`, coming in one end as it leaves the other
+const wrap = (value: number, length: number): number => ((value % length) + length) % length;
+
+// `along` and `down` are how far they have shifted across the screen, px
+function drawClouds(ctx: Ctx, w: number, h: number, { color, count, size }: Clouds, along: number, down: number): void {
+  const at = random("clouds");
+  const half = size(w);
+  for (let i = 0; i < count; i++) {
+    const x = wrap(at() * w + along + 2 * half, w + 4 * half) - 2 * half;
+    ellipse(ctx, color, x, h * (0.1 + at() * 0.45) + down, half * (1 + at()), half * 0.22);
+  }
+}
+
+const waves = (u: number): number => 0.5 + 0.3 * Math.sin(u) + 0.2 * Math.sin(u * 2.7 + 1);
+
+// hills that do not visibly repeat: seeded heights from 0 to 1, a unit of `u` apart, joined by the curve `ease` gives
+function uneven(seed: string, ease: (f: number) => number): (u: number) => number {
+  const rand = random(seed);
+  const knots = Array.from({ length: 256 }, rand);
+  return (u) => {
+    const i = Math.floor(u);
+    const f = ease(u - i);
+    return knots[i & 255]! * (1 - f) + knots[(i + 1) & 255]! * f;
+  };
+}
+
+const domes = uneven("venus", (f) => f * f * (3 - 2 * f));
+const crags = uneven("europa", (f) => f);
+
+export const LOOKS: Record<string, Look> = {
+  Venus: {
+    sky: ["#6b4408", "#e0a035"], soil: ["#a86a25", "#3d2208"], rim: "#d9963d", far: "#8a5a1c", ball: ["#ffe0a3", "#a8691c"],
+    // broad volcanoes of all heights
+    ridge: (u) => 0.15 + 0.65 * domes(u * 0.35) ** 2 + 0.15 * domes(u * 1.1 + 90),
+    above: (ctx, w, h) => ellipse(ctx, "rgba(255,240,190,0.35)", w * 0.75, h * 0.18, 50),
+    clouds: { color: "rgba(255,214,130,0.22)", count: 26, size: (w) => w * 0.09 },
+    dust: "#ffe3a8",
+    detail: (ctx, x, y, r) => shape(ctx, "#ff8a1f", [[x - r, y], [x - r / 3, y + r / 3], [x + r / 4, y - r / 5], [x + r, y + r / 4]]),
+  },
+  Earth: {
+    sky: ["#123a6b", "#8cc4ee"], soil: ["#6b5136", "#1e150d"], rim: "#4cb05a", far: "#2f6b57", ball: ["#8fd0ff", "#1b5fa8"],
+    ridge: waves,
+    above: (ctx, w, h) => planet(ctx, w * 0.8, h * 0.16, 16, ["#f4f4f0", "#8c8f96"]),
+    clouds: { color: "rgba(255,255,255,0.45)", count: 12, size: () => 40 },
+    dust: "#ffffff",
+    detail: (ctx, x, y, r) => ellipse(ctx, "#8d7a62", x, y, r / 3, r / 4),
+  },
+  Moon: {
+    sky: ["#000000", "#0d1018"], soil: ["#9aa0a8", "#33363d"], rim: "#c3c8cf", far: "#3d414a", ball: ["#e8e9ec", "#6b6f77"],
+    ridge: (u) => 0.6 * waves(u * 1.3),
+    above: (ctx, w, h) => {
+      const [x, y] = [w * 0.78, h * 0.2];
+      planet(ctx, x, y, 38, ["#6fb6ff", "#0c3b78"], () => {
+        ellipse(ctx, "#4f9a5b", x - 12, y - 6, 14, 20);
+        ellipse(ctx, "#4f9a5b", x + 18, y + 14, 12, 9);
+        ellipse(ctx, "rgba(255,255,255,0.7)", x + 4, y - 22, 26, 6);
+        ellipse(ctx, "rgba(255,255,255,0.6)", x - 4, y + 24, 30, 5);
+      });
+    },
+    detail: (ctx, x, y, r) => {
+      ellipse(ctx, "#c3c8cf", x, y + r / 6, r, r / 2.5);
+      ellipse(ctx, "#5c6068", x, y, r * 0.9, r / 3);
+    },
+  },
+  Mars: {
+    sky: ["#5a2a1a", "#d98a5f"], soil: ["#b4532e", "#4a1e10"], rim: "#e0764a", far: "#8a3d24", ball: ["#ff9b6a", "#8f2f14"],
+    // one huge, flat-topped volcano among low hills
+    ridge: (u) => Math.max(0.3 * waves(u * 2), Math.min(1, 1.6 - Math.abs((u % 14) - 6) / 2.5)),
+    above: (ctx, w, h) => {
+      ellipse(ctx, "#fff1dc", w * 0.2, h * 0.18, 12);
+      ellipse(ctx, "#b59c8c", w * 0.68, h * 0.14, 9, 6);
+      ellipse(ctx, "#a58d80", w * 0.82, h * 0.27, 5, 4);
+    },
+    dust: "#ffc59a",
+    detail: (ctx, x, y, r) => {
+      ellipse(ctx, "#6e2a15", x, y, r / 2, r / 3);
+      shape(ctx, "rgba(255,170,120,0.25)", [[x - 3 * r, y + r], [x + 3 * r, y + r]]);
+    },
+  },
+  Europa: {
+    sky: ["#01040a", "#0c1826"], soil: ["#d5e8f0", "#3f657c"], rim: "#ffffff", far: "#54798f", ball: ["#f2f8fb", "#8aa6b8"],
+    ridge: (u) => 0.1 + 0.7 * crags(u * 1.3) ** 3 + 0.2 * crags(u * 3.1 + 40),
+    above: (ctx, w, h) => {
+      const [x, y, r] = [w * 0.72, h * 0.16, h * 0.2];
+      planet(ctx, x, y, r, ["#f0d9b5", "#6b4a32"], () => {
+        ctx.fillStyle = "rgba(150,85,45,0.5)";
+        for (const [at, thick] of [[-0.6, 0.14], [-0.25, 0.2], [0.2, 0.16], [0.55, 0.1]] as const) {
+          ctx.fillRect(x - r, y + at * r, 2 * r, thick * r);
+        }
+        ellipse(ctx, "#b4553a", x + r * 0.3, y + r * 0.36, r * 0.2, r * 0.11);
+      });
+    },
+    detail: (ctx, x, y, r) => shape(ctx, "#96624a", [[x - 4 * r, y - r], [x - r, y + r / 2], [x + 2 * r, y], [x + 5 * r, y + r]]),
+  },
+  Titan: {
+    sky: ["#4a3410", "#c98f35"], soil: ["#7a5a26", "#2e2008"], rim: "#b38a3e", far: "#8f6a28", ball: ["#f2c568", "#8a5b16"],
+    ridge: (u) => 0.6 * waves(u * 0.8),
+    dust: "#ffe0a0",
+    clouds: { color: "rgba(230,170,80,0.18)", count: 14, size: (w) => w * 0.1 },
+    above: (ctx, w, h) => {
+      // Saturn and its rings, faint through the haze
+      const [x, y] = [w * 0.24, h * 0.2];
+      ctx.globalAlpha = 0.45;
+      planet(ctx, x, y, 40, ["#fbe8ae", "#a9822f"]);
+      ctx.strokeStyle = "#fbe8ae";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 76, 15, -0.3, -0.25, Math.PI + 0.25);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    },
+    detail: (ctx, x, y, r) => ellipse(ctx, "#a8864a", x, y, r / 2, r / 2.6),
+  },
+};
+
+const stars = random("stars");
+const STARS = Array.from({ length: 140 }, () => [stars(), stars(), stars()] as const);
+
+export function drawStars(ctx: Ctx, w: number, h: number, along = 0, down = 0): void {
+  ctx.fillStyle = "white";
+  for (const [x, y, r] of STARS) ctx.fillRect(wrap(x * w + along, w), wrap(y * h + down, h), 0.5 + r * 2, 0.5 + r * 2);
+}
+
+const motes = random("motes");
+// where each starts, as shares of the screen, and how fast it is for one
+const MOTES = Array.from({ length: 160 }, () => [motes(), motes(), 0.6 + motes() * 0.8] as const);
+
+// square pixels carried by the wind, `wind` m/s: the harder it blows, the more there are, the faster they go, and the longer their rows. the faster of them are nearer, so larger and shifted more by the view
+export function drawWind(ctx: Ctx, name: string, w: number, h: number, wind: number, blown: number, eye: Eye): void {
+  const speed = Math.abs(wind);
+  const count = Math.min(MOTES.length, speed * 7);
+  const row = Math.min(5, 1 + speed / 4);
+  ctx.fillStyle = LOOKS[name]!.dust ?? "white";
+  for (let i = 0; i < count; i++) {
+    const [at, down, fast] = MOTES[i]!;
+    const x = Math.round(wrap(at * w + (blown * 28 - eye.along * 6) * fast, w + 40) - 40);
+    const y = Math.round(wrap(down * h + eye.up * 6 * fast, h));
+    const size = Math.round(fast * 2.5);
+    // the last mote, and the last pixel of each, fade in, so a gust does not make them pop
+    const strength = Math.min(1, count - i) * Math.min(0.75, 0.3 + speed * 0.03);
+    for (let j = 0; j < row; j++) {
+      ctx.globalAlpha = strength * Math.min(1, row - j);
+      ctx.fillRect(x + j * (size + 4), y, size, size);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// the sky, what is in it, and two ranges of hills. each layer shifts with the view by less the farther off it is. `horizon` is where the ground is on the screen and `settled` where it is for a landing, `blown` how far the air has traveled, m
+export function drawSky(
+  ctx: Ctx, name: string, w: number, h: number, horizon: number, eye = LEVEL, blown = 0, settled = horizon,
+): void {
+  const look = LOOKS[name]!;
+  const fade = ctx.createLinearGradient(0, 0, 0, h);
+  fade.addColorStop(0, look.sky[0]);
+  fade.addColorStop(1, look.sky[1]);
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, h);
+  if (name === "Moon" || name === "Europa") drawStars(ctx, w, h, -eye.along * 0.15, eye.up * 0.15);
+  ctx.save();
+  ctx.translate(-eye.along * 0.4, eye.up * 0.4);
+  look.above(ctx, w, h);
+  ctx.restore();
+  if (look.clouds) drawClouds(ctx, w, h, look.clouds, blown * 5 - eye.along * 2, eye.up * 1.2);
+  // `depth` is how much of the ground's movement a range shares, and `shift` moves along the ridge for a different one
+  const range = (color: string, depth: number, tall: number, shift: number): void => {
+    const base = settled + (horizon - settled) * depth;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w + 8; x += 8) {
+      ctx.lineTo(x, base - look.ridge((x + eye.along * depth * 4 + shift + 9000) / 110) * h * tall);
+    }
+    ctx.lineTo(w, h);
+    ctx.fill();
+  };
+  // the far range is its color half faded into the sky's, drawn as two coats so that no stars show through
+  range(look.sky[1], 0.4, 0.28, 370);
+  ctx.globalAlpha = 0.5;
+  range(look.far, 0.4, 0.28, 370);
+  ctx.globalAlpha = 1;
+  range(look.far, 0.7, 0.2, 0);
+}
+
+const scatter = random("ground");
+// along, and down from the surface, in m, then size
+const SCATTER = Array.from({ length: 260 }, () => [(scatter() * 2 - 1) * SPAN, 1 + scatter() ** 2 * 18, 0.4 + scatter()] as const);
+
+export interface View {
+  w: number;
+  h: number;
+  scale: number; // pixels per meter
+  sx: (x: number) => number;
+  sy: (z: number) => number;
+}
+
+// whether something in the ground at `x` could reach the screen. the widest is 8 m to a side
+const shows = ({ w, scale, sx }: View, x: number): boolean => sx(x) > -8 * scale && sx(x) < w + 8 * scale;
+
+// a methane lake up to `level`, which the ground drawn after it covers wherever it stands higher
+function drawLake(ctx: Ctx, level: number, view: View): void {
+  const { h, scale, sx, sy } = view;
+  const top = sy(level);
+  // bright where it mirrors the haze, darker with depth
+  const fade = ctx.createLinearGradient(0, top, 0, top + 14 * scale);
+  fade.addColorStop(0, "#d09a45");
+  fade.addColorStop(1, "#6b4616");
+  ctx.fillStyle = fade;
+  ctx.fillRect(sx(-SPAN), top, 2 * SPAN * scale, h);
+  // glints lie flat on it, which tells it from ground
+  ctx.fillStyle = "rgba(255,232,180,0.45)";
+  for (const [x, depth, r] of SCATTER) {
+    if (shows(view, x)) ctx.fillRect(sx(x), top + ((depth - 1) / 3) * scale, 3 * r * scale, 1.5);
+  }
+  ctx.fillStyle = "#ffe2a8";
+  ctx.fillRect(sx(-SPAN), top, 2 * SPAN * scale, 2);
+}
+
+export function drawGround(ctx: Ctx, name: string, ground: number[], liquid: number | undefined, view: View): void {
+  const { h, scale, sx, sy } = view;
+  const look = LOOKS[name]!;
+  if (liquid !== undefined) drawLake(ctx, liquid, view);
+  const surface = () => ground.forEach((z, i) => ctx.lineTo(sx(-SPAN + (2 * SPAN * i) / (ground.length - 1)), sy(z)));
+  const top = sy(Math.max(...ground));
+  const fade = ctx.createLinearGradient(0, top, 0, top + 45 * scale);
+  fade.addColorStop(0, look.soil[0]);
+  fade.addColorStop(1, look.soil[1]);
+  ctx.save();
+  ctx.fillStyle = fade;
+  ctx.beginPath();
+  ctx.moveTo(sx(-SPAN), h);
+  surface();
+  ctx.lineTo(sx(SPAN), h);
+  ctx.fill();
+  ctx.clip();
+  ctx.lineWidth = Math.max(1, scale * 0.15);
+  for (const [x, depth, r] of SCATTER) {
+    if (shows(view, x)) look.detail(ctx, sx(x), sy(heightAt(ground, x) - depth), r * scale);
+  }
+  ctx.restore();
+  ctx.strokeStyle = look.rim;
+  ctx.lineWidth = Math.max(1.5, scale * 0.3);
+  ctx.beginPath();
+  surface();
+  ctx.stroke();
+}

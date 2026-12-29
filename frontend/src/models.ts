@@ -733,6 +733,7 @@ export interface DojoStore extends SettingsPanelState {
   toggleFullscreen(): void;
   exitFullscreen(): void;
   toggleMute(): void;
+  openLander(): Promise<void>;
   toggleAuto(): void;
   startGlobalSync(): void;
   stopGlobalSync(): void;

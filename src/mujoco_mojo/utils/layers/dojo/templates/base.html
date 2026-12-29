@@ -258,32 +258,8 @@
                     </button>
 
                     <!-- mute/unmute toggle button -->
-                    <button @click="$store.dojo.toggleMute()"
-                            class="btn-icon"
-                            :class="$store.dojo.isMuted ? 'btn-secondary' : 'btn-sound-on'"
-                            :title="$store.dojo.isMuted ? 'Unmute completion chime' : 'Mute completion chime'">
-                        <svg x-show="$store.dojo.isMuted"
-                             class="h-5 w-5"
-                             fill="none"
-                             stroke="currentColor"
-                             viewBox="0 0 24 24">
-                            <path stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="2"
-                                  d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
-                        </svg>
-                        <svg x-show="!$store.dojo.isMuted"
-                             x-cloak
-                             class="h-5 w-5"
-                             fill="none"
-                             stroke="currentColor"
-                             viewBox="0 0 24 24">
-                            <path stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="2"
-                                  d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                        </svg>
-                    </button>
+                    {% from "partials/_mute_button.html" import mute_button %}
+                    {{ mute_button("completion chime") }}
                     {% endif %}
 
                     {% if tour_page or tour_note %}
@@ -922,6 +898,30 @@
 
     {% include "partials/_settings_panel.html" %}
     {% include "partials/_changelog_modal.html" %}
+
+    <template id="lander-controls">
+        <div x-data
+             class="ml-auto flex items-center gap-2">
+            {% from "partials/_mute_button.html" import mute_button %}
+            <kbd>M</kbd>
+            {{ mute_button("game sound") }}
+            <kbd class="ml-2">Esc</kbd>
+            <button type="button"
+                    data-close
+                    class="btn-icon btn-secondary"
+                    title="Close">
+                <svg class="h-4 w-4"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2.5"
+                     viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+    </template>
 
 </body>
 

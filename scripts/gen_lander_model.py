@@ -1,0 +1,157 @@
+"""Generate the MuJoCo model of the Dojo's lander with Mojo, for the frontend to load into MuJoCo's WebAssembly build.
+
+Run from the repo root:
+
+    python scripts/gen_lander_model.py
+
+Writes:
+    frontend/src/lib/lander/model.generated.ts (the MJCF, and the sizes the frontend draws and judges it by)
+"""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import mujoco_mojo as mojo
+from mujoco_mojo.typing import ContactData
+
+ROOT = Path(__file__).parent.parent
+TS_OUT = ROOT / "frontend/src/lib/lander/model.generated.ts"
+
+STEP = 0.004
+SPAN = 200  # the world runs from -SPAN to SPAN, m
+SAMPLES = 201  # ground heights across the world
+RELIEF = 60  # tallest ground, m
+HALF_WIDTH, HALF_HEIGHT = 0.9, 1.1  # of the hull, m
+REST = 2.0  # from the lander's middle down to the soles of its feet, m
+FOOT = 1.3  # from the middle out to a foot, m
+FOOT_RADIUS = 0.25
+MASS, FOOT_MASS = 1000, 50
+
+
+def build() -> mojo.Mujoco:
+    """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded."""
+    field = mojo.HField(
+        name=(field_name := mojo.HFieldName("ground")),
+        nrow=2,
+        ncol=SAMPLES,
+        size=np.array((SPAN, 5, RELIEF, 1)),
+    )
+    ground = mojo.GeomHField(name=mojo.GeomName("ground"), hfield=field_name)
+    hull = mojo.GeomBox(
+        name=mojo.GeomName("hull"),
+        size=np.array((HALF_WIDTH, 0.8, HALF_HEIGHT)),
+        mass=MASS - 2 * FOOT_MASS,
+    )
+    left, right = (
+        mojo.GeomSphere(
+            name=mojo.GeomName(name),
+            size=FOOT_RADIUS,
+            pose=mojo.PoseQuat(pos=np.array((side * FOOT, 0, FOOT_RADIUS - REST))),
+            mass=FOOT_MASS,
+        )
+        for name, side in (("left", -1), ("right", 1))
+    )
+    engine = mojo.SiteSphere(
+        name=mojo.SiteName("engine"),
+        pose=mojo.PoseQuat(pos=np.array((0, 0, -HALF_HEIGHT))),
+    )
+    pitch = mojo.Joint(
+        name=mojo.JointName("pitch"),
+        type=mojo.JointType.HINGE,
+        axis=np.array((0, 1, 0)),
+    )
+    # the slides stop the lander at the ends of the world and at its ceiling
+    x = mojo.Joint(
+        name=mojo.JointName("x"),
+        type=mojo.JointType.SLIDE,
+        axis=np.array((1, 0, 0)),
+        range=np.array((3 - SPAN, SPAN - 3)),
+    )
+    z = mojo.Joint(
+        name=mojo.JointName("z"),
+        type=mojo.JointType.SLIDE,
+        axis=np.array((0, 0, 1)),
+        range=np.array((-10, 150)),
+    )
+
+    return mojo.Mujoco(
+        options=[mojo.Option(timestep=STEP, integrator=mojo.Integrator.IMPLICITFAST)],
+        assets=[mojo.Asset(hfields=[field])],
+        worldbody=mojo.WorldBody(
+            geoms=[ground],
+            bodies=[
+                mojo.Body(
+                    name=mojo.BodyName("lander"),
+                    joints=[x, z, pitch],
+                    geoms=[hull, left, right],
+                    sites=[engine],
+                )
+            ],
+        ),
+        actuators=[
+            mojo.Actuator(
+                generals=[
+                    mojo.ActuatorGeneral(
+                        name=mojo.ActuatorName("engine"),
+                        site=engine.name,
+                        gear=np.array((0, 0, 1, 0, 0, 0)),
+                    )
+                ],
+                motors=[
+                    mojo.ActuatorMotor(
+                        name=mojo.ActuatorName("wheel"), joint=pitch.name
+                    )
+                ],
+            )
+        ],
+        # read in this order: the hull, then each foot
+        sensors=[
+            mojo.Sensor(
+                contacts=[
+                    mojo.SensorContact(
+                        name=mojo.SensorName(str(geom.name)),
+                        geom1=ground.name,
+                        geom2=geom.name,
+                        data=(ContactData.FOUND,),
+                    )
+                    for geom in (hull, left, right)
+                ]
+            )
+        ],
+    )
+
+
+def generate() -> str:
+    """The text of the TypeScript file.
+
+    Returns:
+        str: the sizes and the model's XML as TypeScript constants.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        xml = build().write_xml(Path(folder) / "lander.xml")
+    return f"""// ============================================================
+// AUTO-GENERATED - do not edit manually.
+// Source: scripts/gen_lander_model.py
+// Regenerate: python scripts/gen_lander_model.py
+// ============================================================
+
+export const STEP = {STEP}; // s
+export const SPAN = {SPAN}; // the world runs from -SPAN to SPAN, m
+export const SAMPLES = {SAMPLES}; // ground heights across the world
+export const RELIEF = {RELIEF}; // tallest ground, m
+export const HALF = {{ width: {HALF_WIDTH}, height: {HALF_HEIGHT} }}; // of the hull, m
+export const REST = {REST:g}; // from the lander's middle down to the soles of its feet, m
+export const FOOT = {FOOT}; // from the middle out to a foot, m
+export const MASS = {MASS}; // kg
+
+export const MJCF = `{xml.strip()}`;
+"""
+
+
+if __name__ == "__main__":
+    TS_OUT.write_text(generate(), encoding="utf-8")
+    print(f"Written → {TS_OUT.relative_to(ROOT)}")

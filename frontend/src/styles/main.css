@@ -358,11 +358,12 @@ kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* a tooltip that lists shortcuts, the Signal Lab's menus, and a tour's card are there to be read, so their keys are
-   larger than the hint beside a box */
+/* a tooltip that lists shortcuts, the Signal Lab's menus, a tour's card, and the game's briefing are there to be read,
+   so their keys are larger than the hint beside a box */
 .tooltip-panel kbd,
 .lab-menu kbd,
-[data-tour-say] kbd {
+[data-tour-say] kbd,
+[data-game-keys] kbd {
   padding: 3px 6px;
   font-size: 0.8125rem;
 }

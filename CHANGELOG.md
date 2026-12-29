@@ -57,6 +57,7 @@
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
+- Added gravity to Dojo
 
 ### Changed
 
@@ -141,6 +142,7 @@
     - Another process can no longer read a half written settings or asset file
 - Reloaded applies the Studio `show_view_gizmo` setting
 - The type stub instructions cover all of MuJoCo Studio
+- An `HField` can be created
 
 ### Security
 

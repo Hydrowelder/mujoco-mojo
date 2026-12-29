@@ -589,6 +589,11 @@ document.addEventListener("alpine:init", () => {
       localStorage.setItem("mojo_muted", this.isMuted.toString());
     },
 
+    async openLander() {
+      // fetched only once someone finds it
+      (await import("./lib/lander/game")).openLander({ muted: () => this.isMuted, toggle: () => this.toggleMute() });
+    },
+
     toggleAuto() {
       this.isAutoRefresh = !this.isAutoRefresh;
       localStorage.setItem("mojo_auto", String(this.isAutoRefresh));

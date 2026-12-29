@@ -6,6 +6,10 @@
       "_preload-helper.js"
     ]
   },
+  "_chime.js": {
+    "file": "assets/chime.js",
+    "name": "chime"
+  },
   "_color-picker.js": {
     "file": "assets/color-picker.js",
     "name": "color-picker"
@@ -148,6 +152,17 @@
       "bridge.css"
     ]
   },
+  "src/lib/lander/game.ts": {
+    "file": "assets/game.js",
+    "name": "game",
+    "src": "src/lib/lander/game.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_chime.js",
+      "_theme-colors.js",
+      "_preload-helper.js"
+    ]
+  },
   "src/lib/mosaic/input-figure.ts": {
     "file": "assets/input-figure.js",
     "name": "input-figure",
@@ -222,6 +237,7 @@
     "imports": [
       "_theme-colors.js",
       "_plotly.js",
+      "_chime.js",
       "_fetch-timeout.js"
     ]
   },
@@ -281,7 +297,8 @@
       "_color-picker.js"
     ],
     "dynamicImports": [
-      "_tour.js"
+      "_tour.js",
+      "src/lib/lander/game.ts"
     ]
   },
   "src/styles/main.css": {
