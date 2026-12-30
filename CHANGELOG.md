@@ -15,6 +15,7 @@
     - A geom's `can_collide_with` tells whether its collision masks let it collide with another
     - `Color.random_between` picks a color between two or three others, the same one for the same `seed`
     - `<default>` classes are built with `Default` in `Mujoco.defaults`, and `Mujoco.from_xml` reads them
+    - `Mujoco.from_xml` follows `<include>`
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -146,6 +147,7 @@
     - A `FlexComp` no longer writes `flatskin="false"` unless you set it
     - A single number for a field such as a flex's `yield` no longer crashes when the XML is written
     - An actuator's `actdim` and a set `actuatorgroupdisable` are written in a form MuJoCo accepts
+    - A `FlexComp`'s `origin="0 0 0"` is written when you set it, as a 3D mesh flexcomp needs
 - Files
     - Trials no longer overwrite each other's files in the shared `assets` folder
     - Another process can no longer read a half written settings or asset file

@@ -38,6 +38,7 @@ from mujoco_mojo.mjcf.mujoco_attr.tendon import Tendon
 from mujoco_mojo.mjcf.mujoco_attr.visual import Visual
 from mujoco_mojo.mjcf.pose import PoseQuat
 from mujoco_mojo.mjcf.pose_context import HasPose, PoseContext
+from mujoco_mojo.mjcf.xml_include import expand_includes
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.mjcf.xml_reader import read_xml
 from mujoco_mojo.typing import Angle, EulerSeq, KeyName, ModelName
@@ -427,15 +428,17 @@ class Mujoco(XMLModel):
 
         `<default>` classes are kept, so an element holds only what the XML sets on it. Reading a value it takes from its class gives MuJoCo's built-in one.
 
+        An `<include>` is replaced by what its file holds, found the way MuJoCo finds it, so the model is written back as one file.
+
         Args:
             source: The XML text if it is a `str`, or the file to read if it is a `Path`.
-            strict: Whether an element or attribute that Mojo has no model for (`custom` and `include`, for instance) raises. With `strict=False` it is dropped and a warning is logged.
+            strict: Whether an element or attribute that Mojo has no model for (`custom`, for instance) raises. With `strict=False` it is dropped and a warning is logged.
 
         Returns:
             The model.
 
         Raises:
-            ValueError: If the XML is not well formed, is not a `mujoco` element, or in strict mode has something Mojo cannot read. The message lists everything.
+            ValueError: If the XML is not well formed, is not a `mujoco` element, includes a file that cannot be read, or in strict mode has something Mojo cannot read. The message lists everything.
 
         """
         base: Path | None = None
@@ -452,6 +455,7 @@ class Mujoco(XMLModel):
             logger.error(msg)
             raise ValueError(msg) from error
 
+        expand_includes(root, source if isinstance(source, Path) else None)
         angle = _compiler_setting(root, "angle")
         eulerseq = _compiler_setting(root, "eulerseq")
         model = read_xml(

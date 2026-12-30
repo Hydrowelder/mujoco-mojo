@@ -685,6 +685,127 @@ def test_disabled_actuator_groups_are_written_as_a_list() -> None:
     assert 'actuatorgroupdisable="0 2"' in written(Mujoco.from_xml(xml, strict=True))
 
 
+def write_files(folder: Path, files: dict[str, str]) -> Path:
+    """Writes each XML file under `folder`, and gives the path of `model.xml`."""
+    for name, text in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return folder / "model.xml"
+
+
+# `arm.xml` is found beside the model, and `hand.xml` only beside `arm.xml`
+INCLUDING = {
+    "model.xml": """
+        <mujoco>
+          <include file="parts/options.xml"/>
+          <worldbody>
+            <body><include file="parts/arm.xml"/></body>
+          </worldbody>
+        </mujoco>
+    """,
+    "parts/options.xml": '<mujocoinclude><compiler angle="radian"/><default><geom size="0.2"/></default></mujocoinclude>',
+    "parts/arm.xml": '<mujoco><joint name="j"/><geom euler="0 0 1.5" type="box" size="1 2 3"/><include file="hand.xml"/></mujoco>',
+    "parts/hand.xml": '<mujoco><body pos="0 0 1"><geom/></body></mujoco>',
+}
+
+
+def test_included_files_take_the_place_of_their_include(tmp_path: Path) -> None:
+    path = write_files(tmp_path, INCLUDING)
+
+    model = Mujoco.from_xml(path, strict=True)
+
+    assert compiled(model.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_path(str(path))
+    )
+    assert "<include" not in written(model)
+
+
+def test_an_asset_is_found_beside_the_included_file_that_names_it(
+    tmp_path: Path,
+) -> None:
+    path = write_files(
+        tmp_path,
+        {
+            "model.xml": '<mujoco><include file="parts/assets.xml"/></mujoco>',
+            "parts/assets.xml": '<mujoco><asset><mesh name="near" file="near.stl"/><mesh name="far" file="far.stl"/></asset></mujoco>',
+            "parts/near.stl": "",
+        },
+    )
+
+    meshes = Mujoco.from_xml(path).assets[0].meshes
+
+    assert isinstance(meshes[0], Mesh)
+    assert meshes[0].file == tmp_path / "parts" / "near.stl"
+    # a file that is not there is completed as any other is
+    assert isinstance(meshes[1], Mesh)
+    assert meshes[1].file == tmp_path / "far.stl"
+
+
+def test_the_includes_of_xml_text_are_found_from_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_files(tmp_path, {"sphere.xml": '<mujoco><geom size="1"/></mujoco>'})
+    monkeypatch.chdir(tmp_path)
+
+    model = Mujoco.from_xml(
+        '<mujoco><worldbody><include file="sphere.xml"/></worldbody></mujoco>'
+    )
+
+    assert model.worldbody is not None
+    assert len(model.worldbody.geoms) == 1
+
+
+@pytest.mark.parametrize(
+    ("include", "part", "message"),
+    [
+        pytest.param("<include/>", "", "takes a file", id="no-file"),
+        pytest.param(
+            '<include file="part.xml"><geom/></include>',
+            "<mujoco/>",
+            "takes a file and nothing else",
+            id="children",
+        ),
+        pytest.param(
+            '<include file="gone.xml"/>', "<mujoco/>", "was not found", id="missing"
+        ),
+        pytest.param(
+            '<include file="part.xml"/>', "<mujoco/>", "holds no elements", id="empty"
+        ),
+        pytest.param(
+            '<include file="part.xml"/>', "<mujoco>", "not well formed", id="broken"
+        ),
+        pytest.param(
+            '<include file="part.xml"/><include file="part.xml"/>',
+            "<mujoco><option/></mujoco>",
+            "included more than once",
+            id="twice",
+        ),
+        pytest.param(
+            '<include file="part.xml"/>',
+            '<mujoco><include file="model.xml"/></mujoco>',
+            "included more than once",
+            id="itself",
+        ),
+    ],
+)
+def test_an_include_mujoco_refuses_is_refused(
+    tmp_path: Path, include: str, part: str, message: str
+) -> None:
+    path = write_files(
+        tmp_path, {"model.xml": f"<mujoco>{include}</mujoco>", "part.xml": part}
+    )
+
+    with pytest.raises(ValueError, match=message):
+        Mujoco.from_xml(path, strict=False)
+
+
+def test_a_flexcomps_origin_is_written_even_at_zero() -> None:
+    xml = '<mujoco><worldbody><flexcomp name="f" type="mesh" file="cap.obj" dim="3" origin="0 0 0"/></worldbody></mujoco>'
+
+    assert 'origin="0.0 0.0 0.0"' in written(Mujoco.from_xml(xml, strict=True))
+
+
 def test_text_has_no_folder_so_its_relative_paths_stay_as_written() -> None:
     mesh = (
         Mujoco.from_xml(

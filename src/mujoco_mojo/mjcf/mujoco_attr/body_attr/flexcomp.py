@@ -244,7 +244,7 @@ class FlexComp(XMLModel):
 
     Directly passed through to the automatically-generated flex object and have the same meaning."""
 
-    origin: Vec3 = np.asarray((0, 0, 0))
+    origin: Vec3 | None = None
     """The origin of the flexcomp. Used for generating a volumetric mesh from an OBJ surface mesh. Each surface triangle is connected to the origin to create a tetrahedron, so the resulting volumetric mesh is guaranteed to be well-formed only for convex shapes."""
 
     contacts: list[FlexCompContact] = Field(
