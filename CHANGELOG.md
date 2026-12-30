@@ -6,6 +6,7 @@
 
 ### Added
 
+- Full MJCF coverage: every element of MuJoCo's schema has a class, and `Mujoco.from_xml` reads them, following `<include>`
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - Function paths
     - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
@@ -15,7 +16,6 @@
     - A geom's `can_collide_with` tells whether its collision masks let it collide with another
     - `Color.random_between` picks a color between two or three others, the same one for the same `seed`
     - `<default>` classes are built with `Default` in `Mujoco.defaults`, and `Mujoco.from_xml` reads them
-    - `Mujoco.from_xml` follows `<include>`
     - `Replicate` repeats what it holds with a growing offset and rotation
     - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
     - A body, frame, or replicate takes `child_order`, the order to write its children in

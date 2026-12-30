@@ -1,6 +1,6 @@
 """!!! failure "Not Implemented" The Include class is not implemented.
 
-There is no plan to implement as its functionality is duplicated by Attach and that of Python itself. Its functionality within the Mujoco class is not implemented.
+`Mujoco.from_xml` follows `<include>`, so there is nothing to build: in Python, a model is assembled with `Attach` or with Python itself.
 """
 
 from __future__ import annotations
@@ -30,6 +30,6 @@ class Include(XMLModel):
 
 
 # the class above is here for the reference to document, and cannot be imported
-msg = "The Include class is not implemented. There is no plan to implement as its functionality is duplicated by Attach and that of Python itself. Please contact a MuJoCo Mojo developer."
+msg = "The Include class is not implemented. `Mujoco.from_xml` follows <include>, and in Python a model is assembled with Attach or with Python itself."
 logger.error(msg)
 raise NotImplementedError(msg)
