@@ -39,6 +39,10 @@ class _Context:
     angle: Angle
     eulerseq: EulerSeq
     problems: list[str] = field(default_factory=list)
+    classes: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
+    """What each default class gives each tag, inherited values included."""
+    childclass: str = "main"
+    """The class of an element that names none, where the one being read is."""
 
 
 @dataclass(frozen=True)
@@ -257,6 +261,45 @@ def _runs(cls: type[XMLModel], element: Element) -> list[Element]:
     return runs
 
 
+def _add_classes(
+    element: Element, parent: dict[str, dict[str, str]], ctx: _Context
+) -> None:
+    """Records what a `<default>` element and the ones nested in it give."""
+    given = {tag: dict(attrs) for tag, attrs in parent.items()}
+    for child in element:
+        if child.tag != "default":
+            given.setdefault(child.tag, {}).update(child.attrib)
+    ctx.classes[element.get("class", "main")] = given
+    for child in element.iterfind("default"):
+        _add_classes(child, given, ctx)
+
+
+def _with_class(cls: type[XMLModel], element: Element, ctx: _Context) -> Element:
+    """`element` with what reading it needs from its default class."""
+    name = element.get("class", ctx.childclass)
+    given = ctx.classes.get(name, {}).get(element.tag)
+    if cls._in_default or not given:
+        return element
+
+    attrs = dict(element.attrib)
+    variant = cls.xml_variant_attribute
+    if variant is not None and variant in given:
+        attrs.setdefault(variant, given[variant])
+    # a value the element cannot be without stays with the class, which it then has to name
+    if any(
+        len(given[key].split()) > len(attrs.get(key, "").split())
+        for key in cls.xml_class_supplied
+        if key in given
+    ):
+        attrs.setdefault("class", name)
+
+    if attrs == element.attrib:
+        return element
+    out = Element(element.tag, attrs)
+    out.extend(element)
+    return out
+
+
 def _read(
     cls: type[XMLModel],
     element: Element,
@@ -280,6 +323,8 @@ def _read(
         if slot is None:
             ctx.problems.append(f"{child_path}: unsupported element")
             continue
+        # the members of a union say the same about what they take from a class
+        child = _with_class(slot.members[0], child, ctx)
         try:
             member = _variant(slot.members, slot.discriminator, child.attrib)
         except ValueError as error:
@@ -292,6 +337,8 @@ def _read(
             else [child]
         )
         counts: Counter[str] = Counter()
+        outer = ctx.childclass
+        ctx.childclass = child.get("childclass", outer)
         for run in runs:
             value = _read(member, run, ctx, child_path, counts)
             if slot.discriminator is not None:
@@ -306,6 +353,7 @@ def _read(
                 _merge(out[slot.field], value, ctx, child_path)
             else:
                 ctx.problems.append(f"{child_path}: only one is allowed")
+        ctx.childclass = outer
     return out
 
 
@@ -337,7 +385,7 @@ def read_xml[T: XMLModel](
         root: The element to read.
         angle: The unit of the angles in the XML, which is the compiler's `angle`.
         eulerseq: The Euler sequence of the angles in the XML, which is the compiler's `eulerseq`.
-        strict: Whether an element or attribute that no model holds (a `default` element, say) raises. Left as it is, `strict=False` drops it and logs a warning.
+        strict: Whether an element or attribute that no model holds (a `custom` element, say) raises. Left as it is, `strict=False` drops it and logs a warning.
 
     Returns:
         The model.
@@ -352,6 +400,9 @@ def read_xml[T: XMLModel](
         raise ValueError(msg)
 
     ctx = _Context(angle=angle, eulerseq=eulerseq)
+    # MuJoCo reads every class first, wherever its `<default>` is
+    for element in root.iterfind("default"):
+        _add_classes(element, ctx.classes.get("main", {}), ctx)
     data = _read(cls, root, ctx, root.tag)
     if ctx.problems:
         if strict:

@@ -1,8 +1,7 @@
 # schema-only directives with no corresponding MJCF element to implement (mojo's
-# `mjcf.py` deliberately doesn't implement <default>/<custom> classes; the rest are
-# RST/compiler-internal constructs with no user-facing element of their own)
+# `mjcf.py` deliberately doesn't implement <custom>; the rest are RST/compiler-internal
+# constructs with no user-facing element of their own)
 unimplemented:custom
-unimplemented:default
 unimplemented:element
 unimplemented:numeric
 unimplemented:replicate

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Any, Self
 from xml.etree.ElementTree import Element, ParseError
 
 import mujoco
 import numpy as np
 from defusedxml import ElementTree
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 import mujoco_mojo.utils.utils as utils
 from mujoco_mojo.mj_state import MjState
@@ -24,6 +24,7 @@ from mujoco_mojo.mjcf.mujoco_attr.body import Body, WorldBody
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import AnyGeom, GeomMesh
 from mujoco_mojo.mjcf.mujoco_attr.compiler import Compiler
 from mujoco_mojo.mjcf.mujoco_attr.contact import Contact
+from mujoco_mojo.mjcf.mujoco_attr.default import Default
 from mujoco_mojo.mjcf.mujoco_attr.deformable import Deformable
 from mujoco_mojo.mjcf.mujoco_attr.equality import Equality
 from mujoco_mojo.mjcf.mujoco_attr.keyframe import Keyframe
@@ -114,6 +115,21 @@ def _with_compiler_dir(path: Path, directory: Path | None, strippath: bool) -> P
     return directory / path
 
 
+def _drop_unset(value: object, data: Any) -> None:
+    """Removes from `data`, the dump of `value`, every field that was left alone."""
+    if isinstance(value, XMLModel):
+        for name in type(value).model_fields:
+            if name not in data:
+                continue
+            if value._is_unset(name):
+                del data[name]
+            else:
+                _drop_unset(value.__dict__[name], data[name])
+    elif isinstance(value, list):
+        for item, dumped in zip(value, data, strict=False):
+            _drop_unset(item, dumped)
+
+
 class Mujoco(XMLModel):
     """The unique top-level element, identifying the XML file as an MJCF model file."""
 
@@ -125,6 +141,7 @@ class Mujoco(XMLModel):
         "compilers",
         "sizes",
         "statistics",
+        "defaults",
         "assets",
         "worldbody",
         "deformables",
@@ -135,7 +152,6 @@ class Mujoco(XMLModel):
         "sensors",
         "keyframes",
         "visuals",
-        # "defaults",
         # "customs",
         "extensions",
     )
@@ -227,13 +243,13 @@ class Mujoco(XMLModel):
     )
     """Visual definition grouping."""
 
-    # the following two are not planned for implementation
-    # defaults: list[Default] = Field(
-    #     default_factory=list,
-    #     exclude_if=is_empty_list,
-    # )
-    # """Default definition grouping."""
+    defaults: list[Default] = Field(
+        default_factory=list,
+        exclude_if=is_empty_list,
+    )
+    """Default classes, which give elements the values they do not set themselves."""
 
+    # not planned for implementation
     # customs: list[Custom] = Field(
     #     default_factory=list,
     #     exclude_if=is_empty_list,
@@ -251,6 +267,29 @@ class Mujoco(XMLModel):
         exclude_if=is_empty_list,
     )
     """Shared libraries (`.so`, `.dll`, or `.dylib`) that provide the engine plugins this model names. Mojo only, so they are not written to the XML. A trial records each one's checksum in `plugins.json`. They are loaded by `load_plugin_libraries`, or when the model is compiled if the `general.load_plugin_libraries` setting is on."""
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        """Saves a model with default classes without what it left alone, which reading it back would otherwise count as set, so that it overrode its class."""
+        data = handler(self)
+        if self.defaults:
+            _drop_unset(self, data)
+        return data
+
+    def to_xml(
+        self,
+        compiler_degrees: Angle,
+        compiler_eulerseq: EulerSeq,
+        exclude_default: bool = True,
+        keep_set: bool = False,
+    ) -> Element:
+        """The model as an XML element."""
+        return super().to_xml(
+            compiler_degrees=compiler_degrees,
+            compiler_eulerseq=compiler_eulerseq,
+            exclude_default=exclude_default,
+            keep_set=keep_set or bool(self.defaults),
+        )
 
     def load_plugin_libraries(self) -> None:
         """Loads the libraries in `plugin_libraries` into MuJoCo, so the model can be compiled with the plugins they provide.
@@ -386,9 +425,11 @@ class Mujoco(XMLModel):
 
         `actuator`, `sensor`, `tendon`, and `equality` keep the order of the XML, so their ids, `ctrl`, and `sensordata` match it. A section that mixes kinds is read as several, so `actuators[0]` may hold only the first of them. Elsewhere elements are grouped by kind, so the order of different kinds within a `body` is not kept, which changes ids.
 
+        `<default>` classes are kept, so an element holds only what the XML sets on it. Reading a value it takes from its class gives MuJoCo's built-in one.
+
         Args:
             source: The XML text if it is a `str`, or the file to read if it is a `Path`.
-            strict: Whether an element or attribute that Mojo has no model for (`default`, `custom` and `include`, for instance) raises. With `strict=False` it is dropped and a warning is logged, and what the dropped element set (the values of a `default` class) is lost.
+            strict: Whether an element or attribute that Mojo has no model for (`custom` and `include`, for instance) raises. With `strict=False` it is dropped and a warning is logged.
 
         Returns:
             The model.

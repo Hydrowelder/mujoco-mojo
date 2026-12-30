@@ -59,5 +59,5 @@ def test_what_mojo_leaves_out_is_listed_as_not_implemented(
     lines = [line.strip() for line in generator.render().splitlines()]
 
     assert "- Not implemented" in lines
-    assert "- [ ] default" in lines
+    assert "- [ ] custom" in lines
     assert f"- [ ] custom/{JOINER}numeric" in lines

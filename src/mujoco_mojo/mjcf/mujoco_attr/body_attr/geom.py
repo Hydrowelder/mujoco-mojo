@@ -134,6 +134,12 @@ class GeomBase(XMLModel, ABC):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_GEOM
 
+    xml_variant_attribute = "type"
+    """A default class may give the type, which decides the kind of geom."""
+
+    xml_class_supplied = ("size", "fromto", "mesh", "hfield")
+    """What a default class may give that a geom needs."""
+
     name: GeomName | None = None
     """Name of the geom."""
 
@@ -475,11 +481,17 @@ class GeomPlane(GeomBase):
     The `plane` type defines a plane which is infinite for collision detection purposes. It can only be attached to the world body or static children of the world. The plane passes through a point specified via the pos attribute. It is normal to the Z axis of the geom's local frame. The +Z direction corresponds to empty space. Thus the position and orientation defaults of (0,0,0) and (1,0,0,0) would create a ground plane at Z=0 elevation, with +Z being the vertical direction in the world (which is MuJoCo's convention). Since the plane is infinite, it could have been defined using any other point in the plane. The specified position however has additional meaning with regard to rendering. If either of the first two size parameters are positive, the plane is rendered as a rectangle of finite size (in the positive dimensions). This rectangle is centered at the specified position. Three size parameters are required. The first two specify the half- size of the rectangle along the X and Y axes. The third size parameter is unusual: it specifies the spacing between the grid subdivisions of the plane for rendering purposes. The subdivisions are revealed in wireframe rendering mode, but in general they should not be used to paint a grid over the ground plane (textures should be used for that purpose). Instead their role is to improve lighting and shadows, similar to the subdivisions used to render boxes. When planes are viewed from the back, the are automatically made semi-transparent. Planes and the +Z faces of boxes are the only surfaces that can show reflections, if the material applied to the geom has positive reflection. To render an infinite plane, set the first two size parameters to zero.
     """
 
-    size: Vec3
+    size: Vec3 | None = None
     """X half-size; Y half-size; spacing between square grid lines for rendering. If either the X or Y half-size is 0, the plane is rendered as infinite in the dimension(s) with 0 size.
 
     Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes.
     """
+
+    @model_validator(mode="after")
+    def require_size(self) -> Self:
+        """Requires a size, unless a default class may give it."""
+        self._require("size")
+        return self
 
 
 class GeomHField(GeomBase):
@@ -503,8 +515,14 @@ class GeomHField(GeomBase):
     size: PartialVec3 | None = None
     """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
 
-    hfield: HFieldName
+    hfield: HFieldName | None = None
     """This attribute must be specified if and only if the geom type is "hfield". It references the height field asset to be instantiated at the position and orientation of the geom frame."""
+
+    @model_validator(mode="after")
+    def require_hfield(self) -> Self:
+        """Requires a height field, unless a default class may give it."""
+        self._require("hfield")
+        return self
 
 
 class _FittableGeom(GeomBase, ABC):
@@ -520,10 +538,10 @@ class _FittableGeom(GeomBase, ABC):
     @model_validator(mode="after")
     def require_size_or_mesh(self) -> Self:
         """Requires every number of `size`, unless `fromto` or a fitted mesh supplies them."""
-        if self.mesh is not None:
+        if self.mesh is not None or self._inherits:
             return self
         if self.size is None:
-            msg = f"A {type(self).__name__} needs a size, or a mesh to fit."
+            msg = f"A {type(self).__name__} needs a size, a mesh to fit, or a `class_` that gives one."
             logger.error(msg)
             raise ValueError(msg)
         given = np.size(self.size)
@@ -704,8 +722,14 @@ class GeomMesh(GeomBase, ProximityMixin):
     size: PartialVec3 | None = None
     """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
 
-    mesh: MeshName
+    mesh: MeshName | None = None
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
+
+    @model_validator(mode="after")
+    def require_mesh(self) -> Self:
+        """Requires a mesh, unless a default class may give it."""
+        self._require("mesh")
+        return self
 
     def _mesh_dataid(self, mj_model: mujoco.MjModel) -> int:
         return int(mj_model.geom_dataid[self.get_id(mj_model)])
@@ -763,8 +787,14 @@ class GeomSDF(GeomBase):
     size: PartialVec3 | None = None
     """Geom size parameters. The number of required parameters and their meaning depends on the geom type as documented under the type attribute. Here we only provide a summary. All required size parameters must be positive; the internal defaults correspond to invalid settings. Note that when a non-mesh geom type references a mesh, a geometric primitive of that type is fitted to the mesh. In that case the sizes are obtained from the mesh, and the geom size parameters are ignored. Thus the number and description of required size parameters in the table below only apply to geoms that do not reference meshes."""
 
-    mesh: MeshName
+    mesh: MeshName | None = None
     """If the geom type is "mesh", this attribute is required. It references the mesh asset to be instantiated. This attribute can also be specified if the geom type corresponds to a geometric primitive, namely one of "sphere", "capsule", "cylinder", "ellipsoid", "box". In that case the primitive is automatically fitted to the mesh asset referenced here. The fitting procedure uses either the equivalent inertia box or the axis-aligned bounding box of the mesh, as determined by the attribute fitaabb of compiler. The resulting size of the fitted geom is usually what one would expect, but if not, it can be further adjusted with the fitscale attribute below. In the compiled mjModel the geom is represented as a regular geom of the specified primitive type, and there is no reference to the mesh used for fitting."""
+
+    @model_validator(mode="after")
+    def require_mesh(self) -> Self:
+        """Requires a mesh, unless a default class may give it."""
+        self._require("mesh")
+        return self
 
 
 AnyGeom = Annotated[

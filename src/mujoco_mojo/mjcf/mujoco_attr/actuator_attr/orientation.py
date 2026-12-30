@@ -165,6 +165,9 @@ class ActuatorOrientation(ActuatorBase):
     @model_validator(mode="after")
     def validate_transmission(self) -> Self:
         """Requires exactly one of `joint` or `site`."""
+        if self._in_default:
+            return self
+
         if sum(v is not None for v in (self.joint, self.site)) != 1:
             msg = "Exactly one of joint or site must be specified."
             logger.error(msg)

@@ -82,6 +82,9 @@ class ActuatorDCMotor(ActuatorAudibleBase):
     lugre: PartialVec5 = np.array((0, 0, 0, 0, 0))
     """LuGre friction, defined as `lugre` = "`stiffness`, `damping`, `coulomb` static stribeck" (N·m/rad, N·m·s/rad, N·m, N·m, rad/s). Disabled when `stiffness = 0` (the default). Adds one activation variable for bristle deflection. Note that the viscous damping coefficient `sigma_2` is not part of the lugre attribute and should be added to the standard actuator damping attribute. (see tech note, Sections 1.4 and 2.4)"""
 
+    xml_class_supplied = ("motorconst", "resistance", "nominal", "input")
+    """What a default class may give that defines the motor and its inputs."""
+
     input: tuple[ActuatorInput, ...] = (ActuatorInput.VOLTAGE,)
     """Input signature: a space-separated subset of the tokens "pos", "vel", "ff" and "voltage", required in this canonical order. The `pos` and `vel` inputs are setpoints for the on-board controller, and `ff` is a torque feedforward added to its output, as for pid/input. The `voltage` input is different in kind: it is the raw terminal voltage of the physical device, applied downstream of the controller and its Vmax clamp. `input="voltage"` (the default) is the plain voltage-commanded motor. Absent setpoint inputs are fixed at zero. The keyword "none" selects the empty signature: the actuator has no control inputs and is purely passive, useful for modeling friction and cogging as passive joint forces. The terminal voltage is zero, so back-EMF drives current through the (shorted) motor and brakes the joint; setting motorconst to zero disables the electrical branch (resistance must still be positive). (see tech note, Section 2.5)"""
 
@@ -92,7 +95,9 @@ class ActuatorDCMotor(ActuatorAudibleBase):
     def validate_motor_definition(self) -> Self:
         """Enforce Section 2.1 of the tech note: at least one of resistance, motorconst, or nominal is required to derive the motor properties."""
         # Check if all three are their default None state
-        if all(v is None for v in (self.resistance, self.motorconst, self.nominal)):
+        if not self._inherits and all(
+            v is None for v in (self.resistance, self.motorconst, self.nominal)
+        ):
             msg = "DC Motor requires an electromechanical definition. Provide at least one of: 'resistance', 'motorconst', or 'nominal'."
             logger.error(msg)
             raise ValueError(msg)
@@ -125,12 +130,19 @@ class ActuatorDCMotor(ActuatorAudibleBase):
             ActuatorInput.FF,
             ActuatorInput.VOLTAGE,
         ]
-        self.input = tuple(sorted(_input, key=order.index))
+        ordered = tuple(sorted(_input, key=order.index))
+        # assigning marks it as set, which would override a default class
+        if ordered != self.input:
+            self.input = ordered
         return self
 
     @model_validator(mode="after")
     def validate_controller_gains(self) -> Self:
         """Enforce Section 2.5 of the tech note: the integrator requires the pos input, and any nonzero controller gain requires a controller-type input plus a resolvable motor constant."""
+        # a default class may give the input or the motor constant
+        if self._inherits:
+            return self
+
         # a gain left out is 0
         kp, ki, kd = (*self.controller[:3], 0, 0)[:3]
 

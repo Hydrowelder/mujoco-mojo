@@ -71,13 +71,9 @@ def merge_elements_by_tag(schema: Schema) -> dict[str, Element]:
     Mirrors `check_mjcf_spec_coverage.merge_by_bare_name`'s permissive merge for the RST spec, and for the same reason: several schema elements share a tag by design (e.g. `equality_joint`/`fixed_joint` both render as `<joint>` in different contexts).
 
     `default_*`-named elements (e.g. `default_equality (xml=equality)`, `default_tendon
-    (xml=tendon)`) are excluded entirely: these describe `<default>`-class attribute bundles, a
-    MuJoCo feature mojo deliberately does not implement (see the commented-out `Default`/`Custom`
-    fields in `mjcf/mujoco.py`). Without this exclusion, a bare container element like `equality`
-    or `tendon` (zero attributes of its own) gets merged with its `default_*` counterpart's full
-    attribute list, producing "missing attribute" findings for fields mojo was never going to add
-    to the container class in the first place -- confirmed as the cause of exactly that false
-    positive on both `equality` and `tendon`.
+    (xml=tendon)`) are excluded entirely: these describe the entries of a `<default>` class, which
+    share a tag with a section but none of its attributes. Merging them would report those
+    attributes as missing from the `equality` and `tendon` containers.
 
     Returns:
         The merged elements, by XML tag.
@@ -104,7 +100,7 @@ def merge_elements_by_tag(schema: Schema) -> dict[str, Element]:
 def schema_child_pairs(schema: Schema, skip_tags: set[str]) -> set[tuple[str, str]]:
     """Every (parent tag, child tag) nesting the schema declares, from each element's own `child` entries (a child entry names a declaration, which is resolved to its XML tag).
 
-    The `worldbody`, `frame`, and `replicate` elements are not merged with the `body` grammar they alias: the schema says their own child lists record what actually compiles. `default*` elements are skipped because mojo does not implement `<default>`, and so is any pair involving a tag in `skip_tags` (the elements the ignore file lists as intentionally unimplemented).
+    The `worldbody`, `frame`, and `replicate` elements are not merged with the `body` grammar they alias: the schema says their own child lists record what actually compiles. A `default_*` declaration only counts as a child, since as a parent its tag would collide with the section's. Skipped too is any pair involving a tag in `skip_tags` (the elements the ignore file lists as intentionally unimplemented).
 
     Returns:
         The pairs.
@@ -117,12 +113,10 @@ def schema_child_pairs(schema: Schema, skip_tags: set[str]) -> set[tuple[str, st
 
     pairs: set[tuple[str, str]] = set()
     for element in schema.elements.values():
-        if element.name.startswith("default"):
+        if element.name.startswith("default_"):
             continue
         parent = element.xml_tag or element.name
         for child in element.children:
-            if child.name.startswith("default"):
-                continue
             child_tag = tag_of(child.name)
             if parent in skip_tags or child_tag in skip_tags:
                 continue

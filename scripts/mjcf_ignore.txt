@@ -26,7 +26,6 @@
 
 # RST-only directives with no corresponding MJCF element to implement
 unimplemented:custom
-unimplemented:default
 unimplemented:element
 unimplemented:include
 unimplemented:numeric
@@ -56,11 +55,9 @@ default_mismatch:general.gainprm
 default_mismatch:general.biasprm
 
 # bare "geom" tag name is shared by body/geom, spatial/geom, and
-# default/geom in the spec; `size`/`hfield`/`mesh` required-ness differs by which one
-# is actually being merged here
+# default/geom in the spec; `size` required-ness differs by which one is actually
+# being merged here
 default_mismatch:geom.size
-default_mismatch:geom.hfield
-default_mismatch:geom.mesh
 
 # the spec writes the `yield` default as the single value "0", but mojo always gives both the stretching
 # and bending thresholds, and "0 0" is the same thing

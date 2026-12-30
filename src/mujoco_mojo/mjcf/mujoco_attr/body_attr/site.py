@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from abc import ABC
 from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast
 
 import mujoco
 import numpy as np
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.pose import AnyPose, PoseQuat
@@ -101,6 +101,12 @@ class SiteBase(XMLModel, ABC):
     tag = "site"
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SITE
+
+    xml_variant_attribute = "type"
+    """A default class may give the type, which decides the kind of site."""
+
+    xml_class_supplied = ("size", "fromto", "mesh")
+    """What a default class may give that a site needs."""
 
     name: SiteName | None = None
     """Name of the site."""
@@ -797,9 +803,15 @@ class SiteMesh(SiteBase, ProximityMixin):
     type: Literal[GeomType.MESH] = GeomType.MESH
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors."""
 
-    mesh: MeshName
+    mesh: MeshName | None = None
     """Mesh asset name.
     """
+
+    @model_validator(mode="after")
+    def require_mesh(self) -> Self:
+        """Requires a mesh, unless a default class may give it."""
+        self._require("mesh")
+        return self
 
     def _mesh_dataid(self, mj_model: mujoco.MjModel) -> int:
         return int(mj_model.site_dataid[self.get_id(mj_model)])

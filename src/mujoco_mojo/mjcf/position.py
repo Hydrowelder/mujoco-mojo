@@ -26,9 +26,11 @@ class Pos(XMLModel):
     pos: Vec3 = np.array((0, 0, 0))
     """Position (in (x, y, z))"""
 
-    def __init__(self, pos: Vec3 = np.array((0, 0, 0)), **kwargs: Any) -> None:
+    def __init__(self, pos: Vec3 | None = None, **kwargs: Any) -> None:
         """Allows positional construction, e.g. `Pos(my_vec)` instead of `Pos(pos=my_vec)`."""
-        kwargs["pos"] = pos
+        # passing the default on would mark it as set, and a default class could then not give it
+        if pos is not None:
+            kwargs["pos"] = pos
         super().__init__(**kwargs)
 
     def with_pos(self, pos: Pos | Vec3 | list[float] | tuple[float, ...]) -> Self:

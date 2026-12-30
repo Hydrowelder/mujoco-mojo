@@ -86,7 +86,7 @@ class Light(XMLModel):
     active: bool = True
     """The light is active if this attribute is "true". This can be used at runtime to turn lights on and off."""
 
-    pos: Pos = Pos(pos=np.array((0, 0, 0)))
+    pos: Pos = Pos()
     """Position of the light. This attribute only affects the rendering for spotlights, but it should also be defined for directional lights because we render the cameras as decorative elements."""
 
     dir: Vec3 = np.array((0, 0, -1))

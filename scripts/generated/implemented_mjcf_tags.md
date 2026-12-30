@@ -7,6 +7,36 @@
         - [x] compiler/⁠lengthrange
     - [x] size
     - [x] statistic
+    - [x] default
+        - [x] default/⁠mesh
+        - [x] default/⁠texture
+        - [x] default/⁠material
+            - [x] material/⁠layer
+        - [x] default/⁠joint
+        - [x] default/⁠geom
+        - [x] default/⁠site
+        - [x] default/⁠camera
+        - [x] default/⁠light
+        - [x] default/⁠flex
+            - [x] flex/⁠contact
+            - [x] flex/⁠edge
+            - [x] flex/⁠elasticity
+        - [x] default/⁠pair
+        - [x] default/⁠equality
+        - [x] default/⁠tendon
+        - [x] default/⁠general
+        - [x] default/⁠motor
+        - [x] default/⁠position
+        - [x] default/⁠velocity
+        - [x] default/⁠intvelocity
+        - [x] default/⁠pid
+        - [x] default/⁠orientation
+        - [x] default/⁠damper
+        - [x] default/⁠cylinder
+        - [x] default/⁠muscle
+        - [x] default/⁠adhesion
+        - [x] default/⁠dcmotor
+        - [x] default/⁠default
     - [x] asset
         - [x] asset/⁠mesh
             - [x] mesh/⁠plugin
@@ -166,5 +196,4 @@
         - [ ] custom/⁠text
         - [ ] custom/⁠tuple
             - [ ] tuple/⁠element
-    - [ ] default
     - [ ] replicate

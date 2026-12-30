@@ -207,8 +207,8 @@ class MeshBase(XMLModel, ABC):
                 raise ValueError(msg)
             return self
 
-        # a plugin makes the geometry, so neither is needed (MuJoCo accepts a vertex beside one)
-        if getattr(self, "plugin", None) is not None:
+        # a plugin makes the geometry, so neither is needed (MuJoCo accepts a vertex beside one), and a default entry is no mesh
+        if self._in_default or getattr(self, "plugin", None) is not None:
             return self
 
         # otherwise (a plain file/vertex mesh), assert that exactly one of the two is defined

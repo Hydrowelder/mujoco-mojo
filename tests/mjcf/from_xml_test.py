@@ -6,7 +6,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from mujoco_mojo.mjcf import Asset, Mujoco
+from mujoco_mojo.mjcf import Asset, Default, DefaultGeom, Mujoco, WorldBody
 from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import (
     AnyMesh,
     Mesh,
@@ -58,7 +58,7 @@ from mujoco_mojo.mjcf.pose import (
     PoseXYAxes,
     PoseZAxis,
 )
-from mujoco_mojo.typing import Angle, EulerSeq
+from mujoco_mojo.typing import Angle, EulerSeq, GeomName
 from mujoco_mojo.utils.utils import to_pretty_xml
 
 DOCS_MODELS = sorted(
@@ -370,7 +370,7 @@ def test_everything_that_cannot_be_read_is_listed_at_once() -> None:
         Mujoco.from_xml(
             """
             <mujoco>
-              <default><geom size="1"/></default>
+              <custom/>
               <worldbody>
                 <body name="arm"><geom size="1" nonsense="2"/></body>
                 <geom type="blob"/>
@@ -380,7 +380,7 @@ def test_everything_that_cannot_be_read_is_listed_at_once() -> None:
         )
 
     message = str(error.value)
-    assert "mujoco/default[0]: unsupported element" in message
+    assert "mujoco/custom[0]: unsupported element" in message
     assert (
         "mujoco/worldbody[0]/body 'arm'/geom[0]: unsupported attribute 'nonsense'"
         in message
@@ -396,7 +396,9 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
     monkeypatch.setattr(
         logging.getLogger("mujoco_mojo.mjcf.xml_reader"), "propagate", True
     )
-    xml = '<mujoco><default><geom size="1"/></default><worldbody><geom size="2" nonsense="3"/></worldbody></mujoco>'
+    xml = (
+        '<mujoco><custom/><worldbody><geom size="2" nonsense="3"/></worldbody></mujoco>'
+    )
 
     with caplog.at_level(logging.WARNING, logger="mujoco_mojo.mjcf.xml_reader"):
         model = Mujoco.from_xml(xml, strict=False)
@@ -405,7 +407,7 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
     geom = model.worldbody.geoms[0]
     assert isinstance(geom, GeomSphere)
     assert geom.size == 2
-    assert "mujoco/default[0]: unsupported element" in caplog.text
+    assert "mujoco/custom[0]: unsupported element" in caplog.text
     assert "unsupported attribute 'nonsense'" in caplog.text
 
 
@@ -581,6 +583,106 @@ def test_a_files_relative_paths_are_completed_from_its_own_folder(
 
     assert isinstance(mesh, Mesh)
     assert mesh.file == (Path(file) if expected is None else tmp_path / expected)
+
+
+CLASSES = """
+<mujoco model="classes">
+  <asset>
+    <mesh name="tetra" vertex="0 0 0 1 0 0 0 1 0 0 0 1"/>
+  </asset>
+  <default>
+    <joint type="slide" damping="2"/>
+    <default class="arm">
+      <geom type="capsule" size=".05 .2" rgba="1 0 0 1"/>
+      <motor ctrllimited="true" ctrlrange="-1 1"/>
+      <default class="ball">
+        <geom type="sphere" size=".1"/>
+      </default>
+    </default>
+    <default class="shell">
+      <geom type="mesh" mesh="tetra"/>
+      <site type="box" size=".1 .1 .1"/>
+    </default>
+  </default>
+  <worldbody>
+    <body childclass="arm">
+      <joint name="j"/>
+      <geom/>
+      <geom class="ball" pos="1 0 0"/>
+      <geom class="shell" pos="2 0 0"/>
+      <site name="s" class="shell"/>
+      <body pos="0 0 1">
+        <geom size=".02 .1"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="m" joint="j" class="arm"/>
+  </actuator>
+</mujoco>
+"""
+
+
+def test_default_classes_compile_to_the_same_model() -> None:
+    model = Mujoco.from_xml(CLASSES, strict=True)
+
+    assert compiled(model.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(CLASSES)
+    )
+    once = written(model)
+    assert written(Mujoco.from_xml(once, strict=True)) == once
+
+
+def test_an_element_of_a_class_holds_only_what_the_file_sets_on_it() -> None:
+    model = Mujoco.from_xml(CLASSES, strict=True)
+
+    assert model.worldbody is not None
+    geoms = model.worldbody.bodies[0].geoms
+    assert [type(geom) for geom in geoms] == [GeomCapsule, GeomSphere, GeomMesh]
+    # its size comes from the childclass, so it has to name that class
+    assert geoms[0].class_ == "arm"
+    xml = written(model)
+    assert xml.count("rgba=") == 1
+    assert "condim=" not in xml
+
+
+def test_default_classes_survive_being_saved_as_json() -> None:
+    model = Mujoco.from_xml(CLASSES, strict=True)
+
+    loaded = Mujoco.model_validate_json(model.model_dump_json())
+
+    assert written(loaded) == written(model)
+
+
+def test_a_class_supplies_what_an_element_leaves_out() -> None:
+    model = Mujoco(
+        defaults=[Default(geom=DefaultGeom(size=0.2))],
+        worldbody=WorldBody(geoms=[GeomSphere(class_="main")]),
+    )
+
+    assert model.to_mj_model().geom_size[0][0] == 0.2
+
+
+def test_a_default_class_cannot_name_an_element() -> None:
+    with pytest.raises(ValueError, match="cannot set the name of a geom"):
+        DefaultGeom(name=GeomName("floor"))
+
+
+def test_a_nested_default_class_needs_a_name() -> None:
+    with pytest.raises(ValueError, match="needs a class"):
+        Default(defaults=[Default()])
+
+
+def test_an_actuators_actdim_is_written_as_a_whole_number() -> None:
+    xml = '<mujoco><actuator><general joint="j" dyntype="integrator" actdim="1"/></actuator></mujoco>'
+
+    assert 'actdim="1"' in written(Mujoco.from_xml(xml, strict=True))
+
+
+def test_disabled_actuator_groups_are_written_as_a_list() -> None:
+    xml = '<mujoco><option actuatorgroupdisable="2 0"/></mujoco>'
+
+    assert 'actuatorgroupdisable="0 2"' in written(Mujoco.from_xml(xml, strict=True))
 
 
 def test_text_has_no_folder_so_its_relative_paths_stay_as_written() -> None:

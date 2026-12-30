@@ -13,6 +13,7 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    get_args,
     get_origin,
     runtime_checkable,
 )
@@ -120,6 +121,9 @@ def _format_value(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
 
+    if isinstance(value, set):
+        return _tuple_string(sorted(value))
+
     if isinstance(value, (Sequence, np.ndarray)) and not isinstance(value, str):
         return _tuple_string(value)
 
@@ -170,6 +174,15 @@ class XMLModel(MojoBaseModel):
     __exclusive_groups__: ClassVar[tuple[tuple[str, ...], ...]] = ()
     """Attributes which if defined simultaneously will result in an error."""
 
+    xml_variant_attribute: ClassVar[str | None] = None
+    """The attribute that decides which member of a union an element is, when a default class may give it."""
+
+    xml_class_supplied: ClassVar[tuple[str, ...]] = ()
+    """Attributes a default class may give that the element cannot be validated without."""
+
+    _in_default: ClassVar[bool] = False
+    """Whether this is an entry of a `<default>` class, which holds settings and is no element of the model."""
+
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = None
     """Attribute used to perform MjModel ID lookups."""
 
@@ -197,6 +210,41 @@ class XMLModel(MojoBaseModel):
                 logger.error(msg)
                 raise TypeError(msg)
             return super().__new__(cls)
+
+    @property
+    def _inherits(self) -> bool:
+        """Whether a default class may supply what this leaves out."""
+        return self._in_default or getattr(self, "class_", None) is not None
+
+    def _require(self, name: str) -> None:
+        """Refuses a missing `name` that no default class can supply.
+
+        Raises:
+            ValueError: If `name` is unset and there is no class to give it.
+
+        """
+        if getattr(self, name) is None and not self._inherits:
+            msg = (
+                f"A {type(self).__name__} needs a {name}, or a `class_` that gives one."
+            )
+            logger.error(msg)
+            raise ValueError(msg)
+
+    def _is_unset(self, name: str) -> bool:
+        """Whether the field was left alone, so that a default class still decides it. A nested model, a list, and a `Literal` of one value, which tells the variants of a union apart, never are."""
+        info = type(self).model_fields.get(name)
+        if info is None or name in self.model_fields_set:
+            return False
+        if (
+            get_origin(info.annotation) is Literal
+            and len(get_args(info.annotation)) == 1
+        ):
+            return False
+        value = self.__dict__[name]
+        if isinstance(value, (XMLModel, list)):
+            return False
+        # an array changed in place is not in `model_fields_set`
+        return np.array_equal(value, info.get_default(call_default_factory=True))
 
     @model_validator(mode="after")
     def warn_rgba(self) -> Self:
@@ -252,8 +300,20 @@ class XMLModel(MojoBaseModel):
         compiler_degrees: Angle,
         compiler_eulerseq: EulerSeq,
         exclude_default: bool = True,
+        keep_set: bool = False,
     ) -> Element:
-        """The element and its children as an XML element."""
+        """The element and its children as an XML element.
+
+        `keep_set` is for a model with default classes: a value is written only if it was set, and then even if it is MuJoCo's own default, whatever `exclude_default` says.
+
+        Returns:
+            The element.
+
+        Raises:
+            TypeError: If a child is not an `XMLModel`.
+            ValueError: If a model written as attributes has children, or two give the same attribute.
+
+        """
         el = Element(self.tag)
 
         # attributes (deterministic)
@@ -272,9 +332,12 @@ class XMLModel(MojoBaseModel):
             is_literal = (
                 field_info is not None and get_origin(field_info.annotation) is Literal
             )
+            if keep_set and self._is_unset(field):
+                continue
 
             if (
-                field_info is not None
+                not keep_set
+                and field_info is not None
                 and exclude_default
                 and not is_literal
                 and not isinstance(value, XMLModel)
@@ -305,6 +368,7 @@ class XMLModel(MojoBaseModel):
                 sub_attrs = value._collect_xml_attributes(
                     compiler_degrees=compiler_degrees,
                     compiler_eulerseq=compiler_eulerseq,
+                    keep_set=keep_set,
                 )
 
                 # collision detection
@@ -340,6 +404,7 @@ class XMLModel(MojoBaseModel):
                             exclude_default=exclude_default,
                             compiler_degrees=compiler_degrees,
                             compiler_eulerseq=compiler_eulerseq,
+                            keep_set=keep_set,
                         )
                     )
                 else:
@@ -369,6 +434,7 @@ class XMLModel(MojoBaseModel):
         self,
         compiler_degrees: Angle,
         compiler_eulerseq: EulerSeq,
+        keep_set: bool = False,
     ) -> dict[str, str]:
         """Recursively collect attributes for XML flattening.
 
@@ -393,7 +459,7 @@ class XMLModel(MojoBaseModel):
         for field in self.attributes:
             value = getattr(self, field, None)
 
-            if value is None:
+            if value is None or (keep_set and self._is_unset(field)):
                 continue
 
             key = field.rstrip("_")
@@ -410,6 +476,7 @@ class XMLModel(MojoBaseModel):
                 nested = value._collect_xml_attributes(
                     compiler_degrees=compiler_degrees,
                     compiler_eulerseq=compiler_eulerseq,
+                    keep_set=keep_set,
                 )
 
                 for k in nested:
@@ -470,14 +537,16 @@ class XMLModel(MojoBaseModel):
         # classes that only ever get flattened into a parent's attributes via
         # `_collect_xml_attributes`), so that `to_xml` never fails with a confusing
         # AttributeError deep in serialization.
-        if not hasattr(cls, "tag"):
+        # the base of the default entries takes its tag from the element class each one also derives from
+        if not hasattr(cls, "tag") and not cls._in_default:
             msg = f"{cls.__name__}: must define 'tag' (use an empty string if this class is never rendered as its own XML element). Please contact a MuJoCo Mojo developer."
             logger.error(msg)
             raise TypeError(msg)
 
         # Classes that exist purely to be inherited from (never directly serialized)
         # opt out of the field-coverage check below by directly subclassing ABC.
-        if ABC not in cls.__bases__:
+        # a default entry holds only the settings of its element's fields, which it checks itself
+        if ABC not in cls.__bases__ and not cls._in_default:
             accounted = (
                 set(cls.attributes) | set(cls.children) | set(cls.non_xml_fields)
             )

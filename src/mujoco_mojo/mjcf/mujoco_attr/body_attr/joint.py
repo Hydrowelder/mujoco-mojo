@@ -168,7 +168,7 @@ class Joint(XMLModel):
     group: int = 0
     """Integer group to which the joint belongs. This attribute can be used for custom tags. It is also used by the visualizer to enable and disable the rendering of entire groups of joints."""
 
-    pos: Pos = Pos(pos=np.array((0, 0, 0)))
+    pos: Pos = Pos()
     """Position of the joint, specified in the frame of the body where the joint is defined. For free joints this attribute is ignored."""
 
     axis: Vec3 = np.array((0, 0, 1))

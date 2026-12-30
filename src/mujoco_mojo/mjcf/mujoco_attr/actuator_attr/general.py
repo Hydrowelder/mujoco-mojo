@@ -82,7 +82,7 @@ class ActuatorGeneral(ActuatorBase):
     body: BodyName | None = None
     """This transmission can apply linear forces at contact points in the direction of the contact normal. The set of contacts is all those belonging to the specified body. This can be used to model natural active adhesion mechanisms like the feet of geckos and insects. The actuator length is again defined as zero. For more information, see the adhesion shortcut below."""
 
-    actdim: float = -1
+    actdim: int = -1
     """Dimension of the activation state. The default value of -1 instructs the compiler to set the dimension according to the dyntype. Values larger than 1 are only allowed for user-defined activation dynamics, as native types require dimensions of only 0 or 1. For activation dimensions bigger than 1, the last element is used to generate force."""
 
     dyntype: DynType = DynType.NONE
@@ -147,6 +147,9 @@ class ActuatorGeneral(ActuatorBase):
     @model_validator(mode="after")
     def validate_transmission(self) -> Self:
         """Requires exactly one transmission target."""
+        if self._in_default:
+            return self
+
         fields = [
             self.joint,
             self.jointinparent,

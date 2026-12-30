@@ -74,6 +74,9 @@ class ActuatorPid(ActuatorAudibleBase):
     slewmax: float = 0
     """Maximum rate of change of the effective position setpoint. When positive, the commanded setpoint is rate-limited through an activation state holding the effective setpoint, as for the dcmotor controller. The default value 0 means "unlimited"."""
 
+    xml_class_supplied = ("input",)
+    """What a default class may give that the checks on the gains depend on."""
+
     input: tuple[ActuatorInput, ...] = (ActuatorInput.POSITION, ActuatorInput.VELOCITY)
     """Input signature: a space-separated subset of the tokens "pos", "vel" and "ff", packed in this canonical order. Absent setpoint inputs are fixed at zero, so the control vector contains no inert entries."""
 
@@ -167,13 +170,20 @@ class ActuatorPid(ActuatorAudibleBase):
             logger.error(msg)
             raise ValueError(msg)
 
-        self.input = tuple(sorted(self.input, key=_PID_INPUT_ORDER.index))
+        ordered = tuple(sorted(self.input, key=_PID_INPUT_ORDER.index))
+        # assigning marks it as set, which would override a default class
+        if ordered != self.input:
+            self.input = ordered
         return self
 
     @model_validator(mode="after")
     def validate_integral_action(self) -> Self:
         """Requires a position input when there is integral action."""
-        if self.ki != 0 and ActuatorInput.POSITION not in self.input:
+        if (
+            not self._inherits
+            and self.ki != 0
+            and ActuatorInput.POSITION not in self.input
+        ):
             msg = (
                 "ki requires 'pos' in input: the integrator accumulates position error."
             )
