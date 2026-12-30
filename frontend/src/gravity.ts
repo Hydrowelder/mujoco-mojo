@@ -25,5 +25,5 @@ openLander(speaker);
 const button = document.querySelector("[data-mute]")!;
 label(button);
 button.addEventListener("click", speaker.toggle);
-// the site takes the frame away
-document.querySelector("dialog")!.addEventListener("close", () => window.parent.postMessage("mojo-gravity-close", "*"));
+// the site takes the frame away. "/" is this frame's own origin, which is the site's, and a file:// page has none to name
+document.querySelector("dialog")!.addEventListener("close", () => window.parent.postMessage("mojo-gravity-close", "/"));
