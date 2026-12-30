@@ -54,10 +54,12 @@ def test_the_same_tag_in_different_places_keeps_its_own_children(
 
 
 def test_what_mojo_leaves_out_is_listed_as_not_implemented(
-    generator: ModuleType,
+    generator: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(
+        generator, "load_ignore_file", lambda _: {"unimplemented": {"gadget"}}
+    )
+
     lines = [line.strip() for line in generator.render().splitlines()]
 
-    assert "- Not implemented" in lines
-    assert "- [ ] custom" in lines
-    assert f"- [ ] custom/{JOINER}numeric" in lines
+    assert lines[-2:] == ["- Not implemented", "- [ ] gadget"]

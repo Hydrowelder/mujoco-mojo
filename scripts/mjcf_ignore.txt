@@ -25,12 +25,7 @@
 # re-evaluated.
 
 # RST-only directives with no corresponding MJCF element to implement
-unimplemented:custom
-unimplemented:element
 unimplemented:include
-unimplemented:numeric
-unimplemented:text
-unimplemented:tuple
 
 # the reference documents the worldbody under the body element, so it lists the attributes of a
 # body for it, but the worldbody takes none (WorldBody keeps them out of its XML on purpose)

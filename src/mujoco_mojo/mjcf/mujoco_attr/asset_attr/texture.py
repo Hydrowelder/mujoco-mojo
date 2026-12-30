@@ -46,6 +46,9 @@ _texture_attr = (
     "filefront",
     "fileback",
     "embed",
+    "hflip",
+    "vflip",
+    "nchannel",
 )
 
 
@@ -124,6 +127,15 @@ class TextureBase(XMLModel, ABC):
 
     embed: TextureEmbed = TextureEmbed.AUTO
     """Whether the pixels of this texture are in mjModel or the texture is left by reference. "auto" follows the passthrough policy of the compiler. "true" keeps the pixels in the model whatever the policy says, for example for a texture which is written into at runtime. "false" asks for the texture to be by reference whatever the policy says, and is a compile error for a texture which cannot be: one which is procedural, given as a buffer or as six separate files, flipped, a composite grid, or whose file is served from memory by a virtual file system."""
+
+    hflip: bool = False
+    """If true, images loaded from file are flipped in the horizontal direction. Does not affect procedural textures."""
+
+    vflip: bool = False
+    """If true, images loaded from file are flipped in the vertical direction. Does not affect procedural textures."""
+
+    nchannel: int = 3
+    """The number of channels in the texture image file. This allows loading 4-channel textures (RGBA) or single-channel textures (e.g., for Physics-Based Rendering properties such as roughness or metallic). Procedural, cube and skybox textures must have 3 channels."""
 
     @classmethod
     def _xml_variant(cls, attrs: Mapping[str, str]) -> object:
@@ -240,9 +252,6 @@ class TextureBuiltIn(TextureBase):
         "random",
         "width",
         "height",
-        "hflip",
-        "vflip",
-        "nchannel",
     )
 
     is_builtin: Literal[True] = True
@@ -277,15 +286,6 @@ class TextureBuiltIn(TextureBase):
 
     height: int = 0
     """The height of the procedural texture, i.e., the number of rows in the image. For cube and skybox textures, this attribute is ignored and the height is set to 6 times the width. For textures loaded from files, this attribute is ignored."""
-
-    hflip: bool = False
-    """If true, images loaded from file are flipped in the horizontal direction. Does not affect procedural textures."""
-
-    vflip: bool = False
-    """If true, images loaded from file are flipped in the vertical direction. Does not affect procedural textures."""
-
-    nchannel: int = 3
-    """The number of channels in the texture image file. This allows loading 4-channel textures (RGBA) or single-channel textures (e.g., for Physics-Based Rendering properties such as roughness or metallic). Procedural, cube and skybox textures must have 3 channels."""
 
 
 AnyTexture = Annotated[

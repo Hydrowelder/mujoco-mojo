@@ -92,6 +92,7 @@ __all__ = [
     "MaterialName",
     "MeshName",
     "ModelName",
+    "NumericName",
     "PartialVec2",
     "PartialVec3",
     "PartialVec5",
@@ -115,11 +116,13 @@ __all__ = [
     "StudioGraphics",
     "TendonLimited",
     "TendonName",
+    "TextName",
     "TextureBuiltInType",
     "TextureEmbed",
     "TextureName",
     "TextureType",
     "TrackingMode",
+    "TupleName",
     "Vec2",
     "Vec3",
     "Vec4",
@@ -202,6 +205,15 @@ SensorName = NewType("SensorName", str)
 KeyName = NewType("KeyName", str)
 """Alias of string. Used to type hint a field is the name of a Key."""
 
+NumericName = NewType("NumericName", str)
+"""Alias of string. Used to type hint a field is the name of a custom numeric."""
+
+TextName = NewType("TextName", str)
+"""Alias of string. Used to type hint a field is the name of a custom text."""
+
+TupleName = NewType("TupleName", str)
+"""Alias of string. Used to type hint a field is the name of a custom tuple."""
+
 SensorAttachableName = BodyName | GeomName | SiteName | CameraName
 """Alias of names which can have a sensor attached to them."""
 
@@ -229,6 +241,9 @@ Name = (
     | InstanceName
     | SensorName
     | KeyName
+    | NumericName
+    | TextName
+    | TupleName
 )
 """Alias of any name."""
 

@@ -959,7 +959,7 @@ class MeshWedge(MeshBase):
     """real in (0, 180]: Horizontal field of view (degrees)."""
 
     fov_theta: float
-    """real in (0, 90): Vertical field of view (degrees)."""
+    """real in (0, 90]: Vertical field of view (degrees)."""
 
     gamma: float
     """real in [0, 1]: Foveal deformation of the discretization."""
@@ -987,9 +987,9 @@ class MeshWedge(MeshBase):
     @field_validator("fov_theta")
     @classmethod
     def validate_fov_theta(cls, v: float) -> float:
-        """Requires `fov_theta` between 0 and 90 degrees."""
-        if not 0 < v < 90:
-            msg = "fov_theta must be in (0, 90)"
+        """Requires `fov_theta` above 0 and at most 90 degrees."""
+        if not 0 < v <= 90:
+            msg = "fov_theta must be in (0, 90]"
             logger.error(msg)
             raise ValueError(msg)
         return v

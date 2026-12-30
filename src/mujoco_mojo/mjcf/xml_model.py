@@ -171,6 +171,9 @@ class XMLModel(MojoBaseModel):
     xml_ignored_attributes: ClassVar[tuple[str, ...]] = ()
     """Attributes that are valid MJCF for this element but that no field holds, which reading XML skips without complaint (a file texture's `builtin="none"`, which is the default anyway)."""
 
+    xml_text_attribute: ClassVar[str | None] = None
+    """An attribute that reading XML may also take from the element's text, which is how a CDATA section arrives."""
+
     __exclusive_groups__: ClassVar[tuple[tuple[str, ...], ...]] = ()
     """Attributes which if defined simultaneously will result in an error."""
 

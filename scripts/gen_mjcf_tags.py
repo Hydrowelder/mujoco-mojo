@@ -33,14 +33,6 @@ INDENT = "    "
 WORD_JOINER = "⁠"
 """Keeps `parent/child` from being broken across lines after the slash."""
 
-UNIMPLEMENTED_PARENTS = {
-    "numeric": "custom",
-    "text": "custom",
-    "tuple": "custom",
-    "element": "tuple",
-}
-"""Where the unimplemented elements sit in MJCF, so that list reads as a tree too. One that is not listed here (or whose parent is not unimplemented) is shown on its own."""
-
 Node = tuple[str, tuple[type[XMLModel], ...]]
 """An element tag with every class that is written as that tag in one place. Several classes can share a tag (all the geoms are `geom`), and the same tag can mean different things in different places (`plugin` in a body and in the extension)."""
 
@@ -90,28 +82,14 @@ def implemented_tree() -> list[str]:
     return lines
 
 
-def unimplemented_tree(tags: set[str]) -> list[str]:
-    """The checklist lines for the elements mojo deliberately does not implement, nested by parent."""
-    lines: list[str] = []
-
-    def walk(tag: str, depth: int, parent: str | None) -> None:
-        lines.append(f"{INDENT * depth}- [ ] {_label(tag, parent)}")
-        for child in sorted(t for t in tags if UNIMPLEMENTED_PARENTS.get(t) == tag):
-            walk(child, depth + 1, tag)
-
-    for tag in sorted(t for t in tags if UNIMPLEMENTED_PARENTS.get(t) not in tags):
-        walk(tag, 0, None)
-    return lines
-
-
 def render() -> str:
     """The full contents of the checklist file."""
     lines = [HEADER, "", *implemented_tree()]
 
-    not_implemented = set(load_ignore_file(IGNORE_FILE).get("unimplemented", ()))
+    not_implemented = sorted(load_ignore_file(IGNORE_FILE).get("unimplemented", ()))
     if not_implemented:
         lines += ["- Not implemented"]
-        lines += [f"{INDENT}{line}" for line in unimplemented_tree(not_implemented)]
+        lines += [f"{INDENT}- [ ] {tag}" for tag in not_implemented]
     return "\n".join(lines) + "\n"
 
 

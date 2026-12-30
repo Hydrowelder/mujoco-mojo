@@ -313,6 +313,9 @@ def _read(
     for key in element.attrib:
         if key not in used and key not in cls.xml_ignored_attributes:
             ctx.problems.append(f"{path}: unsupported attribute '{key}'")
+    text = (element.text or "").strip()
+    if cls.xml_text_attribute is not None and text:
+        out.setdefault(cls.xml_text_attribute, text)
 
     table = _children(cls)
     seen = Counter() if seen is None else seen
@@ -385,7 +388,7 @@ def read_xml[T: XMLModel](
         root: The element to read.
         angle: The unit of the angles in the XML, which is the compiler's `angle`.
         eulerseq: The Euler sequence of the angles in the XML, which is the compiler's `eulerseq`.
-        strict: Whether an element or attribute that no model holds (a `custom` element, say) raises. Left as it is, `strict=False` drops it and logs a warning.
+        strict: Whether an element or attribute that no model holds (a misspelled one, say) raises. Left as it is, `strict=False` drops it and logs a warning.
 
     Returns:
         The model.

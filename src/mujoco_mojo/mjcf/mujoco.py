@@ -14,6 +14,7 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 import mujoco_mojo.utils.utils as utils
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.mjcf.custom import Custom
 from mujoco_mojo.mjcf.defaults import DEFAULT_ANGLE, DEFAULT_EULERSEQ
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.extension import Extension
@@ -137,6 +138,11 @@ class Mujoco(XMLModel):
     tag = "mujoco"
 
     attributes = ("model",)
+    xml_ignored_attributes = (
+        "{http://www.w3.org/2001/XMLSchema-instance}noNamespaceSchemaLocation",
+        "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation",
+    )
+    """An editor's hint for where the schema is, which MuJoCo skips."""
     children = (
         "options",
         "compilers",
@@ -153,7 +159,7 @@ class Mujoco(XMLModel):
         "sensors",
         "keyframes",
         "visuals",
-        # "customs",
+        "customs",
         "extensions",
     )
     """The fields written as child elements."""
@@ -250,12 +256,11 @@ class Mujoco(XMLModel):
     )
     """Default classes, which give elements the values they do not set themselves."""
 
-    # not planned for implementation
-    # customs: list[Custom] = Field(
-    #     default_factory=list,
-    #     exclude_if=is_empty_list,
-    # )
-    # """Custom definitions grouping."""
+    customs: list[Custom] = Field(
+        default_factory=list,
+        exclude_if=is_empty_list,
+    )
+    """Custom definitions grouping."""
 
     extensions: list[Extension] = Field(
         default_factory=list,
@@ -432,7 +437,7 @@ class Mujoco(XMLModel):
 
         Args:
             source: The XML text if it is a `str`, or the file to read if it is a `Path`.
-            strict: Whether an element or attribute that Mojo has no model for (`custom`, for instance) raises. With `strict=False` it is dropped and a warning is logged.
+            strict: Whether an element or attribute that Mojo has no model for (a misspelled one, for instance) raises. With `strict=False` it is dropped and a warning is logged.
 
         Returns:
             The model.

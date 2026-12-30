@@ -199,13 +199,12 @@
         - [x] visual/⁠map
         - [x] visual/⁠scale
         - [x] visual/⁠rgba
+    - [x] custom
+        - [x] custom/⁠numeric
+        - [x] custom/⁠text
+        - [x] custom/⁠tuple
+            - [x] tuple/⁠element
     - [x] extension
         - [x] extension/⁠plugin
             - [x] plugin/⁠instance
                 - [x] instance/⁠config
-- Not implemented
-    - [ ] custom
-        - [ ] custom/⁠numeric
-        - [ ] custom/⁠text
-        - [ ] custom/⁠tuple
-            - [ ] tuple/⁠element

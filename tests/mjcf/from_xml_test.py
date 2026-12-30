@@ -378,7 +378,7 @@ def test_everything_that_cannot_be_read_is_listed_at_once() -> None:
         Mujoco.from_xml(
             """
             <mujoco>
-              <custom/>
+              <gadget/>
               <worldbody>
                 <body name="arm"><geom size="1" nonsense="2"/></body>
                 <geom type="blob"/>
@@ -388,7 +388,7 @@ def test_everything_that_cannot_be_read_is_listed_at_once() -> None:
         )
 
     message = str(error.value)
-    assert "mujoco/custom[0]: unsupported element" in message
+    assert "mujoco/gadget[0]: unsupported element" in message
     assert (
         "mujoco/worldbody[0]/body 'arm'/geom[0]: unsupported attribute 'nonsense'"
         in message
@@ -405,7 +405,7 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
         logging.getLogger("mujoco_mojo.mjcf.xml_reader"), "propagate", True
     )
     xml = (
-        '<mujoco><custom/><worldbody><geom size="2" nonsense="3"/></worldbody></mujoco>'
+        '<mujoco><gadget/><worldbody><geom size="2" nonsense="3"/></worldbody></mujoco>'
     )
 
     with caplog.at_level(logging.WARNING, logger="mujoco_mojo.mjcf.xml_reader"):
@@ -415,7 +415,7 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
     geom = model.worldbody.geoms[0]
     assert isinstance(geom, GeomSphere)
     assert geom.size == 2
-    assert "mujoco/custom[0]: unsupported element" in caplog.text
+    assert "mujoco/gadget[0]: unsupported element" in caplog.text
     assert "unsupported attribute 'nonsense'" in caplog.text
 
 
@@ -903,3 +903,75 @@ def test_text_has_no_folder_so_its_relative_paths_stay_as_written() -> None:
 
     assert isinstance(mesh, Mesh)
     assert mesh.file == Path("m.stl")
+
+
+CUSTOM = """
+<mujoco>
+  <custom>
+    <numeric name="one" data="4"/>
+    <numeric name="padded" size="5" data="1 2"/>
+    <numeric name="zeros" size="3"/>
+    <text name="lines" data="one&#10;two"/>
+    <text name="block">
+      <![CDATA[a < b]]>
+    </text>
+    <tuple name="pair">
+      <element objtype="body" objname="arm" prm="0.5"/>
+      <element objtype="geom" objname="ball"/>
+    </tuple>
+  </custom>
+  <worldbody>
+    <body name="arm"><geom name="ball" size="1"/></body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def test_custom_data_compiles_to_the_same_model() -> None:
+    read_back = Mujoco.from_xml(
+        written(Mujoco.from_xml(CUSTOM, strict=True)), strict=True
+    )
+
+    assert compiled(read_back.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(CUSTOM)
+    )
+
+
+@pytest.mark.parametrize(
+    ("element", "message"),
+    [
+        ('<numeric name="n"/>', "needs data or a size"),
+        ('<numeric name="n" size="1" data="1 2"/>', "of size 1 was given 2 values"),
+        ('<text name="t"/>', "data"),
+        (
+            '<tuple name="t"><element objtype="blob" objname="a"/></tuple>',
+            "not a type of MuJoCo object",
+        ),
+    ],
+)
+def test_custom_data_mujoco_refuses_is_refused(element: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        Mujoco.from_xml(f"<mujoco><custom>{element}</custom></mujoco>")
+
+
+@pytest.mark.parametrize("texture", ['file="t.png"', 'builtin="flat" width="8"'])
+def test_any_texture_may_be_flipped(texture: str) -> None:
+    xml = f'<mujoco><asset><texture name="t" type="2d" {texture} hflip="true" vflip="true" nchannel="4"/></asset></mujoco>'
+
+    once = written(Mujoco.from_xml(xml, strict=True))
+
+    assert 'hflip="true" vflip="true" nchannel="4"' in once
+
+
+def test_a_wedge_may_look_straight_up_and_down() -> None:
+    wedge = MeshWedge(
+        name="m", res_phi=3, res_theta=4, fov_phi=60.0, fov_theta=90.0, gamma=0
+    )
+
+    assert Mujoco(assets=[Asset(meshes=[wedge])]).to_mj_model().nmesh == 1
+
+
+def test_an_editors_schema_location_is_not_an_unsupported_attribute() -> None:
+    xml = '<mujoco xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="mujoco.xsd"/>'
+
+    assert "xsi" not in written(Mujoco.from_xml(xml, strict=True))

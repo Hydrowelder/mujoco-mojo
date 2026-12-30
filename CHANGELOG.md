@@ -17,6 +17,7 @@
     - `<default>` classes are built with `Default` in `Mujoco.defaults`, and `Mujoco.from_xml` reads them
     - `Mujoco.from_xml` follows `<include>`
     - `Replicate` repeats what it holds with a growing offset and rotation
+    - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -149,6 +150,9 @@
     - A single number for a field such as a flex's `yield` no longer crashes when the XML is written
     - An actuator's `actdim` and a set `actuatorgroupdisable` are written in a form MuJoCo accepts
     - A `FlexComp`'s `origin="0 0 0"` is written when you set it, as a 3D mesh flexcomp needs
+    - A texture loaded from a file takes `hflip`, `vflip`, and `nchannel`
+    - A wedge mesh accepts a `fov_theta` of 90
+    - `Mujoco.from_xml` accepts a root element that names its XML schema
 - Files
     - Trials no longer overwrite each other's files in the shared `assets` folder
     - Another process can no longer read a half written settings or asset file

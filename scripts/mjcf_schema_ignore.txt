@@ -1,12 +1,3 @@
-# schema-only directives with no corresponding MJCF element to implement (mojo's
-# `mjcf.py` deliberately doesn't implement <custom>; the rest are RST/compiler-internal
-# constructs with no user-facing element of their own)
-unimplemented:custom
-unimplemented:element
-unimplemented:numeric
-unimplemented:text
-unimplemented:tuple
-
 # schema shows an explicit literal default ({1}) for these, but mojo's field is `None`
 # (omit the attribute). Confirmed equivalent, not a bug: the compiler applies that exact
 # default when the attribute is absent, so omission and the literal default produce the

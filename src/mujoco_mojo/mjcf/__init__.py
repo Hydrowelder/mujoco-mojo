@@ -1,5 +1,12 @@
 """MJCF is a collection of classes made to make building your own MJCF easier with Python."""
 
+from .custom import (
+    Custom,
+    CustomNumeric,
+    CustomText,
+    CustomTuple,
+    CustomTupleElement,
+)
 from .dependency_path import DepPath
 from .extension import (
     Extension,
@@ -235,6 +242,11 @@ __all__ = [
     "Camera",
     "Compiler",
     "Contact",
+    "Custom",
+    "CustomNumeric",
+    "CustomText",
+    "CustomTuple",
+    "CustomTupleElement",
     "Default",
     "DefaultAdhesion",
     "DefaultCamera",
