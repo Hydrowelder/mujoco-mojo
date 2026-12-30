@@ -281,6 +281,7 @@ extra_javascript:
   - javascripts/copyright-year.js
   - javascripts/local-time.js
   - javascripts/author-links.js
+  - javascripts/gravity-link.js
   - javascripts/source-file-top.js
   - javascripts/katex.js
   - https://unpkg.com/katex@0.19.1/dist/katex.min.js

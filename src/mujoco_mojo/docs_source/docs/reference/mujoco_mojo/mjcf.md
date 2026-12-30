@@ -26,6 +26,36 @@ body = mojo.Body(name=mojo.BodyName("my_body"))
             - [x] compiler/⁠lengthrange
         - [x] size
         - [x] statistic
+        - [x] default
+            - [x] default/⁠mesh
+            - [x] default/⁠texture
+            - [x] default/⁠material
+                - [x] material/⁠layer
+            - [x] default/⁠joint
+            - [x] default/⁠geom
+            - [x] default/⁠site
+            - [x] default/⁠camera
+            - [x] default/⁠light
+            - [x] default/⁠flex
+                - [x] flex/⁠contact
+                - [x] flex/⁠edge
+                - [x] flex/⁠elasticity
+            - [x] default/⁠pair
+            - [x] default/⁠equality
+            - [x] default/⁠tendon
+            - [x] default/⁠general
+            - [x] default/⁠motor
+            - [x] default/⁠position
+            - [x] default/⁠velocity
+            - [x] default/⁠intvelocity
+            - [x] default/⁠pid
+            - [x] default/⁠orientation
+            - [x] default/⁠damper
+            - [x] default/⁠cylinder
+            - [x] default/⁠muscle
+            - [x] default/⁠adhesion
+            - [x] default/⁠dcmotor
+            - [x] default/⁠default
         - [x] asset
             - [x] asset/⁠mesh
                 - [x] mesh/⁠plugin
@@ -64,6 +94,7 @@ body = mojo.Body(name=mojo.BodyName("my_body"))
                 - [x] frame/⁠attach
                 - [x] frame/⁠frame
                 - [x] frame/⁠body
+                - [x] frame/⁠replicate
             - [x] worldbody/⁠body
                 - [x] body/⁠inertial
                 - [x] body/⁠joint
@@ -77,6 +108,18 @@ body = mojo.Body(name=mojo.BodyName("my_body"))
                 - [x] body/⁠attach
                 - [x] body/⁠frame
                 - [x] body/⁠body
+                - [x] body/⁠replicate
+            - [x] worldbody/⁠replicate
+                - [x] replicate/⁠inertial
+                - [x] replicate/⁠geom
+                - [x] replicate/⁠site
+                - [x] replicate/⁠camera
+                - [x] replicate/⁠light
+                - [x] replicate/⁠plugin
+                - [x] replicate/⁠attach
+                - [x] replicate/⁠frame
+                - [x] replicate/⁠body
+                - [x] replicate/⁠replicate
         - [x] deformable
             - [x] deformable/⁠flex
                 - [x] flex/⁠contact
@@ -175,15 +218,12 @@ body = mojo.Body(name=mojo.BodyName("my_body"))
             - [x] visual/⁠map
             - [x] visual/⁠scale
             - [x] visual/⁠rgba
+        - [x] custom
+            - [x] custom/⁠numeric
+            - [x] custom/⁠text
+            - [x] custom/⁠tuple
+                - [x] tuple/⁠element
         - [x] extension
             - [x] extension/⁠plugin
                 - [x] plugin/⁠instance
                     - [x] instance/⁠config
-    - Not implemented
-        - [ ] custom
-            - [ ] custom/⁠numeric
-            - [ ] custom/⁠text
-            - [ ] custom/⁠tuple
-                - [ ] tuple/⁠element
-        - [ ] default
-        - [ ] replicate

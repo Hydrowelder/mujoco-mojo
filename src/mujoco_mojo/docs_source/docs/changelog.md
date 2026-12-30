@@ -6,6 +6,7 @@
 
 ### Added
 
+- Full MJCF coverage: every element of MuJoCo's schema has a class, and `Mujoco.from_xml` reads them, following `<include>`
 - Support for [MuJoCo 4.2.0](https://mujoco.readthedocs.io/en/stable/changelog.html#version-4-2-0-december-16-2026)
 - Function paths
     - A generator, runtime or objective can be named by its file (`path/to/sim.py:generate`) or as `module:function`, as well as by a dotted path
@@ -14,6 +15,10 @@
     - `Mesh.new_from_cad` makes a mesh from a STEP, IGES or BREP file, or an OpenCASCADE shape, with the new `cad` extra
     - A geom's `can_collide_with` tells whether its collision masks let it collide with another
     - `Color.random_between` picks a color between two or three others, the same one for the same `seed`
+    - `<default>` classes are built with `Default` in `Mujoco.defaults`, and `Mujoco.from_xml` reads them
+    - `Replicate` repeats what it holds with a growing offset and rotation
+    - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
+    - A body, frame, or replicate takes `child_order`, the order to write its children in
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -57,6 +62,7 @@
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
+- Added gravity to Dojo
 
 ### Changed
 
@@ -64,6 +70,8 @@
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
     - **Breaking:** `ProximityType` and `prox_type` values are renumbered from 0, 1, 3, 4 to 0, 1, 2, 3
+- Spatial tendons
+    - **Breaking:** `Spatial`'s `sites`, `geoms`, and `pulleys` are replaced by `path`, which keeps them in the order the tendon passes them
 - Signal Lab
     - A new node editor of the Dojo's own replaces LiteGraph, smaller to load, themed like the rest of the Dojo, and opening saved labs as before
     - Labs work like files in a sidebar, where they are made (in place of the New tab button), renamed, put in folders and dragged between them (all of which Ctrl+Z undoes), and a clicked lab previews in an italic tab
@@ -79,6 +87,7 @@
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
     - The library that draws `$...$` math is fetched from a CDN, or taken from your own copy in the folder named by `dojo.library_folder`
+    - Notifications are centered over the page or the Signal Lab's canvas, clear of the sidebars
 - Models
     - `freejoints` of `Body` and `Frame` takes one `FreeJoint` as well as a list
     - A model's XML lists each element's attributes and child elements in the order of MuJoCo's XML reference (not the children of `actuator`, `sensor`, `equality` and `tendon`, where the order sets ids)
@@ -113,6 +122,7 @@
     - Refreshing with the Signal Lab open no longer shows it out of place before it jumps to fill the window
     - The Monitor no longer shows a partly loaded job while its status is being re-read
     - SensAI's resize handle no longer thins beside your messages
+    - Closing a SensAI chat no longer dates it as just used
     - Escape in a text box leaves the box instead of closing the Signal Lab or leaving fullscreen
     - A failed SensAI reply no longer leaves its connection open, which raised an error when the Dojo closed
     - A distribution parameter just under 1000 is no longer listed as 1
@@ -122,6 +132,7 @@
     - Loading a profile can be undone, so it no longer discards unsaved plots
     - As a page loads, SensAI shows a spinner until its messages are drawn, then scrolls to where you were without jumping
     - The distribution chart popup no longer opens underneath a docked SensAI
+    - The Monitor's card tooltips no longer open underneath the table of contents
     - A screen reader now says how wide a sidebar is on its resize handle
     - The outlines inside correlation cells and tabs are drawn in their own color instead of gray
     - The Mosaic's Pareto front takes the new colors when the theme changes
@@ -133,11 +144,25 @@
     - Force loads are evaluated at each stage of an RK4 step, so loads that depend on position, velocity, or time are integrated to fourth order, not first
     - `FreeJoint`'s `align` and an adhesion actuator's `nsample`, `interp` and `delay` are written to the XML, where they were dropped
     - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
+    - `Mujoco.from_xml` reads shortened arrays such as `gear="1"`, spatial tendon paths, repeated `<worldbody>` elements, and lists of whole numbers
+    - `Mujoco.from_xml` keeps the order of actuators, sensors, tendons, and equalities, so their ids match the file's and keyframe `ctrl` drives the right actuators
+    - `Mujoco.from_xml` keeps the order of bodies, frames, and attaches where it sets ids, so keyframe `qpos` poses the right joints
+    - A later `visual`, `option`, or other settings section that sets a value back to its default still overrides the earlier one
+    - A `compiler` that leaves `angle` or `eulerseq` unset no longer conflicts with one that sets it
+    - A primitive geom fitted to a mesh needs no `size`, an actuator accepts a `tendon` or `cranksite`, and a frame sensor needs no `reftype`
+    - A `FlexComp` no longer writes `flatskin="false"` unless you set it
+    - A single number for a field such as a flex's `yield` no longer crashes when the XML is written
+    - An actuator's `actdim` and a set `actuatorgroupdisable` are written in a form MuJoCo accepts
+    - A `FlexComp`'s `origin="0 0 0"` is written when you set it, as a 3D mesh flexcomp needs
+    - A texture loaded from a file takes `hflip`, `vflip`, and `nchannel`
+    - A wedge mesh accepts a `fov_theta` of 90
+    - `Mujoco.from_xml` accepts a root element that names its XML schema
 - Files
     - Trials no longer overwrite each other's files in the shared `assets` folder
     - Another process can no longer read a half written settings or asset file
 - Reloaded applies the Studio `show_view_gizmo` setting
 - The type stub instructions cover all of MuJoCo Studio
+- An `HField` can be created
 
 ### Security
 
@@ -169,6 +194,8 @@
 - Dojo Mosaic
     - Added an Optimization section, with the score history or any metric, a rolling average, the rate of change of each stretch of trials, a histogram of the values in view, and how each generation did for the generational samplers
     - Added a Pareto Front of any two metrics, which starts from each metric's direction
+- Dojo quick tours
+    - The Monitor, Mosaic, trial viewer, and Signal Lab each offer a tour on the first visit, replayed from their cap button
 - Dojo trial viewer
     - Added an **Equal Axes** option to the Plot Editor
     - The plot typesets `$...$` math in its titles, signal labels, notes, and shape labels, and the notes and shapes lists, signal chips, and plot tabs show that math too
