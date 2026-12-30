@@ -55,6 +55,7 @@
     "plotly.js": "^4.1.0"
   },
   "overrides": {
+    "glob": "^14.0.6",
     "maplibre-gl": ">=6.4.1",
     "minimatch": ">=11.0.1"
   }

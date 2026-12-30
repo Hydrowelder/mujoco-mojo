@@ -166,6 +166,7 @@
 
 ### Security
 
+- Security patches
 - A backslash in a plot's unit or label is shown as written in the Dojo, and no longer reaches MathJax as a TeX command
 - Releases
     - The release workflow's token is read-only by default, and only the publish job can write
