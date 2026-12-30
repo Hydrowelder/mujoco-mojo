@@ -6,7 +6,15 @@ import mujoco
 import numpy as np
 import pytest
 
-from mujoco_mojo.mjcf import Asset, Default, DefaultGeom, Mujoco, WorldBody
+from mujoco_mojo.mjcf import (
+    Asset,
+    Body,
+    Default,
+    DefaultGeom,
+    Mujoco,
+    Replicate,
+    WorldBody,
+)
 from mujoco_mojo.mjcf.mujoco_attr.asset_attr.mesh import (
     AnyMesh,
     Mesh,
@@ -798,6 +806,84 @@ def test_an_include_mujoco_refuses_is_refused(
 
     with pytest.raises(ValueError, match=message):
         Mujoco.from_xml(path, strict=False)
+
+
+REPLICATED = """
+<mujoco model="replicated">
+  <default>
+    <default class="ball">
+      <geom size=".05"/>
+    </default>
+  </default>
+  <worldbody>
+    <body pos="0 0 2">
+      <freejoint/>
+      <geom name="bulb" size=".3"/>
+      <site name="bulb"/>
+    </body>
+    <replicate count="3" offset="0 1 0" euler="0 0 20">
+      <body pos="0 0 1">
+        <freejoint/>
+        <site name="a"/>
+        <geom size=".1"/>
+      </body>
+      <replicate count="2" sep="-" offset="1 0 0" childclass="ball">
+        <geom name="alice"/>
+      </replicate>
+    </replicate>
+  </worldbody>
+  <tendon>
+    <spatial>
+      <site site="a"/>
+      <geom geom="bulb" sidesite="bulb"/>
+      <site site="bulb"/>
+    </spatial>
+  </tendon>
+  <sensor>
+    <framepos objtype="site" objname="a"/>
+  </sensor>
+</mujoco>
+"""
+
+
+def test_a_replicate_is_kept_and_compiles_to_the_same_model() -> None:
+    model = Mujoco.from_xml(REPLICATED, strict=True)
+
+    once = written(model)
+    assert once.count("<replicate ") == 2
+    assert written(Mujoco.from_xml(once, strict=True)) == once
+    assert compiled(model.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(REPLICATED)
+    )
+
+
+def test_a_replicate_is_written_after_the_bodies_beside_it() -> None:
+    model = Mujoco(
+        worldbody=WorldBody(
+            replicates=[
+                Replicate(
+                    count=2,
+                    offset=np.array((1, 0, 0)),
+                    geoms=[GeomSphere(name=GeomName("ball"), size=0.1)],
+                )
+            ],
+            bodies=[Body(geoms=[GeomSphere(size=0.2)])],
+        )
+    )
+
+    xml = written(model)
+
+    assert xml.index("<body") < xml.index("<replicate")
+    compiled_model = model.to_mj_model()
+    assert compiled_model.geom("ball0").pos.tolist() == [0, 0, 0]
+    assert compiled_model.geom("ball1").pos.tolist() == [1, 0, 0]
+
+
+def test_the_bodies_of_a_replicate_are_not_walked() -> None:
+    model = Mujoco.from_xml(REPLICATED, strict=True)
+
+    assert model.worldbody is not None
+    assert len(model.worldbody.walk_bodies()) == 1
 
 
 def test_a_flexcomps_origin_is_written_even_at_zero() -> None:

@@ -4,7 +4,6 @@
 unimplemented:custom
 unimplemented:element
 unimplemented:numeric
-unimplemented:replicate
 unimplemented:text
 unimplemented:tuple
 
@@ -21,3 +20,7 @@ default_mismatch:plugin.dynprm
 # is what mojo's `Mujoco.worldbody` writes
 child_missing:mujoco>body
 child_extra:mujoco>worldbody
+
+# the schema validates replicate against body's grammar, so it lists joint, which MuJoCo's reader
+# then refuses as a direct child of replicate
+child_missing:replicate>joint

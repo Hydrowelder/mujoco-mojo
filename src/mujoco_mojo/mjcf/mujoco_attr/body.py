@@ -11,6 +11,7 @@ from pydantic import Field, field_validator
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.meta.frame import Frame
+from mujoco_mojo.mjcf.meta.replicate import Replicate
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.attach import Attach
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.camera import Camera
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.flexcomp import FlexComp
@@ -128,6 +129,8 @@ _body_children = (
     "attaches",
     "frames",
     "bodies",
+    # last, since MuJoCo needs what a replicated reference also names to come first
+    "replicates",
 )
 
 
@@ -255,6 +258,12 @@ class Body(XMLModel):
     )
     """Frames assigned to body."""
 
+    replicates: list[Replicate] = Field(
+        default_factory=list,
+        exclude_if=is_empty_list,
+    )
+    """Replicates assigned to body."""
+
     bodies: list[Body] = Field(
         default_factory=list,
         exclude_if=is_empty_list,
@@ -265,6 +274,8 @@ class Body(XMLModel):
         """Recursively traverses the kinematic tree to retrieve all descendant bodies.
 
         This method performs a depth-first search (DFS) through the nested body hierarchy, including bodies wrapped in `Frame`s (which disappear at compile time but still contribute their bodies to the tree). It is particularly useful when called from the `worldbody` to get a flattened list of all physical entities in the simulation without including the world origin.
+
+        Bodies inside a `Replicate` are left out, since each stands for several bodies that have other names in the compiled model.
 
         Args:
             include_self (bool, optional): If True, the current body is included as the first element in the returned list. Defaults to False.
@@ -737,20 +748,23 @@ class Body(XMLModel):
 # circular. They're only visible there under TYPE_CHECKING; this module already
 # imports every one of them for Body's own fields, so it supplies them here once
 # they all exist, resolving Frame's deferred annotations.
-Frame.model_rebuild(
-    _types_namespace={
-        "Body": Body,
-        "Attach": Attach,
-        "Camera": Camera,
-        "FlexComp": FlexComp,
-        "FreeJoint": FreeJoint,
-        "AnyGeom": AnyGeom,
-        "Inertial": Inertial,
-        "Joint": Joint,
-        "Light": Light,
-        "AnySite": AnySite,
-    }
-)
+_tree_types = {
+    "Body": Body,
+    "Frame": Frame,
+    "Replicate": Replicate,
+    "Attach": Attach,
+    "Camera": Camera,
+    "FlexComp": FlexComp,
+    "FreeJoint": FreeJoint,
+    "AnyGeom": AnyGeom,
+    "Inertial": Inertial,
+    "Joint": Joint,
+    "Light": Light,
+    "AnySite": AnySite,
+}
+Frame.model_rebuild(_types_namespace=_tree_types)
+# the same holds for Replicate
+Replicate.model_rebuild(_types_namespace=_tree_types)
 
 
 _temp_list = list(_body_children)

@@ -75,6 +75,7 @@
             - [x] frame/⁠attach
             - [x] frame/⁠frame
             - [x] frame/⁠body
+            - [x] frame/⁠replicate
         - [x] worldbody/⁠body
             - [x] body/⁠inertial
             - [x] body/⁠joint
@@ -88,6 +89,18 @@
             - [x] body/⁠attach
             - [x] body/⁠frame
             - [x] body/⁠body
+            - [x] body/⁠replicate
+        - [x] worldbody/⁠replicate
+            - [x] replicate/⁠inertial
+            - [x] replicate/⁠geom
+            - [x] replicate/⁠site
+            - [x] replicate/⁠camera
+            - [x] replicate/⁠light
+            - [x] replicate/⁠plugin
+            - [x] replicate/⁠attach
+            - [x] replicate/⁠frame
+            - [x] replicate/⁠body
+            - [x] replicate/⁠replicate
     - [x] deformable
         - [x] deformable/⁠flex
             - [x] flex/⁠contact
@@ -196,4 +209,3 @@
         - [ ] custom/⁠text
         - [ ] custom/⁠tuple
             - [ ] tuple/⁠element
-    - [ ] replicate

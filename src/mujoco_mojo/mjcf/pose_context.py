@@ -119,11 +119,11 @@ class PoseContext:
     def local_pose(self, frame: HasPose, relative_to: HasPose) -> PoseQuat:
         """Returns the pose of `frame` expressed in `relative_to`'s coordinate system."""
         if id(frame) not in self._registered:
-            msg = "frame is not registered in the pose context. Ensure it is part of the worldbody tree before resolving poses."
+            msg = "frame is not registered in the pose context. Ensure it is part of the worldbody tree before resolving poses. Elements inside a Replicate are not registered, since each stands for several."
             logger.error(msg)
             raise ValueError(msg)
         if id(relative_to) not in self._registered:
-            msg = "relative_to is not registered in the pose context. Ensure it is part of the worldbody tree before resolving poses."
+            msg = "relative_to is not registered in the pose context. Ensure it is part of the worldbody tree before resolving poses. Elements inside a Replicate are not registered, since each stands for several."
             logger.error(msg)
             raise ValueError(msg)
         for label, element in (("frame", frame), ("relative_to", relative_to)):

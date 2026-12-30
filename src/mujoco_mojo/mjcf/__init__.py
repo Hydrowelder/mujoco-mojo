@@ -7,7 +7,7 @@ from .extension import (
     ExtensionPluginInstance,
     ExtensionPluginInstanceConfig,
 )
-from .meta import Frame
+from .meta import Frame, Replicate
 from .mujoco import Mujoco
 from .mujoco_attr import (
     Actuator,
@@ -333,6 +333,7 @@ __all__ = [
     "PoseXYAxes",
     "PoseZAxis",
     "Quat",
+    "Replicate",
     "Sensor",
     "SensorAccelerometer",
     "SensorActuatorfrc",

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     # real (outside TYPE_CHECKING) would be circular: they live under `mujoco_attr`,
     # whose package __init__ imports body.py, which imports this module. Deferred
     # here, `Frame.model_rebuild()` in body.py resolves them once they all exist.
+    from mujoco_mojo.mjcf.meta.replicate import Replicate
     from mujoco_mojo.mjcf.mujoco_attr.body import Body
     from mujoco_mojo.mjcf.mujoco_attr.body_attr.attach import Attach
     from mujoco_mojo.mjcf.mujoco_attr.body_attr.camera import Camera
@@ -48,6 +49,7 @@ _frame_children = (
     "attaches",
     "frames",
     "bodies",
+    "replicates",
 )
 
 
@@ -161,6 +163,9 @@ class Frame(XMLModel):
 
     frames: list[Frame] = Field(default_factory=list, exclude_if=is_empty_list)
     """Frames nested inside this frame."""
+
+    replicates: list[Replicate] = Field(default_factory=list, exclude_if=is_empty_list)
+    """Replicates wrapped by this frame."""
 
     bodies: list[Body] = Field(default_factory=list, exclude_if=is_empty_list)
     """Bodies wrapped by this frame, positioned by the frame's pose transform without needing a dummy parent body."""

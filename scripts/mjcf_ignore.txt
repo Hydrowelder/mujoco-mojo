@@ -29,7 +29,6 @@ unimplemented:custom
 unimplemented:element
 unimplemented:include
 unimplemented:numeric
-unimplemented:replicate
 unimplemented:text
 unimplemented:tuple
 
