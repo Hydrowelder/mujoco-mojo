@@ -1,0 +1,24 @@
+/* a key as the Dojo draws one, shared with the game's page on the docs site (gravity.css) */
+kbd {
+  display: inline-block;
+  padding: 2px 5px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-accent-500);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 var(--color-kbd-shadow);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* a tooltip that lists shortcuts, the Signal Lab's menus, a tour's card, and the game's briefing are there to be read,
+   so their keys are larger than the hint beside a box */
+.tooltip-panel kbd,
+.lab-menu kbd,
+[data-tour-say] kbd,
+[data-game-keys] kbd {
+  padding: 3px 6px;
+  font-size: 0.8125rem;
+}

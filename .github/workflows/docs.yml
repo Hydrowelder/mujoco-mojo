@@ -27,6 +27,25 @@ jobs:
             echo "::error::${{ github.ref_name }} is not on master. Skipping the docs deploy."
             exit 1
           fi
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check the game's committed build is current
+        working-directory: frontend
+        run: |
+          # docs/javascripts/gravity is committed, so it is what deploys. this workflow runs apart from the publish job's
+          # checks, which therefore cannot stop a stale one from going out
+          npm ci
+          npx vite build --config vite.gravity.config.ts
+          changed="$(git status --porcelain -- ../docs/javascripts/gravity | grep '^.[^ ]' || true)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::docs/javascripts/gravity is out of date with the TypeScript sources. Run 'npm run build' in the frontend directory and commit the result."
+            exit 1
+          fi
       - name: Install uv
         uses: astral-sh/setup-uv@v10.3.3
         with:

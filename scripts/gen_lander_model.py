@@ -30,17 +30,101 @@ REST = 2.0  # from the lander's middle down to the soles of its feet, m
 FOOT = 1.3  # from the middle out to a foot, m
 FOOT_RADIUS = 0.25
 MASS, FOOT_MASS = 1000, 50
+BITS, BIT = 16, 0.08  # loose bits a crash throws off, and half the size of each, m
+BIT_MASS = 1  # kg
 
 
-def build() -> mojo.Mujoco:
-    """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded."""
+def terrain() -> tuple[mojo.HField, mojo.GeomHField]:
+    """The ground's height field and its geom. The heights are each day's, set once a model is loaded."""
     field = mojo.HField(
         name=(field_name := mojo.HFieldName("ground")),
         nrow=2,
         ncol=SAMPLES,
         size=np.array((SPAN, 5, RELIEF, 1)),
     )
-    ground = mojo.GeomHField(name=mojo.GeomName("ground"), hfield=field_name)
+    return field, mojo.GeomHField(name=mojo.GeomName("ground"), hfield=field_name)
+
+
+def planar(name: str) -> list[mojo.Joint]:
+    """The joints that leave a body free to move in the x-z plane.
+
+    Args:
+        name (str): the body's name, which starts each joint's.
+
+    Returns:
+        list[mojo.Joint]: the slides along x and z, then the hinge about y.
+    """
+    return [
+        mojo.Joint(
+            name=mojo.JointName(f"{name}_{suffix}"),
+            type=kind,
+            axis=np.array(axis),
+        )
+        for suffix, kind, axis in (
+            ("x", mojo.JointType.SLIDE, (1, 0, 0)),
+            ("z", mojo.JointType.SLIDE, (0, 0, 1)),
+            ("pitch", mojo.JointType.HINGE, (0, 1, 0)),
+        )
+    ]
+
+
+def build_wreck() -> mojo.Mujoco:
+    """A crashed lander over the same ground: one piece of it, which the frontend repeats with each piece's own shape and mass, and the loose bits it throws off."""
+    field, ground = terrain()
+    # a second contact type, which only the loose bits answer to
+    ground.contype = 3
+    classes = mojo.Default(
+        defaults=[
+            # softer damping than MuJoCo's, so that a piece bounces
+            mojo.Default(
+                class_="part",
+                geom=mojo.DefaultGeom(solref=np.array((0.02, 0.4))),
+            ),
+            # these meet only the ground: they start inside the pieces, which would fling them
+            mojo.Default(
+                class_="bit",
+                geom=mojo.DefaultGeom(
+                    type=mojo.GeomType.BOX,
+                    size=np.array((BIT, BIT, BIT)),
+                    mass=BIT_MASS,
+                    contype=0,
+                    conaffinity=2,
+                ),
+            ),
+        ]
+    )
+    # any solid does: the frontend puts each piece's outline in its place
+    mesh = mojo.Mesh(
+        name=mojo.MeshName("piece"),
+        vertex=((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    )
+    piece = mojo.Body(
+        name=mojo.BodyName("piece"),
+        childclass="part",
+        joints=planar("piece"),
+        geoms=[mojo.GeomMesh(name=mojo.GeomName("piece"), mesh=mesh.name, mass=1)],
+    )
+    bits = mojo.Replicate(
+        count=BITS,
+        bodies=[
+            mojo.Body(
+                name=mojo.BodyName("bit"),
+                joints=planar("bit"),
+                geoms=[mojo.GeomBox(name=mojo.GeomName("bit"), class_="bit")],
+            )
+        ],
+    )
+    return mojo.Mujoco(
+        options=[mojo.Option(timestep=STEP, integrator=mojo.Integrator.IMPLICITFAST)],
+        defaults=[classes],
+        assets=[mojo.Asset(hfields=[field], meshes=[mesh])],
+        worldbody=mojo.WorldBody(geoms=[ground], bodies=[piece], replicates=[bits]),
+    )
+
+
+def build() -> mojo.Mujoco:
+    """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded."""
+    field, ground = terrain()
     hull = mojo.GeomBox(
         name=mojo.GeomName("hull"),
         size=np.array((HALF_WIDTH, 0.8, HALF_HEIGHT)),
@@ -133,6 +217,7 @@ def generate() -> str:
     """
     with tempfile.TemporaryDirectory() as folder:
         xml = build().write_xml(Path(folder) / "lander.xml")
+        wreck = build_wreck().write_xml(Path(folder) / "wreck.xml")
     return f"""// ============================================================
 // AUTO-GENERATED - do not edit manually.
 // Source: scripts/gen_lander_model.py
@@ -149,6 +234,13 @@ export const FOOT = {FOOT}; // from the middle out to a foot, m
 export const MASS = {MASS}; // kg
 
 export const MJCF = `{xml.strip()}`;
+
+export const BITS = {BITS}; // loose bits a crash throws off
+export const BIT = {BIT}; // half the size of each, m
+export const BIT_MASS = {BIT_MASS}; // kg
+
+// a crashed lander: one piece of it, which wreck.ts repeats, and the loose bits
+export const WRECK_MJCF = `{wreck.strip()}`;
 """
 
 

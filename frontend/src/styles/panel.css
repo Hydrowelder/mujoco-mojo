@@ -1,0 +1,8 @@
+/* @utility (not a plain class in @layer components) is what lets other
+   custom classes below @apply these by name -- v4 only treats @utility
+   declarations as valid @apply targets, not arbitrary selectors, unlike
+   v3's Play CDN runtime this project used before. shared with the game's
+   page on the docs site (gravity.css), whose tooltip is one */
+@utility panel {
+  @apply rounded-xl border border-line bg-surface p-4 shadow-2xl;
+}

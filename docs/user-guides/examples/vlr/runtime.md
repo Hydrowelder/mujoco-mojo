@@ -67,3 +67,5 @@ Running the model can be done using [`mojo.utils.MojoRunner`][mujoco_mojo.utils.
 !!! success
 
     That is pretty much it. MuJoCo Mojo provides _many_ more tools than just the ones used in this walkthrough (such as automating data output, requirements verification, running optimization studies, and data interaction through [Dojo](../../features/dojo/dojo.md), the list could go on).
+
+    You have landed a rocket and earned a break: [play Gravity](#){ .gravity-play }, and come back here whenever you want another go.

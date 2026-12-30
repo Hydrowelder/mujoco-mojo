@@ -180,7 +180,7 @@ jobs:
         # without a rebuilt dist would release the old code
         run: |
           dist=../src/mujoco_mojo/utils/layers/dojo/templates/static/dist
-          changed="$(git status --porcelain -- $dist | grep '^.[^ ]' || true)"
+          changed="$(git status --porcelain -- $dist ../docs/javascripts/gravity | grep '^.[^ ]' || true)"
           if [ -n "$changed" ]; then
             echo "$changed"
             echo "::error::static/dist is out of date with the TypeScript sources. Run 'npm run build' in the frontend directory and commit the result."

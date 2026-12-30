@@ -1,6 +1,7 @@
 // how each world looks: its sky and what hangs in it, the hills far off, and the ground
 
 import { heightAt, random, SPAN } from "./sim";
+import { token } from "./token";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -45,7 +46,7 @@ function shape(ctx: Ctx, color: string, points: [number, number][]): void {
 }
 
 // a sphere lit from the upper left, with `face` painted on it
-function planet(ctx: Ctx, x: number, y: number, r: number, [lit, shade]: [string, string], face?: () => void): void {
+export function planet(ctx: Ctx, x: number, y: number, r: number, [lit, shade]: [string, string], face?: () => void): void {
   const light = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 8, x, y, r);
   light.addColorStop(0, lit);
   light.addColorStop(1, shade);
@@ -253,6 +254,44 @@ export interface View {
   scale: number; // pixels per meter
   sx: (x: number) => number;
   sy: (z: number) => number;
+}
+
+// how tall the view is for a lander at height `z`, m: it pulls back with height
+export const tallFor = (z: number, padZ: number): number => Math.min(200, 45 + Math.max(0, z - padZ) * 1.6);
+
+// the view of a lander at (x, z) that is `tall` m high, though never wider than the world. `middle` is where it is along it
+export function viewAt(w: number, h: number, x: number, z: number, tall: number): View & { middle: number } {
+  const span = Math.min(tall, (2 * SPAN * h) / w);
+  const scale = h / span;
+  const half = w / 2 / scale;
+  // the view stops at the ends of the world
+  const middle = Math.max(half - SPAN, Math.min(SPAN - half, x));
+  return {
+    w,
+    h,
+    scale,
+    middle,
+    sx: (along) => w / 2 + (along - middle) * scale,
+    sy: (up) => h / 2 - (up - z + 0.15 * span) * scale,
+  };
+}
+
+// the pad and the post at each end of it, each with a flag where there is wind: `blowing` is how hard, -1.5 to 1.5
+export function drawPadMarker(
+  ctx: Ctx, { scale, sx, sy }: View, pad: { x: number; z: number; half: number }, blowing?: number,
+): void {
+  ctx.fillStyle = token("success");
+  ctx.fillRect(sx(pad.x - pad.half), sy(pad.z) - 3, 2 * pad.half * scale, 6);
+  for (const side of [-1, 1]) {
+    const [post, top] = [sx(pad.x + side * pad.half), sy(pad.z) - 26];
+    ctx.fillRect(post - 1, top, 3, 26);
+    if (blowing === undefined) continue;
+    ctx.beginPath();
+    ctx.moveTo(post, top);
+    ctx.lineTo(post + 24 * blowing, top + 5);
+    ctx.lineTo(post, top + 10);
+    ctx.fill();
+  }
 }
 
 // whether something in the ground at `x` could reach the screen. the widest is 8 m to a side

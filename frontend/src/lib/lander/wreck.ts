@@ -1,0 +1,306 @@
+// a crashed lander coming apart. its drawing is cut into jagged pieces, and each becomes a body of its own in a second MuJoCo model, shaped by what is drawn on it, which MuJoCo flies, tumbles, and lands on the same ground, along with a spray of small loose bits
+
+import { ease } from "./arrival";
+import { drawLander } from "./craft";
+import { BIT, BIT_MASS, BITS, RELIEF, STEP, WRECK_MJCF } from "./model.generated";
+import type { View } from "./scenery";
+import { heightAt, random, type MjData, type MjModel, type Mujoco } from "./sim";
+import { token } from "./token";
+import type { World } from "./worlds";
+
+type Point = [number, number];
+
+// where the cuts run, in the meters a lander is drawn in (y down), around the widest and tallest of them
+const ACROSS = [-2.9, -1.15, 0, 1.15, 2.9];
+const DOWN = [-2.7, -0.85, 0.45, 2.1];
+const CELL = 0.1; // m, how finely a piece's outline is traced
+const DEPTH = 0.2; // m from a piece's middle to each face, out of the screen
+const FLASH = 0.45; // s the blast lights up
+const BIT_COLORS = ["#d9a441", "#cbd5e1", "#64748b"]; // foil, skin, and frame
+const MARGIN = 2.5; // m kept in view around what a wreck has reached
+const MOVE = 0.6; // s the camera takes to move from the flight to the wreck
+// how far a piece and a bit can be thrown over flat ground, m, which keeps a wreck small enough to watch
+const REACH = { piece: 8, bit: 12 };
+
+// the part of the screen a wreck has to stay in, px
+export interface Room {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+// whether the drawing has something at a point
+export type Solid = (x: number, y: number) => boolean;
+
+export interface Shard {
+  cut: Point[]; // the part of the drawing it is
+  middle: Point; // the point of the drawing its body turns about
+  hull: Point[]; // the convex outline of what is drawn there, from the middle
+  area: number; // how much is drawn there, in cells
+}
+
+export interface Impact {
+  x: number;
+  z: number;
+  pitch: number;
+  arrival: { vx: number; vz: number };
+}
+
+// what a lander's drawing covers, read off a picture of it
+export function drawnSolid(world: string): Solid {
+  const px = 20; // per meter
+  const [left, top] = [ACROSS[0]!, DOWN[0]!];
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil((ACROSS.at(-1)! - left) * px);
+  canvas.height = Math.ceil((DOWN.at(-1)! - top) * px);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(px, px);
+  ctx.translate(-left, -top);
+  drawLander(ctx, world, false, 0, 0);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  // the fourth byte of each pixel is how opaque it is
+  return (x, y) => data[(Math.floor((y - top) * px) * canvas.width + Math.floor((x - left) * px)) * 4 + 3]! > 60;
+}
+
+function inside([x, y]: Point, outline: Point[]): boolean {
+  let within = false;
+  outline.forEach(([ax, ay], i) => {
+    const [bx, by] = outline[(i + 1) % outline.length]!;
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) within = !within;
+  });
+  return within;
+}
+
+// the smallest convex outline around the points (Andrew's monotone chain)
+function convex(points: Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (from: Point[]): Point[] => {
+    const edge: Point[] = [];
+    for (const p of from) {
+      while (edge.length > 1) {
+        const [a, b] = [edge.at(-2)!, edge.at(-1)!];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        edge.pop();
+      }
+      edge.push(p);
+    }
+    return edge.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+export function shatter(seed: string, solid: Solid): Shard[] {
+  const rand = random(seed);
+  const about = (most: number): number => (rand() * 2 - 1) * most;
+  // the corners inside the drawing wander, so the cuts are jagged. pieces share them, so together they are the whole
+  const corners = DOWN.map((y, row) =>
+    ACROSS.map((x, column): Point => {
+      const within = row > 0 && row < DOWN.length - 1 && column > 0 && column < ACROSS.length - 1;
+      return within ? [x + about(0.4), y + about(0.4)] : [x, y];
+    }),
+  );
+  const cuts = DOWN.slice(1).flatMap((_, row) =>
+    ACROSS.slice(1).map((_, column) => ({
+      cut: [corners[row]![column]!, corners[row]![column + 1]!, corners[row + 1]![column + 1]!, corners[row + 1]![column]!],
+      traced: [] as Point[],
+    })),
+  );
+  for (let x = ACROSS[0]! + CELL / 2; x < ACROSS.at(-1)!; x += CELL) {
+    for (let y = DOWN[0]! + CELL / 2; y < DOWN.at(-1)!; y += CELL) {
+      if (!solid(x, y)) continue;
+      // a little way about the cell's middle, so that neighbors do not start inside one another
+      const near: Point[] = [[x - 0.03, y - 0.03], [x + 0.03, y - 0.03], [x + 0.03, y + 0.03], [x - 0.03, y + 0.03]];
+      cuts.find(({ cut }) => inside([x, y], cut))?.traced.push(...near);
+    }
+  }
+  return cuts.flatMap(({ cut, traced }) => {
+    const area = traced.length / 4;
+    // a speck would be too light for the solver to handle well
+    if (area < 3) return [];
+    const outline = convex(traced);
+    const middle: Point = [outline.reduce((sum, p) => sum + p[0], 0) / outline.length, outline.reduce((sum, p) => sum + p[1], 0) / outline.length];
+    return [{ cut, middle, hull: outline.map(([x, y]): Point => [x - middle[0], y - middle[1]]), area }];
+  });
+}
+
+// the lander's mass, shared out by how much of its drawing each piece has
+function shares(shards: Shard[], mass: number): number[] {
+  const total = shards.reduce((sum, s) => sum + s.area, 0);
+  return shards.map((s) => (mass * s.area) / total);
+}
+
+// the generated model with its single piece once for each, with its own shape and mass. the loose bits follow them
+export function wreckXml(shards: Shard[], mass: number): string {
+  const mesh = /\n *<mesh name="piece"[^>]*\/>/.exec(WRECK_MJCF)![0];
+  const body = /\n *<body name="piece"[\s\S]*?<\/body>/.exec(WRECK_MJCF)![0];
+  const masses = shares(shards, mass);
+  const own = (part: string, i: number): string => part.replace(/"piece(?=["_])/g, `"piece${i}`);
+  // the drawing's y points down, and MuJoCo's z up
+  const vertices = (hull: Point[]): string => hull.flatMap(([x, y]) => [`${x} ${-DEPTH} ${-y}`, `${x} ${DEPTH} ${-y}`]).join(" ");
+  return WRECK_MJCF.replace(mesh, () => shards.map((s, i) => own(mesh, i).replace(/vertex="[^"]*"/, `vertex="${vertices(s.hull)}"`)).join(""))
+    .replace(body, () => masses.map((m, i) => own(body, i).replace(/mass="[^"]*"/, `mass="${m}"`)).join(""));
+}
+
+export class Wreck {
+  age = 0; // s since it broke up
+  readonly x: number; // where it did, m
+  readonly z: number;
+  private readonly model: MjModel;
+  private readonly data: MjData;
+  private readonly masses: number[];
+  private before: Float64Array; // the positions a step ago
+  private owed = 0;
+  private zoom = Infinity; // the closest the camera has had to stand to hold it all, px per m
+
+  constructor(
+    private readonly mujoco: Mujoco,
+    readonly world: World,
+    ground: number[],
+    readonly shards: Shard[],
+    at: Impact,
+    seed: string,
+  ) {
+    this.x = at.x;
+    this.z = at.z;
+    this.masses = [...shares(shards, world.mass), ...Array<number>(BITS).fill(BIT_MASS)];
+    this.model = mujoco.MjModel.from_xml_string(wreckXml(shards, world.mass));
+    this.model.opt.gravity[2] = -world.gravity;
+    this.model.opt.density = world.density;
+    const heights = ground.map((h) => h / RELIEF);
+    this.model.hfield_data.set([...heights, ...heights]);
+    this.data = new mujoco.MjData(this.model);
+
+    const rand = random(seed);
+    // a gentle world's pieces are shoved more softly, or they would take an age to come down
+    const shove = Math.sqrt(world.gravity / 4);
+    const [cos, sin] = [Math.cos(at.pitch), Math.sin(at.pitch)];
+    // from the drawing to the world, as the lander was turned
+    const placed = ([x, y]: Point): Point => [x * cos - y * sin, -(x * sin + y * cos)];
+    let buried = 0;
+    const starts = shards.map(({ middle, hull }) => {
+      const [dx, dz] = placed(middle);
+      for (const corner of hull) {
+        const [cx, cz] = placed(corner);
+        buried = Math.max(buried, heightAt(ground, at.x + dx + cx) - (at.z + dz + cz));
+      }
+      return [dx, dz] as const;
+    });
+    // slowed, where need be, to what would carry it no farther than `reach`
+    const held = (vx: number, vz: number, reach: number): [number, number] => {
+      const share = Math.min(1, Math.sqrt(world.gravity * reach) / Math.hypot(vx, vz));
+      return [vx * share, vz * share];
+    };
+    starts.forEach(([dx, dz], i) => {
+      const out = ((1 + rand() * 2) * shove) / Math.max(0.5, Math.hypot(dx, dz));
+      // all lifted together, so that none starts in the ground, which would fling it
+      this.data.qpos.set([at.x + dx, at.z + dz + buried, at.pitch], 3 * i);
+      // the speed it hit at, partly bounced back, and a shove outward
+      const up = Math.max(0, -at.arrival.vz) * 0.3 + (1 + rand() * 2) * shove;
+      this.data.qvel.set([...held(at.arrival.vx * 0.6 + dx * out, up + dz * out * 0.5, REACH.piece), (rand() * 2 - 1) * 4], 3 * i);
+    });
+    // the bits spray up and out from the middle, faster than the pieces
+    for (let i = shards.length; i < this.masses.length; i++) {
+      const x = at.x + rand() * 2 - 1;
+      const z = Math.max(heightAt(ground, x) + 0.2, at.z + rand() * 2 - 1);
+      const [way, speed] = [rand() * Math.PI, (2 + rand() * 4) * shove];
+      this.data.qpos.set([x, z, rand() * 6], 3 * i);
+      this.data.qvel.set([...held(at.arrival.vx * 0.6 + Math.cos(way) * speed, Math.sin(way) * speed, REACH.bit), (rand() * 2 - 1) * 15], 3 * i);
+    }
+    this.before = this.data.qpos.slice();
+  }
+
+  // advances by `dt` in whole timesteps
+  advance(dt: number): void {
+    const { data, world } = this;
+    this.age += dt;
+    for (this.owed += dt; this.owed >= STEP; this.owed -= STEP) {
+      this.before = data.qpos.slice();
+      // MuJoCo's fluid is everywhere or nowhere, so a lake's drag and lift are applied by hand. out of one, a drag
+      // sideways stops pieces from bouncing and sliding out of sight, which they would where gravity is low
+      this.masses.forEach((mass, i) => {
+        const wet = world.liquid !== undefined && data.qpos[3 * i + 1]! < world.liquid;
+        const [vx, vz, spin] = [data.qvel[3 * i]!, data.qvel[3 * i + 1]!, data.qvel[3 * i + 2]!];
+        data.qfrc_applied.set(wet ? [-4 * mass * vx, mass * (0.6 * world.gravity - vz), -mass * spin] : [-mass * vx, 0, 0], 3 * i);
+      });
+      this.mujoco.mj_step(this.model, data);
+    }
+  }
+
+  // where a piece, or a bit after them, is drawn, partway through the last step
+  pose(i: number): { x: number; z: number; angle: number } {
+    const share = this.owed / STEP;
+    const at = (j: number): number => this.before[j]! + (this.data.qpos[j]! - this.before[j]!) * share;
+    return { x: at(3 * i), z: at(3 * i + 1), angle: at(3 * i + 2) };
+  }
+
+  // the view that keeps all of it in `room`. it moves over from `from`, the view the lander broke up in, and only ever pulls back
+  view(from: View, room: Room): View & { middle: number } {
+    const poses = this.masses.map((_, i) => this.pose(i));
+    // what has sunk is out of sight, so is not followed down
+    const lowest = this.world.liquid === undefined ? -Infinity : this.world.liquid - 1;
+    const along = poses.map((p) => p.x);
+    const up = poses.map((p) => Math.max(p.z, lowest));
+    const [west, east] = [Math.min(...along) - MARGIN, Math.max(...along) + MARGIN];
+    const [low, high] = [Math.min(...up) - MARGIN, Math.max(...up) + MARGIN];
+    this.zoom = Math.min(this.zoom, from.scale, (room.right - room.left) / (east - west), (room.bottom - room.top) / (high - low));
+
+    const share = ease(this.age / MOVE);
+    const mix = (a: number, b: number): number => a + (b - a) * share;
+    const sx = (x: number): number => mix(from.sx(x), (room.left + room.right) / 2 + (x - (west + east) / 2) * this.zoom);
+    const sy = (z: number): number => mix(from.sy(z), (room.top + room.bottom) / 2 - (z - (low + high) / 2) * this.zoom);
+    const scale = mix(from.scale, this.zoom);
+    return { w: from.w, h: from.h, scale, sx, sy, middle: (from.w / 2 - sx(0)) / scale };
+  }
+
+  free(): void {
+    this.data.delete();
+    this.model.delete();
+  }
+}
+
+export function drawWreck(ctx: CanvasRenderingContext2D, view: View, wreck: Wreck, time: number): void {
+  const { scale, sx, sy, w } = view;
+  const { world } = wreck;
+  ctx.save();
+  // what has sunk is out of sight
+  if (world.liquid !== undefined && wreck.z - 3 < world.liquid) {
+    ctx.beginPath();
+    ctx.rect(0, 0, w, sy(world.liquid));
+    ctx.clip();
+  }
+  wreck.shards.forEach(({ cut, middle }, i) => {
+    const { x, z, angle } = wreck.pose(i);
+    ctx.save();
+    ctx.translate(sx(x), sy(z));
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.translate(-middle[0], -middle[1]);
+    ctx.beginPath();
+    cut.forEach(([px, py]) => ctx.lineTo(px, py));
+    ctx.clip();
+    drawLander(ctx, world.name, false, 0, time);
+    ctx.restore();
+  });
+  const side = 2 * BIT * scale;
+  for (let i = 0; i < BITS; i++) {
+    const { x, z, angle } = wreck.pose(wreck.shards.length + i);
+    ctx.save();
+    ctx.translate(sx(x), sy(z));
+    ctx.rotate(angle);
+    ctx.fillStyle = BIT_COLORS[i % BIT_COLORS.length]!;
+    ctx.fillRect(-side / 2, -side / 2, side, side);
+    ctx.restore();
+  }
+  const glow = 1 - wreck.age / FLASH;
+  if (glow > 0) {
+    for (const [color, radius] of [[token("warning"), 5], ["#fff6c2", 2.5]] as const) {
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(sx(wreck.x), sy(wreck.z), radius * scale * (1 - glow * 0.6), 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}

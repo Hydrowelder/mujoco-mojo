@@ -6,9 +6,11 @@
 @import "./expander.css";
 @import "./flap.css";
 @import "./inputs.css";
+@import "./kbd.css";
 @import "./markdown.css";
 @import "./rendered-markdown.css";
 @import "./overlay.css";
+@import "./panel.css";
 @import "./tooltips.css";
 
 /* Tailwind's content scanner otherwise never reaches the Jinja templates,
@@ -40,13 +42,6 @@
   display: none !important;
 }
 
-/* @utility (not a plain class in @layer components) is what lets other
-   custom classes below @apply these by name -- v4 only treats @utility
-   declarations as valid @apply targets, not arbitrary selectors, unlike
-   v3's Play CDN runtime this project used before. */
-@utility panel {
-  @apply rounded-xl border border-line bg-surface p-4 shadow-2xl;
-}
 /* Block-level rendered markdown (the What's Changed modal's bullet lists) -
    Tailwind's preflight strips default <ul>/<ol> styling, and no existing
    spot renders block-level markdown, only inline text into a <p> (the
@@ -342,30 +337,6 @@ body::-webkit-scrollbar,
 /* Ensures the laser beam doesn't get caught in the page transition fade */
 .fixed.top-0 {
   view-transition-name: sync-laser;
-}
-
-kbd {
-  display: inline-block;
-  padding: 2px 5px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--color-accent-500);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-  box-shadow: 0 2px 0 var(--color-kbd-shadow);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-/* a tooltip that lists shortcuts, the Signal Lab's menus, a tour's card, and the game's briefing are there to be read,
-   so their keys are larger than the hint beside a box */
-.tooltip-panel kbd,
-.lab-menu kbd,
-[data-tour-say] kbd,
-[data-game-keys] kbd {
-  padding: 3px 6px;
-  font-size: 0.8125rem;
 }
 
 /* --- 6. Number Inputs (hide native browser spin arrows) --- */

@@ -1,0 +1,16 @@
+/* GRAVITY as a page of its own (src/gravity.ts), which the docs site frames: the Dojo's tokens, buttons, tooltip and keys, and
+   only the utilities the game names. `source(none)` stops Tailwind scanning the whole project */
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@import "./buttons.css";
+@import "./panel.css";
+@import "./tooltips.css";
+@import "./kbd.css";
+@source "../lib/lander";
+@source not "../lib/lander/**/*.test.ts";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+button {
+  cursor: pointer;
+}

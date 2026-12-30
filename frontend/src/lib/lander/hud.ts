@@ -11,6 +11,8 @@ export interface Readout {
   altitude: number;
   tilt: number; // degrees, positive to the right
   fuel: number; // 0 to 1
+  time: number; // s into the flight
+  best?: number; // the fastest landing to beat, s
 }
 
 interface Tape {
@@ -113,7 +115,16 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
 
   const good = token("success");
   ctx.strokeStyle = ctx.fillStyle = good;
-  ctx.fillText("FUEL", w / 2 + side, h * 0.48 + length / 2 + 16);
+  // the clock, under the tilt, and the time to beat under that
+  ctx.save();
+  ctx.font = "bold 30px ui-monospace, monospace";
+  ctx.fillText(`${r.time.toFixed(1)} s`, w / 2, 146);
+  if (r.best !== undefined) {
+    ctx.font = "12px ui-monospace, monospace";
+    ctx.fillText(`BEST ${r.best.toFixed(1)} s`, w / 2, 168);
+  }
+  ctx.restore();
+  ctx.fillText("FUEL",w / 2 + side, h * 0.48 + length / 2 + 16);
   ctx.strokeRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64, 9);
   if (r.fuel < 0.2) ctx.fillStyle = token("danger");
   ctx.fillRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64 * r.fuel, 9);

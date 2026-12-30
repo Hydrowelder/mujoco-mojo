@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
+import { CRAFT } from "./craft";
 import { addResult, loadRecord, saveRecord } from "./record";
-import { course, Flight, FUEL, judge, type Mujoco, REST, SPAN, windAt } from "./sim";
+import { course, Flight, FUEL, judge, type Mujoco, PER_SECOND, REST, SPAN, windAt } from "./sim";
 import { WORLDS } from "./worlds";
+
+it("has a lander of its own for every world", () => {
+  expect(Object.keys(CRAFT).sort()).toEqual(WORLDS.map((w) => w.name).sort());
+  expect(new Set(Object.values(CRAFT).map((c) => c.body)).size).toBe(WORLDS.length);
+});
 
 describe("a day's course", () => {
   it.each(WORLDS)("is the same for everyone on $name, with a flat pad", (world) => {
@@ -36,6 +42,13 @@ describe("judging a touchdown", () => {
     const verdict = judge(good, 7, FUEL / 2, 40);
     expect(verdict.outcome).toBe("Succeeded");
     expect(verdict.score).toBeGreaterThan(judge(good, 7, FUEL / 4, 40).score);
+    expect(verdict.points.reduce((sum, [, points]) => sum + points, 0)).toBe(verdict.score);
+  });
+
+  it("takes points for every second, however long the flight", () => {
+    const after = (time: number) => judge(good, 7, FUEL / 2, time).score;
+    expect(after(20) - after(21)).toBe(PER_SECOND);
+    expect(after(90) - after(91)).toBe(PER_SECOND);
   });
 
   it.each([{ vertical: 6 }, { horizontal: 2 }, { tilt: 20 }, { offset: 9 }])("fails the requirement missed by %o", (miss) => {
@@ -56,6 +69,7 @@ describe("touchdown speeds", () => {
       qpos = new Float64Array(3);
       qvel = new Float64Array(3);
       ctrl = new Float64Array(2);
+      qfrc_applied = new Float64Array(3);
       sensordata = new Float64Array(3);
       delete(): void {}
     }

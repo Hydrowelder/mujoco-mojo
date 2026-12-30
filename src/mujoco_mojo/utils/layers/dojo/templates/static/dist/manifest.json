@@ -6,13 +6,13 @@
       "_preload-helper.js"
     ]
   },
-  "_chime.js": {
-    "file": "assets/chime.js",
-    "name": "chime"
-  },
   "_color-picker.js": {
     "file": "assets/color-picker.js",
     "name": "color-picker"
+  },
+  "_confetti.module.js": {
+    "file": "assets/confetti.module.js",
+    "name": "confetti.module"
   },
   "_dist-plot.js": {
     "file": "assets/dist-plot.js",
@@ -158,7 +158,7 @@
     "src": "src/lib/lander/game.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_chime.js",
+      "_confetti.module.js",
       "_theme-colors.js",
       "_preload-helper.js"
     ]
@@ -237,7 +237,7 @@
     "imports": [
       "_theme-colors.js",
       "_plotly.js",
-      "_chime.js",
+      "_confetti.module.js",
       "_fetch-timeout.js"
     ]
   },

@@ -43,3 +43,44 @@ export const MJCF = `<?xml version="1.0" ?>
     <contact name="right" geom1="ground" geom2="right"/>
   </sensor>
 </mujoco>`;
+
+export const BITS = 16; // loose bits a crash throws off
+export const BIT = 0.08; // half the size of each, m
+export const BIT_MASS = 1; // kg
+
+// a crashed lander: one piece of it, which wreck.ts repeats, and the loose bits
+export const WRECK_MJCF = `<?xml version="1.0" ?>
+<mujoco>
+  <option timestep="0.004" integrator="implicitfast">
+    <flag/>
+  </option>
+  <default>
+    <default class="part">
+      <geom solref="0.02 0.4"/>
+    </default>
+    <default class="bit">
+      <geom type="box" contype="0" conaffinity="2" size="0.08 0.08 0.08" mass="1.0"/>
+    </default>
+  </default>
+  <asset>
+    <mesh name="piece" vertex="0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0"/>
+    <hfield name="ground" nrow="2" ncol="201" size="200 5 60 1"/>
+  </asset>
+  <worldbody>
+    <geom name="ground" type="hfield" contype="3" hfield="ground"/>
+    <body name="piece" childclass="part">
+      <joint name="piece_x" type="slide" axis="1 0 0"/>
+      <joint name="piece_z" type="slide" axis="0 0 1"/>
+      <joint name="piece_pitch" type="hinge" axis="0 1 0"/>
+      <geom name="piece" type="mesh" mass="1.0" mesh="piece"/>
+    </body>
+    <replicate count="16">
+      <body name="bit">
+        <joint name="bit_x" type="slide" axis="1 0 0"/>
+        <joint name="bit_z" type="slide" axis="0 0 1"/>
+        <joint name="bit_pitch" type="hinge" axis="0 1 0"/>
+        <geom name="bit" class="bit" type="box"/>
+      </body>
+    </replicate>
+  </worldbody>
+</mujoco>`;

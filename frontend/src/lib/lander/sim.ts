@@ -6,15 +6,16 @@ import type { World } from "./worlds";
 export { FOOT, HALF, REST, SPAN, STEP };
 
 // the part of MuJoCo's bindings used here
-interface MjModel {
+export interface MjModel {
   hfield_data: Float32Array;
   opt: { gravity: Float64Array; density: number; wind: Float64Array };
   delete(): void;
 }
-interface MjData {
+export interface MjData {
   qpos: Float64Array;
   qvel: Float64Array;
   ctrl: Float64Array;
+  qfrc_applied: Float64Array;
   sensordata: Float64Array;
   delete(): void;
 }
@@ -31,6 +32,7 @@ const WHEEL = 3500; // most torque the turning has, N·m
 export const LIMITS = { vertical: 5, horizontal: 0.75, tilt: 6 }; // m/s, m/s, degrees
 export const CRASH = 10; // m/s down, past which touching the ground wrecks the lander
 const HOP = 1; // m clear of the ground, past which coming down again is a new touchdown
+export const PER_SECOND = 10; // points each second of a flight costs
 
 export function random(seed: string): () => number {
   let a = 2166136261;
@@ -104,6 +106,7 @@ export interface Verdict {
   outcome: "Succeeded" | "Failed requirements" | "Errored";
   reason: string;
   checks: Check[];
+  points: [name: string, points: number][]; // what adds up to the score
   score: number; // 0 unless it succeeded
 }
 
@@ -123,16 +126,21 @@ export function judge(t: Touchdown, padHalf: number, fuel: number, time: number)
     { name: "Tilt", value: `${t.tilt.toFixed(0)}°`, passed: t.tilt <= LIMITS.tilt },
   ];
   const passed = checks.every((c) => c.passed);
-  const points =
-    (500 * fuel) / FUEL +
-    200 * (1 - t.vertical / LIMITS.vertical) +
-    200 * (1 - (t.offset - FOOT) / (padHalf - FOOT)) +
-    Math.max(0, 100 - time);
+  const parts: [string, number][] = [
+    ["Landing", 1000],
+    ["Fuel left", (500 * fuel) / FUEL],
+    ["Soft touchdown", 200 * (1 - t.vertical / LIMITS.vertical)],
+    ["Near the middle", 200 * (1 - (t.offset - FOOT) / (padHalf - FOOT))],
+    ["Time", -PER_SECOND * time],
+  ];
+  // each rounded first, so that what is listed adds up to the score
+  const points = passed ? parts.map(([name, value]): [string, number] => [name, Math.round(value)]) : [];
   return {
     outcome: passed ? "Succeeded" : "Failed requirements",
     reason: passed ? "Touchdown confirmed" : "Down, but out of limits",
     checks,
-    score: passed ? Math.round(points) : 0,
+    points,
+    score: Math.max(0, points.reduce((sum, [, value]) => sum + value, 0)),
   };
 }
 
@@ -143,6 +151,7 @@ export class Flight {
   jet = 0; // which way the side thrusters are turning the lander: -1, 0, or 1
   wind: number; // as it blows now, m/s
   verdict: Verdict | null = null;
+  arrival = { vx: 0, vz: 0 }; // the speeds going into the latest step, which after a crash are those it hit at
   private readonly model: MjModel;
   private readonly data: MjData;
   private touchdown = { vertical: 0, horizontal: 0 };
@@ -155,9 +164,11 @@ export class Flight {
     readonly world: World,
     readonly course: Course,
   ) {
-    this.model = mujoco.MjModel.from_xml_string(MJCF);
+    // the model is built to weigh MASS, so every geom is scaled to make it weigh what this world's lander does
+    const xml = MJCF.replace(/mass="([\d.]+)"/g, (_, mass: string) => `mass="${(Number(mass) * world.mass) / MASS}"`);
+    this.model = mujoco.MjModel.from_xml_string(xml);
     this.model.opt.gravity[2] = -world.gravity;
-    this.model.opt.density = world.density;
+    this.model.opt.density = world.density * world.drag;
     this.wind = windAt(world, course, 0);
     // the two rows of the height field are the same profile
     const heights = course.ground.map((h) => h / RELIEF);
@@ -193,16 +204,19 @@ export class Flight {
     const { data, world } = this;
     this.thrusting = throttle && this.fuel > 0;
     if (this.thrusting) this.fuel = Math.max(0, this.fuel - STEP);
-    data.ctrl[0] = this.thrusting ? world.thrust * MASS : 0;
-    // the thrusters hold the commanded rate, and rest on the ground so the lander can settle or tip
+    data.ctrl[0] = this.thrusting ? world.thrust : 0;
+    // the thrusters hold the commanded rate, and rest on the ground so the lander can settle or tip. their torque goes
+    // with the mass, so that every lander turns alike
+    const heft = world.mass / MASS;
     const torque = this.touching && !turn ? 0 : 4500 * (turn * TURN - data.qvel[2]!);
-    data.ctrl[1] = Math.max(-WHEEL, Math.min(WHEEL, torque));
+    data.ctrl[1] = Math.max(-WHEEL, Math.min(WHEEL, torque)) * heft;
     // shown while a turn is held, and while they stop one
     this.jet = turn || (Math.abs(torque) > 300 ? Math.sign(torque) : 0);
 
     this.wind = windAt(world, this.course, this.time);
     this.model.opt.wind[0] = this.wind;
     const [vx, vz] = [this.vx, this.vz];
+    this.arrival = { vx, vz };
     this.mujoco.mj_step(this.model, data);
     this.time += STEP;
     const [hull, left, right] = data.sensordata;
@@ -231,7 +245,7 @@ export class Flight {
   }
 
   private crash(reason: string): void {
-    this.verdict = { outcome: "Errored", reason, checks: [], score: 0 };
+    this.verdict = { outcome: "Errored", reason, checks: [], points: [], score: 0 };
   }
 
   free(): void {
