@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from pydantic import Field, PositiveInt
 
 from mujoco_mojo.mjcf.plugin import Plugin
-from mujoco_mojo.mjcf.xml_model import XMLModel
+from mujoco_mojo.mjcf.xml_model import KinematicContainer
 from mujoco_mojo.typing import Vec3
 from mujoco_mojo.utils.utils import is_empty_list
 
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 __all__ = ["Replicate"]
 
 
-class Replicate(XMLModel):
+class Replicate(KinematicContainer):
     """The replicate element duplicates the enclosed kinematic tree elements with incremental translational and rotational offsets, adding namespace suffixes to avoid name collisions. Appended suffix strings are integers in the range `[0...count-1]` with the minimum number of digits required to represent the total element count (i.e., if replicating 200 times, suffixes will be `000, 001, ...` etc). All referencing elements are automatically replicated and namespaced appropriately. Detailed examples of models using replicate can be found in the model/replicate/ directory.
 
     Direct children of replicate are replicated into its parent body. Joints are therefore not allowed as direct children; wrap them in a body.

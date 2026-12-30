@@ -10,7 +10,7 @@ from pydantic import Field, field_validator, model_validator
 
 from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.mjcf.pose import AnyPose, PoseQuat
-from mujoco_mojo.mjcf.xml_model import XMLModel
+from mujoco_mojo.mjcf.xml_model import KinematicContainer
 from mujoco_mojo.typing import FrameName, FrameScaling, Vec3
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.utils import is_empty_list
@@ -53,7 +53,7 @@ _frame_children = (
 )
 
 
-class Frame(XMLModel):
+class Frame(KinematicContainer):
     """Frames specify a coordinate transformation which is applied to all child elements. During compilation the transformation they encode is accumulated in their direct children; frames are preserved when the model is saved.
 
     The frame meta-element is a pure coordinate transformation that can wrap any group of elements in the kinematic tree (under worldbody). At compile time the transformation is accumulated into the frame's direct children; frames have no counterpart in mjModel. Unlike the other meta-elements, frames are preserved when the model is saved: the frame is written with its pose and its contents in frame-relative coordinates, so a saved model reloads with the same frames. The attributes of the frame meta-element are documented below.

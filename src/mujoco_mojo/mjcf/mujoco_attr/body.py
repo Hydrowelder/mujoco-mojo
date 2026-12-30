@@ -25,7 +25,7 @@ from mujoco_mojo.mjcf.mujoco_attr.keyframe_attr.key_state import FreeBodyState
 from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.mjcf.pose import AnyPose, PoseQuat
 from mujoco_mojo.mjcf.position import Pos
-from mujoco_mojo.mjcf.xml_model import XMLModel
+from mujoco_mojo.mjcf.xml_model import KinematicContainer
 from mujoco_mojo.typing import (
     Angle,
     BodyName,
@@ -134,7 +134,7 @@ _body_children = (
 )
 
 
-class Body(XMLModel):
+class Body(KinematicContainer):
     """This element is used to construct the kinematic tree via nesting. The element worldbody is used for the top-level body, while the element body is used for all other bodies. The top-level body is a restricted type of body: it cannot have child elements inertial and joint, and also cannot have any attributes. It corresponds to the origin of the world frame, within which the rest of the kinematic tree is defined. Its body name is automatically defined as "world"."""
 
     tag = "body"
@@ -784,7 +784,7 @@ class WorldBody(Body):
 
     # the top-level body cannot have any attributes or inertial, joint, or freejoint
     # child elements (MuJoCo: "World body cannot have joints")
-    non_xml_fields = (*_body_attr, "inertial", "joints", "freejoints")
+    non_xml_fields = (*_body_attr, "inertial", "joints", "freejoints", "child_order")
     """The fields that are not written to the XML."""
 
     @staticmethod

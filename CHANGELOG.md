@@ -18,6 +18,7 @@
     - `Mujoco.from_xml` follows `<include>`
     - `Replicate` repeats what it holds with a growing offset and rotation
     - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
+    - A body, frame, or replicate takes `child_order`, the order to write its children in
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -145,6 +146,9 @@
     - A `Plugin` with only an `instance` is accepted, where it was refused as having neither
     - `Mujoco.from_xml` reads shortened arrays such as `gear="1"`, spatial tendon paths, repeated `<worldbody>` elements, and lists of whole numbers
     - `Mujoco.from_xml` keeps the order of actuators, sensors, tendons, and equalities, so their ids match the file's and keyframe `ctrl` drives the right actuators
+    - `Mujoco.from_xml` keeps the order of bodies, frames, and attaches where it sets ids, so keyframe `qpos` poses the right joints
+    - A later `visual`, `option`, or other settings section that sets a value back to its default still overrides the earlier one
+    - A `compiler` that leaves `angle` or `eulerseq` unset no longer conflicts with one that sets it
     - A primitive geom fitted to a mesh needs no `size`, an actuator accepts a `tendon` or `cranksite`, and a frame sensor needs no `reftype`
     - A `FlexComp` no longer writes `flatskin="false"` unless you set it
     - A single number for a field such as a flex's `yield` no longer crashes when the XML is written

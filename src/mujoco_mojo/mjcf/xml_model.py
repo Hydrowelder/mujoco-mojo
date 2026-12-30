@@ -21,7 +21,7 @@ from xml.etree.ElementTree import Element
 
 import mujoco
 import numpy as np
-from pydantic import PrivateAttr, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from mujoco_mojo.base import MojoBaseModel
 from mujoco_mojo.mjcf.dependency_path import (
@@ -32,8 +32,9 @@ from mujoco_mojo.mjcf.dependency_path import (
 )
 from mujoco_mojo.mjcf.reference_order import ATTRIBUTE_ORDER, CHILD_ORDER
 from mujoco_mojo.settings import MujocoMojoSettings
-from mujoco_mojo.typing import Angle, EulerSeq
+from mujoco_mojo.typing import Angle, EulerSeq, KinematicChild
 from mujoco_mojo.utils.log import get_logger
+from mujoco_mojo.utils.utils import is_empty_list
 
 logger = get_logger(__name__)
 
@@ -44,7 +45,7 @@ warnings.filterwarnings(
     module=r"mujoco_mojo\.mjcf\.(xml_model|dependency_path|mujoco)\Z",
 )
 
-__all__ = ["XMLModel"]
+__all__ = ["KinematicContainer", "XMLModel"]
 
 
 # the order of these parents' children means something across their tags (ids, the sensor data layout, or the path of a spatial tendon), so they stay in the order the classes write them. The reference lists the tags in an order that has no such meaning, and a release that adds one in the middle would renumber a model
@@ -392,6 +393,7 @@ class XMLModel(MojoBaseModel):
         el.attrib.update(ordered)
 
         # children
+        by_field: dict[str, list[Element]] = {}
         for field in self.children:
             value = getattr(self, field, None)
 
@@ -402,7 +404,7 @@ class XMLModel(MojoBaseModel):
             items = value if isinstance(value, list) else [value]
             for item in items:
                 if isinstance(item, XMLModel):
-                    el.append(
+                    by_field.setdefault(field, []).append(
                         item.to_xml(
                             exclude_default=exclude_default,
                             compiler_degrees=compiler_degrees,
@@ -415,9 +417,14 @@ class XMLModel(MojoBaseModel):
                     logger.error(msg)
                     raise TypeError(msg)
 
-        el[:] = _children_in_reference_order(self.tag, list(el))
+        el[:] = self._ordered_children(by_field)
 
         return el
+
+    def _ordered_children(self, by_field: Mapping[str, list[Element]]) -> list[Element]:
+        """The child elements, given by the field each came from, in the order they are written."""
+        children = [child for group in by_field.values() for child in group]
+        return _children_in_reference_order(self.tag, children)
 
     @classmethod
     def _xml_variant(cls, attrs: Mapping[str, str]) -> object:
@@ -701,3 +708,29 @@ class XMLModel(MojoBaseModel):
             rel_to_xml,
         )
         return True
+
+
+class KinematicContainer(XMLModel, ABC):
+    """An element of the kinematic tree that holds others, whose order in the XML sets their ids."""
+
+    tag = ""
+
+    non_xml_fields = ("child_order",)
+    """The fields that are not written to the XML."""
+
+    child_order: list[KinematicChild] = Field(
+        default_factory=list, exclude_if=is_empty_list
+    )
+    """The field each child comes from, in the order to write them: `["bodies", "frames"]` writes the first of `bodies`, then the first of `frames`. Children it does not name follow. Left empty, children are written grouped by field, which `Mujoco.from_xml` keeps unless the grouping would change an id."""
+
+    def _ordered_children(self, by_field: Mapping[str, list[Element]]) -> list[Element]:
+        """The child elements in the order of `child_order`."""
+        if not self.child_order:
+            return super()._ordered_children(by_field)
+        queues = {field: iter(group) for field, group in by_field.items()}
+        named = [
+            child
+            for field in self.child_order
+            if field in queues and (child := next(queues[field], None)) is not None
+        ]
+        return named + [child for queue in queues.values() for child in queue]

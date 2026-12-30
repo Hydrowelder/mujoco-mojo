@@ -274,11 +274,23 @@ class Mujoco(XMLModel):
     )
     """Shared libraries (`.so`, `.dll`, or `.dylib`) that provide the engine plugins this model names. Mojo only, so they are not written to the XML. A trial records each one's checksum in `plugins.json`. They are loaded by `load_plugin_libraries`, or when the model is compiled if the `general.load_plugin_libraries` setting is on."""
 
+    @property
+    def _layered(self) -> bool:
+        """Whether one value can override another, through a default class or a repeated settings section, so that setting MuJoCo's own default means something."""
+        sections = (
+            self.compilers,
+            self.options,
+            self.sizes,
+            self.statistics,
+            self.visuals,
+        )
+        return bool(self.defaults) or any(len(section) > 1 for section in sections)
+
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        """Saves a model with default classes without what it left alone, which reading it back would otherwise count as set, so that it overrode its class."""
+        """Saves a layered model without what it left alone, which reading it back would otherwise count as set, so that it overrode what is under it."""
         data = handler(self)
-        if self.defaults:
+        if self._layered:
             _drop_unset(self, data)
         return data
 
@@ -294,7 +306,7 @@ class Mujoco(XMLModel):
             compiler_degrees=compiler_degrees,
             compiler_eulerseq=compiler_eulerseq,
             exclude_default=exclude_default,
-            keep_set=keep_set or bool(self.defaults),
+            keep_set=keep_set or self._layered,
         )
 
     def load_plugin_libraries(self) -> None:
@@ -319,39 +331,27 @@ class Mujoco(XMLModel):
 
     @property
     def compiler_degree_settings(self) -> Angle:
-        """The unified Angle setting. If no compilers are defined, uses the Compiler class default."""
-        default = DEFAULT_ANGLE
-
-        if not self.compilers:
-            return default
-        elif len(self.compilers) == 1:
-            return self.compilers[0].angle
-
-        unique = {c.angle for c in self.compilers}
+        """The unified Angle setting. If no compiler sets one, uses the Compiler class default."""
+        unique = {c.angle for c in self.compilers if "angle" in c.model_fields_set}
         if len(unique) > 1:
             msg = f"Inconsistent compiler angle settings: {unique}. All compiler tags must match."
             logger.error(msg)
             raise ValueError(msg)
 
-        return next(iter(unique)) if unique else default
+        return next(iter(unique), DEFAULT_ANGLE)
 
     @property
     def compiler_eulerseq_settings(self) -> EulerSeq:
         """The Euler sequence that the compiler settings give the model."""
-        default = DEFAULT_EULERSEQ
-
-        if not self.compilers:
-            return default
-        elif len(self.compilers) == 1:
-            return self.compilers[0].eulerseq
-
-        unique = {c.eulerseq for c in self.compilers}
+        unique = {
+            c.eulerseq for c in self.compilers if "eulerseq" in c.model_fields_set
+        }
         if len(unique) > 1:
             msg = f"Inconsistent compiler eulerseq settings: {unique}. All compiler tags must match."
             logger.error(msg)
             raise ValueError(msg)
 
-        return next(iter(unique)) if unique else default
+        return next(iter(unique), DEFAULT_EULERSEQ)
 
     def write_xml(self, file: Path, exclude_default: bool = True) -> str:
         """Writes the MuJoCo model to an XML file.

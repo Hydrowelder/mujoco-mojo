@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import types
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from typing import (
@@ -23,13 +24,16 @@ from pydantic.fields import FieldInfo
 from mujoco_mojo.mjcf.defaults import DEFAULT_ANGLE, DEFAULT_EULERSEQ
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.orientation import OrientationBase
-from mujoco_mojo.mjcf.xml_model import ORDER_MATTERS, XMLModel
+from mujoco_mojo.mjcf.xml_model import ORDER_MATTERS, KinematicContainer, XMLModel
 from mujoco_mojo.typing import Angle, EulerSeq
 from mujoco_mojo.utils.log import get_logger
 
 logger = get_logger(__name__)
 
 __all__ = ["read_xml"]
+
+# these can hold an element of any kind, so moving one renumbers
+_HOLDERS = frozenset({"attaches", "frames", "replicates"})
 
 
 @dataclass
@@ -354,10 +358,41 @@ def _read(
                 out[slot.field] = value
             elif child.tag == "worldbody":
                 _merge(out[slot.field], value, ctx, child_path)
+                continue
             else:
                 ctx.problems.append(f"{child_path}: only one is allowed")
+                continue
+            if issubclass(cls, KinematicContainer):
+                out.setdefault("child_order", []).append(slot.field)
         ctx.childclass = outer
+
+    # only now, since a repeated worldbody adds to the one before it
+    for slot in table.values():
+        if slot.field in out:
+            for value in out[slot.field] if slot.many else [out[slot.field]]:
+                _drop_needless_order(slot.members[0], value)
     return out
+
+
+def _renumbers(grouped: Sequence[str], order: Sequence[str]) -> bool:
+    """Whether writing the children grouped as `grouped`, instead of in `order`, changes an id."""
+    rank = {name: i for i, name in enumerate(grouped)}
+    seen: set[str] = set()
+    for name in order:
+        for earlier in seen:
+            pair = {earlier, name}
+            if rank[earlier] > rank[name] and (
+                pair & _HOLDERS or pair == {"bodies", "flexcomps"}
+            ):
+                return True
+        seen.add(name)
+    return False
+
+
+def _drop_needless_order(cls: type[XMLModel], data: dict[str, Any]) -> None:
+    """Removes a `child_order` that writing by group would match in every id."""
+    if "child_order" in data and not _renumbers(cls.children, data["child_order"]):
+        del data["child_order"]
 
 
 def _merge(
@@ -407,6 +442,7 @@ def read_xml[T: XMLModel](
     for element in root.iterfind("default"):
         _add_classes(element, ctx.classes.get("main", {}), ctx)
     data = _read(cls, root, ctx, root.tag)
+    _drop_needless_order(cls, data)
     if ctx.problems:
         if strict:
             lines = "\n".join(f"- {problem}" for problem in ctx.problems)

@@ -13,6 +13,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    Literal,
     NewType,
 )
 
@@ -76,6 +77,7 @@ __all__ = [
     "JointName",
     "JointType",
     "KeyName",
+    "KinematicChild",
     "LayerRole",
     "LengthRangeMode",
     "LightName",
@@ -171,6 +173,23 @@ LightName = NewType("LightName", str)
 
 FrameName = NewType("FrameName", str)
 """Alias of string. Used to type hint a field is the name of a Frame."""
+
+KinematicChild = Literal[
+    "inertial",
+    "joints",
+    "freejoints",
+    "geoms",
+    "sites",
+    "cameras",
+    "lights",
+    "flexcomps",
+    "plugins",
+    "attaches",
+    "frames",
+    "bodies",
+    "replicates",
+]
+"""The fields of a body, frame, or replicate that hold its children."""
 
 ContactPairName = NewType("ContactPairName", str)
 """Alias of string. Used to type hint a field is the name of a contact Pair."""

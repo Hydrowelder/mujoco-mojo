@@ -11,6 +11,7 @@ from mujoco_mojo.mjcf import (
     Body,
     Default,
     DefaultGeom,
+    Frame,
     Mujoco,
     Replicate,
     WorldBody,
@@ -66,7 +67,7 @@ from mujoco_mojo.mjcf.pose import (
     PoseXYAxes,
     PoseZAxis,
 )
-from mujoco_mojo.typing import Angle, EulerSeq, GeomName
+from mujoco_mojo.typing import Angle, BodyName, EulerSeq, GeomName
 from mujoco_mojo.utils.utils import to_pretty_xml
 
 DOCS_MODELS = sorted(
@@ -975,3 +976,89 @@ def test_an_editors_schema_location_is_not_an_unsupported_attribute() -> None:
     xml = '<mujoco xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="mujoco.xsd"/>'
 
     assert "xsi" not in written(Mujoco.from_xml(xml, strict=True))
+
+
+def jointed(name: str) -> str:
+    return f'<body name="{name}"><joint name="{name}"/><geom name="{name}" size=".1"/></body>'
+
+
+@pytest.mark.parametrize(
+    "worldbody",
+    [
+        f"<worldbody>{jointed('a')}<frame>{jointed('b')}</frame></worldbody>",
+        f'<worldbody><replicate count="2" offset="1 0 0">{jointed("a")}</replicate>{jointed("b")}</worldbody>',
+        '<worldbody><body name="p"><frame><joint name="a" type="slide"/></frame><joint name="b"/><geom size=".1"/></body></worldbody>',
+        f'<worldbody>{jointed("a")}<flexcomp name="f" type="grid" dim="1" count="3 1 1" spacing=".1 .1 .1" radius=".01"/></worldbody>',
+        f"<worldbody>{jointed('a')}</worldbody><worldbody><frame>{jointed('b')}</frame></worldbody>",
+    ],
+    ids=["frame", "replicate", "in a frame", "flexcomp", "two worldbodies"],
+)
+def test_ids_follow_the_order_of_the_file(worldbody: str) -> None:
+    xml = f"<mujoco>{worldbody}</mujoco>"
+
+    read_back = Mujoco.from_xml(written(Mujoco.from_xml(xml, strict=True)), strict=True)
+
+    assert compiled(read_back.to_mj_model()) == compiled(
+        mujoco.MjModel.from_xml_string(xml)
+    )
+
+
+def test_an_order_that_changes_no_id_is_not_kept() -> None:
+    xml = f'<mujoco><worldbody>{jointed("a")}<geom name="floor" size="1"/><frame/></worldbody></mujoco>'
+    body_first = f'<mujoco><worldbody>{jointed("a")}<geom name="floor" size="1"/></worldbody></mujoco>'
+
+    kept = Mujoco.from_xml(xml, strict=True).worldbody
+    dropped = Mujoco.from_xml(body_first, strict=True).worldbody
+
+    assert kept is not None
+    assert kept.child_order == ["bodies", "geoms", "frames"]
+    assert dropped is not None
+    assert dropped.child_order == []
+
+
+def test_the_order_of_children_survives_being_saved_as_json() -> None:
+    model = Mujoco.from_xml(
+        f"<mujoco><worldbody>{jointed('a')}<frame>{jointed('b')}</frame></worldbody></mujoco>"
+    )
+
+    loaded = Mujoco.model_validate_json(model.model_dump_json())
+
+    assert written(loaded) == written(model)
+
+
+def test_a_model_built_in_python_may_order_its_children() -> None:
+    world = WorldBody(
+        bodies=[Body(name=BodyName("a"))],
+        frames=[Frame(bodies=[Body(name=BodyName("b"))])],
+        child_order=["bodies", "frames"],
+    )
+    world.geoms.append(GeomSphere(size=1))
+
+    xml = written(Mujoco(worldbody=world))
+
+    assert xml.index('name="a"') < xml.index("<frame") < xml.index("<geom")
+
+
+TURNED = '<worldbody><body euler="0 0 1"><geom size="1"/></body></worldbody>'
+
+
+@pytest.mark.parametrize(
+    "sections",
+    [
+        '<visual><map stiffness="700"/></visual><visual><map stiffness="100"/></visual>',
+        '<visual><map stiffness="700"/></visual><visual><map zfar="40"/></visual>',
+        '<option timestep="0.01"/><option timestep="0.002"/>',
+        '<statistic extent="5"/><statistic meansize="2"/>',
+        '<compiler angle="radian"/><compiler autolimits="true"/>',
+        '<compiler eulerseq="zyx"/><compiler angle="radian"/>',
+    ],
+    ids=["back to default", "another setting", "option", "statistic", "angle", "both"],
+)
+def test_repeated_settings_override_as_they_do_in_mujoco(sections: str) -> None:
+    xml = f"<mujoco>{sections}{TURNED}</mujoco>"
+    model = Mujoco.from_xml(xml, strict=True)
+    saved = Mujoco.model_validate_json(model.model_dump_json())
+    expected = compiled(mujoco.MjModel.from_xml_string(xml))
+
+    assert compiled(model.to_mj_model()) == expected
+    assert compiled(saved.to_mj_model()) == expected
