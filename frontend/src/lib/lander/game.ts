@@ -4,44 +4,56 @@ import confetti from "canvas-confetti";
 
 import { CDN } from "../generated/cdn.generated";
 import { ease, padNear } from "./arrival";
-import { Ascent, ORBITAL, SPIN, TO_THE_MOON } from "./ascent";
+import { Ascent, mach, ORBITAL, SPIN, STAGES, TO_THE_MOON } from "./ascent";
 import { startSound, tension, type Sound } from "./audio";
-import { CRAFT, drawBackshell, drawLander } from "./craft";
+import { CRAFT, drawBackshell, drawFlap, drawLander } from "./craft";
+import { drawFloe, drawGhost, drawPlumes } from "./europa";
 import { drawHud, label } from "./hud";
-import { ARRIVAL, COUNT, drawArrival, drawAscent, drawPadScene, IGNITION } from "./launch";
+import { ARRIVAL, breakUp, COUNT, drawArrival, drawAscent, drawPadScene, IGNITION } from "./launch";
 import { loadMujoco } from "./mujoco";
 import { addResult, loadRecord, saveRecord } from "./record";
 import { drawScatter } from "./scatter";
-import { drawGround, drawPadMarker, drawSky, drawSpace, drawWind, LOOKS, tallFor, viewAt } from "./scenery";
-import { CHUTE_SPEED, course, CRASH, Flight, groundAt, HOVER, LIMITS, PER_SECOND, REST, SKID, STEP, type Mujoco } from "./sim";
-import { drawChute, drawEntry, drawLowering, drawPlasma, drawShed, LOWERING } from "./stages";
+import { drawForecast, drawGround, drawPadMarker, drawSky, drawSpace, drawWind, LOOKS, tallFor, viewAt } from "./scenery";
+import { AWAY, BURN_BONUS, CHUTE_SPEED, course, CRASH, Flight, groundAt, LIMITS, LOWER_SPEED, PER_RELIGHT, PER_SECOND, PROBE, REST, SKID, STEP, windAt, wrapped, type Mujoco } from "./sim";
+import { drawChute, drawEntry, drawLowering, drawPlasma, drawRig, drawShed, drawSurvivor, LEAVING } from "./stages";
 import { token } from "./token";
 import { WORLDS, type World } from "./worlds";
-import { drawnSolid, drawWreck, shatter, Wreck } from "./wreck";
+import { drawnSolid, drawWreck, type Impact, shatter, Wreck } from "./wreck";
 
 // where the screen is: on the pad, climbing, looking at how the climb went, on the way to the Moon, or flying a lander
 type Phase = "pad" | "ascent" | "result" | "arrival" | "flight";
 
-const KEYS: Record<string, "up" | "down" | "left" | "right"> = {
+const KEYS: Record<string, "up" | "left" | "right"> = {
   ArrowUp: "up", KeyW: "up",
-  ArrowDown: "down", KeyS: "down",
   ArrowLeft: "left", KeyA: "left",
   ArrowRight: "right", KeyD: "right",
 };
 const OUTCOMES = { Succeeded: "text-success-500", "Failed requirements": "text-danger-500", Errored: "text-warning-500" };
-const TALLY = 3; // s a score takes to count up
+const BEAT = 0.5; // s each part of a score takes to go in
 const WATCH = 2.2; // s a crash is watched before its verdict shows
 // frames a second, and fewer when little is moving, so that a fast screen does not cost a warm laptop
 const [FRAMES, CALM_FRAMES] = [60, 30];
 const PIXELS = 2e6; // most the scene is drawn at, past which a dense screen's extra ones are not worth their heat
-// where the verdict sits: a crash's sits low, so that the wreck shows over it
-const MIDDLE = ["top-1/2", "-translate-1/2", "max-h-[80%]"];
-const LOW = ["bottom-3", "-translate-x-1/2", "max-h-[min(45%,21rem)]"];
+// where the verdict sits: a crash's sits low, so that the wreck shows over it, and a rover's to the side of its waving
+const MIDDLE = ["top-1/2", "left-1/2", "-translate-1/2", "max-h-[80%]"];
+const LOW = ["bottom-3", "left-1/2", "-translate-x-1/2", "max-h-[min(45%,21rem)]"];
+const SIDE = ["top-1/2", "right-3", "-translate-y-1/2", "max-h-[80%]"];
 
 const ball = (name: string): string => {
   const [lit, shade] = LOOKS[name]!.ball;
   return `<span class="mr-1.5 inline-block size-3 rounded-full align-[-1px]" style="background: radial-gradient(circle at 35% 35%, ${lit}, ${shade})"></span>`;
 };
+
+// where a forecast comes down `after` s, told from the pad: short of it or past it, going the way the flight is, but to
+// one side of it for a probe out of its shell, which can go either way
+function miss(flight: Flight, x: number, after: number): string {
+  const { course: { pad, period }, vx, world, shelled } = flight;
+  const off = wrapped(flight.padAt(after) - x, period); // m the pad will be to the right of there
+  if (Math.abs(off) <= pad.half) return "ON THE PAD";
+  const far = `${Math.round(Math.abs(off)).toLocaleString("en-US")} m`;
+  if (world.glider && !shelled) return `${far} ${off > 0 ? "LEFT" : "RIGHT"} OF PAD`;
+  return `${far} ${off * (vx < 0 ? -1 : 1) > 0 ? "SHORT OF" : "PAST"} PAD`;
+}
 
 // a key as the Dojo draws one
 const cap = (name: string): string => `<kbd>${name}</kbd>`;
@@ -59,7 +71,7 @@ const SCREEN = `
     ${WORLDS.map((w, i) => `<button type="button" data-world="${i}" class="btn-secondary-sm inline-flex items-center">${cap(`${i + 1}`)}<span class="ml-2">${ball(w.name)}${w.name}</span></button>`).join("")}
   </div>
   <div data-note class="pointer-events-none absolute top-16 left-4 font-mono text-xs whitespace-pre text-slate-200 [text-shadow:0_0_3px_black]"></div>
-  <div data-panel class="absolute left-1/2 w-96 overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/90 p-5 text-center" hidden></div>
+  <div data-panel class="absolute w-96 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/90 p-5 text-center" hidden></div>
   <div class="group absolute right-3 bottom-3">
     <svg tabindex="0" aria-label="How this works" class="size-5 cursor-help text-ink-muted transition-colors hover:text-accent-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="10" />
@@ -67,46 +79,46 @@ const SCREEN = `
     </svg>
     <div class="tooltip-panel top-auto right-0 bottom-full mt-0 mb-2 max-h-[75dvh] w-80 overflow-y-auto text-xs leading-relaxed text-ink-body group-focus-within:tooltip-shown">
       ${about("Launch", `Hold ${cap("↑")} to count down a Saturn V. Steer with ${cap("←")} ${cap("→")}, and press ${cap("Space")} to drop a spent stage. Its masses and thrusts are the real ones, with time sped up. The Earth's spin already has it going ${SPIN} m/s to the right.`)}
-      ${about("Landers", `Each starts in orbit, and its clock at its first burn. ${cap("Space")} does whatever comes next: open a chute, cut it away, or lower a sky crane's rover.`)}
-      ${about("Score", `Every second costs ${PER_SECOND} points. Fuel left, a soft touchdown, and landing near the middle earn more.`)}
-      ${about("Crashes", `The hull touching the ground, touching down faster than ${CRASH} m/s (${SKID} m/s sideways) or before a heat shield or chute is off, and a sky crane touching anything.`)}
-      ${about("Keys", `The tilt stays until you turn back, and so does a heat shield's bank. ${cap("R")} restarts, ${cap("M")} mutes, ${cap("L")} goes to the launch pad, ${cap("1")} to ${cap("6")} change world, and ${cap("Esc")} closes.`)}
+      ${about("Landers", `Each starts in orbit, and its clock at its first burn. ${cap("Space")} does whatever comes next: open a chute, cut it away, or start lowering a sky crane's rover. The dashed line is where you would come down if you did nothing more. Once a rover is down and still it is cut free, and its crane has to get ${AWAY} m to the side.`)}
+      ${about("No engine", `Venus's probe is carried by the winds aloft while under its chute, and the dashed line is where it would fall if cut loose now. After that ${cap("←")} ${cap("→")} work a flap that glides it.`)}
+      ${about("Europa", "The pad is a floe adrift on open water, so your drift is measured from it. It tips under a lander set down off its middle, far enough off to slide you into the sea. Geysers erupt on a rhythm, steaming just before, and the dashed line does not foresee them.")}
+      ${about("Score", `Every second costs ${PER_SECOND} points. Fuel left, a soft touchdown, and landing near the middle earn more, and so do long burns: a single one earns ${BURN_BONUS}, less ${PER_RELIGHT} for each time you light the engine again. With no engine, it is the middle that counts.`)}
+      ${about("Crashes", `The hull touching the ground, touching down faster than ${CRASH} m/s (${SKID} m/s sideways) or before a heat shield or chute is off, and a sky crane itself touching anything. A probe's crush ring takes up to ${PROBE.crash} m/s (${PROBE.skid} m/s sideways), and its ball may touch.`)}
+      ${about("Keys", `The tilt stays until you turn back, and so do a heat shield's bank and a flap. ${cap("R")} restarts, ${cap("M")} mutes, ${cap("L")} goes to the launch pad, ${cap("1")} to ${cap("6")} change world, and ${cap("Esc")} closes.`)}
       ${about("Under the hood", "The lander's model was generated with MuJoCo Mojo, and MuJoCo itself solves its dynamics and contacts right here in your browser. The courses change every day, and everyone gets the same ones.")}
     </div>
   </div>
 `;
 
 function briefing(world: World, date: string): string {
-  const air = world.density ? `air ${world.density} kg/m³` : "no air";
-  const wind = world.wind ? `, gusts to ${world.wind * 1.5} m/s` : "";
   const mass = (world.mass + (world.shell?.mass ?? 0)).toLocaleString("en-US");
-  const burns = world.electric ? ", on a battery" : `, ${world.tank.propellant.toLocaleString("en-US")} kg of it propellant`;
-  const orbit = world.shell
-    ? `You are in orbit inside your heat shield, whose thrusters have ${world.shell.burn} s of fuel. Fire to slow down, which starts the clock, and let the air do the rest. Banking the shell steers it: ${cap("→")} rolls its lift up to carry you farther, and ${cap("←")} rolls it down to come in sooner. When the plasma is gone, ${cap("Space")} opens a drogue chute that pulls the shield off, and ${cap("Space")} again cuts it away to fly the rest.`
-    : `You are in orbit, lying back with your engine ahead, and each lap passes the pad. The clock starts when you first fire to slow down.${world.density ? " The air below heats you, and does some of the braking." : ""}`;
-  const limits = `at ${LIMITS.vertical} m/s down, ${LIMITS.horizontal} m/s sideways, and ${LIMITS.tilt}° of tilt or less`;
-  const goal =
-    world.crane === undefined
-      ? `Land quickly, with both feet on the pad, ${limits}.`
-      : `Your sky crane never lands. Within ${world.crane} m of the ground it holds its height, and ${cap("↑")} ${cap("↓")} climb and sink. Hang still over the pad, then press ${cap("Space")} to lower the rover.`;
+  const how = world.shell ? `${cap("←")} ${cap("→")} bank your shell, and ${cap("Space")} drops what you are done with.` : "The clock starts with your first burn.";
+  const goal = world.glider
+    ? "There is no engine: ride the upper wind on your chute, then cut it and glide onto the pad."
+    : world.crane
+      ? `Then ${cap("Space")} lowers the rover. Set it on the pad, and fly the crane away.`
+      : `${world.floe ? "The pad is a drifting floe that tips off center: match its drift, and watch the geysers. " : ""}Land on the pad under ${LIMITS.vertical} m/s down, ${LIMITS.horizontal} m/s sideways, and ${LIMITS.tilt}° of tilt.`;
+  const power = world.glider ? "no engine" : `${(world.thrust / 1000).toFixed(1)} kN`;
   return `<div data-game-keys><p class="text-lg font-black">${world.name}</p>
     <p class="text-sm font-bold text-accent-400">Daily course for ${date}</p>
     <p class="mt-2 text-sm">You fly <b>${CRAFT[world.name]!.name}</b></p>
-    <p class="text-xs text-slate-400">${mass} kg${burns} · ${(world.thrust / 1000).toFixed(1)} kN · ${world.gravity} m/s² · ${air}${wind}</p>
-    <p class="mt-2 text-xs">${orbit}</p>
-    <p class="mt-2 text-xs">${goal}</p>
-    <p class="mt-3 text-sm font-bold">${cap("↑")} thrusts, and ${cap("←")} ${cap("→")} ${world.shell ? "bank, then turn" : "turn"}. Press one to take over.</p></div>`;
+    <p class="text-xs text-slate-400">${mass} kg · ${power} · ${world.gravity} m/s²</p>
+    <p class="mt-2 text-xs">You are in orbit. ${how} ${goal}</p>
+    <p class="mt-3 text-sm font-bold">${cap("↑")} thrusts, and ${cap("←")} ${cap("→")} ${world.shell ? "bank" : "turn"}. Press one to take over.</p></div>`;
 }
 
 // what there is to let go of, and whether it can be yet
-function prompt({ world, cover, speed, hover, holding }: Flight): string | undefined {
+function prompt({ world, cover, speed, rig, lowered, rover, x, settling }: Flight): string | undefined {
   if (cover === "shell") {
     return speed > CHUTE_SPEED ? `← → BANK TO STEER · CHUTE OPENS BELOW ${CHUTE_SPEED} m/s` : "SPACE OPENS THE DROGUE CHUTE";
   }
-  if (cover === "chute") return "SPACE CUTS THE CHUTE AWAY";
-  if (world.crane === undefined) return;
-  if (hover >= HOVER) return "SPACE LOWERS THE ROVER";
-  return holding ? "HOLD STILL · ↑ ↓ CLIMB AND SINK" : `THE SKY CRANE HOLDS ITS HEIGHT WITHIN ${world.crane} m`;
+  if (cover === "chute") return world.glider ? "SPACE CUTS THE CHUTE · THE LINE IS WHERE YOU WOULD FALL" : "SPACE CUTS THE CHUTE AWAY";
+  if (world.glider) return "← → WORK THE FLAP";
+  if (!world.crane) return;
+  if (lowered) return `FLY THE SKY CRANE CLEAR · ${Math.ceil(AWAY - Math.abs(x - rover!.x))} m TO GO`;
+  if (rig && settling) return "ROVER DOWN · GET READY TO FLY CLEAR";
+  if (rig) return rig.paying ? "HOLD STEADY WHILE THE WINCH RUNS" : "SET THE ROVER DOWN GENTLY";
+  return speed > LOWER_SPEED ? `SLOW BELOW ${LOWER_SPEED} m/s TO LOWER THE ROVER` : "SPACE LOWERS THE ROVER";
 }
 
 // how a climb went, with `best` the speed there was to beat
@@ -163,7 +175,7 @@ export function openLander(speaker: Speaker): void {
   const moon = WORLDS.findIndex((w) => w.name === "Moon");
   // the flight the launch leads into
   const moonDay = course(WORLDS[moon]!, `${record.date}:Moon`);
-  const held = { up: false, down: false, left: false, right: false };
+  const held = { up: false, left: false, right: false };
   let mujoco: Mujoco | null = null;
   let unreachable = false;
   let flight: Flight | null = null;
@@ -182,14 +194,15 @@ export function openLander(speaker: Speaker): void {
   let tall = 150; // height of the view, m
   let frame = 0;
   let blown = 0; // how far the air has traveled, m
-  let tally: { t: number; score: number; toBeat: number | undefined } | null = null; // a score still counting up
+  let tally: { t: number; parts: number[]; score: number; toBeat: number | undefined } | null = null; // a score still adding up
   let wreck: Wreck | null = null;
-  let watching = 0; // s until the verdict of a wreck or of a rover being lowered shows
-  let lowering = 0; // s since a rover was let go
+  let watching = 0; // s until the verdict of a wreck or of a crane seen off shows
+  let waving = 0; // s since a rover was cut free
+  let lowering = 0; // s since its crane got clear
 
-  function say(html: string, low = false): void {
-    panel.classList.remove(...(low ? MIDDLE : LOW));
-    panel.classList.add(...(low ? LOW : MIDDLE));
+  function say(html: string, place = MIDDLE): void {
+    panel.classList.remove(...MIDDLE, ...LOW, ...SIDE);
+    panel.classList.add(...place);
     panel.innerHTML = html;
     panel.hidden = !html;
   }
@@ -213,6 +226,7 @@ export function openLander(speaker: Speaker): void {
     wreck?.free();
     wreck = null;
     watching = 0;
+    waving = 0;
     lowering = 0;
     flight?.free();
     flight = null;
@@ -253,7 +267,7 @@ export function openLander(speaker: Speaker): void {
     before = pose(flight);
     tall = tallFor(day.start.z, day.pad.z);
     // low, so that the lander shows over it
-    say(briefing(world, record.date), true);
+    say(briefing(world, record.date), LOW);
   }
 
   async function load(): Promise<void> {
@@ -268,22 +282,20 @@ export function openLander(speaker: Speaker): void {
     if (dialog.open && phase === "flight") reset();
   }
 
-  // the score counting up on the screen, with `toBeat` the best there was before it
+  // adds the points up a part at a time, and only then says how the total stands against `toBeat`, the best before it
   function tallyUp(dt: number): void {
     if (!tally) return;
-    const { score, toBeat } = tally;
+    const { parts, score, toBeat } = tally;
     tally.t += dt;
-    const share = Math.min(1, tally.t / TALLY);
-    // slower as it nears the end, which is where it passes the best or falls short of it
-    const shown = Math.round(score * (1 - (1 - share) ** 3));
-    part("[data-score]").textContent = `${shown} pts`;
-    const call = part("[data-call]");
-    if (toBeat !== undefined && shown > toBeat) {
-      call.textContent = "New best score!";
-      part("[data-score]").classList.add("text-success-500");
+    const at = tally.t / BEAT; // how many parts have gone in, the last maybe partway
+    panel.querySelectorAll("[data-point]").forEach((row, i) => row.classList.toggle("invisible", i > at));
+    const sum = parts.reduce((total, value, i) => total + value * Math.max(0, Math.min(1, at - i)), 0);
+    part("[data-score]").textContent = `${Math.max(0, Math.round(sum))} pts`;
+    if (at < parts.length) return;
+    if (toBeat !== undefined) {
+      part("[data-call]").textContent = score > toBeat ? "New best score!" : score < toBeat ? `${toBeat - score} pts short of your best` : "Tied your best";
+      if (score > toBeat) part("[data-score]").classList.add("text-success-500");
     }
-    if (share < 1) return;
-    if (toBeat !== undefined && score <= toBeat) call.textContent = score < toBeat ? `${toBeat - score} pts short of your best` : "Tied your best";
     part("[data-after]").classList.remove("invisible");
     void burst({ particleCount: 160, spread: 100, origin: { y: 0.6 } });
     tally = null;
@@ -295,7 +307,9 @@ export function openLander(speaker: Speaker): void {
     ended = 0;
     sound?.engine(false);
     const best = record.launch;
-    say(report(ascent, best), true);
+    say(report(ascent, best), LOW);
+    // without MuJoCo there is only the blast to show
+    if (ascent.crashed && mujoco) wreck = breakUp(mujoco, ascent, `launch:${record.date}`);
     if (ascent.crashed) return sound?.crash();
     sound?.verdict(true);
     // the spin alone is no achievement
@@ -309,16 +323,19 @@ export function openLander(speaker: Speaker): void {
     const verdict = done.verdict!;
     const world = done.world.name;
     const landed = verdict.outcome === "Succeeded";
-    const toBeat = record.best[world]?.score;
+    const previous = record.best[world];
+    const toBeat = previous?.score;
+    const gained = landed && previous ? previous.time - done.time : 0; // s off the fastest
     if (landed) {
       addResult(record, world, verdict.score, done.time);
       saveRecord(record);
-      tally = { t: 0, score: verdict.score, toBeat };
+      tally = { t: 0, parts: verdict.points.map(([, value]) => value), score: verdict.score, toBeat };
     }
     // a crash has had its phrase already, with its noise
     if (!wreck) sound?.verdict(landed);
     const fuel = Math.round((100 * done.fuel) / done.tank);
-    const line = `GRAVITY ${record.date} · ${world} · trial ${trial} · ${verdict.outcome} · ${verdict.score} pts · ${done.time.toFixed(1)} s · ${fuel}% fuel`;
+    const spent = done.world.glider ? "" : ` · ${fuel}% fuel · ${done.burns} ${done.burns === 1 ? "burn" : "burns"}`;
+    const line = `GRAVITY ${record.date} · ${world} · trial ${trial} · ${verdict.outcome} · ${verdict.score} pts · ${done.time.toFixed(1)} s${spent}`;
     const best = record.best[world];
     const craft = CRAFT[world]!;
     say(`<p class="text-lg font-black ${OUTCOMES[verdict.outcome]}">${verdict.outcome}</p>
@@ -326,12 +343,14 @@ export function openLander(speaker: Speaker): void {
       <ul class="mt-3 space-y-1 text-left font-mono text-xs">${verdict.checks
         .map((c) => `<li class="${c.passed ? "text-success-500" : "text-danger-500"}">${c.passed ? "✓" : "✗"} ${c.name}: ${c.value}</li>`)
         .join("")}</ul>
-      <div class="mt-3 flex justify-center gap-8 text-2xl font-black"><p>${done.time.toFixed(1)} s</p><p data-score>${landed ? 0 : verdict.score} pts</p></div>
+      <p class="mt-3 text-2xl font-black">${done.time.toFixed(1)} s</p>
+      ${gained > 0 ? `<p data-faster class="text-sm font-bold text-success-500">New fastest today, by ${gained.toFixed(1)} s!</p>` : ""}
+      <ul class="mt-2 font-mono text-xs text-slate-300">${verdict.points
+        .map(([name, value]) => `<li data-point class="invisible flex justify-between"><span>${name}</span><span>${value > 0 ? "+" : ""}${value}</span></li>`)
+        .join("")}</ul>
+      <p class="mt-1 flex justify-between border-t border-slate-700 pt-1 text-2xl font-black"><span>Total</span><span data-score>${landed ? 0 : verdict.score} pts</span></p>
       <p data-call class="text-sm font-bold text-accent-400">${landed && toBeat !== undefined ? `Score to beat: ${toBeat} pts` : ""}</p>
       <div data-after class="${landed ? "invisible" : ""}">
-        <ul class="mt-2 font-mono text-xs text-slate-300">${verdict.points
-          .map(([name, value]) => `<li class="flex justify-between"><span>${name}</span><span>${value > 0 ? "+" : ""}${value}</span></li>`)
-          .join("")}</ul>
         ${
           best
             ? `<p class="mt-2 text-xs text-slate-400">Fastest today: ${best.time.toFixed(1)} s</p><p class="text-xs text-slate-400">Best score today: ${best.score} pts</p>`
@@ -343,19 +362,24 @@ export function openLander(speaker: Speaker): void {
         <button type="button" data-again class="btn-secondary-sm inline-flex items-center gap-2">${cap("R")}Fly again</button>
         <button type="button" data-copy class="btn-secondary-sm inline-flex items-center gap-2">${cap("C")}<span>Copy result</span></button>
       </div>
-      <a href="https://en.wikipedia.org/wiki/${craft.wiki}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block text-xs text-accent-400 underline">${craft.name} on Wikipedia</a>`, wreck !== null || done.lowered !== null);
+      <a href="https://en.wikipedia.org/wiki/${craft.wiki}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block text-xs text-accent-400 underline">${craft.name} on Wikipedia</a>`, wreck ? LOW : done.lowered ? SIDE : MIDDLE);
   }
 
-  // a flight that has its verdict. a crash comes apart first, and a rover is lowered
+  // a flight that has its verdict. a crash comes apart first, and a crane flown clear is watched leaving
   function end(done: Flight): void {
-    if (done.lowered) {
-      watching = LOWERING;
-      return sound?.clunk();
+    if (done.verdict!.outcome !== "Errored") {
+      if (done.lowered) watching = LEAVING;
+      else finish(done);
+      return;
     }
-    if (done.verdict!.outcome !== "Errored") return finish(done);
-    const { world, course: day } = done;
+    const { world, arrival, shelled } = done;
+    const part = done.broke ?? undefined;
+    // the rover's share of the mass, once the two are apart
+    const rover = part ? world.crane!.rover : 0;
+    const { x, z, pitch } = part === "rover" ? done.rover! : done;
+    const at: Impact = { x, z, pitch, arrival, mass: part === "rover" ? rover : done.mass - rover, shelled, part };
     const seed = `wreck:${trial}`;
-    wreck = new Wreck(mujoco!, world, day, shatter(seed, drawnSolid(world.name, done.shelled)), done, seed);
+    wreck = new Wreck(mujoco!, world, done.footing, shatter(seed, drawnSolid(world.name, shelled, part)), at, seed);
     watching = WATCH;
     sound?.crash();
   }
@@ -367,9 +391,7 @@ export function openLander(speaker: Speaker): void {
       return;
     }
     if (phase !== "flight" || !flight || !trial) return;
-    const gone = flight.act();
-    if (gone === "rover") end(flight);
-    else if (gone) sound?.clunk();
+    if (flight.act()) sound?.clunk();
   }
 
   function pose(of: Flight): typeof before {
@@ -434,7 +456,7 @@ export function openLander(speaker: Speaker): void {
     else if ("close" in button.dataset) dialog.close();
     else if ("copy" in button.dataset) {
       // what is still hidden cannot be selected, so the count ends now
-      tallyUp(TALLY);
+      tallyUp(Infinity);
       // selected inside the dialog, since the page under a modal dialog cannot be
       part<HTMLInputElement>("[data-line]").select();
       button.querySelector("span")!.textContent = document.execCommand("copy") ? "Copied" : "Copy failed";
@@ -461,12 +483,13 @@ export function openLander(speaker: Speaker): void {
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (phase !== "flight" || !flight) write("");
-    if (flight?.lowered) lowering += dt;
+    if (flight?.lowered) waving += dt;
+    if (flight?.lowered && flight.verdict) lowering += dt;
     // no pointer over the scene while something is under way. it still shows over the buttons
     const busy = phase === "ascent" || phase === "arrival" || (phase === "pad" && count > 0) || (trial > 0 && !flight?.verdict);
     scene.style.cursor = busy ? "none" : "";
     if (phase === "pad") return drawPadScene(ctx, w, h, count, elapsed);
-    if (phase === "ascent" || phase === "result") return drawAscent(ctx, w, h, ascent, elapsed, record.launch, ended);
+    if (phase === "ascent" || phase === "result") return drawAscent(ctx, w, h, ascent, elapsed, record.launch, ended, wreck);
     if (phase === "arrival") return drawArrival(ctx, w, h, Math.min(arrival, ARRIVAL), moonDay, ascent.pitch);
     const world = WORLDS[chosen]!;
     if (!flight) return drawSky(ctx, world.name, w, h, h * 0.8);
@@ -480,7 +503,10 @@ export function openLander(speaker: Speaker): void {
     const [x, z, pitch] = [between(before.x, now.x), between(before.z, now.z), between(before.pitch, now.pitch)];
     // smoothly, so uneven ground does not shake the view
     tall += (tallFor(z, pad.z) - tall) * (1 - Math.exp(-3 * dt));
-    const flown = viewAt(w, h, x, z, tall);
+    // once a crane is clear, the view goes back to its rover, which is waving
+    const gone = flight.lowered && flight.verdict && !wreck ? flight.rover : null;
+    const back = gone ? ease(lowering / LEAVING) : 0;
+    const flown = viewAt(w, h, x + ((gone?.x ?? x) - x) * back, z + ((gone?.z ?? z) - z) * back, tall);
     // a wreck is kept below the note at the top and above where its verdict sits, all the while so the view moves once
     const view = wreck ? wreck.view(flown, { left: 0, top: 70, right: w, bottom: h - 12 - Math.min(0.45 * h, 336) }) : flown;
     const { scale, sx, sy } = view;
@@ -496,16 +522,37 @@ export function openLander(speaker: Speaker): void {
     // behind the ground, which hides what would blow under it
     drawWind(ctx, world.name, w, h, flight.wind, blown, eye);
     drawGround(ctx, world.name, ground, pad.z, world.liquid, view);
-    const marked = padNear(day, view.middle);
+    const { floe } = flight;
+    const marked = padNear({ ...day, pad: flight.pad }, view.middle);
+    if (floe) drawFloe(ctx, view, { ...floe, x: marked.x }, world.liquid!);
     drawScatter(ctx, world.name, view, ground, marked, world.liquid);
-    drawPadMarker(ctx, view, marked, world.wind ? flight.wind / world.wind : undefined);
+    ctx.save();
+    if (floe) {
+      // the pad tips with the floe it is on, about the floe's middle
+      ctx.translate(sx(marked.x), sy(floe.z));
+      ctx.rotate(floe.pitch);
+      ctx.translate(-sx(marked.x), -sy(floe.z));
+    }
+    // the windsock is on the ground, under whatever blows aloft
+    drawPadMarker(ctx, view, marked, world.wind ? windAt(world, day, flight.time) / world.wind : undefined);
+    ctx.restore();
+    drawPlumes(ctx, view, day, (at) => Math.max(ground(at), world.liquid ?? 0), flight.since);
     drawShed(ctx, view, flight, ground);
+    // none close to the ground, where it would only flicker about the lander's feet
+    const ahead = flight.verdict || flight.rig || flight.altitude < 5 ? undefined : flight.forecast();
+    const impact = ahead?.impact;
+    if (ahead) drawForecast(ctx, view, ahead.path, impact ? [impact.x, impact.z] : undefined);
+    // and where the floe will have got to by then
+    if (floe && impact) drawGhost(ctx, view, padNear({ ...day, pad: { ...day.pad, x: flight.padAt(impact.time) } }, view.middle).x, day.pad.z, token("success"));
 
     const craft: [number, number] = [sx(x), sy(z)];
-    if (wreck) drawWreck(ctx, view, wreck, flight.time);
-    else if (flight.lowered) drawLowering(ctx, view, flight, lowering);
+    if (wreck) {
+      drawSurvivor(ctx, view, flight, wreck.age);
+      drawWreck(ctx, view, wreck, flight.time);
+    } else if (gone) drawLowering(ctx, view, flight, lowering, waving);
     else {
-      const { heat, cover } = flight;
+      const { heat, cover, rover } = flight;
+      const flown = trial > 0 && !flight.verdict;
       if (heat > 0.3) {
         // the glow lights up all around
         ctx.fillStyle = `rgba(255,90,20,${0.17 * (heat - 0.3)})`;
@@ -513,23 +560,31 @@ export function openLander(speaker: Speaker): void {
       }
       drawPlasma(ctx, ...craft, Math.atan2(-flight.vz, flight.vx), Math.max(16, (cover ? 3.5 : 2.6) * scale), heat, elapsed);
       if (cover === "chute") drawChute(ctx, ...craft, scale, flight);
-      ctx.save();
-      ctx.translate(...craft);
-      ctx.rotate(pitch);
-      ctx.scale(scale, scale);
-      const flown = trial > 0 && !flight.verdict;
-      if (cover === "shell") drawEntry(ctx, flown && flight.thrusting, flight.time);
-      else drawLander(ctx, world.name, flown && flight.thrusting, flown ? flight.jet : 0, flight.time);
-      if (cover === "chute") drawBackshell(ctx);
-      ctx.restore();
+      // the flight's clock stops as the rover is cut free, so what flickers and waves goes on from it
+      if (rover) drawRig(ctx, view, { x, z, pitch }, rover, flown && flight.thrusting, flown ? flight.jet : 0, flight.time + waving, waving);
+      else {
+        ctx.save();
+        ctx.translate(...craft);
+        ctx.rotate(pitch);
+        ctx.scale(scale, scale);
+        if (cover === "shell") drawEntry(ctx, flown && flight.thrusting, flight.time);
+        else drawLander(ctx, world.name, flown && flight.thrusting, flown ? flight.jet : 0, flight.time);
+        if (cover === "chute") drawBackshell(ctx);
+        if (!cover && world.glider) drawFlap(ctx, flight.flap);
+        ctx.restore();
+      }
 
+      // while the rover is on its lines it is what has to land, so the instruments are its
+      const felt = flight.lowered ? flight : (rover ?? flight);
       drawHud(ctx, w, h, craft, {
-        vx: flight.vx,
-        vz: flight.vz,
-        altitude: Math.max(0, flight.altitude),
+        vx: felt.vx,
+        vz: felt.vz,
+        altitude: Math.max(0, felt.altitude),
         tilt: (flight.pitch * 180) / Math.PI,
         bank: cover === "shell" ? (flight.bank * 180) / Math.PI : undefined,
-        fuel: cover === "shell" ? flight.burn / world.shell!.burn : flight.fuel / flight.tank,
+        fuel: cover === "shell" ? flight.burn / world.shell!.burn : world.glider ? undefined : flight.fuel / flight.tank,
+        flap: world.glider && !cover ? flight.flap : undefined,
+        probe: !!world.glider,
         gauge: cover === "shell" ? "SHELL FUEL" : world.electric ? "BATTERY" : "FUEL",
         dropAt: cover === "shell" ? CHUTE_SPEED : undefined,
         time: flight.time,
@@ -538,7 +593,9 @@ export function openLander(speaker: Speaker): void {
         mass: flight.mass,
         waiting: !flight.started,
         prompt: trial && !flight.verdict ? prompt(flight) : undefined,
-        hover: cover ? undefined : flight.hover / HOVER,
+        impact: impact ? { time: impact.time, speed: impact.speed, where: miss(flight, impact.x, impact.time) } : undefined,
+        deck: floe?.vx,
+        burns: world.glider ? undefined : flight.burns,
       });
     }
     const best = tally ? undefined : record.best[world.name];
@@ -549,10 +606,8 @@ export function openLander(speaker: Speaker): void {
     ].join("\n"));
     // the way to a pad that is off the screen, to a side or, from high up, below it
     const [aside, below] = [sx(marked.x) < 0 || sx(marked.x) > w, sy(marked.z) > h];
-    if (!wreck && (aside || below)) {
-      let away = marked.x - flight.x;
-      // going round at speed, a pad just passed is a lap ahead and not behind
-      if (aside && Math.abs(flight.vx) > 20 && away * flight.vx < 0) away += Math.sign(flight.vx) * day.period;
+    if (!wreck && !flight.lowered && (aside || below)) {
+      const away = marked.x - flight.x;
       const far = Math.round(Math.abs(away)).toLocaleString("en-US");
       ctx.fillStyle = token("success");
       ctx.font = "bold 18px ui-monospace, monospace";
@@ -568,7 +623,7 @@ export function openLander(speaker: Speaker): void {
   function calm(): boolean {
     if (phase === "pad") return !count && !held.up;
     if (phase === "result") return ended > WATCH;
-    return phase === "flight" && !!flight?.verdict && !flight.lowered && watching <= 0 && !tally;
+    return phase === "flight" && !!flight?.verdict && watching <= 0 && !tally;
   }
 
   function tick(now: number): void {
@@ -585,11 +640,13 @@ export function openLander(speaker: Speaker): void {
       const was = count;
       count = held.up || count >= IGNITION ? count + dt : Math.max(0, count - 3 * dt);
       if (count > was && (was === 0 || Math.ceil(COUNT - count) !== Math.ceil(COUNT - was))) sound?.beep();
-      sound?.engine(count >= IGNITION);
+      sound?.engine(count >= IGNITION, STAGES[0]!.name);
       if (count >= COUNT) phase = "ascent";
     } else if (phase === "ascent") {
+      const under = mach(ascent) < 1;
       ascent.step(dt, turn);
-      sound?.engine(ascent.thrust > 0);
+      if (under && mach(ascent) >= 1) sound?.boom();
+      sound?.engine(ascent.thrust > 0, STAGES[ascent.stage]!.name);
       if (ascent.over) conclude();
     } else if (phase === "result") {
       ended += dt;
@@ -598,17 +655,22 @@ export function openLander(speaker: Speaker): void {
       // the last picture holds until there is physics to fly, so that nothing on the screen changes
       if (arrival >= ARRIVAL && (mujoco || unreachable)) reset(moon);
     } else if (flight && !flight.verdict) {
+      const carried = !flight.lowered;
       for (owed += dt; owed >= STEP && !flight.verdict; owed -= STEP) {
         before = pose(flight);
-        flight.step(trial > 0 && held.up, trial > 0 ? turn : 0, trial > 0 && held.down);
+        flight.step(trial > 0 && held.up, trial > 0 ? turn : 0);
       }
       // a rotorcraft's motors also work to turn it
       const electric = !!flight.world.electric && !flight.cover;
-      sound?.engine(!flight.verdict && (flight.thrusting || (electric && flight.jet !== 0)), electric);
+      const voice = flight.cover ? "shell" : !electric ? flight.world.name : flight.thrusting ? "rotors" : "turning";
+      sound?.engine(!flight.verdict && (flight.thrusting || (electric && flight.jet !== 0)), voice);
+      // the rover has just been cut free
+      if (carried && flight.lowered) sound?.clunk();
       if (flight.verdict) end(flight);
     } else if (flight?.lowered) {
-      sound?.engine(lowering < LOWERING);
+      sound?.engine(!wreck && lowering < LEAVING, flight.world.name);
     }
+    sound?.winch(!!flight?.rig?.paying && !flight.verdict);
     wreck?.advance(dt);
     if (flight && watching > 0) {
       watching -= dt;
@@ -621,7 +683,7 @@ export function openLander(speaker: Speaker): void {
     draw(dt);
   }
 
-  const release = (): void => void Object.assign(held, { up: false, down: false, left: false, right: false });
+  const release = (): void => void Object.assign(held, { up: false, left: false, right: false });
   window.addEventListener("keydown", onKey, true);
   window.addEventListener("keyup", onKey, true);
   window.addEventListener("blur", release);

@@ -1,16 +1,16 @@
-// what a lander comes apart into on the way down: the heat shield and backshell it arrives in, and a sky crane lowering its rover and leaving
+// what a lander comes apart into on the way down: the heat shield and backshell it arrives in, and a sky crane and the rover on its lines
 
 import { ease } from "./arrival";
-import { drawBackshell, drawCrane, drawExhaust, drawRover, drawShell, drawShield, plume, waver } from "./craft";
+import type { Pose } from "./crane";
+import { drawBackshell, drawCrane, drawExhaust, drawLander, drawRover, drawShell, drawShield, plume, waver } from "./craft";
+import { HITCH } from "./model.generated";
 import type { View } from "./scenery";
 import { type Flight, random } from "./sim";
 
 type Ctx = CanvasRenderingContext2D;
 
 const DEBRIS = 4; // s a dropped shell is drawn for
-const LOWER = 2.2; // s a rover takes to reach the ground
-const LEAVE = 2.5; // s into a lowering, the crane flies off
-export const LOWERING = 3.8; // s of it that is watched before the verdict shows
+export const LEAVING = 2; // s a crane is watched flying off before the verdict shows
 
 // draws with the origin at (x, z) in the world, turned by `turn`, in meters with y down
 function placed(ctx: Ctx, { sx, sy, scale }: View, x: number, z: number, turn: number, draw: () => void): void {
@@ -97,7 +97,9 @@ export function drawChute(ctx: Ctx, x: number, y: number, scale: number, flight:
   const open = ease((flight.time - flight.shed!.time) / 1.2);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(Math.atan2(-flight.vx, Math.max(1, -flight.vz)));
+  // carried by a wind aloft it hangs upright in it, so it goes by the speed through the air
+  const along = flight.vx - (flight.world.aloft ? flight.wind : 0);
+  ctx.rotate(Math.atan2(-along, Math.max(1, -flight.vz)));
   ctx.scale(scale, scale);
   drawCanopy(ctx, 1.2 + 3.6 * open);
   ctx.restore();
@@ -121,27 +123,44 @@ export function drawShed(ctx: Ctx, view: View, flight: Flight, ground: (x: numbe
   ctx.globalAlpha = 1;
 }
 
-// `since` is how long ago the rover was let go. it goes down on its bridle, and once it stands the crane flies off
-export function drawLowering(ctx: Ctx, view: View, flight: Flight, since: number): void {
-  const { x, z, pitch, altitude, time } = flight.lowered!;
-  const share = ease(since / LOWER);
-  const down = altitude * share;
-  const away = Math.max(0, since - LEAVE);
-  // it tips over and climbs out to the side, clear of the rover
-  const [cx, cz] = [x - 7 * away * away, z + 6 * away * away];
-  placed(ctx, view, cx, cz, pitch - 0.7 * Math.min(1, away * 2), () => {
-    drawExhaust(ctx, "Mars", time + since);
-    drawCrane(ctx);
-  });
-  placed(ctx, view, x, z - down, pitch * (1 - share), () => drawRover(ctx));
-  if (since >= LEAVE) return;
+// the sky crane and its rover apart: on the lines between them, or once cut free for `waving` s, with the rover waving
+export function drawRig(ctx: Ctx, view: View, stage: Omit<Pose, "vx" | "vz">, rover: Pose, thrusting: boolean, jet: number, time: number, waving = 0): void {
   const { sx, sy, scale } = view;
+  // where a point of a body is, `out` and `up` from its middle
+  const at = ({ x, z, pitch }: typeof stage, out: number, up: number): [number, number] =>
+    [sx(x + out * Math.cos(pitch) + up * Math.sin(pitch)), sy(z - out * Math.sin(pitch) + up * Math.cos(pitch))];
   ctx.strokeStyle = "#e2e8f0";
   ctx.lineWidth = Math.max(1, 0.05 * scale);
   ctx.beginPath();
-  for (const side of [-1, 1]) {
-    ctx.moveTo(sx(x + side * 0.5), sy(z + 0.15));
-    ctx.lineTo(sx(x + side * 0.8), sy(z - down - 0.4));
+  for (const side of waving ? [] : [-1, 1]) {
+    ctx.moveTo(...at(stage, side * HITCH.stage[0], HITCH.stage[1]));
+    ctx.lineTo(...at(rover, side * HITCH.rover[0], HITCH.rover[1]));
   }
   ctx.stroke();
+  placed(ctx, view, rover.x, rover.z, rover.pitch, () => drawRover(ctx, waving));
+  placed(ctx, view, stage.x, stage.z, stage.pitch, () => drawLander(ctx, "Mars", thrusting, jet, time, drawCrane));
+}
+
+// the crane, `since` s after it was seen off, carrying on the way it was going as it tips over and climbs out to `side`
+function drawFlyOff(ctx: Ctx, view: View, { x, z, pitch, vx, time }: Pose & { time: number }, side: number, since: number): void {
+  const tipped = pitch + (0.7 * side - pitch) * Math.min(1, since * 2);
+  placed(ctx, view, x + vx * since + side * 7 * since * since, z + 6 * since * since, tipped, () => {
+    drawExhaust(ctx, "Mars", time + since);
+    drawCrane(ctx);
+  });
+}
+
+// the rover on its own, waving, and the crane leaving for good. it got clear `since` s ago, and cut the rover free
+// `waving` s ago
+export function drawLowering(ctx: Ctx, view: View, flight: Flight, since: number, waving: number): void {
+  const rover = flight.rover!;
+  placed(ctx, view, rover.x, rover.z, rover.pitch, () => drawRover(ctx, waving));
+  drawFlyOff(ctx, view, flight, Math.sign(flight.x - rover.x), since);
+}
+
+// whichever of the two a crash left whole, `since` s after it
+export function drawSurvivor(ctx: Ctx, view: View, flight: Flight, since: number): void {
+  if (flight.broke === "rover") return drawFlyOff(ctx, view, flight, -1, since);
+  const { rover } = flight;
+  if (flight.broke === "stage" && rover) placed(ctx, view, rover.x, rover.z, rover.pitch, () => drawRover(ctx));
 }

@@ -1,25 +1,30 @@
 // flight instruments as an airplane's head-up display has them: moving tapes for the speeds and the height, and an arc for tilt
 
-import { LIMITS } from "./sim";
+import { LIMITS, PROBE } from "./sim";
 import { token } from "./token";
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface Readout {
   vx: number;
+  deck?: number; // m/s a floating pad drifts, which the drift tape is then measured from
   vz: number;
   altitude: number;
   tilt: number; // degrees, positive to the right
   bank?: number; // degrees a shell is rolled from lifting straight up, shown in place of the tilt
-  fuel: number; // 0 to 1
+  fuel?: number; // 0 to 1, left out for a lander with no engine
+  flap?: number; // -1 to 1, a probe's, shown in place of the tilt
+  probe?: boolean; // whether what has to land is on a crush ring
   time: number; // s into the flight
   best?: number; // the fastest landing to beat, s
   mass: number; // kg
   gauge?: string; // what the fuel gauge shows, if not the lander's fuel
   waiting?: boolean; // whether the clock has yet to start
+  burns?: number; // times the engine has been lit
   prompt?: string; // what there is to drop, and whether it can be yet
   dropAt?: number; // the speed to get under before something can be dropped, m/s
-  hover?: number; // 0 to 1 of the way to hanging still long enough
+  // the forecast's meeting with the ground: s from now, m/s then, and where that is from the pad
+  impact?: { time: number; speed: number; where: string };
 }
 
 // text with a dark edge, so that it reads over any sky. a canvas's shadow blur does the same at many times the cost
@@ -114,6 +119,19 @@ function tiltArc(ctx: Ctx, x: number, y: number, tilt: number): void {
   label(ctx, `TILT ${Math.abs(tilt).toFixed(0)}°`, x, y + 32);
 }
 
+// how far to a side a probe's flap is, on a bar centered on (x, y)
+function flapBar(ctx: Ctx, x: number, y: number, flap: number): void {
+  const half = 90;
+  const good = token("success");
+  ctx.strokeStyle = ctx.fillStyle = good;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - half, y, 2 * half, 9);
+  ctx.fillRect(x, y, half * flap, 9);
+  ctx.fillRect(x - 1, y - 4, 2, 17);
+  const way = !flap ? "CENTERED" : `${Math.round(100 * Math.abs(flap))}% ${flap < 0 ? "LEFT" : "RIGHT"}`;
+  label(ctx, `FLAP ${way}`, x, y + 24);
+}
+
 // a shell seen from behind, with an arrow the way its lift points. centered on (x, y)
 function bankDial(ctx: Ctx, x: number, y: number, bank: number): void {
   const [radius, angle] = [26, (bank * Math.PI) / 180];
@@ -145,13 +163,16 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
   ctx.textBaseline = "middle";
   const side = Math.min(w * 0.36, 330);
   const length = Math.min(h * 0.45, 300);
-  tape(ctx, w / 2 - side, h * 0.48, length, { label: "V/S m/s", value: r.vz, step: 2, unit: 12, limit: [-LIMITS.vertical, LIMITS.vertical] });
+  const fall = r.probe ? PROBE.vertical : LIMITS.vertical;
+  tape(ctx, w / 2 - side, h * 0.48, length, { label: "V/S m/s", value: r.vz, step: 2, unit: 12, limit: [-fall, fall] });
   tape(ctx, w / 2 + side, h * 0.48, length, { label: "ALT m", value: r.altitude, step: 10, unit: 3, least: 0 });
   tape(ctx, w / 2, h - 34, Math.min(w * 0.4, 340), {
-    label: "DRIFT m/s", value: r.vx, step: 2, unit: 14, across: true, limit: [-LIMITS.horizontal, LIMITS.horizontal],
+    label: r.deck === undefined ? "DRIFT m/s" : "DRIFT ON PAD m/s", value: r.vx - (r.deck ?? 0), step: 2, unit: 14, across: true,
+    limit: r.probe ? undefined : [-LIMITS.horizontal, LIMITS.horizontal],
   });
-  if (r.bank === undefined) tiltArc(ctx, w / 2, 78, r.tilt);
-  else bankDial(ctx, w / 2, 78, r.bank);
+  if (r.bank !== undefined) bankDial(ctx, w / 2, 78, r.bank);
+  else if (r.flap !== undefined) flapBar(ctx, w / 2, 74, r.flap);
+  else tiltArc(ctx, w / 2, 78, r.tilt);
 
   const good = token("success");
   ctx.strokeStyle = ctx.fillStyle = good;
@@ -163,16 +184,15 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
   if (r.best !== undefined) label(ctx, `BEST ${r.best.toFixed(1)} s`, w / 2, 168);
   if (r.waiting) label(ctx, "CLOCK STARTS WITH YOUR FIRST BURN", w / 2, r.best === undefined ? 168 : 184);
   if (r.prompt) label(ctx, r.prompt, w / 2, 208);
-  if (r.hover) {
-    ctx.strokeRect(w / 2 - 60, 220, 120, 7);
-    ctx.fillRect(w / 2 - 60, 220, 120 * Math.min(1, r.hover), 7);
-  }
   ctx.restore();
   label(ctx, `MASS ${Math.round(r.mass).toLocaleString("en-US")} kg`, w / 2 + side, h * 0.48 + length / 2 + 48);
-  label(ctx, r.gauge ?? "FUEL", w / 2 + side, h * 0.48 + length / 2 + 16);
-  ctx.strokeRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64, 9);
-  if (r.fuel < 0.2) ctx.fillStyle = token("danger");
-  ctx.fillRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64 * r.fuel, 9);
+  if (r.burns !== undefined) label(ctx, `BURNS ${r.burns}`, w / 2 + side, h * 0.48 + length / 2 + 64);
+  if (r.fuel !== undefined) {
+    label(ctx, r.gauge ?? "FUEL", w / 2 + side, h * 0.48 + length / 2 + 16);
+    ctx.strokeRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64, 9);
+    if (r.fuel < 0.2) ctx.fillStyle = token("danger");
+    ctx.fillRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64 * r.fuel, 9);
+  }
 
   // how fast it is going, under the vertical speed
   const speed = Math.hypot(r.vx, r.vz);
@@ -183,6 +203,11 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
   if (r.dropAt !== undefined && speed > r.dropAt) ctx.fillStyle = token("warning");
   label(ctx, `${speed.toFixed(speed < 10 ? 1 : 0)} m/s`, w / 2 - side, h * 0.48 + length / 2 + 38);
   ctx.restore();
+  if (r.impact) {
+    const { time, speed: at, where } = r.impact;
+    label(ctx, `IMPACT ${time.toFixed(0)} s · ${at.toFixed(0)} m/s`, w / 2 - side, h * 0.48 + length / 2 + 62);
+    label(ctx, where, w / 2 - side, h * 0.48 + length / 2 + 78);
+  }
 
   // flight path marker: where the lander is headed
   if (speed > 1) {

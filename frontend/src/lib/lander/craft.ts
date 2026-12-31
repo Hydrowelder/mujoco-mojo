@@ -60,14 +60,15 @@ export function plume(ctx: Ctx, color: string, x: number, y: number, dx: number,
 // an exhaust's length as it wavers with time, the same for everyone
 export const waver = (time: number): number => 0.8 + 0.4 * ((time * 37) % 1);
 
-// the descent sphere: a metal ball banded at its middle, with vanes to spin it, plates to slow it, and an antenna on top. it has no legs of its own, so the pads are the game's
+// the descent sphere: a metal ball banded at its middle, with vanes to spin it, plates to slow it, and an antenna on top. it
+// has no legs of its own, so it stands on a crush ring as Venera's landers did
 function davinci(ctx: Ctx): void {
   for (const side of [-1, 1]) {
     line(ctx, "#94a3b8", 0.14, [[side * 0.6, 0.65], [side * FOOT, REST - 0.2]]);
     line(ctx, "#64748b", 0.08, [[side * 0.95, 0.1], [side * (FOOT - 0.15), REST - 0.5]]);
-    fill(ctx, "#cbd5e1", [[side * FOOT - 0.32, REST], [side * FOOT, REST - 0.35], [side * FOOT + 0.32, REST]]);
   }
-  bell(ctx, 0, 0.45);
+  oval(ctx, "#cbd5e1", 0, REST - 0.17, FOOT + 0.32, 0.17);
+  oval(ctx, "#64748b", 0, REST - 0.22, FOOT - 0.15, 0.07);
   // drag plates, out past the ball
   for (const side of [-1, 1]) fill(ctx, "#64748b", [[side * 0.75, -0.45], [side * 1.45, -0.7], [side * 1.55, -0.5], [side * 0.9, -0.2]]);
   const shine = ctx.createRadialGradient(-0.35, -0.35, 0.1, 0, -0.05, 1.05);
@@ -83,6 +84,14 @@ function davinci(ctx: Ctx): void {
   line(ctx, "#94a3b8", 0.1, [[0, -0.95], [0, -1.55]]);
   box(ctx, "#e2e8f0", -0.22, -1.2, 0.44, 0.22);
   oval(ctx, "#f1f5f9", 0, -1.6, 0.14);
+}
+
+// the paddle over a probe, swung over to `flap`, -1 to 1: leaning left, it sends the air that way and the probe right
+export function drawFlap(ctx: Ctx, flap: number): void {
+  const [sin, cos] = [Math.sin(-flap * 0.9), Math.cos(flap * 0.9)];
+  const out = (along: number, across: number): Point => [along * sin + across * cos, -1.55 - along * cos + across * sin];
+  line(ctx, "#94a3b8", 0.1, [[0, -1.55], out(0.5, 0)]);
+  fill(ctx, token("accent-500"), [out(0.35, -0.16), out(1.35, -0.3), out(1.35, 0.3), out(0.35, 0.16)]);
 }
 
 // the DC-XA: a white cone that took off and landed on its tail, with a flap on each side of its base
@@ -152,8 +161,9 @@ export function drawCrane(ctx: Ctx): void {
   oval(ctx, token("accent-500"), 0, -0.38, 0.14);
 }
 
-// Curiosity: six wheels on rocking legs, a boxy deck, a mast with its camera head, and the power source behind
-export function drawRover(ctx: Ctx): void {
+// Curiosity: six wheels on rocking legs, a boxy deck, a mast with its camera head, and the power source behind. given
+// `waving`, the time since it was set down, it stands its mast up and waves its arm
+export function drawRover(ctx: Ctx, waving = 0): void {
   const axle = REST - 0.28;
   line(ctx, "#94a3b8", 0.1, [[-1.2, axle], [-0.6, 0.95], [0.05, axle]]);
   line(ctx, "#94a3b8", 0.1, [[-0.6, 0.95], [0.5, 0.85], [1.2, axle]]);
@@ -166,12 +176,22 @@ export function drawRover(ctx: Ctx): void {
   // the power source, finned, at the back
   fill(ctx, "#334155", [[-1.45, 0.35], [-1.05, 0.55], [-1.05, 0.9], [-1.45, 0.7]]);
   box(ctx, token("accent-500"), -0.3, 0.52, 0.6, 0.14);
-  // the mast stands folded along the deck's front while it is carried
-  line(ctx, "#cbd5e1", 0.1, [[0.65, 0.4], [0.65, 0.12], [-0.15, 0.12]]);
-  box(ctx, "#f1f5f9", -0.5, 0.02, 0.4, 0.22);
-  oval(ctx, "#1e293b", -0.42, 0.13, 0.08);
-  // the arm, tucked at the front
-  line(ctx, "#cbd5e1", 0.09, [[1, 0.6], [1.45, 0.75], [1.2, 1.05]]);
+  // the mast stands folded along the deck's front while it is carried, and swings up about its hinge
+  const up = Math.min(1, waving);
+  const [cos, sin] = [Math.cos((up * Math.PI) / 2), Math.sin((up * Math.PI) / 2)];
+  line(ctx, "#cbd5e1", 0.1, [[0.65, 0.4], [0.65, 0.12], [0.65 - 0.8 * cos, 0.12 - 0.8 * sin]]);
+  const [headX, headY] = [0.65 - 0.95 * cos, 0.12 - 0.95 * sin];
+  box(ctx, "#f1f5f9", headX - 0.2, headY - 0.11, 0.4, 0.22);
+  oval(ctx, "#1e293b", headX - 0.12, headY, 0.08);
+  // the arm, tucked at the front until it is raised
+  const swing = 0.6 * Math.sin(waving * 9);
+  const elbow: [number, number] = [1.45 + 0.1 * up, 0.75 - 0.55 * up];
+  const hand: [number, number] = [
+    1.2 + (elbow[0] + 0.65 * Math.sin(swing) - 1.2) * up,
+    1.05 + (elbow[1] - 0.65 * Math.cos(swing) - 1.05) * up,
+  ];
+  line(ctx, "#cbd5e1", 0.09, [[1, 0.6], elbow, hand]);
+  if (up === 1) oval(ctx, "#e2e8f0", ...hand, 0.14);
 }
 
 // the two as they fly, the rover held under the stage
@@ -273,7 +293,7 @@ function dragonfly(ctx: Ctx, time: number, thrusting: boolean, jet: number): voi
 }
 
 export const CRAFT: Record<string, Craft> = {
-  Venus: { name: "DAVINCI probe", wiki: "DAVINCI", nozzles: [0], jets: { top: [0.85, -0.4], low: [0.9, 0.45] }, body: davinci },
+  Venus: { name: "DAVINCI probe", wiki: "DAVINCI", nozzles: [], body: davinci },
   Earth: { name: "DC-XA Clipper Graham", wiki: "McDonnell_Douglas_DC-X", nozzles: [-0.4, 0.4], jets: { top: [0.45, -1.7], low: [0.93, 0.45] }, body: clipper },
   Moon: { name: "Apollo lunar module", wiki: "Apollo_Lunar_Module", nozzles: [0], jets: { top: [0.94, -0.68], low: [HALF.width + 0.12, 0.47] }, body: apollo },
   Mars: {
@@ -298,8 +318,8 @@ export function drawExhaust(ctx: Ctx, world: string, time: number): void {
 }
 
 // at the origin, in meters with y down. `jet` is which way it is being turned: -1, 0, or 1
-export function drawLander(ctx: Ctx, world: string, thrusting: boolean, jet: number, time: number): void {
-  const { jets, body } = CRAFT[world]!;
+export function drawLander(ctx: Ctx, world: string, thrusting: boolean, jet: number, time: number, body = CRAFT[world]!.body): void {
+  const { jets } = CRAFT[world]!;
   const flicker = waver(time);
   if (thrusting) drawExhaust(ctx, world, time);
   body(ctx, time, thrusting, jet);

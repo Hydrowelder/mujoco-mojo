@@ -33,6 +33,36 @@ FOOT_RADIUS = 0.25
 MASS, FOOT_MASS = 1000, 50
 BITS, BIT = 16, 0.08  # loose bits a crash throws off, and half the size of each, m
 BIT_MASS = 1  # kg
+# a floe a pad rides on: half its width, depth, and thickness, m. its mass goes by density, which the frontend's rescaling
+# of each mass leaves alone, and it is slippery
+FLOE_HALF = (7.0, 2.0, 1.0)
+FLOE_DENSITY, FLOE_FRICTION = 15, 0.15
+# a sky crane and the rover under it, once they part. heights are up from the middle of the two while stowed
+STAGE_AT, ROVER_AT = 0.4, -1.2  # where their bodies are
+STAGE_HALF = (1.25, 0.8, 0.35)  # of the stage
+DECK_HALF = (1.0, 0.8, 0.25)  # of the rover's deck
+DECK_AT = 0.55  # the deck over the rover's body
+WHEEL, AXLE, WHEEL_MASS = (
+    0.28,
+    1.2,
+    100,
+)  # a wheel's radius, how far out the end ones are, and kg of each
+# where each line of the bridle ties, out from the middle and up from each body
+STAGE_HITCH, ROVER_HITCH = (0.5, -0.35), (0.8, 0.8)
+# a line's length while the rover is held up under the stage
+STOWED = round(
+    float(
+        np.hypot(
+            ROVER_HITCH[0] - STAGE_HITCH[0],
+            STAGE_AT + STAGE_HITCH[1] - ROVER_AT - ROVER_HITCH[1],
+        )
+    ),
+    4,
+)
+CRANE_MASS, ROVER_MASS = (
+    2000,
+    900,
+)  # kg. the frontend puts the flight's own in their place
 
 
 def terrain() -> tuple[mojo.HField, mojo.GeomHField]:
@@ -131,8 +161,127 @@ def build_wreck() -> mojo.Mujoco:
     )
 
 
-def build() -> mojo.Mujoco:
+def build_crane() -> mojo.Mujoco:
+    """A sky crane and its rover once they part, over the same ground: two bodies joined by the two lines of a bridle, which the frontend winds out.
+
+    Returns:
+        mojo.Mujoco: the model of the lowering.
+    """
+    field, ground = terrain()
+    stage = mojo.GeomBox(
+        name=mojo.GeomName("stage"),
+        size=np.array(STAGE_HALF),
+        mass=CRANE_MASS - ROVER_MASS,
+    )
+    deck = mojo.GeomBox(
+        name=mojo.GeomName("deck"),
+        size=np.array(DECK_HALF),
+        pose=mojo.PoseQuat(pos=np.array((0, 0, DECK_AT))),
+        mass=ROVER_MASS - 2 * WHEEL_MASS,
+    )
+    left, right = (
+        mojo.GeomSphere(
+            name=mojo.GeomName(name),
+            size=WHEEL,
+            pose=mojo.PoseQuat(pos=np.array((side * AXLE, 0, WHEEL - REST - ROVER_AT))),
+            mass=WHEEL_MASS,
+        )
+        for name, side in (("left", -1), ("right", 1))
+    )
+    engine = mojo.SiteSphere(
+        name=mojo.SiteName("engine"),
+        pose=mojo.PoseQuat(pos=np.array((0, 0, -STAGE_HALF[2]))),
+    )
+    names = {
+        (body, end): mojo.SiteName(f"{body}_{end}")
+        for body in ("stage", "rover")
+        for end in ("back", "front")
+    }
+    hitches = {
+        (body, end): mojo.SiteSphere(
+            name=names[body, end],
+            pose=mojo.PoseQuat(pos=np.array((side * out, 0, up))),
+        )
+        for body, (out, up) in (("stage", STAGE_HITCH), ("rover", ROVER_HITCH))
+        for end, side in (("back", -1), ("front", 1))
+    }
+    lines = [
+        mojo.Spatial(
+            name=mojo.TendonName(f"{end}_line"),
+            limited=mojo.TendonLimited.TRUE,
+            range=np.array((0, STOWED)),
+            path=[
+                mojo.SpatialSite(site=names[body, end]) for body in ("stage", "rover")
+            ],
+        )
+        for end in ("back", "front")
+    ]
+    bodies = [
+        mojo.Body(
+            name=mojo.BodyName("stage"),
+            pose=mojo.PoseQuat(pos=np.array((0, 0, STAGE_AT))),
+            joints=planar("stage"),
+            geoms=[stage],
+            sites=[engine, hitches["stage", "back"], hitches["stage", "front"]],
+        ),
+        mojo.Body(
+            name=mojo.BodyName("rover"),
+            pose=mojo.PoseQuat(pos=np.array((0, 0, ROVER_AT))),
+            joints=planar("rover"),
+            geoms=[deck, left, right],
+            sites=[hitches["rover", "back"], hitches["rover", "front"]],
+        ),
+    ]
+    return mojo.Mujoco(
+        options=[mojo.Option(timestep=STEP, integrator=mojo.Integrator.IMPLICITFAST)],
+        assets=[mojo.Asset(hfields=[field])],
+        worldbody=mojo.WorldBody(geoms=[ground], bodies=bodies),
+        tendons=[mojo.Tendon(spatials=lines)],
+        actuators=[
+            mojo.Actuator(
+                generals=[
+                    mojo.ActuatorGeneral(
+                        name=mojo.ActuatorName("engine"),
+                        site=engine.name,
+                        gear=np.array((0, 0, 1, 0, 0, 0)),
+                    )
+                ],
+                motors=[
+                    mojo.ActuatorMotor(
+                        name=mojo.ActuatorName("wheel"),
+                        joint=mojo.JointName("stage_pitch"),
+                    )
+                ],
+            )
+        ],
+        # read in this order: the stage and the rover's deck on the ground, each wheel, then the stage on the rover
+        sensors=[
+            mojo.Sensor(
+                contacts=[
+                    mojo.SensorContact(
+                        name=mojo.SensorName(name),
+                        geom1=first.name,
+                        geom2=second.name,
+                        data=(ContactData.FOUND,),
+                    )
+                    for name, first, second in (
+                        ("stage", ground, stage),
+                        ("deck", ground, deck),
+                        ("left", ground, left),
+                        ("right", ground, right),
+                        ("between", stage, deck),
+                    )
+                ]
+            )
+        ],
+    )
+
+
+def build(*, floe: bool = False) -> mojo.Mujoco:
     """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded.
+
+    Args:
+        floe (bool): whether there is a floe to land on as well, which the frontend floats.
 
     Returns:
         mojo.Mujoco: the model of the flight.
@@ -174,20 +323,33 @@ def build() -> mojo.Mujoco:
         range=np.array((-10, 600)),
     )
 
+    bodies = [
+        mojo.Body(
+            name=mojo.BodyName("lander"),
+            joints=[x, z, pitch],
+            geoms=[hull, left, right],
+            sites=[engine],
+        )
+    ]
+    surfaces = [ground]
+    if floe:
+        deck = mojo.GeomBox(
+            name=mojo.GeomName("floe"),
+            size=np.array(FLOE_HALF),
+            density=FLOE_DENSITY,
+            # its own friction, not the larger of its own and the lander's
+            priority=1,
+            friction=np.array((FLOE_FRICTION, 0.005, 0.0001)),
+        )
+        bodies.append(
+            mojo.Body(name=mojo.BodyName("floe"), joints=planar("floe"), geoms=[deck])
+        )
+        surfaces.append(deck)
+
     return mojo.Mujoco(
         options=[mojo.Option(timestep=STEP, integrator=mojo.Integrator.IMPLICITFAST)],
         assets=[mojo.Asset(hfields=[field])],
-        worldbody=mojo.WorldBody(
-            geoms=[ground],
-            bodies=[
-                mojo.Body(
-                    name=mojo.BodyName("lander"),
-                    joints=[x, z, pitch],
-                    geoms=[hull, left, right],
-                    sites=[engine],
-                )
-            ],
-        ),
+        worldbody=mojo.WorldBody(geoms=[ground], bodies=bodies),
         actuators=[
             mojo.Actuator(
                 generals=[
@@ -204,16 +366,17 @@ def build() -> mojo.Mujoco:
                 ],
             )
         ],
-        # read in this order: the hull, then each foot
+        # read in this order: the hull, then each foot, on the ground and then on a floe
         sensors=[
             mojo.Sensor(
                 contacts=[
                     mojo.SensorContact(
-                        name=mojo.SensorName(str(geom.name)),
-                        geom1=ground.name,
+                        name=mojo.SensorName(f"{surface.name}_{geom.name}"),
+                        geom1=surface.name,
                         geom2=geom.name,
                         data=(ContactData.FOUND,),
                     )
+                    for surface in surfaces
                     for geom in (hull, left, right)
                 ]
             )
@@ -230,6 +393,8 @@ def generate() -> str:
     with tempfile.TemporaryDirectory() as folder:
         xml = build().write_xml(Path(folder) / "lander.xml")
         wreck = build_wreck().write_xml(Path(folder) / "wreck.xml")
+        crane = build_crane().write_xml(Path(folder) / "crane.xml")
+        floe = build(floe=True).write_xml(Path(folder) / "floe.xml")
     return f"""// ============================================================
 // AUTO-GENERATED - do not edit manually.
 // Source: scripts/gen_lander_model.py
@@ -254,6 +419,19 @@ export const BIT_MASS = {BIT_MASS}; // kg
 
 // a crashed lander: one piece of it, which wreck.ts repeats, and the loose bits
 export const WRECK_MJCF = `{wreck.strip()}`;
+
+// a sky crane and its rover once they part, as heights up from the middle of the two while stowed, and where each line
+// of the bridle ties to them, out from the middle and up
+export const STAGE_AT = {STAGE_AT}; // where the stage's body is, m
+export const ROVER_AT = {ROVER_AT}; // and the rover's
+export const HITCH = {{ stage: [{STAGE_HITCH[0]}, {round(STAGE_AT + STAGE_HITCH[1], 4)}], rover: [{ROVER_HITCH[0]}, {round(ROVER_AT + ROVER_HITCH[1], 4)}] }} as const;
+export const STOWED = {STOWED}; // a line's length while the rover is held up, m
+export const AXLE = {AXLE}; // how far out the rover's end wheels are, m
+export const CRANE_MJCF = `{crane.strip()}`;
+
+// the lander with a floe to land on, as half the floe's width and half its thickness
+export const FLOE = {{ half: {FLOE_HALF[0]:g}, height: {FLOE_HALF[2]:g} }}; // m
+export const FLOE_MJCF = `{floe.strip()}`;
 """
 
 

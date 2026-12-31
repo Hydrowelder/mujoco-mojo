@@ -55,6 +55,8 @@ export interface Coast {
   highest: number; // and climb to, endless if it escapes
   escapes: boolean;
   falls?: number; // mission s until it would be back on the ground
+  toApogee?: number; // mission s until it would be at its highest, if it will be
+  toPerigee?: number; // and at its lowest, which under the ground it never is
   path: Path; // where it would go: once around, or until it hits
   conic: Path; // the whole of the ellipse, parabola, or hyperbola that is on
 }
@@ -73,17 +75,26 @@ export function coast({ h, vx, vz }: Pick<Ascent, "h" | "vx" | "vz">): Coast {
   const escapes = inverse <= 0;
   let turn = 2 * Math.PI;
   let falls: number | undefined;
-  if (!escapes && lowest < 0) {
-    const down = -Math.acos(Math.max(-1, Math.min(1, (p / EARTH - 1) / e)));
-    turn = (down - from + 4 * Math.PI) % (2 * Math.PI);
+  let toApogee: number | undefined;
+  let toPerigee: number | undefined;
+  // how far from the middle of its ellipse, or hyperbola, it is in the terms Kepler's equation takes
+  const rising = r * vz * Math.sqrt(Math.abs(inverse) / GM);
+  const rate = Math.sqrt(GM * Math.abs(inverse) ** 3);
+  if (!escapes) {
     // Kepler's equation, for the time between here and there
-    const mean = (radius: number, rising: number): number => {
-      const level = 1 - radius * inverse;
-      return Math.atan2(rising, level) - rising;
-    };
-    const now = (r * vz * Math.sqrt(inverse / GM));
-    const then = -Math.sqrt(Math.max(0, e ** 2 - (1 - EARTH * inverse) ** 2));
-    falls = ((mean(EARTH, then) - mean(r, now) + 4 * Math.PI) % (2 * Math.PI)) / Math.sqrt(GM * inverse ** 3);
+    const mean = (radius: number, climbing: number): number => Math.atan2(climbing, 1 - radius * inverse) - climbing;
+    const until = (then: number): number => ((then - mean(r, rising) + 4 * Math.PI) % (2 * Math.PI)) / rate;
+    if (lowest < 0) {
+      const down = -Math.acos(Math.max(-1, Math.min(1, (p / EARTH - 1) / e)));
+      turn = (down - from + 4 * Math.PI) % (2 * Math.PI);
+      falls = until(mean(EARTH, -Math.sqrt(Math.max(0, e ** 2 - (1 - EARTH * inverse) ** 2))));
+    }
+    // what would come after it is back on the ground never does
+    const reached = (s: number): number | undefined => (falls === undefined || s <= falls ? s : undefined);
+    [toApogee, toPerigee] = [reached(until(Math.PI)), reached(until(0))];
+  } else if (vz < 0 && lowest >= 0) {
+    // the hyperbola's form of it, on the way in to its one low point
+    toPerigee = (Math.asinh(rising / e) - rising) / rate;
   }
   // the points from `start` rad past the low point and on for `sweep` more, as far as they are near enough to be drawn.
   // it stops at the first to go too far, so that no line is drawn across to where it comes back
@@ -104,6 +115,8 @@ export function coast({ h, vx, vz }: Pick<Ascent, "h" | "vx" | "vz">): Coast {
     highest: escapes ? Infinity : p / Math.max(1e-12, 1 - e) - EARTH,
     escapes,
     falls,
+    toApogee,
+    toPerigee,
     path: points(from, escapes ? widest - from : turn),
     conic: points(-widest, 2 * widest),
   };
@@ -121,6 +134,7 @@ export class Ascent {
   clock = 0; // game s since it lifted off
   thrust = 0; // N as it is now
   crashed = false;
+  impact = { vx: 0, vz: 0 }; // m/s over the ground and up, as it hit
   readonly staged: number[] = []; // the game time each spent stage let go
   private lighting = 0; // mission s until the engines of a new stage light
 
@@ -187,7 +201,10 @@ export class Ascent {
     this.time += s;
     if (this.h > 0) return;
     // coming back down, or laid over while still on the ground
-    if (this.vz < -1 || Math.abs(this.pitch) > 1) this.crashed = true;
+    if (this.vz < -1 || Math.abs(this.pitch) > 1) {
+      this.crashed = true;
+      this.impact = { vx: this.vx - SPIN, vz: this.vz };
+    }
     this.h = 0;
     this.vz = Math.max(0, this.vz);
     this.vx = SPIN;

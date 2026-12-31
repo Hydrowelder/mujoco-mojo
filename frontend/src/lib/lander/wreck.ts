@@ -1,7 +1,7 @@
 // a crashed lander coming apart. its drawing is cut into jagged pieces, and each becomes a body of its own in a second MuJoCo model, shaped by what is drawn on it, which MuJoCo flies, tumbles, and lands on the same ground, along with a spray of small loose bits
 
 import { ease } from "./arrival";
-import { drawLander, drawShell } from "./craft";
+import { drawCrane, drawLander, drawRover, drawShell } from "./craft";
 import { BIT, BIT_MASS, BITS, RELIEF, STEP, WRECK_MJCF } from "./model.generated";
 import type { View } from "./scenery";
 import { type Course, heightAt, random, wrapped, type MjData, type MjModel, type Mujoco } from "./sim";
@@ -51,29 +51,46 @@ export interface Impact {
   arrival: { vx: number; vz: number };
   mass?: number; // kg, if it is not what its world's lander starts at
   shelled?: boolean; // whether it was still inside its heat shield
+  part?: Part; // which of a sky crane and its rover, once they are apart
+  paint?: (ctx: Ctx) => void; // its drawing, if it is not one of its world's landers
 }
+
+// where the cuts run through a drawing, around all of it
+export interface Cuts {
+  across: number[];
+  down: number[];
+}
+const LANDER: Cuts = { across: ACROSS, down: DOWN };
+
+export type Part = "stage" | "rover";
 
 type Ctx = CanvasRenderingContext2D;
 
-// what breaks up: the lander, or the shell it was still inside
-const paint = (ctx: Ctx, world: string, shelled: boolean, time: number): void =>
-  shelled ? drawShell(ctx) : drawLander(ctx, world, false, 0, time);
+// what breaks up: the lander, the shell it was still inside, or one of a sky crane and its rover
+function paint(ctx: Ctx, world: string, shelled: boolean, time: number, part?: Part): void {
+  if (shelled) return drawShell(ctx);
+  if (part === "rover") return drawRover(ctx);
+  drawLander(ctx, world, false, 0, time, part && drawCrane);
+}
 
-// what a lander's drawing covers, read off a picture of it
-export function drawnSolid(world: string, shelled = false): Solid {
+// what a drawing covers within its cuts, read off a picture of it
+export function solidOf(draw: (ctx: Ctx) => void, { across, down }: Cuts = LANDER): Solid {
   const px = 20; // per meter
-  const [left, top] = [ACROSS[0]!, DOWN[0]!];
+  const [left, top] = [across[0]!, down[0]!];
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil((ACROSS.at(-1)! - left) * px);
-  canvas.height = Math.ceil((DOWN.at(-1)! - top) * px);
+  canvas.width = Math.ceil((across.at(-1)! - left) * px);
+  canvas.height = Math.ceil((down.at(-1)! - top) * px);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(px, px);
   ctx.translate(-left, -top);
-  paint(ctx, world, shelled, 0);
+  draw(ctx);
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   // the fourth byte of each pixel is how opaque it is
   return (x, y) => data[(Math.floor((y - top) * px) * canvas.width + Math.floor((x - left) * px)) * 4 + 3]! > 60;
 }
+
+export const drawnSolid = (world: string, shelled = false, part?: Part): Solid =>
+  solidOf((ctx) => paint(ctx, world, shelled, 0, part));
 
 function inside([x, y]: Point, outline: Point[]): boolean {
   let within = false;
@@ -102,24 +119,24 @@ function convex(points: Point[]): Point[] {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
-export function shatter(seed: string, solid: Solid): Shard[] {
+export function shatter(seed: string, solid: Solid, { across, down }: Cuts = LANDER): Shard[] {
   const rand = random(seed);
   const about = (most: number): number => (rand() * 2 - 1) * most;
   // the corners inside the drawing wander, so the cuts are jagged. pieces share them, so together they are the whole
-  const corners = DOWN.map((y, row) =>
-    ACROSS.map((x, column): Point => {
-      const within = row > 0 && row < DOWN.length - 1 && column > 0 && column < ACROSS.length - 1;
+  const corners = down.map((y, row) =>
+    across.map((x, column): Point => {
+      const within = row > 0 && row < down.length - 1 && column > 0 && column < across.length - 1;
       return within ? [x + about(0.4), y + about(0.4)] : [x, y];
     }),
   );
-  const cuts = DOWN.slice(1).flatMap((_, row) =>
-    ACROSS.slice(1).map((_, column) => ({
+  const cuts = down.slice(1).flatMap((_, row) =>
+    across.slice(1).map((_, column) => ({
       cut: [corners[row]![column]!, corners[row]![column + 1]!, corners[row + 1]![column + 1]!, corners[row + 1]![column]!],
       traced: [] as Point[],
     })),
   );
-  for (let x = ACROSS[0]! + CELL / 2; x < ACROSS.at(-1)!; x += CELL) {
-    for (let y = DOWN[0]! + CELL / 2; y < DOWN.at(-1)!; y += CELL) {
+  for (let x = across[0]! + CELL / 2; x < across.at(-1)!; x += CELL) {
+    for (let y = down[0]! + CELL / 2; y < down.at(-1)!; y += CELL) {
       if (!solid(x, y)) continue;
       // a little way about the cell's middle, so that neighbors do not start inside one another
       const near: Point[] = [[x - 0.03, y - 0.03], [x + 0.03, y - 0.03], [x + 0.03, y + 0.03], [x - 0.03, y + 0.03]];
@@ -169,6 +186,8 @@ export class Wreck {
   private readonly laps: number[]; // m between where MuJoCo has each and where it is seen
   private readonly period: number; // how far around the world is, m
   readonly shelled: boolean;
+  readonly part: Part | undefined;
+  readonly paint: (ctx: Ctx, time: number) => void; // the drawing it is pieces of
 
   constructor(
     private readonly mujoco: Mujoco,
@@ -181,6 +200,8 @@ export class Wreck {
     this.x = at.x;
     this.z = at.z;
     this.shelled = at.shelled ?? false;
+    this.part = at.part;
+    this.paint = at.paint ?? ((ctx, time) => paint(ctx, world.name, this.shelled, time, this.part));
     this.period = period;
     const local = wrapped(at.x, period); // where it is in the model
     const mass = at.mass ?? world.mass;
@@ -332,7 +353,7 @@ export function drawWreck(ctx: CanvasRenderingContext2D, view: View, wreck: Wrec
     ctx.beginPath();
     cut.forEach(([px, py]) => ctx.lineTo(px, py));
     ctx.clip();
-    paint(ctx, world.name, wreck.shelled, time);
+    wreck.paint(ctx, time);
     ctx.restore();
   });
   const side = 2 * BIT * scale;

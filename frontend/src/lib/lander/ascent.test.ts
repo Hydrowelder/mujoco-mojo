@@ -97,6 +97,34 @@ describe("coasting with the engines off", () => {
     for (const open of [faster!, gone!]) expect(open.path.at(-1)![0]).toBeLessThan(Math.PI);
   });
 
+  // the same path flown a step at a time, until it stops climbing or stops falling, s
+  function turns(h: number, vx: number, vz: number): number {
+    let [r, across, up, t] = [6.371e6 + h, vx, vz, 0];
+    for (const dt = 0.02; up * vz > 0; t += dt) {
+      up += (across ** 2 / r - (9.80665 * 6.371e6 ** 2) / r ** 2) * dt;
+      across -= ((across * up) / r) * dt;
+      r += up * dt;
+    }
+    return t;
+  }
+
+  it.each([
+    ["short of orbit and climbing", 100_000, 3000, 1000, "toApogee"],
+    ["in orbit and climbing", 200_000, 8000, 100, "toApogee"],
+    ["in orbit and falling", 200_000, 8000, -100, "toPerigee"],
+    ["escaping, on the way in", 400_000, 11_500, -1000, "toPerigee"],
+  ] as const)("says how long until it turns, %s", (_, h, vx, vz, which) => {
+    expect(coast({ h, vx, vz })[which]! / turns(h, vx, vz)).toBeCloseTo(1, 2);
+  });
+
+  it("gives no time for what it will not reach", () => {
+    // the low point of a path short of orbit is under the ground, and past its top it only comes down
+    expect(coast({ h: 100_000, vx: 3000, vz: 1000 }).toPerigee).toBeUndefined();
+    expect(coast({ h: 100_000, vx: 3000, vz: -1000 }).toApogee).toBeUndefined();
+    const gone = coast({ h: 400_000, vx: 11_500, vz: 1000 });
+    expect([gone.toApogee, gone.toPerigee]).toEqual([undefined, undefined]);
+  });
+
   it("falls from rest in about the time a stone would take, to the ground", () => {
     const { falls, path } = coast({ h: SPACE, vx: 0, vz: 0 });
     // sqrt(2h/g), with g as it is up there

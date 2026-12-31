@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { opening } from "./arrival";
 import { Ascent } from "./ascent";
-import { ARRIVAL, COUNT, drawArrival, drawAscent, drawPadScene, drawRocket, FOCUS, framing, padFraming, type Stack } from "./launch";
-import { course } from "./sim";
+import { ARRIVAL, breakUp, COUNT, drawArrival, drawAscent, drawPadScene, drawRocket, FOCUS, framing, padFraming, type Stack } from "./launch";
+import { course, type Mujoco } from "./sim";
 import { WORLDS } from "./worlds";
 
 vi.mock("./token", () => ({ token: () => "#123456" }));
@@ -104,6 +104,29 @@ describe("the launch", () => {
       for (const ended of [0, 0.5, 2]) drawAscent(through.ctx, 1600, 900, ascent, 100, undefined, ended);
     }
     expect(through.bad).toEqual([]);
+  });
+
+  it("breaks what is left of a rocket into pieces as it hits the ground, and draws them", () => {
+    // a picture that is solid all over, and enough of MuJoCo to hold the pieces where they are put
+    const solid = { scale: () => {}, translate: () => {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(4 * w * h).fill(255) }) };
+    const painted = new Proxy(solid, { get: (set, name: string) => (set as Record<string, unknown>)[name] ?? (() => ({ addColorStop: () => {} })), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(painted as unknown as CanvasRenderingContext2D);
+    const data = { qpos: new Float64Array(300), qvel: new Float64Array(300), qfrc_applied: new Float64Array(300), delete: () => {} };
+    const model = () => ({ opt: { gravity: [0, 0, 0], wind: [0, 0, 0], density: 0 }, hfield_data: new Float32Array(4096), delete: () => {} });
+    const mujoco = { MjModel: { from_xml_string: model }, MjData: function () { return data; }, mj_step: () => {} } as unknown as Mujoco;
+
+    const ascent = new Ascent();
+    Object.assign(ascent, { stage: 1, crashed: true, impact: { vx: 900, vz: -400 } });
+    const wreck = breakUp(mujoco, ascent, "launch:2027-01-01");
+    // two cuts across and nine down
+    expect(wreck.shards).toHaveLength(18);
+    const through = fakeContext();
+    for (const ended of [0, 0.5, 3]) {
+      wreck.advance(0.1);
+      drawAscent(through.ctx, 1600, 900, ascent, 100, undefined, ended, wreck);
+    }
+    expect(through.bad).toEqual([]);
+    vi.restoreAllMocks();
   });
 
   it.each([0.5, -0.4, 1.7])("leaves the lander where its flight starts, after a climb that leaned %d", (lean) => {

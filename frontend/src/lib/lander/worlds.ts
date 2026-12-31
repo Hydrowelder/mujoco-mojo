@@ -15,6 +15,10 @@ export interface World {
   density: number; // of the air, kg/m³
   scaleHeight?: number; // m up in which the air thins by a factor of e: the real one, a hundredth the size
   wind: number; // strongest steady wind, m/s. gusts add up to half as much
+  aloft?: number; // strongest wind high over the ground, m/s, on top of that one
+  // for a lander with no engine: its drag plates' drag coefficient times their area, m², and the lift over drag its flap
+  // gives when all the way out
+  glider?: { plate: number; glide: number };
   mass: number; // of its lander as its flight starts, without any shell, kg
   thrust: number; // its engines at full, N
   orbit: number; // the speed its flight starts at, in orbit, m/s
@@ -23,10 +27,13 @@ export interface World {
   // a heat shield and backshell it arrives in: kg, the s its thrusters can fire, its shape to the air, the nominal
   // diameter of its parachute, m, and how thick its air is flown, as a share of what a hundredth-size world would have
   shell?: { mass: number; burn: number; capsule: Capsule; chute: number; thick: number };
-  crane?: number; // the length of the bridle a sky crane lowers its rover on, m
+  crane?: { bridle: number; rover: number }; // a sky crane's: the length of the lines it lowers its rover on, m, and the rover, kg
   drag: number; // how big it is to the air, as a share of the model's size
   padHalf: number; // half the pad's width, m
   liquid?: number; // height in m at and below which the ground is a lake
+  // a pad on a floe, on water around it, which swings `swing` m to either side at `drift` m/s at its fastest
+  floe?: { drift: number; swing: number };
+  plumes?: number[]; // where geysers erupt, m from the middle of where the pad is
   height(x: number, noise: Noise): number; // m
 }
 
@@ -38,11 +45,12 @@ const crater = (d: number): number => (d < 1 ? d * d * 8 - 6 : Math.max(0, 1.4 -
 
 export const WORLDS: readonly World[] = [
   {
-    // DAVINCI's sphere, which has no engine: its thrust and tank are the game's. its shell and chute are the size of
-    // Pioneer Venus's large probe's. its air is thinned a thousandfold, or it would stop at the top of it
-    name: "Venus", gravity: 8.87, density: 65, scaleHeight: 159, wind: 1, mass: 200, thrust: 3900, drag: 0.25, padHalf: 6,
-    orbit: 80, tank: { propellant: 40, seconds: 40 },
-    shell: { mass: 150, burn: 8, capsule: { ...CAPSULE, diameter: 1.4, gamma: 1.3 }, chute: 4.9, thick: 0.001 },
+    // DAVINCI's sphere, which has no engine, as none of the probes that have landed there had: it falls on its drag plates.
+    // its shell and chute are the size of Pioneer Venus's large probe's. its air is thinned five hundredfold, or it would
+    // stop at the top of it, and is all worked out here, not by MuJoCo
+    name: "Venus", gravity: 8.87, density: 65, scaleHeight: 159, wind: 1, aloft: 10, mass: 200, thrust: 0, drag: 0, padHalf: 6,
+    orbit: 80, tank: { propellant: 0, seconds: 1 }, glider: { plate: 0.85, glide: 0.6 },
+    shell: { mass: 150, burn: 8, capsule: { ...CAPSULE, diameter: 1.4, gamma: 1.3 }, chute: 4.9, thick: 0.002 },
     height: (x, noise) => 14 + noise(x, 90) * 8 + Math.abs(noise(x, 11)) * 3,
   },
   {
@@ -64,14 +72,15 @@ export const WORLDS: readonly World[] = [
     // heat shield (385 kg) and backshell (349 kg). its air is thicker than to scale, or the chute would open too low for
     // the sky crane to get to work, which is Mars's own trouble
     name: "Mars", gravity: 3.72, density: 0.02, scaleHeight: 111, wind: 20, mass: 2118, thrust: 24800, drag: 1, padHalf: 5,
-    orbit: 80, tank: { propellant: 390, seconds: 24 }, crane: 7.5,
+    orbit: 80, tank: { propellant: 390, seconds: 24 }, crane: { bridle: 7.5, rover: 899 },
     shell: { mass: 734, burn: 8, capsule: { ...CAPSULE, diameter: 4.5, gamma: 1.3 }, chute: 19.7, thick: 2.5 },
     height: (x, noise) => 18 + noise(x, 80) * 8 + Math.abs(noise(x, 16)) * 4 - (Math.abs(noise(x, 130)) < 0.15 ? 12 : 0),
   },
   {
-    // the concept's mass on the surface and some propellant over it. no thrust is published, so it is the game's
+    // the concept's mass on the surface and some propellant over it. no thrust is published, so it is the game's.
+    // its pad is a floe on a lead of open water, between geysers such as telescopes have seen signs of
     name: "Europa", gravity: 1.31, density: 0, wind: 0, mass: 500, thrust: 1575, drag: 1, padHalf: 6,
-    orbit: 80, tank: { propellant: 150, seconds: 60 },
+    orbit: 80, tank: { propellant: 150, seconds: 60 }, liquid: 8, floe: { drift: 1.8, swing: 40 }, plumes: [-140, -75, 70],
     height: (x, noise) => 10 + spike(1 - Math.abs(noise(x, 22))) * 16 + noise(x, 5),
   },
   {

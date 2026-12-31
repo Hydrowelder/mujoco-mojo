@@ -1,6 +1,7 @@
 // how each world looks: its sky and what hangs in it, the hills far off, and the ground
 
 import { random } from "./sim";
+import { spline } from "./spline";
 import { token } from "./token";
 
 type Ctx = CanvasRenderingContext2D;
@@ -28,6 +29,7 @@ export interface Look {
   above(ctx: Ctx, w: number, h: number): void;
   clouds?: Clouds;
   dust?: string; // what the wind carries, on a world that has wind
+  lake?: [surface: string, deep: string, glint: string, edge: string]; // its open liquid, if not Titan's methane
   detail(ctx: Ctx, x: number, y: number, r: number): void; // one thing in the ground
 }
 
@@ -141,6 +143,7 @@ export const LOOKS: Record<string, Look> = {
   },
   Europa: {
     sky: ["#01040a", "#0c1826"], soil: ["#d5e8f0", "#3f657c"], rim: "#ffffff", far: "#54798f", ball: ["#f2f8fb", "#8aa6b8"],
+    lake: ["#1f5f86", "#04182b", "rgba(190,235,255,0.35)", "#9fd4ee"],
     ridge: (u) => 0.1 + 0.7 * crags(u * 1.3) ** 3 + 0.2 * crags(u * 3.1 + 40),
     above: (ctx, w, h) => {
       const [x, y, r] = [w * 0.72, h * 0.16, h * 0.2];
@@ -315,6 +318,31 @@ export function drawPadMarker(
   }
 }
 
+// a dashed line along where the lander is headed, with a cross where it would meet the ground
+export function drawForecast(ctx: Ctx, { sx, sy }: View, path: [number, number][], landed: [number, number] | undefined): void {
+  ctx.save();
+  ctx.strokeStyle = token("success");
+  ctx.globalAlpha = 0.65;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  spline(ctx, path.map(([x, z]) => [sx(x), sy(z)]));
+  ctx.stroke();
+  if (landed) {
+    const [x, y] = [sx(landed[0]), sy(landed[1])];
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      ctx.moveTo(x - 7, y - 7 * side);
+      ctx.lineTo(x + 7, y + 7 * side);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // whether something in the ground at `x` could reach the screen. the widest is 8 m to a side
 const shows = ({ w, scale, sx }: View, x: number): boolean => sx(x) > -8 * scale && sx(x) < w + 8 * scale;
 
@@ -325,22 +353,25 @@ function scattered(left: number, right: number, draw: (x: number, depth: number,
   }
 }
 
-// a methane lake up to `level`, which the ground drawn after it covers wherever it stands higher
-function drawLake(ctx: Ctx, level: number, view: View, left: number, right: number): void {
+const METHANE: NonNullable<Look["lake"]> = ["#d09a45", "#6b4616", "rgba(255,232,180,0.45)", "#ffe2a8"];
+
+// open liquid up to `level`, which the ground drawn after it covers wherever it stands higher
+function drawLake(ctx: Ctx, level: number, view: View, left: number, right: number, colors = METHANE): void {
   const { w, h, scale, sx, sy } = view;
+  const [surface, deep, glint, edge] = colors;
   const top = sy(level);
-  // bright where it mirrors the haze, darker with depth
+  // bright where it mirrors the sky, darker with depth
   const fade = ctx.createLinearGradient(0, top, 0, top + 14 * scale);
-  fade.addColorStop(0, "#d09a45");
-  fade.addColorStop(1, "#6b4616");
+  fade.addColorStop(0, surface);
+  fade.addColorStop(1, deep);
   ctx.fillStyle = fade;
   ctx.fillRect(0, top, w, h);
   // glints lie flat on it, which tells it from ground
-  ctx.fillStyle = "rgba(255,232,180,0.45)";
+  ctx.fillStyle = glint;
   scattered(left, right, (x, depth, r) => {
     if (shows(view, x)) ctx.fillRect(sx(x), top + ((depth - 1) / 3) * scale, 3 * r * scale, 1.5);
   });
-  ctx.fillStyle = "#ffe2a8";
+  ctx.fillStyle = edge;
   ctx.fillRect(0, top, w, 2);
 }
 
@@ -355,7 +386,7 @@ export function drawGround(
   // only what is on the screen, from the sample before it to the one after
   const left = Math.floor(-sx(0) / scale / SPACING) * SPACING;
   const right = left + Math.ceil(w / scale / SPACING + 2) * SPACING;
-  if (liquid !== undefined) drawLake(ctx, liquid, view, left, right);
+  if (liquid !== undefined) drawLake(ctx, liquid, view, left, right, look.lake);
   const points: [number, number][] = [];
   for (let x = left; x <= right; x += SPACING) points.push([x, height(x)]);
   const surface = () => points.forEach(([x, z]) => ctx.lineTo(sx(x), sy(z)));

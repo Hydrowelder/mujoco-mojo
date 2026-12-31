@@ -4,36 +4,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLander } from "./game";
 import { loadRecord } from "./record";
-import { CHUTE_SPEED, course, type Mujoco, REST } from "./sim";
+import { AWAY, CHUTE_SPEED, course, type Mujoco, REST } from "./sim";
 import { WORLDS } from "./worlds";
 
 vi.mock("./token", () => ({ token: () => "#123456" }));
 vi.mock("canvas-confetti", () => ({ default: { create: () => Object.assign(() => null, { reset: () => {} }) } }));
 
 // a flight that stays where it is put, which `placed` can do over
-const placed = vi.hoisted(() => ({ qpos: null as number[] | null, qvel: null as number[] | null }));
+const placed = vi.hoisted(() => ({ qpos: null as number[] | null, qvel: null as number[] | null, touching: null as number[] | null }));
 const engine: Mujoco = {
   MjModel: {
     from_xml_string: () => ({
       hfield_data: new Float32Array(4096),
       opt: { gravity: new Float64Array(3), density: 0, wind: new Float64Array(3) },
-      body_mass: new Float64Array(2),
-      body_inertia: new Float64Array(6),
-      body_subtreemass: new Float64Array(2),
+      body_mass: new Float64Array(3),
+      body_inertia: new Float64Array(9),
+      body_subtreemass: new Float64Array(3),
+      tendon_range: new Float64Array(4),
       delete: () => {},
     }),
   },
   MjData: class {
-    qpos = new Float64Array(3);
-    qvel = new Float64Array(3);
+    qpos = new Float64Array(6);
+    qvel = new Float64Array(6);
     ctrl = new Float64Array(2);
-    qfrc_applied = new Float64Array(3);
-    sensordata = new Float64Array(3);
+    qfrc_applied = new Float64Array(6);
+    qfrc_passive = new Float64Array(3);
+    sensordata = new Float64Array(6);
     delete(): void {}
   },
   mj_step: (_, data) => {
     if (placed.qpos) data.qpos.set(placed.qpos);
     if (placed.qvel) data.qvel.set(placed.qvel);
+    if (placed.touching) data.sensordata.set(placed.touching);
   },
 };
 vi.mock("./mujoco", () => ({ loadMujoco: () => Promise.resolve(engine) }));
@@ -62,7 +65,7 @@ const marked = (): string[] => [...document.querySelectorAll("[data-bar] button.
 
 describe("the screen", () => {
   beforeEach(() => {
-    Object.assign(placed, { qpos: null, qvel: null });
+    Object.assign(placed, { qpos: null, qvel: null, touching: null });
     localStorage.clear();
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
@@ -98,7 +101,8 @@ describe("the screen", () => {
     wait(32);
     expect(panel()).toContain("Engine cut-off");
     expect(loadRecord().launch).toBeUndefined();
-  });
+    // a whole climb is thousands of frames, slow beside the other tests
+  }, 20_000);
 
   it("goes on from a climb to an orbit about the Moon, where the clock waits", async () => {
     await Promise.resolve();
@@ -121,25 +125,107 @@ describe("the screen", () => {
     expect(panel()).toBe("");
   });
 
-  it("opens the chute, cuts it, and lowers the rover with Space", async () => {
-    await Promise.resolve();
-    press("Digit4");
+  const points = (): number => [...document.querySelectorAll("[data-point]:not(.invisible)")].length;
+  const total = (): string => document.querySelector("[data-score]")!.textContent;
+
+  // gets a rover out over the pad on Mars, holds it there for `hovering` s, sets it down, and flies the crane clear
+  function deliver(hovering: number): void {
     const { pad } = course(WORLDS.find((w) => w.name === "Mars")!, `${loadRecord().date}:Mars`);
+    Object.assign(placed, { qpos: null, qvel: null, touching: [0, 0, 0, 0, 0] });
     // slow enough for the chute to open, well over the pad
     placed.qpos = [pad.x, pad.z + 40, -1.5];
     placed.qvel = [CHUTE_SPEED - 10, 0, 0];
     hold("ArrowLeft", 1);
     hold("Space", 0.5);
     hold("Space", 0.5);
-    // then hanging still within the bridle's reach
+    // then slow enough to let the rover out
     placed.qpos = [pad.x, pad.z + REST + 5, 0];
     placed.qvel = [0, 0, 0];
-    wait(2);
+    wait(0.5);
     hold("Space", 0.1);
-    // the rover is watched down before the verdict
     expect(panel()).toBe("");
+    placed.qpos = [pad.x, pad.z + REST + 7, 0, pad.x, pad.z + REST, 0];
+    placed.qvel = [0, 0, 0, 0, 0, 0];
+    wait(hovering);
+    // the rover stands on its wheels, and there is no verdict until the crane is clear of it
+    placed.touching = [0, 0, 1, 1, 0];
+    wait(5);
+    expect(panel()).toBe("");
+    placed.qpos = [pad.x + AWAY + 5, pad.z + REST + 9, 0, pad.x, pad.z + REST, 0];
+    // the crane is watched off before the verdict
+    wait(2.2);
+  }
+
+  it("flies Venus with no engine, from the chute to a flap and a score without fuel", async () => {
+    await Promise.resolve();
+    press("Digit1");
+    expect(panel()).toContain("no engine");
+    const { pad } = course(WORLDS.find((w) => w.name === "Venus")!, `${loadRecord().date}:Venus`);
+    // falling slowly enough for the chute to open, well over the pad
+    placed.qpos = [pad.x + 30, pad.z + 150, 0];
+    placed.qvel = [0, -20, 0];
+    hold("ArrowLeft", 1);
+    hold("Space", 0.5);
+    hold("Space", 0.5);
+    hold("ArrowRight", 0.5);
+    placed.qpos = [pad.x, pad.z + REST, 0];
+    placed.qvel = [0, -8, 0];
+    // the speed it arrives at is the one going into the step that touches
+    wait(0.2);
+    placed.touching = [0, 1, 1];
+    wait(0.2);
+    placed.qvel = [0, 0, 0];
     wait(5);
     expect(panel()).toContain("Succeeded");
+    expect(panel()).toContain("On the pad");
+    expect(panel()).toContain("Near the middle");
+    expect(panel()).not.toContain("Fuel left");
+    expect(document.querySelector<HTMLInputElement>("[data-line]")!.value).not.toContain("fuel");
+  });
+
+  it("flies Europa, past its geysers to a landing on the floe", async () => {
+    await Promise.resolve();
+    press("Digit5");
+    expect(panel()).toContain("drifting floe");
+    const { pad, plumes } = course(WORLDS.find((w) => w.name === "Europa")!, `${loadRecord().date}:Europa`);
+    // by each geyser in turn, through a whole rhythm of it
+    for (const x of [...plumes.map((p) => p.x), pad.x]) {
+      placed.qpos = [x, pad.z + 20, 0, pad.x, pad.z - 1, 0.05];
+      placed.qvel = [0, 0, 0, 1, 0, 0];
+      hold("ArrowLeft", 0.1);
+      wait(12);
+    }
+    // both feet down on the floe, going as it does
+    placed.qpos = [pad.x, pad.z + REST, 0, pad.x, pad.z - 1, 0];
+    placed.qvel = [1, 0, 0, 1, 0, 0];
+    // the speed it arrives at is the one going into the step that touches
+    wait(0.2);
+    placed.touching = [0, 0, 0, 0, 1, 1];
+    wait(5);
+    expect(panel()).toContain("Succeeded");
+    expect(panel()).toContain("Both feet on the pad");
+  });
+
+  it("opens the chute, cuts it, lowers the rover with Space, and adds up the score a part at a time", async () => {
+    await Promise.resolve();
+    press("Digit4");
+    deliver(3);
+    expect(panel()).toContain("Succeeded");
     expect(panel()).toContain("Both ends of the rover on the pad");
+    expect(panel()).toContain("Sky crane flown clear");
+    const early = points();
+    wait(1);
+    expect(points()).toBeGreaterThan(early);
+    wait(3);
+    expect(points()).toBe(6);
+    expect(total()).toBe(`${loadRecord().best.Mars!.score} pts`);
+    expect(panel()).not.toContain("New fastest");
+
+    // a second landing, with less time spent over the pad
+    press("KeyR");
+    deliver(0);
+    expect(panel()).toContain("New fastest today, by 3.0 s!");
+    wait(4);
+    expect(panel()).toContain("New best score!");
   });
 });

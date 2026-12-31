@@ -60,20 +60,51 @@ export function phrase(landed: boolean): Note[] {
   return [note(0, 196, 1.5, 0.12), note(1.5, 155.56, 1.5, 0.12), kick(3), note(3, 130.81, 5, 0.12), note(3, 65.41, 5, 0.12)];
 }
 
+// what a rocket engine sounds like: a roar of noise, and what goes with it
+export interface Voice {
+  roar: number; // Hz above which the roar is cut off
+  floor?: number; // Hz below which it is cut off too
+  level: number;
+  // a tone under the roar: its pitch in Hz, and how strong its first harmonic is, its second, and so on
+  hum?: { pitch: number; harmonics: number[] };
+  deep?: number; // how loud a rumble lies under the roar
+  crackle?: number; // how loudly it snaps and pops
+}
+
+// the Saturn V's stages, a shell's thrusters, and each lander's engines. a big engine is all noise, since a tone under it
+// sounds like a fan or a motor, and the first stage crackles besides. a shell's little thrusters only hiss
+export const VOICES: Record<string, Voice> = {
+  "S-IC": { roar: 600, level: 0.55, deep: 1.6, crackle: 0.8 },
+  "S-II": { roar: 800, level: 0.22, hum: { pitch: 66, harmonics: [1, 0.5, 0.2] } },
+  "S-IVB": { roar: 1100, level: 0.18, hum: { pitch: 82, harmonics: [1, 0.25, 0.25] } },
+  shell: { roar: 6000, floor: 1500, level: 0.07 },
+  Earth: { roar: 750, level: 0.38, deep: 1.1 },
+  Moon: { roar: 340, level: 0.24, hum: { pitch: 49, harmonics: [1, 0.2, 0.5] } },
+  Mars: { roar: 380, level: 0.42, deep: 1.3 },
+  Europa: { roar: 650, level: 0.21, hum: { pitch: 73, harmonics: [1, 0, 0.6, 0, 0.3] } },
+};
+
+// an electric rotorcraft's motors, lifting or only turning it, and how high each whines
+export const ROTORS: Record<string, number> = { rotors: 1, turning: 0.82 };
+
 export interface Sound {
-  engine(on: boolean, electric?: boolean): void; // a rocket's, or an electric rotorcraft's motors
+  // a rocket's engines by the name of their voice, or a rotorcraft's motors by what they are doing
+  engine(on: boolean, voice?: string): void;
+  boom(): void; // the shock as a climb goes supersonic
   mood(level: number): void; // the tension the music works toward
   crash(): void;
   verdict(landed: boolean): void;
   beep(): void; // a number of the countdown
   clunk(): void; // a stage letting go
+  winch(on: boolean): void; // a sky crane paying out its lines
   close(): void;
 }
 
 export function startSound(): Sound {
   const ctx = new AudioContext();
 
-  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  // long enough that its loop is not heard coming round
+  const noise = ctx.createBuffer(1, 4 * ctx.sampleRate, ctx.sampleRate);
   const rand = random("rumble");
   noise.getChannelData(0).forEach((_, i, samples) => (samples[i] = rand() * 2 - 1));
 
@@ -158,11 +189,60 @@ export function startSound(): Sound {
   schedule();
   const timer = setInterval(schedule, 100);
 
-  // looped noise through a low filter
+  // looped noise, cut off above and below
   const source = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true });
   const rumble = new GainNode(ctx, { gain: 0 });
-  source.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 500 })).connect(rumble).connect(ctx.destination);
+  const floor = new BiquadFilterNode(ctx, { type: "highpass", frequency: 10 });
+  const roar = new BiquadFilterNode(ctx, { type: "lowpass" });
+  source.connect(floor).connect(roar).connect(rumble).connect(ctx.destination);
   source.start();
+
+  // two low filters in a row, which take away far more of what is above them than one
+  function muffled(from: AudioNode, frequency: number): AudioNode {
+    const cut = (): BiquadFilterNode => new BiquadFilterNode(ctx, { type: "lowpass", frequency });
+    return from.connect(cut()).connect(cut());
+  }
+
+  // the tone under a roar, which goes through the same volume. made only once an engine has one
+  function startHum() {
+    const tone = new OscillatorNode(ctx);
+    const level = new GainNode(ctx, { gain: 0 });
+    tone.connect(level).connect(rumble);
+    tone.start();
+    return { tone, level };
+  }
+  let hum: ReturnType<typeof startHum> | undefined;
+
+  // the rumble under a roar: the same noise with all but its lowest taken away
+  function startDeep(): GainNode {
+    const level = new GainNode(ctx, { gain: 0 });
+    muffled(source, 90).connect(level).connect(ctx.destination);
+    return level;
+  }
+  let deep: GainNode | undefined;
+
+  // crackle, as a big engine's exhaust makes it: short unevenly spaced bursts, heard from far enough off that the air
+  // has taken their edges
+  function startCrackle(): GainNode {
+    const long = ctx.createBuffer(1, 4 * ctx.sampleRate, ctx.sampleRate);
+    const samples = long.getChannelData(0);
+    const at = random("crackle");
+    const rise = 0.0015 * ctx.sampleRate;
+    for (let i = 0; i < samples.length; i += Math.floor(ctx.sampleRate * (0.006 + 0.05 * at() ** 2))) {
+      const size = 0.15 + 0.85 * at() ** 3;
+      const fade = (0.004 + 0.01 * at()) * ctx.sampleRate;
+      // added, so a burst that starts before the last has died does not cut it off
+      for (let j = 0; j < 5 * fade && i + j < samples.length; j++) {
+        samples[i + j]! += size * Math.min(1, j / rise) * Math.exp(-j / fade) * (2 * at() - 1);
+      }
+    }
+    const pops = new AudioBufferSourceNode(ctx, { buffer: long, loop: true });
+    const level = new GainNode(ctx, { gain: 0 });
+    muffled(pops, 900).connect(level).connect(ctx.destination);
+    pops.start();
+    return level;
+  }
+  let crackle: GainNode | undefined;
 
   // electric motors: two whines a fifth apart, their loudness chopped by the blades going by. made only once they are
   // needed, since oscillators cost their keep even when silent
@@ -185,20 +265,72 @@ export function startSound(): Sound {
   let motors: ReturnType<typeof startMotors> | undefined;
   let running = ""; // which of the engines is on, so that nothing is scheduled while that stays the same
 
+  // a winch: a geared motor's whine, rattled by its pawl going over the teeth. made only once it is needed
+  function startWinch() {
+    const level = new GainNode(ctx, { gain: 0 });
+    const pawl = new GainNode(ctx, { gain: 0.55 });
+    const teeth = new OscillatorNode(ctx, { type: "square", frequency: 13 });
+    teeth.connect(new GainNode(ctx, { gain: 0.45 })).connect(pawl.gain);
+    teeth.start();
+    const drum = new BiquadFilterNode(ctx, { type: "bandpass", frequency: 800, Q: 1.2 });
+    drum.connect(pawl).connect(level).connect(ctx.destination);
+    for (const frequency of [128, 196]) {
+      const gear = new OscillatorNode(ctx, { type: "sawtooth", frequency });
+      gear.connect(drum);
+      gear.start();
+    }
+    return level;
+  }
+  let winch: GainNode | undefined;
+  let winding = false;
+
   return {
-    engine: (on, electric = false) => {
+    winch: (on) => {
+      if (on === winding) return;
+      winding = on;
+      if (on) winch ??= startWinch();
+      winch?.gain.setTargetAtTime(on ? 0.22 : 0, ctx.currentTime, 0.06);
+    },
+    engine: (on, name = "") => {
       const now = ctx.currentTime;
-      const wanted = on ? (electric ? "electric" : "rocket") : "";
+      const wanted = on ? name : "";
       if (wanted === running) return;
       running = wanted;
-      rumble.gain.setTargetAtTime(wanted === "rocket" ? 0.25 : 0, now, 0.04);
-      if (wanted === "electric") motors ??= startMotors();
+      const voice = VOICES[wanted];
+      rumble.gain.setTargetAtTime(voice?.level ?? 0, now, 0.04);
+      // an engine going out leaves the filters and the hum as they are, to die away sounding as they did
+      if (voice) {
+        roar.frequency.setTargetAtTime(voice.roar, now, 0.04);
+        floor.frequency.setTargetAtTime(voice.floor ?? 10, now, 0.04);
+        if (voice.hum) {
+          hum ??= startHum();
+          hum.tone.frequency.setValueAtTime(voice.hum.pitch, now);
+          const sines = new Float32Array([0, ...voice.hum.harmonics]);
+          hum.tone.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(sines.length), sines));
+        }
+        hum?.level.gain.setTargetAtTime(voice.hum ? 0.3 : 0, now, 0.04);
+      }
+      if (voice?.deep) deep ??= startDeep();
+      deep?.gain.setTargetAtTime(voice?.deep ?? 0, now, 0.1);
+      if (voice?.crackle) crackle ??= startCrackle();
+      crackle?.gain.setTargetAtTime(voice?.crackle ?? 0, now, 0.1);
+      const pitch = ROTORS[wanted];
+      if (pitch) motors ??= startMotors();
       if (!motors) return;
-      motors.motor.gain.setTargetAtTime(wanted === "electric" ? 0.09 : 0, now, 0.08);
+      motors.motor.gain.setTargetAtTime(pitch ? 0.09 : 0, now, 0.08);
       // the rotors take a moment to spin up, and wind down as they stop
       for (const { whine, frequency } of motors.whines) {
-        whine.frequency.setTargetAtTime(wanted === "electric" ? frequency : frequency / 2, now, 0.12);
+        whine.frequency.setTargetAtTime(frequency * (pitch ?? 0.5), now, 0.12);
       }
+    },
+    // one deep thud
+    boom: () => {
+      const now = ctx.currentTime;
+      hit({ drum: "kick", at: 0, frequency: 80, length: 2.5, level: 0.8 }, now, ctx.destination);
+      const burst = new AudioBufferSourceNode(ctx, { buffer: noise });
+      const muffle = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 180 });
+      burst.connect(muffle);
+      play(burst, muffle, now, 0.5, 0.7, { attack: 0.004 });
     },
     mood: (to) => void (target = to),
     // noise that dulls as it dies away, and then the failure's phrase

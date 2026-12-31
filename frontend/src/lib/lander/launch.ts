@@ -2,14 +2,18 @@
 // way from its last stage into orbit about the day's Moon. ascent.ts has how it flies
 
 import { drawDescent, drawEarthBehind, drawMoonAhead, drawMoonSky, ease, type Pose } from "./arrival";
-import { type Ascent, coast, mach, ORBITAL, SPACE, SPIN, STAGES, TO_THE_MOON } from "./ascent";
+import { type Ascent, type Coast, coast, mach, ORBITAL, SPACE, SPIN, STAGES, TO_THE_MOON } from "./ascent";
 import { waver } from "./craft";
 import { label } from "./hud";
 import { drawScatter } from "./scatter";
 import { drawSky, drawStars, LOOKS } from "./scenery";
+import { EDGE, SAMPLES, SPAN } from "./model.generated";
 import { coneShock, cornerShock } from "./shock";
-import { type Course, random } from "./sim";
+import { spline } from "./spline";
+import { type Course, type Mujoco, random } from "./sim";
 import { token } from "./token";
+import { WORLDS } from "./worlds";
+import { type Cuts, drawWreck, shatter, solidOf, Wreck } from "./wreck";
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
@@ -97,18 +101,30 @@ function f1(ctx: Ctx, x: number, top: number, half: number, length: number, back
     ctx.quadraticCurveTo(at * half * 0.55, bend, at * half, mouth);
   }
   ctx.stroke();
-  const [ring, wide] = [top + length * 0.56, half * 0.7];
-  box(ctx, "#0f172a", -wide, ring, 2 * wide, 0.075);
-  box(ctx, "#94a3b8", -wide, ring + 0.012, 2 * wide, 0.014);
+  // how far out the bell's side is at height `y`, solved from its curve
+  const flank = (y: number): number => {
+    const [a, b] = [neck - 2 * bend + mouth, 2 * (bend - neck)];
+    const t = (Math.sqrt(b * b - 4 * a * (neck - y)) - b) / (2 * a);
+    return waist * (1 - t) ** 2 + 1.1 * half * t * (1 - t) + half * t ** 2;
+  };
+  // a ring around the bell, its sides sloping with the bell's
+  const collar = (color: string, from: number, tall: number): void => {
+    const [high, low] = [flank(from), flank(from + tall)];
+    shape(ctx, color, [[-high, from], [high, from], [low, from + tall], [-low, from + tall]]);
+  };
+  const ring = top + length * 0.56;
+  collar("#0f172a", ring, 0.075);
+  collar("#94a3b8", ring + 0.012, 0.014);
   // the bolts around it, which are all there is to see at first
+  const wide = flank(ring + 0.05);
   ctx.fillStyle = back ? "#475569" : "#94a3b8";
   ctx.beginPath();
-  for (let at = -wide + 0.02; at < wide; at += 0.035) {
+  for (let at = -wide + 0.02; at < wide - 0.009; at += 0.035) {
     ctx.moveTo(at + 0.009, ring + 0.05);
     ctx.arc(at, ring + 0.05, 0.009, 0, 2 * Math.PI);
   }
   ctx.fill();
-  box(ctx, back ? "#64748b" : "#e2e8f0", -half, mouth - 0.03, 2 * half, 0.03);
+  collar(back ? "#64748b" : "#e2e8f0", mouth - 0.03, 0.03);
   ctx.restore();
 }
 
@@ -484,6 +500,23 @@ function reading(ctx: Ctx, x: number, y: number, name: string, value: string, co
 
 const amount = (value: number): string => Math.round(value).toLocaleString("en-US");
 
+// mission time as minutes and seconds, with hours once there are any
+function timed(seconds: number): string {
+  const whole = Math.floor(seconds);
+  const two = (n: number): string => String(n).padStart(2, "0");
+  const [hours, minutes] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60];
+  return `${hours ? `${hours}:` : ""}${two(minutes)}:${two(whole % 60)}`;
+}
+
+// the highest and lowest of the path with the engines off, and how long until each
+export function apsides({ highest, lowest, escapes, toApogee, toPerigee }: Coast): [name: string, value: string][] {
+  const when = (s: number | undefined, never: string): string => (s === undefined ? never : ` IN ${timed(s)}`);
+  return [
+    [`APOGEE${when(toApogee, escapes ? "" : " PASSED")}`, escapes ? "none" : `${amount(highest / 1000)} km`],
+    [`PERIGEE${when(toPerigee, lowest < 0 ? " BELOW GROUND" : " PASSED")}`, `${amount(lowest / 1000)} km`],
+  ];
+}
+
 const EARTH = 6.371e6; // m, its radius
 const SOON = 25; // s of the game until the ground, under which falling is urgent
 
@@ -498,8 +531,7 @@ const drawn = (altitude: number): number => 1 + altitude / EARTH + 0.12 * Math.m
 
 // the Earth and the path it would coast along, which says whether it is in danger of falling. it is where it is now at the
 // right, going down the screen, and the view draws back to take in as much of the path as it can
-function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent): void {
-  const { lowest, escapes, falls, path, conic } = coast(ascent);
+function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent, { lowest, escapes, falls, path, conic }: Coast): void {
   const down = downIn(ascent, falls);
   const [wide, tall] = [Math.min(240, w * 0.3), Math.min(150, h * 0.18)];
   const [left, top] = [w - wide - 12, 60];
@@ -527,7 +559,7 @@ function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent): void {
     ctx.globalAlpha = alpha;
     ctx.lineWidth = thick;
     ctx.beginPath();
-    points.forEach(([around, altitude]) => ctx.lineTo(...at(around, altitude)));
+    spline(ctx, points.map(([around, altitude]) => at(around, altitude)));
     ctx.stroke();
     ctx.globalAlpha = 1;
   };
@@ -627,16 +659,18 @@ function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: num
   const stage = STAGES[ascent.stage]!;
   const falling = ascent.vz < 0;
   ctx.save();
+  const path = coast(ascent);
   // the pad and the first moments have nothing to coast along
-  if (ascent.h > 1000 && !ascent.crashed) drawOrbit(ctx, w, h, ascent);
+  const coasting = ascent.h > 1000 && !ascent.crashed;
+  if (coasting) drawOrbit(ctx, w, h, ascent, path);
 
-  const clock = Math.floor(ascent.time);
   ctx.textAlign = "left";
   [
     ["ALTITUDE", `${amount(ascent.h / 1000)} km`],
     ["CLIMB", `${amount(ascent.vz)} m/s`],
     ["PITCH", `${Math.round((ascent.pitch * 180) / Math.PI)}°`],
-    ["MISSION TIME", `T+${String(Math.floor(clock / 60)).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`],
+    ["MISSION TIME", `T+${timed(ascent.time)}`],
+    ...(coasting ? apsides(path) : []),
   ].forEach(([name, value], i) => reading(ctx, 16, h * 0.34 + i * 48, name!, value!, falling && name === "CLIMB" ? token("danger") : "white"));
 
   ctx.textAlign = "right";
@@ -669,7 +703,7 @@ function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: num
   ctx.fillStyle = "#cbd5e1";
   label(ctx, "SIDEWAYS SPEED · ← → STEER · SPACE DROPS A STAGE", w / 2, h - 16);
 
-  const down = falling ? downIn(ascent, coast(ascent).falls) : undefined;
+  const down = falling ? downIn(ascent, path.falls) : undefined;
   const sinking = down !== undefined && down < SOON && !ascent.over;
   const warning = ascent.spent ? "PRESS SPACE TO STAGE" : sinking ? "FALLING · NOSE UP" : "";
   if (warning && (ascent.clock * 3) % 1 < 0.65) {
@@ -695,8 +729,62 @@ function drawBlast(ctx: Ctx, x: number, y: number, r: number, since: number): vo
   ctx.globalAlpha = 1;
 }
 
-// the climb as `ascent` has it. `best` is the speed to beat, and `ended` how long since it was over, s
-export function drawAscent(ctx: Ctx, w: number, h: number, ascent: Ascent, time: number, best?: number, ended = 0): void {
+// cuts around all of the rocket, at its joints and between them
+const CUTS: Cuts = { across: [-2, 0, 2], down: [-25.6, -23.5, -20, -18.3, -15.2, -12.2, -9.4, -6.3, -3.2, 1.2] };
+const BOTTOM = [0, 9.4, 15.2]; // how far up the rocket what is left of it starts, by stage
+
+// what is still on the rocket with `stage` burning, about (0, 0) where the first stage's bottom is or was
+export function drawRemains(ctx: Ctx, stage: number): void {
+  if (stage < 1) {
+    firstStage(ctx);
+    interstage(ctx);
+    escapeTower(ctx);
+  }
+  if (stage < 2) secondStage(ctx);
+  else bell(ctx, 0, -15.2, 0.35, 0.8);
+  thirdStage(ctx);
+  adapter(ctx, 0);
+  mothership(ctx);
+}
+
+// the rocket as it hit the ground, broken into pieces, a meter of which is a unit of its drawing. it may have hit far
+// faster than could be watched, so its speeds are cut down
+export function breakUp(mujoco: Mujoco, { stage, pitch, impact }: Ascent, seed: string): Wreck {
+  const paint = (ctx: Ctx): void => drawRemains(ctx, stage);
+  const bottom = BOTTOM[stage]!;
+  const at = {
+    x: -bottom * Math.sin(pitch), z: 0.5 - bottom * Math.cos(pitch), pitch, mass: 3000, paint,
+    arrival: { vx: Math.max(-12, Math.min(12, impact.vx / 10)), vz: Math.max(-30, Math.min(0, impact.vz / 10)) },
+  };
+  const ground = { ground: Array<number>(SAMPLES).fill(0), span: EDGE, period: 2 * SPAN };
+  return new Wreck(mujoco, WORLDS.find((world) => world.name === "Earth")!, ground, shatter(seed, solidOf(paint, CUTS), CUTS), at, seed);
+}
+
+// the pieces of a crashed rocket, `ended` s on, over the country where it came down
+function drawCrash(ctx: Ctx, w: number, h: number, ascent: Ascent, wreck: Wreck, time: number, ended: number): void {
+  const { x, scale } = framing(w, h, {}, 1);
+  const floor = h * 0.86;
+  const from = { w, h, scale, sx: (along: number) => x + along * scale, sy: (up: number) => floor - up * scale };
+  // the camera keeps it between the top of the screen and where the report sits
+  const view = wreck.view(from, { left: 0, top: 70, right: w, bottom: h - 12 - Math.min(0.45 * h, 336) });
+  drawSky(ctx, "Earth", w, h, view.sy(0), { along: ascent.x / 40 + view.middle, up: 0 }, 0, floor);
+  ctx.fillStyle = LOOKS.Earth!.soil[0];
+  ctx.fillRect(0, view.sy(0), w, h);
+  drawScatter(ctx, "Earth", view, () => 0, { x: 0, half: 8 });
+  drawWreck(ctx, view, wreck, time);
+  if (ended < 1.5) drawBlast(ctx, view.sx(0), view.sy(1), view.scale, ended);
+}
+
+// the climb as `ascent` has it. `best` is the speed to beat, and `ended` how long since it was over, s. `wreck` is what
+// is left of a rocket that hit the ground
+export function drawAscent(
+  ctx: Ctx, w: number, h: number, ascent: Ascent, time: number, best?: number, ended = 0, wreck?: Wreck | null,
+): void {
+  if (wreck) {
+    drawCrash(ctx, w, h, ascent, wreck, time, ended);
+    drawAscentHud(ctx, w, h, ascent, best);
+    return;
+  }
   const since = (i: number): number | undefined => (ascent.staged[i] === undefined ? undefined : ascent.clock + ended - ascent.staged[i]);
   const stack: Stack = { first: since(0), second: since(1), power: ascent.thrust > 0 ? 1 : 0 };
   const view = framing(w, h, stack, ascent.clock / 1.5);

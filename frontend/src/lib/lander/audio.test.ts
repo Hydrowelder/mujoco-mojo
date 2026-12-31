@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { notes, phrase, tension } from "./audio";
+import { STAGES } from "./ascent";
+import { notes, phrase, tension, VOICES } from "./audio";
 import { FUEL } from "./sim";
+import { WORLDS } from "./worlds";
 
 const flight = (altitude: number, speed: number, fuel = FUEL) => ({ altitude, vx: 0, vz: -speed, fuel, tank: FUEL });
 
@@ -12,6 +14,22 @@ describe("how tense a flight is", () => {
     expect(tension(flight(10, 2))).toBeGreaterThan(tension(flight(50, 2)));
     expect(tension(flight(30, 2, 3))).toBeGreaterThan(tension(flight(30, 2)));
     expect(tension(flight(0, 30, 0))).toBe(1);
+  });
+});
+
+describe("the engines", () => {
+  it("have a voice of their own for every stage and every lander that burns, the first stage alone crackling", () => {
+    const burning = WORLDS.filter((w) => w.thrust && !w.electric).map((w) => w.name);
+    expect(Object.keys(VOICES).sort()).toEqual([...STAGES.map((s) => s.name), "shell", ...burning].sort());
+    const pitches = Object.values(VOICES).flatMap((v) => v.hum?.pitch ?? []);
+    expect(new Set(pitches).size).toBe(pitches.length);
+    expect(Object.keys(VOICES).filter((name) => VOICES[name]!.crackle)).toEqual([STAGES[0]!.name]);
+  });
+
+  it("have no tone in the biggest of them, and nothing low in a shell's thrusters", () => {
+    for (const name of [STAGES[0]!.name, "Earth", "Mars"]) expect(VOICES[name]!.hum).toBeUndefined();
+    expect(VOICES.shell!.hum ?? VOICES.shell!.deep).toBeUndefined();
+    expect(VOICES.shell!.floor).toBeGreaterThan(1000);
   });
 });
 
