@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { BITS } from "./model.generated";
+import { BIT_MASS, BITS, STEP } from "./model.generated";
 import type { View } from "./scenery";
 import type { Mujoco } from "./sim";
 import { WORLDS } from "./worlds";
@@ -16,24 +16,53 @@ function fake() {
 }
 
 const shards = shatter("shards", () => true);
-const ground = [0, 0];
+const ground = { ground: [0, 0], span: 200, period: 400 };
 const impact = { x: 0, z: 2, pitch: 0.3, arrival: { vx: 15, vz: -20 } };
 
 function wrecked(world = WORLDS[0]!) {
   const { mujoco, data } = fake();
-  return { wreck: new Wreck(mujoco, world, ground, shards, impact, "seed"), data };
+  return { wreck: new Wreck(mujoco, world, ground, shards, impact, "seed"), data, mujoco };
 }
 
 describe("a wreck", () => {
-  it("is not thrown far, on any world, however fast it hit", () => {
+  it("stops being simulated once every piece has lain still", () => {
+    const { wreck, data, mujoco } = wrecked();
+    const step = vi.spyOn(mujoco, "mj_step");
+    wreck.advance(2);
+    expect(wreck.resting).toBe(false);
+    data.qvel.fill(0);
+    wreck.advance(2);
+    expect(wreck.resting).toBe(true);
+    step.mockClear();
+    wreck.advance(1);
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it("keeps the speed it was crossing the ground at, and scatters only so far about that", () => {
     for (const world of WORLDS) {
       const { data } = wrecked(world);
       for (let i = 0; i < shards.length + BITS; i++) {
-        const speed = Math.hypot(data.qvel[3 * i]!, data.qvel[3 * i + 1]!);
+        const speed = Math.hypot(data.qvel[3 * i]! - impact.arrival.vx, data.qvel[3 * i + 1]!);
         // the farthest a throw at this speed carries over flat ground
         expect(speed ** 2 / world.gravity).toBeLessThanOrEqual(12 + 1e-9);
       }
     }
+  });
+
+  it("keeps the sideways momentum it hit with", () => {
+    const { data } = wrecked();
+    const area = shards.reduce((sum, s) => sum + s.area, 0);
+    const masses = [...shards.map((s) => (WORLDS[0]!.mass * s.area) / area), ...Array<number>(BITS).fill(BIT_MASS)];
+    const momentum = masses.reduce((sum, m, i) => sum + m * data.qvel[3 * i]!, 0);
+    expect(momentum / masses.reduce((sum, m) => sum + m, 0)).toBeCloseTo(impact.arrival.vx);
+  });
+
+  it("is carried round to the other side of its world, and seen where it got to", () => {
+    const { wreck, data } = wrecked();
+    data.qpos.set([ground.period / 2 + 5, 0, 0], 0);
+    wreck.advance(STEP);
+    expect(data.qpos[0]).toBe(5 - ground.period / 2);
+    expect(wreck.pose(0).x).toBeCloseTo(ground.period / 2 + 5);
   });
 
   const [w, h] = [800, 600];
@@ -58,6 +87,16 @@ describe("a wreck", () => {
       expect(view.sy(z)).toBeLessThan(room.bottom);
     }
     expect(view.sx(view.middle)).toBeCloseTo(w / 2);
+  });
+
+  it("pulls back only so far, and stays with most of it when a stray goes on", () => {
+    const { wreck, data } = wrecked();
+    data.qpos.set([190, 0, 0], 0);
+    wreck.advance(2);
+    const view = wreck.view(flight, room);
+    expect(view.scale).toBeCloseTo(0.4 * flight.scale);
+    expect(view.sx(0)).toBeGreaterThan(room.left);
+    expect(view.sx(0)).toBeLessThan(room.right);
   });
 
   it("never closes back in, so the view holds still once the pieces come together", () => {

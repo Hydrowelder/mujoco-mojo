@@ -1,6 +1,6 @@
 // how each world looks: its sky and what hangs in it, the hills far off, and the ground
 
-import { heightAt, random, SPAN } from "./sim";
+import { random } from "./sim";
 import { token } from "./token";
 
 type Ctx = CanvasRenderingContext2D;
@@ -220,20 +220,21 @@ export function drawSky(
   ctx.fillRect(0, 0, w, h);
   if (name === "Moon" || name === "Europa") drawStars(ctx, w, h, -eye.along * 0.15, eye.up * 0.15);
   ctx.save();
-  ctx.translate(-eye.along * 0.4, eye.up * 0.4);
+  // the world is round, so what hangs in the sky does not slide off it
+  ctx.translate(0, eye.up * 0.4);
   look.above(ctx, w, h);
   ctx.restore();
   if (look.clouds) drawClouds(ctx, w, h, look.clouds, blown * 5 - eye.along * 2, eye.up * 1.2);
   // `depth` is how much of the ground's movement a range shares, and `shift` moves along the ridge for a different one
   const range = (color: string, depth: number, tall: number, shift: number): void => {
     const base = settled + (horizon - settled) * depth;
+    const slid = eye.along * depth * 4 + shift + 9000;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(0, h);
-    for (let x = 0; x <= w + 8; x += 8) {
-      ctx.lineTo(x, base - look.ridge((x + eye.along * depth * 4 + shift + 9000) / 110) * h * tall);
-    }
-    ctx.lineTo(w, h);
+    ctx.moveTo(-8, h);
+    // the points keep their places in the hills as those slide by, so that a sharp peak does not change its height
+    for (let x = -wrap(slid, 8); x <= w + 8; x += 8) ctx.lineTo(x, base - look.ridge((x + slid) / 110) * h * tall);
+    ctx.lineTo(w + 8, h);
     ctx.fill();
   };
   // the far range is its color half faded into the sky's, drawn as two coats so that no stars show through
@@ -244,9 +245,33 @@ export function drawSky(
   range(look.far, 0.7, 0.2, 0);
 }
 
+// the black of space coming over a sky, and the world curving away below. `share` is 0 to 1 of the way up out of the air
+export function drawSpace(ctx: Ctx, name: string, w: number, h: number, share: number, along: number): void {
+  if (share <= 0) return;
+  const look = LOOKS[name]!;
+  ctx.globalAlpha = 0.92 * share;
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = share;
+  drawStars(ctx, w, h, -along * 0.1);
+  const radius = w * 1.3;
+  const top = h * (1.2 - 0.34 * share);
+  // a band of air around its edge
+  ellipse(ctx, `${look.sky[1]}66`, w / 2, top + radius, radius + h * 0.03);
+  const fade = ctx.createLinearGradient(0, top, 0, h);
+  fade.addColorStop(0, look.soil[0]);
+  fade.addColorStop(1, look.soil[1]);
+  ctx.fillStyle = fade;
+  ctx.beginPath();
+  ctx.arc(w / 2, top + radius, radius, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+const TILE = 400; // m of ground before what is in it repeats
 const scatter = random("ground");
 // along, and down from the surface, in m, then size
-const SCATTER = Array.from({ length: 260 }, () => [(scatter() * 2 - 1) * SPAN, 1 + scatter() ** 2 * 18, 0.4 + scatter()] as const);
+const SCATTER = Array.from({ length: 260 }, () => [scatter() * TILE, 1 + scatter() ** 2 * 18, 0.4 + scatter()] as const);
 
 export interface View {
   w: number;
@@ -259,20 +284,16 @@ export interface View {
 // how tall the view is for a lander at height `z`, m: it pulls back with height
 export const tallFor = (z: number, padZ: number): number => Math.min(200, 45 + Math.max(0, z - padZ) * 1.6);
 
-// the view of a lander at (x, z) that is `tall` m high, though never wider than the world. `middle` is where it is along it
+// the view of a lander at (x, z) that is `tall` m high. `middle` is where it is along the world
 export function viewAt(w: number, h: number, x: number, z: number, tall: number): View & { middle: number } {
-  const span = Math.min(tall, (2 * SPAN * h) / w);
-  const scale = h / span;
-  const half = w / 2 / scale;
-  // the view stops at the ends of the world
-  const middle = Math.max(half - SPAN, Math.min(SPAN - half, x));
+  const scale = h / tall;
   return {
     w,
     h,
     scale,
-    middle,
-    sx: (along) => w / 2 + (along - middle) * scale,
-    sy: (up) => h / 2 - (up - z + 0.15 * span) * scale,
+    middle: x,
+    sx: (along) => w / 2 + (along - x) * scale,
+    sy: (up) => h / 2 - (up - z + 0.15 * tall) * scale,
   };
 }
 
@@ -297,50 +318,72 @@ export function drawPadMarker(
 // whether something in the ground at `x` could reach the screen. the widest is 8 m to a side
 const shows = ({ w, scale, sx }: View, x: number): boolean => sx(x) > -8 * scale && sx(x) < w + 8 * scale;
 
+// calls `draw` for each thing in the ground from `left` to `right`, the same things over and over along the world
+function scattered(left: number, right: number, draw: (x: number, depth: number, size: number) => void): void {
+  for (let lap = Math.floor(left / TILE) - 1; lap * TILE <= right; lap++) {
+    for (const [at, depth, size] of SCATTER) draw(at + lap * TILE, depth, size);
+  }
+}
+
 // a methane lake up to `level`, which the ground drawn after it covers wherever it stands higher
-function drawLake(ctx: Ctx, level: number, view: View): void {
-  const { h, scale, sx, sy } = view;
+function drawLake(ctx: Ctx, level: number, view: View, left: number, right: number): void {
+  const { w, h, scale, sx, sy } = view;
   const top = sy(level);
   // bright where it mirrors the haze, darker with depth
   const fade = ctx.createLinearGradient(0, top, 0, top + 14 * scale);
   fade.addColorStop(0, "#d09a45");
   fade.addColorStop(1, "#6b4616");
   ctx.fillStyle = fade;
-  ctx.fillRect(sx(-SPAN), top, 2 * SPAN * scale, h);
+  ctx.fillRect(0, top, w, h);
   // glints lie flat on it, which tells it from ground
   ctx.fillStyle = "rgba(255,232,180,0.45)";
-  for (const [x, depth, r] of SCATTER) {
+  scattered(left, right, (x, depth, r) => {
     if (shows(view, x)) ctx.fillRect(sx(x), top + ((depth - 1) / 3) * scale, 3 * r * scale, 1.5);
-  }
+  });
   ctx.fillStyle = "#ffe2a8";
-  ctx.fillRect(sx(-SPAN), top, 2 * SPAN * scale, 2);
+  ctx.fillRect(0, top, w, 2);
 }
 
-export function drawGround(ctx: Ctx, name: string, ground: number[], liquid: number | undefined, view: View): void {
-  const { h, scale, sx, sy } = view;
+const SPACING = 2; // m between the points the surface is drawn through, which is how far apart its samples are
+
+// `height` is the ground's anywhere along the world, and `level` is the height its soil is shaded from
+export function drawGround(
+  ctx: Ctx, name: string, height: (x: number) => number, level: number, liquid: number | undefined, view: View,
+): void {
+  const { w, h, scale, sx, sy } = view;
   const look = LOOKS[name]!;
-  if (liquid !== undefined) drawLake(ctx, liquid, view);
-  const surface = () => ground.forEach((z, i) => ctx.lineTo(sx(-SPAN + (2 * SPAN * i) / (ground.length - 1)), sy(z)));
-  const top = sy(Math.max(...ground));
+  // only what is on the screen, from the sample before it to the one after
+  const left = Math.floor(-sx(0) / scale / SPACING) * SPACING;
+  const right = left + Math.ceil(w / scale / SPACING + 2) * SPACING;
+  if (liquid !== undefined) drawLake(ctx, liquid, view, left, right);
+  const points: [number, number][] = [];
+  for (let x = left; x <= right; x += SPACING) points.push([x, height(x)]);
+  const surface = () => points.forEach(([x, z]) => ctx.lineTo(sx(x), sy(z)));
+  // from a fixed height, not the tallest in sight, which would change the colors as peaks come and go
+  const top = sy(level + 6);
   const fade = ctx.createLinearGradient(0, top, 0, top + 45 * scale);
   fade.addColorStop(0, look.soil[0]);
   fade.addColorStop(1, look.soil[1]);
   ctx.save();
   ctx.fillStyle = fade;
   ctx.beginPath();
-  ctx.moveTo(sx(-SPAN), h);
+  ctx.moveTo(sx(points[0]![0]), h);
   surface();
-  ctx.lineTo(sx(SPAN), h);
+  ctx.lineTo(sx(points.at(-1)![0]), h);
   ctx.fill();
   ctx.clip();
   ctx.lineWidth = Math.max(1, scale * 0.15);
-  for (const [x, depth, r] of SCATTER) {
-    if (shows(view, x)) look.detail(ctx, sx(x), sy(heightAt(ground, x) - depth), r * scale);
-  }
+  scattered(left, right, (x, depth, r) => {
+    if (shows(view, x)) look.detail(ctx, sx(x), sy(height(x) - depth), r * scale);
+  });
   ctx.restore();
+  ctx.save();
   ctx.strokeStyle = look.rim;
   ctx.lineWidth = Math.max(1.5, scale * 0.3);
+  // mitred corners would stick spikes out of sharp peaks
+  ctx.lineJoin = "round";
   ctx.beginPath();
   surface();
   ctx.stroke();
+  ctx.restore();
 }

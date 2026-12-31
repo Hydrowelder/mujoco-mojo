@@ -10,6 +10,8 @@ export interface Craft {
   name: string;
   wiki: string; // its article on the English Wikipedia
   nozzles: number[]; // where each main engine is along the bottom of the hull
+  mouth?: number; // how far down the nozzles end, if not at the bottom of the hull
+  splay?: number; // how far out an exhaust leans for each m it runs down
   jets?: { top: Point; low: Point }; // the side thrusters on the right, mirrored for the left
   body: (ctx: Ctx, time: number, thrusting: boolean, jet: number) => void;
 }
@@ -49,7 +51,7 @@ function bell(ctx: Ctx, x: number, half: number): void {
 }
 
 // an exhaust from (x, y), `dx` and `dy` to its tip
-function plume(ctx: Ctx, color: string, x: number, y: number, dx: number, dy: number): void {
+export function plume(ctx: Ctx, color: string, x: number, y: number, dx: number, dy: number): void {
   const wide = Math.hypot(dx, dy) / 5;
   const [ax, ay] = dx ? [0, wide] : [wide, 0];
   fill(ctx, color, [[x - ax, y - ay], [x + dx, y + dy], [x + ax, y + ay]]);
@@ -133,37 +135,73 @@ function apollo(ctx: Ctx): void {
   }
 }
 
-// a low six-sided deck crowded with gear: a dish, two cameras, a weather boom, and a scoop on an arm
-function viking(ctx: Ctx): void {
-  // the third leg, behind
-  line(ctx, "#64748b", 0.14, [[0.1, 0.7], [0.1, REST - 0.3]]);
-  oval(ctx, "#64748b", 0.1, REST - 0.22, 0.3, 0.1);
+// Curiosity's descent stage: a flat frame around its round tanks, with a pair of engines splayed out at each corner
+export function drawCrane(ctx: Ctx): void {
   for (const side of [-1, 1]) {
-    line(ctx, "#cbd5e1", 0.18, [[side * 0.85, 0.25], [side * FOOT, REST - 0.2]]);
-    line(ctx, "#94a3b8", 0.1, [[side * 0.45, 0.75], [side * 1.15, 1.4]]);
-    oval(ctx, "#e2e8f0", side * FOOT, REST - 0.13, 0.42, 0.13);
+    line(ctx, "#94a3b8", 0.14, [[side * 0.9, -0.55], [side * 1.55, -0.35]]);
+    for (const x of [1.45, 1.75]) {
+      fill(ctx, "#64748b", [[side * (x - 0.12), -0.35], [side * (x + 0.12), -0.35], [side * (x + 0.28), 0.05], [side * (x - 0.02), 0.05]]);
+    }
   }
-  // scoop arm
-  line(ctx, "#cbd5e1", 0.09, [[-1, 0.5], [-1.75, 0.75], [-1.85, 1.3]]);
-  fill(ctx, "#94a3b8", [[-2.05, 1.3], [-1.65, 1.3], [-1.75, 1.55], [-2.05, 1.5]]);
-  // weather boom
-  line(ctx, "#cbd5e1", 0.08, [[-0.7, 0], [-1.25, -0.8], [-1.3, -1.45]]);
-  oval(ctx, "#f8fafc", -1.3, -1.5, 0.11);
-  for (const side of [-1, 1]) bell(ctx, side * 0.45, 0.22);
-  fill(ctx, "#d6c9b4", [[-1.15, 0.35], [-0.85, 0], [0.85, 0], [1.15, 0.35], [0.85, 0.8], [-0.85, 0.8]]);
-  box(ctx, "#a8987d", -1.15, 0.33, 2.3, 0.09);
-  box(ctx, token("accent-500"), -0.25, 0.5, 0.5, 0.18);
-  // power source covers, then the camera cans
-  for (const side of [-1, 1]) fill(ctx, "#e7e5e4", [[side * 0.95, 0], [side * 0.85, -0.3], [side * 0.55, -0.3], [side * 0.45, 0]]);
-  for (const x of [-0.35, 0.15]) {
-    box(ctx, "#f1f5f9", x, -0.75, 0.24, 0.75);
-    box(ctx, "#1e293b", x + 0.04, -0.66, 0.16, 0.18);
+  for (const x of [-0.75, 0, 0.75]) oval(ctx, "#e2e8f0", x, -0.75, 0.42);
+  fill(ctx, "#d9a441", [[-1.25, -0.6], [1.25, -0.6], [1, -0.15], [-1, -0.15]]);
+  box(ctx, "#f0c56b", -1.25, -0.6, 2.5, 0.1);
+  // the radar that finds the ground, and the winch
+  box(ctx, "#475569", -0.3, -0.15, 0.6, 0.16);
+  line(ctx, "#94a3b8", 0.08, [[0.6, -0.75], [0.9, -1.45]]);
+  oval(ctx, token("accent-500"), 0, -0.38, 0.14);
+}
+
+// Curiosity: six wheels on rocking legs, a boxy deck, a mast with its camera head, and the power source behind
+export function drawRover(ctx: Ctx): void {
+  const axle = REST - 0.28;
+  line(ctx, "#94a3b8", 0.1, [[-1.2, axle], [-0.6, 0.95], [0.05, axle]]);
+  line(ctx, "#94a3b8", 0.1, [[-0.6, 0.95], [0.5, 0.85], [1.2, axle]]);
+  for (const x of [-1.2, 0.05, 1.2]) {
+    oval(ctx, "#475569", x, axle, 0.28);
+    oval(ctx, "#94a3b8", x, axle, 0.1);
   }
-  // high-gain dish
-  line(ctx, "#94a3b8", 0.1, [[0.65, 0], [0.85, -1.1]]);
-  oval(ctx, "#e2e8f0", 0.9, -1.3, 0.6, 0.24, -0.45);
-  oval(ctx, "#94a3b8", 0.93, -1.32, 0.42, 0.14, -0.45);
-  line(ctx, "#475569", 0.06, [[0.9, -1.3], [0.72, -1.65]]);
+  box(ctx, "#e7e5e4", -1, 0.4, 2, 0.5);
+  box(ctx, "#a8a29e", -1, 0.78, 2, 0.12);
+  // the power source, finned, at the back
+  fill(ctx, "#334155", [[-1.45, 0.35], [-1.05, 0.55], [-1.05, 0.9], [-1.45, 0.7]]);
+  box(ctx, token("accent-500"), -0.3, 0.52, 0.6, 0.14);
+  // the mast stands folded along the deck's front while it is carried
+  line(ctx, "#cbd5e1", 0.1, [[0.65, 0.4], [0.65, 0.12], [-0.15, 0.12]]);
+  box(ctx, "#f1f5f9", -0.5, 0.02, 0.4, 0.22);
+  oval(ctx, "#1e293b", -0.42, 0.13, 0.08);
+  // the arm, tucked at the front
+  line(ctx, "#cbd5e1", 0.09, [[1, 0.6], [1.45, 0.75], [1.2, 1.05]]);
+}
+
+// the two as they fly, the rover held under the stage
+function skycrane(ctx: Ctx): void {
+  drawRover(ctx);
+  drawCrane(ctx);
+}
+
+// the heat shield, a shallow cone across the bottom of a shell
+export function drawShield(ctx: Ctx): void {
+  fill(ctx, "#b4825a", [[-3.5, 0.6], [3.5, 0.6], [1.8, 1.65], [0, 2.05], [-1.8, 1.65]]);
+  line(ctx, "#6b4226", 0.14, [[-3.5, 0.6], [-1.8, 1.65], [0, 2.05], [1.8, 1.65], [3.5, 0.6]]);
+}
+
+// the backshell over it, a frustum
+export function drawBackshell(ctx: Ctx): void {
+  const shade = ctx.createLinearGradient(-3.5, 0, 3.5, 0);
+  shade.addColorStop(0, "#cbd5e1");
+  shade.addColorStop(0.35, "#f8fafc");
+  shade.addColorStop(1, "#64748b");
+  fill(ctx, shade, [[-3.5, 0.6], [-1.7, -2.5], [1.7, -2.5], [3.5, 0.6]]);
+  box(ctx, "#94a3b8", -3.5, 0.45, 7, 0.15);
+  box(ctx, "#475569", -0.8, -2.65, 1.6, 0.2);
+  oval(ctx, token("accent-500"), 0, -0.7, 0.22);
+}
+
+// a lander shut in its shell, which is all there is to see of it
+export function drawShell(ctx: Ctx): void {
+  drawShield(ctx);
+  drawBackshell(ctx);
 }
 
 // legs that bend like a spider's, a wide flat antenna, and an arm to dig into the ice
@@ -238,23 +276,32 @@ export const CRAFT: Record<string, Craft> = {
   Venus: { name: "DAVINCI probe", wiki: "DAVINCI", nozzles: [0], jets: { top: [0.85, -0.4], low: [0.9, 0.45] }, body: davinci },
   Earth: { name: "DC-XA Clipper Graham", wiki: "McDonnell_Douglas_DC-X", nozzles: [-0.4, 0.4], jets: { top: [0.45, -1.7], low: [0.93, 0.45] }, body: clipper },
   Moon: { name: "Apollo lunar module", wiki: "Apollo_Lunar_Module", nozzles: [0], jets: { top: [0.94, -0.68], low: [HALF.width + 0.12, 0.47] }, body: apollo },
-  Mars: { name: "Viking", wiki: "Viking_program", nozzles: [-0.45, 0.45], jets: { top: [0.9, -0.15], low: [1.15, 0.4] }, body: viking },
+  Mars: {
+    name: "Curiosity and its sky crane", wiki: "Mars_Science_Laboratory", nozzles: [-1.85, -1.55, 1.55, 1.85], mouth: 0.05,
+    splay: 0.45, jets: { top: [1.2, -0.75], low: [1.05, -0.2] }, body: skycrane,
+  },
   Europa: { name: "Europa Lander", wiki: "Europa_Lander", nozzles: [-0.35, 0.35], jets: { top: [0.8, 0.1], low: [0.92, 0.55] }, body: europa },
   Titan: { name: "Dragonfly", wiki: "Dragonfly_(Titan_space_probe)", nozzles: [], body: dragonfly },
 };
 
 // at the origin, in meters with y down. `jet` is which way it is being turned: -1, 0, or 1
-export function drawLander(ctx: Ctx, world: string, thrusting: boolean, jet: number, time: number): void {
-  const { nozzles, jets, body } = CRAFT[world]!;
-  const flicker = waver(time);
-  if (thrusting) {
-    // two engines share the job, so each has a shorter flame
-    const length = (flicker * 1.8) / Math.sqrt(nozzles.length || 1);
-    for (const x of nozzles) {
-      plume(ctx, token("warning"), x, HALF.height, 0, length);
-      plume(ctx, "#fff6c2", x, HALF.height, 0, length / 2);
-    }
+// the main engines' exhausts, which go behind whatever they belong to
+export function drawExhaust(ctx: Ctx, world: string, time: number): void {
+  const { nozzles, mouth = HALF.height, splay = 0 } = CRAFT[world]!;
+  // two engines share the job, so each has a shorter flame
+  const length = (waver(time) * 1.8) / Math.sqrt(nozzles.length || 1);
+  for (const x of nozzles) {
+    const out = Math.sign(x) * splay;
+    plume(ctx, token("warning"), x, mouth, out * length, length);
+    plume(ctx, "#fff6c2", x, mouth, (out * length) / 2, length / 2);
   }
+}
+
+// at the origin, in meters with y down. `jet` is which way it is being turned: -1, 0, or 1
+export function drawLander(ctx: Ctx, world: string, thrusting: boolean, jet: number, time: number): void {
+  const { jets, body } = CRAFT[world]!;
+  const flicker = waver(time);
+  if (thrusting) drawExhaust(ctx, world, time);
   body(ctx, time, thrusting, jet);
   if (jet && jets) {
     // turning clockwise pushes the top right and the bottom left, so the exhausts leave the other ways

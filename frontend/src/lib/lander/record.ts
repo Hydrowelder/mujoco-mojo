@@ -4,6 +4,7 @@ export interface Logbook {
   date: string;
   trials: number;
   best: { [world: string]: { score: number; time: number } };
+  launch?: number; // the most sideways speed a climb has reached, m/s
 }
 
 const KEY = "mojo_lander";
@@ -18,7 +19,7 @@ export function loadRecord(date = today()): Logbook {
     // unreadable, so start over
   }
   const same = saved.date === date;
-  return { date, trials: same ? (saved.trials ?? 0) : 0, best: same ? (saved.best ?? {}) : {} };
+  return { date, trials: same ? (saved.trials ?? 0) : 0, best: same ? (saved.best ?? {}) : {}, launch: same ? saved.launch : undefined };
 }
 
 export const saveRecord = (record: Logbook): void => localStorage.setItem(KEY, JSON.stringify(record));

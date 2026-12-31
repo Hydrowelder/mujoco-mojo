@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { notes, phrase, tension } from "./audio";
 import { FUEL } from "./sim";
 
-const flight = (altitude: number, speed: number, fuel = FUEL) => ({ altitude, vx: 0, vz: -speed, fuel });
+const flight = (altitude: number, speed: number, fuel = FUEL) => ({ altitude, vx: 0, vz: -speed, fuel, tank: FUEL });
 
 describe("how tense a flight is", () => {
   it("is nothing high up and still, and rises with speed, nearness, and short fuel", () => {

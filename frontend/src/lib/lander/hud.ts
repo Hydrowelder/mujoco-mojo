@@ -10,9 +10,27 @@ export interface Readout {
   vz: number;
   altitude: number;
   tilt: number; // degrees, positive to the right
+  bank?: number; // degrees a shell is rolled from lifting straight up, shown in place of the tilt
   fuel: number; // 0 to 1
   time: number; // s into the flight
   best?: number; // the fastest landing to beat, s
+  mass: number; // kg
+  gauge?: string; // what the fuel gauge shows, if not the lander's fuel
+  waiting?: boolean; // whether the clock has yet to start
+  prompt?: string; // what there is to drop, and whether it can be yet
+  dropAt?: number; // the speed to get under before something can be dropped, m/s
+  hover?: number; // 0 to 1 of the way to hanging still long enough
+}
+
+// text with a dark edge, so that it reads over any sky. a canvas's shadow blur does the same at many times the cost
+export function label(ctx: Ctx, text: string, x: number, y: number): void {
+  ctx.save();
+  ctx.strokeStyle = "rgba(2,6,23,0.75)";
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.strokeText(text, x, y);
+  ctx.restore();
+  ctx.fillText(text, x, y);
 }
 
 interface Tape {
@@ -57,14 +75,14 @@ function tape(ctx: Ctx, x: number, y: number, length: number, t: Tape): void {
   ctx.restore();
 
   ctx.fillStyle = "#020617";
-  ctx.strokeStyle = ctx.shadowColor = color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
   ctx.fillRect(x - 32, y - 11, 64, 22);
   ctx.strokeRect(x - 32, y - 11, 64, 22);
   ctx.fillStyle = color;
   ctx.fillText(value.toFixed(1), x, y);
   ctx.fillStyle = good;
-  ctx.fillText(t.label, x, y - h / 2 - 11);
+  label(ctx, t.label, x, y - h / 2 - 11);
 }
 
 function tiltArc(ctx: Ctx, x: number, y: number, tilt: number): void {
@@ -93,7 +111,30 @@ function tiltArc(ctx: Ctx, x: number, y: number, tilt: number): void {
   ctx.beginPath();
   spoke(clamp(tilt, 30), radius - 16, radius - 3);
   ctx.stroke();
-  ctx.fillText(`TILT ${Math.abs(tilt).toFixed(0)}°`, x, y + 32);
+  label(ctx, `TILT ${Math.abs(tilt).toFixed(0)}°`, x, y + 32);
+}
+
+// a shell seen from behind, with an arrow the way its lift points. centered on (x, y)
+function bankDial(ctx: Ctx, x: number, y: number, bank: number): void {
+  const [radius, angle] = [26, (bank * Math.PI) / 180];
+  const good = token("success");
+  const [tipX, tipY] = [x + radius * Math.sin(angle), y - radius * Math.cos(angle)];
+  ctx.strokeStyle = ctx.fillStyle = good;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 5, 0, 2 * Math.PI);
+  ctx.arc(x, y, 3, 0, 2 * Math.PI);
+  ctx.fill();
+  const way = bank < 60 ? "LIFT UP" : bank > 120 ? "LIFT DOWN" : "LIFT ASIDE";
+  label(ctx, `BANK ${bank.toFixed(0)}° · ${way}`, x, y + radius + 14);
 }
 
 // `craft` is where the lander is on screen, which the flight path marker leads from
@@ -102,8 +143,6 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
   ctx.font = "12px ui-monospace, monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.shadowBlur = 3;
-  ctx.shadowColor = "black";
   const side = Math.min(w * 0.36, 330);
   const length = Math.min(h * 0.45, 300);
   tape(ctx, w / 2 - side, h * 0.48, length, { label: "V/S m/s", value: r.vz, step: 2, unit: 12, limit: [-LIMITS.vertical, LIMITS.vertical] });
@@ -111,26 +150,41 @@ export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number],
   tape(ctx, w / 2, h - 34, Math.min(w * 0.4, 340), {
     label: "DRIFT m/s", value: r.vx, step: 2, unit: 14, across: true, limit: [-LIMITS.horizontal, LIMITS.horizontal],
   });
-  tiltArc(ctx, w / 2, 78, r.tilt);
+  if (r.bank === undefined) tiltArc(ctx, w / 2, 78, r.tilt);
+  else bankDial(ctx, w / 2, 78, r.bank);
 
   const good = token("success");
   ctx.strokeStyle = ctx.fillStyle = good;
   // the clock, under the tilt, and the time to beat under that
   ctx.save();
   ctx.font = "bold 30px ui-monospace, monospace";
-  ctx.fillText(`${r.time.toFixed(1)} s`, w / 2, 146);
-  if (r.best !== undefined) {
-    ctx.font = "12px ui-monospace, monospace";
-    ctx.fillText(`BEST ${r.best.toFixed(1)} s`, w / 2, 168);
+  label(ctx, `${r.time.toFixed(1)} s`, w / 2, 146);
+  ctx.font = "12px ui-monospace, monospace";
+  if (r.best !== undefined) label(ctx, `BEST ${r.best.toFixed(1)} s`, w / 2, 168);
+  if (r.waiting) label(ctx, "CLOCK STARTS WITH YOUR FIRST BURN", w / 2, r.best === undefined ? 168 : 184);
+  if (r.prompt) label(ctx, r.prompt, w / 2, 208);
+  if (r.hover) {
+    ctx.strokeRect(w / 2 - 60, 220, 120, 7);
+    ctx.fillRect(w / 2 - 60, 220, 120 * Math.min(1, r.hover), 7);
   }
   ctx.restore();
-  ctx.fillText("FUEL",w / 2 + side, h * 0.48 + length / 2 + 16);
+  label(ctx, `MASS ${Math.round(r.mass).toLocaleString("en-US")} kg`, w / 2 + side, h * 0.48 + length / 2 + 48);
+  label(ctx, r.gauge ?? "FUEL", w / 2 + side, h * 0.48 + length / 2 + 16);
   ctx.strokeRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64, 9);
   if (r.fuel < 0.2) ctx.fillStyle = token("danger");
   ctx.fillRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64 * r.fuel, 9);
 
-  // flight path marker: where the lander is headed
+  // how fast it is going, under the vertical speed
   const speed = Math.hypot(r.vx, r.vz);
+  ctx.fillStyle = good;
+  label(ctx, "SPEED", w / 2 - side, h * 0.48 + length / 2 + 16);
+  ctx.save();
+  ctx.font = "bold 24px ui-monospace, monospace";
+  if (r.dropAt !== undefined && speed > r.dropAt) ctx.fillStyle = token("warning");
+  label(ctx, `${speed.toFixed(speed < 10 ? 1 : 0)} m/s`, w / 2 - side, h * 0.48 + length / 2 + 38);
+  ctx.restore();
+
+  // flight path marker: where the lander is headed
   if (speed > 1) {
     const [x, y] = [craft[0] + clamp(r.vx * 7, 120), craft[1] - clamp(r.vz * 7, 120)];
     ctx.lineWidth = 1.5;

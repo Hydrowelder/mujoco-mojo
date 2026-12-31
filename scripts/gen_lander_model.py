@@ -22,8 +22,9 @@ ROOT = Path(__file__).parent.parent
 TS_OUT = ROOT / "frontend/src/lib/lander/model.generated.ts"
 
 STEP = 0.004
-SPAN = 200  # the world runs from -SPAN to SPAN, m
-SAMPLES = 201  # ground heights across the world
+# every world goes round, repeating every 2 * SPAN, and its ground runs on past each end for what stands over the seam
+SPAN, EDGE = 1200, 1220  # m
+SAMPLES = 1221  # ground heights from -EDGE to EDGE
 RELIEF = 60  # tallest ground, m
 HALF_WIDTH, HALF_HEIGHT = 0.9, 1.1  # of the hull, m
 REST = 2.0  # from the lander's middle down to the soles of its feet, m
@@ -35,12 +36,16 @@ BIT_MASS = 1  # kg
 
 
 def terrain() -> tuple[mojo.HField, mojo.GeomHField]:
-    """The ground's height field and its geom. The heights are each day's, set once a model is loaded."""
+    """The ground's height field and its geom. The heights are each day's, set once a model is loaded.
+
+    Returns:
+        tuple[mojo.HField, mojo.GeomHField]: the field and the geom that shows it.
+    """
     field = mojo.HField(
         name=(field_name := mojo.HFieldName("ground")),
         nrow=2,
         ncol=SAMPLES,
-        size=np.array((SPAN, 5, RELIEF, 1)),
+        size=np.array((EDGE, 5, RELIEF, 1)),
     )
     return field, mojo.GeomHField(name=mojo.GeomName("ground"), hfield=field_name)
 
@@ -69,7 +74,11 @@ def planar(name: str) -> list[mojo.Joint]:
 
 
 def build_wreck() -> mojo.Mujoco:
-    """A crashed lander over the same ground: one piece of it, which the frontend repeats with each piece's own shape and mass, and the loose bits it throws off."""
+    """A crashed lander over the same ground: one piece of it, which the frontend repeats with each piece's own shape and mass, and the loose bits it throws off.
+
+    Returns:
+        mojo.Mujoco: the model of the wreck.
+    """
     field, ground = terrain()
     # a second contact type, which only the loose bits answer to
     ground.contype = 3
@@ -123,7 +132,11 @@ def build_wreck() -> mojo.Mujoco:
 
 
 def build() -> mojo.Mujoco:
-    """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded."""
+    """The lander over a height field, free to move in the x-z plane. Each world's gravity, air, and wind are set once it is loaded.
+
+    Returns:
+        mojo.Mujoco: the model of the flight.
+    """
     field, ground = terrain()
     hull = mojo.GeomBox(
         name=mojo.GeomName("hull"),
@@ -148,18 +161,17 @@ def build() -> mojo.Mujoco:
         type=mojo.JointType.HINGE,
         axis=np.array((0, 1, 0)),
     )
-    # the slides stop the lander at the ends of the world and at its ceiling
+    # the world has no ends: the frontend carries the lander across the seam. only its ceiling stops it
     x = mojo.Joint(
         name=mojo.JointName("x"),
         type=mojo.JointType.SLIDE,
         axis=np.array((1, 0, 0)),
-        range=np.array((3 - SPAN, SPAN - 3)),
     )
     z = mojo.Joint(
         name=mojo.JointName("z"),
         type=mojo.JointType.SLIDE,
         axis=np.array((0, 0, 1)),
-        range=np.array((-10, 150)),
+        range=np.array((-10, 600)),
     )
 
     return mojo.Mujoco(
@@ -225,8 +237,9 @@ def generate() -> str:
 // ============================================================
 
 export const STEP = {STEP}; // s
-export const SPAN = {SPAN}; // the world runs from -SPAN to SPAN, m
-export const SAMPLES = {SAMPLES}; // ground heights across the world
+export const SPAN = {SPAN}; // every world goes round, repeating every 2 * SPAN, m
+export const EDGE = {EDGE}; // its ground runs from -EDGE to EDGE, m
+export const SAMPLES = {SAMPLES}; // ground heights from -EDGE to EDGE
 export const RELIEF = {RELIEF}; // tallest ground, m
 export const HALF = {{ width: {HALF_WIDTH}, height: {HALF_HEIGHT} }}; // of the hull, m
 export const REST = {REST:g}; // from the lander's middle down to the soles of its feet, m

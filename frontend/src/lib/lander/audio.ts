@@ -1,6 +1,6 @@
-// the lander's sound, all made in the browser: a slow synth arpeggio, joined by a low pulse and then a plain drum line as a flight gets tense, the engine's rumble, and a phrase for how a flight ends
+// the lander's sound, all made in the browser: a slow synth arpeggio, joined by a low pulse and then a plain drum line as a flight gets tense, a rocket's rumble or a rotorcraft's motors, and a phrase for how a flight ends
 
-import { FUEL, random, type Flight } from "./sim";
+import { random, type Flight } from "./sim";
 
 // A minor, F, C, G, as the notes of each chord in Hz
 const CHORDS = [
@@ -22,10 +22,10 @@ export interface Note {
 }
 
 // how tense a flight is, from 0 (high up and slow) to 1: close to the ground, fast, or both, and short of fuel
-export function tension({ altitude, vx, vz, fuel }: Pick<Flight, "altitude" | "vx" | "vz" | "fuel">): number {
+export function tension({ altitude, vx, vz, fuel, tank }: Pick<Flight, "altitude" | "vx" | "vz" | "fuel" | "tank">): number {
   const near = 1 - Math.min(1, Math.max(0, altitude) / 60);
   const fast = Math.min(1, Math.hypot(vx, vz) / 12);
-  return Math.min(1, 0.55 * near + 0.55 * fast + (fuel < FUEL / 5 ? 0.15 : 0));
+  return Math.min(1, 0.55 * near + 0.55 * fast + (fuel < tank / 5 ? 0.15 : 0));
 }
 
 // what plays in one beat. each layer past the arpeggio and its long bass fades in over a stretch of tension
@@ -61,10 +61,12 @@ export function phrase(landed: boolean): Note[] {
 }
 
 export interface Sound {
-  engine(on: boolean): void;
+  engine(on: boolean, electric?: boolean): void; // a rocket's, or an electric rotorcraft's motors
   mood(level: number): void; // the tension the music works toward
   crash(): void;
   verdict(landed: boolean): void;
+  beep(): void; // a number of the countdown
+  clunk(): void; // a stage letting go
   close(): void;
 }
 
@@ -162,8 +164,42 @@ export function startSound(): Sound {
   source.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 500 })).connect(rumble).connect(ctx.destination);
   source.start();
 
+  // electric motors: two whines a fifth apart, their loudness chopped by the blades going by. made only once they are
+  // needed, since oscillators cost their keep even when silent
+  function startMotors() {
+    const motor = new GainNode(ctx, { gain: 0 });
+    const blades = new GainNode(ctx, { gain: 0.65 });
+    const chop = new OscillatorNode(ctx, { frequency: 24 });
+    chop.connect(new GainNode(ctx, { gain: 0.35 })).connect(blades.gain);
+    chop.start();
+    const casing = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 1400 });
+    casing.connect(blades).connect(motor).connect(ctx.destination);
+    const whines = [233, 352].map((frequency) => {
+      const whine = new OscillatorNode(ctx, { type: "sawtooth", frequency: frequency / 2 });
+      whine.connect(casing);
+      whine.start();
+      return { whine, frequency };
+    });
+    return { motor, whines };
+  }
+  let motors: ReturnType<typeof startMotors> | undefined;
+  let running = ""; // which of the engines is on, so that nothing is scheduled while that stays the same
+
   return {
-    engine: (on) => rumble.gain.setTargetAtTime(on ? 0.25 : 0, ctx.currentTime, 0.04),
+    engine: (on, electric = false) => {
+      const now = ctx.currentTime;
+      const wanted = on ? (electric ? "electric" : "rocket") : "";
+      if (wanted === running) return;
+      running = wanted;
+      rumble.gain.setTargetAtTime(wanted === "rocket" ? 0.25 : 0, now, 0.04);
+      if (wanted === "electric") motors ??= startMotors();
+      if (!motors) return;
+      motors.motor.gain.setTargetAtTime(wanted === "electric" ? 0.09 : 0, now, 0.08);
+      // the rotors take a moment to spin up, and wind down as they stop
+      for (const { whine, frequency } of motors.whines) {
+        whine.frequency.setTargetAtTime(wanted === "electric" ? frequency : frequency / 2, now, 0.12);
+      }
+    },
     mood: (to) => void (target = to),
     // noise that dulls as it dies away, and then the failure's phrase
     crash: () => {
@@ -177,6 +213,16 @@ export function startSound(): Sound {
       finale(false, now + 0.7);
     },
     verdict: (landed) => finale(landed, ctx.currentTime),
+    beep: () => {
+      const tone = new OscillatorNode(ctx, { frequency: 880 });
+      play(tone, tone, ctx.currentTime, 0.12, 0.08, { attack: 0.005 });
+    },
+    // a charge going off, and the thud of what it cuts loose
+    clunk: () => {
+      const now = ctx.currentTime;
+      hit({ drum: "snare", at: 0, frequency: 900, length: 1, level: 0.3 }, now, ctx.destination);
+      hit({ drum: "kick", at: 0, frequency: 110, length: 1.5, level: 0.4 }, now, ctx.destination);
+    },
     close: () => {
       clearInterval(timer);
       void ctx.close();

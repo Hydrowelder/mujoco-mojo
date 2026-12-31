@@ -1,40 +1,34 @@
-// the Saturn V launch that opens the game: it stages, leans toward where the day's Moon flight is headed, and sends its lander down there
+// what the Saturn V's launch looks like: its engines close up on the pad, the count, the climb with its instruments, and the
+// way from its last stage into orbit about the day's Moon. ascent.ts has how it flies
 
-import { drawDescent, drawEarthBehind, drawMoonAhead, drawMoonSky, ease, opening, type Pose } from "./arrival";
+import { drawDescent, drawEarthBehind, drawMoonAhead, drawMoonSky, ease, type Pose } from "./arrival";
+import { type Ascent, coast, mach, ORBITAL, SPACE, SPIN, STAGES, TO_THE_MOON } from "./ascent";
 import { waver } from "./craft";
+import { label } from "./hud";
+import { drawScatter } from "./scatter";
 import { drawSky, drawStars, LOOKS } from "./scenery";
+import { coneShock, cornerShock } from "./shock";
 import { type Course, random } from "./sim";
 import { token } from "./token";
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
 
-const COUNT = 2.1; // s of countdown
-export const IGNITION = 1.5; // s, the engines light just before the count ends
-const PITCH = 3; // s, when it starts to lean
-const FIRST_SEPARATION = 4.6;
-const RING = 5.5;
-const TOWER = 6.1;
-const SECOND_SEPARATION = 7.3;
-export const CUTOFF = 9.2; // s, the last engine stops and the spacecraft comes apart
-const ARRIVE = 9.8; // s, the lander leaves for the surface
-export const LAUNCH = 13.2; // s from the start of the countdown to the first flight
+export const COUNT = 5; // s of countdown
+export const IGNITION = 3.4; // s into it, when the engines light
+export const ARRIVAL = 4; // s from the last stage into orbit
 
-// how far it leans from upright, rad
-const leanAt = (t: number): number => 1.35 * ease((t - PITCH) / (CUTOFF - PITCH));
+// where the close-up starts, in the rocket's units: on the manifold that rings the middle engine, off its center
+export const FOCUS: [across: number, up: number] = [0.09, 0.52];
+const FLOOR = 2.5; // how far down the foot of the pad is
 
-// where it has got to every TICK, in screen heights downrange and up
-const TICK = 0.02;
-const PATH: Point[] = (() => {
-  let [along, up] = [0, 0];
-  return Array.from({ length: Math.ceil(LAUNCH / TICK) + 1 }, (_, i): Point => {
-    const speed = 0.32 * Math.max(0, Math.min(i * TICK - COUNT, 3.5));
-    along += speed * Math.sin(leanAt(i * TICK)) * TICK;
-    up += speed * Math.cos(leanAt(i * TICK)) * TICK;
-    return [along, up];
-  });
-})();
-const whereAt = (t: number): Point => PATH[Math.round(Math.max(0, Math.min(LAUNCH, t)) / TICK)]!;
+// what the rocket has let go of, as how long ago, s
+export interface Stack {
+  first?: number; // the first stage
+  second?: number;
+  apart?: number; // the last stage and the spacecraft, leaving the lander
+  power: number; // how hard the engines in use burn, 0 to 1
+}
 
 function circle(ctx: Ctx, color: string | CanvasGradient, x: number, y: number, radius: number): void {
   ctx.fillStyle = color;
@@ -76,10 +70,54 @@ function bell(ctx: Ctx, x: number, top: number, half: number, length: number): v
   shape(ctx, paint, [[x - half * 0.5, top], [x + half * 0.5, top], [x + half, top + length], [x - half, top + length]]);
 }
 
+// an F-1, which is what is looked at close up: its plumbing and chamber, and a bell wrapped in cooling tubes, with the
+// manifold that rings it and the lip at its mouth. one at the back is darker
+function f1(ctx: Ctx, x: number, top: number, half: number, length: number, back = false): void {
+  const waist = half * 0.34;
+  const [neck, bend, mouth] = [top + length * 0.14, top + length * 0.36, top + length];
+  ctx.save();
+  ctx.translate(x, 0);
+  // pumps and pipes
+  box(ctx, "#334155", -waist * 1.7, top - 0.24, waist * 3.4, 0.14);
+  for (const at of [-1.3, -0.45, 0.4, 1.15]) box(ctx, back ? "#475569" : "#94a3b8", waist * at, top - 0.34, waist * 0.22, 0.36);
+  ctx.fillStyle = back ? curved(ctx, half, "#475569", "#1e293b", "#0f172a") : curved(ctx, half, "#cbd5e1", "#64748b", "#1e293b");
+  ctx.beginPath();
+  ctx.moveTo(-waist, neck);
+  ctx.quadraticCurveTo(-half * 0.55, bend, -half, mouth);
+  ctx.lineTo(half, mouth);
+  ctx.quadraticCurveTo(half * 0.55, bend, waist, neck);
+  ctx.fill();
+  box(ctx, "#475569", -waist, top - 0.04, 2 * waist, neck - top + 0.05);
+  ctx.strokeStyle = "rgba(15,23,42,0.45)";
+  ctx.lineWidth = 0.008;
+  ctx.beginPath();
+  for (let k = -5; k <= 5; k++) {
+    const at = k / 5.6;
+    ctx.moveTo(at * waist, neck);
+    ctx.quadraticCurveTo(at * half * 0.55, bend, at * half, mouth);
+  }
+  ctx.stroke();
+  const [ring, wide] = [top + length * 0.56, half * 0.7];
+  box(ctx, "#0f172a", -wide, ring, 2 * wide, 0.075);
+  box(ctx, "#94a3b8", -wide, ring + 0.012, 2 * wide, 0.014);
+  // the bolts around it, which are all there is to see at first
+  ctx.fillStyle = back ? "#475569" : "#94a3b8";
+  ctx.beginPath();
+  for (let at = -wide + 0.02; at < wide; at += 0.035) {
+    ctx.moveTo(at + 0.009, ring + 0.05);
+    ctx.arc(at, ring + 0.05, 0.009, 0, 2 * Math.PI);
+  }
+  ctx.fill();
+  box(ctx, back ? "#64748b" : "#e2e8f0", -half, mouth - 0.03, 2 * half, 0.03);
+  ctx.restore();
+}
+
 // the parts of the Saturn V, each in units of the first stage's half width, with 0 at its bottom
 
 function firstStage(ctx: Ctx): void {
-  for (const x of [-0.65, 0, 0.65]) bell(ctx, x, 0, 0.33, 0.9);
+  // two of its five engines are behind the other three
+  for (const x of [-0.34, 0.34]) f1(ctx, x, -0.12, 0.29, 0.92, true);
+  for (const x of [-0.66, 0, 0.66]) f1(ctx, x, 0, 0.32, 0.9);
   for (const side of [-1, 1]) shape(ctx, "#334155", [[side * 0.95, -2], [side * 1.8, 0.5], [side * 0.95, 0.3]]);
   section(ctx, 0, -8.4, 1);
   // engine fairings
@@ -90,6 +128,8 @@ function firstStage(ctx: Ctx): void {
     box(ctx, "#1e293b", x, -8.4, 0.45, 1.5);
   }
   box(ctx, "#1e293b", -1, -4.2, 2, 0.12);
+  // rows of rivets on the thrust structure
+  for (const y of [-0.14, -1.98, -2.12]) for (let x = -0.95; x < 1; x += 0.1) box(ctx, "rgba(71,85,105,0.55)", x, y, 0.022, 0.022);
   // drawn a tenth the size, since a font under a pixel is not to be relied on
   ctx.save();
   ctx.scale(0.1, 0.1);
@@ -131,7 +171,7 @@ function adapter(ctx: Ctx, open: number): void {
   if (!open) return section(ctx, -18.3, -20, 0.65, 0.39);
   for (const side of [-1, 1]) {
     ctx.save();
-    ctx.translate(side * (0.65 + 2.5 * open * open), -18.3 + 2 * open * open);
+    ctx.translate(side * (0.65 + 3.5 * open * open), -18.3 + 2 * open * open);
     ctx.rotate(side * 1.8 * open);
     shape(ctx, "#e2e8f0", [[0, 0], [-side * 0.65, 0], [-side * 0.65, -1.7], [-side * 0.26, -1.7]]);
     ctx.restore();
@@ -168,7 +208,7 @@ function drawPad(ctx: Ctx, x: number, floor: number, r: number, arm: number, t: 
   // swing arms, up the rocket
   for (const up of [7, 13.5, 20, 24]) {
     const reach = (near - x - (up > 17 ? 0.6 : 1.1) * r) * arm;
-    box(ctx, "#dc2626", near - reach, floor - (up + 2.5) * r, reach, r * 0.35);
+    box(ctx, "#dc2626", near - reach, floor - (up + FLOOR) * r, reach, r * 0.35);
   }
   // warning light
   circle(ctx, (t * 2) % 1 < 0.5 ? "#ef4444" : "#7f1d1d", far, top - r * 0.8, r * 0.3);
@@ -188,44 +228,20 @@ function flame(ctx: Ctx, color: string, x: number, y: number, width: number, len
   ctx.fill();
 }
 
-// the game's name, which drops in as the count starts and fades on the way to the Moon
-function drawTitle(ctx: Ctx, w: number, h: number, t: number): void {
-  const size = Math.min(112, w * 0.14, h * 0.12);
-  const y = h * 0.18 - Math.max(0, 1 - t / 0.7) ** 3 * h * 0.3;
-  const x = w / 2;
-  ctx.globalAlpha = 1 - ease((t - 8.4) / 1.2);
-  ctx.font = `900 ${size}px "Roboto Variable", sans-serif`;
-  // offset copies read as depth
-  for (const [color, offset] of [["#0f172a", 0.1], [token("accent-500"), 0.05], ["#ffffff", 0]] as const) {
-    ctx.fillStyle = color;
-    ctx.fillText("GRAVITY", x + size * offset, y + size * offset);
-  }
-  ctx.globalAlpha = 1;
+// the countryside about the launch pad, on ground that is `floor` px down the screen under `x`, with the rocket `r` px in
+// half width, which is 5 m
+function drawCountry(ctx: Ctx, w: number, h: number, x: number, floor: number, r: number): void {
+  const scale = r / 5;
+  if (floor - 6 * scale > h) return;
+  const view = { w, h, scale, sx: (along: number) => x + along * scale, sy: (up: number) => floor - up * scale };
+  // the platform and tower reach farther to the left of the rocket
+  drawScatter(ctx, "Earth", view, () => 0, { x: -5, half: 31 });
 }
 
-// where the rocket is on the screen: (x, center) is where `middle`, up its axis, is drawn, `scale` px to a unit of it
-export function framing(w: number, h: number, t: number, heading: number) {
-  const r = Math.min(h * 0.018, w * 0.03); // half its width on the pad
-  // the view follows what is left of it, closing in as it gets shorter
-  const [second, third] = [ease((t - FIRST_SEPARATION) / 1.4), ease((t - SECOND_SEPARATION) / 1.4)];
-  const onPad = h * 0.86 - 15 * r;
-  return {
-    r,
-    x: w / 2,
-    center: onPad + (h * 0.54 - onPad) * ease(Math.max(0, t - COUNT) / 1.5),
-    middle: -12.5 - 4 * second - 2 * third,
-    scale: r * (1 + 0.25 * second + 0.55 * third),
-    lean: heading * leanAt(t),
-  };
-}
-
-// the rocket as it is `t` seconds in, about (0, 0) at the bottom of where the first stage is or was. what it lets go of
-// is drawn from then on, and leaves the screen before the launch is over
-export function drawRocket(ctx: Ctx, t: number): void {
-  const age = (from: number): number => Math.max(0, t - from);
+// the rocket as it stands, about (0, 0) at the bottom of where the first stage is or was. what it has let go of drifts off
+export function drawRocket(ctx: Ctx, { first, second, apart, power }: Stack, time: number): void {
   // a part that, once let go, drifts off and turns about its middle
-  const part = (draw: (ctx: Ctx) => void, from: number, middle: number, [dx, dy]: Point, turn: number): void => {
-    const gone = age(from);
+  const part = (draw: (ctx: Ctx) => void, gone: number, middle: number, [dx, dy]: Point, turn: number): void => {
     ctx.save();
     ctx.translate(dx * gone * gone, middle + dy * gone * gone);
     ctx.rotate(turn * gone);
@@ -236,156 +252,559 @@ export function drawRocket(ctx: Ctx, t: number): void {
   // the upper stages burn hydrogen, whose flame is pale
   const hydrogen = (xs: number[], nozzle: number, long: number): void => {
     for (const x of xs) {
-      flame(ctx, "rgba(147,197,253,0.6)", x, nozzle, 0.24, long * waver(t));
-      flame(ctx, "#e0f2fe", x, nozzle, 0.13, long * 0.5 * waver(t));
+      flame(ctx, "rgba(147,197,253,0.6)", x, nozzle, 0.24, long * waver(time));
+      flame(ctx, "#e0f2fe", x, nozzle, 0.13, long * 0.5 * waver(time));
     }
   };
 
-  // each engine lights a moment after the stage under it lets go
-  if (t > SECOND_SEPARATION + 0.3 && t < CUTOFF) hydrogen([0], -14.4, 3.5);
-  part((c) => {
-    // its engine is hidden in the stage below until that one goes
-    if (t > SECOND_SEPARATION) bell(c, 0, -15.2, 0.35, 0.8);
-    thirdStage(c);
-  }, CUTOFF, -16.7, [0, 5], 0.08);
-  part(mothership, CUTOFF, -21, [0.2, -5], 0.05);
-  adapter(ctx, age(CUTOFF));
-  if (t > FIRST_SEPARATION + 0.3 && t < SECOND_SEPARATION) hydrogen([-0.55, 0, 0.55], -8.6, 4);
-  part(secondStage, SECOND_SEPARATION, -12, [0.3, 6], 0.1);
-  part(interstage, RING, -8.9, [-0.2, 8], -0.1);
-  part(firstStage, FIRST_SEPARATION, -4.5, [-0.4, 6], -0.12);
-  // the escape tower leaves under its own rocket
-  if (t > TOWER) {
-    ctx.save();
-    ctx.translate(4 * age(TOWER) ** 2, -9 * age(TOWER) ** 2);
-    flame(ctx, token("warning"), 0, -23.5, 0.2, 2.5 * waver(t));
-    ctx.restore();
-  }
-  part(escapeTower, TOWER, -23.5, [4, -9], 0.4);
-
-  // the flash of the charges that cut a stage loose
-  for (const [at, joint] of [[FIRST_SEPARATION, -8.4], [SECOND_SEPARATION, -15.2], [CUTOFF, -18.3]] as const) {
-    const since = t - at;
-    if (since >= 0 && since < 0.4) circle(ctx, `rgba(255,237,170,${0.9 * (1 - since / 0.4)})`, 0, joint, 1 + 5 * since);
-  }
-}
-
-// `t` seconds into the launch. `day` is the Moon flight it ends at the start of
-export function drawLaunch(ctx: Ctx, w: number, h: number, t: number, day: Course): void {
-  const heading = Math.sign(day.start.vx) || 1; // the way it leans, and the lander drifts
-  const flying = Math.max(0, t - COUNT);
-  const burning = Math.max(0, t - IGNITION);
-  const boosting = burning > 0 && t < FIRST_SEPARATION;
-  const [downrange, height] = whereAt(t);
-  const floor = h * 0.86 + height * h;
-  const { r, x, center, middle, scale, lean } = framing(w, h, t, heading);
-  const padX = x - heading * downrange * h;
-  // the Moon's share of the way: none until the lander leaves for it
-  const share = Math.max(0, Math.min(1, (t - ARRIVE) / (LAUNCH - ARRIVE)));
-  const drift = heading * 12 * (LAUNCH - t) ** 2; // of the stars, px
-  const space = Math.min(1, height / 1.4); // how far the sky has thinned
-
-  ctx.textAlign = "center";
-  if (t < ARRIVE) {
-    // the hills fall away more slowly than the ground does
-    drawSky(ctx, "Earth", w, h, floor, { along: (heading * downrange * h) / 4, up: 0 }, 0, h * 0.86);
-    const { eye } = opening(w, h, day);
-    ctx.globalAlpha = space;
-    ctx.fillStyle = "black";
-    ctx.fillRect(0, 0, w, h);
-    drawStars(ctx, w, h, -eye.along * 0.15 + drift, eye.up * 0.15);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = LOOKS.Earth!.soil[0];
-    ctx.fillRect(0, floor, w, h);
-    // the tower stands on the side it leans away from
-    ctx.save();
-    ctx.translate(padX, 0);
-    ctx.scale(-heading, 1);
-    drawPad(ctx, 0, floor, r, Math.max(0, Math.min(1, (IGNITION + 0.6 - t) / 0.6)), t);
-    ctx.restore();
-  } else {
-    drawMoonSky(ctx, w, h, day, share, drift);
-  }
-  if (t > 6) drawEarthBehind(ctx, w, h, day, heading, (t - 6) / 6);
-  // fades in ahead as the last stage finishes
-  const sighted = ease((t - CUTOFF + 1.5) / 1.5);
-  if (sighted > 0) {
-    ctx.save();
-    drawMoonAhead(ctx, w, h, day, heading, share, sighted);
-    ctx.restore();
-  }
-
-  // where a point of the rocket `up` its axis is on the screen
-  const along = (up: number): Point => [x - (up - middle) * scale * Math.sin(lean), center + (up - middle) * scale * Math.cos(lean)];
-  const [nozzleX, nozzleY] = along(0.9);
-
-  const puff = (px: number, py: number, radius: number, alpha: number): void => {
-    circle(ctx, `rgba(226,232,240,${Math.max(0, alpha)})`, px, py, radius);
-  };
-  // a trail, left where the first stage has been, which shows the curve it flew
-  if (flying && t < FIRST_SEPARATION + 2.5) {
-    for (let k = Math.floor(Math.min(t, FIRST_SEPARATION) * 16); k >= COUNT * 16; k--) {
-      const ago = t - k / 16;
-      if (ago > 2.5) break;
-      const [then, was] = whereAt(k / 16);
-      const [off, down] = [heading * (then - downrange) * h, (height - was) * h];
-      // the flame covers the newest of it
-      if (Math.hypot(off, down) < 7 * r) continue;
-      const side = ((k * 0.618) % 1) - 0.5;
-      puff(nozzleX + off + side * r * (1 + ago * 3), Math.min(floor, nozzleY + down), r * (0.7 + ago * 1.4), 0.5 * (1 - ago / 2.5) * (1 - space * 0.6));
-    }
-  }
-
-  // it shakes while the first stage burns
-  const shake = boosting ? (((t * 53) % 1) - 0.5) * r * 0.12 : 0;
-  ctx.save();
-  ctx.translate(x + shake, center);
-  ctx.rotate(lean);
-  ctx.scale(scale, scale);
-  ctx.translate(0, -middle);
-  if (boosting) {
-    const power = flying ? 1 : burning / (COUNT - IGNITION) / 2;
-    const long = 9 * power * waver(t);
+  if (power && second !== undefined) hydrogen([0], -14.4, 3.5);
+  else if (power && first !== undefined) hydrogen([-0.55, 0, 0.55], -8.6, 4);
+  else if (power) {
+    const long = 9 * power * waver(time);
     const glow = ctx.createRadialGradient(0, 2, 0, 0, 2, 7);
     glow.addColorStop(0, `rgba(251,191,36,${0.5 * power})`);
     glow.addColorStop(1, "rgba(251,191,36,0)");
     circle(ctx, glow, 0, 2, 7);
-    for (const at of [-0.65, 0, 0.65]) flame(ctx, token("warning"), at, 0.9, 0.55, long);
-    for (const at of [-0.65, 0, 0.65]) flame(ctx, "#fb923c", at, 0.9, 0.36, long * 0.7);
-    for (const at of [-0.65, 0, 0.65]) flame(ctx, "#fff6c2", at, 0.9, 0.2, long * 0.4);
+    for (const at of [-0.66, 0, 0.66]) flame(ctx, token("warning"), at, 0.9, 0.55, long);
+    for (const at of [-0.66, 0, 0.66]) flame(ctx, "#fb923c", at, 0.9, 0.36, long * 0.7);
+    for (const at of [-0.66, 0, 0.66]) flame(ctx, "#fff6c2", at, 0.9, 0.2, long * 0.4);
   }
+
+  part((c) => {
+    // its engine is hidden in the stage below until that one goes
+    if (second !== undefined) bell(c, 0, -15.2, 0.35, 0.8);
+    thirdStage(c);
+  }, apart ?? 0, -16.7, [0, 5], 0.08);
+  part(mothership, apart ?? 0, -21, [0.2, -5], 0.05);
+  adapter(ctx, apart ?? 0);
+  part(secondStage, second ?? 0, -12, [0.3, 6], 0.1);
+  part(interstage, Math.max(0, (first ?? 0) - 0.9), -8.9, [-0.2, 8], -0.1);
+  part(firstStage, first ?? 0, -4.5, [-0.4, 6], -0.12);
+  // the escape tower leaves under its own rocket
+  const pulled = Math.max(0, (first ?? 0) - 1.5);
+  if (pulled) {
+    ctx.save();
+    ctx.translate(4 * pulled ** 2, -9 * pulled ** 2);
+    flame(ctx, token("warning"), 0, -23.5, 0.2, 2.5 * waver(time));
+    ctx.restore();
+  }
+  part(escapeTower, pulled, -23.5, [4, -9], 0.4);
+
+  // the flash of the charges that cut a part loose
+  for (const [since, joint] of [[first, -8.4], [second, -15.2], [apart, -18.3]] as const) {
+    if (since !== undefined && since < 0.4) circle(ctx, `rgba(255,237,170,${0.9 * (1 - since / 0.4)})`, 0, joint, 1 + 5 * since);
+  }
+}
+
+// where the rocket is on the screen: (x, center) is where `middle`, up its axis, is drawn, `scale` px to a unit of it
+export interface Framing {
+  r: number; // half its width on the pad, px
+  x: number;
+  center: number;
+  middle: number;
+  scale: number;
+}
+
+// the view follows what is left of it, closing in as it gets shorter. `climb` is 0 on the pad and 1 once it is away
+export function framing(w: number, h: number, { first, second }: Pick<Stack, "first" | "second">, climb: number): Framing {
+  const r = Math.min(h * 0.018, w * 0.03);
+  const [two, three] = [ease((first ?? 0) / 1.4), ease((second ?? 0) / 1.4)];
+  const onPad = h * 0.86 - 15 * r;
+  return {
+    r,
+    x: w / 2,
+    center: onPad + (h * 0.54 - onPad) * ease(climb),
+    middle: -12.5 - 4 * two - 2 * three,
+    scale: r * (1 + 0.25 * two + 0.55 * three),
+  };
+}
+
+// the camera on the pad: so close in on an engine that it takes a moment to tell what it is, pulling back to the whole
+// rocket as the count goes
+export function padFraming(w: number, h: number, count: number): Framing & { out: number } {
+  const whole = framing(w, h, {}, 0);
+  const out = ease(count / COUNT);
+  const [across, up] = FOCUS;
+  const scale = (h * 3.5) ** (1 - out) * whole.r ** out;
+  const y = h * 0.5 * (1 - out) + (whole.center + (up - whole.middle) * whole.scale) * out;
+  return { ...whole, x: whole.x - across * scale * (1 - out), center: y - (up - whole.middle) * scale, scale, out };
+}
+
+const MIST = (() => {
+  const rand = random("mist");
+  return Array.from({ length: 460 }, () => [rand(), rand(), rand(), rand()] as const);
+})();
+const BANKS = 14; // how many of them are soft banks, which cost far more to paint than motes do
+
+// the cold that boils off the propellant, sinking about the engines: a few soft banks, and many fine motes
+function drawMist(ctx: Ctx, w: number, h: number, { center, middle, scale }: Framing, time: number, strength: number): void {
+  if (strength <= 0) return;
+  // close in, the mist keeps to the screen's size and not the engine's, so that there is still mist to see
+  const spread = Math.min(scale, h * 0.3);
+  const size = Math.min(4, Math.max(1, scale * 0.01));
+  const up = FOCUS[1];
+  const about = center + (up - middle) * scale;
+  MIST.forEach(([a, b, c, d], i) => {
+    const soft = i < BANKS;
+    const fallen = (b + time * (0.025 + 0.05 * c)) % 1;
+    const u = (a * 2 - 1) * (soft ? 2.6 : 3.4) + 0.35 * Math.sin(time * (0.3 + d) + 6 * d) * (1 + fallen);
+    const px = w / 2 + u * spread;
+    const py = about + (fallen * 4.6 - 2 - up) * spread;
+    const radius = spread * (0.35 + 0.6 * d);
+    const reach = soft ? radius : 10;
+    if (px < -reach || px > w + reach || py < -reach || py > h + reach) return;
+    // fades in and out over its fall
+    const seen = strength * Math.sin(Math.PI * fallen);
+    if (soft) {
+      const paint = ctx.createRadialGradient(px, py, 0, px, py, radius);
+      paint.addColorStop(0, `rgba(226,232,240,${0.24 * seen})`);
+      paint.addColorStop(1, "rgba(226,232,240,0)");
+      circle(ctx, paint, px, py, radius);
+    } else {
+      box(ctx, `rgba(241,245,249,${0.55 * seen * d})`, px, py, size * (0.6 + c), size * (0.6 + c));
+    }
+  });
+}
+
+// clouds of smoke roll out along the ground, `burning` s after the engines light
+function drawSmoke(ctx: Ctx, x: number, floor: number, r: number, burning: number): void {
+  if (burning <= 0) return;
+  const smoke = random("smoke");
+  for (let i = 0; i < 56; i++) {
+    const [phase, out, lift] = [smoke(), smoke() * 2 - 1, smoke()];
+    const age = (burning * 1.1 + phase) % 1;
+    const radius = r * (0.9 + age * 3.3) * Math.min(1, burning);
+    circle(ctx, `rgba(226,232,240,${0.6 * (1 - age)})`, x + out * (3 + age * 24) * r, floor - r * (0.5 + 4 * age * lift), radius);
+  }
+}
+
+// the game's name, which drops in as the screen opens
+function drawTitle(ctx: Ctx, w: number, h: number, time: number): void {
+  const size = Math.min(112, w * 0.14, h * 0.12);
+  const y = h * 0.2 - Math.max(0, 1 - time / 0.7) ** 3 * h * 0.3;
+  const x = w / 2;
+  ctx.font = `900 ${size}px "Roboto Variable", sans-serif`;
+  // offset copies read as depth
+  for (const [color, offset] of [["#0f172a", 0.1], [token("accent-500"), 0.05], ["#ffffff", 0]] as const) {
+    ctx.fillStyle = color;
+    ctx.fillText("GRAVITY", x + size * offset, y + size * offset);
+  }
+}
+
+// on the pad, `count` s into the countdown. `time` is how long the screen has been up
+export function drawPadScene(ctx: Ctx, w: number, h: number, count: number, time: number): void {
+  const view = padFraming(w, h, count);
+  const { x, center, middle, scale, out } = view;
+  const floor = center + (FLOOR - middle) * scale;
+  const burning = Math.max(0, count - IGNITION);
+
+  drawSky(ctx, "Earth", w, h, h * 0.86);
+  // dim before dawn close in, brightening as the view pulls back
+  ctx.fillStyle = `rgba(2,6,23,${0.5 * (1 - out)})`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = LOOKS.Earth!.soil[0];
+  ctx.fillRect(0, floor, w, h);
+  drawCountry(ctx, w, h, x, floor, scale);
+  // the tower stands on the side it leans away from
+  ctx.save();
+  ctx.translate(x, 0);
+  ctx.scale(-1, 1);
+  drawPad(ctx, 0, floor, scale, Math.max(0, Math.min(1, (IGNITION + 0.9 - count) / 0.6)), time);
   ctx.restore();
 
-  // the lander rides inside the adapter until the last engine stops, then makes its own way
-  const [ridingX, ridingY] = along(-19.1);
-  const from: Pose = { x: ridingX, y: ridingY, turn: lean, scale: 0.3 * scale };
-  const lander = (): void => drawDescent(ctx, w, h, day, heading, from, share, t);
-  if (t >= CUTOFF && t < ARRIVE) lander();
+  const shake = burning ? (((time * 53) % 1) - 0.5) * scale * 0.08 : 0;
   ctx.save();
   ctx.translate(x + shake, center);
+  ctx.scale(scale, scale);
+  ctx.translate(0, -middle);
+  drawRocket(ctx, { power: burning ? 0.2 + (0.8 * burning) / (COUNT - IGNITION) : 0 }, time);
+  ctx.restore();
+  drawMist(ctx, w, h, view, time, 1 - ease((count - IGNITION + 0.6) / 1.2));
+  drawSmoke(ctx, x, floor, scale, burning);
+
+  ctx.textAlign = "center";
+  drawTitle(ctx, w, h, time);
+  ctx.fillStyle = "white";
+  ctx.font = "900 56px sans-serif";
+  if (count > 0) ctx.fillText(String(Math.ceil(COUNT - count)), w / 2, h * 0.34);
+  ctx.font = "bold 16px ui-monospace, monospace";
+  label(ctx, count >= IGNITION ? "IGNITION" : "HOLD ↑ TO START THE COUNT", w / 2, h - 48);
+  ctx.font = "12px ui-monospace, monospace";
+  label(ctx, "Enter skips to the Moon", w / 2, h - 24);
+  ctx.textAlign = "left";
+}
+
+const wrap = (value: number, length: number): number => ((value % length) + length) % length;
+
+const CLOUDS = (() => {
+  const rand = random("climb");
+  return Array.from({ length: 40 }, () => [rand(), 900 + rand() * 13_000, 0.5 + rand()] as const);
+})();
+
+// the Earth, as round as it looks from where the rocket has got to, its land and weather going by
+function drawLimb(ctx: Ctx, w: number, h: number, { h: altitude, x }: Ascent): void {
+  const risen = ease((altitude - 5_000) / 80_000);
+  if (!risen) return;
+  // far rounder than the real one, so that the ground is seen to curve away
+  const radius = w * (4 - 2.8 * risen);
+  const top = h * (1.1 - 0.34 * risen);
+  const middle = top + radius;
+  circle(ctx, "rgba(125,190,255,0.22)", w / 2, middle, radius + h * 0.025);
+  const sea = ctx.createLinearGradient(0, top, 0, h);
+  sea.addColorStop(0, "#3f8fd6");
+  sea.addColorStop(1, "#0c2f66");
+  circle(ctx, sea, w / 2, middle, radius);
+  // patches come around from the right, each a step of `gap` apart
+  const gap = 0.05;
+  const turned = x / 4e6;
+  for (let k = -10; k <= 10; k++) {
+    const i = k + Math.floor(turned / gap);
+    const [a, b, c] = MIST[wrap(i, 64)]!;
+    const angle = (k - wrap(turned, gap) / gap + a * 0.6) * gap;
+    ctx.save();
+    ctx.translate(w / 2 + radius * Math.sin(angle), middle - radius * Math.cos(angle) + (0.03 + 0.16 * b) * h);
+    ctx.rotate(angle);
+    ctx.fillStyle = c < 0.5 ? "rgba(79,154,91,0.7)" : "rgba(255,255,255,0.5)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * (0.03 + 0.05 * c), h * 0.012 * (1 + a), 0, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// a number with its name over it
+function reading(ctx: Ctx, x: number, y: number, name: string, value: string, color = "white"): void {
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "11px ui-monospace, monospace";
+  label(ctx, name, x, y);
+  ctx.fillStyle = color;
+  ctx.font = "bold 18px ui-monospace, monospace";
+  label(ctx, value, x, y + 20);
+}
+
+const amount = (value: number): string => Math.round(value).toLocaleString("en-US");
+
+const EARTH = 6.371e6; // m, its radius
+const SOON = 25; // s of the game until the ground, under which falling is urgent
+
+// s of the game until it would be back on the ground with its engines off, if it would at all
+function downIn({ stage }: Ascent, falls: number | undefined): number | undefined {
+  return falls === undefined ? undefined : falls / STAGES[stage]!.warp;
+}
+
+// how far from the Earth's middle an altitude is drawn, in its radii. it is to scale, so that the path keeps its shape,
+// but for the lowest of space being lifted clear of the globe, or a low orbit would hug it
+const drawn = (altitude: number): number => 1 + altitude / EARTH + 0.12 * Math.max(0, Math.min(1, altitude / 200_000));
+
+// the Earth and the path it would coast along, which says whether it is in danger of falling. it is where it is now at the
+// right, going down the screen, and the view draws back to take in as much of the path as it can
+function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent): void {
+  const { lowest, escapes, falls, path, conic } = coast(ascent);
+  const down = downIn(ascent, falls);
+  const [wide, tall] = [Math.min(240, w * 0.3), Math.min(150, h * 0.18)];
+  const [left, top] = [w - wide - 12, 60];
+
+  // only the path's color says how safe it is
+  let color = token("success");
+  if (down !== undefined) color = token(ascent.vz < 0 && down < SOON ? "danger" : "warning");
+  else if (escapes) color = token("accent-500");
+  else if (lowest < SPACE) color = token("warning");
+
+  // what has to fit: the globe, and the path as far as a few of its radii
+  const spots = conic.map(([around, altitude]): Point => [drawn(altitude) * Math.cos(around), drawn(altitude) * Math.sin(around)]);
+  const fit = (axis: 0 | 1): [number, number] => {
+    const values = [-1.15, 1.15, ...spots.map((s) => Math.max(-4.5, Math.min(4.5, s[axis])))];
+    return [Math.min(...values), Math.max(...values)];
+  };
+  const [[x0, x1], [y0, y1]] = [fit(0), fit(1)];
+  const scale = 0.92 * Math.min(wide / (x1 - x0), tall / (y1 - y0));
+  const [x, y] = [left + wide / 2 - (scale * (x0 + x1)) / 2, top + tall / 2 - (scale * (y0 + y1)) / 2];
+  const at = (around: number, altitude: number): Point => {
+    const far = scale * drawn(altitude);
+    return [x + far * Math.cos(around), y + far * Math.sin(around)];
+  };
+  const trace = (points: [number, number][], alpha: number, thick: number): void => {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = thick;
+    ctx.beginPath();
+    points.forEach(([around, altitude]) => ctx.lineTo(...at(around, altitude)));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, wide, tall);
+  ctx.fillStyle = "rgba(2,6,23,0.6)";
+  ctx.fill();
+  ctx.clip();
+  circle(ctx, "rgba(125,190,255,0.25)", x, y, scale * drawn(SPACE));
+  circle(ctx, "#1d4f91", x, y, scale);
+  ctx.strokeStyle = color;
+  // the shape it is on, faintly, and the way ahead along it
+  trace(conic, 0.4, 1);
+  trace(path, 1, 2);
+  circle(ctx, "white", ...at(0, ascent.h), 3);
+  ctx.restore();
+
+  ctx.textAlign = "center";
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.fillStyle = "#cbd5e1";
+  label(ctx, "PATH WITH THE ENGINES OFF", left + wide / 2, top + tall + 12);
+}
+
+// where the rocket widens going back from its nose, in its units: how far up, its half width there, and the half angle
+// it widens at. the escape tower's tip, the command module, the lunar module's adapter, the interstage, and the fins
+const WIDENINGS = [
+  [-25.4, 0, Math.atan(0.14 / 0.5)],
+  [-22.1, 0.1, Math.atan(0.29 / 0.7)],
+  [-20, 0.39, Math.atan(0.26 / 1.7)],
+  [-15.2, 0.65, Math.atan(0.35 / 1)],
+  [-2, 1, Math.atan(0.85 / 2.5)],
+] as const;
+
+// the air showing the rocket near and pass the speed of sound. a collar of cloud forms where it stops widening, and the air
+// expands and cools, while the air is still damp. then a shock leaves each widening, at the angle the air there gives it,
+// and leans back to the Mach angle farther out. each is worked out from the speed ahead of the rocket
+function drawShock(ctx: Ctx, speed: number, altitude: number, whole: boolean, time: number): void {
+  const damp = Math.max(0, Math.min(1, (14_000 - altitude) / 4000));
+  const vapor = damp * Math.max(0, 1 - ((speed - 1.02) / 0.25) ** 2);
+  if (vapor > 0) {
+    for (const [from, body, half, long] of [[-18.3, 0.65, 4.5, 4.5], [-14.2, 1, 5.5, 5.5]] as const) {
+      // it swells slowly, not flickering as a flame does
+      const [wide, to] = [half * (1 + 0.04 * Math.sin(time * 6 + from)), from + long];
+      const paint = ctx.createLinearGradient(0, from, 0, to + 1);
+      paint.addColorStop(0, `rgba(255,255,255,${0.85 * vapor})`);
+      paint.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = paint;
+      ctx.beginPath();
+      ctx.moveTo(-body, from);
+      ctx.lineTo(-wide, to);
+      ctx.quadraticCurveTo(0, to + 1.6, wide, to);
+      ctx.lineTo(body, from);
+      ctx.fill();
+    }
+  }
+
+  // thinner air carries a fainter one
+  const air = Math.exp(-altitude / 8500);
+  const seen = Math.min(1, (speed - 1) / 0.1) * Math.min(1, 1.6 * Math.sqrt(air));
+  // too faint to see is too faint to be worth solving for
+  if (seen < 0.05) return;
+  const far = Math.asin(1 / speed); // the Mach angle
+  WIDENINGS.forEach(([from, body, half], i) => {
+    // the fins go with the first stage
+    if (!whole && from > -9) return;
+    // only the tip of the nose is a cone to the air. the rest turn it as corners do
+    const near = i ? cornerShock(speed, half) : coneShock(speed, half);
+    // one near square to the flow stands a little ahead of its widening
+    const ahead = 1.5 * Math.max(0, near - 1.3);
+    for (const side of [-1, 1]) {
+      let [x, y] = [side * body, from - ahead];
+      const points: Point[] = [[x, y]];
+      for (let gone = 0, piece = 0.4; gone < 30; gone += piece, piece *= 1.2) {
+        const angle = far + (near - far) * Math.exp(-gone / 4);
+        [x, y] = [x + side * piece * Math.sin(angle), y + piece * Math.cos(angle)];
+        points.push([x, y]);
+      }
+      const paint = ctx.createLinearGradient(side * body, from - ahead, x, y);
+      paint.addColorStop(0, `rgba(241,245,249,${(i ? 0.6 : 0.85) * seen})`);
+      paint.addColorStop(1, "rgba(241,245,249,0)");
+      ctx.strokeStyle = paint;
+      for (const thick of [0.9, 0.22]) {
+        ctx.globalAlpha = thick > 0.5 ? 0.35 : 1;
+        ctx.lineWidth = thick;
+        ctx.beginPath();
+        points.forEach(([px, py]) => ctx.lineTo(px, py));
+        ctx.stroke();
+      }
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: number | undefined): void {
+  const stage = STAGES[ascent.stage]!;
+  const falling = ascent.vz < 0;
+  ctx.save();
+  // the pad and the first moments have nothing to coast along
+  if (ascent.h > 1000 && !ascent.crashed) drawOrbit(ctx, w, h, ascent);
+
+  const clock = Math.floor(ascent.time);
+  ctx.textAlign = "left";
+  [
+    ["ALTITUDE", `${amount(ascent.h / 1000)} km`],
+    ["CLIMB", `${amount(ascent.vz)} m/s`],
+    ["PITCH", `${Math.round((ascent.pitch * 180) / Math.PI)}°`],
+    ["MISSION TIME", `T+${String(Math.floor(clock / 60)).padStart(2, "0")}:${String(clock % 60).padStart(2, "0")}`],
+  ].forEach(([name, value], i) => reading(ctx, 16, h * 0.34 + i * 48, name!, value!, falling && name === "CLIMB" ? token("danger") : "white"));
+
+  ctx.textAlign = "right";
+  [
+    [`STAGE ${ascent.stage + 1} OF ${STAGES.length}`, stage.name],
+    ["MASS", `${amount(ascent.mass / 1000)} t`],
+    ["THRUST", `${(ascent.thrust / 1e6).toFixed(1)} MN`],
+  ].forEach(([name, value], i) => reading(ctx, w - 16, h * 0.34 + i * 48, name!, value!));
+  const left = ascent.propellant / stage.propellant;
+  box(ctx, "rgba(2,6,23,0.6)", w - 112, h * 0.34 + 148, 96, 9);
+  box(ctx, left < 0.1 ? token("danger") : token("success"), w - 112, h * 0.34 + 148, 96 * left, 9);
+
+  // sideways speed, which is what counts, against what it takes to get anywhere
+  const wide = Math.min(w * 0.7, 460);
+  const [from, y, most] = [w / 2 - wide / 2, h - 66, 12_000];
+  const along = (speed: number): number => from + wide * Math.max(0, Math.min(1, speed / most));
+  ctx.textAlign = "center";
+  ctx.fillStyle = "white";
+  ctx.font = "900 34px ui-monospace, monospace";
+  label(ctx, `${amount(ascent.vx)} m/s`, w / 2, y - 16);
+  box(ctx, "rgba(2,6,23,0.6)", from, y, wide, 10);
+  box(ctx, token("accent-500"), from, y, along(ascent.vx) - from, 10);
+  ctx.font = "11px ui-monospace, monospace";
+  for (const [speed, name] of [[ORBITAL, "ORBIT"], [TO_THE_MOON, "MOON"]] as const) {
+    box(ctx, "white", along(speed) - 1, y - 3, 2, 16);
+    ctx.fillStyle = "white";
+    label(ctx, name, along(speed), y + 26);
+  }
+  if (best !== undefined) box(ctx, token("warning"), along(best) - 1, y - 6, 2, 22);
+  ctx.fillStyle = "#cbd5e1";
+  label(ctx, "SIDEWAYS SPEED · ← → STEER · SPACE DROPS A STAGE", w / 2, h - 16);
+
+  const down = falling ? downIn(ascent, coast(ascent).falls) : undefined;
+  const sinking = down !== undefined && down < SOON && !ascent.over;
+  const warning = ascent.spent ? "PRESS SPACE TO STAGE" : sinking ? "FALLING · NOSE UP" : "";
+  if (warning && (ascent.clock * 3) % 1 < 0.65) {
+    ctx.fillStyle = token("warning");
+    ctx.font = "900 24px ui-monospace, monospace";
+    label(ctx, warning, w / 2, h * 0.24);
+  }
+  ctx.restore();
+}
+
+// what is left of a rocket that hit the ground `since` s ago
+function drawBlast(ctx: Ctx, x: number, y: number, r: number, since: number): void {
+  const bits = random("blast");
+  for (let i = 0; i < 60; i++) {
+    const [way, speed, size] = [bits() * Math.PI, 3 + bits() * 16, 0.3 + bits()];
+    const far = r * speed * Math.min(since, 1.5);
+    box(ctx, i % 3 ? "#cbd5e1" : "#475569", x + Math.cos(way) * far, y - Math.sin(way) * far + r * 9 * since * since, r * size, r * size);
+  }
+  for (const [color, size] of [[token("warning"), 9], ["#fb923c", 6], ["#fff6c2", 3]] as const) {
+    ctx.globalAlpha = Math.max(0, 1 - since / 1.2);
+    circle(ctx, color, x, y, r * size * (0.4 + since));
+  }
+  ctx.globalAlpha = 1;
+}
+
+// the climb as `ascent` has it. `best` is the speed to beat, and `ended` how long since it was over, s
+export function drawAscent(ctx: Ctx, w: number, h: number, ascent: Ascent, time: number, best?: number, ended = 0): void {
+  const since = (i: number): number | undefined => (ascent.staged[i] === undefined ? undefined : ascent.clock + ended - ascent.staged[i]);
+  const stack: Stack = { first: since(0), second: since(1), power: ascent.thrust > 0 ? 1 : 0 };
+  const view = framing(w, h, stack, ascent.clock / 1.5);
+  const { r, x, center, middle, scale } = view;
+  const lean = ascent.pitch;
+  const floor = h * 0.86 + (ascent.h / 700) * h;
+  const space = ease(ascent.h / 60_000);
+
+  // the hills fall away more slowly than the ground does, and slide by
+  drawSky(ctx, "Earth", w, h, Math.min(floor, 3 * h), { along: ascent.x / 40, up: 0 }, 0, h * 0.86);
+  ctx.globalAlpha = space;
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, w, h);
+  drawStars(ctx, w, h, -ascent.x / 2500, ascent.h / 1500);
+  ctx.globalAlpha = 1;
+  drawLimb(ctx, w, h, ascent);
+  const padX = x - (ascent.x / 700) * h;
+  if (floor < h) {
+    ctx.fillStyle = LOOKS.Earth!.soil[0];
+    ctx.fillRect(0, floor, w, h);
+    drawCountry(ctx, w, h, padX, floor, r);
+  }
+  if (floor - 30 * r < h) {
+    ctx.save();
+    ctx.translate(padX, 0);
+    ctx.scale(-1, 1);
+    drawPad(ctx, 0, floor, r, 0, time);
+    ctx.restore();
+  }
+  for (const [across, altitude, size] of CLOUDS) {
+    const y = h * 0.6 + ((ascent.h - altitude) / 1500) * h;
+    if (y < -40 || y > h + 40) continue;
+    const half = w * 0.06 * size;
+    ctx.fillStyle = "rgba(255,255,255,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(wrap(across * w - ascent.x / 20, w + 4 * half) - 2 * half, y, half, half * 0.24, 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  drawSmoke(ctx, padX, floor, r, ascent.clock < 6 ? COUNT - IGNITION + ascent.clock : 0);
+
+  // where a point of the rocket `up` its axis is on the screen
+  const along = (up: number): Point => [x - (up - middle) * scale * Math.sin(lean), center + (up - middle) * scale * Math.cos(lean)];
+  if (ascent.crashed) {
+    drawBlast(ctx, x, Math.min(floor, h * 0.75), r, ended);
+  } else {
+    // smoke behind, while there is air to hold it
+    if (ascent.thrust > 0 && space < 1) {
+      const [nozzleX, nozzleY] = along([0.9, -8.6, -14.4][ascent.stage]!);
+      for (let k = 0; k < 40; k++) {
+        const behind = (9 + k) * scale * 0.9;
+        const jitter = (((k * 0.618 + time * 3) % 1) - 0.5) * r * (1 + k * 0.2);
+        const px = nozzleX - behind * Math.sin(lean) + jitter * Math.cos(lean);
+        const py = nozzleY + behind * Math.cos(lean) + jitter * Math.sin(lean);
+        if (py < floor) circle(ctx, `rgba(226,232,240,${0.3 * (1 - k / 40) * (1 - space)})`, px, py, r * (0.8 + k * 0.1));
+      }
+    }
+    const shake = stack.power && ascent.stage === 0 ? (((time * 53) % 1) - 0.5) * r * 0.12 : 0;
+    ctx.save();
+    ctx.translate(x + shake, center);
+    ctx.rotate(lean);
+    ctx.scale(scale, scale);
+    ctx.translate(0, -middle);
+    drawRocket(ctx, stack, time);
+    // only going nose first, as its shape assumes
+    const forward = (ascent.vx - SPIN) * Math.sin(lean) + ascent.vz * Math.cos(lean);
+    if (forward > 0) drawShock(ctx, mach(ascent), ascent.h, stack.first === undefined, time);
+    ctx.restore();
+  }
+  drawAscentHud(ctx, w, h, ascent, best);
+}
+
+// `t` s into the way from the last stage, which was leaning `lean`, into orbit for the flight `day`
+export function drawArrival(ctx: Ctx, w: number, h: number, t: number, day: Course, lean: number): void {
+  const share = Math.max(0, Math.min(1, (t - 0.6) / (ARRIVAL - 0.6)));
+  // the ground is already sliding by at the speed the flight starts at, so that nothing lurches when it takes over
+  const travel = -day.start.vx * (ARRIVAL - t);
+  drawMoonSky(ctx, w, h, day, share, 12 * (ARRIVAL - t) ** 2, travel);
+  drawEarthBehind(ctx, w, h, day, t / ARRIVAL);
+  ctx.save();
+  drawMoonAhead(ctx, w, h, day, share, ease(t / 0.8), travel);
+  ctx.restore();
+
+  // the two stages long gone, so that only the third and what it carries are left
+  const stack: Stack = { first: 99, second: 99, apart: t, power: 0 };
+  const { x, center, middle, scale } = framing(w, h, stack, 1);
+  // the lander rides inside the adapter until it opens, then makes its own way
+  const [ridingX, ridingY] = [x + (19.1 + middle) * scale * Math.sin(lean), center - (19.1 + middle) * scale * Math.cos(lean)];
+  const from: Pose = { x: ridingX, y: ridingY, turn: lean, scale: 0.3 * scale };
+  const lander = (): void => drawDescent(ctx, w, h, day, from, share, t);
+  if (t < 0.6) lander();
+  ctx.save();
+  ctx.translate(x, center);
   ctx.rotate(lean);
   ctx.scale(scale, scale);
   ctx.translate(0, -middle);
-  drawRocket(ctx, t);
+  drawRocket(ctx, stack, t);
   ctx.restore();
-  if (t >= ARRIVE) lander();
+  if (t >= 0.6) lander();
 
-  // clouds of smoke roll out along the ground
-  const smoke = random("smoke");
-  for (let i = 0; boosting && i < 90; i++) {
-    const [phase, out, lift] = [smoke(), smoke() * 2 - 1, smoke()];
-    const age = (burning * 1.1 + phase) % 1;
-    const radius = r * (0.7 + age * 2.8) * Math.min(1, burning);
-    puff(padX + out * (3 + age * 24) * r, floor - r * (0.5 + 4 * age * lift), radius, 0.6 * (1 - age));
-  }
-
-  drawTitle(ctx, w, h, t);
+  ctx.textAlign = "center";
   ctx.fillStyle = "white";
-  ctx.font = "900 48px sans-serif";
-  if (t < COUNT) ctx.fillText(String(3 - Math.floor((t / COUNT) * 3)), x, h * 0.28);
-  ctx.globalAlpha = 1 - ease(t - LAUNCH + 1.5);
+  ctx.globalAlpha = 1 - ease(t - ARRIVAL + 1.5);
   ctx.font = "13px ui-monospace, monospace";
-  ctx.fillText("Press any key to skip", x, h - 24);
+  ctx.fillText("Press Enter to skip", w / 2, h - 24);
+  // out of black
+  ctx.globalAlpha = 1 - ease(t / 0.4);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, w, h);
   ctx.globalAlpha = 1;
   ctx.textAlign = "left";
 }

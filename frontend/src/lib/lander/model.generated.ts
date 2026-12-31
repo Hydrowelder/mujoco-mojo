@@ -5,8 +5,9 @@
 // ============================================================
 
 export const STEP = 0.004; // s
-export const SPAN = 200; // the world runs from -SPAN to SPAN, m
-export const SAMPLES = 201; // ground heights across the world
+export const SPAN = 1200; // every world goes round, repeating every 2 * SPAN, m
+export const EDGE = 1220; // its ground runs from -EDGE to EDGE, m
+export const SAMPLES = 1221; // ground heights from -EDGE to EDGE
 export const RELIEF = 60; // tallest ground, m
 export const HALF = { width: 0.9, height: 1.1 }; // of the hull, m
 export const REST = 2; // from the lander's middle down to the soles of its feet, m
@@ -19,13 +20,13 @@ export const MJCF = `<?xml version="1.0" ?>
     <flag/>
   </option>
   <asset>
-    <hfield name="ground" nrow="2" ncol="201" size="200 5 60 1"/>
+    <hfield name="ground" nrow="2" ncol="1221" size="1220 5 60 1"/>
   </asset>
   <worldbody>
     <geom name="ground" type="hfield" condim="3" pos="0 0 0" quat="1 0 0 0" hfield="ground"/>
     <body name="lander" pos="0 0 0" quat="1 0 0 0">
-      <joint name="x" type="slide" pos="0 0 0" axis="1 0 0" range="-197 197"/>
-      <joint name="z" type="slide" pos="0 0 0" range="-10 150"/>
+      <joint name="x" type="slide" pos="0 0 0" axis="1 0 0"/>
+      <joint name="z" type="slide" pos="0 0 0" range="-10 600"/>
       <joint name="pitch" pos="0 0 0" axis="0 1 0"/>
       <geom name="hull" type="box" condim="3" size="0.9 0.8 1.1" mass="900.0" pos="0 0 0" quat="1 0 0 0"/>
       <geom name="left" type="sphere" condim="3" size="0.25" mass="50.0" pos="-1.3 0.0 -1.75" quat="1 0 0 0"/>
@@ -64,7 +65,7 @@ export const WRECK_MJCF = `<?xml version="1.0" ?>
   </default>
   <asset>
     <mesh name="piece" vertex="0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0"/>
-    <hfield name="ground" nrow="2" ncol="201" size="200 5 60 1"/>
+    <hfield name="ground" nrow="2" ncol="1221" size="1220 5 60 1"/>
   </asset>
   <worldbody>
     <geom name="ground" type="hfield" contype="3" hfield="ground"/>
