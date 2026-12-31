@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CDN } from "../../generated/cdn.generated";
+
 // a script tag the loader made, which a test settles by hand
 type Tag = EventTarget & { src: string; integrity?: string; remove(): void };
 
@@ -38,12 +40,12 @@ const tagAdded = () => vi.waitFor(() => expect(head).toHaveLength(1));
 
 describe("loadMathJax", () => {
   it("configures MathJax before its script runs, and waits for it to start", async () => {
-    const { loadMathJax, MATHJAX_SCRIPT, MATHJAX_INTEGRITY } = await freshLoader();
+    const { loadMathJax } = await freshLoader();
     let done = false;
     const loading = loadMathJax().then(() => (done = true));
     await tagAdded();
 
-    expect(head.map((t) => [t.src, t.integrity])).toEqual([[MATHJAX_SCRIPT, MATHJAX_INTEGRITY]]);
+    expect(head.map((t) => [t.src, t.integrity])).toEqual([[CDN.mathjax.url, CDN.mathjax.files["tex-svg.js"]]]);
     expect(page.MathJax).toEqual({
       startup: { typeset: false },
       tex: { packages: { "[-]": ["require", "autoload"] } },
@@ -82,9 +84,12 @@ describe("loadMathJax", () => {
     expect("MathJax" in page).toBe(false);
   });
 
-  it("names the version and the hash of the file it takes from the CDN", async () => {
-    const { MATHJAX_SCRIPT, MATHJAX_INTEGRITY } = await freshLoader();
-    expect(MATHJAX_SCRIPT).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/mathjax@\d+\.\d+\.\d+\//);
-    expect(MATHJAX_INTEGRITY).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+  it("takes the file from the address the settings give", async () => {
+    Object.assign(page, { __mojoCdn: { mathjax_url: "https://mirror.example/tex.js" } });
+    const { loadMathJax } = await freshLoader();
+    void loadMathJax();
+    await tagAdded();
+
+    expect(head[0]!.src).toBe("https://mirror.example/tex.js");
   });
 });

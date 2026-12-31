@@ -1,14 +1,10 @@
-// MathJax, which plotly needs to draw math (KaTeX makes no SVG), fetched from the jsDelivr CDN the first time there
-// is some. it is 2 MB and only typesets math, which shows as typed without it
+// MathJax, which plotly needs to draw math (KaTeX makes no SVG), fetched from a CDN the first time there is some.
+// it is 2 MB and only typesets math, which shows as typed without it
 
 import { cdnScript } from "../../shared/loading/cdn";
 import { fetchedOnce } from "../../shared/loading/fetched-once";
 
-// to move to another version, change both, as in mermaid-loader.ts. this build holds its own glyphs
-export const MATHJAX_SCRIPT = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js";
-export const MATHJAX_INTEGRITY = "sha384-KKWa9jJ1MZvssLeOoXG6FiOAZfAgmzsIIfw8BXwI9+kYm0lPCbC6yTQPBC00F1/L";
-
-const script = cdnScript(MATHJAX_SCRIPT, MATHJAX_INTEGRITY);
+const script = cdnScript("mathjax");
 
 export const loadMathJax = fetchedOnce(async () => {
   // asked first, so a plot is not left waiting on a network that never answers

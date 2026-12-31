@@ -2,6 +2,7 @@
 
 import confetti from "canvas-confetti";
 
+import { CDN } from "../generated/cdn.generated";
 import { startSound, tension, type Sound } from "./audio";
 import { CRAFT, drawLander } from "./craft";
 import { drawHud } from "./hud";
@@ -155,7 +156,7 @@ export function openLander(speaker: Speaker): void {
     if (!mujoco) {
       say(
         unreachable
-          ? `<p class="font-black">No signal</p><p class="mt-2 text-sm text-slate-300">MuJoCo comes from a CDN, which could not be reached. Press ${cap("R")} to try again.</p>`
+          ? `<p class="font-black">No signal</p><p class="mt-2 text-sm text-slate-300">MuJoCo ${CDN.mujoco.version} comes from a CDN, and could not be loaded. Press ${cap("R")} to try again.</p>`
           : `<p class="text-sm">Acquiring signal...</p>`,
       );
       return;

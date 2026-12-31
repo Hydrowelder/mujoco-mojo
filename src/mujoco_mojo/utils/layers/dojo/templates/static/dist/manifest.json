@@ -159,6 +159,7 @@
     "isDynamicEntry": true,
     "imports": [
       "_confetti.module.js",
+      "_cdn.js",
       "_theme-colors.js",
       "_preload-helper.js"
     ]

@@ -201,7 +201,7 @@
                        :aria-label="{{ field_expr }}.title"
                        @input="$store.dojo.updateField({{ field_expr }}.path, $event.target.value)"
                        :disabled="!$store.dojo.settingsIsLocalhost"
-                       placeholder="URL or file path"
+                       :placeholder="{{ field_expr }}.acceptsPath ? 'URL or file path' : 'URL'"
                        class="input-text min-w-0 flex-1" />
                 <a x-show="{{ field_expr }}.isUrl"
                    :href="{{ field_expr }}.value"
@@ -601,8 +601,8 @@
                         </div>
                     </template>
 
-                    <!-- text -->
-                    <template x-if="field.widget === 'text'">
+                    <!-- text, and a row's URL, which has no room for the link -->
+                    <template x-if="field.widget === 'text' || field.widget === 'url'">
                         <input type="text"
                                :value="field.value"
                                :aria-label="field.title"

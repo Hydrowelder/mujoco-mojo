@@ -174,6 +174,8 @@ declare global {
     // whether this page shows the quick tours' demo job, and the cookie that asks for it (base.html)
     __mojoOnDemo?: boolean;
     __mojoDemoCookie?: string;
+    // the `cdn` settings (base.html)
+    __mojoCdn?: { mermaid_url?: string; mathjax_url?: string; mujoco_url?: string };
     // set by the script lib/shared/markdown/mermaid-loader.ts fetches. only what the Dojo calls
     mermaid?: {
       initialize(config: object): void;

@@ -75,6 +75,8 @@ export interface SettingsField {
   // (computed from the real validated HttpUrl/Path object - see
   // routers/settings.py) and recomputed client-side as the user types.
   isUrl: boolean;
+  // for a "url" field that may hold a file path instead
+  acceptsPath?: boolean;
   // for a "secret" field only: the masked placeholder as loaded from the
   // last GET, resent verbatim on save when the user leaves the (blanked)
   // input untouched, so the backend's masked-value check preserves the
@@ -300,6 +302,7 @@ interface LeafDescription {
   minimum?: number;
   maximum?: number;
   percent?: boolean;
+  acceptsPath?: boolean;
   enumOptions?: string[];
   enumDescriptions?: Record<string, string>;
 }
@@ -322,7 +325,7 @@ function describeLeaf(node: SettingsSchemaNode): LeafDescription {
   const nullable = nonNull.length !== branches.length;
   const primary = nonNull[0] ?? node;
 
-  if (nonNull.some((b) => b.format === "uri")) return { widget: "url", nullable };
+  if (nonNull.some((b) => b.format === "uri")) return { widget: "url", nullable, acceptsPath: nonNull.some((b) => b.format === "path") };
   if (primary.type === "integer" || primary.type === "number") {
     const minimum = primary.minimum ?? node.minimum;
     const maximum = primary.maximum ?? node.maximum;
@@ -359,7 +362,7 @@ function buildField(
   valueMeta: Record<string, SettingsValueMetaEntry>,
 ): SettingsField {
   const node = resolveRef(schema, rawNode);
-  const { widget, nullable, minimum, maximum, percent, enumOptions, enumDescriptions } = describeLeaf(node);
+  const { widget, nullable, minimum, maximum, percent, acceptsPath, enumOptions, enumDescriptions } = describeLeaf(node);
   const isSecret = widget === "secret";
   const asShown = (v: unknown): unknown => (percent && typeof v === "number" ? toPercent(v) : v);
   const rawValue = asShown(value) as string | number | boolean | null | undefined;
@@ -379,6 +382,7 @@ function buildField(
     percent,
     nullable,
     isUrl: widget === "url" ? !!valueMeta[path]?.is_url : false,
+    acceptsPath,
     secretOriginal: isSecret ? String(rawValue ?? "") : undefined,
   };
 }

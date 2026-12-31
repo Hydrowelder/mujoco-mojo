@@ -133,9 +133,9 @@ def test_a_saved_shared_base_url_is_silent_when_nothing_needs_it() -> None:
         }
     )
 
-    assert [entry.base_url for entry in settings.models] == [
+    assert [str(entry.base_url or "") for entry in settings.models] == [
         "http://own.example/v1",
-        None,
+        "",
     ]
 
 

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CDN } from "../../generated/cdn.generated";
 import { showDiagram } from "./mermaid";
-import { canDrawDiagrams, MERMAID_INTEGRITY, MERMAID_SCRIPT } from "./mermaid-loader";
+import { canDrawDiagrams } from "./mermaid-loader";
 
 vi.mock("../../shell/theme-colors", () => ({ themeColor: () => "#000000" }));
 // no script is fetched here: each test sets what it would have set
@@ -35,12 +36,7 @@ describe("canDrawDiagrams", () => {
 
     window.mermaid = { initialize: () => {}, render: () => Promise.reject(new Error("unused")) };
     expect(await canDrawDiagrams()).toBe(true);
-    expect(fetchIt.mock.calls.map((call) => call[0] as string)).toEqual(["/mojo-libraries/mermaid.min.js", MERMAID_SCRIPT]);
-  });
-
-  it("names the version and the hash of the file it takes from the CDN", () => {
-    expect(MERMAID_SCRIPT).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@\d+\.\d+\.\d+\//);
-    expect(MERMAID_INTEGRITY).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+    expect(fetchIt.mock.calls.map((call) => call[0] as string)).toEqual(["/mojo-libraries/mermaid/mermaid.min.js", CDN.mermaid.url]);
   });
 });
 

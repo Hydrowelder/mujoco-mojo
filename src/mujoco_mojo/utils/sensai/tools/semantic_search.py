@@ -364,7 +364,7 @@ def _source(model: SearchModel) -> _Source:
             if not served.model_name:
                 msg = "sensai.search_provider.model_name is not set."
                 raise ValueError(msg)
-            parts = [served.provider, served.model_name, served.base_url or ""]
+            parts = [served.provider, served.model_name, str(served.base_url or "")]
             return _Source(
                 "\0".join([model, *parts, served.passage_prefix]),
                 _prefixed(served.query_prefix, _QUERY),
@@ -439,7 +439,8 @@ def _request_loop() -> asyncio.AbstractEventLoop:
 
 def _provider_embedder(served: SearchProvider) -> Embed:
     model = served.provider.build_embedding_model(
-        served.model_name, base_url=served.base_url
+        served.model_name,
+        base_url=str(served.base_url) if served.base_url else None,
     )
 
     def embed(texts: Sequence[str], kind: Kind) -> np.ndarray:

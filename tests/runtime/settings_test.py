@@ -9,12 +9,16 @@ from pydantic import BaseModel, Field, HttpUrl, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict, TomlConfigSettingsSource
 
 from mujoco_mojo.settings import (
+    CdnSettings,
     DojoSettings,
     GeneralSettings,
     MujocoMojoSettings,
+    SearchProvider,
+    SensAIModelEntry,
     VisualizationSettings,
     move_sensai_settings,
 )
+from mujoco_mojo.typing import ModelProvider
 from mujoco_mojo.utils.layers.dojo.routers.settings import (
     _dojo_settings_schema,
     _settings_payload,
@@ -875,3 +879,43 @@ class TestSensAISettingsMovedOutOfDojo:
         move_sensai_settings(data, old_wins=old_wins)
 
         assert data == {"sensai": {"max_requests": expected, "enabled": True}}
+
+
+class TestUrls:
+    def test_a_cdn_address_left_at_mojos_own_is_not_written(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A written default would hold an upgraded Mojo to the old version's address, which its new hashes refuse."""
+        toml_path = tmp_path / "settings.toml"
+        monkeypatch.setattr("mujoco_mojo.settings.GLOBAL_SETTINGS_FILE", toml_path)
+        _isolate_project_settings(monkeypatch, tmp_path)
+
+        MujocoMojoSettings().save(tmp_path)
+
+        assert "cdn" not in tomllib.loads(toml_path.read_text(encoding="utf-8"))
+
+    def test_an_address_set_back_to_mojos_own_leaves_the_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        toml_path = tmp_path / "settings.toml"
+        monkeypatch.setattr("mujoco_mojo.settings.GLOBAL_SETTINGS_FILE", toml_path)
+        _isolate_project_settings(monkeypatch, tmp_path)
+        mirror = "https://mirror.example/mermaid.min.js"
+        MujocoMojoSettings(cdn=CdnSettings(mermaid_url=HttpUrl(mirror))).save(tmp_path)
+        assert str(MujocoMojoSettings().cdn.mermaid_url) == mirror
+
+        MujocoMojoSettings.defaults().save(tmp_path)
+
+        assert MujocoMojoSettings().cdn == CdnSettings()
+
+    def test_an_emptied_cdn_address_is_mojos_own(self) -> None:
+        assert CdnSettings.model_validate({"mujoco_url": " "}) == CdnSettings()
+
+    @pytest.mark.parametrize("model", [SensAIModelEntry, SearchProvider])
+    def test_a_base_url_has_to_be_a_web_address(self, model: type[BaseModel]) -> None:
+        entry = {"provider": ModelProvider.OLLAMA, "model_name": "m"}
+
+        with pytest.raises(ValidationError, match="URL"):
+            model.model_validate({**entry, "base_url": "localhost:11434/v1"})
+        blank = model.model_validate({**entry, "base_url": ""})
+        assert blank == model.model_validate(entry)

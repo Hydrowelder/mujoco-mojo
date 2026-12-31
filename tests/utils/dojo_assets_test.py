@@ -10,6 +10,7 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.testclient import TestClient
 
+from mujoco_mojo.cdn import CDN_LIBRARIES, MATHJAX, MERMAID, MUJOCO_WASM
 from mujoco_mojo.meta import DOCS_ASSETS_DIR
 from mujoco_mojo.utils.layers.dojo import shared
 from mujoco_mojo.utils.layers.dojo.main import dojo_app
@@ -54,25 +55,51 @@ def test_the_users_copies_of_the_cdn_libraries_are_served(
 ) -> None:
     monkeypatch.setenv("MUJOCO_MOJO_DOJO__LIBRARY_FOLDER", str(tmp_path))
     client = TestClient(Starlette(routes=[Mount("/lib", shared.libraries)]))
-    (tmp_path / "tex-svg.js").write_text("math")
-    (tmp_path / "other.js").write_text("private")
+    for name, text in {"mathjax": "math", "mujoco": "physics"}.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "other.js").write_text("private")
+        file = "tex-svg.js" if name == "mathjax" else "mujoco.wasm"
+        (tmp_path / name / file).write_text(text)
+    (tmp_path / "tex-svg.js").write_text("loose")
 
-    assert client.get("/lib/tex-svg.js").text == "math"
-    assert client.head("/lib/tex-svg.js").status_code == 200
-    assert client.get("/lib/mermaid.min.js").status_code == 404
-    assert client.get("/lib/other.js").status_code == 404
+    assert client.get("/lib/mathjax/tex-svg.js").text == "math"
+    assert client.head("/lib/mathjax/tex-svg.js").status_code == 200
+    assert client.get("/lib/mujoco/mujoco.wasm").text == "physics"
+    assert client.get("/lib/mermaid/mermaid.min.js").status_code == 404
+    assert client.get("/lib/mathjax/other.js").status_code == 404
+    assert client.get("/lib/tex-svg.js").status_code == 404
 
 
-def test_the_library_names_and_addresses_match_the_frontend() -> None:
-    lib = shared.FRONTEND_DIR / "src" / "lib"
+def test_the_frontend_has_the_same_cdn_libraries() -> None:
+    """A change to `cdn.py` reaches the browser only once `python scripts/gen_ts_models.py` has been run, so this fails until it has."""
+    text = (shared.FRONTEND_DIR / "src/lib/generated/cdn.generated.ts").read_text()
+    generated = json.loads(text.split("export const CDN = ")[1].split(" as const;")[0])
+
+    assert generated == {
+        name: library.model_dump() for name, library in CDN_LIBRARIES.items()
+    }
+
+
+def test_the_guide_downloads_the_files_the_frontend_runs() -> None:
     guide = (DOCS_DIR / "user-guides" / "features" / "dojo" / "dojo.md").read_text()
-    addresses = [
-        re.findall(r'_SCRIPT = "(https://[^"]+)"', (lib / name).read_text())[0]
-        for name in ("plot/text/mathjax-loader.ts", "shared/markdown/mermaid-loader.ts")
-    ]
 
-    assert {url.rsplit("/", 1)[1] for url in addresses} == shared.LIBRARY_FILES
-    assert all(url in guide for url in addresses)
+    for library in (MERMAID, MATHJAX):
+        assert library.url in guide
+        assert f"{library.title} {library.version}" in guide
+    assert all(MUJOCO_WASM.url + file in guide for file in MUJOCO_WASM.files)
+    assert all(f"-o {path} " in guide for path in shared.LIBRARY_FILES)
+
+
+def test_every_page_hands_the_browser_the_cdn_addresses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MUJOCO_MOJO_CDN__MERMAID_URL", "https://mirror.example/m.js")
+    addresses = shared.template_globals["cdn_addresses"]()
+
+    assert addresses["mermaid_url"] == "https://mirror.example/m.js"
+    assert addresses["mathjax_url"] == MATHJAX.url
+    assert addresses["mujoco_url"] == MUJOCO_WASM.url
+    assert "window.__mojoCdn" in (TEMPLATES_DIR / "base.html").read_text()
 
 
 def test_every_asset_a_template_asks_for_is_an_entry() -> None:

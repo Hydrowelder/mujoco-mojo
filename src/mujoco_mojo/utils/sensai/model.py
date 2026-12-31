@@ -30,7 +30,10 @@ def build_fallback_model() -> FallbackModel:
         raise ValueError(msg)
 
     models = [
-        entry.provider.build_model(entry.model_name, base_url=entry.base_url)
+        entry.provider.build_model(
+            entry.model_name,
+            base_url=str(entry.base_url) if entry.base_url else None,
+        )
         for entry in settings.models
     ]
 

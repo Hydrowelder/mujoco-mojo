@@ -1,2 +1,2 @@
-import{t as e}from"./cdn.js";import{n as t}from"./preload-helper.js";var n=e(`https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js`,`sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO`),r=t(()=>n.add());async function i(){if(window.mermaid)return!0;try{return await n.reach(),!0}catch{return!1}}export{i as canDrawDiagrams,r as loadMermaid};
+import{n as e}from"./cdn.js";import{n as t}from"./preload-helper.js";var n=e(`mermaid`),r=t(()=>n.add());async function i(){if(window.mermaid)return!0;try{return await n.reach(),!0}catch{return!1}}export{i as canDrawDiagrams,r as loadMermaid};
 //# sourceMappingURL=mermaid-loader.js.map

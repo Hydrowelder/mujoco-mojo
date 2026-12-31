@@ -63,6 +63,7 @@
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 - Added gravity to Dojo
+- A `cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from
 
 ### Changed
 
@@ -95,6 +96,7 @@
     - Clearance lines, traces, and load arrows are only worked out on the steps that draw them
     - Loads, telemetry requests, and the joint and actuator runtime accessors are up to twice as fast per step, and `SignalManager.post_many` and `post_vector` post a group of columns in one call
 - The downloads are smaller: the wheel no longer carries the Dojo's TypeScript sources and tests, nor the source archive the docs' images and videos
+- A SensAI `base_url` must be a full web address, starting with `http://` or `https://`
 - A locally built docs site loads its images from the jsDelivr CDN, so browsers keep them instead of asking GitHub again after five minutes
 - Derivative and Integral, in filters and the Signal Lab, use central differences and the trapezoidal rule, a derivative against a signal that is standing still is missing there, and an integral adds nothing across a gap, so results differ slightly
 

@@ -8,6 +8,7 @@ Writes:
     frontend/src/lib/generated/plot-config.generated.ts (from plot_config.py: the models and PLOT_COLORS)
     frontend/src/lib/generated/column-metadata.generated.ts (from signal_metadata.py's ColumnMetadata)
     frontend/src/lib/generated/catalog.generated.ts (from lab_graph.py's editor_catalog)
+    frontend/src/lib/generated/cdn.generated.ts (from cdn.py's CDN_LIBRARIES)
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ ROOT = Path(__file__).parent.parent
 TS_OUT = ROOT / "frontend/src/lib/generated/plot-config.generated.ts"
 TS_COLUMN_METADATA_OUT = TS_OUT.with_name("column-metadata.generated.ts")
 TS_LAB_CATALOG_OUT = TS_OUT.with_name("catalog.generated.ts")
+TS_CDN_OUT = TS_OUT.with_name("cdn.generated.ts")
 
 # ---------------------------------------------------------------------------
 # JSON Schema → TypeScript converter
@@ -281,6 +283,29 @@ def main() -> None:
 
     write_column_metadata_types()
     write_lab_catalog()
+    write_cdn_libraries()
+
+
+def write_cdn_libraries() -> None:
+    """Emit the pinned CDN libraries the frontend fetches."""
+    from mujoco_mojo.cdn import CDN_LIBRARIES
+
+    header = textwrap.dedent("""\
+        // ============================================================
+        // AUTO-GENERATED - do not edit manually.
+        // Source: src/mujoco_mojo/cdn.py
+        // Regenerate: python scripts/gen_ts_models.py
+        // ============================================================
+
+    """)
+    body = json.dumps(
+        {name: library.model_dump() for name, library in CDN_LIBRARIES.items()},
+        indent=2,
+    )
+    TS_CDN_OUT.write_text(
+        f"{header}export const CDN = {body} as const;\n", encoding="utf-8"
+    )
+    print(f"Written → {TS_CDN_OUT.relative_to(ROOT)}")
 
 
 def write_lab_catalog() -> None:
