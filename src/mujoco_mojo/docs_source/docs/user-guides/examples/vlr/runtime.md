@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Runtime Behavior
 
 !!! abstract
@@ -130,6 +136,10 @@ if __name__ == "__main__":
 ??? example "All Code"
 
     ``` python
+    # SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+    #
+    # SPDX-License-Identifier: Apache-2.0
+
     """Example: a vertically landed rocket (VLR) with spring-damped landing gear.
 
     The rocket body free-falls from `Inputs.STARTING_HEIGHT`, then its four legs

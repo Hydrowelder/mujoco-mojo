@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Optimization
 
 !!! abstract
@@ -192,6 +198,10 @@ To save plots as files, a project from [`mujoco-mojo init --optimizer`](../../wo
 ??? example "Example: Full Optimization Script"
 
     ``` python
+    # SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+    #
+    # SPDX-License-Identifier: Apache-2.0
+
     """Optimizing the springs that push two boxes apart."""
 
     from pathlib import Path

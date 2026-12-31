@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Tennis Racket Theorem
 
 !!! abstract
@@ -291,6 +297,10 @@ if __name__ == "__main__":
 ??? example "All Code"
 
     ``` python
+    # SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+    #
+    # SPDX-License-Identifier: Apache-2.0
+
     """Example: a racket spun about its middle axis, which flips over and over, as the [tennis racket theorem](https://en.wikipedia.org/wiki/Tennis_racket_theorem) says it should."""
 
     from pathlib import Path

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # About
 
 **MuJoCo Mojo**[^1] was developed by David Gable to add additional analytical capability to the [MuJoCo](https://mujoco.org/){target:"\_blank"} physics engine. More of David Gable's work is on [the author's website](https://www.david-gable.com/){target:"\_blank"}.
@@ -14,7 +20,10 @@ The source code is on [GitHub](https://github.com/Hydrowelder/mujoco-mojo){targe
 
 ## License
 
-MuJoCo Mojo is released under the [Apache License 2.0](https://github.com/Hydrowelder/mujoco-mojo/blob/master/LICENSE){target:"\_blank"}.
+MuJoCo Mojo is released under the [Apache License 2.0](https://github.com/Hydrowelder/mujoco-mojo/blob/master/LICENSE){target:"\_blank"}. Some of its contents belong to others:
+
+- The descriptions of the MJCF elements and attributes, in the docstrings of `mujoco_mojo.mjcf`, come from MuJoCo's [XML reference](https://mujoco.readthedocs.io/en/stable/XMLreference.html){target:"\_blank"}, Copyright 2021 DeepMind Technologies Limited, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/){target:"\_blank"}. They are converted to Markdown and American spelling, and Mojo adds notes of its own.
+- The teapot mesh and its pictures are a Modified [Utah Teapot](https://graphics.cs.utah.edu/teapot/){target:"\_blank"}, the historic model developed at the University of Utah.
 
 ## How to cite
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // GRAVITY, the Dojo's lander game, opens over the page from the link that ends the Vertically Landed Rocket example. the game is built from the Dojo's frontend into javascripts/gravity/, and none of it loads until the link is pressed
 (() => {
     const here = new URL(".", document.currentScript?.src ?? location.href);

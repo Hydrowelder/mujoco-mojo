@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 site_name: MuJoCo Mojo
 site_url: https://hydrowelder.github.io/mujoco-mojo/
 copyright: <a href="https://www.david-gable.com">Copyright &copy; <span class="copyright-year">2026</span> David Gable</a>

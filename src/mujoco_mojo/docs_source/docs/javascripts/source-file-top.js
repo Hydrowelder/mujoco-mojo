@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // moves the line with a page's last-updated time and authors from the end of the page to just under its title. the theme draws it after the page content, and a page's title is its first h1. a page the git plugins skip (the home page) has nothing to show in it, so the empty line is removed, and so is the contributors part of a generated page (the API reference), which has no git history to name anyone from
 
 const moveSourceFileUp = () => {

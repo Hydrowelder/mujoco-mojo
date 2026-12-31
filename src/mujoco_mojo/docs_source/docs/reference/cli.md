@@ -1,5 +1,11 @@
 <!-- Written by scripts/gen_cli_reference.py from the command line itself. Do not edit it by hand: change the command and run the script. -->
 
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Command Line Reference
 
 Every `mujoco-mojo` command with its arguments and options. Add `--help` to any command to see the same in your terminal.
