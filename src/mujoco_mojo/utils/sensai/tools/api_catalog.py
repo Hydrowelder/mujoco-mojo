@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Finding the Python classes and functions of the installed `mujoco_mojo`, and of the `stochas` names it re-exports, for the docs agent SensAI answers "how do I use Mojo" with.
 
 Nothing extra ships for this. The installed source and its docstrings are what the docs site's API reference is written from, and griffe, which mkdocstrings reads them with and pydantic-ai depends on, reads them here without running them. So SensAI reads the version that is installed, including what no guide covers, such as the `mjcf` model elements the site's reference leaves out.

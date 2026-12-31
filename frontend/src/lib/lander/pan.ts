@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the way from one level to another, as if flown there: what stands in the old one falls behind, the ground takes the
 // shape and color of the new world's on the way, and the sky turns into its sky
 

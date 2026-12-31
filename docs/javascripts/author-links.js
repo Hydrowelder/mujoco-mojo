@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // shows each author named in a page's footer as their GitHub avatar, linked to their profile, with the name as a tooltip below it. the git-authors plugin writes the names as plain text (its own link is a mailto: to the commit email, which the config turns off), so this replaces the ones listed here and leaves any other name as it is
 const AUTHORS = {
     "David Gable": {

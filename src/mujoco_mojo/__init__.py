@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """mujoco_mojo is a collection of Python objects built to make working with MuJoCo via Python easier.
 
 It provides vast bindings for all MJCF XML schema objects, tools to convert to XML, run MuJoCo simulations, and more.

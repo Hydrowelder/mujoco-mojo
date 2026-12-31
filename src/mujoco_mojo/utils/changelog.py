@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Parses mujoco-mojo's `CHANGELOG.md` into structured version entries, for Dojo's "What's Changed" footer button and for `scripts/verify_changelog_by_tag.py`'s pre-push check - one parser, so the two can't drift apart.
 
 Whether a newer release exists is asked of PyPI. The notes are the changelog that ships inside the package, so nothing else is fetched unless there is a newer release, and then only its changelog. `load_changelog` never raises over the network: it says in its `status` what it could not reach.

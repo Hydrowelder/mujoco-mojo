@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // reads Dojo's design tokens (theme.css) at runtime, resolving each
 // `--color-*` custom property to a plain hex string. Canvas/SVG consumers
 // (Plotly, canvas drawing, raw style strings) can't parse `var(--color-x)`

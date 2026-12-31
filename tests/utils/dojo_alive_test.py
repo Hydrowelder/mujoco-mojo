@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The page's connection check asks the Dojo a question it can answer at once, and not the one that reads every trial."""
 
 from collections.abc import Iterator

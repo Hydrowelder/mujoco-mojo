@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a read-only CodeMirror view of a code block in a SensAI reply, colored by the language its fence names. sensai.ts
 // imports this module on first use, so CodeMirror only loads once a reply has code
 

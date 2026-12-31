@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { fetchWithRetry, fetchWithTimeout } from "./fetch-timeout";

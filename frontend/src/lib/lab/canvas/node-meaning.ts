@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Add Node picker's "RAG search" section: the nodes whose descriptions the search model finds for what is typed
 // (utils/sensai/tools/node_search.py), after the ones the box's own search finds. the server only embeds Mojo's
 // own node texts, so there is nothing to register: the first ask starts it, and it is asked again while that is going on

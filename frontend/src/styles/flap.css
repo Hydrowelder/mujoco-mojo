@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* a digit that has just changed turns into place like a flap of a split-flap board.
    The Monitor's stat cards key each character by its place and value, so a digit that
    changes is a new element, which runs this once, and a digit that stayed is not touched */

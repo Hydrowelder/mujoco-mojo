@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from "vitest";
 
 import { COPY_TIP, NEEDS_NAME_TIP, copyScriptTip, labScriptUrl, refusalMessage } from "./script";

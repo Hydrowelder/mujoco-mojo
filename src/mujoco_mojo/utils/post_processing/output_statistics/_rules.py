@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The rules of thumb: a table of each one's formula, and a plot of what it says against what was measured."""
 
 from __future__ import annotations

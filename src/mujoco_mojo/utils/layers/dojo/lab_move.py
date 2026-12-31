@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Moving saved labs between folders.
 
 A lab's name is how others refer to it: the `Lab/<name>/<output>` signals it makes, and the templates other labs hold. Moving one renames it, so what refers to it in the saved labs and profiles is renamed with it.

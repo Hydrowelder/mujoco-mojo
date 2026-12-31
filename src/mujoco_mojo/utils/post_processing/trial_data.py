@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Everything a trial saved, read into one `TrialData`, so a `post_process.py` does not read each file itself. It imports nothing of Trendify, so reading a trial stays light."""
 
 from __future__ import annotations

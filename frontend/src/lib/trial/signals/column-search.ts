@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the column pickers' search box and quick-filter chips. a search string looks
 // like `path/to/thing:suffix`: the part before the first `:` is a "/"-delimited
 // path whose levels may each be a `(a|b)` choice, and the part after is a

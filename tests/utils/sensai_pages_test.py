@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI knows which Dojo page a message was sent from, so a question about "this page" can be answered."""
 
 import pytest

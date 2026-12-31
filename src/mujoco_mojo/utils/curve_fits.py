@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Least squares fits of curves to pairs of numbers, which the Mosaic overlays on a correlation's plot, and of surfaces over inputs, which it ranks groups of inputs by and draws a pair's trade-off from. A curve can be held to a point that physics fixes.
 
 Every fit minimizes the squared error of the numbers as they are, not of their logarithms, so R² compares across kinds of curve. R² is taken about the mean even for a curve held to a point, so a point the data disagrees with shows as a low or negative R².

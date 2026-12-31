@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Dojo page a chat message was sent from, and what the agents are told about it, so that a question about "this page" can be answered."""
 
 from pydantic import BaseModel, ConfigDict

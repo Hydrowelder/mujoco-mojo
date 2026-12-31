@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // plays a tour: dims the page, rings one control at a time and waits for the user to
 // click it. no step is ever done for them, though a quick tour puts away what an earlier one opened
 

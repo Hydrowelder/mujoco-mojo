@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the trial viewer's media player: which files can be scrubbed, the playback
 // line and frame markers drawn over the plot, and the floating miniplayer.
 // moved out of trial-viewer.ts so the decisions and the maths can be tested

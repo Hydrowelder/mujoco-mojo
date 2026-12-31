@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The lander's model, which `scripts/gen_lander_model.py` writes for the frontend."""
 
 import importlib

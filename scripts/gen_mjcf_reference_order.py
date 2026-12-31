@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writes `src/mujoco_mojo/mjcf/reference_order.py`, the order in which MuJoCo's XML reference lists the attributes of each element and the child elements of each parent. `XMLModel.to_xml` writes both in that order.
 
 The order comes from `XMLreference.rst` as it ships inside the installed `mujoco` package. Attributes are read by the same parser as `check_mjcf_spec_coverage.py`, so elements the reference documents under one name (the `joint` of a body, of a tendon and of an equality) share one list, in the order each attribute first appears. A parent's children are the elements whose header names it, such as `body/geom`.
@@ -31,6 +35,18 @@ OUTPUT = (
     / "reference_order.py"
 )
 LINE_LENGTH = 88
+
+# REUSE-IgnoreStart
+# the header of the generated module, whose names and order are MuJoCo's
+SPDX_HEADER = """\
+# SPDX-FileCopyrightText: 2021 DeepMind Technologies Limited
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: CC-BY-4.0
+
+"""
+# REUSE-IgnoreEnd
 
 # the reference documents what is inside the worldbody under the body element
 CHILD_ALIASES = {"worldbody": "body"}
@@ -82,7 +98,7 @@ def render(reference: Path) -> str:
     for parent, names in children_by_parent(text).items():
         lines += _entry(parent, names)
     lines.append("}")
-    return "\n".join(lines) + "\n"
+    return SPDX_HEADER + "\n".join(lines) + "\n"
 
 
 def main() -> None:

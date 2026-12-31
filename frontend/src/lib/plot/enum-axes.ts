@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // helpers for plotting integer-coded ("enum") signals. a column whose metadata
 // has an `enumeration_map` (label -> code) is drawn on a right-hand axis whose
 // ticks read as the labels, and its tooltip shows the label next to the code.

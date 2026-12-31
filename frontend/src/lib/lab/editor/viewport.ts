@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // panning and zooming. a view is saved as LiteGraph's is, where screen = (graph + offset) * scale
 
 import { boundsOf, type Box, type Point } from "./geometry";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What keeps the Dojo quick to start and to open a page: pydantic-ai loaded on the first chat, and the slow answers kept between page loads."""
 
 import importlib.util

@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* what rendered markdown shares between the Dojo's pages (main.css) and the runtime report (report.css), so the two
    cannot drift apart */
 

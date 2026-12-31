@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Trimming and logic on sampled signals, shared by the plot's filters and the Signal Lab.
 
 A sample is true when it is not zero, and missing when it is null or NaN.

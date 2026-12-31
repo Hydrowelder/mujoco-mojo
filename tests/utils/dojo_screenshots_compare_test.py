@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of how `scripts/gen_dojo_screenshots.py --changed-only` decides which images to replace, since a wrong answer either leaves a stale screenshot in the docs or puts a new commit's worth of noise in git on every push."""
 
 import argparse

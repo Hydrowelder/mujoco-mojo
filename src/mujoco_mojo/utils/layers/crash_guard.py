@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Keeps the terminal usable when Reloaded dies without a chance to clean up after itself, e.g. a crash in native code, and saves where a crash happened.
 
 The terminal UI switches the terminal to its own screen, turns mouse reporting on, and reads keys raw. A process that is killed outright, or that exits from inside native code (a library that gives up with a plain `exit`), never switches any of that back. Nothing inside the dead process can fix that, and nothing outside it can do it quickly enough: a shell started from a script sees the script exit normally, so it keeps the terminal as it finds it, raw, and starts its line editor there. The line editor takes a terminal with echo off to mean that echo is wanted off, so it shows nothing that is typed, and it keeps that state for every later prompt. A helper process woken the instant Reloaded died still lost that race to the shell.

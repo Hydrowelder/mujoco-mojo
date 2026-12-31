@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for saving a plot profile through the Dojo's mosaic router, in particular when a save would replace one that is already stored."""
 
 from pathlib import Path

@@ -1,4 +1,10 @@
 /*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * design tokens for the Dojo UI. every token below aliases one of
  * Tailwind's own auto-generated `--color-<name>-<shade>` variables (from
  * `@theme` in main.css importing "tailwindcss") rather than a hand-typed

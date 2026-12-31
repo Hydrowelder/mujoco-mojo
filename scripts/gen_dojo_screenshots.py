@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Takes the Dojo screenshots in the docs with Playwright, in the light and the dark theme, so they can be made again whenever the Dojo changes.
 
 It runs `scripts/dojo_screenshots_job.py` to make a Monte Carlo job and an optimization job, starts a Dojo on each with an empty home (so no setting, profile or saved lab of the machine shows), and writes `docs/assets/user-guides/<guide>/<theme>/<name>.webp` for each shot, which is named `<guide>/<name>` after the docs page that shows it. A shot that fails is reported and the rest carry on, so a Dojo that changed under one shot does not stop the others.

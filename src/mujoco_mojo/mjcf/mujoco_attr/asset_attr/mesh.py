@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2021 DeepMind Technologies Limited
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: CC-BY-4.0
+
 """The `<mesh>` asset and the meshes built from shapes."""
 
 from __future__ import annotations
@@ -292,13 +298,14 @@ class MeshBase(XMLModel, ABC):
             ModuleNotFoundError: If `coacd` is not installed.
             TypeError: If the file does not load as one triangle mesh, or a part has no color visuals.
 
-        Example:
-            Default settings (threshold=0.05, max_convex_hulls=-1), using [Bottle.obj](https://github.com/SarahWeiii/CoACD/blob/main/examples/Bottle.obj)
 
-            | Base Model | Without | With    |
-            |:-:|:-------:|:-------:|
-            | N/A | 48 KB   | 1.13 MB |
-            | <img src="https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/bunny_original.jpg" width="300" /> | <img src="https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/bunny_without_coacd.jpg" width="300" /> | <img src="https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/bunny_with_coacd.jpg" width="300" /> |
+        Example:
+            Default settings (threshold=0.05, max_convex_hulls=-1), using a Modified [Utah Teapot](https://graphics.cs.utah.edu/teapot/), the historic model developed at the University of Utah
+
+        | Base Model | Without | With   |
+        | :--------- | :------ | :----- |
+        | N/A        | 61 KB   | 123 KB |
+        | ![Utah Teapot mesh](https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/teapot_original.webp) | ![Its single convex hull](https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/teapot_without_coacd.webp) | ![Its CoACD parts](https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/teapot_with_coacd.webp) |
 
 
         """
@@ -629,7 +636,7 @@ class Mesh(MeshBase):
             The new mesh.
 
         Example:
-            <img src="https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/frustums.jpg" width="300" />
+            ![Two frustums](https://raw.githubusercontent.com/Hydrowelder/mujoco-mojo/refs/heads/master/docs/assets/mesh/frustums.webp)
 
             Two frustums generated using this method. The red frustum has its wall thickness set to 0 and its bottom radius is greater than the top. The cyan frustum has a non-zero wall thickness and a larger top radius than the bottom resulting in a hollow volume. The cyan frustum has more sections than the red.
 
@@ -721,7 +728,7 @@ class Mesh(MeshBase):
 class MeshSphere(MeshBase):
     """Repeated subdivisions of a unit icosahedron ("icosphere").
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/s.png" width="300" />
+    ![Sphere mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/s.png)
     """
 
     builtin: Literal["sphere"] = "sphere"
@@ -753,7 +760,7 @@ class MeshSphere(MeshBase):
 class MeshHemisphere(MeshBase):
     """Quad-projected hemisphere.
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/h.png" width="300" />
+    ![Hemisphere mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/h.png)
     """
 
     builtin: Literal["hemisphere"] = "hemisphere"
@@ -785,7 +792,7 @@ class MeshHemisphere(MeshBase):
 class MeshCone(MeshBase):
     """Cone mesh from top and bottom polygons.
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/c.png" width="300" />
+    ![Cone mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/c.png)
     """
 
     builtin: Literal["cone"] = "cone"
@@ -830,7 +837,7 @@ class MeshCone(MeshBase):
 class MeshSupersphere(MeshBase):
     """Supersphere (superellipsoid) shape.
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/ss.png" width="300" />
+    ![Supersphere mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/ss.png)
     """
 
     builtin: Literal["supersphere"] = "supersphere"
@@ -878,7 +885,7 @@ class MeshSupersphere(MeshBase):
 class MeshTorus(MeshBase):
     """Supertorus (generalized torus) shape.
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/st.png" width="300" />
+    ![Torus mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/st.png)
     """
 
     builtin: Literal["supertorus"] = "supertorus"
@@ -939,7 +946,7 @@ class MeshTorus(MeshBase):
 class MeshWedge(MeshBase):
     """Slice of a unit spherical shell.
 
-    <img src="https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/w.png" width="300" />
+    ![Wedge mesh](https://raw.githubusercontent.com/google-deepmind/mujoco/refs/heads/main/doc/images/XMLreference/w.png)
     """
 
     builtin: Literal["wedge"] = "wedge"

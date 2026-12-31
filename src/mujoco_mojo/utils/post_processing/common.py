@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What the record generators share: the color of each meaning, which trial of a job speaks for it, what its job status says, how many bins a count of trials gets, and the names and tags asked for."""
 
 from __future__ import annotations

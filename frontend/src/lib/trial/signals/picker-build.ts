@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a signal picker has a row for every signal, and building every picker's rows at once freezes the page. an open one
 // is built a slice at a time, and the others are built ahead once the page has loaded, so that each opens at once
 

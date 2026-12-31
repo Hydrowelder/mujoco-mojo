@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What the Mosaic shows from the job's table: what the trials drew of each input, whether each requirement is met, the correlation matrix and its pair plots, the rules of thumb for each outcome, the groups of inputs that explain a metric and a pair's trade-off, the bounds on each metric, and the values its tiles are sorted and filtered by."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for trimming and logic: the shared functions, the Lab's nodes, their units and SensAI building them."""
 
 from __future__ import annotations

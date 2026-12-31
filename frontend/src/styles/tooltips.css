@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* how a tooltip appears: once the pointer has rested a moment it fades in as it grows to full size,
    and it stays long enough after the pointer leaves to be moved onto, so its text can be copied.
    change it here for every one. one shown on hover is a .tooltip-panel, or is tooltip-hidden with a

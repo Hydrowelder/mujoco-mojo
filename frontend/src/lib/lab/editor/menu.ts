@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Lab's menus and drop-downs, in the look of the Dojo's own (.dropdown-panel). an item with items of its own opens
 // them beside the list while it is hovered, or when pressed, which is how touch gets to them
 

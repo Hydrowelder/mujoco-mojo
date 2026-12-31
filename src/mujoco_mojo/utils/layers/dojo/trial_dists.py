@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A trial's sampled inputs set against the distributions they were drawn from.
 
 The Dojo's distributions panel (`routers/mosaic.py`), the Mosaic's input distributions (`correlations.py`) and SensAI's job agent (`utils/sensai/tools/dist_report.py`) all read a job's saved distributions and a trial's saved draws. What a draw is in the unit its distribution was declared in, its z-score, the nominal, and the data a distribution is charted from are worked out here, once, so they cannot disagree.

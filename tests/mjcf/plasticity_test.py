@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Plasticity: springs on joints, tendons and flexes that yield, and the state that records how far they have. The XML mojo writes for these attributes is checked in `attributes_test.py`; these check what MuJoCo makes of it."""
 
 from collections.abc import Callable

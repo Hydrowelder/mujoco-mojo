@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The MuJoCo model and data of a run, with the values derived from them."""
 
 from __future__ import annotations

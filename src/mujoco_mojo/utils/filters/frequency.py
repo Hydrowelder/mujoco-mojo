@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Filters set by frequency or by width in time, and the spectrum of a signal, shared by the plot's filters and the Signal Lab.
 
 Each stretch of a signal between missing samples is filtered on its own, and one too short to filter is left as it is. A time step that is not even is resampled to an even one and back.

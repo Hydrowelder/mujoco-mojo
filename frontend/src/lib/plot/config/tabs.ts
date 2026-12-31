@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // plot-tab bookkeeping for the trial viewer, moved out of trial-viewer.ts so
 // it can be tested without an Alpine component. The generic tab-strip
 // mechanics (ids, reorder, pick-next-on-close) live in tab-session.ts; this

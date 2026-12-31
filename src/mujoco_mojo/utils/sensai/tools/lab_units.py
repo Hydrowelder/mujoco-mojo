@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The units SensAI writes into a lab's Signal Outs, so the model does not do the arithmetic.
 
 They are worked out by `dojo/lab_units.py`, which the Signal Lab's problems list uses too.

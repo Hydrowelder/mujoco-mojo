@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What SensAI reads from disk for a lab: the open trial and the saved templates.
 
 `LabExecutor` does not report mistakes, so SensAI is told what each output came to on the open trial after each edit. The recorded signals are read from the trial's own file, and only the ones the lab needs.

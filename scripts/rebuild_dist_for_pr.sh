@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # rebuilds the Dojo's committed frontend (static/dist) on a pull request's branch and pushes the result.
 #
 # a Dependabot update to an npm package changes package-lock.json but not static/dist, which is committed and is what

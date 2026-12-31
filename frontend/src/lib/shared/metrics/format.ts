@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how the trial viewer writes a metric's number, unit, and limits in its requirements section
 
 import type { MetricResult, TrialStatus } from "../../../models";

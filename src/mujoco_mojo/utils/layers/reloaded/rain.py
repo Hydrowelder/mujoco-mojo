@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The digital rain Reloaded plays as it closes.
 
 Every drop spells the word, so a trail reads "mujoco-mojo" from the bottom up, each column starting at a different letter. The head is the bright bottom end, so the start of the word is what shows brightest and the end is what fades. It is kept calm on purpose. A letter is set once, when a drop reaches it, and then holds still as the trail fades, and the trail fades from the accent color into the background. A fresh random glyph in every cell on every frame is what makes rain look blotchy.

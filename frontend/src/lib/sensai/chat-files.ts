@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the SensAI chats as files in the user's data folder (routers/sensai_chats.py). the browser's storage stays the
 // working copy; this sends each change to the files and takes the chats back when a page loads. they are the user's
 // and not a job's, so any job can continue one

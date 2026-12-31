@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Fails when a public class attribute has no docstring, which Ruff has no rule for.
 
 An attribute's docstring is the string on the line after it, which is what Pydantic reads with `use_attribute_docstrings` and what the API reference shows.

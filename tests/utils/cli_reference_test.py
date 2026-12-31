@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the command line reference page, which `scripts/gen_cli_reference.py` writes from the `mujoco-mojo` command line."""
 
 import enum

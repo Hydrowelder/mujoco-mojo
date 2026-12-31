@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the table of contents' own width, which lib/shell/sidebar-width.ts keeps for any docked sidebar
 
 import {

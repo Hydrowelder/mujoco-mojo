@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the curves fitted over a pair's plot on the Mosaic: which are picked, the point they are held to, and how they are
 // drawn and described. the Dojo does the fitting
 

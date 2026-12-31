@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the shapes (vertical and horizontal lines, rectangles) and annotations a
 // trial viewer plot can carry, moved out of trial-viewer.ts so they can be
 // tested without an alpine component: placing a shape from clicks, saving a

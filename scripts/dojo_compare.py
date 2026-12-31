@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A page, served to this machine only, that compares two sets of the Dojo screenshots, Before and After. A set is the pictures in the docs, the pictures in any commit, or a run saved under a name, so a change to the Dojo can be checked without committing anything: save a run, make the change, take another and compare the two.
 
 From the page a shot can be taken again into a set, the picture of a set can be put into the docs, and new runs can be taken or saved. Runs are kept with the screenshot script's other cached files, outside the repository.

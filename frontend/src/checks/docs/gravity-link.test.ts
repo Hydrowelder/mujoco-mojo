@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // @vitest-environment happy-dom
 // the docs site's link that opens GRAVITY, and the script behind it
 import { readFileSync } from "node:fs";

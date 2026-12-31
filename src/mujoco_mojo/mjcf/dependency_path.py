@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2021 DeepMind Technologies Limited
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: CC-BY-4.0
+
 """`DepPath` marks a model attribute as a filesystem dependency that `XMLModel.bundle_assets` should copy into a shared bundle directory. The rest of this module is the bundling pipeline that walks a model tree, decides where each dependency lands, copies the files, and rewrites the model to point at the new locations - including disambiguating two different source files that happen to share a filename.
 
 ```mermaid

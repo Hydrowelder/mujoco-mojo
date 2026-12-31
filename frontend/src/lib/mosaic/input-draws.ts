@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's input distributions: what the trials drew of one input, as a histogram under its distribution's PDF or
 // PMF, and as a table of the trials, filtered as the tiles are and able to hand its filter to them
 

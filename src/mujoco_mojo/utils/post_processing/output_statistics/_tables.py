@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The tables of the trials, of the pass rates, of the bounds on each metric and of the rank correlations."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's Pareto front: two metrics against each other, and the trials no other trial beats on both. which way is
 // better for each is what the metric declared, or what the user picked instead
 

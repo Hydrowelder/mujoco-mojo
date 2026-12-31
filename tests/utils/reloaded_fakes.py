@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Stand-ins for the session and viewer, so the Reloaded controller and terminal UI can be driven without a model, a physics run, or a window."""
 
 import threading

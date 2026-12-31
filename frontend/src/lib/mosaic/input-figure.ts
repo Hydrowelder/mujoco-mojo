@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the chart of what the trials drew of an input (lib/mosaic/input-draws.ts). it is a module of its own so that it, and the
 // distribution chart it builds on, are fetched on first use
 

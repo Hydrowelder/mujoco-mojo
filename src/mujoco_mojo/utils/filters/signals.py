@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Arithmetic, comparison and statistics over whole signals, shared by the Signal Lab and the scripts written from its labs."""
 
 from __future__ import annotations

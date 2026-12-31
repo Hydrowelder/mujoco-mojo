@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What SensAI's job agent can say about a job: which trials are running, how long they took, what failed, how it was started.
 
 Each `describe_*` function works one thing out from a `JobStatus` and returns it as text for a model to read. They are the answers that are hard to put together by hand from the Dojo (the ranking of two hundred trials by time, the failures grouped by requirement, how long the trials running now have been at it), and none of them changes the job.

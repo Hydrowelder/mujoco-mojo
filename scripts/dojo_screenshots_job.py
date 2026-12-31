@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The jobs that the Dojo documentation screenshots show, so that every screenshot comes from a job with the same trials, signals, failures and error each time.
 
 `scripts/gen_dojo_screenshots.py` runs this file in a child process to fill a work directory, then points a Dojo at it. It can also be run by hand to look at the jobs yourself:

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the completion celebration's confetti, moved out of monitor.ts so it can be
 // tested without a canvas: how a theme shapes the burst, and what each tick
 // fires. the shapes (emoji or circles and squares) and the timer stay in

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests that a lab written as a script gives what the lab itself gives, for each node."""
 
 from __future__ import annotations

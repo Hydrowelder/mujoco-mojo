@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a Signal Lab note's words, rendered as SensAI's replies are
 
 import { renderMarkdown } from "../../shared/markdown/render";

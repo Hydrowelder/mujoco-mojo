@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the page scrolls in the window, or in the body while a sidebar is docked on the right, so that
 // the page's scrollbar stops at that sidebar (styles/main.css). these read and move whichever
 // one it is, so nothing else has to know

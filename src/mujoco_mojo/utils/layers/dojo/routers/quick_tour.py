@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Saves the answer to the offer of a page's quick tour (`dojo/quick_tour.py`)."""
 
 from __future__ import annotations

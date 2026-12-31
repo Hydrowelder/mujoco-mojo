@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // keeping the open tab of a strip in view. a strip of many tabs scrolls sideways, and the tab that is
 // open can be out of sight to the right of what shows: on a page that has just loaded (the tabs come back
 // from the browser's storage, and the strip starts at its left end), or after a tab is opened some other

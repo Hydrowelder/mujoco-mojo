@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // small rules from the trial viewer's page load, moved out of trial-viewer.ts
 // so they can be tested without booting a page.
 

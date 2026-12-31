@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // sensai chat logic, moved out of sensai.ts so it can be tested without an
 // alpine component: reading the server's event stream, what a reply says, the
 // request a message sends, the saved history and its export, and the sizing

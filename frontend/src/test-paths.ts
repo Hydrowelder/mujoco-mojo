@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the one place that says where the tests find what they read outside frontend/: the Jinja templates and the
 // committed build, both part of the Python package
 

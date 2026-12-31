@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // small calculations behind the plot's mouse handling and popups, moved out of
 // trial-viewer.ts so they can be tested without a plot on the page.
 

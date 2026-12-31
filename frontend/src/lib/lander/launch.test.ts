@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // @vitest-environment happy-dom
 // the launch is only ever seen, so this draws every moment of it into a context that refuses what a canvas would
 import { describe, expect, it, vi } from "vitest";

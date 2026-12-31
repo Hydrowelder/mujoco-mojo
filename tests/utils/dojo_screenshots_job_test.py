@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of `scripts/dojo_screenshots_job.py`. The screenshots show the times its jobs record, so a job made again has to record the same ones."""
 
 import importlib.util

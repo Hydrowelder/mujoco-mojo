@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What an agent needs to hand work to another: whether it is offered the hand-off, the model the other runs on, and the record of what it calls."""
 
 from __future__ import annotations

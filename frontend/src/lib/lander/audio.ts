@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the lander's sound, all made in the browser: a slow synth arpeggio, joined by a low pulse and then a plain drum line as a flight gets tense, a rocket's rumble or a rotorcraft's motors, and a phrase for how a flight ends
 
 import { random, type Flight } from "./sim";

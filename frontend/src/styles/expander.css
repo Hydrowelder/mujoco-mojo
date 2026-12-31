@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Collapsible-section header/chevron/body treatment, shared by every
    expander in Dojo (the sections of the trial viewer and the Mosaic, the
    settings panel's section/subgroup toggles, ...). Combine .expander-header

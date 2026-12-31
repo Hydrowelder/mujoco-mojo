@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The cross-section of a 1D flex, which MuJoCo 3.17.0 uses for its bending elasticity (`section` and `sectionsize` on `<elasticity>`). Its `shear` modulus sets the torsional stiffness."""
 
 import numpy as np

@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2021 DeepMind Technologies Limited
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: CC-BY-4.0
+
 """Replacing `<include>` elements with what their files hold, as MuJoCo does before it reads a model."""
 
 from __future__ import annotations

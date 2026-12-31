@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the trial viewer's distributions table: which signals are listed (a name
 // search plus a checkbox filter on each of category, type and units) and in what
 // order. a facet's selection is a list of the values ticked, or null for "all"

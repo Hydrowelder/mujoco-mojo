@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for how SensAI's docs agent looks things up in the Python API of the installed package: what it lists, how a search ranks it, how a class or method is written out, and where it links."""
 
 import griffe

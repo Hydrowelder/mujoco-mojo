@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plot shown while a wire's middle dot is hovered on the Signal Lab's canvas. the server has
 // nothing of its own for it: a copy of the graph with an Inspector on that wire is asked about
 

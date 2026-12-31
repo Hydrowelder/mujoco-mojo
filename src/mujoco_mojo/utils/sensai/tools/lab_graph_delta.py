@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Building and editing a Signal Lab graph, the way SensAI changes a lab.
 
 The agent adds, edits and removes several nodes in one call, and either all of them change or none do. A node's settings are edited as `model_patch` describes, against that node's own model, so only what is sent changes. This module adds what is particular to a graph: what may feed what, and where a new node is put.

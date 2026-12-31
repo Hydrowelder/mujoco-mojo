@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Wraps fetch() with a hard timeout via AbortController, so a request that
 // hangs rather than cleanly erroring - e.g. mid-flight when the Dojo server
 // process is restarting/disconnecting - still eventually rejects instead of

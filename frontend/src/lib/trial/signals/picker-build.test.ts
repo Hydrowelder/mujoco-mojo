@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { nextPicker, nextSlice, noPickerRows, PICKER_SLICE, PICKERS, whenIdle } from "./picker-build";

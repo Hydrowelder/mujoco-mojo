@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Lab graph executor.
 
 Takes a saved lab's graph and executes it against a Polars DataFrame, returning

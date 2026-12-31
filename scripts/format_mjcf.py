@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Puts the `attributes` of each MJCF class, and the fields the class declares, in the order MuJoCo's XML reference lists them.
 
 The order comes from `XMLreference.rst` as it ships inside the installed `mujoco` package, read by the same parser as `check_mjcf_spec_coverage.py`. An entry the reference does not list (Mojo's own, or a `children` field) stays in its own place while the others trade places around it. A class that several elements share (a sensor base, for one) is ordered by the element that lists the most of its attributes, and is left alone when another element disagrees.

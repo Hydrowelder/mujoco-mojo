@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the box a frame's title size is typed or stepped in, shown where the menu was
 
 import { FRAME_FONT_MAX, FRAME_FONT_MIN } from "./geometry";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for where Mojo keeps the user's files (`mujoco_mojo.meta`), and for moving them out of `~/.mujoco-mojo`, where they were all kept before version 2.8.6."""
 
 from pathlib import Path

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Drives the global Dojo settings panel ($store.dojo, merged in by store.ts)
 // by walking the JSON Schema returned from GET /settings at runtime, rather
 // than hand-listing fields here - see settings.py's MujocoMojoSettings for

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // MuJoCo's WebAssembly build, taken from a CDN when the lander is first opened
 
 import { CDN } from "../generated/cdn.generated";

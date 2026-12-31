@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plot an Inspector node draws on the Lab's canvas, and the ranges and names it shares with the expanded plot
 
 import type { InspectorData, InspectorLook } from "./inspect";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The SensAI routes the Dojo registers at start, which load pydantic-ai on the first chat and not before, so a Dojo that never chats does not pay for it."""
 
 from __future__ import annotations

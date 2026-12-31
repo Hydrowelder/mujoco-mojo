@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for how the Dojo's templates choose between the built frontend files and the sources a Vite dev server serves."""
 
 import json

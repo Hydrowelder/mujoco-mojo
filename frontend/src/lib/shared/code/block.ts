@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the copy button on a code block in a SensAI reply. a block is an empty
 // placeholder until initSensAICodeBlocks fills it with a read-only editor, so
 // the button is made there, by this, and not by the template

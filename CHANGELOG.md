@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Changelog
 
 <!-- the format is based on Keep a Changelog: https://keepachangelog.com/en/1.1.0/ -->
@@ -64,6 +70,7 @@
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 - Added gravity to Dojo
 - A `dojo.cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from
+- Credit for MuJoCo's documentation in the MJCF docstrings (CC BY 4.0) and for the Utah Teapot, with a license on every file
 
 ### Changed
 

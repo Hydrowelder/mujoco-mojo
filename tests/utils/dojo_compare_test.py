@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of `scripts/dojo_compare.py`, the page that compares two sets of the Dojo screenshots. It writes into the docs, so what it matches with what, and whom it listens to, matter."""
 
 import importlib

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A cylinder with a site at its tip that latches onto a grapple fixture. The arm has the same one at each end."""
 
 from __future__ import annotations

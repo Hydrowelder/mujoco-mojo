@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Dojo's side of search by meaning: the offer to get it ready and whether it is in use (`utils/search_offer.py`), and how far indexing has got (`utils/index_progress.py`)."""
 
 from __future__ import annotations

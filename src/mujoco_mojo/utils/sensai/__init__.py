@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI, the assistant in the Dojo and in Reloaded.
 
 `agents/` has one module per agent, and `tools/` what their tools work out. This exports only what every agent shares: the model, the request cap and the tool-call trace. The agents are imported from their own modules, so that importing the docs agent (all Reloaded uses) does not load the Dojo, which the other agents read.

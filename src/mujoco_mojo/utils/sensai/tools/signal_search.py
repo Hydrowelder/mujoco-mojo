@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Finding a trial's signals by meaning, with the model that `sensai.search_model` names, when `sensai.search_signals` is on.
 
 It only adds to the word search of `find_signals`: signals that name every word of a query come first and are never replaced, and these come after as close in meaning. Each signal is one piece, its name as words and the description, unit and quantity under it, and is embedded once and kept in memory (`similarities_in_memory`), so switching trials only embeds the signals the last one did not have. It is separate from the docs search on purpose: the docs hold nothing of the user's, and this sends the names and descriptions of their signals to the model, which for a provider leaves the machine.

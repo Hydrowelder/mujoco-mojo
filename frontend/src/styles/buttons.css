@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Standardized button classes, shared across every page. Combine one sizing
    class with one color class, e.g. class="btn btn-primary" or
    class="btn-icon btn-secondary" - see CLAUDE.md's Dojo theming section for

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // showing metrics in a unit the user picks. the menu offers the unit filter's groups, picked as the filter picks
 // them, and the Dojo works out each conversion. the choice is kept per metric name, so it follows the metric from
 // trial to trial and onto the Mosaic. what was recorded never changes

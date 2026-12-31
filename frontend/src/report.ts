@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the runtime report's page (utils/report_html.py inlines this and styles/report.css into one file). the report is
 // markdown rendered to plain HTML, which reads fine as it is, and this dresses it as the Dojo draws the same things:
 // each section is an expander, the progress bar is the Monitor's, and the trial numbers are the trial badges.

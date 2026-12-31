@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what a lander comes apart into on the way down: the heat shield and backshell it arrives in, and a sky crane and the rover on its lines
 
 import { ease } from "./arrival";

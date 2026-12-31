@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the color of a node or frame, picked as a signal's is in the Plot Editor (the color_picker macro): the plot's
 // swatches, iro's wheel and a typed code
 

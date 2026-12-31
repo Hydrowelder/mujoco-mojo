@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what only Europa has: the floe its pad rides on, and the geysers around it
 
 import { FLOE } from "./model.generated";

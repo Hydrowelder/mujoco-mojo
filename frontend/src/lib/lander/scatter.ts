@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what stands on each world's ground: rocks, plants, ice, and what has been left there. it is only scenery, which nothing
 // runs into
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the signal pickers' search settings: whether the box reads what is typed as a
 // regular expression or as plain text, and whether it also searches the
 // signals' descriptions. one setting for every picker (x, y, reference frame

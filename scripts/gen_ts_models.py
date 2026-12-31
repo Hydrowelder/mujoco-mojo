@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate TypeScript types from the dojo's Pydantic models.
 
 Run from the repo root:
@@ -25,6 +29,16 @@ TS_OUT = ROOT / "frontend/src/lib/generated/plot-config.generated.ts"
 TS_COLUMN_METADATA_OUT = TS_OUT.with_name("column-metadata.generated.ts")
 TS_LAB_CATALOG_OUT = TS_OUT.with_name("catalog.generated.ts")
 TS_CDN_OUT = TS_OUT.with_name("cdn.generated.ts")
+
+# REUSE-IgnoreStart
+# the first lines of every file written here
+SPDX_HEADER = """\
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
+"""
+# REUSE-IgnoreEnd
 
 # ---------------------------------------------------------------------------
 # JSON Schema → TypeScript converter
@@ -276,7 +290,7 @@ def main() -> None:
 
     """)
 
-    output = header + "\n".join(blocks)
+    output = SPDX_HEADER + header + "\n".join(blocks)
     TS_OUT.parent.mkdir(parents=True, exist_ok=True)
     TS_OUT.write_text(output, encoding="utf-8")
     print(f"Written → {TS_OUT.relative_to(ROOT)}")
@@ -303,7 +317,7 @@ def write_cdn_libraries() -> None:
         indent=2,
     )
     TS_CDN_OUT.write_text(
-        f"{header}export const CDN = {body} as const;\n", encoding="utf-8"
+        f"{SPDX_HEADER}{header}export const CDN = {body} as const;\n", encoding="utf-8"
     )
     print(f"Written → {TS_CDN_OUT.relative_to(ROOT)}")
 
@@ -325,7 +339,8 @@ def write_lab_catalog() -> None:
     """)
     body = json.dumps(editor_catalog(), indent=2, ensure_ascii=False)
     TS_LAB_CATALOG_OUT.write_text(
-        f"{header}export const LAB_CATALOG: NodeSpec[] = {body};\n", encoding="utf-8"
+        f"{SPDX_HEADER}{header}export const LAB_CATALOG: NodeSpec[] = {body};\n",
+        encoding="utf-8",
     )
     print(f"Written → {TS_LAB_CATALOG_OUT.relative_to(ROOT)}")
 
@@ -352,7 +367,9 @@ def write_column_metadata_types() -> None:
         // ============================================================
 
     """)
-    TS_COLUMN_METADATA_OUT.write_text(header + "\n".join(blocks), encoding="utf-8")
+    TS_COLUMN_METADATA_OUT.write_text(
+        SPDX_HEADER + header + "\n".join(blocks), encoding="utf-8"
+    )
     print(f"Written → {TS_COLUMN_METADATA_OUT.relative_to(ROOT)}")
 
 

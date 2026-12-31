@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Applying a small edit to the trial viewer's plot config, the way SensAI changes the plot.
 
 The edit works as `model_patch` describes: only what changes is sent, and `null` never deletes anything. This module adds what is particular to a plot: a signal or column it names has to be in the trial, a new signal gets the next color of the palette, and a signal is removed with `remove_plot_signals`. A refused edit raises `PatchError` with a message the agent can act on, instead of landing in the plot.

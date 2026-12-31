@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI's Tutorial Mode can only point at a button it can call something (`lib/sensai/tour-controls.ts`), so every button in the Dojo's templates has to have a name."""
 
 from __future__ import annotations

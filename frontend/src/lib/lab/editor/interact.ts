@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the pointer, the wheel and the keys do on the canvas. every change goes through editor.ts
 
 import { isGroup } from "../canvas/group";

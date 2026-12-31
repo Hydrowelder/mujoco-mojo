@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // shows each page's "last updated" time as a date and time in the reader's own timezone. the git-revision-date-localized plugin (type: timeago) writes the commit time as an ISO `datetime` attribute on a `.timeago` span and fills it with relative wording ("3 days ago"); this replaces that wording and drops the class, so the plugin's script, which looks for it every minute, leaves the text alone
 
 const showLocalTimes = () => {

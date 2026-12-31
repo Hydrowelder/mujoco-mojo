@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // GRAVITY's screen: a dialog over the whole page, its keys, and its frames. loaded when first opened
 
 import confetti from "canvas-confetti";

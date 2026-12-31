@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // undo and redo, one stack for each tab. a state is the graph as a string
 
 export const HISTORY_LIMIT = 50;

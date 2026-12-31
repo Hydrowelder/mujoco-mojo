@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the Saturn V's launch looks like: its engines close up on the pad, the count, the climb with its instruments, and the
 // way from its last stage into orbit about the day's Moon. ascent.ts has how it flies
 

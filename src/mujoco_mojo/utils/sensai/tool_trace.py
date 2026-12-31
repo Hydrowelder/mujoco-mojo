@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A record of the tool calls made while SensAI answers one message, so the chat can show how it got to its reply."""
 
 from __future__ import annotations

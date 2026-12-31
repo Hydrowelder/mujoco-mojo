@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 <p align="center">
     <img alt="MuJoCo Mojo" src="https://raw.githubusercontent.com/hydrowelder/mujoco-mojo/master/docs/assets/dark-hero-logo.svg" style="width: 100%">
 </p>
@@ -175,3 +181,5 @@ A rapid prototyping loop that allows you to modify physics logic and model archi
 >
 > **MuJoCo Mojo** is an independently developed open-source toolbox. It is **not** affiliated with, sponsored by, or endorsed by **Google DeepMind** or the official **MuJoCo** development team.
 > MuJoCo® is a registered trademark of Google LLC. All MJCF schemas and MuJoCo-related terminology used within this project are for compatibility and documentation purposes only.
+>
+> The MJCF docstrings are adapted from MuJoCo's [XML reference](https://mujoco.readthedocs.io/en/stable/XMLreference.html), Copyright 2021 DeepMind Technologies Limited, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

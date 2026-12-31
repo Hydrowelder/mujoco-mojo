@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's optimization section: every trial's score against its number, the best found so far, and a histogram
 // of the scores of the trials in view
 

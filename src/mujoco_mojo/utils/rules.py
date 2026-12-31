@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Rules of thumb for how inputs work together on an outcome: a short formula over as many of them as it takes, what each input is worth against the leading one, and where the formula meets the outcome's limits.
 
 A formula is either a sum of inputs, their squares and their products in pairs, or a scaling law, the inputs raised to powers and multiplied, such as `3.1·stiffness^0.5·mass^-0.5`. Terms are added one at a time, the one explaining most first, and only while it explains more than chance would give the best of all the candidates. How good a formula is, is measured on trials held out while it was found.

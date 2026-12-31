@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Which groups of inputs explain most of a metric, by a low order surface over each group, searched a little at a time so that a long search can be watched and left."""
 
 from __future__ import annotations

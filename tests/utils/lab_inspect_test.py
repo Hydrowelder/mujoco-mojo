@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the FFT and Inspector nodes: the run, the spectrum and what the Inspector is given to draw."""
 
 from __future__ import annotations

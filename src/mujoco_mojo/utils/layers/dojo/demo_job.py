@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The job the Dojo's quick tours are shown on: the boxes and springs example with requirements, metrics, and a trial that errors, run once in a process of its own.
 
 Raise `DEMO_VERSION` to have it run again, after changing what is run here or in the example.

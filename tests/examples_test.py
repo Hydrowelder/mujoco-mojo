@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the examples that ship in `mujoco_mojo.examples`, and the `mujoco-mojo examples` commands that list and open them."""
 
 import importlib

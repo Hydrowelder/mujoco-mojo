@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* the Signal Lab's canvas (lib/lab/editor/): HTML nodes and SVG wires in a layer that is panned and zoomed as one.
    the sizes here are the ones geometry.ts works with, so a port is where its wire ends */
 

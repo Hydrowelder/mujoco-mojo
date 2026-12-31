@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The derivative and integral of sampled signals, shared by the plot's filters and the Signal Lab.
 
 A missing sample stays missing in the result. The derivative is taken over the samples that have a value, and the integral adds nothing across the ones that do not.

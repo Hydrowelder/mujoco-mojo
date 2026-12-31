@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reloaded's `sensai` command, which answers a question about how to use Mojo from the docs. Importing this needs the `sensai` extra (pydantic-ai)."""
 
 from __future__ import annotations

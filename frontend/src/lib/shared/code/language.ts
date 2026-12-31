@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // which CodeMirror language colors a fenced code block, by the name after its
 // opening fence. a name with no language here is shown as plain text
 

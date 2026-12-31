@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // plotly asks the browser how big the math it drew is, and some browsers answer with almost no width, so the legend
 // sets its next entry on top of a formula (https://github.com/plotly/plotly.js/pull/7927). the size is in the SVG
 // that MathJax made, so it is worked out from that

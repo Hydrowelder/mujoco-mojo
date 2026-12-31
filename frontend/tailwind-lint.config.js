@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // lints the tailwind classes of the jinja templates and of `@apply` in the stylesheets, as the editor's tailwind
 // extension does. run by `npm run lint:tailwind` from the repo root, since eslint skips files outside the folder
 // it runs in, and the templates and stylesheets are in different trees.

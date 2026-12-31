@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Ranking by meaning for the docs and Python API searches, with the embedding model that `sensai.search_model` names.
 
 A listed model is downloaded once into `SEARCH_DIR`, pinned to a revision and its files to their hashes. A model of the user's own is read from their folder, or asked for from their provider. The vectors of what is searched are built from the installed docs and code and kept in `SEARCH_DIR`, so neither ships with the package. An index is named by what went into it, so installs of different Mojo versions can share the folder.

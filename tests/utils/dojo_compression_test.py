@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Dojo compresses what it sends, for a Dojo viewed over a slow link, except what compression would break."""
 
 from collections.abc import Awaitable, Callable

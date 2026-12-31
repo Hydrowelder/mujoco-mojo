@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A requirement is a pass/fail check of a trial. `RuntimeManager.requirement` registers one."""
 
 from __future__ import annotations

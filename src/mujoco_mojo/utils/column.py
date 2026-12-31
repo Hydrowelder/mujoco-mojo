@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The telemetry column model: a column's name, split into its parts, together with its metadata.
 
 Every column in a telemetry file is named `Category/subgroup/...:attr` (for example `Bodies/box1/xpos:x`). `Column` is the one place that builds and parses that grammar, so the writer (`SignalManager.post`) and any reader agree on it, and a name part that would corrupt it fails loudly at construction instead of silently landing in a different position.

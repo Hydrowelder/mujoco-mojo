@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Parser for MuJoCo's `mjcf.schema` file: the single source of truth for the MJCF modeling language, introduced in MuJoCo 3.12.0 (see `src/xml/mjcf.schema` upstream).
 
 This is a small, custom brace-delimited DSL, not XML/YAML/JSON, so it needs a real parser rather than a generic loader. The full grammar is documented in the schema file's own header comment, which this parser follows directly.

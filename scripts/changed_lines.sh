@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # prints the lines this branch changes as JSON, {"path": [[first, last], ...]}, which the scans report on. that is
 # everything since the branch left origin/master (or $SCAN_BASE), uncommitted and untracked files included
 set -euo pipefail

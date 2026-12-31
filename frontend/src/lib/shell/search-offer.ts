@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the offer to get search by meaning ready (partials/_search_offer.html): asked of the server as a page loads and
 // answered with yes, not now or never. not now holds for as long as the browser tab does
 

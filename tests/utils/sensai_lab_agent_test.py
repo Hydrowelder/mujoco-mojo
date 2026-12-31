@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for SensAI's Signal Lab agent and what `/sensai/chat` sends the browser of a lab, with a scripted model."""
 
 import json

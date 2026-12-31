@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // changing how the canvas is wired: a node put into a wire, pulled out of one, or bypassed
 
 export interface WireSlot {

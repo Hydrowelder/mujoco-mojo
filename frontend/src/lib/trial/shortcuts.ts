@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the trial viewer's keyboard shortcuts, moved out of trial-viewer.ts so which
 // key does what can be tested without a browser. `shortcutsFor` only decides;
 // the component does what each action says.

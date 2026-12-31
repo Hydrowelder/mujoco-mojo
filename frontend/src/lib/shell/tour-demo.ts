@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a quick tour is shown on the demo job (dojo/demo_job.py), which a cookie has the server answer this browser with.
 // what the user chose for their own job is set aside meanwhile, and they are taken back to their page as the tour ends
 

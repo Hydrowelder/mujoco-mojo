@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // today's bests and the trial count, kept in this browser. the date seeds the courses, so they start over with it
 
 export interface Logbook {

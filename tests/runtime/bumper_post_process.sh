@@ -1,4 +1,9 @@
 #!/bin/bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # the workdir run_mojo.sh writes to, unless one is given: bash bumper_post_process.sh other-workdir

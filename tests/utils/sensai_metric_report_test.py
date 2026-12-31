@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what SensAI says about a job's metrics and correlations, and for a question about them with no trial open."""
 
 import asyncio

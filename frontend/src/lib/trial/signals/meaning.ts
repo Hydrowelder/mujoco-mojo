@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the signal pickers' "RAG search" section: the signals whose names and
 // descriptions the search model finds for what is typed
 // (utils/sensai/tools/signal_search.py), after the ones the box's own search

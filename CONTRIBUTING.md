@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Contributing to MuJoCo Mojo
 
 Thanks for your interest in MuJoCo Mojo. Bug reports, questions, documentation fixes and code are all welcome. For a question or an idea, start a thread in [Discussions](https://github.com/Hydrowelder/mujoco-mojo/discussions). For a bug, open an [issue](https://github.com/Hydrowelder/mujoco-mojo/issues) with your Mojo and MuJoCo versions, a short script that shows it, and the `mojo.log` from the section that failed. For a larger change, please open an issue or discussion first, so the approach can be agreed before you spend time on it.

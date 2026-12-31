@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A metric is a requirement that also gives a number, with an optional unit. Its verdict comes from optional pass/fail limits. `RuntimeManager.metric` registers one."""
 
 from __future__ import annotations

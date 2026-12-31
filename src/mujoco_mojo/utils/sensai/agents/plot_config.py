@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI domain agent for the trial viewer plot: reads the plot config, changes it with small edits, and loads saved profiles."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Derives raster favicon assets from light-logo.svg, for browser/OS chrome that can't use an SVG favicon at all.
 
 Mirrors the approach used by the (separate) flask-website project for the

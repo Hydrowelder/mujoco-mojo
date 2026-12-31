@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // each world's lander, after a NASA craft that went or is meant to go there. all fly the same model, so each is drawn over its hull and feet
 
 import { FOOT, HALF, REST } from "./sim";

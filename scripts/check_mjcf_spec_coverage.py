@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """One-off script that cross-references the MJCF XML reference against the XMLModel subclasses implemented in mujoco_mojo.
 
 By default it fetches the latest reference directly from the MuJoCo docs; pass a local path to check against a specific copy instead (e.g. a pinned XMLreference.rst.txt).

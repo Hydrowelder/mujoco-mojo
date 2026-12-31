@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reads the import path of a function as it is typed, to say whether the file and the function are there and what could come next, without importing anything: the path is followed through the folders and the source of the files, since importing runs the user's code, which a keystroke must not do."""
 
 from __future__ import annotations

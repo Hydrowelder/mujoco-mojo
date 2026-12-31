@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the request the trial viewer makes for a trial's data, moved out of
 // trial-viewer.ts so it can be tested without a server: which columns, which
 // filters, which unit system and point limit.

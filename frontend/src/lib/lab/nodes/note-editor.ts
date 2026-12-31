@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the editor of a Signal Lab note: its markdown in a large box beside how the note will look. SensAI can be
 // used beside it, so the node is looked up by its id each time, since a change to the lab replaces the nodes
 

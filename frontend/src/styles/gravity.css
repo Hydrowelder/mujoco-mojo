@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* GRAVITY as a page of its own (src/gravity.ts), which the docs site frames: the Dojo's tokens, buttons, tooltip and keys, and
    only the utilities the game names. `source(none)` stops Tailwind scanning the whole project */
 @import "tailwindcss" source(none);

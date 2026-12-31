@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Sets the abstract and keywords of `CITATION.cff` from the `description` and `keywords` of `pyproject.toml`, so the two cannot differ. Only those two entries are rewritten, and the rest of the file (the authors, an ORCID, a DOI) is left as written."""
 
 import json

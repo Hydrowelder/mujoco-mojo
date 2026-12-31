@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the mouse wheel over a strip that scrolls sideways (the tab bars, the selected signals, the rows of
 // quick-filter chips): a mouse with only a vertical wheel has no other way to move one, so the turn of the
 // wheel scrolls the strip along instead. marked in the templates with `x-hscroll`, which store.ts registers

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // which of the Mosaic's tiles are shown and in what order. every trial shown stays a tile in the one grid
 
 import { evalMathExpr } from "../shared/math-expr";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the monitor page's timeline chart, moved out of monitor.ts so it can be
 // tested without an alpine component: one stacked bar per time bin, split by
 // how each trial ended (or is still going).

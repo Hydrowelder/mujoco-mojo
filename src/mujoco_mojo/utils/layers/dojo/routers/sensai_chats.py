@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Dojo's SensAI chats, saved as one JSON file each in the user's data folder so they can be reopened from any job, and the rule for who may use SensAI. Needs nothing of pydantic-ai."""
 
 from __future__ import annotations

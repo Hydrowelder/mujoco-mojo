@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Runtime context the Dojo's SensAI chat agent shares with the domain agents that read the dashboard. The docs agent reads none of it."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plot config as a shareable link: the whole config, JSON-stringified,
 // compressed with lz-string into URL-safe text, carried in the page's `?v=`
 // parameter

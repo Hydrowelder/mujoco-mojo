@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pydantic models for the Dojo trial-viewer PlotConfig.
 
 These are the single source of truth for both server-side validation (profile save/load) and the generated TypeScript types in `lib/generated/plot-config.generated.ts`.

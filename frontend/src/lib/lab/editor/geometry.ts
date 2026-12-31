@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // where things are on the canvas. every part of a node has a set height, so ports and wires are worked out from
 // the graph alone and nothing has to be measured on the page
 

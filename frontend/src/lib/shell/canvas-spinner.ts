@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the page loader's spinner (base.html) drawn on a canvas: a faint ring with a quarter of it bright, turning once a second
 
 import type { Box } from "../lab/nodes/inspector-plot";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // syntax coloring for the JSON editor's read-only overlay: the text turned into
 // HTML spans classed with the design tokens. the text is HTML-escaped first, so
 // whatever is in the config can't add markup of its own

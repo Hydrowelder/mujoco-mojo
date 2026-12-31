@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The records Trendify plots for the bumper job of `monte_carlo_bumper.py`. `bash bumper_post_process.sh` runs `generate_records` on each trial folder and renders the plots."""
 
 from pathlib import Path

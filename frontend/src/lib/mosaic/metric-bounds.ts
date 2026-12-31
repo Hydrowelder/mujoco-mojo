@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's metric bounds: what a share of all possible trials stays within, and the histogram behind them. the
 // probability and confidence chosen here are the requirements' too
 

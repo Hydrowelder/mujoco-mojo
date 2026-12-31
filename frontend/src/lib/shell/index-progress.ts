@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what SensAI's chat window (partials/_sensai.html) says about search by meaning: in its header whether searches use
 // it, and above the message box how far the docs have got in being indexed for it, whichever process is doing that.
 // the server is only asked while the window is open

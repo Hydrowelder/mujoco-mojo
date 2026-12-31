@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's requirements: whether each one is met, the trials showing it passes at least as often as asked
 
 import type { RequirementRate, RequirementsReport } from "../../models";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """How the statistics are tagged and drawn, and the records more than one kind of them adds."""
 
 from __future__ import annotations

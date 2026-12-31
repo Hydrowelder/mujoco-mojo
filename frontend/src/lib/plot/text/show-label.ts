@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a title, label or note shown outside the plot, with each formula typeset by KaTeX as it is in SensAI's replies.
 // apart from lib/plot/text/labels.ts so that pages which only draw plots do not take the KaTeX loader with it
 

@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* the Dojo's surfaces and trial badges, which the runtime report (report.css) draws with as well, so they are written once */
 
 /* an @utility and not a plain class, so that the badges below can @apply it by name: v4 only treats @utility declarations

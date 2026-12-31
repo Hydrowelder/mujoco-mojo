@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a signal's filter stack as edited in the series panel: the filters applied to
 // it in order, each a type plus parameters. these work on the draft (`temp`)
 // the editor holds until Apply, and on the schemas the server sends describing

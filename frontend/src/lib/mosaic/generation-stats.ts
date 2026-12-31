@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how each generation of a generational sampler did: the middle half of its values, the median, and for the score the
 // best. a generation is the trials one step of the search proposed together, which is what the sampler's own record of
 // each trial says, never worked out from trial numbers

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the units SensAI works out for a lab's outputs (`sensai/tools/lab_units.py`)."""
 
 import pytest

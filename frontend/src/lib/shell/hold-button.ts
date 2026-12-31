@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a danger button that has to be held: `x-hold="<expression>"` runs the expression once the button (or Enter or Space
 // on it, when it has the focus) has been held for HOLD_MS, and a solid copy of the button with a white label is
 // revealed left to right meanwhile. letting go early drains it again. the confirm dialog's own button is held the

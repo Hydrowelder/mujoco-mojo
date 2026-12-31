@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate the MuJoCo model of the Dojo's lander with Mojo, for the frontend to load into MuJoCo's WebAssembly build.
 
 Run from the repo root:
@@ -20,6 +24,15 @@ from mujoco_mojo.typing import ContactData
 
 ROOT = Path(__file__).parent.parent
 TS_OUT = ROOT / "frontend/src/lib/lander/model.generated.ts"
+
+# REUSE-IgnoreStart
+SPDX_HEADER = """\
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
+"""
+# REUSE-IgnoreEnd
 
 STEP = 0.004
 # every world goes round, repeating every 2 * SPAN, and its ground runs on past each end for what stands over the seam
@@ -395,7 +408,7 @@ def generate() -> str:
         wreck = build_wreck().write_xml(Path(folder) / "wreck.xml")
         crane = build_crane().write_xml(Path(folder) / "crane.xml")
         floe = build(floe=True).write_xml(Path(folder) / "floe.xml")
-    return f"""// ============================================================
+    return f"""{SPDX_HEADER}// ============================================================
 // AUTO-GENERATED - do not edit manually.
 // Source: scripts/gen_lander_model.py
 // Regenerate: python scripts/gen_lander_model.py

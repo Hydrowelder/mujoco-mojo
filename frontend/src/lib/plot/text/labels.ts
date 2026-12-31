@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the words on a plot: units written with real exponents, and `$...$` math made ready for plotly. when a plotly
 // label holds math it typesets only the math and drops the text around it, so such a label is rewritten as one
 // formula that holds the words too

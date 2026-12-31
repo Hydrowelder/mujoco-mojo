@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the way into orbit about the day's Moon, which ends on the very picture its flight starts from
 
 import { countryOf } from "./biomes";

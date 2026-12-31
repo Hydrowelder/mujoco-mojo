@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Checked changes to versus mode for SensAI. Every compared trial's data is loaded, so how many a message may add is capped."""
 
 from __future__ import annotations

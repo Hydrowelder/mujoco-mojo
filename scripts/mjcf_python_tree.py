@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The MJCF element tree that mojo models, read off the `children` fields of the XMLModel classes.
 
 Shared by `check_mjcf_schema_coverage.py` (which compares it with the schema) and `gen_mjcf_tags.py` (which writes it out as the checklist on the MJCF reference page), so both agree on what is nested where.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Trendify and matplotlib are slow to import and only post processing plots with them, so nothing else loads them."""
 
 import subprocess

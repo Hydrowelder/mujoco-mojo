@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the Pydantic models of a Signal Lab graph (`dojo/lab_graph.py`), and the node catalogs made from them."""
 
 import json

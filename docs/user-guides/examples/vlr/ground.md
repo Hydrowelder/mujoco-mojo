@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Defining a Ground Surface
 
 !!! abstract
@@ -5,7 +11,7 @@
     The rocket needs some ground to collide with, we will be defining a custom class which will contain the key elements needed to configure the ground.
 
     <figure markdown="span">
-        ![Ground preview](./ground.jpg){ width="50%" height="auto" }
+        ![Ground preview](./ground.webp){ width="50%" height="auto" }
         <figcaption>A horizontal plane acting as the ground. The ground has a checkerboard pattern and a shadow of the rocket tube (yet to be defined) cast from the light added in the previous step.</figcaption>
     </figure>
 

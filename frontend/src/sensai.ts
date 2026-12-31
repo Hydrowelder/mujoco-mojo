@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { DojoStore } from "./models";
 import type { AlpineMagics } from "./types/global";
 import { hydrateMarkdown, initCodeBlocks, loadCodeView, markdownBuilding } from "./lib/shared/markdown/hydrate";

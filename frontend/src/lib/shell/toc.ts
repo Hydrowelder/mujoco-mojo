@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the table of contents (partials/_toc.html): a sidebar down the left of a page that lists the page's sections and
 // jumps to one. a section is any element marked `data-toc="<its name>"`. the button back to the top of the page,
 // beside the sidebar's own, lives here too.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What the plot-config agent needs to know to edit a plot config: a short list of its fields, a signal search, and a filter reference.
 
 The whole JSON schema of the config is far heavier than the agent needs, since it lists every filter type in full. The field list here has one line per field, built from the models' own descriptions so it cannot drift from them. Filters are looked up on demand, since there are dozens and most edits touch none.

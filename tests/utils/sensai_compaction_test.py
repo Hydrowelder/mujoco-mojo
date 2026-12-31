@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what a SensAI conversation carries on with, and how a summary of it is told apart from a conversation that only grew."""
 
 from pydantic_ai.messages import (

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what SensAI's job agent can say about a job: `sensai/job_report.py`, one function per question, run on real `JobStatus` objects with a clock the test sets."""
 
 import json

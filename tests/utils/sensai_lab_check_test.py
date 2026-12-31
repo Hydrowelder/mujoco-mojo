@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for running labs on a trial's data: `dojo/lab_run.py`, and what SensAI is told of a lab's outputs (`sensai/tools/lab_check.py`)."""
 
 import json

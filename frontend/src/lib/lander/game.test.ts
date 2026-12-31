@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // @vitest-environment happy-dom
 // the screen's way from the pad to a lander, driven by its keys, with a canvas that draws nothing
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

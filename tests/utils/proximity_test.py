@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for ProximityMixin class."""
 
 from __future__ import annotations
@@ -28,12 +32,12 @@ from mujoco_mojo.visualization import LineConfig
 @dataclass
 class ModelWithGeoms:
     mujoco_model: mojo.Mujoco
-    bunny_in_cup_geom: mojo.GeomMesh
-    bunny_below_cup_geom: mojo.GeomMesh
+    teapot_in_cup_geom: mojo.GeomMesh
+    teapot_below_cup_geom: mojo.GeomMesh
     ball_above_cup_geom: mojo.GeomMesh
     cup_geom: mojo.GeomMesh
-    bunny_in_cup_site: mojo.SiteMesh
-    """A SiteMesh sharing bunny_in_cup_geom's mesh - exercises Proximityable's GeomMesh | SiteMesh union (MuJoCo 3.13.0's <site type="mesh"> support) alongside the existing GeomMesh-only cases. Its pose is explicitly set (in `_model_with_geoms`) to the mesh's baked `mesh_pos`/`mesh_quat` centering/alignment offset, which MuJoCo composes into any referencing geom's pose but never into a site's - without that correction this site and bunny_in_cup_geom would not actually coincide, no matter how "identical" their MJCF poses look."""
+    teapot_in_cup_site: mojo.SiteMesh
+    """A SiteMesh sharing teapot_in_cup_geom's mesh - exercises Proximityable's GeomMesh | SiteMesh union (MuJoCo 3.13.0's <site type="mesh"> support) alongside the existing GeomMesh-only cases. Its pose is explicitly set (in `_model_with_geoms`) to the mesh's baked `mesh_pos`/`mesh_quat` centering/alignment offset, which MuJoCo composes into any referencing geom's pose but never into a site's - without that correction this site and teapot_in_cup_geom would not actually coincide, no matter how "identical" their MJCF poses look."""
 
     def compile(self) -> mojo.MjState:
         # copy assets to shared dir
@@ -64,16 +68,16 @@ MESH_ALGORITHMS = [
 ]
 
 
-def _bunny_mesh_file() -> mojo.DepPath:
-    """Return path to bunny2.stl mesh file."""
-    mesh_path = MESHES_DIR / "bunny2.stl"
+def _teapot_mesh_file() -> mojo.DepPath:
+    """Return path to teapot.stl mesh file."""
+    mesh_path = MESHES_DIR / "teapot.stl"
     assert mesh_path.exists(), f"Mesh file not found: {mesh_path}"
     return mesh_path
 
 
 @pytest.fixture
-def bunny_mesh_file() -> mojo.DepPath:
-    return _bunny_mesh_file()
+def teapot_mesh_file() -> mojo.DepPath:
+    return _teapot_mesh_file()
 
 
 def _ball_mesh_file() -> mojo.DepPath:
@@ -103,7 +107,7 @@ def cup_mesh_file() -> mojo.DepPath:
 def _model_with_geoms(
     _ball_mesh_file: mojo.DepPath,
     _cup_mesh_file: mojo.DepPath,
-    _bunny_mesh_file: mojo.DepPath,
+    _teapot_mesh_file: mojo.DepPath,
 ) -> ModelWithGeoms:
     meshes: list[mojo.AnyMesh] = [
         ball_mesh := mojo.Mesh(
@@ -111,9 +115,9 @@ def _model_with_geoms(
             file=_ball_mesh_file,
             scale=np.ones(3) * 0.5,
         ),
-        bunny_mesh := mojo.Mesh(
-            name=mojo.MeshName("bunny_mesh"),
-            file=_bunny_mesh_file,
+        teapot_mesh := mojo.Mesh(
+            name=mojo.MeshName("teapot_mesh"),
+            file=_teapot_mesh_file,
             scale=np.ones(3) * 2,
         ),
         cup_mesh := mojo.Mesh(
@@ -121,7 +125,7 @@ def _model_with_geoms(
             file=_cup_mesh_file,
         ),
     ]
-    assert ball_mesh.name and cup_mesh.name and bunny_mesh.name
+    assert ball_mesh.name and cup_mesh.name and teapot_mesh.name
 
     cup = mojo.Body(
         name=mojo.BodyName("cup_body"),
@@ -135,31 +139,31 @@ def _model_with_geoms(
         ],
     )
 
-    bunny_in_cup = mojo.Body(
-        name=mojo.BodyName("bunny_in_cup"),
+    teapot_in_cup = mojo.Body(
+        name=mojo.BodyName("teapot_in_cup"),
         pose=mojo.PoseQuat(pos=np.array((0.0, 0.3, 1.0))),
         geoms=[
-            bunny_in_cup_geom := mojo.GeomMesh(
-                name=mojo.GeomName("bunny_in_cup_geom"),
-                mesh=bunny_mesh.name,
+            teapot_in_cup_geom := mojo.GeomMesh(
+                name=mojo.GeomName("teapot_in_cup_geom"),
+                mesh=teapot_mesh.name,
                 rgba=mojo.utils.Color.ROSE_500.rgba,
             )
         ],
         sites=[
-            bunny_in_cup_site := mojo.SiteMesh(
-                name=mojo.SiteName("bunny_in_cup_site"),
-                mesh=bunny_mesh.name,
+            teapot_in_cup_site := mojo.SiteMesh(
+                name=mojo.SiteName("teapot_in_cup_site"),
+                mesh=teapot_mesh.name,
             )
         ],
     )
 
-    bunny_below_cup = mojo.Body(
-        name=mojo.BodyName("bunny_below_cup"),
+    teapot_below_cup = mojo.Body(
+        name=mojo.BodyName("teapot_below_cup"),
         pose=mojo.PoseQuat(pos=np.array((0.0, 0.0, -1.0))),
         geoms=[
-            bunny_below_cup_geom := mojo.GeomMesh(
-                name=mojo.GeomName("bunny_below_cup_geom"),
-                mesh=bunny_mesh.name,
+            teapot_below_cup_geom := mojo.GeomMesh(
+                name=mojo.GeomName("teapot_below_cup_geom"),
+                mesh=teapot_mesh.name,
                 rgba=mojo.utils.Color.AMBER_500.rgba,
             )
         ],
@@ -180,13 +184,13 @@ def _model_with_geoms(
     mujoco_mjcf = mojo.Mujoco(
         options=[mojo.Option(timestep=0.001, gravity=np.array((0.0, 0.0, -9.81)))],
         worldbody=mojo.WorldBody(
-            bodies=[cup, bunny_in_cup, bunny_below_cup, ball_above_cup]
+            bodies=[cup, teapot_in_cup, teapot_below_cup, ball_above_cup]
         ),
         assets=[mojo.Asset(meshes=meshes)],
     )
 
     # compile once to discover geometry-derived facts (bounding spheres below,
-    # and bunny_in_cup_site's pose correction) before the real/final compile
+    # and teapot_in_cup_site's pose correction) before the real/final compile
     _init_state = mujoco_mjcf.prep_for_sim()
     _rgba = mojo.utils.Color.WHITE.with_alpha(0.05)
 
@@ -194,21 +198,21 @@ def _model_with_geoms(
     # principal axes of inertia, and composes that offset into the pose of any
     # *geom* referencing it (mjModel.mesh_pos/mesh_quat) - but never into a
     # *site* referencing the same mesh, since sites carry no mass/inertia. So
-    # bunny_in_cup_geom and bunny_in_cup_site, despite sharing a body, mesh and
+    # teapot_in_cup_geom and teapot_in_cup_site, despite sharing a body, mesh and
     # MJCF pose, do NOT end up at the same compiled world pose unless that
     # offset is copied onto the site explicitly, as done here.
-    _bunny_mesh_id = _init_state.model.geom_dataid[
-        bunny_in_cup_geom.get_id(_init_state.model)
+    _teapot_mesh_id = _init_state.model.geom_dataid[
+        teapot_in_cup_geom.get_id(_init_state.model)
     ]
-    bunny_in_cup_site.pose = mojo.PoseQuat(
-        pos=_init_state.model.mesh_pos[_bunny_mesh_id].copy(),
-        quat=_init_state.model.mesh_quat[_bunny_mesh_id].copy(),
+    teapot_in_cup_site.pose = mojo.PoseQuat(
+        pos=_init_state.model.mesh_pos[_teapot_mesh_id].copy(),
+        quat=_init_state.model.mesh_quat[_teapot_mesh_id].copy(),
     )
 
     viz_targets = [
         (cup_geom, cup.name),
-        (bunny_in_cup_geom, bunny_in_cup.name),
-        (bunny_below_cup_geom, bunny_below_cup.name),
+        (teapot_in_cup_geom, teapot_in_cup.name),
+        (teapot_below_cup_geom, teapot_below_cup.name),
         (ball_above_cup_geom, ball_above_cup.name),
     ]
 
@@ -232,11 +236,11 @@ def _model_with_geoms(
 
     return ModelWithGeoms(
         mujoco_model=mujoco_mjcf,
-        bunny_in_cup_geom=bunny_in_cup_geom,
-        bunny_below_cup_geom=bunny_below_cup_geom,
+        teapot_in_cup_geom=teapot_in_cup_geom,
+        teapot_below_cup_geom=teapot_below_cup_geom,
         ball_above_cup_geom=ball_above_cup_geom,
         cup_geom=cup_geom,
-        bunny_in_cup_site=bunny_in_cup_site,
+        teapot_in_cup_site=teapot_in_cup_site,
     )
 
 
@@ -244,9 +248,9 @@ def _model_with_geoms(
 def model_with_geoms(
     ball_mesh_file: mojo.DepPath,
     cup_mesh_file: mojo.DepPath,
-    bunny_mesh_file: mojo.DepPath,
+    teapot_mesh_file: mojo.DepPath,
 ) -> ModelWithGeoms:
-    return _model_with_geoms(ball_mesh_file, cup_mesh_file, bunny_mesh_file)
+    return _model_with_geoms(ball_mesh_file, cup_mesh_file, teapot_mesh_file)
 
 
 def _compiled_model(_model_with_geoms: ModelWithGeoms) -> CompiledModel:
@@ -288,7 +292,7 @@ def force_sphere_to_sphere(
 ) -> None:
     dist, _p1, _p2, prox_type = mojo.utils.Proximity(
         volume_1=compiled_model.cup_geom,
-        volume_2=compiled_model.bunny_in_cup_geom,
+        volume_2=compiled_model.teapot_in_cup_geom,
         dist_max=-np.inf,
         fine_method=algorithm,
     ).get_proximity(compiled_model.state)
@@ -300,7 +304,7 @@ def force_sphere_to_sphere(
 def test_convex_hull_proximity(compiled_model: CompiledModel) -> None:
     """Test convex hull proximity calculation."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=1.0,
     )
@@ -317,8 +321,8 @@ def test_convex_hull_proximity_rejects_site_mesh(compiled_model: CompiledModel) 
     """CONVEX_HULL's narrowphase uses MuJoCo's native mj_geomDistance, which only supports geoms (a SiteMesh's id lives in a separate namespace) - it should raise rather than silently measure against the wrong geom."""
     proximity = mojo.utils.Proximity(
         volume_1=compiled_model.cup_geom,
-        volume_2=compiled_model.bunny_in_cup_site,
-        # bunny_in_cup overlaps the cup, so the sphere-to-sphere broadphase
+        volume_2=compiled_model.teapot_in_cup_site,
+        # teapot_in_cup overlaps the cup, so the sphere-to-sphere broadphase
         # can't short-circuit before reaching the geom-only narrowphase this
         # is actually testing
         dist_max=1.0,
@@ -331,15 +335,15 @@ def test_convex_hull_proximity_rejects_site_mesh(compiled_model: CompiledModel) 
 def test_vertex_to_face_proximity_with_site_mesh_matches_equivalent_geom(
     compiled_model: CompiledModel,
 ) -> None:
-    """A SiteMesh gives the same VERTEX_TO_FACE distance as a GeomMesh at the identical compiled pose/mesh (bunny_in_cup_geom and bunny_in_cup_site share a body and mesh, and bunny_in_cup_site's pose is corrected to coincide with the geom's compiled pose - see its docstring on ModelWithGeoms) - proves the trimesh-based narrowphase (unlike CONVEX_HULL's) is actually correct for sites, not just shape-checked."""
+    """A SiteMesh gives the same VERTEX_TO_FACE distance as a GeomMesh at the identical compiled pose/mesh (teapot_in_cup_geom and teapot_in_cup_site share a body and mesh, and teapot_in_cup_site's pose is corrected to coincide with the geom's compiled pose - see its docstring on ModelWithGeoms) - proves the trimesh-based narrowphase (unlike CONVEX_HULL's) is actually correct for sites, not just shape-checked."""
     geom_proximity = mojo.utils.Proximity(
         volume_1=compiled_model.cup_geom,
-        volume_2=compiled_model.bunny_in_cup_geom,
+        volume_2=compiled_model.teapot_in_cup_geom,
         dist_max=1.0,
     )
     site_proximity = mojo.utils.Proximity(
         volume_1=compiled_model.cup_geom,
-        volume_2=compiled_model.bunny_in_cup_site,
+        volume_2=compiled_model.teapot_in_cup_site,
         dist_max=1.0,
     )
 
@@ -356,7 +360,7 @@ def test_vertex_to_face_proximity_with_site_mesh_matches_equivalent_geom(
 def test_vertex_to_face_proximity(compiled_model: CompiledModel) -> None:
     """Test vertex-to-face proximity calculation."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=1.0,
     )
@@ -375,7 +379,7 @@ def test_vertex_to_face_proximity(compiled_model: CompiledModel) -> None:
 def test_face_to_face_proximity(compiled_model: CompiledModel) -> None:
     """Test face-to-face proximity calculation."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=1.0,
     )
@@ -391,7 +395,7 @@ def test_face_to_face_proximity(compiled_model: CompiledModel) -> None:
 def test_sphere_to_sphere_proximity(compiled_model: CompiledModel) -> None:
     """Test sphere-to-sphere (broadphase only) proximity calculation."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=1.0,
         fine_method=mojo.ProximityType.SPHERE_TO_SPHERE,
@@ -410,7 +414,7 @@ def test_get_proximity_dispatcher(compiled_model: CompiledModel) -> None:
     # Test each algorithm type returns correct mojo.ProximityType
     for algo in MESH_ALGORITHMS:
         proximity = mojo.utils.Proximity(
-            volume_1=compiled_model.bunny_in_cup_geom,
+            volume_1=compiled_model.teapot_in_cup_geom,
             volume_2=compiled_model.cup_geom,
             dist_max=1.0,
             fine_method=algo,
@@ -427,7 +431,7 @@ def test_get_proximity_dispatcher(compiled_model: CompiledModel) -> None:
 
 def test_proximity_reciprocity(compiled_model: CompiledModel) -> None:
     """Test that A -> B distance is identical to B -> A distance, and that contact points (p1, p2) are correctly swapped."""
-    geom_a = compiled_model.bunny_below_cup_geom
+    geom_a = compiled_model.teapot_below_cup_geom
     geom_b = compiled_model.cup_geom
     for algo in MESH_ALGORITHMS:
         # Query A to B
@@ -487,8 +491,8 @@ def test_algorithm_distance_ordering(compiled_model: CompiledModel) -> None:
     results: dict[mojo.ProximityType, float] = {}
     for algo in MESH_ALGORITHMS:
         dist, p1, p2, prox_type = mojo.utils.Proximity(
-            volume_1=compiled_model.bunny_below_cup_geom,
-            volume_2=compiled_model.bunny_in_cup_geom,
+            volume_1=compiled_model.teapot_below_cup_geom,
+            volume_2=compiled_model.teapot_in_cup_geom,
             dist_max=10.0,
             fine_method=algo,
         ).get_proximity(compiled_model.state)
@@ -517,7 +521,7 @@ def test_fromto_returns_valid_points(compiled_model: CompiledModel) -> None:
     # Test each algorithm with fromto=True
     for algo in MESH_ALGORITHMS:
         dist, p1, p2, prox_type = mojo.utils.Proximity(
-            volume_1=compiled_model.bunny_below_cup_geom,
+            volume_1=compiled_model.teapot_below_cup_geom,
             volume_2=compiled_model.cup_geom,
             dist_max=np.inf,
             fine_method=algo,
@@ -546,16 +550,16 @@ def test_fromto_returns_valid_points(compiled_model: CompiledModel) -> None:
 def test_local_verts_faces_extraction(compiled_model: CompiledModel) -> None:
     """Test that local vertices and faces are correctly extracted from mesh."""
     # Bake proximity to extract mesh data
-    compiled_model.bunny_in_cup_geom.bake_proximity(
+    compiled_model.teapot_in_cup_geom.bake_proximity(
         compiled_model.state.model, mojo.ProximityType.VERTEX_TO_FACE
     )
 
     # Verify extracted data
-    assert compiled_model.bunny_in_cup_geom._local_verts is not None
-    assert compiled_model.bunny_in_cup_geom._local_faces is not None
+    assert compiled_model.teapot_in_cup_geom._local_verts is not None
+    assert compiled_model.teapot_in_cup_geom._local_faces is not None
 
-    verts = compiled_model.bunny_in_cup_geom._local_verts
-    faces = compiled_model.bunny_in_cup_geom._local_faces
+    verts = compiled_model.teapot_in_cup_geom._local_verts
+    faces = compiled_model.teapot_in_cup_geom._local_faces
 
     # Check shapes
     assert verts.ndim == 2
@@ -575,12 +579,12 @@ def test_local_verts_faces_extraction(compiled_model: CompiledModel) -> None:
 def test_baked_mesh_properties(compiled_model: CompiledModel) -> None:
     """Test that baked trimesh has correct properties."""
     # Bake proximity
-    compiled_model.bunny_in_cup_geom.bake_proximity(
+    compiled_model.teapot_in_cup_geom.bake_proximity(
         compiled_model.state.model, mojo.ProximityType.VERTEX_TO_FACE
     )
 
     # Check trimesh properties
-    mesh = compiled_model.bunny_in_cup_geom._baked_mesh
+    mesh = compiled_model.teapot_in_cup_geom._baked_mesh
     assert mesh is not None
     assert len(mesh.vertices) > 0
     assert len(mesh.faces) > 0
@@ -600,16 +604,16 @@ def test_baked_mesh_properties(compiled_model: CompiledModel) -> None:
 def test_proximity_caching(compiled_model: CompiledModel) -> None:
     """Test that proximity calculations are cached properly."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
     )
     # First call should bake
-    assert compiled_model.bunny_in_cup_geom._baked_query is None
+    assert compiled_model.teapot_in_cup_geom._baked_query is None
     dist1, _p1, _p2, _ = proximity.get_vertex_to_face_proximity(compiled_model.state)
 
     # After first call, should be cached
-    assert compiled_model.bunny_in_cup_geom._baked_query is not None
+    assert compiled_model.teapot_in_cup_geom._baked_query is not None
 
     # Second call should use cache
     dist2, _p1, _p2, _ = proximity.get_vertex_to_face_proximity(compiled_model.state)
@@ -629,7 +633,7 @@ def test_get_proximity_only_measures_again_once_something_moved(
 ) -> None:
     """get_proximity() should only run the underlying calculation once for where the volumes are, regardless of how many times it's called (e.g. once for telemetry, once as a runtime input)."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
         fine_method=mojo.ProximityType.CONVEX_HULL,
@@ -676,7 +680,7 @@ def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
     compiled_model: CompiledModel,
 ) -> None:
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
         fine_method=mojo.ProximityType.CONVEX_HULL,
@@ -699,22 +703,22 @@ def test_calc_time_is_the_latest_calculation_and_not_a_cached_read(
 def test_radius_caching(compiled_model: CompiledModel) -> None:
     """Test that bounding radius is cached."""
     # Initially NaN
-    assert np.isnan(compiled_model.bunny_in_cup_geom._rad)
+    assert np.isnan(compiled_model.teapot_in_cup_geom._rad)
 
     # After baking, should be set
-    compiled_model.bunny_in_cup_geom.bake_proximity(
+    compiled_model.teapot_in_cup_geom.bake_proximity(
         compiled_model.state.model, mojo.ProximityType.CONVEX_HULL
     )
-    assert not np.isnan(compiled_model.bunny_in_cup_geom._rad)
-    assert compiled_model.bunny_in_cup_geom._rad > 0
+    assert not np.isnan(compiled_model.teapot_in_cup_geom._rad)
+    assert compiled_model.teapot_in_cup_geom._rad > 0
 
-    cached_rad = compiled_model.bunny_in_cup_geom._rad
+    cached_rad = compiled_model.teapot_in_cup_geom._rad
 
     # After another bake, should remain the same
-    compiled_model.bunny_in_cup_geom.bake_proximity(
+    compiled_model.teapot_in_cup_geom.bake_proximity(
         compiled_model.state.model, mojo.ProximityType.CONVEX_HULL
     )
-    assert compiled_model.bunny_in_cup_geom._rad == cached_rad
+    assert compiled_model.teapot_in_cup_geom._rad == cached_rad
 
 
 # ============================================================================
@@ -725,7 +729,7 @@ def test_radius_caching(compiled_model: CompiledModel) -> None:
 def test_get_visuals_returns_line_config(compiled_model: CompiledModel) -> None:
     """get_visuals() returns a LineConfig between the closest points on two geoms."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
         visualize=True,
@@ -749,7 +753,7 @@ def test_get_visuals_scales_the_width_of_the_line(
 
     def width(width_scale: float | None) -> float:
         proximity = mojo.utils.Proximity(
-            volume_1=compiled_model.bunny_in_cup_geom,
+            volume_1=compiled_model.teapot_in_cup_geom,
             volume_2=compiled_model.cup_geom,
             dist_max=10.0,
             width_scale=width_scale,
@@ -765,7 +769,7 @@ def test_get_visuals_scales_the_width_of_the_line(
 def test_get_visuals_returns_none_when_disabled(compiled_model: CompiledModel) -> None:
     """get_visuals() returns None when visualize=False."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
         visualize=False,
@@ -779,7 +783,7 @@ def test_get_visuals_uses_cached_result_on_same_timestep(
 ) -> None:
     """get_visuals() reuses the cached proximity result within the same timestep."""
     proximity = mojo.utils.Proximity(
-        volume_1=compiled_model.bunny_in_cup_geom,
+        volume_1=compiled_model.teapot_in_cup_geom,
         volume_2=compiled_model.cup_geom,
         dist_max=10.0,
         visualize=True,
@@ -993,7 +997,7 @@ def test_a_convex_hull_coarse_method_refuses_a_site(
 ) -> None:
     with pytest.raises(ValueError, match="only supports geoms"):
         Proximity(
-            volume_1=compiled_model.bunny_in_cup_site,
+            volume_1=compiled_model.teapot_in_cup_site,
             volume_2=compiled_model.cup_geom,
             dist_max=1.0,
             fine_method=mojo.ProximityType.FACE_TO_FACE,
@@ -1477,11 +1481,11 @@ def test_proximity_request_metadata_override(tmp_path: Path) -> None:
 if __name__ == "__main__":
     ball_path = _ball_mesh_file()
     cup_path = _cup_mesh_file()
-    bunny_path = _bunny_mesh_file()
+    teapot_path = _teapot_mesh_file()
 
     print(f"Loading meshes from: {ball_path.parent}")
 
-    model_desc = _model_with_geoms(ball_path, cup_path, bunny_path)
+    model_desc = _model_with_geoms(ball_path, cup_path, teapot_path)
     model = _compiled_model(model_desc)
 
     print("Model compiled successfully. Running proximity test...")

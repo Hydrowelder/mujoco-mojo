@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for how the plots open in the trial viewer are described to the lab agent (`sensai/tools/plot_summary.py`)."""
 
 from mujoco_mojo.utils.layers.dojo.plot_config import PlotConfig

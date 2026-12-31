@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what reaches the lab's Inspector nodes, as the server finds it (dojo/lab_inspect.py), and the expanded plot of one
 
 import { axisRange, sharedUnit, traceName, xName, axisTitle } from "./inspector-plot";

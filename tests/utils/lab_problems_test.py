@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what the Signal Lab says is wrong with a lab (`dojo/lab_problems.py` and its route)."""
 
 from pathlib import Path

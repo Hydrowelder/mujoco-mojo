@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The whole model: the parts put together, with the `generate` and `runtime` entry points."""
 
 from __future__ import annotations

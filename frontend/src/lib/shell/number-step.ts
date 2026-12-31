@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the arrow keys on a number box. a box opts in with `data-step` (how far one press goes), and may give `data-min` and
 // `data-max`; holding shift goes ten steps at a time. it is for the `input-number` boxes that are `type="text"`, since
 // they take typed values and cannot use the browser's own stepping

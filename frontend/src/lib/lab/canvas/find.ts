@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // finding a node on the Signal Lab's canvas by what it is called or what it is set to
 
 export interface FindableNode {

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // reading back the plot config and its undo history from what this browser
 // saved, and the raw json the editor holds, moved out of trial-viewer.ts so
 // the handling of old and corrupt data can be tested without a page.

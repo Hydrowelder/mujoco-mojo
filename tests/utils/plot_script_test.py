@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the Python function `PlotConfig.to_trendify_script` writes, which draws a Dojo plot as Trendify records: what it is, that it runs on a telemetry frame, and that it gives the numbers the Dojo's data route does."""
 
 import ast

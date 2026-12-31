@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how a signal's `description` (the optional text a column's metadata carries)
 // is shown: the hover tooltip of the signal pickers, and the readout under the
 // Signal Lab's Signal In node. everything here is pure so it can be tested

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the model files the docs link to in MuJoCo Live, which `scripts/gen_docs_models.py` writes."""
 
 import importlib

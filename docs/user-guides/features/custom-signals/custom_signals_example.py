@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Type-checked source for the code examples in `docs/user-guides/features/custom-signals/custom-signals.md`.
 
 The documentation embeds these snippets directly via `pymdownx.snippets` section markers (`--8<-- [start:name]` / `--8<-- [end:name]`), so the examples shown to users are exactly the code that ruff and the type checkers validate. If an API change breaks an example, the checkers fail on this file instead of the documentation silently rotting. Nothing here is run.

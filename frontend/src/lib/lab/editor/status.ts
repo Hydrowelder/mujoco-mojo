@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what each node shows besides its settings: its color, what is wrong with it, and which buttons apply. it is
 // worked out from the graph and what the page knows of the trial and the saved labs
 

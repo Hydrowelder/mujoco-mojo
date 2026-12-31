@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how each world looks: its sky and what hangs in it, the hills far off, and the ground
 
 import type { Biome } from "./biomes";

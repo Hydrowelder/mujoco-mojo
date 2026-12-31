@@ -1,3 +1,9 @@
+{#
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+#}
+
 {# A page's quick tour (lib/shell/quick-tour.ts). The page sets `tour_page`, and its Quick tour button sends `mojo:quick-tour` with that name. Only the machine running the Dojo is offered it, since an answer writes its settings. #}
 {% from "partials/_offer_card.html" import offer_card %}
 <div x-data='mojoQuickTour({{ quick_tour(tour_page, request is defined and is_localhost(request)) | tojson }})'

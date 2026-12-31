@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // draws mermaid diagrams as SVG, for SensAI's replies and the Signal Lab's notes
 
 import { loadMermaid } from "./mermaid-loader";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the trial values a Signal Lab Variable node can give: how they read, and the dialog that picks one
 
 import type { AlpineMagics } from "../../../types/global";

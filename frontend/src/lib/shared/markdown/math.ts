@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // typesets the math in a reply. lib/shared/markdown/render.ts leaves each piece as a placeholder
 // carrying its TeX; this turns them into math with KaTeX, asked for MathML only: the
 // browser draws that with the math fonts it already has, so no KaTeX fonts or

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SciPy's subpackages are slow to import, so reading and showing a job's results loads them only once a statistic needs one."""
 
 import subprocess

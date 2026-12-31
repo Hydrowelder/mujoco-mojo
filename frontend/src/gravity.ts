@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // GRAVITY as a page of its own, which the docs site frames from a link at the end of its Vertically Landed Rocket example
 // (docs/javascripts/gravity-link.js, which also writes the page)
 

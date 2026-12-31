@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for reading a trial's log file (`dojo/trial_log.py`) and the Dojo route that returns it."""
 
 import json

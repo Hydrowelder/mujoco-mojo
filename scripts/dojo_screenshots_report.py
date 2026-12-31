@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The page `gen_dojo_screenshots.py` writes beside its diff pictures: the tree of states and shots, with what each looked like in both themes and what changed. It needs no server, so it opens from the file system.
 
 It lives apart from the script, which needs Playwright, so it can be tested without a browser.

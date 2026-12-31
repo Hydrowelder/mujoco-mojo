@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Vertically Landed Rocket
 
 !!! abstract
@@ -5,7 +11,9 @@
     This guide will walk you through the complete definition of a model using MuJoCo. In the example, we will build a model of a set of landing gear for a vertically landing model rocket. This model's construction follows a more object-oriented approach than the previous example. The purpose of the model is to assess the set of inputs used to design the rocket's landing gear.
 
     <figure markdown="span">
-        ![Completed model preview](./video.gif){ width="50%" height="auto" }
+        <video autoplay controls muted loop playsinline width="50%">
+            <source src="video.mp4" type="video/mp4">
+        </video>
         <figcaption>The visual result of the completed model: the rocket has four landing gear equally spaced around its radius. A spring-damper is located on each leg to absorb the impact.</figcaption>
     </figure>
 

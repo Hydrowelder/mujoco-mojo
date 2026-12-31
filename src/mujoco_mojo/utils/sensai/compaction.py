@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """How SensAI keeps a long conversation going: the older part is summarized, by the model that answers, once the conversation fills most of the context window or when the user asks."""
 
 from __future__ import annotations

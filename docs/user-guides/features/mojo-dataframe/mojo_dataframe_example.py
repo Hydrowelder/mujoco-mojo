@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Type-checked source for every code example in `docs/user-guides/features/mojo-dataframe/mojo-dataframe.md`.
 
 The documentation embeds these snippets directly via `pymdownx.snippets` section markers (`--8<-- [start:name]` / `--8<-- [end:name]`), so the examples shown to users are exactly the code that ruff and ty validate. Run it after the Monte Carlo example (`python -m mujoco_mojo.examples.boxes_and_springs.simulation`), whose `monte_carlo_study` folder it reads.

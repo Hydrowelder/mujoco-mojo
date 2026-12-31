@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // signal lab logic for the trial viewer, moved out of trial-viewer.ts so it
 // can be tested without an alpine component: which labs can run on a trial,
 // the lab tab objects, the lab URL, and what a saved lab makes stale in the

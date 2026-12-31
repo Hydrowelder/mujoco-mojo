@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the Monitor page says about a job: the stat cards, the page title, the
 // notification text when trials finish, the progress bar's gradient, and the
 // celebration's holiday theme. everything here is a function of the job

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's canvas follows the theme: its tokens have a color for each
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

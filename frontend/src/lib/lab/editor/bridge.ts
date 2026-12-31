@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the page and its pickers talk to the Lab through `window.mojoLab*`, which installing sets to drive this editor
 
 // loaded with the editor, so that a page which never opens the Lab does not fetch it

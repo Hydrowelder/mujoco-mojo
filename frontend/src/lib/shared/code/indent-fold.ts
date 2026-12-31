@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // where a Python line can be folded. a line followed by lines indented more is the head of a block, folded from the end of
 // the head to the end of the block's last line. Python is nested by its indentation, and a call's arguments by brackets that
 // the formatter indents the same way, which the stream parser that colors the code knows nothing about

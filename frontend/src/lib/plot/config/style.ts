@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the color and line style a newly plotted signal starts with
 
 import type { DashStyle } from "../../generated/plot-config.generated";

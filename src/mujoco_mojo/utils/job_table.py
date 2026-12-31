@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A job as a table with a row for each trial: what it drew of each input, what it measured, which requirements it passed, and how it ended. `read_job_table` reads one from a workdir, and `mujoco_mojo.utils.post_processing.output_statistics` plots it with Trendify.
 
 ```python

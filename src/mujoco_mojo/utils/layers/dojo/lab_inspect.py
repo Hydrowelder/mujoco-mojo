@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What reaches a lab's Inspector nodes on a trial, for the Signal Lab to draw."""
 
 from __future__ import annotations

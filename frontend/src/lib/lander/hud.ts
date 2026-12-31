@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // flight instruments as an airplane's head-up display has them: moving tapes for the speeds and the height, and an arc for tilt
 
 import { shownHeight, shownSpeed } from "./scale";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """One line of math over named signals, for the Signal Lab's Expression node.
 
 The text is parsed with `ast` and only the syntax handled here is walked, so none of it is ever run as Python: a lab can come from anyone.

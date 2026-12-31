@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Generic tab-session helpers shared by every tab strip in the trial viewer
 // (Signal Lab tabs, plot tabs). Only the mechanical parts of tab bookkeeping
 // live here - id generation, localStorage load/persist with a legacy-format

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A `trendify` record generator for a job's sampled inputs: a histogram of what every trial drew of each input, with the nominal marked and the ideal PDF or PMF drawn over the bars, and a table of what each trial drew.
 
 Trendify calls it once for each trial folder, `<workdir>/trials/<trial>`. Every trial adds its own draws to each input's histogram and its own row to the table. The first trial also adds what a plot needs once, which is its format, the nominal line and the ideal curve. The curve is scaled to the number of draws and to the bin width, so it reads every trial's draws, and the other trials skip that work.

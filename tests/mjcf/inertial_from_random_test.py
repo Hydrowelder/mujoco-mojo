@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """`Inertial.from_random` draws an inertial from distributions and redraws any that are not physical. These tests pin what a caller gets back and what is left on the model, so the method can be restructured without changing either.
 
 Expected values come from a separate copy of each distribution seeded the same way, so they follow whatever stream the installed numpy produces instead of being typed in.

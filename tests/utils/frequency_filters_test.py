@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the filters set in Hz and the ones that clean a signal, and for their Signal Lab nodes."""
 
 from __future__ import annotations

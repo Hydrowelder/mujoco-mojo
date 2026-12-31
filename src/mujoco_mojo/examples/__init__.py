@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The examples that ship with mujoco-mojo, which `mujoco-mojo examples run <name>` opens in Reloaded.
 
 Each example is a folder of its own, whose `simulation.py` has the `generate` and `runtime` functions, so it also runs like a model of your own, by its import path: `mujoco-mojo reloaded -g mujoco_mojo.examples.vlr.simulation.generate -r mujoco_mojo.examples.vlr.simulation.runtime`. The guides in the docs walk through their code.

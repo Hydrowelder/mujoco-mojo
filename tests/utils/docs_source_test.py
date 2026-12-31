@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the docs source bundled in the package, which `scripts/gen_docs_source.py` writes and `mujoco-mojo docs build` builds the site from."""
 
 import importlib

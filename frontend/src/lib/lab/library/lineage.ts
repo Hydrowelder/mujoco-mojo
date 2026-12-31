@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // which labs a lab is built from and which are built on it, and the Signal Lab's dialog that shows both
 
 import { sourceLab, type LabSchema } from "../schemas";

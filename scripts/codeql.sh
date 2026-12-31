@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # runs the queries of GitHub's CodeQL default setup on what a commit of the working tree would hold.
 # usage: scripts/codeql.sh [--all] [python] [javascript] [actions] (all three when none is named)
 # prints each result that touches a line this branch changes (scripts/changed_lines.sh), or every one with --all, and exits 1 when there is one. a language with no changed file is not scanned. a result is left out when the line above it is a comment holding `codeql[rule-id]` and why it is fine, which GitHub's default setup does not read: dismiss the alert there too

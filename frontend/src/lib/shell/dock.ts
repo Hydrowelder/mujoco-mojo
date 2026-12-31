@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a sidebar docked beside the page tells the page how much room it takes, and the page keeps clear of it
 // (`[data-dock-room]` in styles/main.css, on the header and the footer, which base.html marks as `centered` or, in
 // fullscreen, `full`). a centered page stays where it is while its own margin has room and only moves as far as it has

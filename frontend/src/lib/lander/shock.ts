@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the angles of the shocks a body makes in air going faster than sound, as in NACA Report 1135
 
 const GAMMA = 1.4; // of air

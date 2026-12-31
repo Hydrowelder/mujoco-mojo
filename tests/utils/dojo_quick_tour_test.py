@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The quick tour of a Dojo page: its steps point at controls the page has, and only the machine running the Dojo is offered it or can turn the offer off."""
 
 import json

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the headings the Mosaic's pickers list its columns under
 
 import type { CorrelationColumn } from "../../models";

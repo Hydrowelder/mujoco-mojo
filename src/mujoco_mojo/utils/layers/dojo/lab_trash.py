@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Deleted labs, which can be restored for `KEEP_DAYS` days.
 
 Each one is kept as `<trash>/<when>/<name>.json`, `when` being the time it was deleted in nanoseconds, so the folders it was in and two labs of one name deleted at different times both survive.

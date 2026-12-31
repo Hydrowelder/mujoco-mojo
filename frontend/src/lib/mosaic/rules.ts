@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's rules of thumb: a formula for how the inputs work together on an outcome, and where trials pass
 
 import type { CorrelationColumn, InputEffect, PassRule, Rule, RuleReport } from "../../models";

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The `trendify` record generators of a job's inputs and results, for a `post_process.py`, and `TrialData`, which reads what a trial saved.
 
 Trendify and matplotlib are imported inside the functions that plot, so only a script that plots with them loads them.

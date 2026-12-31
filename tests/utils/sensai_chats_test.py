@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Dojo's saved SensAI chats, and that SensAI is only served to the machine running the Dojo."""
 
 import json

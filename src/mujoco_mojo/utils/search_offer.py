@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What Reloaded and the Dojo do about search by meaning: indexing as they start when the chosen model's index is out of date, offering a model when none is chosen, and saying whether searches use it now.
 
 Nothing of SensAI's is imported until the settings call for it, so this can be used without the `sensai` extra.

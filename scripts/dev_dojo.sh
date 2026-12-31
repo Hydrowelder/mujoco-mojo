@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Local Dojo dev: runs a Dojo and the Vite dev server together.
 #
 #   scripts/dev_dojo.sh <workdir> [dojo-port]

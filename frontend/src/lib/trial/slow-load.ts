@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // tells the user what would help when loading a plot's data takes a long time
 
 export const SLOW_LOAD_MS = 5000;

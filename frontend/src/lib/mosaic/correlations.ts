@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's correlation matrix: the order of its rows, how each cell looks, and the plot of one pair
 
 import type { AnyEffect, Correlation, CorrelationColumn, CorrelationReport, PairPoints } from "../../models";

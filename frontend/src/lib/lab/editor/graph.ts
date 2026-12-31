@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's graph. it is held in the JSON it is saved as (LiteGraph's), and changed in place, so that
 // whatever a lab holds that the editor knows nothing about is saved back as it came
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Whether to offer each Dojo page's quick tour. The steps are the browser's, in `frontend/src/lib/shell/quick-tours.json`."""
 
 from __future__ import annotations

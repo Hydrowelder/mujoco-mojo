@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What a model asks of MuJoCo's engine plugins, so a trial that is run again can be matched to the plugin it used.
 
 The XML names a plugin by its identifier (`mujoco.sdf.torus`), not by the library that provides it, and MuJoCo has no call that says which library registered an identifier. What can be told is which libraries and packages were there to provide it, and their versions, so that is what a trial keeps: the libraries MuJoCo ships, each package that registers plugins through the `mujoco.plugins` entry point with the libraries it installed, and the libraries the model lists in `Mujoco.plugin_libraries`. A library that user code loads itself with `mujoco.mj_loadPluginLibrary` and does not list leaves nothing that MuJoCo can report, so it is not recorded.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how a lab SensAI changed or built reaches the Signal Lab's tabs. the trial
 // viewer takes it through window events while its page is open; on any other
 // page it goes straight to the tabs in storage.

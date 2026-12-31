@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // re-exports the CodeMirror pieces trial-viewer.ts and sensai.ts use, in one
 // place, mirroring what the old esbuild-only `cm-bundle.ts` -> window.CM
 // indirection used to provide as a global. Under Vite, shared dependencies

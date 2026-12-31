@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What a model provider's failure leaves to deal with: its message, without the response around it, and the streams it leaves open."""
 
 from __future__ import annotations

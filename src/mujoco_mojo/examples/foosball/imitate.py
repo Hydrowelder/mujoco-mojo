@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Fits the neural player to the scripted one, so that training starts from a net that already plays instead of one that does nothing.
 
 Run `python -m mujoco_mojo.examples.foosball.imitate`, optionally followed by where to write the weights, which are the `weights` argument of `generate` and the start of `python -m mujoco_mojo.examples.foosball.train`.

@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2021 DeepMind Technologies Limited
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: CC-BY-4.0
+
 """MuJoCo model-introspection helpers for resolving the physical quantity a joint's or actuator's generalized data represents, for use as `SignalManager` metadata defaults.
 
 Joint- and tendon-transmission actuators, and joint-referencing sensors, are restricted by MuJoCo's compiler to single-DOF (hinge/slide) joint targets. Ball/free joints are invalid targets for these (e.g. a `<motor joint=.../>` or `<jointpos joint=.../>` on a ball/free joint fails to compile), so `joint_type_metadata()` only needs to distinguish slide from "everything else", without separately handling ball/free.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI domain agent for signal columns - read-only, forced to answer with the current ColumnManifest."""
 
 from __future__ import annotations

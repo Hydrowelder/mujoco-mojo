@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // keeps a page's place across a reload when its content arrives after it loads. the browser puts the scroll back as
 // the page loads, while it is still short, which loses the place
 

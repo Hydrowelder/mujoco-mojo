@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a manual axis range: either end may be left empty to autoscale that side, and
 // both empty means fully automatic (null)
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Python function that draws the plot as Trendify records. the server writes it from the plot config
 // (PlotConfig.to_trendify_script), and the page fetches it for the Export menu's copy and for the Python tab of the
 // configuration panel

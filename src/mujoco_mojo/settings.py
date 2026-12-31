@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Global user settings for mujoco_mojo, persisted to `settings.toml` in the user config folder (`CONFIG_DIR`: `~/.config/mujoco-mojo` on Linux)."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared metadata model and helpers for tagging `SignalManager.post()`/`.track()` calls with their physical quantity, so callers don't need to hand-build Pint dimension/unit strings at every call site."""
 
 from __future__ import annotations

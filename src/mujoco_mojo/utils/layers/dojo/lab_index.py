@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What each saved lab reads and makes.
 
 The list of saved labs is asked for often, so what a file gave is kept and only the files that changed are read again.

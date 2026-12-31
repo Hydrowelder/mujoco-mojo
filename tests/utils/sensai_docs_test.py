@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for how SensAI's docs agent finds things in the docs of the docs source bundled with the package: splitting them into sections, ranking sections against a question, and reading a page or a part of one."""
 
 import re

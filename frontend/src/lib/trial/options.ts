@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // ---------------------------------------------------------------------------
 // Option arrays - single source of truth for every select/dropdown in the UI.
 // Each array is `as const` so element types narrow to their literal values.

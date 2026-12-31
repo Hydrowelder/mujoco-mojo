@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how wide a docked sidebar is, which the user sets by dragging its inner edge: the table of contents on the left
 // (lib/shell/toc.ts) and SensAI on the right (sensai.ts). the width is a CSS variable on the root element that the sidebar
 // and the room it asks of the page (lib/shell/dock.ts) both read, and is saved so it stays. with none saved the variable's

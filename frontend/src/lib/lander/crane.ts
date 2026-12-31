@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a sky crane and its rover once they part: two bodies on a bridle the crane winds out, in a MuJoCo model of their own
 
 import { CRANE_MJCF, RELIEF, ROVER_AT, STAGE_AT, STEP, STOWED } from "./model.generated";

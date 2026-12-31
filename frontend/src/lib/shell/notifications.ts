@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the notification history behind the bell icon, and what plotly's own
 // warnings and messages turn into, moved out of store.ts so they can be tested
 // without an alpine store.

@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* the runtime report as a page of its own (utils/report_html.py, which inlines this file and report.ts): the Dojo's tokens,
    font, expanders and badges, with the plain elements markdown renders drawn as the Dojo draws a table and a quote.
    `source(none)` stops Tailwind scanning the whole project, so the utilities it generates are the ones applied below

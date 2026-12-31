@@ -1,3 +1,9 @@
+{#
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+#}
+
 {# The card at the top right that offers something and leaves the page usable. It is not the confirm dialog, where Enter would say yes. It stands beside a docked sidebar and above the SensAI window (z-550), which would otherwise hide it. The caller gives the buttons; `title` and `message` are Alpine expressions. #}
 {% macro offer_card(show, title, message) %}
 <div x-show="{{ show }}"

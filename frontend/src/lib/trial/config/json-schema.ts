@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Small helpers for walking a Pydantic-generated JSON Schema (as produced by
 // model_json_schema(), e.g. PlotConfig's - see routers/mosaic.py's
 // /api/plot-config-schema) to find a field's description at a given path.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the air's forces on an entry capsule and its parachute: Lees's modified Newtonian flow over a blunted cone, and a
 // disk-gap-band canopy's drag as Viking's was measured behind its aeroshell
 

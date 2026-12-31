@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a yes-or-no choice kept in storage as "1" or "0": the fallback when nothing is saved
 // or storage cannot be read, and a failed write is ignored
 

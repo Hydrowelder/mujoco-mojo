@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the numbers a flight's instruments show: a world's real ones, made up from the game's small ones, which are still what is
 // flown and judged
 

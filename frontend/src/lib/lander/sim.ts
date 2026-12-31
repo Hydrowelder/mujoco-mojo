@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a flight from orbit to verdict: the lander's MuJoCo model in one world, flown with a throttle and a turn command
 
 import { area, canopy, coefficients } from "./aero";

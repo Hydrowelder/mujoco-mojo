@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plot tabs SensAI is shown besides the one on screen, so a request can point at a
 // signal another plot shows ("the filtered curve in my first plot")
 

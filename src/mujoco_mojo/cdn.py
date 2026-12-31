@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The libraries the Dojo takes from a CDN and does not ship, each pinned to one version.
 
 `scripts/gen_ts_models.py` writes them into the frontend, so run it and rebuild after a change here. A new version needs new hashes: `sha384-` and then `curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A`.

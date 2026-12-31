@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the columns of a data table (styles/main.css, "Data tables"): each is resized by dragging the right
 // edge of its header and fitted to its contents by a double click, and the widths are kept for next
 // time. registered by store.ts as `x-columns="<saved name>"`. on a header cell:

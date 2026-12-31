@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 name: "Publish"
 
 on:
@@ -67,6 +71,11 @@ jobs:
         uses: astral-sh/setup-uv@v10.3.3
         with:
           enable-cache: true
+
+      # every file has a copyright and a license. keep the version in step with the
+      # reuse hook in .pre-commit-config.yaml
+      - name: REUSE compliance
+        run: uvx reuse@6.3.0 lint
 
       - name: Install Python 3.14
         run: uv python install 3.14

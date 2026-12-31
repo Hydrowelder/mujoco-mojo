@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 cff-version: 1.2.0
 message: If MuJoCo Mojo helped with your work, please cite it as below, with the version you used.
 type: software

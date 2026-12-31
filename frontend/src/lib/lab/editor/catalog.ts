@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the server says of each node type (`editor_catalog` in dojo/lab_graph.py), from which the editor draws it
 
 import type { LabNodeInfo, LabSetting } from "../canvas/picker";

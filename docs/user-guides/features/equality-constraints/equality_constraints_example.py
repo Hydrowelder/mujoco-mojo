@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A ball caught on a hook and then let go, for the Equality Constraints guide. Run this file to remake the guide's video."""
 
 import tempfile

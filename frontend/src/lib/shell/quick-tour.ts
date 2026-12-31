@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a page's quick tour (partials/_quick_tour.html): offered by a card until it is taken or turned off, which the
 // server saves in the settings, and replayed by the page's Quick tour button. not now holds as long as the tab does.
 // the Signal Lab has one of its own, offered while it is open. each tour's steps are in quick-tours.json, and name

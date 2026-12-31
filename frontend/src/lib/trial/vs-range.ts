@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // versus mode: overlaying other trials on the one being viewed. these are the
 // trial-number calculations behind the range presets and the "N trials"
 // counts. a trial id is `trial_<number>`; the number is what ranges are over.

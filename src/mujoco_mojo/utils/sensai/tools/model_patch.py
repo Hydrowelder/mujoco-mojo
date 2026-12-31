@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Applying a small edit to any Pydantic model, the way SensAI changes the plot and a lab's nodes.
 
 The agent never retypes a whole object. It sends only what changes, in the shape of a JSON Merge Patch (RFC 7386): an object merges into the model key by key, and anything else, a value or a list, replaces what was there. One difference from the RFC: `null` never deletes anything. Models write `null` for "nothing here", so reading it as a removal wiped what was meant to stay. `null` is only accepted as a value, for the fields that allow it (an automatic range, say). The result is validated, so a field the model does not have or a value out of range is refused with a message the agent can act on.

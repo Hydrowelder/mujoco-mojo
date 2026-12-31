@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Removing spikes and drift from a signal, shared by the plot's filters and the Signal Lab.
 
 A missing sample stays missing and counts for nothing.

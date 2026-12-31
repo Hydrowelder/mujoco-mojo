@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // decisions behind the dojo's global store, moved out of store.ts so they can
 // be tested without alpine: server connection changes, the job-status stream,
 // page-load timing, the changelog, and what the confirm dialog answers.

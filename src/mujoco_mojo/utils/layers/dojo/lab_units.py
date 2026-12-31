@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The units of what a Signal Lab makes, worked out from the units of the signals it reads.
 
 Each node output is given a pint unit, only a dimension, or nothing when it cannot be told. No value is ever converted: a lab that adds `m` to `mm` adds the numbers, so its result has no unit, and that is reported.

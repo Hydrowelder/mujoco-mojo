@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // how an optimization's scores, or another metric of its trials, are changing: a rolling average through the noise, and
 // the rate each stretch of the trials is rising or falling at, with how sure that is
 

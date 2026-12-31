@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { DistEntry } from "../../models";
 
 // a decimal without the zeros that end its fraction, and without the point when none is left

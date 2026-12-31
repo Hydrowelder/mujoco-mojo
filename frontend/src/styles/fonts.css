@@ -1,4 +1,10 @@
 /*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * roboto, the font the Dojo's text is set in, so the UI looks the same on every
  * machine instead of taking whichever font its system resolves the stack to.
  *

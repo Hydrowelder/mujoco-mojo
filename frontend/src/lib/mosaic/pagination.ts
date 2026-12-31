@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // shows a long list a page at a time, so a job of thousands of trials does not draw them all at once
 
 export const PAGE_SIZE = 200;

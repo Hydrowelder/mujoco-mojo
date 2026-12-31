@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Type-checked source for the code in the "Copying a lab as a script" section of `docs/user-guides/features/dojo/signal-lab.md`.
 
 The function is what the Lab's **Copy script** button writes for a lab named `box1-speed` that low-passes the x position of `box1` at 8 Hz and differentiates it, with the speed's unit set on its Signal Out. The rest runs it on a made-up trial, as a `post_process.py` would on a trial's telemetry.

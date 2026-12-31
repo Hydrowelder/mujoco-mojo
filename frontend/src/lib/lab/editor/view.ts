@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the graph as page elements: HTML nodes and SVG wires, in a layer that is panned and zoomed as one. it only
 // draws. pointer and key handling is in interact.ts, and what changes the graph is in editor.ts
 

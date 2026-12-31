@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of `scripts/dojo_walk.py`, which walks the Dojo to the controls its templates describe. The walk itself is tried on a made up site, so no browser is needed."""
 
 import importlib

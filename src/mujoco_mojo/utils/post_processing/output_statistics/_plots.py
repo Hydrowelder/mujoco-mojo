@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The plots of what the trials measured: a histogram of each metric, the pairs of inputs and outputs that stand out, and the pairs of inputs that explain a metric."""
 
 from __future__ import annotations

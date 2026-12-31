@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Builds the documentation site from the source that ships in the package (`DOCS_SOURCE_DIR`), keeps it in `DOCS_SITES_DIR` (`~/.cache/mujoco-mojo/docs/v<version>/` on Linux), and serves it.
 
 Building needs the `docs` extra (Zensical and the API reference plugins). Serving does not: it is a static folder behind the web server that Mojo already has, so a version that was built once can be served without those packages.

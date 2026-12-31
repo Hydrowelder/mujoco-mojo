@@ -1,4 +1,10 @@
 /*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * stylesheet for the Reloaded terminal UI. colors come only from the "mojo"
  * theme in theme.py (the Textual variables it sets, plus $surface-inset and
  * $scrim), never from a color name or a hex value here.

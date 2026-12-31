@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // word wrap that keeps a line's indentation: the rows a long line wraps onto start under its first character, as if they
 // were tabbed over, with nothing added to the text. CodeMirror's own wrapping starts them at the left edge. imports
 // CodeMirror, so the editors that use it fetch it on first use

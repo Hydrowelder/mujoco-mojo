@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The model every SensAI agent runs on, and the cap on how many requests one question may send it."""
 
 from __future__ import annotations

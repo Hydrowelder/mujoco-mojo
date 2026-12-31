@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the country each world goes through on its way around, told from its pad. scatter.ts has what stands in each, and
 // scenery.ts draws its ground
 

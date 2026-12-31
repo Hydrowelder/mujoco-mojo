@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what Reloaded and the Dojo do to get search by meaning ready (`utils/search_offer.py`), with a stand-in for the embedding model: nothing is downloaded."""
 
 import logging

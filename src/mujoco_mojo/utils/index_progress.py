@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """How far the indexing for search by meaning has got, which whatever is doing it writes down for Reloaded and the Dojo to show. It imports nothing of SensAI's, so they can ask as often as they like."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // What the Signal Lab's Trim node shows in its boxes and takes from them.
 
 import { enumMapOf, type EnumMap } from "../../plot/enum-axes";

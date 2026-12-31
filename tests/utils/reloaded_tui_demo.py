@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Opens the Reloaded terminal UI against a fake session, to try the layout and keys. This is not a test.
 
     python tests/utils/reloaded_tui_demo.py          # native window style, no connection panel

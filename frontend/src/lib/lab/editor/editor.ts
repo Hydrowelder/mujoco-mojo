@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the open lab on screen: the graph, the pan and zoom, what is selected and the undo history, and every change that
 // can be made to them. view.ts draws it, interact.ts turns the pointer and keys into these calls, and what needs the
 // rest of the page is asked of `host`

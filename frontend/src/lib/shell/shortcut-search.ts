@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the search box of a keyboard shortcuts panel (`data-shortcuts`): rows that do not match are hidden, and so are the
 // groups left with none
 

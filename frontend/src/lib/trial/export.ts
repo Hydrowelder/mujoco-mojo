@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the trial viewer's exports write, moved out of trial-viewer.ts so it
 // can be tested without a browser: image sizes and file names, and the
 // filtered csv.

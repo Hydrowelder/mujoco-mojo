@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // holds a click on a chart's point until it is clear no double-click follows, which plotly takes to zoom back out
 
 // the time in which plotly is told to count a second click as a double-click, which a click is held a little longer than

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Generic folder/file tree built from a flat list of items keyed by a
 // "/"-delimited `name` string - the convention shared by saved plot-config
 // Profiles (_chart.html) and Signal Lab configs (_signal_lab.html), both of

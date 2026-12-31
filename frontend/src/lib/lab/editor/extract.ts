@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the selected nodes as a lab of their own, with a template port wherever a wire crossed the edge of the selection
 
 import { kindOf, textOf, type Catalog } from "./catalog";

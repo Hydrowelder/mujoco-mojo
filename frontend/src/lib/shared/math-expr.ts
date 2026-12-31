@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // evaluates the arithmetic typed into a numeric field (a plot range bound, a
 // filter parameter): a plain number, or an expression over a fixed set of
 // math functions and constants such as `2*pi` or `sqrt(2)/2`. returns null for

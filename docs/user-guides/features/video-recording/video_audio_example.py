@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A motor-driven arm filmed with sound, for the Audio section of the Video Recording guide. Run this file to hear it."""
 
 from pathlib import Path

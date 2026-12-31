@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What the Dojo's templates say about their own buttons and fields, so SensAI's Tutorial Mode knows every control of a mapped page: from any page, and whether or not the page has drawn it yet. A control is described where it is written, with `data-tour` (its name) and `data-about` (what it does), and the map is read from the templates each time, so there is no file to keep up to date."""
 
 from __future__ import annotations

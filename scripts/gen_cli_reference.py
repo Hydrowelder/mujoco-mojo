@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writes the command line reference of `mujoco-mojo` to `docs/reference/cli.md`.
 
 The page is read off the Typer app itself, so every command, argument and option is on it with the type, default and help the command line gives, and it cannot drift from the code. It is a docs page like the others, in the Reference section: the docs site shows it, `scripts/gen_docs_source.py` bundles it into the package with the rest of the docs source, and SensAI answers questions about the commands from it.
@@ -33,6 +37,15 @@ from mujoco_mojo.meta import USER_DIR_VARIABLES
 
 ROOT = Path(__file__).parents[1]
 OUTPUT = ROOT / "docs" / "reference" / "cli.md"
+
+# the license header of the page, not of this script
+# REUSE-IgnoreStart
+SPDX_HEADER = """<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->"""
+# REUSE-IgnoreEnd
 
 _TYPE_NAMES = {
     "str": "text",
@@ -272,6 +285,7 @@ def render_here(app: typer.Typer | None = None, program: str = "mujoco-mojo") ->
     top = [(p, c) for p, c in walk(root, [program]) if len(p) == 2]
     blocks = [
         _HEADER,
+        SPDX_HEADER,
         "# Command Line Reference",
         f"Every `{program}` command with its arguments and options. Add `--help` to any command to see the same in your terminal.",
         _commands_table(top),

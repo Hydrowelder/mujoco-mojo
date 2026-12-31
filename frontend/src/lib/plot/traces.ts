@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plotly traces of a trial viewer plot, moved out of trial-viewer.ts so
 // they can be tested without an alpine component: the line style and hover
 // text of each signal, how integer-coded (enum) signals are drawn, and the

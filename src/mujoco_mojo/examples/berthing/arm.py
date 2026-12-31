@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The robotic arm: a shoulder, two booms, an elbow, a wrist and an end effector at each end. One end is latched onto the station and the other reaches for the visitor."""
 
 from __future__ import annotations

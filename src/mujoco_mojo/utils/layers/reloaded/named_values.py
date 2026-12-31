@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Pinning a named value in Reloaded: reading a typed value into a pin that fits the value it replaces, and writing a stored value the way it is typed."""
 
 from pathlib import Path

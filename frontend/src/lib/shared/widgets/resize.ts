@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Shared drag-to-resize handle for vertically resizable panels (JSON editor,
 // chart area, ...). Persists the resulting height to localStorage and
 // restores it on the next load.

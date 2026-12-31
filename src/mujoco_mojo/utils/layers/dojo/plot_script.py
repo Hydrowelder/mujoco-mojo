@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Python function that draws a Dojo plot as Trendify records, which `PlotConfig.to_trendify_script` renders from the template in `mujoco_mojo.templates`. It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo` and `import trendify`, so it is only the function and reaches Mojo through `mojo`. It takes a trial's telemetry and applies what the Dojo does to the data (units, reference frame, filters) with the MojoDataFrame methods that do the same."""
 
 from __future__ import annotations

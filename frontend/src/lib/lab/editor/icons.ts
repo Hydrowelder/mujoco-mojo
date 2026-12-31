@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the drawings beside the items of the Lab's menus, as lines on a 24 by 24 field. one the canvas also has a button for
 // (add, fit, format) is the button's own path, which icons.test.ts holds them to
 

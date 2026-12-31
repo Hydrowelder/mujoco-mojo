@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Saturn V's climb, flown in a plane around the Earth. the masses, thrusts, and specific impulses are the public figures
 // of Wikipedia's Saturn V article. mission time runs faster than the game's, so that a climb takes about a minute and a half
 

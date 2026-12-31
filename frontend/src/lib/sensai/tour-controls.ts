@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the controls of a page: what SensAI's Tutorial Mode is told about it, and how the
 // tour finds them again (utils/sensai/tools/tour.py is the server's half)
 

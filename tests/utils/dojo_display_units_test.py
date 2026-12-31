@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the units the Dojo's trial data route reports when a display unit system is picked: each column has to be labeled with the unit its values are in."""
 
 from pathlib import Path

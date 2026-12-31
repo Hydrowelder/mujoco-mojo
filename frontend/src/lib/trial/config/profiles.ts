@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // plot-profile logic for the trial viewer, moved out of trial-viewer.ts so it
 // can be tested without an Alpine component: the URL, the save request and
 // its overwrite check, the payload a save sends, the tabs a load builds, and

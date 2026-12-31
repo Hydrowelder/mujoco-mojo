@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for reading a page of the docs source as plain markdown, which is how SensAI's docs agent reads the docs. The code of the guides is already in the pages (the docs source generator fills in each include), so this only removes the site's markup."""
 
 import re

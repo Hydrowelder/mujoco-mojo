@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from "vitest";
 
 import { MAX_FILE_STEPS, madeFolder, nextRedo, recordStep, takeStep, undoesFile, type FileHistory, type FileStep } from "./file-history";

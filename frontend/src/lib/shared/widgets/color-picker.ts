@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // bridges iro.js's npm import into partials/trial_viewer/_macros.html's
 // color_picker macro. Only the construction moves here -- the $watch /
 // color:change reactive wiring stays inline in that macro's x-init since it

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The Signal Lab's graph, in the JSON a lab is saved as, which is the shape of a LiteGraph graph.
 
 `LabGraph`, `LabNode` and `LabLink` describe its structure. `NODE_TYPES` describes each node: the inputs it has, the settings it accepts and how it is drawn. The Lab's editor builds its nodes from this (`editor_catalog`), so a new node needs nothing of its own in the browser.

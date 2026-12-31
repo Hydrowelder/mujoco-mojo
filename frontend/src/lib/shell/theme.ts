@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the light and dark theme: the choice saved in the browser, and putting it on the page. the whole page is faded as one
 // picture, because the elements' own color transitions run at different speeds and would arrive one after another.
 // base.html's blocking script reads the same choice ahead of the first paint

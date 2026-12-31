@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the part of the Signal Lab's tabs that every page needs, since a SensAI reply
 // can add a lab from any of them. the rest of the lab logic is in lib/lab/schemas.ts.
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Finding things in the docs that ship with the package, for the docs agent SensAI answers "how do I use Mojo" with.
 
 The pages are every `.md` file under `docs/` of the docs source that ships in the package (`DOCS_SOURCE_DIR`): the user guides, the command line reference, the changelog and the rest. Each is known by its path under `docs/`, and is read as plain markdown (`utils/docs_text.py` removes the site's markup). This splits each at its headings into sections, and ranks sections against a question by meaning (`semantic_search.py`), or by word when that is off or not ready (BM25, with the words of a heading counting for more).

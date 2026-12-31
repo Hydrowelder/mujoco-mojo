@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what markdown rendered by lib/shared/markdown/render.ts needs once it is on the page. SensAI's replies and the Signal
 // Lab's notes both come through here, and are styled by styles/rendered-markdown.css
 

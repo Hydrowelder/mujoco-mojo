@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // helpers for the JSON editor's document. the ones that map between a position and
 // a path through the config it holds read CodeMirror's own Lezer parse tree
 // rather than any text or regex approach, which would be fragile against

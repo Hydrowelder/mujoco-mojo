@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the letter a landing's score earns, as a share of its world's par, and the bar showing what the next one takes
 
 // each letter with the share of par it takes, lowest first

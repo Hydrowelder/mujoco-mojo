@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // mermaid, fetched from a CDN the first time there is a diagram to draw. it is several megabytes and only draws
 // diagrams, which show as their source without it
 

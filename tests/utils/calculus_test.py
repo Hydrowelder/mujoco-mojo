@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the derivative and integral shared by the plot's filters and the Signal Lab."""
 
 from __future__ import annotations

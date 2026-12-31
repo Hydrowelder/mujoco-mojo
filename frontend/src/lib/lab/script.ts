@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // copying a lab as Python (dojo/lab_script.py): what the request is and what the toolbar says about it
 
 export const NEEDS_NAME_TIP = "Save the lab with a name first, since its signals are named after it";

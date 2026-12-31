@@ -1,0 +1,14 @@
+The Utah Teapot, from the University of Utah:
+https://graphics.cs.utah.edu/teapot/
+
+The terms of use and attribution, quoted from that page:
+
+The Utah Teapot model files are freely available for any use, including
+commercial use. To preserve the historical identity and provenance of the model,
+users are requested to identify the model, and any substantially derived version
+of it, as a Utah Teapot (or Modified Utah Teapot) and to acknowledge its origin
+as the historic Utah Teapot developed at the University of Utah. This request is
+intended solely to preserve the historical identity of the Utah Teapot and is
+not intended to restrict use of the model. The model files are provided "as is,"
+without warranty of any kind. The provider of these files shall not be liable
+for any claims, damages, or other liability arising from their use.

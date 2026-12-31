@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a small map of the whole lab in a corner of the canvas: its nodes and frames, what of them is on screen, and the
 // zoom. pressing or dragging on it goes there
 

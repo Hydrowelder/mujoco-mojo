@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's recently closed tabs, which can be reopened as a browser's can
 
 import { isReusableLabTab, type LabTab } from "./tabs";

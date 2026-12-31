@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A mesh made by an engine plugin, with the signed distance field plugin that ships with MuJoCo."""
 
 from pathlib import Path

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Walks the Dojo from the states the screenshots are taken from, pressing only what opens something, and reports which of the controls its templates describe can be reached, by which presses, and which cannot.
 
     python scripts/dojo_walk.py                  # from every starting page

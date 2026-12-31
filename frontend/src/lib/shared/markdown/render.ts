@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // markdown rendering for sensai's assistant message bubbles. a marked
 // instance of its own, so the renderers below apply here and nowhere else (the
 // shared `marked` singleton would hand them to anything else that imports it,

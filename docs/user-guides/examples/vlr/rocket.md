@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Building the Rocket
 
 !!! abstract
@@ -5,7 +11,7 @@
     This section walks through the first step in building our kinematically unconstrained (free falling) rocket body. It will setup the body on which we will be connecting a set of identical landing gear.
 
     <figure markdown="span">
-        ![Rocket preview](./landed.jpg){ width="50%" height="auto" }
+        ![Rocket preview](./landed.webp){ width="50%" height="auto" }
         <figcaption>The completed rocket landed on the ground. The rocket has a transparent blue cylinder representing the body tube and four identical red legs (defined later) with purple footpads. The yellow spheres on the tube and midway on the legs represent where the shock absorbers will be connected.</figcaption>
     </figure>
 

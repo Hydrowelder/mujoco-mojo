@@ -1,3 +1,9 @@
+/*
+ * SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* @utility (not a plain class in @layer components) is what lets other
    custom classes below @apply these by name -- v4 only treats @utility
    declarations as valid @apply targets, not arbitrary selectors, unlike

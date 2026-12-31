@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A Signal Lab written as Python: one function for each lab, `<lab>_signals(df, column_metadata)`, that adds the lab's outputs to a trial's telemetry as `Lab/<lab>/<label>`, so a script can use them as the Dojo does.
 
 It is a snippet to paste into a `post_process.py` that has `import mujoco_mojo as mojo`, so it has no imports and reaches Mojo through `mojo`. Each node becomes one statement that calls what the Lab itself calls: the filter classes, `calculus`, `logic`, `expression`, `signals` and `frequency` of `mojo.utils.filters`.

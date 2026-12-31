@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's Add Node picker: what a search of the nodes lists, and the component that shows it
 
 import type { AlpineMagics } from "../../../types/global";

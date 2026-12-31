@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writer agreement: every column the built-in `request()` methods emit parses back to the same parts through `Column`, so the writer and the readers cannot drift apart."""
 
 from pathlib import Path

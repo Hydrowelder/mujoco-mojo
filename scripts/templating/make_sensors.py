@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """There are a lot of sensors. It would take a large amount of time to make them all by hand. So this script helps to template a file to copy many times."""
 
 from pathlib import Path

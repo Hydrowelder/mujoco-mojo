@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the undo history of the saved labs: making, renaming, moving and deleting them and their folders. it shares ctrl+z
 // and ctrl+y with each tab's canvas history, and whichever change was made last is the one taken back first
 

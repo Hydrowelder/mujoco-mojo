@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What is wrong with a lab, for the Signal Lab to show on its nodes.
 
 `LabExecutor` does not report mistakes: a missing signal reads as zeros and a node that cannot work passes its input through. These are found from the wiring, the units and a run on the open trial.

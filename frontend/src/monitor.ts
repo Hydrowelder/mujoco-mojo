@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import type { DojoStore, JobStatus, TimelineBin } from "./models";
 import { themeColor } from "./lib/shell/theme-colors";
 import Plotly from "./lib/plot/plotly";

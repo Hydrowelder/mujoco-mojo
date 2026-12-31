@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for finding Signal Lab nodes by meaning (`sensai/tools/node_search.py` and its route), with a stand-in for the embedding model: nothing is downloaded."""
 
 from collections.abc import Iterator, Sequence

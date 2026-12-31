@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A `trendify` record generator for what a Monte Carlo measured: tables of every trial, of the pass rates and of the bounds on each metric, a matrix of the rank correlation of each input with each metric and requirement and one of any effect, a histogram of each metric, a plot of each pair that stands out from chance, a rule of thumb for how the inputs work together on each metric and requirement, and the pairs of inputs that explain each metric, with a map of how they trade off.
 
 An optimization gets the parts that still mean something when the optimizer chooses its designs, and a plot of its objective score.

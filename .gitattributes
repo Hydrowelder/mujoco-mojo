@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Ignore site files in language statistics
 site/** linguist-documentation=true
 site/** linguist-vendored=true

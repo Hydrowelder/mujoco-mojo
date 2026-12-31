@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // going to another page from a script. it is announced first, so that a quick tour can ask before it is left
 // (lib/sensai/tour.ts, which catches a press on a link itself)
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what is wrong with the open lab, as the server finds it (dojo/lab_problems.py), for its nodes and the toolbar list
 
 import type { LabSchema } from "./schemas";

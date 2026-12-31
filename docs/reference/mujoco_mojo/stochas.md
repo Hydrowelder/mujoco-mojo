@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # mujoco\_mojo.stochas
 
 The `mujoco_mojo.stochas` subpackage re-exports the distributions, named values, design values, and unit system from the [stochas](https://github.com/Hydrowelder/stochas) library, which handles the stochastic parameterization of MuJoCo Mojo models. The best reference is the stochas documentation:

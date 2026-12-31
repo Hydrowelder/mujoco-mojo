@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the Signal Lab says about a node the pointer rests on: what it does, what it takes and what each of its settings is
 
 import type { AlpineMagics } from "../../../types/global";

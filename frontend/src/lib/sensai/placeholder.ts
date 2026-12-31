@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the SensAI input's placeholder: it types out an example of what can be asked,
 // holds it, backspaces it, and moves on to another one drawn at random. the
 // state and its timing are pure so a test can step through them without timers

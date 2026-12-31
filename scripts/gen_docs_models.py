@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writes the MJCF model of each docs example that links to MuJoCo Live, to `docs/assets/models/<name>/model.xml`.
 
 Each file is what the example's `generate` function builds, written the way the runner writes a trial's `model.xml`: one sample (seed 0, trial 0), before any runtime behavior. The docs link to it as `https://live.mujoco.org/?model=github:Hydrowelder/mujoco-mojo/master/docs/assets/models/<name>/model.xml`, which MuJoCo Live reads straight from GitHub, so the file has to stand on its own: a model with file assets (a mesh, an image texture) is refused until its assets are bundled beside it.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // plotly.js only ships a `.d.ts` for its main entry point (`plotly.js/lib/index.d.ts`,
 // exposed as the package's `types` field); the `lib/core` + individual
 // trace-type submodules used for a trimmed custom bundle (see lib/plot/plotly.ts)

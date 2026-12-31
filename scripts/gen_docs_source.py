@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writes the source of the documentation site into `src/mujoco_mojo/docs_source/`, so the package can build the site itself (`mujoco-mojo docs build`) and ship the pages for people, programs and SensAI to read.
 
 The site is built from `mkdocs.yml` and the pages in `docs/`, none of which ship in a wheel. This script copies what the build needs and leaves the weight behind:

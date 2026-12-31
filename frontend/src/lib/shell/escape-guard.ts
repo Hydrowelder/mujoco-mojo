@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // escape in a box you type in belongs to the box: it leaves the box, and nothing the page would close on escape (the
 // lab, fullscreen, a window over the page) takes that press. a listener that runs ahead of the box, in the capture
 // phase of the window, has to ask `isTextBox` itself

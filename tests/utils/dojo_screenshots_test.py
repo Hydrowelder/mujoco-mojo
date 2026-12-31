@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of `scripts/gen_dojo_screenshots.py` that need no browser. The shots it takes and the Dojo screenshots in the docs name the same images, so a page cannot point at a picture nothing makes and a shot cannot be taken for a picture no page shows. What the script presses and looks for is still in the templates, and the report it writes holds what a run found. The script needs Playwright (a development dependency, with a browser installed separately), so it is read as text here and never imported."""
 
 import importlib.util

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Writing Python source for the scripts that the Dojo hands out: the Trendify script of a plot and the script of a Signal Lab."""
 
 from __future__ import annotations

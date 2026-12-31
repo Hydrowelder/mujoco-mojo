@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the order of the plotted signals, which is the order of the y-axes map's keys
 
 import type { FilterEntry, YAxisConfig } from "../../../models";

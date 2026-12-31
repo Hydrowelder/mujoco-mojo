@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a crashed lander coming apart. its drawing is cut into jagged pieces, and each becomes a body of its own in a second MuJoCo model, shaped by what is drawn on it, which MuJoCo flies, tumbles, and lands on the same ground, along with a spray of small loose bits
 
 import { ease } from "./arrival";

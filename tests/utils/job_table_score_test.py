@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """An optimization's scores are a column of the job table, which is how the Mosaic sorts by them and the correlations relate them to the inputs."""
 
 from pathlib import Path

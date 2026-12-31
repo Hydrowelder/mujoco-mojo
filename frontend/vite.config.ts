@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 import { readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
 import { defineConfig, type Plugin } from "vite";

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // a script the Dojo takes from a CDN and does not ship, for something large that only draws what shows as typed
 // without it. a copy the user has put in their library folder is taken instead
 

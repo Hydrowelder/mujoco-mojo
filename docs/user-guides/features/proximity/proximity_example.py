@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Six balls falling through six rings, each pair measured a different way, for the Proximity guide. Run this file to remake the guide's video."""
 
 # --8<-- [start:example]

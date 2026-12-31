@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for `scripts/gen_citation.py`, which keeps the abstract and keywords of `CITATION.cff` the same as those of `pyproject.toml`."""
 
 import importlib

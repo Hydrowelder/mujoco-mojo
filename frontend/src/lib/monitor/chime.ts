@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Monitor's completion chime, made in the browser with the Web Audio API so no sound file ships with
 // Mojo: a rising major arpeggio of struck, bell-like notes. a custom sound (dojo.chime_source) plays through
 // the page's <audio> element instead.

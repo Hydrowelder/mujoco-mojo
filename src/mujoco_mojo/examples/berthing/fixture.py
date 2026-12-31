@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """A short post with a site at its tip, which the arm grabs. The visitor carries one, and so does the station."""
 
 from __future__ import annotations

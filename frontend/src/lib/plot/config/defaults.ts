@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the plot config a fresh trial viewer starts from, and what the Plot Editor
 // does with it: showing a field's default in its help, and resetting a field
 

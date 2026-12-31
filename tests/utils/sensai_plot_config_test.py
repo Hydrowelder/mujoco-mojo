@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for how SensAI edits the plot config: applying a small edit, the field list the agent reads, and the signal and filter lookups."""
 
 import asyncio

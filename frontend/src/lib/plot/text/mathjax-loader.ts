@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // MathJax, which plotly needs to draw math (KaTeX makes no SVG), fetched from a CDN the first time there is some.
 // it is 2 MB and only typesets math, which shows as typed without it
 

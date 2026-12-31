@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Finding Signal Lab nodes by meaning, with the model that `sensai.search_model` names, for the Add Node picker.
 
 It only adds to the picker's own search: nodes that match the words come first and are never replaced, and these come after as close in meaning. A node, and each choice of its first setting, is one piece: its name as words, then what it does, what else it is called, and what its settings are. They are embedded once and kept in memory (`similarities_in_memory`), as the signals are. Unlike the signals' search it needs no switch of its own, since the texts are Mojo's own and nothing of the user's reaches the model.

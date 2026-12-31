@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The values a trial has one of: its number, its named values and its metrics.
 
 The Signal Lab's Variable node reads one as a signal that holds it at every sample, through a `Variable/<name>` column added to the trial's data.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The weld that joins the arm's free end effector to the visitor's grapple fixture."""
 
 from __future__ import annotations

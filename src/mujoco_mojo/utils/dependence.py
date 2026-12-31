@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Whether one column of numbers depends on another in any way, by the Hilbert-Schmidt independence criterion (HSIC) of their ranks, with Gaussian kernels and the gamma approximation of what chance gives (Gretton et al., 2008).
 
 A rank correlation sees only one column rise or fall with another. This also sees a best value in the middle, a change in scatter alone, and failures at both ends of an input.

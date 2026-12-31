@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Loads that are evaluated at every stage of an RK4 step.
 
 MuJoCo's RK4 integrator evaluates the model's own forces (joint damping, springs, contacts, actuators) at four states inside each step. A force written into `qfrc_applied` or `xfrc_applied` before `mj_step` is an input that MuJoCo holds fixed through all four, so a load that depends on position, velocity, or time is integrated with the first-order accuracy of an Euler step. `StagedLoads` makes a load see each stage's state instead, from the one hook MuJoCo calls at every stage, the control callback.

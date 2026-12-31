@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Minimal JSON Schema (draft 2020-12 subset) validator for the PlotConfig
 // schema exported from plot_config.py. Covers $ref/$defs, anyOf, oneOf with
 // discriminator, enum, const, object/array/number constraints, and

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI domain agent for questions about how to use MuJoCo Mojo, answered from the docs that ship with the package and the Python API of the installed package. It reads no dashboard or session state, so it runs the same in the Dojo and in Reloaded."""
 
 from __future__ import annotations

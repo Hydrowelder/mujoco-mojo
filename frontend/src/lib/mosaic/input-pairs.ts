@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Mosaic's input pairs: which inputs together explain most of a metric, and the map of how two of them trade off
 
 import type { Contour, CorrelationColumn, GroupRanking, RankedGroup, TradeOff, UnitConversion } from "../../models";

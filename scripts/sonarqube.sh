@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # analyzes the working tree with a SonarQube Community Build on this machine, and exits 1 when an open issue or unreviewed security hotspot touches a line this branch changes (scripts/changed_lines.sh). nothing leaves the machine.
 # usage: scripts/sonarqube.sh setup   once: starts the server, replaces the default password and makes a token
 #        scripts/sonarqube.sh         report on the changed lines

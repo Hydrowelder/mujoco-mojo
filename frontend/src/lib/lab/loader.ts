@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's editor (lib/lab/editor/), fetched on its own so it is not part of the trial viewer's bundle
 
 import { fetchedOnce } from "../shared/loading/fetched-once";

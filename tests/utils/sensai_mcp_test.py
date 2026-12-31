@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for `sensai/mcp_server.py`, SensAI's docs and job tools served over MCP, called through the SDK's in-memory client."""
 
 import asyncio

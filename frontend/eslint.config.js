@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the dojo frontend's lint rules: eslint's and typescript-eslint's recommended
 // sets, including the ones that read the type checker's types (floating
 // promises, unsafe `any` use, ...). only `src/` is linted, which is what

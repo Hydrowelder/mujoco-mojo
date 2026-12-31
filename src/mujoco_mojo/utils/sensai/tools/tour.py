@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """The controls on the Dojo page a chat message came from, and the tour of them that shows the user how to do something. The browser lists the controls and plays the tour (`lib/sensai/tour.ts`)."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Every button, field, chart and table of a mapped Dojo page has to say what it is (`data-tour`, `data-about`) and how it comes into view, which is all SensAI's Tutorial Mode knows of a page it is not on. A new one added without them fails here, so no tour has to be tried by hand."""
 
 import re

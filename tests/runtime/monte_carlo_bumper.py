@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 from pathlib import Path
 from typing import Any, Literal
 
@@ -318,8 +322,8 @@ class Handoff(mojo.UserData):
         Literal["pz", "mz"],
         tuple[mojo.AnySite, mojo.AnySite, mojo.NamedValue[Any], mojo.NamedValue[Any]],
     ] = Field(default_factory=dict)
-    box1_bunny: mojo.GeomMesh
-    box2_bunny: mojo.GeomMesh
+    box1_teapot: mojo.GeomMesh
+    box2_teapot: mojo.GeomMesh
 
     def define_spring(
         self,
@@ -425,15 +429,15 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
                 )
             ],
             meshes=[
-                bunny_mesh := mojo.Mesh(
-                    name=mojo.MeshName("bunny_mesh"),
-                    file=MESHES_DIR / "bunny2.stl",
+                teapot_mesh := mojo.Mesh(
+                    name=mojo.MeshName("teapot_mesh"),
+                    file=MESHES_DIR / "teapot.stl",
                     scale=np.ones(3) * 2,
                 ),
             ],
         ),
     ]
-    assert bunny_mesh.name
+    assert teapot_mesh.name
 
     # add a skybox
     if mojo_model.is_nominal:
@@ -496,9 +500,9 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
                         contype=0,
                         conaffinity=0,
                     ),
-                    box1_bunny := mojo.GeomMesh(
-                        name=mojo.GeomName("box1_bunny"),
-                        mesh=bunny_mesh.name,
+                    box1_teapot := mojo.GeomMesh(
+                        name=mojo.GeomName("box1_teapot"),
+                        mesh=teapot_mesh.name,
                         pose=mojo.PoseEuler(
                             euler=np.array((90, 0, 0)), pos=np.array((0, 0, 0.5))
                         ),
@@ -531,9 +535,9 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
                         contype=0,
                         conaffinity=0,
                     ),
-                    box2_bunny := mojo.GeomMesh(
-                        name=mojo.GeomName("box2_bunny"),
-                        mesh=bunny_mesh.name,
+                    box2_teapot := mojo.GeomMesh(
+                        name=mojo.GeomName("box2_teapot"),
+                        mesh=teapot_mesh.name,
                         pose=mojo.PoseEuler(
                             euler=np.array((90, 0, 0)), pos=np.array((0, 0, 0.5))
                         ),
@@ -579,7 +583,7 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
 
     # add handoff data
     handoff = Handoff(
-        box1_rot=box1_rot_site, box1_bunny=box1_bunny, box2_bunny=box2_bunny
+        box1_rot=box1_rot_site, box1_teapot=box1_teapot, box2_teapot=box2_teapot
     )
     mojo_model.user_data = handoff
     handoff.define_spring("pz", box1, box2, mojo_model)
@@ -631,8 +635,8 @@ def runtime(
             ).setup(state).register_to_rm()
 
         if TRACERS_ENABLED:
-            rt.Tracer(target=handoff.box1_bunny, duration=1.0).register_to_rm()
-            rt.Tracer(target=handoff.box2_bunny, duration=1.0).register_to_rm()
+            rt.Tracer(target=handoff.box1_teapot, duration=1.0).register_to_rm()
+            rt.Tracer(target=handoff.box2_teapot, duration=1.0).register_to_rm()
 
         if mojo_model.is_nominal:
             rt.VideoRecorder(
@@ -654,8 +658,8 @@ def runtime(
         handoff.add_spring_force("mz")
 
         proximity = mojo.utils.Proximity(
-            volume_1=handoff.box1_bunny,
-            volume_2=handoff.box2_bunny,
+            volume_1=handoff.box1_teapot,
+            volume_2=handoff.box2_teapot,
             dist_max=3 * us.meter,
             fine_method=mojo.ProximityType.CONVEX_HULL,
         ).register_to_rm()

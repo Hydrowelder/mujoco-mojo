@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for what reaches the terminal: a logger quieted with `quiet_in_terminal` logs below WARNING to the file only."""
 
 import importlib

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // what the steps of the Signal Lab's quick tour ask to be built (`goal` in lib/shell/quick-tours.json). each goal can
 // tell whether the graph has it, say what was done in its place, and put it there along with whatever it builds on, so
 // that pressing Next still ends in a whole lab

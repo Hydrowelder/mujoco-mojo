@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for the `mujoco-mojo docs` commands: `path`, which tells a script or a coding assistant where the docs that ship with the package are, and `build` and `serve`, which build the docs site and browse it."""
 
 import importlib

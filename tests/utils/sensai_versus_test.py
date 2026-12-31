@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for SensAI's checked changes to versus mode (`sensai/versus.py`): which trials, the per-message cap, and the refusals."""
 
 from collections.abc import Collection, Iterable, Sequence

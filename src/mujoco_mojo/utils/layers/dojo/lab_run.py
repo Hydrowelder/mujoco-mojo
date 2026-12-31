@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Running saved labs on a trial's data, including labs that read other labs' outputs.
 
 The trial data route and SensAI's check of a lab both go through here, so they cannot differ on what a lab gives.

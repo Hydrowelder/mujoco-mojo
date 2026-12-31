@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the distribution tooltip of the trial viewer, moved out of trial-viewer.ts
 // so it can be tested without an alpine component: where the tooltip sits, how
 // wide it is, the chart it draws for each kind of distribution, and the

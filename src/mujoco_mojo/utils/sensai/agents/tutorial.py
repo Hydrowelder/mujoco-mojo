@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI domain agent for Tutorial Mode: turns "how do I..." into the controls to click on the page, in order."""
 
 from __future__ import annotations

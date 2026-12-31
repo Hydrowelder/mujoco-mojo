@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // versus mode's data syncing and hydration, moved out of trial-viewer.ts so it
 // can be tested without an alpine component: which comparison trials to load
 // and which columns, what is still missing, and the trial chips.

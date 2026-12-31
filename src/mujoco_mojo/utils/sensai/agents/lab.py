@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """SensAI domain agent for the Signal Lab: builds and edits the lab open in the trial viewer with small tool calls."""
 
 from __future__ import annotations

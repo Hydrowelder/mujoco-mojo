@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reading `--arg` and `--kwarg` values typed as text, shared by the command line and Reloaded's arguments pane."""
 
 import ast

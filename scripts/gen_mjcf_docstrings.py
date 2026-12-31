@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Compares the docstrings of the XMLModel classes with MuJoCo's XML reference, as it ships inside the installed `mujoco` package. It only reports: no source file is changed.
 
 Each reference entry is converted from reST to markdown, and a docstring matches when it has the same words in the same order, so markup, links, punctuation and the British spellings in `SPELLING` never count. Math is compared by the names it uses, so a formula written out as plain text can still be reported. A paragraph starting with `**Mojo:**`, and everything after it, is Mojo's own and is left out of the comparison.
@@ -359,7 +363,9 @@ def collect_items(anchors: set[str]) -> list[Item]:
         item.anchors |= found
 
     for cls in collect_xml_model_classes():
-        tag = TAG_ALIASES.get(cls.tag, cls.tag)
+        # an abstract base such as `_DefaultEntry` declares no tag, and one given to it would hide its subclasses' tags
+        declared = getattr(cls, "tag", "")
+        tag = TAG_ALIASES.get(declared, declared)
         if not tag:
             continue
         own_paths = paths.get(cls, set())

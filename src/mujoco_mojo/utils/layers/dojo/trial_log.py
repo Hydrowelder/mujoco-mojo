@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Reading a trial's log file: the Dojo's log route and SensAI's job agent both read it the same way."""
 
 from __future__ import annotations

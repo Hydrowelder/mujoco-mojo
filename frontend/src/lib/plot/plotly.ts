@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // custom trimmed Plotly build: only the trace types Dojo actually charts
 // (bar, scatter, scatterpolar), per Plotly's own documented "lib/core"
 // pattern -- pulls in only what's imported here instead of the full

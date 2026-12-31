@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """What SensAI can say about a job's input distributions and what each trial drew from them: the distributions themselves, one trial's draws, and the trials that drew an input far from its middle.
 
 Each function reads the job's saved distributions and the trials' saved draws through `trial_dists.py`, the same code the Dojo's distributions panel uses, so SensAI and the panel cannot disagree on a draw, its unit or its z-score. Every function returns words, or for `trials_beyond` the trial numbers the plot agent pins, so the model never retypes a number it looked up.

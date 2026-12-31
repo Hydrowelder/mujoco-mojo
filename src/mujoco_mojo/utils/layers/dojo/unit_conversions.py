@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """How the Dojo shows a metric in another unit. The page picks which units to offer from the unit filter's groups, as the filter's own menu does, and this gives it the conversion into each of them, taken from their stochas descriptors."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // the Signal Lab's sidebar of saved labs (partials/trial_viewer/_signal_lab.html): whether it is shown, which is saved,
 // its width, set by dragging its edge as the other sidebars are (lib/shell/sidebar-width.ts), and what dragging its rows
 // does. the list itself is the trial viewer's state

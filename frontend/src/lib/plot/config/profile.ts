@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Hand-written mirror of dojo/plot_config.py's PlotProfile/PlotProfileTab.
 // Not generated: scripts/gen_ts_models.py is hardcoded around a single
 // top-level model (PlotConfig itself), and this wrapper shape is small and

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Cross-references MuJoCo's authoritative `mjcf.schema` (see `scripts/mjcf_schema.py`) against the XMLModel subclasses implemented in mujoco_mojo.
 
 This is the schema-file-based counterpart to `check_mjcf_spec_coverage.py`, which scrapes and regex-parses the `XMLreference.rst.txt` docs page instead. The schema is structured and generated from/tested against the C headers, so it's an authoritative source rather than scraped prose -- this script reuses mojo's own Pydantic registry (`build_python_registry`) from the RST-based script rather than duplicating it, and reuses `mjcf_schema.schema_from_command_line`/`parse_schema` for the schema side.

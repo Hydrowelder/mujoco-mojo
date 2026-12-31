@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 David Gable <dave.a.gable@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
 """Matrices with a cell for each input and output, drawn from shapes and text since Trendify has no matrix record."""
 
 from __future__ import annotations
