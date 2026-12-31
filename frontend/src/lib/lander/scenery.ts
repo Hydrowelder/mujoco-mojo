@@ -1,5 +1,7 @@
 // how each world looks: its sky and what hangs in it, the hills far off, and the ground
 
+import type { Biome } from "./biomes";
+import { SPAN } from "./model.generated";
 import { random } from "./sim";
 import { spline } from "./spline";
 import { token } from "./token";
@@ -25,7 +27,11 @@ export interface Look {
   rim: string; // the surface's edge
   far: string;
   ball: [string, string]; // lit and shaded, for the world's button
-  ridge(u: number): number; // the far hills' height, 0 to 1
+  ridge: (u: number) => number; // the far hills' height, 0 to 1
+  peaks?: (u: number) => number; // snowy mountains in place of the farthest of them, 0 to about 1
+  // one great mountain beyond them, once around the world: across from -1 to 1, and up from 0 to 1
+  landmark?: [across: number, up: number][];
+  snow?: number; // m over the pad that snow lies above
   above(ctx: Ctx, w: number, h: number): void;
   clouds?: Clouds;
   dust?: string; // what the wind carries, on a world that has wind
@@ -90,6 +96,7 @@ function uneven(seed: string, ease: (f: number) => number): (u: number) => numbe
 
 const domes = uneven("venus", (f) => f * f * (3 - 2 * f));
 const crags = uneven("europa", (f) => f);
+const alps = uneven("earth", (f) => f);
 
 export const LOOKS: Record<string, Look> = {
   Venus: {
@@ -104,6 +111,8 @@ export const LOOKS: Record<string, Look> = {
   Earth: {
     sky: ["#123a6b", "#8cc4ee"], soil: ["#6b5136", "#1e150d"], rim: "#4cb05a", far: "#2f6b57", ball: ["#8fd0ff", "#1b5fa8"],
     ridge: waves,
+    peaks: (u) => 0.2 + 0.8 * alps(u * 1.2) ** 2 + 0.12 * alps(u * 4 + 7),
+    snow: 24,
     above: (ctx, w, h) => planet(ctx, w * 0.8, h * 0.16, 16, ["#f4f4f0", "#8c8f96"]),
     clouds: { color: "rgba(255,255,255,0.45)", count: 12, size: () => 40 },
     dust: "#ffffff",
@@ -128,8 +137,12 @@ export const LOOKS: Record<string, Look> = {
   },
   Mars: {
     sky: ["#5a2a1a", "#d98a5f"], soil: ["#b4532e", "#4a1e10"], rim: "#e0764a", far: "#8a3d24", ball: ["#ff9b6a", "#8f2f14"],
-    // one huge, flat-topped volcano among low hills
-    ridge: (u) => Math.max(0.3 * waves(u * 2), Math.min(1, 1.6 - Math.abs((u % 14) - 6) / 2.5)),
+    ridge: (u) => 0.08 + 0.3 * domes(u * 0.9 + 30),
+    // Olympus Mons: a broad shield with a cliff about its foot and a caldera at its top
+    landmark: [
+      [-1, 0], [-0.93, 0.2], [-0.66, 0.46], [-0.36, 0.76], [-0.14, 0.97], [-0.07, 1], [-0.03, 0.93], [0.05, 0.93], [0.09, 0.99],
+      [0.16, 0.96], [0.38, 0.75], [0.68, 0.45], [0.94, 0.18], [1, 0],
+    ],
     above: (ctx, w, h) => {
       ellipse(ctx, "#fff1dc", w * 0.2, h * 0.18, 12);
       ellipse(ctx, "#b59c8c", w * 0.68, h * 0.14, 9, 6);
@@ -214,6 +227,7 @@ export function drawWind(ctx: Ctx, name: string, w: number, h: number, wind: num
 // the sky, what is in it, and two ranges of hills. each layer shifts with the view by less the farther off it is. `horizon` is where the ground is on the screen and `settled` where it is for a landing, `blown` how far the air has traveled, m
 export function drawSky(
   ctx: Ctx, name: string, w: number, h: number, horizon: number, eye = LEVEL, blown = 0, settled = horizon,
+  hung: number | false = 0, // px to the right that what hangs in the sky is drawn, or false to leave it out
 ): void {
   const look = LOOKS[name]!;
   const fade = ctx.createLinearGradient(0, 0, 0, h);
@@ -223,28 +237,59 @@ export function drawSky(
   ctx.fillRect(0, 0, w, h);
   if (name === "Moon" || name === "Europa") drawStars(ctx, w, h, -eye.along * 0.15, eye.up * 0.15);
   ctx.save();
-  // the world is round, so what hangs in the sky does not slide off it
-  ctx.translate(0, eye.up * 0.4);
-  look.above(ctx, w, h);
+  // the world is round, so what hangs in the sky does not slide off it as the view goes along
+  ctx.translate(hung || 0, eye.up * 0.4);
+  if (hung !== false) look.above(ctx, w, h);
   ctx.restore();
   if (look.clouds) drawClouds(ctx, w, h, look.clouds, blown * 5 - eye.along * 2, eye.up * 1.2);
   // `depth` is how much of the ground's movement a range shares, and `shift` moves along the ridge for a different one
-  const range = (color: string, depth: number, tall: number, shift: number): void => {
+  const range = (color: string, depth: number, tall: number, shift: number, ridge = look.ridge): void => {
     const base = settled + (horizon - settled) * depth;
     const slid = eye.along * depth * 4 + shift + 9000;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-8, h);
     // the points keep their places in the hills as those slide by, so that a sharp peak does not change its height
-    for (let x = -wrap(slid, 8); x <= w + 8; x += 8) ctx.lineTo(x, base - look.ridge((x + slid) / 110) * h * tall);
+    for (let x = -wrap(slid, 8); x <= w + 8; x += 8) ctx.lineTo(x, base - ridge((x + slid) / 110) * h * tall);
     ctx.lineTo(w + 8, h);
     ctx.fill();
   };
-  // the far range is its color half faded into the sky's, drawn as two coats so that no stars show through
-  range(look.sky[1], 0.4, 0.28, 370);
-  ctx.globalAlpha = 0.5;
-  range(look.far, 0.4, 0.28, 370);
-  ctx.globalAlpha = 1;
+  // the farthest things are their color half faded into the sky's, drawn as two coats so that no stars show through
+  const faded = (draw: (color: string) => void): void => {
+    draw(look.sky[1]);
+    ctx.globalAlpha = 0.5;
+    draw(look.far);
+    ctx.globalAlpha = 1;
+  };
+  const { landmark, peaks } = look;
+  if (landmark) {
+    // it slides with the far range, and comes around once as the world does
+    const [half, base] = [Math.min(560, w * 0.45), settled + (horizon - settled) * 0.4];
+    const mid = wrap(w * 0.65 - eye.along * 1.6 + half, Math.max(2 * SPAN * 1.6, w + 2 * half)) - half;
+    faded((color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      spline(ctx, landmark.map(([across, up]) => [mid + across * half, base - up * h * 0.3]));
+      ctx.lineTo(mid + half, h);
+      ctx.lineTo(mid - half, h);
+      ctx.fill();
+    });
+  }
+  faded((color) => range(color, 0.4, 0.28, 370, peaks));
+  if (peaks) {
+    // snow on what stands over its line, which is ragged and keeps its place in the mountains
+    const line = settled + (horizon - settled) * 0.4 - 0.55 * 0.28 * h;
+    const slid = eye.along * 1.6 + 370 + 9000;
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    ctx.beginPath();
+    ctx.moveTo(-16, 0);
+    for (let x = -wrap(slid, 32); x <= w + 16; x += 16) ctx.lineTo(x, line + (wrap(x + slid, 32) < 16 ? -5 : 7));
+    ctx.lineTo(w + 16, 0);
+    ctx.fill();
+    ctx.restore();
+  }
   range(look.far, 0.7, 0.2, 0);
 }
 
@@ -353,7 +398,7 @@ function scattered(left: number, right: number, draw: (x: number, depth: number,
   }
 }
 
-const METHANE: NonNullable<Look["lake"]> = ["#d09a45", "#6b4616", "rgba(255,232,180,0.45)", "#ffe2a8"];
+export const METHANE: NonNullable<Look["lake"]> = ["#d09a45", "#6b4616", "rgba(255,232,180,0.45)", "#ffe2a8"];
 
 // open liquid up to `level`, which the ground drawn after it covers wherever it stands higher
 function drawLake(ctx: Ctx, level: number, view: View, left: number, right: number, colors = METHANE): void {
@@ -377,9 +422,13 @@ function drawLake(ctx: Ctx, level: number, view: View, left: number, right: numb
 
 const SPACING = 2; // m between the points the surface is drawn through, which is how far apart its samples are
 
-// `height` is the ground's anywhere along the world, and `level` is the height its soil is shaded from
+const WASH = 25; // m over which one biome's ground turns into the next
+
+// `height` is the ground's anywhere along the world, `level` is the height its soil is shaded from, and `country` gives
+// the biome anywhere along the view
 export function drawGround(
   ctx: Ctx, name: string, height: (x: number) => number, level: number, liquid: number | undefined, view: View,
+  country?: (x: number) => Biome,
 ): void {
   const { w, h, scale, sx, sy } = view;
   const look = LOOKS[name]!;
@@ -403,18 +452,45 @@ export function drawGround(
   ctx.lineTo(sx(points.at(-1)![0]), h);
   ctx.fill();
   ctx.clip();
+  if (country) {
+    // the stops keep their places in the world, so that a border does not shimmer
+    const from = Math.floor(left / WASH) * WASH;
+    const to = Math.ceil(right / WASH) * WASH;
+    const wash = ctx.createLinearGradient(sx(from), 0, sx(to), 0);
+    for (let x = from; x <= to; x += WASH) wash.addColorStop((x - from) / (to - from), country(x).tint);
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, w, h);
+  }
   ctx.lineWidth = Math.max(1, scale * 0.15);
   scattered(left, right, (x, depth, r) => {
     if (shows(view, x)) look.detail(ctx, sx(x), sy(height(x) - depth), r * scale);
   });
+  if (look.snow !== undefined) {
+    ctx.fillStyle = "#eef4f8";
+    ctx.beginPath();
+    ctx.moveTo(sx(left), 0);
+    for (let x = left; x <= right; x += 2 * SPACING) ctx.lineTo(sx(x), sy(level + look.snow + (x % (4 * SPACING) ? -1.2 : 1.2)));
+    ctx.lineTo(sx(right), 0);
+    ctx.fill();
+  }
   ctx.restore();
   ctx.save();
-  ctx.strokeStyle = look.rim;
   ctx.lineWidth = Math.max(1.5, scale * 0.3);
   // mitred corners would stick spikes out of sharp peaks
   ctx.lineJoin = "round";
-  ctx.beginPath();
-  surface();
-  ctx.stroke();
+  // a stroke for each stretch of one color
+  const rim = ([x, z]: [number, number]): string =>
+    look.snow !== undefined && z > level + look.snow ? "#ffffff" : (country?.(x).rim ?? look.rim);
+  for (let i = 0; i < points.length - 1;) {
+    const color = rim(points[i]!);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.lineTo(sx(points[i]![0]), sy(points[i]![1]));
+    do {
+      i++;
+      ctx.lineTo(sx(points[i]![0]), sy(points[i]![1]));
+    } while (i < points.length - 1 && rim(points[i]!) === color);
+    ctx.stroke();
+  }
   ctx.restore();
 }

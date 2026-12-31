@@ -63,7 +63,7 @@
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 - Added gravity to Dojo
-- A `cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from
+- A `dojo.cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from
 
 ### Changed
 
@@ -140,6 +140,7 @@
     - The Mosaic's Pareto front takes the new colors when the theme changes
     - The update check asks PyPI, so it no longer fails when GitHub's raw file host returns a 503
     - A page squeezed between both sidebars has the same margins in fullscreen as out of it
+    - The settings panel is usable on a phone's screen
 - Models
     - Euler angles converted in Python to or from another orientation or `eulerseq` follow MuJoCo's convention instead of its opposite, so those results change
     - An `AxisAngle` in degrees is written correctly for a radian compiler, and `with_angle` no longer changes the original

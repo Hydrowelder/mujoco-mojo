@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { countryOf } from "./biomes";
 import { drawScatter } from "./scatter";
 import { viewAt } from "./scenery";
 import { course, groundAt } from "./sim";
@@ -38,6 +39,19 @@ describe.each(WORLDS)("what stands on $name", (world) => {
     expect(places.length).toBeGreaterThan(10);
     // the pad is mid screen, at 6 px to the meter
     for (const [x] of places) expect(Math.abs(x - 800)).toBeGreaterThanOrEqual((day.pad.half + 4) * 6);
+  });
+
+  it("draws nothing a canvas would refuse in any of its biomes", () => {
+    const country = countryOf(world.name, day.pad.x, day.period);
+    const names = new Set<string>();
+    const through = fakeContext();
+    for (let away = 0; away < day.period; away += 200) {
+      const view = viewAt(1600, 900, day.pad.x + away, day.pad.z, 150);
+      drawScatter(through.ctx, world.name, view, ground, day.pad, world.liquid, 0, country);
+      names.add(country(day.pad.x + away).name);
+    }
+    expect(names.size).toBeGreaterThanOrEqual(3);
+    expect(through.bad).toEqual([]);
   });
 
   it("is the same a lap on", () => {

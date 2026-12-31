@@ -22,3 +22,22 @@ kbd {
   padding: 3px 6px;
   font-size: 0.8125rem;
 }
+
+/* a touch screen has no keys for the game to show. the ones on its bar and buttons go, and one in a sentence reads as a
+   word, since it then names a button for thumbs. a utility class cannot do this, as these rules are unlayered */
+@media (pointer: coarse) {
+  [data-gravity] kbd {
+    padding: 0;
+    font: inherit;
+    font-weight: 700;
+    color: inherit;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  [data-gravity] [data-bar] kbd,
+  [data-gravity] button kbd {
+    display: none;
+  }
+}

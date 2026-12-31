@@ -1,5 +1,6 @@
 // the way into orbit about the day's Moon, which ends on the very picture its flight starts from
 
+import { countryOf } from "./biomes";
 import { drawLander } from "./craft";
 import { drawHud } from "./hud";
 import { drawScatter } from "./scatter";
@@ -30,6 +31,13 @@ const between = (from: number, to: number, share: number): number => from + (to 
 // where the pad is nearest `x`, the world being round
 export const padNear = ({ pad, period }: Course, x: number): Course["pad"] => ({ ...pad, x: x + wrapped(pad.x - x, period) });
 
+// the pad to mark for a flight at `x`: the nearest, but none left of the first one to the right of the start
+export function goalNear(course: Course, x: number): Course["pad"] {
+  const first = padNear(course, course.start.x + course.period / 2);
+  const near = padNear(course, x);
+  return near.x > first.x ? near : first;
+}
+
 // the view the Moon's flight opens with, and where its sky sits for it
 export function opening(w: number, h: number, { start, pad }: Course) {
   const view = viewAt(w, h, start.x, start.z, tallFor(start.z, pad.z));
@@ -48,7 +56,8 @@ function closing(share: number): { near: number; zoom: number; landed: number } 
 export function drawMoonSky(ctx: Ctx, w: number, h: number, day: Course, share: number, drift: number, travel: number): void {
   const { view, eye } = opening(w, h, day);
   const { landed } = closing(share);
-  drawSky(ctx, "Moon", w, h, view.sy(day.pad.z), { ...eye, along: eye.along + travel }, 0, h * 0.4);
+  // without the Earth, which is still on its way there
+  drawSky(ctx, "Moon", w, h, view.sy(day.pad.z), { ...eye, along: eye.along + travel }, 0, h * 0.4, false);
   if (landed === 1) return;
   ctx.globalAlpha = 1 - landed;
   ctx.fillStyle = "black";
@@ -110,10 +119,11 @@ export function drawMoonAhead(
     const curved = (x: number): number => pad.z - (x - view.middle) ** 2 / (2 * RADIUS);
     ctx.globalAlpha = landed;
     const height = (x: number): number => between(curved(x), groundAt(day, x + travel), landed);
-    drawGround(ctx, "Moon", height, pad.z, undefined, close);
-    const nearest = padNear(day, view.middle + travel);
-    const marked = { ...nearest, x: nearest.x - travel };
-    drawScatter(ctx, "Moon", close, height, marked, undefined, travel);
+    const country = countryOf("Moon", pad.x, day.period);
+    drawGround(ctx, "Moon", height, pad.z, undefined, close, (x) => country(x + travel));
+    const goal = goalNear(day, view.middle + travel);
+    const marked = { ...goal, x: goal.x - travel };
+    drawScatter(ctx, "Moon", close, height, marked, undefined, travel, country);
     drawPadMarker(ctx, close, marked);
     ctx.globalAlpha = 1;
   }
@@ -141,14 +151,17 @@ export function drawDescent(ctx: Ctx, w: number, h: number, day: Course, from: P
   const { landed } = closing(share);
   if (!landed) return;
   ctx.globalAlpha = landed;
+  const moon = WORLDS.find((world) => world.name === "Moon")!;
   drawHud(ctx, w, h, craft, {
+    world: moon,
     vx: start.vx,
     vz: 0,
     altitude: Math.max(0, start.z - REST - groundAt(day, start.x)),
+    rise: groundAt(day, start.x) - day.pad.z,
     tilt: (start.pitch * 180) / Math.PI,
     fuel: 1,
     time: 0,
-    mass: WORLDS.find((world) => world.name === "Moon")!.mass,
+    mass: moon.mass,
     waiting: true,
   });
   ctx.globalAlpha = 1;

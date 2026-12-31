@@ -93,7 +93,9 @@ def test_the_guide_downloads_the_files_the_frontend_runs() -> None:
 def test_every_page_hands_the_browser_the_cdn_addresses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("MUJOCO_MOJO_CDN__MERMAID_URL", "https://mirror.example/m.js")
+    monkeypatch.setenv(
+        "MUJOCO_MOJO_DOJO__CDN__MERMAID_URL", "https://mirror.example/m.js"
+    )
     addresses = shared.template_globals["cdn_addresses"]()
 
     assert addresses["mermaid_url"] == "https://mirror.example/m.js"

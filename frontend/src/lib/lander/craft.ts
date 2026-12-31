@@ -2,6 +2,7 @@
 
 import { FOOT, HALF, REST } from "./sim";
 import { token } from "./token";
+import { CAPSULE } from "./worlds";
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
@@ -200,10 +201,26 @@ function skycrane(ctx: Ctx): void {
   drawCrane(ctx);
 }
 
-// the heat shield, a shallow cone across the bottom of a shell
+export const SHELL_HALF = 3.5; // m, half the width of a shell
+const RIM = 0.6; // m below the middle, where the heat shield meets the backshell
+
+// the heat shield is the sphere-cone its forces are worked out for: a round nose running into a cone
+const CONE = (CAPSULE.cone * Math.PI) / 180;
+const ROUND = CAPSULE.nose * SHELL_HALF; // the radius of the nose
+const MEET = RIM + (SHELL_HALF - ROUND * Math.cos(CONE)) / Math.tan(CONE); // how far down the two join
+export const SHIELD_NOSE = MEET + ROUND * (1 - Math.sin(CONE)); // and the nose reaches
+const SHIELD: Point[] = [
+  [-SHELL_HALF, RIM],
+  ...Array.from({ length: 9 }, (_, i): Point => {
+    const at = (Math.PI / 2 - CONE) * (i / 4 - 1);
+    return [ROUND * Math.sin(at), SHIELD_NOSE - ROUND * (1 - Math.cos(at))];
+  }),
+  [SHELL_HALF, RIM],
+];
+
 export function drawShield(ctx: Ctx): void {
-  fill(ctx, "#b4825a", [[-3.5, 0.6], [3.5, 0.6], [1.8, 1.65], [0, 2.05], [-1.8, 1.65]]);
-  line(ctx, "#6b4226", 0.14, [[-3.5, 0.6], [-1.8, 1.65], [0, 2.05], [1.8, 1.65], [3.5, 0.6]]);
+  fill(ctx, "#b4825a", SHIELD);
+  line(ctx, "#6b4226", 0.14, SHIELD);
 }
 
 // the backshell over it, a frustum

@@ -1,15 +1,22 @@
 // flight instruments as an airplane's head-up display has them: moving tapes for the speeds and the height, and an arc for tilt
 
+import { shownHeight, shownSpeed } from "./scale";
+import { LOOKS, METHANE } from "./scenery";
 import { LIMITS, PROBE } from "./sim";
+import { spline } from "./spline";
 import { token } from "./token";
+import type { World } from "./worlds";
 
 type Ctx = CanvasRenderingContext2D;
 
+// the game's own speeds and heights, which `world` says how to show
 export interface Readout {
+  world: World;
   vx: number;
   deck?: number; // m/s a floating pad drifts, which the drift tape is then measured from
   vz: number;
   altitude: number;
+  rise?: number; // m the ground below stands over the pad
   tilt: number; // degrees, positive to the right
   bank?: number; // degrees a shell is rolled from lifting straight up, shown in place of the tilt
   fuel?: number; // 0 to 1, left out for a lander with no engine
@@ -38,6 +45,24 @@ export function label(ctx: Ctx, text: string, x: number, y: number): void {
   ctx.fillText(text, x, y);
 }
 
+// a screen too small for the instruments to stand where they do on a desktop
+export const small = (w: number, h: number): boolean => w < 640 || h < 520;
+
+// whether it is flown by the buttons for thumbs, which stand in its bottom corners
+export const touchScreen = (): boolean => !!globalThis.window?.matchMedia?.("(pointer: coarse)").matches;
+
+// how far down a small screen's prompt is: near the bottom, and over the buttons for thumbs where those fill its width
+export const promptLine = (w: number, h: number): number => h - (touchScreen() && h > w ? 164 : 82);
+
+// where the upright tapes stand: how far to each side of the middle, how long they are, and how far down their centers
+// are. a small screen has them at its edges and higher up, clear of the lander and the thumbs
+export function tapes(w: number, h: number): { side: number; length: number; middle: number } {
+  if (!small(w, h)) return { side: Math.min(w * 0.36, 330), length: Math.min(h * 0.45, 300), middle: h * 0.48 };
+  const length = Math.min(h * 0.36, 220);
+  // on a tall screen they start below the map, on a wide one below the top bar
+  return { side: w / 2 - 40, length, middle: (h > w ? 180 : 74) + length / 2 };
+}
+
 interface Tape {
   label: string;
   value: number;
@@ -50,9 +75,21 @@ interface Tape {
 
 const clamp = (value: number, most: number): number => Math.max(-most, Math.min(most, value));
 
+// to a tenth while that says something
+const figure = (value: number): string => (Math.abs(value) < 100 ? value.toFixed(1) : Math.round(value).toLocaleString("en-US"));
+
+// the next of 1, 2, or 5 times a power of 10
+function rounded(size: number): number {
+  const power = 10 ** Math.floor(Math.log10(size));
+  return power * [1, 2, 5, 10].find((times) => times * power >= size)!;
+}
+
 // centered on (x, y), `length` long. the value stands still in a box and the marks move past it
 function tape(ctx: Ctx, x: number, y: number, length: number, t: Tape): void {
-  const { value, step, unit, across, limit, least = -Infinity } = t;
+  const { value, across, limit, least = -Infinity } = t;
+  // marks count by more as the value grows, and stay as far apart, or farther where long numbers lie side by side
+  const step = rounded(Math.max(t.step, Math.abs(value) / 10));
+  const unit = (across && Math.abs(value) >= 100 ? 56 : t.step * t.unit) / step;
   const [w, h] = across ? [length, 34] : [64, length];
   const at = (v: number): [number, number] => (across ? [x + (v - value) * unit, y] : [x, y - (v - value) * unit]);
   const good = token("success");
@@ -75,7 +112,7 @@ function tape(ctx: Ctx, x: number, y: number, length: number, t: Tape): void {
   for (let v = Math.ceil(Math.max(least, value - half) / step) * step; v <= value + half; v += step) {
     const [mx, my] = at(v);
     ctx.fillRect(across ? mx : mx + 20, across ? y + 10 : my, across ? 1 : 10, across ? 7 : 1);
-    ctx.fillText(String(v), across ? mx : mx - 6, across ? y - 5 : my);
+    ctx.fillText(v.toLocaleString("en-US"), across ? mx : mx - 6, across ? y - 5 : my);
   }
   ctx.restore();
 
@@ -85,13 +122,12 @@ function tape(ctx: Ctx, x: number, y: number, length: number, t: Tape): void {
   ctx.fillRect(x - 32, y - 11, 64, 22);
   ctx.strokeRect(x - 32, y - 11, 64, 22);
   ctx.fillStyle = color;
-  ctx.fillText(value.toFixed(1), x, y);
+  ctx.fillText(figure(value), x, y);
   ctx.fillStyle = good;
   label(ctx, t.label, x, y - h / 2 - 11);
 }
 
-function tiltArc(ctx: Ctx, x: number, y: number, tilt: number): void {
-  const radius = 90;
+function tiltArc(ctx: Ctx, x: number, y: number, tilt: number, radius: number): void {
   // the arc is drawn twice as wide as the tilt it shows
   const angle = (degrees: number) => ((degrees * 2 - 90) * Math.PI) / 180;
   const good = token("success");
@@ -116,12 +152,11 @@ function tiltArc(ctx: Ctx, x: number, y: number, tilt: number): void {
   ctx.beginPath();
   spoke(clamp(tilt, 30), radius - 16, radius - 3);
   ctx.stroke();
-  label(ctx, `TILT ${Math.abs(tilt).toFixed(0)}°`, x, y + 32);
+  label(ctx, `TILT ${Math.abs(tilt).toFixed(0)}°`, x, y + Math.max(22, 0.36 * radius));
 }
 
 // how far to a side a probe's flap is, on a bar centered on (x, y)
-function flapBar(ctx: Ctx, x: number, y: number, flap: number): void {
-  const half = 90;
+function flapBar(ctx: Ctx, x: number, y: number, flap: number, half: number): void {
   const good = token("success");
   ctx.strokeStyle = ctx.fillStyle = good;
   ctx.lineWidth = 1;
@@ -133,8 +168,8 @@ function flapBar(ctx: Ctx, x: number, y: number, flap: number): void {
 }
 
 // a shell seen from behind, with an arrow the way its lift points. centered on (x, y)
-function bankDial(ctx: Ctx, x: number, y: number, bank: number): void {
-  const [radius, angle] = [26, (bank * Math.PI) / 180];
+function bankDial(ctx: Ctx, x: number, y: number, bank: number, radius: number): void {
+  const angle = (bank * Math.PI) / 180;
   const good = token("success");
   const [tipX, tipY] = [x + radius * Math.sin(angle), y - radius * Math.cos(angle)];
   ctx.strokeStyle = ctx.fillStyle = good;
@@ -155,59 +190,162 @@ function bankDial(ctx: Ctx, x: number, y: number, bank: number): void {
   label(ctx, `BANK ${bank.toFixed(0)}° · ${way}`, x, y + radius + 14);
 }
 
+// what a map of the way ahead shows, in the game's own meters
+export interface Chart {
+  ground: (x: number) => number;
+  liquid?: number; // the level a sea stands at
+  pad: { x: number; z: number; half: number };
+  craft: [x: number, z: number];
+  path: [x: number, z: number][];
+  impact: { x: number; z: number } | null;
+  onPad: boolean; // whether the forecast comes down on the pad
+}
+
+const FARTHEST = 5000; // m off that a map still draws back to take in where the path comes down
+
+// a side view of the whole way ahead, at the top right as the launch's orbit is: the ground, the pad, the lander, and its
+// forecast. it spans the lander, the pad, and the impact, with heights stretched to be seen
+export function drawMap(ctx: Ctx, w: number, h: number, name: string, chart: Chart): void {
+  const { ground, liquid, pad, craft, path, impact } = chart;
+  const tight = small(w, h);
+  const wide = tight ? Math.min(150, w * 0.26) : Math.min(240, w * 0.3);
+  // it ends above the height tape's name
+  const tall = tight ? 70 : Math.max(40, Math.min(150, h * 0.48 - tapes(w, h).length / 2 - 84));
+  // a small wide screen has the height tape at its edge, which the map stands inside of
+  const [left, top] = [w - wide - (tight && w > h ? 84 : 12), tight ? 56 : 60];
+  const along = [craft[0], pad.x, ...(impact && Math.abs(impact.x - craft[0]) < FARTHEST ? [impact.x] : [])];
+  const [from, to] = [Math.min(...along), Math.max(...along)];
+  const span = Math.max(200, 1.2 * (to - from));
+  const start = (from + to - span) / 2;
+  const kx = wide / span;
+  // sampled on a fixed grid, so that peaks do not shimmer as it scrolls
+  const step = 2 ** Math.ceil(Math.log2(2 / kx));
+  const land: [number, number][] = [];
+  for (let x = Math.floor(start / step) * step; x < start + span + step; x += step) land.push([x, ground(x)]);
+  const low = Math.min(...land.map(([, z]) => z));
+  const seen = path.filter(([x]) => x >= start && x <= start + span);
+  const high = Math.max(craft[1], ...land.map(([, z]) => z), ...seen.map(([, z]) => z));
+  // no more than three times as tall as it is wide, or flat ground would look like mountains
+  const kz = Math.min((0.75 * tall) / Math.max(high - low, 1), 3 * kx);
+  const at = (x: number, z: number): [number, number] => [left + (x - start) * kx, top + tall - 10 - (z - low) * kz];
+  const look = LOOKS[name]!;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, wide, tall);
+  ctx.fillStyle = "rgba(2,6,23,0.6)";
+  ctx.fill();
+  ctx.clip();
+  if (liquid !== undefined) {
+    ctx.fillStyle = (look.lake ?? METHANE)[0];
+    const [, level] = at(start, liquid);
+    ctx.fillRect(left, level, wide, top + tall - level);
+  }
+  ctx.fillStyle = look.soil[0];
+  ctx.beginPath();
+  ctx.moveTo(left, top + tall);
+  for (const [x, z] of land) ctx.lineTo(...at(x, z));
+  ctx.lineTo(left + wide, top + tall);
+  ctx.fill();
+  const [padX, padY] = at(pad.x, pad.z);
+  const half = Math.max(4, pad.half * kx);
+  ctx.fillStyle = token("success");
+  ctx.fillRect(padX - half, padY - 3, 2 * half, 3);
+
+  ctx.strokeStyle = token(chart.onPad ? "success" : "warning");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  spline(ctx, path.map(([x, z]) => at(x, z)));
+  if (impact) {
+    const [x, y] = at(impact.x, impact.z);
+    for (const side of [-1, 1]) {
+      ctx.moveTo(x - 4, y - 4 * side);
+      ctx.lineTo(x + 4, y + 4 * side);
+    }
+  }
+  ctx.stroke();
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(...at(...craft), 3, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.restore();
+}
+
 // `craft` is where the lander is on screen, which the flight path marker leads from
 export function drawHud(ctx: Ctx, w: number, h: number, craft: [number, number], r: Readout): void {
   ctx.save();
   ctx.font = "12px ui-monospace, monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const side = Math.min(w * 0.36, 330);
-  const length = Math.min(h * 0.45, 300);
+  const tight = small(w, h);
+  const { side, length, middle } = tapes(w, h);
   const fall = r.probe ? PROBE.vertical : LIMITS.vertical;
-  tape(ctx, w / 2 - side, h * 0.48, length, { label: "V/S m/s", value: r.vz, step: 2, unit: 12, limit: [-fall, fall] });
-  tape(ctx, w / 2 + side, h * 0.48, length, { label: "ALT m", value: r.altitude, step: 10, unit: 3, least: 0 });
-  tape(ctx, w / 2, h - 34, Math.min(w * 0.4, 340), {
-    label: r.deck === undefined ? "DRIFT m/s" : "DRIFT ON PAD m/s", value: r.vx - (r.deck ?? 0), step: 2, unit: 14, across: true,
-    limit: r.probe ? undefined : [-LIMITS.horizontal, LIMITS.horizontal],
+  const shown = (speed: number): number => shownSpeed(r.world, speed);
+  const height = shownHeight(r.world, r.altitude, r.rise);
+  const high = height >= 10_000;
+  tape(ctx, w / 2 - side, middle, length, { label: "V/S m/s", value: shown(r.vz), step: 2, unit: 12, limit: [-fall, fall] });
+  tape(ctx, w / 2 + side, middle, length, {
+    label: high ? "ALT km" : "ALT m", value: high ? height / 1000 : height, step: 10, unit: 3, least: 0,
   });
-  if (r.bank !== undefined) bankDial(ctx, w / 2, 78, r.bank);
-  else if (r.flap !== undefined) flapBar(ctx, w / 2, 74, r.flap);
-  else tiltArc(ctx, w / 2, 78, r.tilt);
+  tape(ctx, w / 2, h - 34, Math.min(w * 0.4, 340), {
+    label: r.deck === undefined ? "DRIFT m/s" : "DRIFT ON PAD m/s", value: shown(r.vx - (r.deck ?? 0)), step: 2, unit: 14,
+    across: true, limit: r.probe ? undefined : [-LIMITS.horizontal, LIMITS.horizontal],
+  });
+  // a small screen has the clock on top, so that nothing lies over the lander. a tall one's starts under the top bar
+  const top = h > w ? 56 : 0;
+  const instrument = tight ? top + 56 : 78;
+  if (r.bank !== undefined) bankDial(ctx, w / 2, instrument + (tight ? 20 : 0), r.bank, tight ? 20 : 26);
+  else if (r.flap !== undefined) flapBar(ctx, w / 2, instrument - (tight ? 0 : 4), r.flap, tight ? 60 : 90);
+  else tiltArc(ctx, w / 2, instrument, r.tilt, tight ? 50 : 90);
 
   const good = token("success");
   ctx.strokeStyle = ctx.fillStyle = good;
   // the clock, under the tilt, and the time to beat under that
   ctx.save();
-  ctx.font = "bold 30px ui-monospace, monospace";
-  label(ctx, `${r.time.toFixed(1)} s`, w / 2, 146);
+  ctx.font = `bold ${tight ? 22 : 30}px ui-monospace, monospace`;
+  label(ctx, `${r.time.toFixed(1)} s`, w / 2, tight ? top + 22 : 146);
   ctx.font = "12px ui-monospace, monospace";
-  if (r.best !== undefined) label(ctx, `BEST ${r.best.toFixed(1)} s`, w / 2, 168);
-  if (r.waiting) label(ctx, "CLOCK STARTS WITH YOUR FIRST BURN", w / 2, r.best === undefined ? 168 : 184);
-  if (r.prompt) label(ctx, r.prompt, w / 2, 208);
+  if (r.best !== undefined) label(ctx, `BEST ${r.best.toFixed(1)} s`, w / 2, tight ? top + 42 : 168);
+  if (r.waiting && !tight) label(ctx, "CLOCK STARTS WITH YOUR FIRST BURN", w / 2, r.best === undefined ? 168 : 184);
+  if (r.prompt) label(ctx, r.prompt, w / 2, tight ? promptLine(w, h) : 208);
   ctx.restore();
-  label(ctx, `MASS ${Math.round(r.mass).toLocaleString("en-US")} kg`, w / 2 + side, h * 0.48 + length / 2 + 48);
-  if (r.burns !== undefined) label(ctx, `BURNS ${r.burns}`, w / 2 + side, h * 0.48 + length / 2 + 64);
+
+  // the readouts under each tape, which on a small screen are flush with its edges
+  ctx.save();
+  if (tight) ctx.font = "11px ui-monospace, monospace";
+  const under = middle + length / 2;
+  const [left, right] = tight ? [8, w - 8] : [w / 2 - side, w / 2 + side];
+  const rows = tight ? { gauge: 12, bar: 20, mass: 40, burns: 54, value: 29, impact: 47, where: 60 }
+    : { gauge: 16, bar: 26, mass: 48, burns: 64, value: 38, impact: 62, where: 78 };
+  if (tight) ctx.textAlign = "right";
+  label(ctx, `MASS ${Math.round(r.mass).toLocaleString("en-US")} kg`, right, under + rows.mass);
+  if (r.burns !== undefined) label(ctx, `BURNS ${r.burns}`, right, under + rows.burns);
   if (r.fuel !== undefined) {
-    label(ctx, r.gauge ?? "FUEL", w / 2 + side, h * 0.48 + length / 2 + 16);
-    ctx.strokeRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64, 9);
+    label(ctx, r.gauge ?? "FUEL", right, under + rows.gauge);
+    const bar = tight ? right - 64 : right - 32;
+    ctx.strokeRect(bar, under + rows.bar, 64, 9);
     if (r.fuel < 0.2) ctx.fillStyle = token("danger");
-    ctx.fillRect(w / 2 + side - 32, h * 0.48 + length / 2 + 26, 64 * r.fuel, 9);
+    ctx.fillRect(bar, under + rows.bar, 64 * r.fuel, 9);
   }
 
   // how fast it is going, under the vertical speed
   const speed = Math.hypot(r.vx, r.vz);
   ctx.fillStyle = good;
-  label(ctx, "SPEED", w / 2 - side, h * 0.48 + length / 2 + 16);
+  if (tight) ctx.textAlign = "left";
+  label(ctx, "SPEED", left, under + rows.gauge);
   ctx.save();
-  ctx.font = "bold 24px ui-monospace, monospace";
+  ctx.font = `bold ${tight ? 18 : 24}px ui-monospace, monospace`;
   if (r.dropAt !== undefined && speed > r.dropAt) ctx.fillStyle = token("warning");
-  label(ctx, `${speed.toFixed(speed < 10 ? 1 : 0)} m/s`, w / 2 - side, h * 0.48 + length / 2 + 38);
+  const read = speed < 10 ? speed.toFixed(1) : Math.round(shown(speed)).toLocaleString("en-US");
+  label(ctx, `${read} m/s`, left, under + rows.value);
   ctx.restore();
   if (r.impact) {
     const { time, speed: at, where } = r.impact;
-    label(ctx, `IMPACT ${time.toFixed(0)} s · ${at.toFixed(0)} m/s`, w / 2 - side, h * 0.48 + length / 2 + 62);
-    label(ctx, where, w / 2 - side, h * 0.48 + length / 2 + 78);
+    const hit = Math.round(shown(at)).toLocaleString("en-US");
+    label(ctx, `IMPACT ${time.toFixed(0)} s · ${hit} m/s`, left, under + rows.impact);
+    label(ctx, where, left, under + rows.where);
   }
+  ctx.restore();
 
   // flight path marker: where the lander is headed
   if (speed > 1) {

@@ -21,7 +21,7 @@ class CdnLibrary(BaseModel):
     """The one version the Dojo runs."""
 
     url: str
-    """Where it is fetched from unless the `cdn` settings say otherwise: the file itself, or the folder of a library with several."""
+    """Where it is fetched from unless the `dojo.cdn` settings say otherwise: the file itself, or the folder of a library with several."""
 
     files: dict[str, str]
     """The SRI hash of each file by name, which keeps any other file from running."""
@@ -65,4 +65,4 @@ CDN_LIBRARIES: dict[str, CdnLibrary] = {
     "mathjax": MATHJAX,
     "mujoco": MUJOCO_WASM,
 }
-"""Each library by the name the `cdn` settings and the frontend know it by."""
+"""Each library by the name the `dojo.cdn` settings and the frontend know it by."""

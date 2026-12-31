@@ -232,7 +232,7 @@ template_globals["default_lab_sort_dir"] = lambda: (
 template_globals["format_lab_on_save"] = lambda: (
     MujocoMojoSettings().dojo.format_lab_on_save
 )
-template_globals["cdn_addresses"] = lambda: MujocoMojoSettings().cdn.model_dump(
+template_globals["cdn_addresses"] = lambda: MujocoMojoSettings().dojo.cdn.model_dump(
     mode="json"
 )
 

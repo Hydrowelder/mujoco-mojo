@@ -1,4 +1,4 @@
-// where a library the Dojo does not ship is fetched from: the `cdn` setting base.html hands over, else the pinned
+// where a library the Dojo does not ship is fetched from: the `dojo.cdn` setting base.html hands over, else the pinned
 // address. the docs site's copy of GRAVITY has no settings
 
 import { CDN } from "../../generated/cdn.generated";

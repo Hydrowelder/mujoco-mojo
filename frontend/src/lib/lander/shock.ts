@@ -77,6 +77,16 @@ function fitting(mach: number, half: number, body: Body): number {
   return SQUARE - ((SQUARE - angle) * (mach - 1)) / (first - 1);
 }
 
+// how far ahead of a blunt body's nose its shock stands, `out` to a side of the way it flies, both in radii of the body,
+// as Billig fitted it to tests
+export function bowShock(mach: number, out: number): number {
+  const m = Math.max(1.05, mach);
+  const standoff = 0.143 * Math.exp(3.24 / m ** 2);
+  const curve = 1.143 * Math.exp(0.54 / (m - 1) ** 1.2);
+  const lean = Math.tan(Math.asin(1 / m)) ** 2;
+  return standoff - out ** 2 / (curve * (1 + Math.sqrt(1 + (lean * out ** 2) / curve ** 2)));
+}
+
 // of the shock from where a body's surface turns out by `half` rad, which is flat close up
 export const cornerShock = (mach: number, half: number): number => fitting(mach, half, turned);
 

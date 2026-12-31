@@ -3,12 +3,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLander } from "./game";
+import { rankOf } from "./rank";
 import { loadRecord } from "./record";
 import { AWAY, CHUTE_SPEED, course, type Mujoco, REST } from "./sim";
 import { WORLDS } from "./worlds";
 
 vi.mock("./token", () => ({ token: () => "#123456" }));
 vi.mock("canvas-confetti", () => ({ default: { create: () => Object.assign(() => null, { reset: () => {} }) } }));
+// how long each frame of a climb was drawn as having been over, which is what its dropped stages fall by
+const drawn = vi.hoisted(() => ({ ended: [] as number[] }));
+// the worlds whose skies have been drawn
+const skies = vi.hoisted(() => [] as string[]);
+vi.mock("./scenery", async (original) => {
+  const real = await original<typeof import("./scenery")>();
+  const drawSky: typeof real.drawSky = (...args) => {
+    skies.push(args[1]);
+    real.drawSky(...args);
+  };
+  return { ...real, drawSky };
+});
+vi.mock("./launch", async (original) => {
+  const real = await original<typeof import("./launch")>();
+  const drawAscent: typeof real.drawAscent = (...args) => {
+    drawn.ended.push(args[6] ?? 0);
+    return real.drawAscent(...args);
+  };
+  return { ...real, drawAscent };
+});
 
 // a flight that stays where it is put, which `placed` can do over
 const placed = vi.hoisted(() => ({ qpos: null as number[] | null, qvel: null as number[] | null, touching: null as number[] | null }));
@@ -61,7 +82,8 @@ const panel = (): string => {
   return shown.hidden ? "" : shown.textContent;
 };
 // each button's words, after its key
-const marked = (): string[] => [...document.querySelectorAll("[data-bar] button.ring-2")].map((b) => [...b.children].map((part) => part.textContent).join(" "));
+const marked = (): string[] => [...document.querySelectorAll("[data-bar] button.ring-2")]
+  .map((b) => [...b.children].map((part) => part.textContent).filter(Boolean).join(" "));
 
 describe("the screen", () => {
   beforeEach(() => {
@@ -101,8 +123,40 @@ describe("the screen", () => {
     wait(32);
     expect(panel()).toContain("Engine cut-off");
     expect(loadRecord().launch).toBeUndefined();
+    // the next climb starts afresh, though this one has been over a while
+    wait(3);
+    expect(drawn.ended.at(-1)).toBeGreaterThan(2);
+    press("KeyL");
+    hold("ArrowUp", 3.6);
+    wait(2);
+    expect(drawn.ended.at(-1)).toBe(0);
     // a whole climb is thousands of frames, slow beside the other tests
   }, 20_000);
+
+  it("keeps what there is to read back while it flies to another level, and not to try one again", async () => {
+    await Promise.resolve();
+    const shown = (): string => document.querySelector<HTMLElement>("[data-panel]")!.style.opacity;
+    // the lander's level needs its physics, which loads after the first
+    press("Digit4");
+    wait(3);
+    skies.length = 0;
+    press("Digit2");
+    wait(0.2);
+    expect(shown()).toBe("0");
+    // the level left keeps its own world's picture
+    expect(new Set(skies)).toEqual(new Set(["Mars", "Earth"]));
+    wait(2.5);
+    expect(shown()).toBe("");
+    press("KeyR");
+    wait(0.2);
+    expect(shown()).toBe("");
+    // and back to the launch
+    press("KeyL");
+    wait(0.2);
+    expect(shown()).toBe("0");
+    wait(2.5);
+    expect(shown()).toBe("");
+  });
 
   it("goes on from a climb to an orbit about the Moon, where the clock waits", async () => {
     await Promise.resolve();
@@ -115,6 +169,19 @@ describe("the screen", () => {
     expect(loadRecord().trials).toBe(1);
   });
 
+  it("is flown by thumbs, through buttons that are gone once there is nothing to fly", async () => {
+    await Promise.resolve();
+    press("Digit3");
+    const thumb = (hold: string, type: string): void =>
+      void document.querySelector(`[data-hold="${hold}"]`)!.dispatchEvent(new Event(type, { bubbles: true }));
+    thumb("left", "pointerdown");
+    wait(0.5);
+    thumb("left", "pointerup");
+    expect(panel()).toBe("");
+    expect(loadRecord().trials).toBe(1);
+    expect(document.querySelector<HTMLElement>("[data-touch]")!.hidden).toBe(false);
+  });
+
   it("goes back to the pad from a flight, and to any world from the pad", async () => {
     await Promise.resolve();
     press("Digit4");
@@ -123,6 +190,17 @@ describe("the screen", () => {
     press("KeyL");
     expect(marked()).toEqual(["L Launch"]);
     expect(panel()).toBe("");
+  });
+
+  it("briefs a small screen in a few words, and leaves only the wind at its corner", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(870);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    await Promise.resolve();
+    press("Digit4");
+    wait(1);
+    expect(panel()).toContain("Curiosity");
+    expect(panel()).not.toContain("Daily course");
+    expect(document.querySelector("[data-note]")!.textContent).toMatch(/^Wind . [\d.]+ m\/s$/);
   });
 
   const points = (): number => [...document.querySelectorAll("[data-point]:not(.invisible)")].length;
@@ -219,6 +297,10 @@ describe("the screen", () => {
     wait(3);
     expect(points()).toBe(6);
     expect(total()).toBe(`${loadRecord().best.Mars!.score} pts`);
+    // ranked against Mars's par, once all is counted, and with the buttons for thumbs put away
+    expect(document.querySelector("[data-letter]")!.textContent).toBe(rankOf(loadRecord().best.Mars!.score, 1550).letter);
+    expect(panel()).toContain("% of par");
+    expect(document.querySelector<HTMLElement>("[data-touch]")!.hidden).toBe(true);
     expect(panel()).not.toContain("New fastest");
 
     // a second landing, with less time spent over the pad

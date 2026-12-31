@@ -36,6 +36,8 @@
    to a class selector lets the header toggle (see main.ts) force either mode
    regardless of system preference. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* a window too short for a panel's usual spacing, as a phone held sideways is */
+@custom-variant short (@media (max-height: 600px));
 
 /* plotly's built-in notifier boxes are re-surfaced as Mojo toasts (see store.ts) */
 .plotly-notifier {

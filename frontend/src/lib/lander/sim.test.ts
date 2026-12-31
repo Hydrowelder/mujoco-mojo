@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { area, coefficients } from "./aero";
+import { goalNear } from "./arrival";
 import { CRAFT } from "./craft";
 import { addResult, loadRecord, saveRecord } from "./record";
 import { AWAY, BURN_BONUS, CHUTE_SPEED, course, eruption, Flight, FUEL, groundAt, judge, LOWER_SPEED, type Mujoco, PER_RELIGHT, PER_SECOND, PLUME, REST, STEP, windAt, wrapped } from "./sim";
@@ -298,6 +299,14 @@ describe("the forecast", () => {
     expect(impact!.x / found.x).toBeCloseTo(1, 2);
   });
 
+  it("keeps the path all the way down, however far off", () => {
+    const moon = named("Moon");
+    const flight = new Flight(engineFor(moon), moon, { ...flat(moon, 600), start: { x: 0, z: 600, vx: moon.orbit / 2, pitch: 0 } });
+    const { impact, path } = flight.forecast();
+    expect(impact!.x).toBeGreaterThan(1000);
+    expect(path.at(-1)).toEqual([impact!.x, 0]);
+  });
+
   it("meets no ground while still in orbit", () => {
     const moon = named("Moon");
     const flight = new Flight(engineFor(moon), moon, flat(moon, 100));
@@ -381,6 +390,18 @@ describe("a sky crane", () => {
     flight.act();
     flight.step(true, 0);
     expect(thrust()).toBe(mars.thrust / 2);
+  });
+
+  it("counts no more burns once its rover is on the way down", () => {
+    const { flight } = crane();
+    fly(flight, STEP, true);
+    fly(flight, STEP);
+    flight.act();
+    for (let i = 0; i < 3; i++) {
+      fly(flight, STEP, true);
+      fly(flight, STEP);
+    }
+    expect(flight.burns).toBe(1);
   });
 
   // a crane whose rover has come to rest on the pad and been cut free
@@ -514,7 +535,7 @@ describe("a probe with no engine", () => {
   it("is scored on where it ends up, not on how it slid or leaned", () => {
     const verdict = judge({ vertical: 8, horizontal: 4, tilt: 30, offset: 2 }, 6, 0, 30, "On the pad", true);
     expect(verdict.outcome).toBe("Succeeded");
-    expect(verdict.points.map(([name]) => name)).toEqual(["Landing", "Near the middle", "Time"]);
+    expect(verdict.points.map(([name]) => name)).toEqual(["Time", "Landing", "Near the middle"]);
   });
 });
 
@@ -544,6 +565,32 @@ describe("judging a touchdown", () => {
     const shelled = new Flight(engineFor(mars), mars, course(mars, "2027-01-01"));
     for (const held of [true, false, true]) shelled.step(held, 0);
     expect(shelled.burns).toBe(0);
+  });
+
+  it("raises Earth's mountains only far from the pad", () => {
+    for (const date of ["2027-01-01", "2027-03-05", "2027-07-19"]) {
+      const day = course(WORLDS[1]!, `${date}:Earth`);
+      const highest = (from: number, to: number): number =>
+        Math.max(...Array.from({ length: (to - from) / 2 }, (_, i) => Math.max(groundAt(day, day.pad.x + from + 2 * i), groundAt(day, day.pad.x - from - 2 * i))));
+      expect(highest(0, 700)).toBeLessThan(22);
+      expect(highest(850, 1200)).toBeGreaterThan(35);
+    }
+  });
+
+  it("marks the next pad to the right as a flight starts, though one may be closer behind", () => {
+    for (const world of WORLDS) {
+      for (const date of ["2027-01-01", "2027-03-05", "2027-07-19"]) {
+        const day = course(world, `${date}:${world.name}`);
+        const ahead = goalNear(day, day.start.x).x - day.start.x;
+        expect(ahead).toBeGreaterThan(0);
+        expect(ahead).toBeLessThan(day.period);
+      }
+    }
+    // once past it, it is the nearest, though that is behind
+    const day = course(WORLDS[2]!, "2027-01-01:Moon");
+    const first = goalNear(day, day.start.x).x;
+    expect(goalNear(day, first + 300).x).toBeCloseTo(first);
+    expect(goalNear(day, first + 0.6 * day.period).x).toBeCloseTo(first + day.period);
   });
 
   it("takes points for every second, however long the flight", () => {

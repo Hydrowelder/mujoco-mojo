@@ -89,14 +89,14 @@ Dojo is a **zero-dependency** suite. All assets, scripts (including Plotly.js), 
 - **Air-Gapped Support:** Dojo does not require an internet connection or external CDNs to function. This guarantees that your visualization tools will work perfectly on isolated compute clusters or in secure lab environments. The two exceptions are mermaid diagrams (in SensAI replies and Signal Lab notes) and `$...$` math in plot labels and Signal Lab notes: the library that draws each is fetched from the jsDelivr CDN (unless you set another address, below) the first time it is needed, and without it they show as typed. SensAI also asks the CDN whether it is there when you send a message, so that the model is only offered diagrams when they can be drawn.
 - **Low Latency:** Because all resources are served locally, the interface remains snappy and responsive regardless of your network's external bandwidth.
 
-The Dojo runs only Mermaid 12.4.1 and MathJax 3.2.2, and checks each file's hash before it does. To fetch them from somewhere else, such as a mirror inside your network, set `cdn.mermaid_url` or `cdn.mathjax_url`, in the settings panel or a settings file:
+The Dojo runs only Mermaid 12.4.1 and MathJax 3.2.2, and checks each file's hash before it does. To fetch them from somewhere else, such as a mirror inside your network, set `dojo.cdn.mermaid_url` or `dojo.cdn.mathjax_url`, in the settings panel or a settings file:
 
 ```toml
-[cdn]
+[dojo.cdn]
 mermaid_url = "https://mirror.example.com/mermaid/mermaid.min.js"
 ```
 
-The server has to serve that same file and allow cross-origin requests. The `cdn` group also has `mujoco_url`, the folder holding `mujoco.js` and `mujoco.wasm` from MuJoCo 4.2.0.
+The server has to serve that same file and allow cross-origin requests. The `dojo.cdn` group also has `mujoco_url`, the folder holding `mujoco.js` and `mujoco.wasm` from MuJoCo 4.2.0.
 
 To use these without a connection, download the files on a machine that has one:
 

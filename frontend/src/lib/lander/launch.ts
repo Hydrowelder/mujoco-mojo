@@ -4,8 +4,9 @@
 import { drawDescent, drawEarthBehind, drawMoonAhead, drawMoonSky, ease, type Pose } from "./arrival";
 import { type Ascent, type Coast, coast, mach, ORBITAL, SPACE, SPIN, STAGES, TO_THE_MOON } from "./ascent";
 import { waver } from "./craft";
-import { label } from "./hud";
+import { label, small, touchScreen } from "./hud";
 import { drawScatter } from "./scatter";
+import type { Vista } from "./pan";
 import { drawSky, drawStars, LOOKS } from "./scenery";
 import { EDGE, SAMPLES, SPAN } from "./model.generated";
 import { coneShock, cornerShock } from "./shock";
@@ -408,18 +409,34 @@ function drawTitle(ctx: Ctx, w: number, h: number, time: number): void {
 }
 
 // on the pad, `count` s into the countdown. `time` is how long the screen has been up
-export function drawPadScene(ctx: Ctx, w: number, h: number, count: number, time: number): void {
+// the Earth's ground about the launch, which is flat, along whatever surface it is given
+const launchLand = (w: number, h: number): Vista["land"] => (ctx, surface, shift) => {
+  ctx.fillStyle = LOOKS.Earth!.soil[0];
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x <= w + 8; x += 8) ctx.lineTo(x, surface(x + shift));
+  ctx.lineTo(w + 8, h);
+  ctx.fill();
+};
+
+// `bare` leaves out the sky, the ground, and the words, which are for what it gives back to draw
+export function drawPadScene(ctx: Ctx, w: number, h: number, count: number, time: number, bare = false): Vista {
   const view = padFraming(w, h, count);
   const { x, center, middle, scale, out } = view;
   const floor = center + (FLOOR - middle) * scale;
   const burning = Math.max(0, count - IGNITION);
 
-  drawSky(ctx, "Earth", w, h, h * 0.86);
-  // dim before dawn close in, brightening as the view pulls back
-  ctx.fillStyle = `rgba(2,6,23,${0.5 * (1 - out)})`;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = LOOKS.Earth!.soil[0];
-  ctx.fillRect(0, floor, w, h);
+  const sky: Vista["sky"] = (c, along, across) => {
+    drawSky(c, "Earth", w, h, h * 0.86, { along, up: 0 }, 0, h * 0.86, across);
+    // dim before dawn close in, brightening as the view pulls back
+    c.fillStyle = `rgba(2,6,23,${0.5 * (1 - out)})`;
+    c.fillRect(0, 0, w, h);
+  };
+  if (!bare) {
+    sky(ctx, 0, 0);
+    ctx.fillStyle = LOOKS.Earth!.soil[0];
+    ctx.fillRect(0, floor, w, h);
+  }
   drawCountry(ctx, w, h, x, floor, scale);
   // the tower stands on the side it leans away from
   ctx.save();
@@ -437,6 +454,8 @@ export function drawPadScene(ctx: Ctx, w: number, h: number, count: number, time
   ctx.restore();
   drawMist(ctx, w, h, view, time, 1 - ease((count - IGNITION + 0.6) / 1.2));
   drawSmoke(ctx, x, floor, scale, burning);
+  const vista: Vista = { sky, surface: () => floor, land: launchLand(w, h) };
+  if (bare) return vista;
 
   ctx.textAlign = "center";
   drawTitle(ctx, w, h, time);
@@ -444,10 +463,14 @@ export function drawPadScene(ctx: Ctx, w: number, h: number, count: number, time
   ctx.font = "900 56px sans-serif";
   if (count > 0) ctx.fillText(String(Math.ceil(COUNT - count)), w / 2, h * 0.34);
   ctx.font = "bold 16px ui-monospace, monospace";
-  label(ctx, count >= IGNITION ? "IGNITION" : "HOLD ↑ TO START THE COUNT", w / 2, h - 48);
+  const thumbs = touchScreen();
+  // clear of the buttons for thumbs, which fill a tall screen's width
+  const foot = h - (!thumbs ? 48 : h > w ? 164 : 24);
+  label(ctx, count >= IGNITION ? "IGNITION" : "HOLD ↑ TO START THE COUNT", w / 2, foot);
   ctx.font = "12px ui-monospace, monospace";
-  label(ctx, "Enter skips to the Moon", w / 2, h - 24);
+  if (!thumbs) label(ctx, "Enter skips to the Moon", w / 2, h - 24);
   ctx.textAlign = "left";
+  return vista;
 }
 
 const wrap = (value: number, length: number): number => ((value % length) + length) % length;
@@ -489,13 +512,13 @@ function drawLimb(ctx: Ctx, w: number, h: number, { h: altitude, x }: Ascent): v
 }
 
 // a number with its name over it
-function reading(ctx: Ctx, x: number, y: number, name: string, value: string, color = "white"): void {
+function reading(ctx: Ctx, x: number, y: number, name: string, value: string, color = "white", tight = false): void {
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "11px ui-monospace, monospace";
   label(ctx, name, x, y);
   ctx.fillStyle = color;
-  ctx.font = "bold 18px ui-monospace, monospace";
-  label(ctx, value, x, y + 20);
+  ctx.font = `bold ${tight ? 14 : 18}px ui-monospace, monospace`;
+  label(ctx, value, x, y + (tight ? 15 : 20));
 }
 
 const amount = (value: number): string => Math.round(value).toLocaleString("en-US");
@@ -533,8 +556,10 @@ const drawn = (altitude: number): number => 1 + altitude / EARTH + 0.12 * Math.m
 // right, going down the screen, and the view draws back to take in as much of the path as it can
 function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent, { lowest, escapes, falls, path, conic }: Coast): void {
   const down = downIn(ascent, falls);
-  const [wide, tall] = [Math.min(240, w * 0.3), Math.min(150, h * 0.18)];
-  const [left, top] = [w - wide - 12, 60];
+  const tight = small(w, h);
+  const [wide, tall] = tight ? [Math.min(150, w * 0.26), 70] : [Math.min(240, w * 0.3), Math.min(150, h * 0.18)];
+  // a small wide screen has the stage's readings at its edge, which the diagram stands inside of
+  const [left, top] = tight ? [w - wide - (w > h ? 112 : 8), 56] : [w - wide - 12, 60];
 
   // only the path's color says how safe it is
   let color = token("success");
@@ -578,11 +603,6 @@ function drawOrbit(ctx: Ctx, w: number, h: number, ascent: Ascent, { lowest, esc
   trace(path, 1, 2);
   circle(ctx, "white", ...at(0, ascent.h), 3);
   ctx.restore();
-
-  ctx.textAlign = "center";
-  ctx.font = "11px ui-monospace, monospace";
-  ctx.fillStyle = "#cbd5e1";
-  label(ctx, "PATH WITH THE ENGINES OFF", left + wide / 2, top + tall + 12);
 }
 
 // where the rocket widens going back from its nose, in its units: how far up, its half width there, and the half angle
@@ -664,6 +684,11 @@ function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: num
   const coasting = ascent.h > 1000 && !ascent.crashed;
   if (coasting) drawOrbit(ctx, w, h, ascent, path);
 
+  const tight = small(w, h);
+  const [thumbs, upright] = [touchScreen(), h > w];
+  // down the sides, from under the top bar and the diagram on a small screen
+  const [top, step] = tight ? [upright ? 160 : 64, 35] : [h * 0.34, 48];
+  const margin = tight ? 8 : 16;
   ctx.textAlign = "left";
   [
     ["ALTITUDE", `${amount(ascent.h / 1000)} km`],
@@ -671,25 +696,27 @@ function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: num
     ["PITCH", `${Math.round((ascent.pitch * 180) / Math.PI)}°`],
     ["MISSION TIME", `T+${timed(ascent.time)}`],
     ...(coasting ? apsides(path) : []),
-  ].forEach(([name, value], i) => reading(ctx, 16, h * 0.34 + i * 48, name!, value!, falling && name === "CLIMB" ? token("danger") : "white"));
+  ].forEach(([name, value], i) => reading(ctx, margin, top + i * step, name!, value!, falling && name === "CLIMB" ? token("danger") : "white", tight));
 
   ctx.textAlign = "right";
   [
     [`STAGE ${ascent.stage + 1} OF ${STAGES.length}`, stage.name],
     ["MASS", `${amount(ascent.mass / 1000)} t`],
     ["THRUST", `${(ascent.thrust / 1e6).toFixed(1)} MN`],
-  ].forEach(([name, value], i) => reading(ctx, w - 16, h * 0.34 + i * 48, name!, value!));
+  ].forEach(([name, value], i) => reading(ctx, w - margin, top + i * step, name!, value!, "white", tight));
   const left = ascent.propellant / stage.propellant;
-  box(ctx, "rgba(2,6,23,0.6)", w - 112, h * 0.34 + 148, 96, 9);
-  box(ctx, left < 0.1 ? token("danger") : token("success"), w - 112, h * 0.34 + 148, 96 * left, 9);
+  box(ctx, "rgba(2,6,23,0.6)", w - margin - 96, top + 3 * step + 4, 96, 9);
+  box(ctx, left < 0.1 ? token("danger") : token("success"), w - margin - 96, top + 3 * step + 4, 96 * left, 9);
 
-  // sideways speed, which is what counts, against what it takes to get anywhere
-  const wide = Math.min(w * 0.7, 460);
-  const [from, y, most] = [w / 2 - wide / 2, h - 66, 12_000];
+  // sideways speed, which is what counts, against what it takes to get anywhere. it is over the buttons for thumbs on a
+  // tall screen, and between them on a wide one
+  const wide = Math.min(thumbs && !upright ? w - 340 : w * 0.7, 460);
+  const rise = !thumbs ? 66 : upright ? 180 : tight ? 50 : 66;
+  const [from, y, most] = [w / 2 - wide / 2, h - rise, 12_000];
   const along = (speed: number): number => from + wide * Math.max(0, Math.min(1, speed / most));
   ctx.textAlign = "center";
   ctx.fillStyle = "white";
-  ctx.font = "900 34px ui-monospace, monospace";
+  ctx.font = `900 ${tight ? 24 : 34}px ui-monospace, monospace`;
   label(ctx, `${amount(ascent.vx)} m/s`, w / 2, y - 16);
   box(ctx, "rgba(2,6,23,0.6)", from, y, wide, 10);
   box(ctx, token("accent-500"), from, y, along(ascent.vx) - from, 10);
@@ -701,14 +728,15 @@ function drawAscentHud(ctx: Ctx, w: number, h: number, ascent: Ascent, best: num
   }
   if (best !== undefined) box(ctx, token("warning"), along(best) - 1, y - 6, 2, 22);
   ctx.fillStyle = "#cbd5e1";
-  label(ctx, "SIDEWAYS SPEED · ← → STEER · SPACE DROPS A STAGE", w / 2, h - 16);
+  if (!thumbs) label(ctx, "SIDEWAYS SPEED · ← → STEER · SPACE DROPS A STAGE", w / 2, h - 16);
 
   const down = falling ? downIn(ascent, path.falls) : undefined;
   const sinking = down !== undefined && down < SOON && !ascent.over;
-  const warning = ascent.spent ? "PRESS SPACE TO STAGE" : sinking ? "FALLING · NOSE UP" : "";
+  const spent = thumbs ? "PRESS STAGE" : "PRESS SPACE TO STAGE";
+  const warning = ascent.spent ? spent : sinking ? "FALLING · NOSE UP" : "";
   if (warning && (ascent.clock * 3) % 1 < 0.65) {
     ctx.fillStyle = token("warning");
-    ctx.font = "900 24px ui-monospace, monospace";
+    ctx.font = `900 ${tight ? 18 : 24}px ui-monospace, monospace`;
     label(ctx, warning, w / 2, h * 0.24);
   }
   ctx.restore();
@@ -761,29 +789,37 @@ export function breakUp(mujoco: Mujoco, { stage, pitch, impact }: Ascent, seed: 
 }
 
 // the pieces of a crashed rocket, `ended` s on, over the country where it came down
-function drawCrash(ctx: Ctx, w: number, h: number, ascent: Ascent, wreck: Wreck, time: number, ended: number): void {
+function drawCrash(
+  ctx: Ctx, w: number, h: number, ascent: Ascent, wreck: Wreck, time: number, ended: number, bare: boolean,
+): Vista {
   const { x, scale } = framing(w, h, {}, 1);
   const floor = h * 0.86;
   const from = { w, h, scale, sx: (along: number) => x + along * scale, sy: (up: number) => floor - up * scale };
   // the camera keeps it between the top of the screen and where the report sits
   const view = wreck.view(from, { left: 0, top: 70, right: w, bottom: h - 12 - Math.min(0.45 * h, 336) });
-  drawSky(ctx, "Earth", w, h, view.sy(0), { along: ascent.x / 40 + view.middle, up: 0 }, 0, floor);
-  ctx.fillStyle = LOOKS.Earth!.soil[0];
-  ctx.fillRect(0, view.sy(0), w, h);
+  const [horizon, along] = [view.sy(0), ascent.x / 40 + view.middle];
+  const sky: Vista["sky"] = (c, more, across) =>
+    drawSky(c, "Earth", w, h, horizon, { along: along + more, up: 0 }, 0, floor, across);
+  if (!bare) {
+    sky(ctx, 0, 0);
+    ctx.fillStyle = LOOKS.Earth!.soil[0];
+    ctx.fillRect(0, horizon, w, h);
+  }
   drawScatter(ctx, "Earth", view, () => 0, { x: 0, half: 8 });
   drawWreck(ctx, view, wreck, time);
   if (ended < 1.5) drawBlast(ctx, view.sx(0), view.sy(1), view.scale, ended);
+  return { sky, surface: () => horizon, land: launchLand(w, h) };
 }
 
 // the climb as `ascent` has it. `best` is the speed to beat, and `ended` how long since it was over, s. `wreck` is what
-// is left of a rocket that hit the ground
+// is left of a rocket that hit the ground, and `bare` is as for the pad
 export function drawAscent(
-  ctx: Ctx, w: number, h: number, ascent: Ascent, time: number, best?: number, ended = 0, wreck?: Wreck | null,
-): void {
+  ctx: Ctx, w: number, h: number, ascent: Ascent, time: number, best?: number, ended = 0, wreck?: Wreck | null, bare = false,
+): Vista {
   if (wreck) {
-    drawCrash(ctx, w, h, ascent, wreck, time, ended);
-    drawAscentHud(ctx, w, h, ascent, best);
-    return;
+    const vista = drawCrash(ctx, w, h, ascent, wreck, time, ended, bare);
+    if (!bare) drawAscentHud(ctx, w, h, ascent, best);
+    return vista;
   }
   const since = (i: number): number | undefined => (ascent.staged[i] === undefined ? undefined : ascent.clock + ended - ascent.staged[i]);
   const stack: Stack = { first: since(0), second: since(1), power: ascent.thrust > 0 ? 1 : 0 };
@@ -794,17 +830,22 @@ export function drawAscent(
   const space = ease(ascent.h / 60_000);
 
   // the hills fall away more slowly than the ground does, and slide by
-  drawSky(ctx, "Earth", w, h, Math.min(floor, 3 * h), { along: ascent.x / 40, up: 0 }, 0, h * 0.86);
-  ctx.globalAlpha = space;
-  ctx.fillStyle = "black";
-  ctx.fillRect(0, 0, w, h);
-  drawStars(ctx, w, h, -ascent.x / 2500, ascent.h / 1500);
-  ctx.globalAlpha = 1;
-  drawLimb(ctx, w, h, ascent);
+  const sky: Vista["sky"] = (c, along, across) => {
+    drawSky(c, "Earth", w, h, Math.min(floor, 3 * h), { along: ascent.x / 40 + along, up: 0 }, 0, h * 0.86, across);
+    c.globalAlpha = space;
+    c.fillStyle = "black";
+    c.fillRect(0, 0, w, h);
+    drawStars(c, w, h, -ascent.x / 2500, ascent.h / 1500);
+    c.globalAlpha = 1;
+    drawLimb(c, w, h, ascent);
+  };
+  if (!bare) sky(ctx, 0, 0);
   const padX = x - (ascent.x / 700) * h;
   if (floor < h) {
-    ctx.fillStyle = LOOKS.Earth!.soil[0];
-    ctx.fillRect(0, floor, w, h);
+    if (!bare) {
+      ctx.fillStyle = LOOKS.Earth!.soil[0];
+      ctx.fillRect(0, floor, w, h);
+    }
     drawCountry(ctx, w, h, padX, floor, r);
   }
   if (floor - 30 * r < h) {
@@ -853,7 +894,9 @@ export function drawAscent(
     if (forward > 0) drawShock(ctx, mach(ascent), ascent.h, stack.first === undefined, time);
     ctx.restore();
   }
-  drawAscentHud(ctx, w, h, ascent, best);
+  if (!bare) drawAscentHud(ctx, w, h, ascent, best);
+  // high up, the ground is taken to be just off the screen
+  return { sky, surface: () => Math.min(floor, 1.2 * h), land: launchLand(w, h) };
 }
 
 // `t` s into the way from the last stage, which was leaning `lean`, into orbit for the flight `day`
@@ -888,7 +931,7 @@ export function drawArrival(ctx: Ctx, w: number, h: number, t: number, day: Cour
   ctx.fillStyle = "white";
   ctx.globalAlpha = 1 - ease(t - ARRIVAL + 1.5);
   ctx.font = "13px ui-monospace, monospace";
-  ctx.fillText("Press Enter to skip", w / 2, h - 24);
+  ctx.fillText(touchScreen() ? "Tap to skip" : "Press Enter to skip", w / 2, h - 24);
   // out of black
   ctx.globalAlpha = 1 - ease(t / 0.4);
   ctx.fillStyle = "black";

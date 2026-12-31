@@ -84,7 +84,7 @@
         window.__mojoDefaultLabSort = "{{ default_lab_sort_mode() }}";
         window.__mojoDefaultLabSortDir = "{{ default_lab_sort_dir() }}";
         window.__mojoFormatLabOnSave = {{ 'true' if format_lab_on_save() else 'false' }};
-        // the `cdn` settings (lib/shared/loading/cdn-address.ts)
+        // the `dojo.cdn` settings (lib/shared/loading/cdn-address.ts)
         window.__mojoCdn = {{ cdn_addresses() | tojson }};
 
         // what the layout check below needs from the server: whether this page lists sections, whether it has the Signal

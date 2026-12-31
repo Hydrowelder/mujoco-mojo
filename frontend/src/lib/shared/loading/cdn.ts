@@ -48,7 +48,7 @@ function tell(message: string): void {
 export function cdnScript(name: "mermaid" | "mathjax") {
   const library = CDN[name];
   const [file, integrity] = Object.entries(library.files)[0]!;
-  const setting = `cdn.${name}_url`;
+  const setting = `dojo.cdn.${name}_url`;
   // where the Dojo serves the user's copy
   const own = `/mojo-libraries/${name}/${file}`;
   let refused = -Infinity;

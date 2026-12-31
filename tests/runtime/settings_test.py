@@ -892,7 +892,7 @@ class TestUrls:
 
         MujocoMojoSettings().save(tmp_path)
 
-        assert "cdn" not in tomllib.loads(toml_path.read_text(encoding="utf-8"))
+        assert "cdn" not in tomllib.loads(toml_path.read_text(encoding="utf-8"))["dojo"]
 
     def test_an_address_set_back_to_mojos_own_leaves_the_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -901,12 +901,13 @@ class TestUrls:
         monkeypatch.setattr("mujoco_mojo.settings.GLOBAL_SETTINGS_FILE", toml_path)
         _isolate_project_settings(monkeypatch, tmp_path)
         mirror = "https://mirror.example/mermaid.min.js"
-        MujocoMojoSettings(cdn=CdnSettings(mermaid_url=HttpUrl(mirror))).save(tmp_path)
-        assert str(MujocoMojoSettings().cdn.mermaid_url) == mirror
+        cdn = CdnSettings(mermaid_url=HttpUrl(mirror))
+        MujocoMojoSettings(dojo=DojoSettings(cdn=cdn)).save(tmp_path)
+        assert str(MujocoMojoSettings().dojo.cdn.mermaid_url) == mirror
 
         MujocoMojoSettings.defaults().save(tmp_path)
 
-        assert MujocoMojoSettings().cdn == CdnSettings()
+        assert MujocoMojoSettings().dojo.cdn == CdnSettings()
 
     def test_an_emptied_cdn_address_is_mojos_own(self) -> None:
         assert CdnSettings.model_validate({"mujoco_url": " "}) == CdnSettings()

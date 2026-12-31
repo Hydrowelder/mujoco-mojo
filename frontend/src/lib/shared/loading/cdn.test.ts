@@ -86,7 +86,7 @@ describe("cdnScript", () => {
 
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast.mock.calls[0]![0]).toContain(`Mermaid ${CDN.mermaid.version} is needed`);
-    expect(toast.mock.calls[0]![0]).toContain("cdn.mermaid_url");
+    expect(toast.mock.calls[0]![0]).toContain("dojo.cdn.mermaid_url");
   });
 
   it("says nothing when offline, but speaks up for an address someone set", async () => {

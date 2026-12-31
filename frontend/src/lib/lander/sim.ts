@@ -70,7 +70,8 @@ const BUOYANCY = { heave: 5700, heaveDrag: 5000, roll: 24000, rollDrag: 45000, h
 // at m/s², and turning at N·m per kg
 export const PLUME = { period: 11, lasts: 4, ramp: 0.6, height: 70, width: 6, lift: 3.5, shove: 1.5, twist: 2 };
 const AHEAD = 600; // s a forecast looks
-const DRAWN = 1000; // m to either side that a forecast's path is kept for, which is past any screen's edge
+const DRAWN = 1000; // m to either side that a forecast's path is kept finely for, which is past any screen's edge
+const [FINE, COARSE] = [3, 40]; // m between the points of a forecast's path, near and past that
 
 export function random(seed: string): () => number {
   let a = 2166136261;
@@ -83,6 +84,9 @@ export function random(seed: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+// m over the pad a flight starts at
+export const startHeight = (world: World): number => (world.density ? ENTRY : LOW_ORBIT) + 10;
 
 export interface Course {
   ground: number[]; // heights in m, evenly spaced from -span to span
@@ -134,13 +138,14 @@ export function course(world: World, seed: string): Course {
   };
   const side = rand() < 0.5 ? -1 : 1;
   const x = side * rand() * 600;
-  const z = world.floe ? world.liquid! + FREEBOARD : Math.max(world.height(x, noise), (world.liquid ?? 0) + 2);
+  const z = world.floe ? world.liquid! + FREEBOARD : Math.max(world.height(x, noise, 0), (world.liquid ?? 0) + 2);
   // a floe has open water to swing in, and other pads are level ground, a sample to each side too, so their edges are not
   // slopes
   const [flat, level] = world.floe ? [world.floe.swing + FLOE.half + 8, world.liquid! - DEPTH] : [world.padHalf + 2, z];
   const ground = Array.from({ length: SAMPLES }, (_, i) => {
     const at = -EDGE + (2 * EDGE * i) / (SAMPLES - 1);
-    return Math.min(RELIEF, Math.max(0, Math.abs(wrapped(at - x, period)) <= flat ? level : world.height(at, noise)));
+    const off = Math.abs(wrapped(at - x, period));
+    return Math.min(RELIEF, Math.max(0, off <= flat ? level : world.height(at, noise, off / period)));
   });
   return {
     ground,
@@ -148,7 +153,7 @@ export function course(world: World, seed: string): Course {
     period,
     pad: { x, z, half: world.padHalf },
     // it comes around from well short of the pad, always to the right, above the air
-    start: { x: wrapped(x - (1600 + rand() * 400), period), z: z + (world.density ? ENTRY : LOW_ORBIT) + 10, vx: world.orbit, pitch: -BRAKING },
+    start: { x: wrapped(x - (1600 + rand() * 400), period), z: z + startHeight(world), vx: world.orbit, pitch: -BRAKING },
     wind: (rand() * 2 - 1) * world.wind,
     gusts: Array.from({ length: 64 }, () => rand() * 2 - 1),
     // either way, and never much under its strongest
@@ -223,10 +228,11 @@ export function judge(t: Touchdown, padHalf: number, fuel: number, time: number,
         ["Soft touchdown", 200 * (1 - t.vertical / LIMITS.vertical)],
       ];
   const parts: [string, number][] = [
+    // what is taken off comes first, so that a total only climbs as it is counted up
+    ["Time", -PER_SECOND * time],
     ["Landing", 1000],
     ...skill,
     ["Near the middle", (probe ? 900 : 200) * (1 - (t.offset - FOOT) / (padHalf - FOOT))],
-    ["Time", -PER_SECOND * time],
   ];
   // each rounded first, so that what is listed adds up to the score
   const points = passed ? parts.map(([name, value]): [string, number] => [name, Math.round(value)]) : [];
@@ -261,7 +267,7 @@ export class Flight {
   since = 0; // s of the world's own time, which floes and geysers go by, whether or not the clock runs
   started = false; // whether the clock runs. it waits for the first burn
   thrusting = false;
-  burns = 0; // times the lander's own engine has been lit, which a shell's thrusters are not
+  burns = 0; // times the lander's own engine has been lit, which a shell's thrusters are not, up to any lowering
   jet = 0; // which way the side thrusters are turning the lander: -1, 0, or 1
   wind: number; // as it blows now, m/s
   verdict: Verdict | null = null;
@@ -286,6 +292,7 @@ export class Flight {
   private clear = true; // whether the next touch is a touchdown rather than a bounce
   private still = 0;
   private reach = 0; // a bare lander's drag coefficient times its area, m², as MuJoCo last had it
+  private braked = 0; // m/s of its speed the air has worked on
 
   constructor(
     private readonly mujoco: Mujoco,
@@ -416,11 +423,18 @@ export class Flight {
     const { scaleHeight } = this.world;
     return scaleHeight && this.started ? Math.exp((this.course.pad.z - z) / scaleHeight) : 0;
   }
+  // how far into the air it is, as its glow and shock show it, 0 to 1. it comes on as the air brakes it, not at once where
+  // the game's air begins, and engines have no part in it
+  get immersed(): number {
+    const share = Math.min(1, this.braked / (0.2 * this.world.orbit));
+    return share * share * (3 - 2 * share);
+  }
+
   // how hot the air runs on it, 0 to 1. it goes as Sutton and Graves' heating does, with the root of the air's density and
   // the cube of the speed, and has stopped glowing by the time a chute can open
   get heat(): number {
     const over = this.speed ** 3 - CHUTE_SPEED ** 3;
-    return Math.max(0, Math.min(1, (3 * Math.sqrt(this.air) * over) / this.world.orbit ** 3));
+    return this.immersed * Math.max(0, Math.min(1, (6 * Math.sqrt(this.air) * over) / this.world.orbit ** 3));
   }
 
   // gives the model the lander's mass as it is now
@@ -584,11 +598,11 @@ export class Flight {
         const share = fromAbove / (fromAbove - above);
         const at = fromX + (x - fromX) * share;
         const impact = { time: time - (1 - share) * dt, x: at, z: floor(at, time), speed: Math.hypot(vx, vz) };
-        if (Math.abs(at - this.x) <= DRAWN) path.push([at, impact.z]);
+        path.push([at, impact.z]);
         return { path, impact };
       }
       const [lastX, lastZ] = path.at(-1)!;
-      if (Math.abs(x - this.x) <= DRAWN && Math.hypot(x - lastX, z - lastZ) >= 3) path.push([x, z]);
+      if (Math.hypot(x - lastX, z - lastZ) >= (Math.abs(x - this.x) <= DRAWN ? FINE : COARSE)) path.push([x, z]);
     }
     return { path, impact: null };
   }
@@ -610,7 +624,8 @@ export class Flight {
     let force = 0; // of the engines, N
     if (this.cover) force = this.shelled && throttle && this.burn > 0 ? RETRO * this.mass : 0;
     else if (this.fuel > 0 && throttle) force = world.thrust * (this.rig ? BRIDLED : 1);
-    if (force > 0 && !this.thrusting && !this.shelled) this.burns++;
+    // not once a rover is on its way down, since holding a hover takes many
+    if (force > 0 && !this.thrusting && !this.shelled && !this.rig) this.burns++;
     this.thrusting = force > 0;
     if (this.thrusting) this.started = true;
     // a shell's thrusters have fuel of their own
@@ -656,6 +671,7 @@ export class Flight {
     this.arrival = { vx, vz };
     const under = this.deck();
     this.mujoco.mj_step(this.model, data);
+    this.braked += STEP * (Math.hypot(ax, az) + Math.hypot(data.qfrc_passive[0]!, data.qfrc_passive[1]!) / this.mass);
     // what MuJoCo's air did to a bare lander, as a drag area, for a forecast to go on with
     const along = vx - this.wind;
     const speed = Math.hypot(along, vz);

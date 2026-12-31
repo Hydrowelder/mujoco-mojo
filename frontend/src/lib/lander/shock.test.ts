@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { coneShock, cornerShock } from "./shock";
+import { bowShock, coneShock, cornerShock } from "./shock";
 
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 const degrees = (angle: number): number => (angle * 180) / Math.PI;
@@ -25,6 +25,16 @@ describe("shock angles", () => {
     expect(cornerShock(0.9, rad(10))).toBe(Math.PI / 2);
     // a corner of 25° is more than Mach 2 can turn air by, so its shock is steeper than the one that turns it the most
     expect(degrees(cornerShock(2, rad(25)))).toBeGreaterThan(65);
+  });
+
+  it("stands off a blunt nose, farther the slower it goes, and bends back to the sides", () => {
+    expect(bowShock(20, 0)).toBeCloseTo(0.144, 3);
+    expect(bowShock(2, 0)).toBeGreaterThan(bowShock(5, 0));
+    expect(bowShock(5, 1)).toBeLessThan(bowShock(5, 0));
+    expect(bowShock(5, -1)).toBe(bowShock(5, 1));
+    // far out it runs at the Mach angle
+    expect(degrees(Math.atan(1 / (bowShock(2, 1000) - bowShock(2, 1001))))).toBeCloseTo(30, 0);
+    expect(Number.isFinite(bowShock(1, 3))).toBe(true);
   });
 
   it.each([cornerShock, coneShock])("never jumps as the speed rises, %o", (solve) => {

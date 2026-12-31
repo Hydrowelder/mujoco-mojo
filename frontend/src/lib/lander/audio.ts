@@ -97,6 +97,7 @@ export interface Sound {
   beep(): void; // a number of the countdown
   clunk(): void; // a stage letting go
   winch(on: boolean): void; // a sky crane paying out its lines
+  wake(): void; // lets it be heard, which a phone allows only from a touch
   close(): void;
 }
 
@@ -326,11 +327,12 @@ export function startSound(): Sound {
     // one deep thud
     boom: () => {
       const now = ctx.currentTime;
-      hit({ drum: "kick", at: 0, frequency: 80, length: 2.5, level: 0.8 }, now, ctx.destination);
+      hit({ drum: "kick", at: 0, frequency: 100, length: 2.5, level: 1.2 }, now, ctx.destination);
       const burst = new AudioBufferSourceNode(ctx, { buffer: noise });
-      const muffle = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 180 });
+      const muffle = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 260 });
       burst.connect(muffle);
-      play(burst, muffle, now, 0.5, 0.7, { attack: 0.004 });
+      // most of the noise is filtered away, so it is turned well up
+      play(burst, muffle, now, 0.6, 3.5, { attack: 0.004 });
     },
     mood: (to) => void (target = to),
     // noise that dulls as it dies away, and then the failure's phrase
@@ -353,8 +355,9 @@ export function startSound(): Sound {
     clunk: () => {
       const now = ctx.currentTime;
       hit({ drum: "snare", at: 0, frequency: 900, length: 1, level: 0.3 }, now, ctx.destination);
-      hit({ drum: "kick", at: 0, frequency: 110, length: 1.5, level: 0.4 }, now, ctx.destination);
+      hit({ drum: "kick", at: 0, frequency: 110, length: 1.5, level: 0.7 }, now, ctx.destination);
     },
+    wake: () => void ctx.resume(),
     close: () => {
       clearInterval(timer);
       void ctx.close();

@@ -2,10 +2,12 @@
 
 import { ease } from "./arrival";
 import type { Pose } from "./crane";
-import { drawBackshell, drawCrane, drawExhaust, drawLander, drawRover, drawShell, drawShield, plume, waver } from "./craft";
+import { drawBackshell, drawCrane, drawExhaust, drawLander, drawRover, drawShell, drawShield, plume, SHELL_HALF, SHIELD_NOSE, waver } from "./craft";
 import { HITCH } from "./model.generated";
+import { shownSpeed } from "./scale";
 import type { View } from "./scenery";
-import { type Flight, random } from "./sim";
+import { bowShock } from "./shock";
+import { type Flight, FOOT, random, REST } from "./sim";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -24,15 +26,15 @@ function placed(ctx: Ctx, { sx, sy, scale }: View, x: number, z: number, turn: n
 
 // a lander still in its shell
 export function drawEntry(ctx: Ctx, thrusting: boolean, time: number): void {
-  if (thrusting) for (const x of [-1.4, 1.4]) plume(ctx, "#bfefff", x, 1.6, 0, 1.4 * waver(time));
+  if (thrusting) for (const x of [-1.4, 1.4]) plume(ctx, "#bfefff", x, 1.35, 0, 1.4 * waver(time));
   drawShell(ctx);
 }
 
 const sparks = random("sparks");
 const SPARKS = Array.from({ length: 36 }, () => [sparks(), sparks()] as const);
 
-// the air torn to plasma around a shell at (x, y) on the screen, going `heading` rad there: a wake behind it, sparks, and a
-// bow shock ahead. `size` is about half the shell's width in px, and `heat` is 0 to 1
+// the air torn to plasma around a shell at (x, y) on the screen, going `heading` rad there: a wake behind it and sparks.
+// `size` is about half the shell's width in px, and `heat` is 0 to 1
 export function drawPlasma(ctx: Ctx, x: number, y: number, heading: number, size: number, heat: number, time: number): void {
   if (heat < 0.02) return;
   ctx.save();
@@ -61,11 +63,43 @@ export function drawPlasma(ctx: Ctx, x: number, y: number, heading: number, size
     ctx.fillStyle = `rgba(255,${Math.round(220 - 130 * gone)},100,${heat * (1 - gone)})`;
     ctx.fillRect(-gone * tail * 1.25, (across * 2 - 1) * size * (1 + 1.6 * gone), 1 + size * 0.45 * (1 - gone), 2);
   }
-  ctx.strokeStyle = `rgba(255,240,205,${heat})`;
-  ctx.lineWidth = size * 0.3;
-  ctx.beginPath();
-  ctx.arc(-size * 0.3, 0, size * 1.6, -1.15, 1.15);
-  ctx.stroke();
+  ctx.restore();
+}
+
+// the bow shock ahead of a lander or its shell at (x, y) on the screen, wherever it outruns sound. it shows fainter in
+// thinner air, and glows as the air runs hot
+export function drawBowShock(ctx: Ctx, x: number, y: number, scale: number, flight: Flight, pitch: number): void {
+  const { world, vx, vz, speed, air, heat, cover } = flight;
+  if (!world.real.sound) return;
+  const mach = shownSpeed(world, speed) / world.real.sound;
+  const seen = flight.immersed * Math.min(1, (mach - 1) / 0.15) * Math.min(1, 3 * Math.sqrt(air));
+  if (seen < 0.05) return;
+  // px to the m, kept up so that it can still be made out from far off
+  const k = Math.max(scale, 4);
+  // how much of the way it flies lies along its own upright, and so how far ahead of its middle it reaches, m
+  const along = Math.abs(vx * Math.sin(pitch) + vz * Math.cos(pitch)) / speed;
+  const across = Math.sqrt(Math.max(0, 1 - along ** 2));
+  const radius = (cover ? SHELL_HALF : FOOT) * k;
+  const nose = (cover === "shell" ? SHIELD_NOSE : along * REST + across * FOOT) * k;
+  const points = Array.from({ length: 41 }, (_, i): [number, number] => {
+    const out = (3 * (i - 20)) / 20;
+    return [nose + radius * bowShock(mach, out), out * radius];
+  });
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(-vz, vx));
+  const color = `255,${Math.round(250 - 10 * heat)},${Math.round(252 - 55 * heat)}`;
+  const paint = ctx.createLinearGradient(0, -3 * radius, 0, 3 * radius);
+  for (const [at, alpha] of [[0, 0], [0.5, 0.9 * seen], [1, 0]] as const) paint.addColorStop(at, `rgba(${color},${alpha})`);
+  ctx.strokeStyle = paint;
+  for (const thick of [0.3, 0.08]) {
+    ctx.globalAlpha = thick > 0.1 ? 0.35 : 1;
+    ctx.lineWidth = Math.max(1, thick * radius);
+    ctx.beginPath();
+    points.forEach(([px, py]) => ctx.lineTo(px, py));
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

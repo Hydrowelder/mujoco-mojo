@@ -667,6 +667,46 @@ class _SettingsFile(TomlConfigSettingsSource):
         return data
 
 
+class CdnSettings(BaseModel):
+    """Where the Dojo fetches what it does not ship. Each library is pinned to one version, so another address, such as a mirror, has to serve that very file."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        title="CDN",
+        # a cloud
+        json_schema_extra={
+            "x-icon": '<path d="M7 19h10a4 4 0 000-8 6 6 0 00-11.6-1.6A4.8 4.8 0 007 19z"/>',
+        },
+    )
+
+    mermaid_url: HttpUrl = Field(
+        default=HttpUrl(MERMAID.url),
+        title="Mermaid URL",
+        description=f"The `mermaid.min.js` that draws diagrams. Needs Mermaid {MERMAID.version}: no other file will run. The server must allow cross-origin requests.",
+    )
+
+    mathjax_url: HttpUrl = Field(
+        default=HttpUrl(MATHJAX.url),
+        title="MathJax URL",
+        description=f"The `tex-svg.js` that draws math in plot labels and notes. Needs MathJax {MATHJAX.version}: no other file will run. The server must allow cross-origin requests.",
+    )
+
+    mujoco_url: HttpUrl = Field(
+        default=HttpUrl(MUJOCO_WASM.url),
+        title="MuJoCo WASM URL",
+        description=f"The folder with `mujoco.js` and `mujoco.wasm`, for physics in the browser. Needs MuJoCo {MUJOCO_WASM.version}: no other files will run. The server must allow cross-origin requests.",
+    )
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_is_default(cls, value: Any, info: ValidationInfo) -> Any:
+        """An emptied address goes back to Mojo's own."""
+        if isinstance(value, str) and not value.strip():
+            return cls.model_fields[str(info.field_name)].default
+        return value
+
+
 class DojoSettings(BaseModel):
     """Settings for the Dojo dashboard."""
 
@@ -726,6 +766,11 @@ class DojoSettings(BaseModel):
         default=None,
         title="Library Folder",
         description="A folder with your copies of the CDN's files, used instead of it, in `mermaid`, `mathjax`, and `mujoco` subfolders. Unset, it is `libraries` in Mojo's data folder.",
+    )
+
+    cdn: CdnSettings = Field(
+        default_factory=CdnSettings,
+        description="Addresses of the libraries the Dojo fetches from a CDN.",
     )
 
     hide_invalid_profiles: bool = Field(
@@ -812,46 +857,6 @@ class DojoSettings(BaseModel):
         if isinstance(v, str) and v.strip() == "":
             return None
         return v
-
-
-class CdnSettings(BaseModel):
-    """Where the Dojo fetches what it does not ship. Each library is pinned to one version, so another address, such as a mirror, has to serve that very file."""
-
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        title="CDN",
-        # a cloud
-        json_schema_extra={
-            "x-icon": '<path d="M7 19h10a4 4 0 000-8 6 6 0 00-11.6-1.6A4.8 4.8 0 007 19z"/>',
-        },
-    )
-
-    mermaid_url: HttpUrl = Field(
-        default=HttpUrl(MERMAID.url),
-        title="Mermaid URL",
-        description=f"The `mermaid.min.js` that draws diagrams. Needs Mermaid {MERMAID.version}: no other file will run. The server must allow cross-origin requests.",
-    )
-
-    mathjax_url: HttpUrl = Field(
-        default=HttpUrl(MATHJAX.url),
-        title="MathJax URL",
-        description=f"The `tex-svg.js` that draws math in plot labels and notes. Needs MathJax {MATHJAX.version}: no other file will run. The server must allow cross-origin requests.",
-    )
-
-    mujoco_url: HttpUrl = Field(
-        default=HttpUrl(MUJOCO_WASM.url),
-        title="MuJoCo WASM URL",
-        description=f"The folder with `mujoco.js` and `mujoco.wasm`, for physics in the browser. Needs MuJoCo {MUJOCO_WASM.version}: no other files will run. The server must allow cross-origin requests.",
-    )
-
-    @field_validator("*", mode="before")
-    @classmethod
-    def _blank_is_default(cls, value: Any, info: ValidationInfo) -> Any:
-        """An emptied address goes back to Mojo's own."""
-        if isinstance(value, str) and not value.strip():
-            return cls.model_fields[str(info.field_name)].default
-        return value
 
 
 class SlurmExtraSettings(RootModel[dict[str, SlurmScalar]]):
@@ -1690,11 +1695,6 @@ class MujocoMojoSettings(BaseSettings):
         description="Settings for the Dojo dashboard.",
     )
 
-    cdn: CdnSettings = Field(
-        default_factory=CdnSettings,
-        description="Addresses of the libraries the Dojo fetches from a CDN.",
-    )
-
     reloaded: ReloadedSettings = Field(
         default_factory=ReloadedSettings,
         description="Settings for `mujoco-mojo reloaded`.",
@@ -1912,14 +1912,14 @@ class MujocoMojoSettings(BaseSettings):
                     ):
                         del data["sensai"]["search_model"]
                     # an address left at Mojo's own is not kept, or an upgrade to another version would be held to the old one
-                    table = doc.get("cdn")
+                    table = doc.get("dojo", {}).get("cdn")
                     for name, info in CdnSettings.model_fields.items():
-                        if getattr(self.cdn, name) == info.default:
-                            del data["cdn"][name]
+                        if getattr(self.dojo.cdn, name) == info.default:
+                            del data["dojo"]["cdn"][name]
                             if isinstance(table, MutableMapping):
                                 table.pop(name, None)
-                    if not data["cdn"]:
-                        del data["cdn"]
+                    if not data["dojo"]["cdn"]:
+                        del data["dojo"]["cdn"]
                     _merge_into_toml(doc, data, type(self))
 
                 with whole_file(toml_path) as draft:
