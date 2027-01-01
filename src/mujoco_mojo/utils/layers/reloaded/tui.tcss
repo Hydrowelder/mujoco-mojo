@@ -148,6 +148,45 @@ RequirementsPane {
     background: $background;
 }
 
+/* the chat picker at the top of SensAI's pane: a one-row Select whose list opens over the conversation */
+ChatPicker {
+    height: 1;
+}
+
+ChatPicker .label {
+    width: auto;
+    height: 1;
+}
+
+ChatPicker Select,
+ChatPicker .editor {
+    width: 1fr;
+    max-width: 90;
+}
+
+ChatPicker .editor {
+    display: none;
+    height: 1;
+    background: $surface-inset;
+}
+
+ChatPicker .rename {
+    width: auto;
+    min-width: 0;
+    height: 1;
+    margin-left: 1;
+}
+
+ChatPicker.-editing Select,
+ChatPicker.-editing .rename,
+ChatPicker .rename.-no-chat {
+    display: none;
+}
+
+ChatPicker.-editing .editor {
+    display: block;
+}
+
 /* inside SensAI's pane, which draws the border */
 #sensai-log {
     height: 1fr;

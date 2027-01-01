@@ -115,7 +115,13 @@ def chat(
     monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
     response = client.post(
         "/sensai/chat",
-        json={"message": message, "all_columns": COLUMNS, "lab": lab, **(extra or {})},
+        json={
+            "chat_id": "t1",
+            "message": message,
+            "all_columns": COLUMNS,
+            "lab": lab,
+            **(extra or {}),
+        },
     )
     assert response.status_code == 200
     block = next(
@@ -483,7 +489,8 @@ def test_each_step_of_a_build_is_sent_as_it_is_made(
     monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
 
     response = client.post(
-        "/sensai/chat", json={"message": "do it", "all_columns": COLUMNS}
+        "/sensai/chat",
+        json={"chat_id": "t1", "message": "do it", "all_columns": COLUMNS},
     )
 
     events = [
@@ -944,7 +951,12 @@ def test_both_agents_are_given_the_open_note_with_its_line_breaks(
     monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: script.model)
     response = client.post(
         "/sensai/chat",
-        json={"message": "proofread this", "all_columns": COLUMNS, "lab": lab},
+        json={
+            "chat_id": "t1",
+            "message": "proofread this",
+            "all_columns": COLUMNS,
+            "lab": lab,
+        },
     )
 
     assert response.status_code == 200

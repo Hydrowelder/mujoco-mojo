@@ -394,7 +394,7 @@ class SensAIModelEntry(BaseModel):
     )
 
 
-SENSAI_DISCLOSURE = "SensAI is an AI assistant and can make mistakes. Please verify its answers and any changes it makes before relying on them."
+SENSAI_DISCLOSURE = "SensAI is AI and can make mistakes. Verify its answers and changes before relying on them."
 """What SensAI says about itself wherever it can be used: the Dojo's chat window and Reloaded's status bar show it on a small icon."""
 
 

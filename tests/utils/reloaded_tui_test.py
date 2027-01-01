@@ -22,6 +22,7 @@ from rich.logging import RichHandler
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from textual import events
 from textual.containers import VerticalScroll
 from textual.css.query import NoMatches
 from textual.pilot import Pilot
@@ -41,6 +42,7 @@ import mujoco_mojo.runtime as rt
 import mujoco_mojo.utils.layers.reloaded.tui as tui_module
 from mujoco_mojo.stochas import NamedValue, ValueName
 from mujoco_mojo.typing import SearchModel
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.index_progress import IndexProgress
 from mujoco_mojo.utils.search_offer import IndexOffer, SearchStatus
 from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
@@ -76,6 +78,7 @@ from mujoco_mojo.utils.layers.reloaded.tui import (
     ArgumentRow,
     ArgumentsPane,
     ArgumentValue,
+    ChatPicker,
     CommandInput,
     ExplainButton,
     FieldEditor,
@@ -1276,6 +1279,61 @@ class TestTheSensAIPane:
         # the rounded corner, a line and a space come before the title
         return 3 + pane_title_text(app).index(name)
 
+    def test_questions_stand_on_the_right_and_answers_on_the_left_at_any_width(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai how do I pause?")
+                await wait_until(pilot, lambda: "Use pause." in sensai_text(app))
+                log = app.query_one("#sensai-log", SelectableLog)
+
+                def line(words: str) -> Strip:
+                    return next(strip for strip in log.lines if words in strip.text)
+
+                def on_the_right() -> bool:
+                    width = log.scrollable_content_region.width
+                    question, header = line("how do I pause?"), line("You ·")
+                    return (
+                        len(question.text) == len(header.text) == width
+                        and question.text.endswith(" how do I pause? ")
+                        and header.text.endswith(" You · Just now")
+                    )
+
+                assert on_the_right()
+                assert line("Use pause.").text.startswith("Use pause.")
+                assert line("SensAI ·").text.startswith("SensAI · Just now")
+
+                def color_of(words: str) -> str:
+                    segment = next(s for s in line(words) if words in s.text)
+                    assert segment.style and segment.style.color
+                    return segment.style.color.name.lower()
+
+                # the answer does not take the header's muted color
+                assert color_of("SensAI ·") == str(tui_module.INK_MUTED).lower()
+                assert color_of("Use ") == str(tui_module.INK_STRONG).lower()
+                # what pushes the question over is not copied with it
+                assert selected_text(line("how do I pause?"), 0, -1) == (
+                    "how do I pause?"
+                )
+
+                await pilot.resize_terminal(100, 30)
+                await wait_until(pilot, on_the_right)
+
+                later = chat_store.now_ms() + 150_000
+                monkeypatch.setattr(chat_store, "now_ms", lambda: later)
+                app.post_message(events.AppFocus())
+                await wait_until(
+                    pilot, lambda: "SensAI · 2m ago · model-b" in sensai_text(app)
+                )
+                assert "You · 2m ago" in sensai_text(app)
+                assert "Just now" not in sensai_text(app)
+
+        run(scenario())
+
     def test_the_title_names_every_pane_and_marks_an_unseen_answer(self) -> None:
         assert (
             Content.from_markup(tui_module.pane_title("log")).plain
@@ -1370,8 +1428,8 @@ class TestTheSensAIPane:
                 await pilot.press("enter")
                 await wait_until(pilot, lambda: "Use pause." in sensai_text(app))
                 assert questions == ["how do I pause?"]
-                assert "> how do I pause?" in sensai_text(app)
-                assert "model-b" in sensai_text(app)
+                assert "You · Just now" in sensai_text(app)
+                assert "SensAI · Just now · model-b" in sensai_text(app)
                 assert "how do I pause?" not in log_text(app)
 
                 command.value = "gen"
@@ -1539,6 +1597,217 @@ class TestTheSensAIPane:
                 await self.enter(pilot, app, "sensai clear")
                 await wait_until(pilot, lambda: "Use pause." not in sensai_text(app))
                 assert "Ask SensAI how to use Mojo" in sensai_text(app)
+
+        run(scenario())
+
+    def test_the_chat_picker_offers_the_saved_chats_and_opens_the_one_picked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+        # a title that would be markup shows as typed
+        ts = chat_store.now_ms() - 3 * 3_600_000
+        chat_store.append(
+            "from-dojo",
+            {"role": "user", "content": "why [b] fail?", "ts": ts},
+            title="why [b] fail?",
+        )
+        chat_store.append(
+            "from-dojo", {"role": "assistant", "content": "It fell.", "ts": ts}
+        )
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                picker = app.query_one(ChatPicker)
+                await wait_until(pilot, lambda: len(picker.choices) == 2)
+                assert picker.chosen == ""
+                assert picker.choices[1][0] == "3h ago    why [b] fail?"
+
+                picker.query_one(Select).value = "from-dojo"
+                await wait_until(pilot, lambda: "It fell." in sensai_text(app))
+                assert picker.chosen == "from-dojo"
+                assert picker.query_one(Select).value == "from-dojo"
+
+                picker.query_one(Select).value = ""
+                await wait_until(pilot, lambda: "It fell." not in sensai_text(app))
+                assert picker.chosen == ""
+                assert chat_store.get("from-dojo") is not None
+
+        run(scenario())
+
+    def test_scrolling_to_the_top_of_a_long_chat_brings_in_the_earlier_messages(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+        for number in range(25):
+            chat_store.append(
+                "from-dojo",
+                {"role": "user", "content": f"question {number}.", "ts": 1},
+                title="a long one",
+            )
+            chat_store.append(
+                "from-dojo",
+                {"role": "assistant", "content": f"answer {number}.", "ts": 2},
+            )
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(100, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                app.query_one(ChatPicker).query_one(Select).value = "from-dojo"
+                log = app.query_one("#sensai-log", RichLog)
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "answer 24." in sensai_text(app) and log.is_vertical_scroll_end
+                    ),
+                )
+                assert "question 14." not in sensai_text(app)
+
+                # drawing it again, or over itself, is not scrolling to its top
+                await pilot.resize_terminal(90, 30)
+                await pilot.pause()
+                app._controller.open_sensai_chat("from-dojo")
+                await pilot.pause()
+                await wait_until(
+                    pilot,
+                    lambda: (
+                        "answer 24." in sensai_text(app) and log.is_vertical_scroll_end
+                    ),
+                )
+                assert "question 14." not in sensai_text(app)
+
+                def row_of(words: str) -> int:
+                    """The row of the screen's pane that shows `words`."""
+                    y = next(
+                        i for i, line in enumerate(log.lines) if words in line.text
+                    )
+                    return y - round(log.scroll_y)
+
+                log.scroll_to(y=0, animate=False, immediate=True)
+                await wait_until(pilot, lambda: "question 5." in sensai_text(app))
+                await pilot.pause()
+                # what was in view has not moved, and no page past the one asked for came
+                assert 0 <= row_of("question 15.") < log.size.height
+                assert "question 4." not in sensai_text(app)
+
+                log.scroll_to(y=0, animate=False, immediate=True)
+                await wait_until(pilot, lambda: "question 0." in sensai_text(app))
+                assert sensai_text(app).index("question 0.") < sensai_text(app).index(
+                    "question 24."
+                )
+
+        run(scenario())
+
+    def test_what_the_dojo_says_in_the_open_chat_shows_on_coming_back_to_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+
+        def say(question: str, answer: str) -> None:
+            for role, content in (("user", question), ("assistant", answer)):
+                chat_store.append(
+                    "from-dojo",
+                    {"role": role, "content": content, "ts": 1},
+                    title="one",
+                )
+
+        say("one", "first answer.")
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(100, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                app.query_one(ChatPicker).query_one(Select).value = "from-dojo"
+                await wait_until(pilot, lambda: "first answer." in sensai_text(app))
+
+                say("two", "second answer.")
+                app.post_message(events.AppFocus())
+                await wait_until(pilot, lambda: "second answer." in sensai_text(app))
+                assert sensai_text(app).count("first answer.") == 1
+
+                # and with another pane showing meanwhile
+                await self.enter(pilot, app, "log")
+                say("three", "third answer.")
+                await self.enter(pilot, app, "sensai")
+                await wait_until(pilot, lambda: "third answer." in sensai_text(app))
+
+        run(scenario())
+
+    def test_the_chosen_chat_can_be_renamed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.answer_with(monkeypatch)
+        title = "a title far too long for the picker to show the whole of it, " * 2
+        chat_store.append(
+            "from-dojo",
+            {"role": "user", "content": "why?", "ts": chat_store.now_ms()},
+            title=title,
+        )
+
+        def kept() -> str:
+            chat = chat_store.get("from-dojo")
+            assert chat is not None
+            return chat.title
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai")
+                picker = app.query_one(ChatPicker)
+                await wait_until(pilot, lambda: len(picker.choices) == 2)
+                # a chat with nothing said in it has no title to change
+                assert not picker.query_one("Button.rename").display
+
+                picker.query_one(Select).value = "from-dojo"
+                await wait_until(pilot, lambda: "why?" in sensai_text(app))
+                await pilot.click("ChatPicker Button.rename")
+                editor = picker.query_one(FieldEditor)
+                await wait_until(pilot, lambda: editor.has_focus)
+                # the whole of it, which the picker's choice cuts short
+                assert editor.value == title
+                assert picker.is_open
+                assert not picker.query_one("Button.rename").display
+
+                await pilot.press("escape")
+                await pilot.pause()
+                assert not picker.is_open
+                assert kept() == title
+
+                await pilot.click("ChatPicker Button.rename")
+                await wait_until(pilot, lambda: editor.has_focus)
+                editor.value = "  Why trial 3 [b] failed  "
+                await pilot.press("enter")
+                await wait_until(
+                    pilot,
+                    lambda: "Why trial 3 [b] failed" in picker.choices[1][0],
+                )
+                assert kept() == "Why trial 3 [b] failed"
+                assert picker.chosen == "from-dojo"
+                assert app.query_one(CommandInput).has_focus
+
+        run(scenario())
+
+    def test_the_chat_picker_takes_up_a_chat_once_something_is_said_in_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = threading.Event()
+        self.answer_with(monkeypatch, release)
+
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await self.enter(pilot, app, "sensai how do I pause?")
+                picker = app.query_one(ChatPicker)
+                await wait_until(pilot, lambda: picker.locked)
+                assert picker.query_one(Select).disabled
+
+                release.set()
+                await wait_until(pilot, lambda: picker.chosen != "")
+                assert not picker.query_one(Select).disabled
+                assert picker.choices[1][0] == "Just now  how do I pause?"
+                assert picker.choices[1][1] == picker.chosen
 
         run(scenario())
 

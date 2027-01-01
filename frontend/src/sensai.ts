@@ -9,7 +9,7 @@ import { fetchedOnce } from "./lib/shared/loading/fetched-once";
 import { renderMath } from "./lib/shared/markdown/math";
 import { renderMarkdown } from "./lib/shared/markdown/render";
 import { setDock } from "./lib/shell/dock";
-import { chatFiles, jobName, restoreTabs, type ChatFiles, type ChatSummary } from "./lib/sensai/chat-files";
+import { CHANGES_CHANNEL, chatFiles, jobName, sameChat, type ChatFiles, type ChatSummary } from "./lib/sensai/chat-files";
 import { KEY_STEP, SENSAI_WIDTH, applyWidth, clampWidth, dragEdge, loadWidth, saveWidth } from "./lib/shell/sidebar-width";
 import { canStart, listControls, takeTour, type TourStep } from "./lib/sensai/tour-controls";
 import { readOtherPlots } from "./lib/sensai/plots";
@@ -30,12 +30,10 @@ import {
   applyToolEvent,
   blankTab,
   bubbleStyle,
-  carriedContext,
   chatRequestBody,
   dojoPage,
   composerSize,
   contextLabel,
-  conversationOf,
   createSseParser,
   enabledFromSettings,
   finalToolCalls,
@@ -48,13 +46,11 @@ import {
   isPastReplyStart,
   keepsFollowing,
   lastUserIndex,
-  latestQuestion,
   loadOpen,
   loadPinned,
   loadSensAITabs,
   mergeSavedTabs,
   messageLayout,
-  parseContext,
   parseContextUsage,
   promptScrollTop,
   readSavedTabs,
@@ -79,6 +75,7 @@ import {
   SCROLL_HOLD_MS,
   LOAD_CAP_MS,
   GLIDE_CAP_MS,
+  NEAR_TOP_PX,
   STEP_REVEAL_MS,
   TABS_KEY,
   type EditStep,
@@ -105,8 +102,6 @@ interface SensAIConfig {
   enabled: boolean;
   // whether this browser is on the machine running the Dojo, the only one that may use SensAI
   is_localhost?: boolean;
-  // the job that is open, which a chat records
-  workdir?: string;
 }
 
 function sensai() {
@@ -134,13 +129,22 @@ function sensai() {
     renamingId: null as string | null,
     // false for a browser on another machine, which the server refuses
     local: true,
-    // the saved copy of the chats (lib/sensai/chat-files.ts)
+    // the chats the Dojo keeps (lib/sensai/chat-files.ts)
     _files: null as ChatFiles | null,
-    // the workdir of the job that is open
-    workdir: "",
+    // tells the other browser tabs which chat changed, and hears it from them
+    _channel: null as BroadcastChannel | null,
+    // the name each chat had before its first question gave it one, for a question that is taken back
+    _untitled: {} as Record<string, string>,
+    // the listener that reads the chats again when the window comes back, kept to remove it
+    _onFocus: null as (() => void) | null,
     // the list of closed chats, which can be opened again
     historyOpen: false,
     history: [] as ChatSummary[],
+    // where the list goes on from, or null at its end
+    historyOlder: null as string | null,
+    _readingHistory: false,
+    // the chat whose earlier messages are being read
+    loadingOlder: null as string | null,
     jobName,
     // the chat whose request is running, and the chats waiting their turn
     runningId: null as string | null,
@@ -190,7 +194,7 @@ function sensai() {
     _stepQueue: [] as EditStep[],
     _stepTimer: null as number | null,
     _compactAbort: null as AbortController | null,
-    // the listener that takes in the chats another browser tab saves, kept to remove it
+    // the listener that takes in the tabs another browser tab saves, kept to remove it
     _onStorage: null as ((event: StorageEvent) => void) | null,
     // the listener that saves where the list is as the page goes, kept to remove it
     _onPageHide: null as (() => void) | null,
@@ -228,6 +232,22 @@ function sensai() {
       return this.activeTab?.messages ?? [];
     },
 
+    // whether the open chat can take nothing yet, since its messages have not come
+    get unready(): boolean {
+      return Boolean(this.activeTab?.load);
+    },
+
+    // the number of the earliest message in the list, which keys on positions count from so that they hold as
+    // earlier messages are put above
+    get firstNumber(): number {
+      return this.messages[0]?.number ?? 1;
+    },
+
+    // whether the open chat has messages from before the ones in the list
+    get hasOlder(): boolean {
+      return Boolean(this.activeTab?.older && !this.activeTab.load);
+    },
+
     // the open chat as questions with their answers, which is how the list shows it
     get exchanges(): Exchange[] {
       return groupExchanges(this.messages);
@@ -242,7 +262,7 @@ function sensai() {
     // requests, which Continue goes on from
     canContinue(i: number): boolean {
       const tab = this.activeTab;
-      if (!tab || i !== tab.messages.length - 1 || !tab.messages[i]?.limit) return false;
+      if (!tab || tab.load || i !== tab.messages.length - 1 || !tab.messages[i]?.limit) return false;
       return !this.isBusy(tab.id);
     },
 
@@ -270,7 +290,8 @@ function sensai() {
       this.tabs = saved.tabs;
       this.activeId = saved.activeId;
       this.input = this.activeTab?.draft ?? "";
-      // writes the chats back, which also retires the history from before tabs
+      // shown as on their way until the Dojo has sent them
+      for (const tab of this.tabs) if (tab.saved) tab.load = "loading";
       this._saveTabs();
       // open and pinned until the user says otherwise, except on a small screen, or a browser on another machine,
       // which SensAI refuses
@@ -291,13 +312,31 @@ function sensai() {
         },
         { signal: stopDock.signal },
       );
-      // another browser tab saving its chats changes `sensai-tabs` here (a change this
+      // another browser tab saving its tabs changes `sensai-tabs` here (a change this
       // tab makes itself raises no event in it), so this one takes them in
       this._onStorage = (event) => {
         if (event.key === TABS_KEY) this._adoptSavedChats();
       };
       window.addEventListener("storage", this._onStorage);
-      this._onPageHide = () => this._savePlace();
+      // what was said is not in the browser's storage, so a tab that changes a chat says which
+      if (typeof BroadcastChannel !== "undefined") {
+        this._channel = new BroadcastChannel(CHANGES_CHANNEL);
+        this._channel.onmessage = (event: MessageEvent<{ id?: string }>) => {
+          const tab = this.tabs.find((t) => t.id === event.data.id);
+          if (!tab) return;
+          tab.saved = true;
+          void this._refresh(tab.id);
+        };
+      }
+      // a Dojo on another port is not on that channel, so coming back to the window reads the chats again
+      this._onFocus = () => {
+        if (this.local && this.enabled) void this._restoreChats();
+      };
+      window.addEventListener("focus", this._onFocus);
+      this._onPageHide = () => {
+        this._holdQueued();
+        this._savePlace();
+      };
       window.addEventListener("pagehide", this._onPageHide);
       (this as unknown as AlpineMagics).$watch("input", () => {
         const el = (this as unknown as AlpineMagics).$refs["inputArea"];
@@ -306,27 +345,19 @@ function sensai() {
       // opened before the first await, so the panel is drawn with the page, in the room base.html held for it, and
       // does not slide in once the server has answered
       this.enabled = window.__mojoSensaiEnabled ?? null;
-      let laidOut = false;
       if (this.enabled && loadOpen(openByDefault)) {
         this.open = true;
         this._makeRoom();
-        // the chats are already drawn from the browser's own copy, so the list goes to its place now and not once
-        // the server has answered
-        if (this.activeTab?.scrollTop !== undefined) {
-          laidOut = true;
-          this.loadingChats = true;
-          this._layOutMessages(true);
-        }
+        // the list cannot go to its place before the chats are here, and the place saved must stand until then
+        if (this.activeTab?.scrollTop !== undefined) this.loadingChats = true;
       }
-      const drawn = this.activeTab;
       try {
         const resp = await fetch("/sensai/config");
         if (resp.ok) {
           const cfg = (await resp.json()) as SensAIConfig;
           this.enabled = cfg.enabled;
           this.local = cfg.is_localhost !== false;
-          this.workdir = cfg.workdir ?? "";
-          if (cfg.is_localhost) await this._restoreChats();
+          if (this.local && cfg.enabled) await this._restoreChats();
         }
       } catch {
         this.enabled = false;
@@ -335,17 +366,9 @@ function sensai() {
       // the window is as it was left, unless SensAI is turned off, when it is
       // neither shown nor animated (the saved choice is kept for when it is on)
       if (this.enabled !== false && loadOpen(openByDefault)) {
-        if (laidOut && this.open && this.activeTab === drawn) {
-          // already laid out, and the files changed nothing in it: doing it again would only make it jump
-          this.hasNewResponse = false;
-          this._startPlaceholder();
-        } else {
-          // where the list has got to since, so that putting it back below does not undo a scroll made meanwhile
-          if (this.open && this.activeTab?.scrollTop !== undefined) this._rememberPlace();
-          this.open = true;
-          this._makeRoom();
-          this._showWindow(this.activeTab?.scrollTop !== undefined);
-        }
+        this.open = true;
+        this._makeRoom();
+        this._showWindow(this.activeTab?.scrollTop !== undefined);
       } else {
         this.open = false;
         this.loadingChats = false;
@@ -363,18 +386,89 @@ function sensai() {
         const detail = (e as CustomEvent<{ sensai?: { enabled?: boolean } }>).detail;
         const next = enabledFromSettings(detail);
         if (next !== undefined) this.enabled = next;
+        if (next && this.local) void this._restoreChats();
         this._makeRoom();
       });
     },
 
-    // brings back the chats that were left open, whichever job they were about
+    // tries again with the open chat, which the Dojo has not given
+    async retry() {
+      const tab = this.activeTab;
+      if (!tab) return;
+      tab.load = "loading";
+      await this._restoreChats();
+    },
+
+    // brings the open chats up to date with the Dojo's, whichever job they were about
     async _restoreChats() {
-      const stored = await this._files?.start();
-      if (!stored) return;
-      this.tabs = restoreTabs(this.tabs, stored.open, stored.ids, (id) => this.isBusy(id));
-      if (!this.tabs.some((t) => t.id === this.activeId)) this.activeId = this.tabs[this.tabs.length - 1]!.id;
-      this.input = this.activeTab?.draft ?? "";
-      this._saveTabs();
+      await Promise.all(this.tabs.filter((t) => t.saved).map((t) => this._refresh(t.id)));
+    },
+
+    // reads one open chat again. one with a request here is left as it is, and one deleted elsewhere is closed
+    async _refresh(id: string): Promise<void> {
+      const before = this.tabs.find((t) => t.id === id);
+      if (!this._files || !before?.saved || this.isBusy(id)) return;
+      const { messages } = before;
+      const count = messages.length;
+      const first = messages[0]?.number;
+      // everything the list has is read again, for what was done to it elsewhere, and whatever is new comes with it
+      const read = await this._files.read(id, { since: first ?? before.since });
+      const tab = this.tabs.find((t) => t.id === id);
+      if (!tab || this.isBusy(id) || tab.messages !== messages) return;
+      // earlier messages came while it was read
+      if (tab.messages[0]?.number !== first) return this._refresh(id);
+      // something was said here while it was read, which the reading may not have
+      if (messages.length !== count) return;
+      if (read === "gone") {
+        this._removeTab(id);
+        return;
+      }
+      if (read === null) {
+        if (tab.load) tab.load = "failed";
+        return;
+      }
+      const renamed = tab.title !== read.title || (tab.autoTitled !== false) !== read.autoTitled;
+      tab.title = read.title;
+      tab.autoTitled = read.autoTitled;
+      tab.contextUsage = read.contextUsage;
+      tab.older = read.older;
+      // the same messages are left alone, so that the page does not draw them again
+      if (tab.load || !sameChat(tab, read)) {
+        // while a page loads, its first layout is still to come
+        const showing = id === this.activeId && this.open && !this.loadingChats;
+        if (showing && !tab.load) this._rememberPlace();
+        tab.messages = read.messages;
+        delete tab.load;
+        if (showing) this._layOutMessages(true);
+      }
+      if (renamed) this._saveTabs();
+    },
+
+    // reads the messages before the earliest one the open chat has, and puts them above it without moving what is on
+    // the screen
+    async loadOlder() {
+      const tab = this.activeTab;
+      const first = tab?.messages[0]?.number;
+      if (!this._files || !tab?.older || first === undefined || tab.load || this.loadingChats || this.loadingOlder !== null) return;
+      this.loadingOlder = tab.id;
+      const read = await this._files.read(tab.id, { before: first });
+      this.loadingOlder = null;
+      if (!read || read === "gone") return;
+      // the chat may have been left or read again meanwhile, and another one's place must not be moved
+      const now = this.activeTab;
+      if (!this.open || now?.id !== tab.id || now.messages[0]?.number !== first) return;
+      const magics = this as unknown as AlpineMagics;
+      const list = magics.$refs["messages"];
+      const anchor = list?.querySelector<HTMLElement>(".sensai-exchange");
+      const at = anchor?.getBoundingClientRect().top;
+      now.messages.unshift(...read.messages);
+      now.older = read.older;
+      if (list && anchor && at !== undefined) void magics.$nextTick(() => this._holdAnchor(list, anchor, at));
+    },
+
+    // says to the other browser tabs that a chat changed
+    _announce(id: string) {
+      this._channel?.postMessage({ id });
     },
 
     // shows or hides the list of the saved chats that are not open
@@ -383,16 +477,37 @@ function sensai() {
         this.historyOpen = false;
         return;
       }
-      const chats = (await this._files?.list()) ?? [];
-      this.history = chats.filter((c) => !this.tabs.some((t) => t.id === c.id));
+      this.history = [];
+      this.historyOlder = null;
+      await this._readHistory(null);
       this.historyOpen = true;
+    },
+
+    // adds the chats before the ones listed, which the list asks for as it is scrolled to its end
+    async moreHistory() {
+      if (this.historyOlder !== null && !this._readingHistory) await this._readHistory(this.historyOlder);
+    },
+
+    async _readHistory(before: string | null) {
+      this._readingHistory = true;
+      const page = await this._files?.list(before);
+      this._readingHistory = false;
+      if (!page) return;
+      const listed = new Set([...this.history, ...this.tabs].map((c) => c.id));
+      this.history = [...this.history, ...page.chats.filter((c) => !listed.has(c.id))];
+      this.historyOlder = page.older;
     },
 
     // opens a closed chat again, in the place of an empty chat when that is all there is
     async reopen(id: string) {
       this.historyOpen = false;
-      const tab = await this._files?.read(id);
-      if (!tab || this.tabs.some((t) => t.id === id)) return;
+      const read = await this._files?.read(id);
+      if (!read || read === "gone") {
+        (Alpine.store("dojo") as DojoStore).toast("That chat could not be opened.", "error");
+        return;
+      }
+      if (this.tabs.some((t) => t.id === id)) return;
+      const tab: SensAITab = { id, saved: true, ...read };
       const only = this.tabs.length === 1 ? this.tabs[0]! : null;
       if (only && only.messages.length === 0 && !this.input.trim() && !this.isBusy(only.id)) {
         this.tabs = [tab];
@@ -405,10 +520,11 @@ function sensai() {
       }
     },
 
-    // deletes a closed chat's file, which closing it does not
+    // deletes a closed chat, which closing it does not
     async forget(id: string) {
       await this._files?.remove(id);
       this.history = this.history.filter((c) => c.id !== id);
+      this._announce(id);
     },
 
     toggle() {
@@ -531,6 +647,10 @@ function sensai() {
       this._onStorage = null;
       if (this._onPageHide) window.removeEventListener("pagehide", this._onPageHide);
       this._onPageHide = null;
+      if (this._onFocus) window.removeEventListener("focus", this._onFocus);
+      this._onFocus = null;
+      this._channel?.close();
+      this._channel = null;
     },
 
     // ---- the placeholder ----
@@ -600,8 +720,12 @@ function sensai() {
     async moveLabs(moves: LabMove[]) {
       if (this.movingLabs) return;
       this.movingLabs = true;
+      // the chat can be another by the time a move is made
+      const id = this.activeId;
+      const number = this.messages.find((m) => m.lab_moves === moves)?.number;
       try {
-        for (const move of moves.filter((m) => !m.done)) {
+        for (const [place, move] of moves.entries()) {
+          if (move.done) continue;
           const moved = moveLabInViewer(move);
           if (!moved) {
             (Alpine.store("dojo") as DojoStore).toast("Labs are moved from a trial's page. Open a trial and press Move.", "info");
@@ -610,7 +734,9 @@ function sensai() {
           // the page says why one could not be moved
           if (await moved) {
             move.done = true;
-            this._saveTabs();
+            if (number !== undefined) {
+              void this._files?.mark(id, number, { moves_done: [place] }).then(() => this._announce(id));
+            }
           }
         }
       } finally {
@@ -646,8 +772,8 @@ function sensai() {
 
     // ---- chats (tabs) ----
 
-    // takes in the chats another browser tab saved, so the two do not each go on with
-    // their own copy. it reads what is saved now and not what the event carried, since
+    // takes in the tabs another browser tab saved, so the two show the same chats.
+    // it reads what is saved now and not what the event carried, since
     // a later save may already have replaced it, and it writes nothing back: a save here
     // would raise the same event there, and the two would answer each other for ever.
     // a chat with a request here is left as it is (see mergeSavedTabs). the open chat
@@ -666,6 +792,7 @@ function sensai() {
         this.activeId = this.tabs[Math.min(Math.max(was, 0), this.tabs.length - 1)]!.id;
         this._showActiveTab();
       }
+      for (const tab of this.tabs) if (tab.load === "loading") void this._refresh(tab.id);
     },
 
     newTab() {
@@ -701,7 +828,10 @@ function sensai() {
       const tab = this.activeTab;
       const list = (this as unknown as AlpineMagics).$refs["messages"];
       // while loading, the list is not at its place yet, and the saved one stands
-      if (tab && list && !this.loadingChats) tab.scrollTop = this._holdPlace ?? list.scrollTop;
+      if (!tab || !list || this.loadingChats) return;
+      tab.scrollTop = this._holdPlace ?? list.scrollTop;
+      // a place up among the earlier messages needs them read again when the page is next loaded
+      tab.since = this.atBottom ? undefined : tab.messages[0]?.number;
     },
 
     // saves the open chat's place as the page goes, for the next one to put the list
@@ -743,6 +873,11 @@ function sensai() {
       if (!list) return;
       // a hold from putting it back before would otherwise be left watching
       this._stopHold();
+      // a chat with no place of its own is shown from its start, unless its start has not been read
+      if (this.activeTab?.older && this.activeTab.scrollTop === undefined) {
+        this._scrollToLastPrompt();
+        return;
+      }
       const place = rememberedScroll(this.activeTab);
       const glides =
         smoothly && place !== list.scrollTop && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -812,14 +947,42 @@ function sensai() {
       this._holdStop?.();
     },
 
+    // keeps `anchor` at `at` on the screen while what was put above it takes its final height, as `_holdListAt` does for
+    // a place in the list. the browser may have moved the list with it already, and then there is nothing to do
+    _holdAnchor(list: HTMLElement, anchor: HTMLElement, at: number) {
+      this._stopHold();
+      const keep = () => {
+        const moved = anchor.getBoundingClientRect().top - at;
+        if (moved) list.scrollTop += moved;
+      };
+      keep();
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(keep);
+      for (const child of Array.from(list.children)) observer.observe(child);
+      const release = () => this._stopHold();
+      const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+      for (const name of userEvents) list.addEventListener(name, release, { passive: true });
+      const timer = window.setTimeout(release, SCROLL_HOLD_MS);
+      this._holdStop = () => {
+        observer.disconnect();
+        for (const name of userEvents) list.removeEventListener(name, release);
+        window.clearTimeout(timer);
+        this._holdStop = null;
+      };
+    },
+
     // closes a chat, stopping its request if one is running or waiting. the
-    // last one left is replaced by an empty chat
+    // last one left is replaced by an empty chat. the Dojo keeps it, for the history
     closeTab(id: string) {
-      const idx = this.tabs.findIndex((t) => t.id === id);
-      if (idx === -1) return;
+      if (!this.tabs.some((t) => t.id === id)) return;
       this._cancel(id);
-      // its file stays, marked closed, for the history
-      void this._files?.save(this.tabs[idx]!, false);
+      if (this._removeTab(id)) this._focusInput();
+    },
+
+    // takes a tab away, and says whether that brought another chat to the front
+    _removeTab(id: string): boolean {
+      const idx = this.tabs.findIndex((t) => t.id === id);
+      if (idx === -1) return false;
       const next = pickNextActiveOnClose(this.tabs, idx, this.activeId, () => blankTab([]));
       this.tabs = next.tabs;
       if (next.activeChanged) {
@@ -828,10 +991,10 @@ function sensai() {
         this.slide = next.tabs.findIndex((t) => t.id === next.nextActiveId) >= idx ? "right" : "left";
         this.activeId = next.nextActiveId;
         this._showActiveTab();
-        this._focusInput();
       } else {
         this._saveTabs();
       }
+      return next.activeChanged;
     },
 
     startRename(id: string) {
@@ -855,6 +1018,8 @@ function sensai() {
       tab.title = title;
       tab.autoTitled = false;
       this._saveTabs();
+      // one with nothing said in it yet takes its title along with its first message
+      if (tab.saved) void this._files?.rename(id, title).then(() => this._announce(id));
     },
 
     // takes a chat's request off the queue, or stops it if it is the one running, and
@@ -874,20 +1039,51 @@ function sensai() {
       this._cancel(tab.id);
       // a request that had started says it was stopped itself, once it has wound down
       if (waiting) {
-        this._noteStopped(tab);
+        this._unask(tab);
         this._saveTabs();
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
       }
+    },
+
+    // takes back a question the Dojo never got, and puts it in the chat's box again
+    _unask(tab: SensAITab) {
+      const question = tab.messages[tab.messages.length - 1];
+      if (question?.role !== "user" || !this.tabs.some((t) => t.id === tab.id)) return;
+      tab.messages.pop();
+      // its title was the question's start
+      if (tab.autoTitled !== false && tab.messages.length === 0) tab.title = this._untitled[tab.id] ?? tab.title;
+      const active = tab.id === this.activeId;
+      const typed = active ? this.input : (tab.draft ?? "");
+      tab.draft = typed ? `${question.content}\n${typed}` : question.content;
+      if (active) this.input = tab.draft;
+    },
+
+    // what is still waiting its turn as the page goes was never sent, so it stays with what is unsent
+    _holdQueued() {
+      if (this.queue.length === 0 || localStorage.getItem(TABS_KEY) === null) return;
+      const waiting = this.queue;
+      this.queue = [];
+      for (const tab of this.tabs.filter((t) => waiting.includes(t.id))) this._unask(tab);
+      this._saveTabs();
     },
 
     // puts the reply of a stopped message in its chat, with whatever there was of it. a
     // chat that was closed is gone, and a message already answered needs none
     _noteStopped(tab: SensAITab, written = "", calls: SensAIToolCall[] = [], lab: LabUpdate | null = null, kept = false) {
       const open = this.tabs.some((t) => t.id === tab.id);
-      if (!open || tab.messages[tab.messages.length - 1]?.role !== "user") return;
+      const question = tab.messages[tab.messages.length - 1];
+      if (!open || question?.role !== "user") return;
       const show = this._followReply(tab);
-      tab.messages.push({ ...stoppedReply(written, calls, Date.now(), kept), ...(lab ? { lab_update: lab } : {}) });
+      this._addReply(tab, { ...stoppedReply(written, calls, Date.now(), kept), ...(lab ? { lab_update: lab } : {}) });
       show();
+    },
+
+    // adds a reply the Dojo has saved too, under the number after its question's. the lab it went into is only known here
+    _addReply(tab: SensAITab, reply: SensAIMessage) {
+      const asked = tab.messages[tab.messages.length - 1]?.number;
+      const number = asked === undefined ? undefined : asked + 1;
+      tab.messages.push(number === undefined ? reply : { ...reply, number });
+      if (number !== undefined && reply.lab_update) void this._files?.mark(tab.id, number, { lab_update: reply.lab_update });
     },
 
     // puts a lab the running request changed into the Signal Lab as it is made. the first
@@ -973,10 +1169,9 @@ function sensai() {
     // reply. the returned promise settles once every request in line, this
     // one included, has finished
     async send(text?: string) {
-      // what the model is sent as context is this chat's messages, so they are brought up
-      // to date first, in case a save from another browser tab has not been taken in yet.
-      // if that tab closed this chat, another one is open now: the text stays in the box
-      // for it rather than going to a chat the user did not choose
+      // another browser tab may have closed this chat, in case its save has not been taken
+      // in yet. then another one is open now: the text stays in the box for it rather
+      // than going to a chat the user did not choose
       const open = this.activeId;
       const typed = this.input;
       this._adoptSavedChats();
@@ -986,11 +1181,11 @@ function sensai() {
       }
       const tab = this.activeTab;
       const message = (text ?? this.input).trim();
-      if (!this.local || !tab || !message || this.isBusy(tab.id)) return;
+      if (!this.local || !tab || !message || this.isBusy(tab.id) || tab.load) return;
 
       tab.messages.push({ role: "user", content: message, ts: Date.now() });
-      if (this.workdir) tab.job = this.workdir;
       if (tab.autoTitled !== false && tab.messages.length === 1) {
+        this._untitled[tab.id] = tab.title;
         tab.title = titleFromMessage(message);
       }
       // a message given outright (Continue) leaves what the user is typing alone
@@ -1039,6 +1234,8 @@ function sensai() {
       const controller = new AbortController();
       this._abort = controller;
       if (tab.id === this.activeId) this._scrollToLastPrompt();
+      // once the server has taken the request, it is the one that saves what comes of it
+      let taken = false;
 
       try {
         const pending = tab.messages[tab.messages.length - 1];
@@ -1055,12 +1252,11 @@ function sensai() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             chatRequestBody(
+              { id: tab.id, title: !tab.saved && tab.autoTitled === false ? tab.title : undefined },
               pending.content,
-              tab.messages,
               currentPlotConfigJson,
               (Alpine.store("dojo") as DojoStore).columnManifest,
               (Alpine.store("dojo") as DojoStore).versus,
-              tab.context,
               (Alpine.store("dojo") as DojoStore).trialNum,
               dojoPage(window.location.pathname),
               listControls(),
@@ -1078,21 +1274,26 @@ function sensai() {
             const err = (await response.json()) as { detail?: string };
             if (err.detail) detail = err.detail;
           } catch { /* ignore */ }
-          tab.messages.push({ role: "assistant", content: detail, error: true, ts: Date.now() });
+          this._refused(tab, detail);
           return;
         }
 
+        taken = true;
         await this._streamSse(response.body, tab);
       } catch {
         // closing or clearing the chat stops its request on purpose, which is
         // not an error to report
         if (!controller.signal.aborted) {
-          tab.messages.push({
-            role: "assistant",
-            content: "Network error. Please try again.",
-            error: true,
-            ts: Date.now(),
-          });
+          if (taken) {
+            tab.messages.push({
+              role: "assistant",
+              content: "Network error. Please try again.",
+              error: true,
+              ts: Date.now(),
+            });
+          } else {
+            this._refused(tab, "Network error. Please try again.");
+          }
         }
       } finally {
         this._abort = null;
@@ -1115,14 +1316,21 @@ function sensai() {
         this._flushReveal();
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
         if (!controller.signal.aborted) this._noteReply(tab);
+        if (tab.saved) this._announce(tab.id);
       }
+    },
+
+    // a request the server never took: nothing is saved, so the question goes back in the box
+    _refused(tab: SensAITab, why: string) {
+      this._unask(tab);
+      (Alpine.store("dojo") as DojoStore).toast(why, "error");
     },
 
     // summarizes the open chat's conversation so far, all but its first and latest
     // questions, which its Compact button asks for; the chat goes on from the summary
     async compact() {
       const tab = this.activeTab;
-      if (!this.local || !tab || tab.messages.length === 0 || this.isBusy(tab.id)) return;
+      if (!this.local || !tab?.saved || tab.load || tab.messages.length === 0 || this.isBusy(tab.id)) return;
       this.compactingId = tab.id;
       const controller = new AbortController();
       this._compactAbort = controller;
@@ -1132,7 +1340,7 @@ function sensai() {
         const response = await fetch("/sensai/compact", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message_history: conversationOf(tab) }),
+          body: JSON.stringify({ chat_id: tab.id }),
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -1144,15 +1352,9 @@ function sensai() {
           note(detail, true);
           return;
         }
-        const data = (await response.json()) as { conversation?: unknown; context?: unknown; compacted?: unknown };
-        const conversation = parseContext(data.conversation);
-        if (data.compacted === true && conversation) {
-          tab.context = conversation;
-          tab.contextUsage = parseContextUsage(data.context) ?? tab.contextUsage;
-          note("Summarized the conversation so far. SensAI goes on from the summary.");
-        } else {
-          note("Nothing to summarize yet: the conversation is only its first and latest questions.");
-        }
+        const data = (await response.json()) as { note: string; context?: unknown; compacted?: unknown };
+        if (data.compacted === true) tab.contextUsage = parseContextUsage(data.context) ?? tab.contextUsage;
+        note(data.note);
       } catch {
         if (controller.signal.aborted) note("Stopped summarizing. The conversation is as it was.");
         else note("Network error. Please try again.", true);
@@ -1161,6 +1363,7 @@ function sensai() {
         this.compactingId = null;
         this._saveTabs();
         window.dispatchEvent(new CustomEvent("sensai-remeasure"));
+        this._announce(tab.id);
       }
     },
 
@@ -1177,7 +1380,9 @@ function sensai() {
     // request; a throw while applying it is ignored, like a malformed line
     _handleSseEvent({ type: eventType, payload }: SseEvent, tab: SensAITab) {
       try {
-        if (eventType === "tool_call" && typeof payload.label === "string") {
+        if (eventType === "accepted" && typeof payload.number === "number") {
+          this._noteAccepted(tab, payload.number);
+        } else if (eventType === "tool_call" && typeof payload.label === "string") {
           this.thinkingLabel = payload.label;
         } else if (eventType === "tool_start" || eventType === "tool_end") {
           this.toolCalls = applyToolEvent(this.toolCalls, eventType, payload);
@@ -1200,7 +1405,6 @@ function sensai() {
           this._flushSteps();
           const content = resultContent(payload.message, this.streamingContent);
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
-          tab.context = carriedContext(tab.context, latestQuestion(tab.messages), content, payload.conversation);
           tab.contextUsage = parseContextUsage(payload.context) ?? tab.contextUsage;
           // each step was put on the page as it was made, so only a result that is not
           // the last of them (a message with no steps streamed, an older server) goes now
@@ -1213,7 +1417,7 @@ function sensai() {
             this._streamLab(payload.lab_update);
           }
           const lab = this._streamedLab?.applied ?? null;
-          tab.messages.push({
+          this._addReply(tab, {
             role: "assistant",
             content,
             plot_config_update: payload.plot_config_update ?? null,
@@ -1248,7 +1452,7 @@ function sensai() {
           this._flushSteps();
           // what it tried before it failed is the most useful thing to show with the error
           const toolCalls = finalToolCalls(payload.tool_calls, this.toolCalls);
-          tab.messages.push({
+          this._addReply(tab, {
             role: "assistant",
             content: payload.detail ?? "An error occurred.",
             error: true,
@@ -1264,6 +1468,18 @@ function sensai() {
           show();
         }
       } catch { /* ignore */ }
+    },
+
+    // the Dojo has saved the question, under this number
+    _noteAccepted(tab: SensAITab, number: number) {
+      const question = tab.messages[tab.messages.length - 1];
+      if (question?.role === "user") question.number = number;
+      const first = !tab.saved;
+      tab.saved = true;
+      this._saveTabs();
+      this._announce(tab.id);
+      // a title typed while the request was on its way is not in the chat the Dojo just made
+      if (first && tab.autoTitled === false) void this._files?.rename(tab.id, tab.title).then(() => this._announce(tab.id));
     },
 
     async _streamSse(body: ReadableStream<Uint8Array>, tab: SensAITab) {
@@ -1301,9 +1517,12 @@ function sensai() {
     },
 
     onScroll(el: HTMLElement) {
+      // only going up asks for more, so that putting the list back at a place near the top does not
+      const up = el.scrollTop < this._lastScrollTop;
       this._noteScroll(el);
       this.atBottom = isAtBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
       if (this.atBottom) this.hasNewResponse = false;
+      if (up && el.scrollTop < NEAR_TOP_PX) void this.loadOlder();
     },
 
     scrollToBottom() {
@@ -1379,7 +1598,6 @@ function sensai() {
 
     _saveTabs() {
       saveSensAITabs(this.tabs, this.activeId);
-      for (const tab of this.tabs) void this._files?.save(tab);
     },
 
     // where the window scrolls by itself (a message sent, a reply arriving, a
@@ -1464,9 +1682,27 @@ function sensai() {
 
 window.sensai = sensai;
 
-function downloadSensAIHistory(): void {
+async function downloadSensAIHistory(): Promise<void> {
   const now = new Date();
-  const payload = tabsExport(loadSensAITabs().tabs, now);
+  const files = chatFiles();
+  // what was said in each open chat is read from the Dojo, which is what keeps it
+  const tabs = await Promise.all(
+    loadSensAITabs().tabs.map(async (tab) => {
+      if (!tab.saved) return tab;
+      // from the first one on, which is all of them
+      const read = await files.read(tab.id, { since: 1 });
+      if (read === null) return null;
+      return read === "gone" ? tab : { ...tab, messages: read.messages };
+    }),
+  );
+  if (tabs.some((tab) => tab === null)) {
+    (Alpine.store("dojo") as DojoStore).toast("The chat history could not be read from the Dojo.", "error");
+    return;
+  }
+  const payload = tabsExport(
+    tabs.filter((tab) => tab !== null),
+    now,
+  );
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -1486,7 +1722,7 @@ function downloadSensAIHistory(): void {
   } catch { /* store not ready */ }
 }
 
-window.downloadSensAIHistory = downloadSensAIHistory;
+window.downloadSensAIHistory = () => void downloadSensAIHistory();
 
 // ---------------------------------------------------------------------------
 // markdown rendering — used by assistant message bubbles

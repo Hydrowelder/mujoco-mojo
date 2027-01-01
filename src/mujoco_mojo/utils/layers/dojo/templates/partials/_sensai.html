@@ -358,7 +358,7 @@ SPDX-License-Identifier: Apache-2.0
                               d="M12 4v16m8-8H4" />
                     </svg>
                 </button>
-                <!-- the closed chats, saved in the user's data folder, which can be opened again from any job or deleted -->
+                <!-- the closed chats, which the Dojo keeps: they can be opened again from any job or deleted -->
                 <div x-show="local"
                      class="relative flex items-center"
                      @click.away="historyOpen = false"
@@ -380,6 +380,7 @@ SPDX-License-Identifier: Apache-2.0
                     </button>
                     <div x-show="historyOpen"
                          x-cloak
+                         @scroll="if ($el.scrollTop + $el.clientHeight > $el.scrollHeight - 40) moreHistory()"
                          class="card custom-scrollbar absolute top-full right-0 z-30 mt-1 max-h-72 w-72 overflow-y-auto overscroll-contain py-1 shadow-2xl">
                         <p x-show="history.length === 0"
                            class="px-3 py-2 text-xs text-ink-muted italic">No closed chats.</p>
@@ -397,8 +398,8 @@ SPDX-License-Identifier: Apache-2.0
                                           x-text="[jobName(chat.job), notifTimeAgo(chat.updated, $store.dojo.notifTick), chat.messages + (chat.messages === 1 ? ' message' : ' messages')].filter(Boolean).join(' · ')"></span>
                                 </button>
                                 <button @click="forget(chat.id)"
-                                        title="Delete this chat's file"
-                                        aria-label="Delete this chat's file"
+                                        title="Delete this chat"
+                                        aria-label="Delete this chat"
                                         class="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:text-danger-500">
                                     <svg class="h-3.5 w-3.5"
                                          fill="none"
@@ -430,6 +431,17 @@ SPDX-License-Identifier: Apache-2.0
             </button>
         </div>
 
+        <!-- a chat the Dojo has not given says so, and is never shown as an empty one -->
+        <div x-show="local && activeTab?.load === 'failed'"
+             x-cloak
+             role="alert"
+             class="mx-3 mt-3 flex shrink-0 flex-col items-start gap-2 rounded-lg border border-warning-400 bg-warning-50 px-3 py-2 dark:border-warning-500/50 dark:bg-warning-900/20">
+            <p class="text-xs leading-relaxed text-warning-700 dark:text-warning-300">This chat could not be read from
+                the Dojo.</p>
+            <button @click="retry()"
+                    class="btn-secondary-sm whitespace-nowrap">Try again</button>
+        </div>
+
         <!-- message list -->
         <div class="relative min-h-0 flex-1">
             <!-- unseen but laid out while a page loads, so that its contents can take their height. the spinner takes over
@@ -444,14 +456,20 @@ SPDX-License-Identifier: Apache-2.0
 
             <div x-ref="messages"
                  @scroll="onScroll($el)"
+                 @wheel.passive="if ($event.deltaY < 0 && $el.scrollTop < 1) loadOlder()"
                  :data-slide="slide"
                  @animationend="if ($event.animationName.startsWith('slide-from-')) slide = ''"
                  class="arrive scrollbar-wide h-full overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3"
                  style="--arrive-order: 1"
                  :class="loadingChats && 'pointer-events-none opacity-0'">
 
+                <p x-show="local && activeTab?.load === 'loading' && messages.length === 0"
+                   x-cloak
+                   role="status"
+                   class="py-8 text-center text-xs text-ink-muted italic">Loading this chat...</p>
+
                 <!-- empty state -->
-                <div x-show="messages.length === 0 && !isBusy(activeId)"
+                <div x-show="messages.length === 0 && !isBusy(activeId) && !activeTab?.load"
                      class="chat-slide flex h-full flex-col items-center justify-center gap-2 py-8 text-center">
                     <svg class="h-7 w-7 text-icon-faint"
                          fill="none"
@@ -466,12 +484,24 @@ SPDX-License-Identifier: Apache-2.0
                         results, plot configuration,<br>or how to use Mojo.</p>
                 </div>
 
-                <!-- messages, as exchanges: a question and its answer, so the question can stick to the top while the answer is read and be pushed off by the next one -->
+                <!-- a chat is read a page at a time, and scrolling up reads the one before. the button is there for a list too short to scroll -->
+                <div x-show="hasOlder"
+                     x-cloak
+                     class="flex justify-center pt-3">
+                    <button type="button"
+                            @click="loadOlder()"
+                            :disabled="loadingOlder !== null"
+                            aria-label="Load earlier messages"
+                            class="btn-secondary-sm whitespace-nowrap"
+                            x-text="loadingOlder === activeId ? 'Loading...' : 'Load earlier messages'"></button>
+                </div>
+
+                <!-- messages, as exchanges: a question and its answer, so the question can stick to the top while the answer is read and be pushed off by the next one. keys count from the first message's number, so they hold as earlier ones are put above -->
                 <template x-for="group in exchanges"
-                          :key="activeId + ':' + group.start">
+                          :key="activeId + ':' + (firstNumber + group.start)">
                     <div class="sensai-exchange space-y-3 pt-3">
                         <template x-for="(msg, i) in group.messages"
-                                  :key="activeId + ':' + (group.start + i)">
+                                  :key="activeId + ':' + (firstNumber + group.start + i)">
                             <div x-data="sensaiMsgData(msg.role, isLastUserMessage(group.start + i))"
                                  x-init="$nextTick(() => hydrate(isLastUserMessage(group.start + i)))"
                                  @sensai-remeasure.window="$nextTick(() => hydrate(isLastUserMessage(group.start + i)))"
@@ -789,9 +819,9 @@ SPDX-License-Identifier: Apache-2.0
                 </div>
                 <button x-show="!isBusy(activeId)"
                         @click="send()"
-                        :disabled="!local || !input.trim()"
+                        :disabled="!local || unready || !input.trim()"
                         class="btn-icon h-11 w-11 shrink-0 transition-all"
-                        :class="!local || !input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
+                        :class="!local || unready || !input.trim() ? 'btn-secondary opacity-40 cursor-not-allowed' : 'btn-primary'"
                         title="Send (Enter)">
                     <svg class="h-4 w-4"
                          fill="none"
@@ -828,7 +858,7 @@ SPDX-License-Identifier: Apache-2.0
                       :title="contextTooltip"
                       class="cursor-help"></span>
                 <button @click="compact()"
-                        :disabled="!local || isBusy(activeId) || messages.length === 0"
+                        :disabled="!local || unready || isBusy(activeId) || messages.length === 0"
                         class="transition-colors hover:text-accent-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-ink-muted"
                         title="Summarize this chat so far, keeping its first and latest questions, so SensAI goes on from the summary">
                     <span x-text="compactingId === activeId ? 'Compacting...' : 'Compact'"></span>

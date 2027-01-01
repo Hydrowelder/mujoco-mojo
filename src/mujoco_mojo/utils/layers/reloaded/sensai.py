@@ -24,10 +24,12 @@ from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai_harness.compaction import compact_now
 
 from mujoco_mojo.settings import MujocoMojoSettings, SensAISettings
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.log import get_logger
 from mujoco_mojo.utils.sensai import build_fallback_model, usage_limits
 from mujoco_mojo.utils.sensai.agents.docs import docs_agent, progress_label
 from mujoco_mojo.utils.sensai.errors import close_abandoned_streams, error_message
+from mujoco_mojo.utils.sensai.history import kept_history, to_model_messages
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
 from mujoco_mojo.utils.sensai.tool_trace import EventHandler
@@ -80,6 +82,10 @@ class NoAnswer(Exception):
     """SensAI gave no answer. The message says why, for the log."""
 
 
+class NotReady(NoAnswer):
+    """Nothing was asked, since SensAI is off or has no model."""
+
+
 class Stopped(NoAnswer):
     """The question or summary was stopped before it was done."""
 
@@ -106,22 +112,22 @@ def _ready() -> tuple[SensAISettings, FallbackModel]:
         The settings and the model.
 
     Raises:
-        NoAnswer: SensAI or its docs feature is off, or no model is set.
+        NotReady: SensAI or its docs feature is off, or no model is set.
 
     """
     settings = MujocoMojoSettings().sensai
     if not settings.enabled:
-        raise NoAnswer(
+        raise NotReady(
             "SensAI is off. Turn it on with `mujoco-mojo settings set sensai.enabled true`, and add a model to `sensai.models`."
         )
     if not settings.features.docs:
-        raise NoAnswer(
+        raise NotReady(
             "SensAI's Docs feature is off, and it is the only one Reloaded has. Turn it on with `mujoco-mojo settings set sensai.features.docs true`."
         )
     try:
         return settings, build_fallback_model()
     except ValueError as exc:
-        raise NoAnswer(str(exc)) from exc
+        raise NotReady(str(exc)) from exc
 
 
 def _reporting(on_progress: Callable[[str], None]) -> EventHandler:
@@ -142,6 +148,11 @@ def _reporting(on_progress: Callable[[str], None]) -> EventHandler:
                 on_progress(label)
 
     return report
+
+
+def history_of(chat: chat_store.Chat) -> list[ModelMessage]:
+    """The conversation a saved chat is continued from."""
+    return to_model_messages(kept_history(chat))
 
 
 def ask(

@@ -5,43 +5,21 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SensAITab } from "./chat";
-import { CHATS_URL, chatFiles, chatRecord, jobName, restoreTabs } from "./chat-files";
+import type { SensAIMessage } from "./chat";
+import { CHATS_URL, chatFiles, jobName, sameChat } from "./chat-files";
 
-const tab = (id: string, said: string[] = ["hi"], extra: Partial<SensAITab> = {}): SensAITab => ({
-  id,
-  title: id,
-  autoTitled: true,
-  messages: said.map((content, i) => ({ role: "user", content, ts: i + 1 })),
-  ...extra,
-});
-
-// a stand-in for the server's folder of chats
-let files: Map<string, Record<string, unknown>>;
-let requests: string[];
-let failing: boolean;
+// what the server answers next, and what it was asked
+let response: { status: number; body?: unknown };
+let requests: Array<{ url: string; method: string; body: unknown }>;
 
 beforeEach(() => {
-  files = new Map();
+  response = { status: 200, body: {} };
   requests = [];
-  failing = false;
-  localStorage.clear();
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
-    const method = init?.method ?? "GET";
-    requests.push(`${method} ${url}`);
-    if (failing) return Promise.resolve({ ok: false, status: 500 });
-    const id = url.slice(CHATS_URL.length + 1);
-    if (method === "PUT") files.set(id, JSON.parse(init!.body as string) as Record<string, unknown>);
-    if (method === "DELETE") files.delete(id);
-    const listed = [...files].map(([key, f]) => ({
-      id: key,
-      title: f["title"],
-      open: f["open"],
-      updated: 1,
-      messages: (f["messages"] as unknown[]).length,
-    }));
-    const found = id ? files.get(id) : { chats: listed };
-    return Promise.resolve({ ok: !!found, status: found ? 200 : 404, json: () => Promise.resolve(found) });
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+    requests.push({ url, method: init?.method ?? "GET", body });
+    const { status, body: answer } = response;
+    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(answer) });
   });
 });
 
@@ -49,136 +27,84 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("chatRecord", () => {
-  it("holds the chat and not what belongs to one browser", () => {
-    const record = chatRecord(tab("a", ["hi"], { draft: "half", scrollTop: 4, unread: true }), true);
-    expect(Object.keys(record).sort()).toEqual([
-      "autoTitled",
-      "context",
-      "contextUsage",
-      "job",
-      "messages",
-      "open",
-      "title",
+const message = (content: string, extra: Partial<SensAIMessage> = {}): SensAIMessage => ({
+  role: "assistant",
+  content,
+  ts: 1,
+  ...extra,
+});
+
+describe("reading chats", () => {
+  it("gives a chat as the server has it", async () => {
+    response.body = { title: "Earlier", autoTitled: false, messages: [message("hi")], contextUsage: { fraction: 0.5, estimated: true } };
+
+    expect(await chatFiles().read("a")).toEqual({
+      title: "Earlier",
+      autoTitled: false,
+      messages: [message("hi")],
+      older: false,
+      contextUsage: { fraction: 0.5, estimated: true },
+    });
+    expect(requests[0]!.url).toBe(`${CHATS_URL}/a`);
+  });
+
+  it("asks for the messages before one, or from one on", async () => {
+    response.body = { older: true };
+    const chats = chatFiles();
+
+    expect(await chats.read("a", { before: 21 })).toMatchObject({ older: true });
+    await chats.read("a", { since: 1 });
+    await chats.read("a", { since: undefined });
+
+    expect(requests.map((r) => r.url)).toEqual([`${CHATS_URL}/a?before=21`, `${CHATS_URL}/a?since=1`, `${CHATS_URL}/a`]);
+  });
+
+  it("tells a chat that is not there from one that could not be had", async () => {
+    response = { status: 404 };
+    expect(await chatFiles().read("a")).toBe("gone");
+    response = { status: 500 };
+    expect(await chatFiles().read("a")).toBeNull();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("network down")));
+    expect(await chatFiles().read("a")).toBeNull();
+  });
+
+  it("lists them a page at a time, and gives null when they cannot be listed", async () => {
+    response.body = { chats: [{ id: "a" }], older: "5:a" };
+    expect(await chatFiles().list()).toEqual({ chats: [{ id: "a" }], older: "5:a" });
+    await chatFiles().list("5:a");
+    expect(requests.map((r) => r.url)).toEqual([CHATS_URL, `${CHATS_URL}?before=5%3Aa`]);
+    response = { status: 500 };
+    expect(await chatFiles().list()).toBeNull();
+  });
+});
+
+describe("changing chats", () => {
+  it("renames, marks, and deletes them, one write at a time and in order", async () => {
+    const chats = chatFiles();
+
+    const done = await Promise.all([chats.rename("a", "New"), chats.mark("a", 2, { moves_done: [0] }), chats.remove("a")]);
+
+    expect(done).toEqual([true, true, true]);
+    expect(requests).toEqual([
+      { url: `${CHATS_URL}/a`, method: "PATCH", body: { title: "New" } },
+      { url: `${CHATS_URL}/a/marks`, method: "POST", body: { number: 2, moves_done: [0] } },
+      { url: `${CHATS_URL}/a`, method: "DELETE", body: undefined },
     ]);
   });
 });
 
-describe("chatFiles", () => {
-  it("writes nothing until the job's chats are read", async () => {
-    const chats = chatFiles();
-    await chats.save(tab("a"));
-    expect(requests).toEqual([]);
+describe("sameChat", () => {
+  const chat = (...messages: SensAIMessage[]) => ({ messages });
+
+  it("looks past what differs between the page's copy and the server's", () => {
+    expect(sameChat(chat(message("hi", { ts: 5, model: "m" })), chat(message("hi", { number: 1 })))).toBe(true);
   });
 
-  it("writes a chat once until it changes", async () => {
-    const chats = chatFiles();
-    await chats.start();
-    const a = tab("a");
-    await chats.save(a);
-    await chats.save(a);
-    a.title = "Renamed";
-    await chats.save(a);
-    expect(requests.filter((r) => r.startsWith("PUT"))).toHaveLength(2);
-    expect(files.get("a")?.["title"]).toBe("Renamed");
-  });
-
-  it("writes no file for a chat nothing was said in", async () => {
-    const chats = chatFiles();
-    await chats.start();
-    await chats.save(tab("a", []));
-    expect(files.size).toBe(0);
-  });
-
-  it("tries a failed write again with the next save", async () => {
-    const chats = chatFiles();
-    await chats.start();
-    failing = true;
-    await chats.save(tab("a"));
-    failing = false;
-    await chats.save(tab("a"));
-    expect(files.has("a")).toBe(true);
-  });
-
-  it("gives the open chats and the ids of them all, without writing back what it read", async () => {
-    files.set("a", chatRecord(tab("a", ["hi"], { job: "/jobs/one" }), true));
-    files.set("b", chatRecord(tab("b"), false));
-    const chats = chatFiles();
-    const stored = await chats.start();
-    expect(stored!.open.map((t) => t.id)).toEqual(["a"]);
-    expect([...stored!.ids].sort()).toEqual(["a", "b"]);
-    await chats.save(stored!.open[0]!);
-    expect(requests.filter((r) => r.startsWith("PUT"))).toEqual([]);
-  });
-
-  it("marks a chat closed, and open again once it is read and saved", async () => {
-    files.set("a", chatRecord(tab("a"), true));
-    const chats = chatFiles();
-    await chats.start();
-    await chats.save(tab("a"), false);
-    expect(files.get("a")?.["open"]).toBe(false);
-    const again = await chats.read("a");
-    await chats.save(again!);
-    expect(files.get("a")?.["open"]).toBe(true);
-  });
-
-  it("is null when the chats cannot be listed, and then writes nothing", async () => {
-    failing = true;
-    const chats = chatFiles();
-    expect(await chats.start()).toBeNull();
-    failing = false;
-    await chats.save(tab("a"));
-    expect(files.size).toBe(0);
-  });
-
-  it("deletes a chat", async () => {
-    files.set("a", chatRecord(tab("a"), false));
-    await chatFiles().remove("a");
-    expect(files.size).toBe(0);
-  });
-});
-
-describe("restoreTabs", () => {
-  const idle = () => false;
-  const ids = (tabs: SensAITab[]) => tabs.map((t) => t.id);
-
-  it("leaves a cleared browser with its empty chat, whatever the files hold", () => {
-    const tabs = restoreTabs([tab("blank", [])], [tab("a")], new Set(["a"]), idle);
-    expect(ids(tabs)).toEqual(["blank"]);
-  });
-
-  it("keeps the browser's order, draft and place, with the file's messages", () => {
-    const local = [tab("b", ["old"], { draft: "half", scrollTop: 7 }), tab("a")];
-    const tabs = restoreTabs(local, [tab("a"), tab("b", ["old", "new"])], new Set(["a", "b"]), idle);
-    expect(ids(tabs)).toEqual(["b", "a"]);
-    expect(tabs[0]).toMatchObject({ draft: "half", scrollTop: 7 });
-    expect(tabs[0]!.messages).toHaveLength(2);
-  });
-
-  it("keeps the very same chat when its file changes nothing, so the page does not draw it again", () => {
-    const local = tab("a", ["hi"], { draft: "half", scrollTop: 7, autoTitled: undefined });
-    const tabs = restoreTabs([local], [tab("a", ["hi"], { job: "" })], new Set(["a"]), idle);
-    expect(tabs[0]).toBe(local);
-  });
-
-  it("opens no chat the browser did not have open", () => {
-    const tabs = restoreTabs([tab("a")], [tab("new"), tab("old")], new Set(["new", "old"]), idle);
-    expect(ids(tabs)).toEqual(["a"]);
-  });
-
-  it("drops a chat the job has closed and keeps one it has no file of", () => {
-    const tabs = restoreTabs([tab("closed"), tab("unsaved")], [], new Set(["closed"]), idle);
-    expect(ids(tabs)).toEqual(["unsaved"]);
-  });
-
-  it("leaves a chat with a request running as it is", () => {
-    const running = tab("a");
-    const tabs = restoreTabs([running], [tab("a", ["other"])], new Set(["a"]), () => true);
-    expect(tabs[0]).toBe(running);
-  });
-
-  it("always has a chat to type in", () => {
-    expect(restoreTabs([], [], new Set(), idle)).toHaveLength(1);
+  it("tells a new message, other words, and a move since made", () => {
+    const move = { source: "a", into: "b", is_folder: false };
+    expect(sameChat(chat(message("hi")), chat(message("hi"), message("more")))).toBe(false);
+    expect(sameChat(chat(message("hi")), chat(message("bye")))).toBe(false);
+    expect(sameChat(chat(message("m", { lab_moves: [move] })), chat(message("m", { lab_moves: [{ ...move, done: true }] })))).toBe(false);
   });
 });
 

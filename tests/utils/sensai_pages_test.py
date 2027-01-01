@@ -60,10 +60,11 @@ def test_a_message_that_did_not_say_has_no_page_line() -> None:
 
 
 def test_the_chat_request_takes_a_page() -> None:
-    body = sensai_router.ChatRequest.model_validate({"message": "hi", "page": "mosaic"})
+    plain = {"chat_id": "t1", "message": "hi"}
+    body = sensai_router.ChatRequest.model_validate({**plain, "page": "mosaic"})
 
     assert body.page == "mosaic"
-    assert sensai_router.ChatRequest.model_validate({"message": "hi"}).page is None
+    assert sensai_router.ChatRequest.model_validate(plain).page is None
 
 
 def test_the_chat_agent_is_told_to_ask_the_docs_about_the_page() -> None:

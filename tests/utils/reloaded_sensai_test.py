@@ -39,6 +39,7 @@ from reloaded_fakes import EventLog, FakeBackend, FakeSession, wait_idle
 
 from mujoco_mojo.settings import SensAIFeatures, SensAIModelEntry, SensAISettings
 from mujoco_mojo.typing import ModelProvider
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.sensai.compaction import (
     ContextGauge,
     context_gauge,
@@ -55,6 +56,7 @@ from mujoco_mojo.utils.layers.reloaded.controller import (
     SensAIClearedEvent,
     SensAIContextEvent,
     SensAIEvent,
+    SensAIReadEvent,
     SensAIProgressEvent,
     SensAIStreamEvent,
     ShowPaneEvent,
@@ -143,6 +145,13 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> Asked:
     return fake
 
 
+@pytest.fixture
+def now(monkeypatch: pytest.MonkeyPatch) -> int:
+    """Stops the clock that dates messages."""
+    monkeypatch.setattr(chat_store, "now_ms", lambda: 5_000)
+    return 5_000
+
+
 def said(events: list[ControllerEvent]) -> list[SensAIEvent]:
     """What went to SensAI's pane, in order."""
     return [event for event in events if isinstance(event, SensAIEvent)]
@@ -173,18 +182,20 @@ class TestTheCommand:
         wait_for_said(log, "Use `pause`.")
 
         assert asked.questions == ["How do I PAUSE a run?"]
-        assert any("model-b" in e.message for e in said(log.events))
+        assert [e.model for e in said(log.events) if e.markdown] == ["model-b"]
 
     def test_the_conversation_goes_to_the_sensai_pane_and_not_the_log(
-        self, controller: ReloadedController, log: EventLog, asked: Asked
+        self, controller: ReloadedController, log: EventLog, asked: Asked, now: int
     ) -> None:
         controller.submit("sensai how do I pause?")
         wait_for_said(log, "Use `pause`.")
 
         assert ShowPaneEvent("sensai") in log.events
         question, *_rest, answer = said(log.events)
-        assert question == SensAIEvent("how do I pause?", question=True)
-        assert answer == SensAIEvent("Use `pause`.", markdown=True)
+        assert question == SensAIEvent("how do I pause?", question=True, sent=now)
+        assert answer == SensAIEvent(
+            "Use `pause`.", markdown=True, sent=now, model="model-b"
+        )
         assert not any("pause" in m for m in log.messages())
 
     def test_sensai_alone_shows_its_pane_and_asks_nothing(
@@ -263,7 +274,7 @@ class TestTheCommand:
         assert "compact" not in asked.questions
 
     def test_the_answer_streams_before_it_is_whole_and_the_stream_ends_first(
-        self, controller: ReloadedController, log: EventLog, asked: Asked
+        self, controller: ReloadedController, log: EventLog, asked: Asked, now: int
     ) -> None:
         ask_and_wait(controller, "how do I pause?")
 
@@ -278,7 +289,9 @@ class TestTheCommand:
         ]
         # the end of the stream comes before the answer takes its place
         end = log.events.index(SensAIStreamEvent(None))
-        answer = log.events.index(SensAIEvent("Use `pause`.", markdown=True))
+        answer = log.events.index(
+            SensAIEvent("Use `pause`.", markdown=True, sent=now, model="model-b")
+        )
         # what SensAI did comes before what it wrote
         assert progress < log.events.index(streamed[0]) < end < answer
 
@@ -588,6 +601,8 @@ class TestTheCommand:
             ("SensAI how?", "Asks SensAI. It answers from the docs."),
             ("sensai clear", "Starts a new conversation."),
             ("sensai compact", "Summarizes the conversation so far."),
+            ("sensai chats", "Lists the saved chats."),
+            ("sensai open 2", "Opens that saved chat."),
             ("log", "Shows the log."),
             ("explain sensai how?", "Prints what that would do."),
             ("sensai?", "Not a command. Did you mean sensai?"),
@@ -647,12 +662,304 @@ class TestTheCommand:
             "sensai",
             "sensai compact",
             "sensai clear",
+            "sensai chats",
+            "sensai open <number>",
             "sensai stop",
             "log",
         ):
             assert name in names
         assert "sensai " in COMMAND_SUGGESTIONS
         assert "log" in COMMAND_SUGGESTIONS
+
+
+def only_chat() -> chat_store.Chat:
+    """The one saved chat."""
+    (summary,) = chat_store.page().chats
+    chat = chat_store.get(summary.id)
+    assert chat is not None
+    return chat
+
+
+def saved(chat: chat_store.Chat) -> list[tuple[str, str]]:
+    return [(m["role"], m["content"]) for m in chat.messages]
+
+
+def dojo_chat(chat_id: str, question: str, answer: str) -> None:
+    """A chat as the Dojo would leave it."""
+    chat_store.append(
+        chat_id,
+        {"role": "user", "content": question, "ts": 1_000, "job": "/runs/bounce"},
+        title=question,
+    )
+    chat_store.append(chat_id, {"role": "assistant", "content": answer, "ts": 2_000})
+
+
+class TestSavedChats:
+    def test_an_exchange_is_saved_with_what_the_chat_goes_on_from(
+        self, controller: ReloadedController, asked: Asked
+    ) -> None:
+        ask_and_wait(controller, "how do I pause?")
+        ask_and_wait(controller, "and step?")
+
+        chat = only_chat()
+        assert chat.title == "how do I pause?"
+        assert saved(chat) == [
+            ("user", "how do I pause?"),
+            ("assistant", "Use `pause`."),
+            ("user", "and step?"),
+            ("assistant", "Use `pause`."),
+        ]
+        assert chat.messages[-1]["model"] == "model-b"
+        assert [e["content"] for e in chat.context or []] == [m[1] for m in saved(chat)]
+        assert chat.context_usage == {"fraction": 0.125, "estimated": False}
+
+    def test_a_long_chat_opens_with_its_latest_messages_and_gives_the_earlier_ones(
+        self, controller: ReloadedController, log: EventLog
+    ) -> None:
+        for number in range(25):
+            dojo_chat("from-dojo", f"q{number}", f"a{number}")
+
+        def shown(events: Sequence[object]) -> list[str]:
+            return [e.message for e in events if isinstance(e, SensAIEvent)]
+
+        controller.open_sensai_chat("from-dojo")
+
+        assert shown(log.events)[0] == "q15"
+        assert shown(log.events)[-1] == "a24"
+        assert shown(controller.older_sensai_messages())[0::19] == ["q5", "a14"]
+        assert shown(controller.older_sensai_messages())[0::9] == ["q0", "a4"]
+        assert controller.older_sensai_messages() == []
+
+    def test_a_chat_that_was_left_gives_no_earlier_messages(
+        self, controller: ReloadedController
+    ) -> None:
+        for number in range(25):
+            dojo_chat("from-dojo", f"q{number}", f"a{number}")
+        controller.open_sensai_chat("from-dojo")
+
+        controller.submit("sensai clear")
+
+        assert controller.older_sensai_messages() == []
+
+    @staticmethod
+    def read_again(log: EventLog) -> list[list[str]]:
+        """What the pane was told to show each time the chat was found spoken in elsewhere."""
+        return [
+            [m.message for m in event.messages]
+            for event in log.events
+            if isinstance(event, SensAIReadEvent)
+        ]
+
+    def test_what_the_dojo_says_in_the_open_chat_is_shown(
+        self, controller: ReloadedController, log: EventLog
+    ) -> None:
+        dojo_chat("from-dojo", "one", "first")
+        controller.open_sensai_chat("from-dojo")
+        controller.refresh_sensai_chat()
+        assert self.read_again(log) == []
+
+        dojo_chat("from-dojo", "two", "second")
+        controller.refresh_sensai_chat()
+        controller.refresh_sensai_chat()
+
+        assert self.read_again(log) == [["one", "first", "two", "second"]]
+
+    def test_it_is_shown_above_a_question_asked_after_it(
+        self, controller: ReloadedController, log: EventLog, asked: Asked
+    ) -> None:
+        ask_and_wait(controller, "how do I pause?")
+        # its own exchange is in the pane already
+        assert self.read_again(log) == []
+        (chat,) = chat_store.page().chats
+        dojo_chat(chat.id, "two", "second")
+
+        ask_and_wait(controller, "and step?")
+
+        assert self.read_again(log) == [
+            ["how do I pause?", "Use `pause`.", "two", "second"]
+        ]
+        read = next(
+            i for i, e in enumerate(log.events) if isinstance(e, SensAIReadEvent)
+        )
+        asked_at = next(
+            i
+            for i, e in enumerate(log.events)
+            if isinstance(e, SensAIEvent) and e.message == "and step?"
+        )
+        assert read < asked_at
+
+    def test_what_is_said_while_an_answer_comes_is_shown_in_the_order_saved(
+        self,
+        controller: ReloadedController,
+        log: EventLog,
+        monkeypatch: pytest.MonkeyPatch,
+        asked: Asked,
+    ) -> None:
+        ask_and_wait(controller, "how do I pause?")
+        (chat,) = chat_store.page().chats
+        ask = sensai.ask
+
+        def while_the_dojo_is_asked(*args: Any, **kwargs: Any) -> sensai.Answer:
+            dojo_chat(chat.id, "two", "second")
+            return ask(*args, **kwargs)
+
+        monkeypatch.setattr(sensai, "ask", while_the_dojo_is_asked)
+
+        ask_and_wait(controller, "and step?")
+
+        (shown,) = self.read_again(log)
+        assert shown == [m[1] for m in saved(only_chat())]
+        assert shown[-4:] == ["two", "second", "and step?", "Use `pause`."]
+
+    def test_clear_leaves_the_chat_saved_and_starts_another(
+        self, controller: ReloadedController, asked: Asked
+    ) -> None:
+        ask_and_wait(controller, "how do I pause?")
+        controller.submit("sensai clear")
+        ask_and_wait(controller, "how do I step?")
+
+        assert [c.title for c in chat_store.page().chats] == [
+            "how do I step?",
+            "how do I pause?",
+        ]
+
+    def test_a_chat_from_the_dojo_is_listed_opened_and_continued(
+        self, controller: ReloadedController, log: EventLog, asked: Asked
+    ) -> None:
+        dojo_chat("from-dojo", "why did trial 3 fail?", "It fell over.")
+
+        controller.submit("sensai chats")
+        controller.submit("sensai open 1")
+
+        assert any("why did trial 3 fail?" in e.message for e in said(log.events))
+        assert any("bounce" in e.message for e in said(log.events))
+        # with when each was said, for the pane to show how long ago
+        assert (
+            SensAIEvent("why did trial 3 fail?", question=True, sent=1_000)
+            in log.events
+        )
+        assert SensAIEvent("It fell over.", markdown=True, sent=2_000) in log.events
+
+        ask_and_wait(controller, "how do I plot that?")
+
+        assert asked.histories == [["why did trial 3 fail?", "It fell over."]]
+        chat = only_chat()
+        assert len(chat.messages) == 4
+        assert chat.messages[-1]["job"] == "/runs/bounce"
+
+    @pytest.mark.parametrize(
+        ("seconds", "ago"),
+        [
+            (5, "Just now"),
+            (5 * 60, "5m ago  "),
+            (3 * 3600, "3h ago  "),
+            (2 * 86400, "2d ago  "),
+        ],
+    )
+    def test_a_choice_starts_with_how_long_ago_and_ends_with_the_job(
+        self, controller: ReloadedController, seconds: int, ago: str
+    ) -> None:
+        chat_store.append(
+            "from-dojo",
+            {
+                "role": "user",
+                "content": "a question",
+                "ts": chat_store.now_ms() - seconds * 1000,
+                "job": "/runs/bounce",
+            },
+            title="a question",
+        )
+
+        choices, chosen = controller.sensai_chat_choices()
+
+        assert choices == (
+            ("New chat", ""),
+            (f"{ago}  a question  (bounce)", "from-dojo"),
+        )
+        assert chosen == ""
+
+    def test_what_is_said_elsewhere_is_taken_in(
+        self, controller: ReloadedController, asked: Asked
+    ) -> None:
+        ask_and_wait(controller, "how do I pause?")
+        (summary,) = chat_store.page().chats
+        dojo_chat(summary.id, "asked in the Dojo", "answered there")
+        chat_store.set_context(summary.id, None, None)
+
+        ask_and_wait(controller, "and step?")
+
+        assert asked.histories[-1] == [
+            "how do I pause?",
+            "Use `pause`.",
+            "asked in the Dojo",
+            "answered there",
+        ]
+
+    def test_why_there_is_no_answer_is_saved(
+        self, controller: ReloadedController, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def fail(*args: object, **kwargs: object) -> sensai.Answer:
+            raise sensai.NoAnswer("the model is down")
+
+        monkeypatch.setattr(sensai, "ask", fail)
+        ask_and_wait(controller, "how do I pause?")
+
+        chat = only_chat()
+        assert saved(chat)[-1] == ("assistant", "the model is down")
+        assert chat.messages[-1]["error"] is True
+
+    def test_nothing_is_saved_while_sensai_is_off(
+        self, controller: ReloadedController, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def off(*args: object, **kwargs: object) -> sensai.Answer:
+            raise sensai.NotReady("SensAI is off.")
+
+        monkeypatch.setattr(sensai, "ask", off)
+        ask_and_wait(controller, "how do I pause?")
+
+        assert chat_store.page().chats == []
+
+    @pytest.mark.parametrize("text", ["sensai open 2", "sensai open 0"])
+    def test_a_number_that_is_not_listed_opens_nothing(
+        self, controller: ReloadedController, log: EventLog, asked: Asked, text: str
+    ) -> None:
+        dojo_chat("from-dojo", "a question", "an answer")
+
+        controller.submit(text)
+
+        assert any("There is no chat" in e.message for e in said(log.events))
+        assert SensAIClearedEvent() not in log.events
+
+    def test_a_question_that_starts_with_open_is_asked(
+        self, controller: ReloadedController, asked: Asked
+    ) -> None:
+        ask_and_wait(controller, "open the viewer how?")
+
+        assert asked.questions == ["open the viewer how?"]
+
+    def test_an_opened_chat_can_be_summarized(
+        self,
+        controller: ReloadedController,
+        log: EventLog,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def compact(
+            history: Sequence[ModelMessage], stop: threading.Event | None = None
+        ) -> sensai.Compacted:
+            assert message_texts(history) == ["a question", "an answer"]
+            return sensai.Compacted(
+                history=[ModelRequest(parts=[UserPromptPart("summary")])],
+                context=GAUGE,
+            )
+
+        monkeypatch.setattr(sensai, "compact", compact)
+        dojo_chat("from-dojo", "a question", "an answer")
+
+        controller.submit("sensai open 1")
+        controller.submit("sensai compact")
+        wait_for_said(log, "Summarized the conversation so far.")
+
+        assert only_chat().context == [{"role": "user", "content": "summary"}]
 
 
 class _Settings(BaseModel):

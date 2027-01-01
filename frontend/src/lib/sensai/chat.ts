@@ -54,25 +54,12 @@ export interface SensAIMessage {
   // the moves of saved labs it offers
   lab_moves?: LabMove[];
   ts: number;
+  // its place in the saved chat, from 1. none on a message only this page has
+  number?: number;
 }
 
 export interface SensAITour {
   steps: TourStep[];
-}
-
-// one entry of the conversation a request carries: a message, or the summary of
-// earlier ones the server made when the conversation filled the context window
-export interface ContextEntry {
-  role: "user" | "assistant" | "summary";
-  content: string;
-  // on the answer that carries them, the provider's count of the context up to it, which
-  // includes what goes with every request (the instructions and the tool definitions):
-  // the server measures the context from it, so it goes back as it came
-  input_tokens?: number;
-  output_tokens?: number;
-  // on the latest question only, the instructions that count was made with, so the
-  // server's estimate swaps them for the next set and does not add both
-  instructions?: string;
 }
 
 // how full the context window is with a chat's conversation, as the server measured
@@ -100,11 +87,10 @@ export interface SensAIResultPayload {
   lab_update?: LabUpdate | null;
   // moves of saved labs it offers, for the user to make
   lab_moves?: LabMove[];
-  // the conversation to go on from, with any summary made on the way (read through
-  // parseContext), and how full the context window is with it (parseContextUsage)
-  conversation?: unknown;
+  // how full the context window is with the conversation (parseContextUsage)
   context?: unknown;
-  compacted?: boolean;
+  // on `accepted`, the number the question was saved under
+  number?: number;
 }
 
 // a `tool_start` event carries the whole call, and a `tool_end` event carries
@@ -112,8 +98,6 @@ export interface SensAIResultPayload {
 export type SensAIEventPayload = SensAIResultPayload &
   Partial<SensAIToolCall> & { delta?: string };
 
-// the one chat history there was before tabs, read once to become the first tab
-export const STORAGE_KEY = "sensai-messages";
 export const TABS_KEY = "sensai-tabs";
 export const ACTIVE_TAB_KEY = "sensai-active-tab";
 export const PINNED_KEY = "sensai-pinned";
@@ -132,27 +116,32 @@ export const CONTINUE_MESSAGE = "Continue where you left off.";
 // has to hold more than that for the tooltip to be able to show the whole name
 const TITLE_LENGTH = 80;
 
-// one chat: its own messages, so each carries its own context to the model
+// one chat as a tab. the Dojo keeps its messages (lib/sensai/chat-files.ts); the browser keeps which chats are open
+// and what is its own about each
 export interface SensAITab {
   id: string;
   title: string;
+  // the latest ones the server sent, with earlier pages as they are scrolled to, and those added here while a
+  // request runs. never put in the browser's storage
   messages: SensAIMessage[];
+  // whether the Dojo has messages from before these
+  older?: boolean;
+  // the number of the earliest message to read when the page loads, for a chat left partway up its earlier ones
+  since?: number;
+  // whether the Dojo has this chat, which it does once something was said in it
+  saved?: boolean;
+  // set while the messages are on their way, or could not be had
+  load?: "loading" | "failed";
   // what was typed in this chat's box and not sent, kept while another chat is open
   draft?: string;
   // a reply arrived in this chat while another one was open
   unread?: boolean;
   // false once the user renamed it, so a first message no longer retitles it
   autoTitled?: boolean;
-  // the workdir of the job its latest question was asked about
-  job?: string;
   // how far this chat's list was scrolled when it was last in view, so it comes back
   // to the same place
   scrollTop?: number;
-  // the conversation the server sent back with the last reply, summaries included,
-  // which the next message carries in place of this chat's own messages. a chat that
-  // never had one sends its messages
-  context?: ContextEntry[];
-  // how full the context window is with `context`
+  // how full the context window is with this chat's conversation
   contextUsage?: ContextUsage;
 }
 
@@ -166,6 +155,8 @@ export const SCROLL_HOLD_MS = 1500;
 export const LOAD_CAP_MS = 3000;
 // the longest a smooth scroll to a chat's place takes before the list is treated as having arrived
 export const GLIDE_CAP_MS = 1000;
+// how near its top, in pixels, the list is scrolled up to before the earlier messages are read
+export const NEAR_TOP_PX = 200;
 
 // where to put a chat's list when it comes back into view: where it was left, or the
 // top for a chat that was never scrolled or whose saved value is not a usable number
@@ -173,9 +164,6 @@ export function rememberedScroll(tab: { scrollTop?: unknown } | undefined): numb
   const value = tab?.scrollTop;
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
-
-// how many earlier messages a request carries along as context
-const HISTORY_LENGTH = 20;
 
 export interface SseEvent {
   type: string;
@@ -448,17 +436,6 @@ export function revealStep(queueLength: number): number {
   return Math.max(1, Math.ceil(queueLength / 30));
 }
 
-// the earlier messages a request carries as context: the last twenty before
-// the message just sent, role and text only
-export function chatHistory(
-  messages: SensAIMessage[],
-): Array<{ role: SensAIMessage["role"]; content: string }> {
-  return messages
-    .slice(0, -1) // exclude the just-pushed user message
-    .slice(-HISTORY_LENGTH)
-    .map((m) => ({ role: m.role, content: m.content }));
-}
-
 // a window at least this wide has room for the sidebar beside the page, with the table of contents' on the other side.
 // a narrower one has it open over the page
 export const DOCK_QUERY = "(min-width: 80rem)";
@@ -479,12 +456,11 @@ export function dojoPage(pathname: string): string | null {
 const isRecorded = (column: string): boolean => !column.startsWith("Lab/");
 
 export function chatRequestBody(
+  chat: { id: string; title?: string | undefined },
   message: string,
-  messages: SensAIMessage[],
   currentPlotConfigJson: string | null,
   manifest: ColumnManifest | null,
   versus: VersusState | null = null,
-  context: ContextEntry[] | undefined = undefined,
   trialNum: number | null = null,
   page: string | null = null,
   controls: PageControl[] = [],
@@ -493,12 +469,15 @@ export function chatRequestBody(
   diagrams = false,
 ): object {
   return {
+    // the server reads the chat's history itself, and adds the message and its reply to it
+    chat_id: chat.id,
+    // a title the user gave before anything was said, or null to have the message title it
+    title: chat.title ?? null,
     message,
     // the Signal Lab's open tab, so the agent can change the lab in it
     lab,
     // the other plot tabs, so a lab can be built from a signal and filters plotted there
     other_plots: otherPlots,
-    message_history: context ?? chatHistory(messages),
     // the open trial's signals, so the agent can check the names it uses (empty
     // away from a trial, where there is nothing to check them against)
     all_columns: (manifest?.all ?? []).filter(isRecorded),
@@ -521,72 +500,12 @@ export function chatRequestBody(
   };
 }
 
-const CONTEXT_ROLES = new Set(["user", "assistant", "summary"]);
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-// a conversation as the server sent it, or null when it is not one
-export function parseContext(value: unknown): ContextEntry[] | null {
-  if (!Array.isArray(value)) return null;
-  const entries: ContextEntry[] = [];
-  for (const item of value as unknown[]) {
-    if (typeof item !== "object" || item === null) return null;
-    const { role, content, input_tokens, output_tokens, instructions } = item as {
-      role?: unknown;
-      content?: unknown;
-      input_tokens?: unknown;
-      output_tokens?: unknown;
-      instructions?: unknown;
-    };
-    if (typeof role !== "string" || !CONTEXT_ROLES.has(role) || typeof content !== "string") return null;
-    const entry: ContextEntry = { role: role as ContextEntry["role"], content };
-    if (isCount(input_tokens)) entry.input_tokens = input_tokens;
-    if (isCount(output_tokens)) entry.output_tokens = output_tokens;
-    if (typeof instructions === "string") entry.instructions = instructions;
-    entries.push(entry);
-  }
-  return entries;
-}
-
 // a reading of the context window as the server sent it, or null when it is not one
 export function parseContextUsage(value: unknown): ContextUsage | null {
   if (typeof value !== "object" || value === null) return null;
   const { fraction, estimated } = value as { fraction?: unknown; estimated?: unknown };
   if (typeof fraction !== "number" || !Number.isFinite(fraction) || fraction < 0) return null;
   return { fraction, estimated: estimated === true };
-}
-
-// the conversation a chat goes on from after a reply: the server's when it sent one,
-// else the one the chat had with this question and reply added (a reply the server
-// wrote without a model run, such as a plot edit that was given up), or nothing for a
-// chat that never had one, which goes on sending its messages
-export function carriedContext(
-  previous: ContextEntry[] | undefined,
-  question: string,
-  reply: string,
-  sent: unknown,
-): ContextEntry[] | undefined {
-  const fromServer = parseContext(sent);
-  if (fromServer) return fromServer;
-  if (!previous) return undefined;
-  return [...previous, { role: "user", content: question }, { role: "assistant", content: reply }];
-}
-
-// what a chat would send as its conversation with its next message, which is also
-// what the Compact button asks the server to summarize
-export function conversationOf(tab: Pick<SensAITab, "context" | "messages">): ContextEntry[] {
-  return tab.context ?? tab.messages.slice(-HISTORY_LENGTH).map((m) => ({ role: m.role, content: m.content }));
-}
-
-// the latest question in a chat, which a reply answers
-export function latestQuestion(messages: SensAIMessage[]): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
-    if (message.role === "user") return message.content;
-  }
-  return "";
 }
 
 // how full the context window is, as the chat shows it: a decimal below 10% so a short
@@ -597,21 +516,6 @@ export function contextLabel(usage: ContextUsage | undefined): string {
   const percent = usage.fraction * 100;
   const shown = percent === 0 ? "0%" : percent < 10 ? `${percent.toFixed(1)}%` : `${Math.round(percent)}%`;
   return `Context ${usage.estimated ? "~" : ""}${shown}`;
-}
-
-// the saved chat history, with a timestamp filled in for any message that has
-// none; null when nothing is saved or what is saved cannot be read
-export function loadMessages(): SensAIMessage[] | null {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as SensAIMessage[];
-      return parsed.map((m) => ({ ...m, ts: m.ts ?? Date.now() }));
-    }
-  } catch {
-    /* ignore */
-  }
-  return null;
 }
 
 // "Chat N", one more than the largest number in use, so a new chat never takes
@@ -638,36 +542,47 @@ export function titleFromMessage(message: string): string {
     : flat;
 }
 
-// the saved chats and which one was open, with a timestamp filled in for any
-// message that has none. the history from before tabs becomes the first chat,
-// and a first visit gets one empty chat, so there is always one to type in
+// the saved chats and which one was open. a first visit gets one empty chat, so there is always one to type in
 export function loadSensAITabs(): { tabs: SensAITab[]; activeId: string } {
   const { tabs, activeId } = loadTabsFromStorage<SensAITab>(
     TABS_KEY,
     ACTIVE_TAB_KEY,
     () => {
       const tab = blankTab([]);
-      tab.messages = loadMessages() ?? [];
       return { tabs: [tab], activeId: tab.id };
     },
   );
   return { tabs: normalizeTabs(tabs), activeId };
 }
 
-// saved chats with what an older or damaged save may lack filled in: a title, a list
-// of messages, and a time on each message, with a conversation that cannot be read dropped
+// messages with a time on any that has none
+export function withTimes(messages: unknown): SensAIMessage[] {
+  return (Array.isArray(messages) ? (messages as SensAIMessage[]) : []).map((m) => ({ ...m, ts: m.ts ?? Date.now() }));
+}
+
+// stored tabs with what an older or damaged save may lack filled in, and no messages until the Dojo sends them
 export function normalizeTabs(tabs: SensAITab[]): SensAITab[] {
-  return tabs.map((t) => ({
-    ...t,
-    title: typeof t.title === "string" ? t.title : "Chat",
-    messages: (Array.isArray(t.messages) ? t.messages : []).map((m) => ({
-      ...m,
-      ts: m.ts ?? Date.now(),
-    })),
-    // a damaged conversation is dropped, and the chat sends its messages again
-    context: parseContext(t.context) ?? undefined,
-    contextUsage: parseContextUsage(t.contextUsage) ?? undefined,
-  }));
+  return tabs.map((t) => {
+    const tab: SensAITab = {
+      ...t,
+      title: typeof t.title === "string" ? t.title : "Chat",
+      messages: [],
+      contextUsage: undefined,
+    };
+    delete tab.load;
+    delete tab.older;
+    return tab;
+  });
+}
+
+// what of a tab goes in the browser's storage: everything but what the Dojo keeps
+export function tabRecord(tab: SensAITab): Partial<SensAITab> & { id: string } {
+  const record: Partial<SensAITab> & { id: string } = { ...tab };
+  delete record.load;
+  delete record.messages;
+  delete record.older;
+  delete record.contextUsage;
+  return record;
 }
 
 // the chats as the last browser tab to save them left them, or null when none are
@@ -690,10 +605,10 @@ export function readSavedTabs(): SensAITab[] | null {
 
 // the chats this browser tab should hold once another browser tab has saved its own: the
 // saved list, in the saved order, with
-// - a chat this tab has no copy of (the other tab started it) as it was saved
-// - a chat this tab has (`current`) taking the saved title and messages, which are the
-//   newest, but keeping what belongs to this tab alone: the text typed in it and not
-//   sent, where its list was scrolled, and whether it is unread
+// - a chat this tab has no copy of (the other tab opened it) as it was saved, to be loaded
+// - a chat this tab has (`current`) taking the saved title, but keeping its own messages
+//   and what belongs to this tab alone: the text typed in it and not sent, where its list
+//   was scrolled, and whether it is unread
 // - a chat this tab is in the middle of (`inProgress`: its request is running or waiting)
 //   left exactly as it is, the same object, since the reply being streamed into it
 //   would otherwise land in a copy nobody shows. one the other tab closed stays too, at the end
@@ -710,28 +625,20 @@ export function mergeSavedTabs(
   for (const theirs of saved) {
     const own = mine.get(theirs.id);
     if (!own) {
-      tabs.push(theirs);
-    } else if (inProgress(own.id)) {
-      tabs.push(own);
+      tabs.push(theirs.saved ? { ...theirs, load: "loading" } : theirs);
     } else if (
-      own.title === theirs.title &&
-      own.autoTitled === theirs.autoTitled &&
-      JSON.stringify(own.messages) === JSON.stringify(theirs.messages) &&
-      JSON.stringify(own.context) === JSON.stringify(theirs.context) &&
-      JSON.stringify(own.contextUsage) === JSON.stringify(theirs.contextUsage)
+      inProgress(own.id) ||
+      (own.title === theirs.title && own.autoTitled === theirs.autoTitled && (!theirs.saved || own.saved === true))
     ) {
       tabs.push(own);
     } else {
-      // the conversation goes with the messages it was made from
-      tabs.push({
-        ...own,
-        title: theirs.title,
-        autoTitled: theirs.autoTitled,
-        job: theirs.job,
-        messages: theirs.messages,
-        context: theirs.context,
-        contextUsage: theirs.contextUsage,
-      });
+      const next: SensAITab = { ...own, title: theirs.title, autoTitled: theirs.autoTitled };
+      if (theirs.saved && !own.saved) {
+        next.saved = true;
+        // the other browser tab said the first thing in it
+        if (own.messages.length === 0) next.load = "loading";
+      }
+      tabs.push(next);
     }
   }
   for (const own of current) {
@@ -742,15 +649,8 @@ export function mergeSavedTabs(
   return { tabs, changed };
 }
 
-// the old single history is dropped once the chats are saved, so it cannot
-// come back as a second copy if the saved chats are ever lost
 export function saveSensAITabs(tabs: SensAITab[], activeId: string): void {
-  persistTabsToStorage(TABS_KEY, ACTIVE_TAB_KEY, tabs, activeId);
-  try {
-    if (localStorage.getItem(TABS_KEY) !== null) localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* ignore */
-  }
+  persistTabsToStorage(TABS_KEY, ACTIVE_TAB_KEY, tabs.map(tabRecord), activeId);
 }
 
 // whether the window was pinned open last time, so the choice survives going

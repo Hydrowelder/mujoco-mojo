@@ -88,12 +88,14 @@ SPDX-License-Identifier: Apache-2.0
     - The Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, the shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
     - The canvas, nodes, and menus follow the light theme
     - It has the theme selector
+    - Reloaded saves its conversations, and a picker in SensAI's pane goes on with one, the Dojo's included
 - Dojo
     - The whole page changes theme at one speed
     - Page loading should be snappier
     - Pages are smaller, as the comments in their templates are no longer sent
     - The table of contents starts open in fullscreen too, and SensAI starts open and pinned except on small screens
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
+    - SensAI's chats are saved as they go, so leaving the page keeps what there was of a reply
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
     - The library that draws `$...$` math is fetched from a CDN, or taken from your own copy in the folder named by `dojo.library_folder`
     - Notifications are centered over the page or the Signal Lab's canvas, clear of the sidebars

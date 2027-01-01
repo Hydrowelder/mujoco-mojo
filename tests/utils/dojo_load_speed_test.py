@@ -85,13 +85,13 @@ class TestTheRoutesRegisteredAtStart:
         assert "message" in {error["loc"][0] for error in reply.json()["detail"]}
 
     def test_a_chat_is_handed_to_the_agent_routes(self, client: TestClient) -> None:
-        reply = client.post("/sensai/chat", json={"message": "hello"})
+        reply = client.post("/sensai/chat", json={"chat_id": "t1", "message": "hello"})
 
         assert reply.status_code == 403
         assert "not enabled" in reply.json()["detail"]
 
     def test_a_summary_is_handed_to_the_agent_routes(self, client: TestClient) -> None:
-        reply = client.post("/sensai/compact", json={})
+        reply = client.post("/sensai/compact", json={"chat_id": "t1"})
 
         assert reply.status_code == 403
 

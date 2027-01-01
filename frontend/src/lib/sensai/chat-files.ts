@@ -2,18 +2,21 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// the SensAI chats as files in the user's data folder (routers/sensai_chats.py). the browser's storage stays the
-// working copy; this sends each change to the files and takes the chats back when a page loads. they are the user's
+// the SensAI chats the Dojo keeps in the user's data folder (routers/sensai_chats.py). the server writes the
+// messages as it answers them, so this only reads chats and says what the user did with one. they are the user's
 // and not a job's, so any job can continue one
 
-import { blankTab, normalizeTabs, type SensAITab } from "./chat";
+import type { LabUpdate } from "./lab";
+import { parseContextUsage, withTimes, type ContextUsage, type SensAIMessage } from "./chat";
 
 export const CHATS_URL = "/sensai/chats";
+
+// the BroadcastChannel on which a browser tab says which chat it changed, for the others to read it again
+export const CHANGES_CHANNEL = "sensai-chats";
 
 export interface ChatSummary {
   id: string;
   title: string;
-  open: boolean;
   // the workdir of the job its latest question was asked about
   job: string;
   // when it was last changed, in milliseconds since the epoch
@@ -21,137 +24,110 @@ export interface ChatSummary {
   messages: number;
 }
 
-// what of a chat is saved. the unsent text, the scroll place and the unread mark are one browser's own
-export function chatRecord(tab: SensAITab, open: boolean) {
-  return {
-    title: tab.title,
-    autoTitled: tab.autoTitled !== false,
-    open,
-    job: tab.job,
-    messages: tab.messages,
-    context: tab.context,
-    contextUsage: tab.contextUsage,
-  };
+// one page of the list of chats, and what to ask for the next with (null when there are no more)
+export interface ChatPage {
+  chats: ChatSummary[];
+  older: string | null;
+}
+
+export interface SavedChat {
+  title: string;
+  autoTitled: boolean;
+  // the messages that were asked for, not always the whole chat
+  messages: SensAIMessage[];
+  // whether the chat has messages from before these
+  older: boolean;
+  contextUsage: ContextUsage | undefined;
+}
+
+// which messages of a chat to read: those before a number, or every one from a number on. with neither, the latest
+export interface MessageRange {
+  before?: number | undefined;
+  since?: number | undefined;
+}
+
+// a chat as read: "gone" when there is none, null when it could not be had
+export type ChatRead = SavedChat | "gone" | null;
+
+// what the browser did with a reply, which is only known once the reply is written
+export interface ReplyMark {
+  lab_update?: LabUpdate;
+  moves_done?: number[];
+}
+
+// whether two readings of a chat show the same: times and key order differ between the page's copy and the server's
+export function sameChat(a: Pick<SavedChat, "messages">, b: Pick<SavedChat, "messages">): boolean {
+  const shown = (messages: SensAIMessage[]) =>
+    JSON.stringify(
+      messages.map((m) => [m.role, m.content, m.lab_update?.tab_id ?? null, (m.lab_moves ?? []).map((move) => !!move.done)]),
+    );
+  return shown(a.messages) === shown(b.messages);
 }
 
 export function chatFiles() {
-  // what each file holds, so that only a change is sent
-  const sent = new Map<string, string>();
   // one write at a time, so an older one cannot land after a newer one
-  let writes: Promise<void> = Promise.resolve();
-  // nothing is written until the saved chats have been read, which would otherwise write over them
-  let ready = false;
+  let writes: Promise<boolean> = Promise.resolve(true);
 
   const url = (id: string) => `${CHATS_URL}/${encodeURIComponent(id)}`;
 
-  const write = (id: string, init: RequestInit): Promise<void> => {
+  const write = (path: string, method: string, body?: object): Promise<boolean> => {
+    const init: RequestInit = body
+      ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : { method };
     writes = writes
-      .then(() => fetch(url(id), init))
-      .then((response) => {
-        if (!response.ok) throw new Error(`${response.status}`);
-      })
-      // tried again with the next change
-      .catch(() => {
-        sent.delete(id);
-      });
+      .then(() => fetch(path, init))
+      .then((response) => response.ok)
+      .catch(() => false);
     return writes;
   };
 
-  const list = async (): Promise<ChatSummary[] | null> => {
-    try {
-      const response = await fetch(CHATS_URL);
-      if (!response.ok) return null;
-      return ((await response.json()) as { chats: ChatSummary[] }).chats;
-    } catch {
-      return null;
-    }
-  };
-
-  const read = async (id: string): Promise<SensAITab | null> => {
-    try {
-      const response = await fetch(url(id));
-      if (!response.ok) return null;
-      const { open, ...saved } = (await response.json()) as Omit<SensAITab, "id"> & { open: boolean };
-      const tab = normalizeTabs([{ ...saved, id }])[0]!;
-      sent.set(id, JSON.stringify(chatRecord(tab, open)));
-      return tab;
-    } catch {
-      return null;
-    }
-  };
-
   return {
-    list,
-    read,
-
-    // the chats left open, and the ids of all the saved ones. null when they cannot be listed
-    async start(): Promise<{ open: SensAITab[]; ids: Set<string> } | null> {
-      const chats = await list();
-      if (!chats) return null;
-      const ids = new Set(chats.map((c) => c.id));
-      const open: SensAITab[] = [];
-      for (const chat of chats.filter((c) => c.open)) {
-        const tab = await read(chat.id);
-        // one that cannot be read is treated as not there, so a copy in the browser is kept
-        if (tab) open.push(tab);
-        else ids.delete(chat.id);
+    async list(before: string | null = null): Promise<ChatPage | null> {
+      try {
+        const response = await fetch(before === null ? CHATS_URL : `${CHATS_URL}?before=${encodeURIComponent(before)}`);
+        if (!response.ok) return null;
+        return (await response.json()) as ChatPage;
+      } catch {
+        return null;
       }
-      ready = true;
-      return { open, ids };
     },
 
-    // a chat nothing was said in is not worth a file
-    save(tab: SensAITab, open = true): Promise<void> {
-      if (!ready || tab.messages.length === 0) return writes;
-      const body = JSON.stringify(chatRecord(tab, open));
-      if (sent.get(tab.id) === body) return writes;
-      sent.set(tab.id, body);
-      return write(tab.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    async read(id: string, range: MessageRange = {}): Promise<ChatRead> {
+      try {
+        const query = new URLSearchParams(
+          Object.entries(range).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]])),
+        ).toString();
+        const response = await fetch(query ? `${url(id)}?${query}` : url(id));
+        if (response.status === 404) return "gone";
+        if (!response.ok) return null;
+        const saved = (await response.json()) as Partial<SavedChat>;
+        return {
+          title: saved.title ?? "Chat",
+          autoTitled: saved.autoTitled !== false,
+          messages: withTimes(saved.messages),
+          older: saved.older === true,
+          contextUsage: parseContextUsage(saved.contextUsage) ?? undefined,
+        };
+      } catch {
+        return null;
+      }
     },
 
-    remove(id: string): Promise<void> {
-      sent.delete(id);
-      return write(id, { method: "DELETE" });
+    rename(id: string, title: string): Promise<boolean> {
+      return write(url(id), "PATCH", { title });
+    },
+
+    mark(id: string, number: number, done: ReplyMark): Promise<boolean> {
+      return write(`${url(id)}/marks`, "POST", { number, ...done });
+    },
+
+    remove(id: string): Promise<boolean> {
+      return write(url(id), "DELETE");
     },
   };
 }
 
 export type ChatFiles = ReturnType<typeof chatFiles>;
-
-// whether the two hold the same chat. the record is compared part by part, since the server writes it in its own order
-function sameRecord(a: SensAITab, b: SensAITab): boolean {
-  const one = chatRecord(a, true);
-  const other = chatRecord(b, true);
-  return (
-    one.title === other.title &&
-    one.autoTitled === other.autoTitled &&
-    (one.job ?? "") === (other.job ?? "") &&
-    JSON.stringify([one.messages, one.context, one.contextUsage]) ===
-      JSON.stringify([other.messages, other.context, other.contextUsage])
-  );
-}
-
-// the chats to show once the saved ones are read: the browser's (`local`) in their order, brought up to date from the
-// files. which are open is the browser's own, so one that only the files have is left to the history button, and a
-// cleared browser starts empty. one whose file is closed goes, and one with no file stays, since it may not have been
-// saved yet. a chat its file does not change is the same object, so that the page does not draw its messages again
-export function restoreTabs(
-  local: SensAITab[],
-  open: SensAITab[],
-  ids: Set<string>,
-  inProgress: (id: string) => boolean,
-): SensAITab[] {
-  const stored = new Map(open.map((t) => [t.id, t]));
-  const kept = local.flatMap((own) => {
-    if (inProgress(own.id)) return [own];
-    const theirs = stored.get(own.id);
-    if (!theirs) return ids.has(own.id) ? [] : [own];
-    if (sameRecord(own, theirs)) return [own];
-    const { title, autoTitled, job, messages, context, contextUsage } = theirs;
-    return [{ ...own, title, autoTitled, job, messages, context, contextUsage }];
-  });
-  return kept.length > 0 ? kept : [blankTab([])];
-}
 
 // a job as the list of closed chats names it: the last folder of its path
 export function jobName(workdir: string): string {

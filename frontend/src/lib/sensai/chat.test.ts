@@ -10,18 +10,11 @@ import {
   OPEN_KEY,
   PINNED_KEY,
   ACTIVE_TAB_KEY,
-  STORAGE_KEY,
   TABS_KEY,
   applyToolEvent,
   blankTab,
-  carriedContext,
   contextLabel,
-  conversationOf,
-  latestQuestion,
-  parseContext,
   parseContextUsage,
-  type ContextEntry,
-  chatHistory,
   chatRequestBody,
   dojoPage,
   composerSize,
@@ -46,7 +39,6 @@ import {
   bubbleStyle,
   fullBubbleHeight,
   groupExchanges,
-  loadMessages,
   loadOpen,
   loadPinned,
   loadSensAITabs,
@@ -281,38 +273,6 @@ describe("revealStep", () => {
   });
 });
 
-describe("chatHistory", () => {
-  const many = (n: number): SensAIMessage[] =>
-    Array.from({ length: n }, (_, i) => msg({ role: i % 2 ? "assistant" : "user", content: `m${i}`, ts: i }));
-
-  it("leaves out the message just sent", () => {
-    expect(chatHistory([msg({ content: "old" }), msg({ content: "just sent" })]).map((m) => m.content)).toEqual(["old"]);
-  });
-
-  it("is empty when only the new message exists", () => {
-    expect(chatHistory([msg()])).toEqual([]);
-    expect(chatHistory([])).toEqual([]);
-  });
-
-  it("keeps the last twenty before the new message", () => {
-    const h = chatHistory(many(30));
-    expect(h).toHaveLength(20);
-    expect(h[0]!.content).toBe("m9");
-    expect(h[19]!.content).toBe("m28");
-  });
-
-  it("keeps all of a shorter history", () => {
-    expect(chatHistory(many(21))).toHaveLength(20);
-    expect(chatHistory(many(20))).toHaveLength(19);
-    expect(chatHistory(many(4))).toHaveLength(3);
-  });
-
-  it("carries only the role and the text", () => {
-    const [m] = chatHistory([msg({ role: "assistant", content: "a", error: true, routed_to: "x", plot_config_update: { t: 1 } }), msg()]);
-    expect(m).toEqual({ role: "assistant", content: "a" });
-  });
-});
-
 describe("keeping up with a request", () => {
   const list = (scrollTop: number) => ({ scrollHeight: 1000, scrollTop, clientHeight: 400 });
 
@@ -411,12 +371,13 @@ describe("dojoPage", () => {
 });
 
 describe("chatRequestBody", () => {
-  it("is the message, the history, and the plot config", () => {
-    const body = chatRequestBody("what now", [msg({ content: "earlier" }), msg({ content: "what now" })], '{"title":"T"}', null);
+  it("is the chat, the message, and the plot config", () => {
+    const body = chatRequestBody({ id: "c1" }, "what now", '{"title":"T"}', null);
     expect(body).toEqual({
       diagrams: false,
+      chat_id: "c1",
+      title: null,
       message: "what now",
-      message_history: [{ role: "user", content: "earlier" }],
       all_columns: [],
       rotatable_vectors: [],
       available_quats: [],
@@ -438,7 +399,7 @@ describe("chatRequestBody", () => {
       available_quats: [],
       column_metadata: { time: { unit: "s" }, "Lab/speed/y": { unit: "m/s" } },
     };
-    const body = chatRequestBody("q", [msg()], null, manifest);
+    const body = chatRequestBody({ id: "c1" }, "q", null, manifest);
 
     expect(body).toMatchObject({
       all_columns: ["time", "Bodies/box/xpos:x"],
@@ -449,31 +410,35 @@ describe("chatRequestBody", () => {
   it("sends the other plots, so a lab can be built from what they show", () => {
     const other = { title: "Reference" };
     expect(
-      chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], null, [other]),
+      chatRequestBody({ id: "c1" }, "q", null, null, null, null, null, [], null, [other]),
     ).toMatchObject({ other_plots: [other] });
   });
 
   it("sends the Signal Lab's open tab", () => {
     const lab = { tab_id: "t1", name: "speed", graph: { nodes: [] } };
-    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, null, [], lab)).toMatchObject({ lab });
+    expect(chatRequestBody({ id: "c1" }, "q", null, null, null, null, null, [], lab)).toMatchObject({ lab });
   });
 
   it("sends the controls of the page, which a tour is built from", () => {
     const controls = [{ name: "Undo", area: "Plot", shown: true }];
-    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, "monitor", controls)).toMatchObject({ controls });
+    expect(chatRequestBody({ id: "c1" }, "q", null, null, null, null, "monitor", controls)).toMatchObject({ controls });
   });
 
   it("sends the page the message comes from", () => {
-    expect(chatRequestBody("q", [msg()], null, null, null, undefined, null, "monitor")).toMatchObject({ page: "monitor" });
+    expect(chatRequestBody({ id: "c1" }, "q", null, null, null, null, "monitor")).toMatchObject({ page: "monitor" });
+  });
+
+  it("sends a title typed before anything was said", () => {
+    expect(chatRequestBody({ id: "c1", title: "Mine" }, "q", null, null)).toMatchObject({ title: "Mine" });
   });
 
   it("sends the trial the user is looking at, trial 0 included", () => {
-    expect(chatRequestBody("q", [msg()], null, null, null, undefined, 12)).toMatchObject({ trial_num: 12 });
-    expect(chatRequestBody("q", [msg()], null, null, null, undefined, 0)).toMatchObject({ trial_num: 0 });
+    expect(chatRequestBody({ id: "c1" }, "q", null, null, null, 12)).toMatchObject({ trial_num: 12 });
+    expect(chatRequestBody({ id: "c1" }, "q", null, null, null, 0)).toMatchObject({ trial_num: 0 });
   });
 
   it("sends null when there is no stored plot config", () => {
-    expect((chatRequestBody("q", [msg()], null, null) as { current_plot_config_json: unknown }).current_plot_config_json).toBeNull();
+    expect((chatRequestBody({ id: "c1" }, "q", null, null) as { current_plot_config_json: unknown }).current_plot_config_json).toBeNull();
   });
 
   it("sends the trial's signals so the agent can check the names it uses", () => {
@@ -483,7 +448,7 @@ describe("chatRequestBody", () => {
       available_quats: ["Bodies/B/quat"],
     };
 
-    expect(chatRequestBody("q", [msg()], null, manifest)).toMatchObject({
+    expect(chatRequestBody({ id: "c1" }, "q", null, manifest)).toMatchObject({
       all_columns: ["time", "Bodies/B/xpos:x", "Bodies/B/quat:w"],
       rotatable_vectors: ["Bodies/B/xpos"],
       available_quats: ["Bodies/B/quat"],
@@ -500,7 +465,7 @@ describe("chatRequestBody", () => {
       },
     };
 
-    expect(chatRequestBody("q", [msg()], null, manifest)).toMatchObject({
+    expect(chatRequestBody({ id: "c1" }, "q", null, manifest)).toMatchObject({
       column_metadata: {
         "Bodies/B/xvelp:x": { description: "Linear velocity of body B" },
       },
@@ -508,38 +473,12 @@ describe("chatRequestBody", () => {
   });
 
   it("sends empty lists away from a trial, where there are no signals", () => {
-    expect(chatRequestBody("q", [msg()], null, null)).toMatchObject({
+    expect(chatRequestBody({ id: "c1" }, "q", null, null)).toMatchObject({
       all_columns: [],
       rotatable_vectors: [],
       available_quats: [],
       column_metadata: {},
     });
-  });
-});
-
-describe("the history from before tabs", () => {
-  it("fills in a timestamp for a message saved without one, and keeps the ones it has", () => {
-    vi.spyOn(Date, "now").mockReturnValue(777);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ role: "user", content: "old" }, { role: "user", content: "zero", ts: 0 }, { role: "user", content: "x", ts: 9 }]));
-    expect(loadMessages()!.map((m) => m.ts)).toEqual([777, 0, 9]);
-  });
-
-  it("is null when nothing is saved or what is saved cannot be read", () => {
-    expect(loadMessages()).toBeNull();
-    for (const bad of ["", "{broken", "{}", "null", "42"]) {
-      localStorage.setItem(STORAGE_KEY, bad);
-      expect(loadMessages()).toBeNull();
-    }
-  });
-
-  it("is an empty history when the saved list is empty", () => {
-    localStorage.setItem(STORAGE_KEY, "[]");
-    expect(loadMessages()).toEqual([]);
-  });
-
-  it("does not throw when storage refuses to read", () => {
-    stubStorage({ read: true });
-    expect(loadMessages()).toBeNull();
   });
 });
 
@@ -609,10 +548,11 @@ describe("titleFromMessage", () => {
 });
 
 describe("saved chats", () => {
-  it("round-trip through localStorage, with which one was open", () => {
-    const chats = [tab({ id: "a", title: "One", messages: [msg({ content: "hi", ts: 5 })] }), tab({ id: "b", title: "Two" })];
+  it("round-trip through localStorage, with which one was open and none of what was said", () => {
+    const chats = [tab({ id: "a", title: "One", saved: true, messages: [msg({ content: "hi", ts: 5 })] }), tab({ id: "b", title: "Two" })];
     saveSensAITabs(chats, "b");
-    expect(loadSensAITabs()).toEqual({ tabs: chats, activeId: "b" });
+    expect(loadSensAITabs()).toEqual({ tabs: [{ ...chats[0], messages: [] }, chats[1]], activeId: "b" });
+    expect(localStorage.getItem(TABS_KEY)).not.toContain("messages");
     expect(TABS_KEY).toBe("sensai-tabs");
     expect(ACTIVE_TAB_KEY).toBe("sensai-active-tab");
   });
@@ -624,30 +564,6 @@ describe("saved chats", () => {
     expect(activeId).toBe(tabs[0]!.id);
   });
 
-  it("take the history from before tabs as the first chat", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ role: "user", content: "old", ts: 3 }]));
-    const { tabs } = loadSensAITabs();
-    expect(tabs).toHaveLength(1);
-    expect(tabs[0]!.messages).toEqual([{ role: "user", content: "old", ts: 3 }]);
-  });
-
-  it("drop the history from before tabs once the chats are saved, so it cannot return as a copy", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ role: "user", content: "old", ts: 3 }]));
-    saveSensAITabs(loadSensAITabs().tabs, "x");
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(loadSensAITabs().tabs[0]!.messages).toHaveLength(1);
-  });
-
-  it("do not drop the old history when the chats could not be written", () => {
-    const data = stubStorage({ write: (key) => key === TABS_KEY });
-    data.set(STORAGE_KEY, JSON.stringify([{ role: "user", content: "old", ts: 3 }]));
-
-    saveSensAITabs([tab()], "t1");
-
-    expect(data.has(TABS_KEY)).toBe(false);
-    expect(data.has(STORAGE_KEY)).toBe(true);
-  });
-
   it("open the one that was open, or the first when it is gone", () => {
     saveSensAITabs([tab({ id: "a" }), tab({ id: "b" })], "b");
     expect(loadSensAITabs().activeId).toBe("b");
@@ -655,11 +571,10 @@ describe("saved chats", () => {
     expect(loadSensAITabs().activeId).toBe("a");
   });
 
-  it("fill in a timestamp, a title and a message list that a saved chat lacks", () => {
-    vi.spyOn(Date, "now").mockReturnValue(888);
-    localStorage.setItem(TABS_KEY, JSON.stringify([{ id: "a", messages: [{ role: "user", content: "x" }] }, { id: "b", title: "B" }]));
+  it("fill in a title and a message list that a saved chat lacks", () => {
+    localStorage.setItem(TABS_KEY, JSON.stringify([{ id: "a" }, { id: "b", title: "B" }]));
     const { tabs } = loadSensAITabs();
-    expect(tabs[0]).toMatchObject({ title: "Chat", messages: [{ role: "user", content: "x", ts: 888 }] });
+    expect(tabs[0]).toMatchObject({ title: "Chat", messages: [] });
     expect(tabs[1]).toMatchObject({ title: "B", messages: [] });
   });
 
@@ -796,11 +711,6 @@ describe("a reply's model", () => {
     expect(Object.keys(out.messages[0]!)).toEqual(["timestamp", "sender", "message", "routed_to", "model"]);
     expect(out.messages[0]).toMatchObject({ model: "m1" });
     expect(out.messages[1]).not.toHaveProperty("model");
-  });
-
-  it("survives a save and a load", () => {
-    saveSensAITabs([tab({ messages: [msg({ role: "assistant", model: "m1" })] })], "t1");
-    expect(loadSensAITabs().tabs[0]!.messages[0]).toMatchObject({ model: "m1" });
   });
 });
 
@@ -1170,11 +1080,11 @@ describe("chatRequestBody and versus mode", () => {
   it("sends versus mode as the trial viewer has it", () => {
     const versus = { vsEnabled: true, vsRange: null, vsPinned: [4] };
 
-    expect(chatRequestBody("hi", [msg()], null, null, versus)).toMatchObject({ versus });
+    expect(chatRequestBody({ id: "c1" }, "hi", null, null, versus)).toMatchObject({ versus });
   });
 
   it("sends none away from a trial", () => {
-    expect(chatRequestBody("hi", [msg()], null, null)).toMatchObject({ versus: null });
+    expect(chatRequestBody({ id: "c1" }, "hi", null, null)).toMatchObject({ versus: null });
   });
 });
 
@@ -1363,20 +1273,6 @@ describe("the tool calls in a saved history", () => {
     expect(out.messages[0]).not.toHaveProperty("tool_calls");
     expect(out.messages[1]).not.toHaveProperty("tool_calls");
   });
-
-  it("are not sent to the model as context, which is role and text only", () => {
-    const [m] = chatHistory([msg({ role: "assistant", tool_calls: [tool()] }), msg()]);
-
-    expect(m).toEqual({ role: "assistant", content: "hello" });
-  });
-
-  it("come back from storage with their reply", () => {
-    const tab = blankTab([]);
-    tab.messages = [msg({ role: "assistant", tool_calls: [tool()] })];
-    saveSensAITabs([tab], tab.id);
-
-    expect(loadSensAITabs().tabs[0]!.messages[0]!.tool_calls).toEqual([tool()]);
-  });
 });
 
 describe("the event stream's tool events", () => {
@@ -1400,15 +1296,13 @@ describe("readSavedTabs", () => {
     expect(readSavedTabs()).toBeNull();
   });
 
-  it("gives back the saved chats, with a title and a time filled in where they are missing", () => {
+  it("gives back the saved chats, with a title filled in where it is missing", () => {
     const data = stubStorage({});
-    data.set(TABS_KEY, JSON.stringify([{ id: "a", messages: [{ role: "user", content: "q" }] }]));
+    data.set(TABS_KEY, JSON.stringify([{ id: "a" }]));
 
     const [saved] = readSavedTabs()!;
 
-    expect(saved!.id).toBe("a");
-    expect(saved!.title).toBe("Chat");
-    expect(typeof saved!.messages[0]!.ts).toBe("number");
+    expect(saved).toMatchObject({ id: "a", title: "Chat", messages: [] });
   });
 
   it.each(["not json", "[]", "{}", "7", "null", '[{"title":"no id"}]'])("is null for saved text that is %s", (saved) => {
@@ -1442,28 +1336,32 @@ describe("mergeSavedTabs", () => {
     expect(merged.tabs.every((t, i) => t === current[i])).toBe(true);
   });
 
-  it("takes the messages and the title the other tab saved", () => {
-    const current = [tab({ id: "a", title: "Old", messages: [msg("q")] })];
-    const saved = [tab({ id: "a", title: "New", autoTitled: false, messages: [msg("q"), msg("a", "assistant")] })];
+  it("takes the title the other tab saved, and keeps its own messages", () => {
+    const current = [tab({ id: "a", title: "Old", saved: true, messages: [msg("q")] })];
+    const saved = [tab({ id: "a", title: "New", autoTitled: false, saved: true })];
 
     const merged = mergeSavedTabs(current, saved, idle);
 
     expect(merged.changed).toBe(true);
-    expect(merged.tabs[0]!.title).toBe("New");
-    expect(merged.tabs[0]!.autoTitled).toBe(false);
-    expect(merged.tabs[0]!.messages.map((m) => m.content)).toEqual(["q", "a"]);
+    expect(merged.tabs[0]).toMatchObject({ title: "New", autoTitled: false });
+    expect(merged.tabs[0]!.messages.map((m) => m.content)).toEqual(["q"]);
+    expect(merged.tabs[0]!.load).toBeUndefined();
+  });
+
+  it("marks a chat to be read when the other tab said the first thing in it", () => {
+    const current = [tab({ id: "a" })];
+    const saved = [tab({ id: "a", title: "hi", saved: true })];
+
+    expect(mergeSavedTabs(current, saved, idle).tabs[0]).toMatchObject({ saved: true, load: "loading" });
   });
 
   it("keeps what belongs to this browser tab: the unsent text, the scroll place and the unread mark", () => {
-    const current = [tab({ id: "a", draft: "half a thought", scrollTop: 120, unread: true, messages: [msg("q")] })];
-    const saved = [tab({ id: "a", draft: "their draft", scrollTop: 5, unread: false, messages: [msg("q"), msg("a", "assistant")] })];
+    const current = [tab({ id: "a", draft: "half a thought", scrollTop: 120, unread: true })];
+    const saved = [tab({ id: "a", title: "Theirs", draft: "their draft", scrollTop: 5, unread: false })];
 
     const [merged] = mergeSavedTabs(current, saved, idle).tabs;
 
-    expect(merged!.draft).toBe("half a thought");
-    expect(merged!.scrollTop).toBe(120);
-    expect(merged!.unread).toBe(true);
-    expect(merged!.messages).toHaveLength(2);
+    expect(merged).toMatchObject({ title: "Theirs", draft: "half a thought", scrollTop: 120, unread: true });
   });
 
   it("adds a chat the other tab started, as it saved it, where it saved it", () => {
@@ -1499,14 +1397,14 @@ describe("mergeSavedTabs", () => {
   it("leaves a chat with a request under way exactly as it is, the same object, whatever was saved", () => {
     const busy = tab({ id: "a", messages: [msg("pending question")] });
     const other = tab({ id: "b", messages: [msg("old")] });
-    const saved = [tab({ id: "a", title: "Theirs", messages: [msg("something else entirely")] }), tab({ id: "b", messages: [msg("old"), msg("new", "assistant")] })];
+    const saved = [tab({ id: "a", title: "Theirs" }), tab({ id: "b", title: "Theirs too" })];
 
     const merged = mergeSavedTabs([busy, other], saved, (id) => id === "a");
 
     expect(merged.tabs[0]).toBe(busy);
     expect(merged.tabs[0]!.messages.map((m) => m.content)).toEqual(["pending question"]);
     // the chat with nothing under way still takes what was saved
-    expect(merged.tabs[1]!.messages).toHaveLength(2);
+    expect(merged.tabs[1]!.title).toBe("Theirs too");
   });
 
   it("keeps a chat with a request under way even when the other tab closed it, after the rest", () => {
@@ -1526,31 +1424,7 @@ describe("mergeSavedTabs", () => {
   });
 });
 
-describe("a chat's conversation and context window", () => {
-  const conversation: ContextEntry[] = [
-    { role: "user", content: "q" },
-    { role: "summary", content: "s" },
-    { role: "assistant", content: "a" },
-  ];
-
-  it("reads a conversation from the server and refuses anything else", () => {
-    expect(parseContext(conversation)).toEqual(conversation);
-    expect(parseContext([{ role: "system", content: "x" }])).toBeNull();
-    expect(parseContext([{ role: "user", content: 3 }])).toBeNull();
-    expect(parseContext("nope")).toBeNull();
-  });
-
-  it("keeps the provider's count an answer carries, and only a count", () => {
-    const counted = [
-      { role: "user", content: "q", instructions: "You are SensAI." },
-      { role: "assistant", content: "a", input_tokens: 1200, output_tokens: 40 },
-    ];
-    expect(parseContext(counted)).toEqual(counted);
-    expect(parseContext([{ role: "assistant", content: "a", input_tokens: "lots", output_tokens: -1 }])).toEqual([
-      { role: "assistant", content: "a" },
-    ]);
-  });
-
+describe("a chat's context window", () => {
   it("reads how full the window is and refuses a reading that is not one", () => {
     expect(parseContextUsage({ fraction: 0.5, estimated: true })).toEqual({ fraction: 0.5, estimated: true });
     expect(parseContextUsage({ fraction: 0.5 })).toEqual({ fraction: 0.5, estimated: false });
@@ -1559,57 +1433,9 @@ describe("a chat's conversation and context window", () => {
     expect(parseContextUsage(null)).toBeNull();
   });
 
-  it("goes on from the server's conversation, or adds the exchange to the one there was", () => {
-    expect(carriedContext(undefined, "q2", "a2", conversation)).toEqual(conversation);
-    expect(carriedContext(conversation, "q2", "a2", undefined)).toEqual([
-      ...conversation,
-      { role: "user", content: "q2" },
-      { role: "assistant", content: "a2" },
-    ]);
-    expect(carriedContext(undefined, "q2", "a2", undefined)).toBeUndefined();
-  });
-
-  it("is sent in place of the chat's messages once there is one", () => {
-    const messages = [
-      { role: "user" as const, content: "old", ts: 1 },
-      { role: "user" as const, content: "new", ts: 2 },
-    ];
-    const body = chatRequestBody("new", messages, null, null, null, conversation) as { message_history: unknown };
-    expect(body.message_history).toEqual(conversation);
-    const without = chatRequestBody("new", messages, null, null, null) as { message_history: unknown };
-    expect(without.message_history).toEqual([{ role: "user", content: "old" }]);
-  });
-
-  it("is the conversation a chat would send, for Compact to summarize", () => {
-    const messages = [{ role: "user" as const, content: "hi", ts: 1 }];
-    expect(conversationOf({ messages, context: conversation })).toEqual(conversation);
-    expect(conversationOf({ messages })).toEqual([{ role: "user", content: "hi" }]);
-  });
-
-  it("finds the question a reply answers", () => {
-    expect(
-      latestQuestion([
-        { role: "user", content: "first", ts: 1 },
-        { role: "assistant", content: "a", ts: 2 },
-        { role: "user", content: "second", ts: 3 },
-      ]),
-    ).toBe("second");
-    expect(latestQuestion([])).toBe("");
-  });
-
   it("writes how full the window is, with a decimal while it is small and ~ when the window is a guess", () => {
     expect(contextLabel(undefined)).toBe("");
     expect(contextLabel({ fraction: 0.034, estimated: false })).toBe("Context 3.4%");
     expect(contextLabel({ fraction: 0.567, estimated: true })).toBe("Context ~57%");
-  });
-
-  it("is taken from another browser tab with the messages it was made from", () => {
-    const own = { ...blankTab([]), id: "a", messages: [] };
-    const theirs = { ...own, messages: [{ role: "user" as const, content: "q", ts: 1 }], context: conversation, contextUsage: { fraction: 0.1, estimated: false } };
-
-    const { tabs } = mergeSavedTabs([own], [theirs], () => false);
-
-    expect(tabs[0]!.context).toEqual(conversation);
-    expect(tabs[0]!.contextUsage).toEqual({ fraction: 0.1, estimated: false });
   });
 });

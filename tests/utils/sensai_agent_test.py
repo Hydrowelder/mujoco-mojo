@@ -63,6 +63,7 @@ from mujoco_mojo.utils.layers.dojo.plot_config import (
     PlotConfig,
     VersusState,
 )
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.layers.dojo.routers import mosaic
 from mujoco_mojo.utils.layers.dojo.routers import sensai as sensai_router
 from mujoco_mojo.utils.sensai.agents import plot_config as plot_agent_module
@@ -2413,6 +2414,19 @@ class TestChatRoute:
                 return json.loads(line.split(":", 1)[1].strip())
         raise AssertionError(f"no error event in: {response_text[:300]}")
 
+    @staticmethod
+    def seed(context: list[dict[str, Any]]) -> None:
+        """Saves a chat whose next message carries `context`."""
+        chat_store.append("t1", {"role": "user", "content": "first"}, title="t")
+        chat_store.set_context("t1", context, None)
+
+    @staticmethod
+    def kept() -> list[dict[str, Any]]:
+        """The conversation the chat goes on from."""
+        chat = chat_store.get("t1")
+        assert chat is not None and chat.context is not None
+        return chat.context
+
     def chat(
         self,
         client: TestClient,
@@ -2426,6 +2440,7 @@ class TestChatRoute:
         response = client.post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": message,
                 "all_columns": COLUMNS if columns is None else columns,
                 "column_metadata": column_metadata or {},
@@ -2447,18 +2462,18 @@ class TestChatRoute:
 
         # the user's own words: the dashboard state goes with the message, not in it,
         # and the tool calls behind the reply are left out
-        assert [(e["role"], e["content"]) for e in data["conversation"]] == [
+        conversation = self.kept()
+        assert [(e["role"], e["content"]) for e in conversation] == [
             ("user", "rename the plot"),
             ("assistant", "Renamed it."),
         ]
         # the answer carries the provider's count of the request it came from, instructions
         # and tool definitions included, which is what the context is measured from
-        assert data["conversation"][-1]["input_tokens"] > 0
-        assert "input_tokens" not in data["conversation"][0]
+        assert conversation[-1]["input_tokens"] > 0
+        assert "input_tokens" not in conversation[0]
         assert 0 < data["context"]["fraction"] < 0.01
         # a scripted model has no context window of its own, so the window is a guess
         assert data["context"]["estimated"] is True
-        assert data["compacted"] is False
 
     def test_the_dashboard_state_goes_as_instructions(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2492,20 +2507,19 @@ class TestChatRoute:
         monkeypatch.setattr(
             sensai_router, "build_fallback_model", lambda: self.router_model([look], [])
         )
+        self.seed(
+            [
+                {"role": "user", "content": "first"},
+                {
+                    "role": "assistant",
+                    "content": "one",
+                    "input_tokens": 1500,
+                    "output_tokens": 20,
+                },
+            ]
+        )
         response = client.post(
-            "/sensai/chat",
-            json={
-                "message": "and then?",
-                "message_history": [
-                    {"role": "user", "content": "first"},
-                    {
-                        "role": "assistant",
-                        "content": "one",
-                        "input_tokens": 1500,
-                        "output_tokens": 20,
-                    },
-                ],
-            },
+            "/sensai/chat", json={"chat_id": "t1", "message": "and then?"}
         )
 
         assert response.status_code == 200
@@ -2517,27 +2531,24 @@ class TestChatRoute:
         """They are what the answer's count was made with, and only the latest set counts, so earlier ones would only make the chat's saved conversation heavier."""
         model = self.router_model([say("ok")], [])
         monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
-        response = client.post(
-            "/sensai/chat",
-            json={
-                "message": "and then?",
-                "message_history": [
-                    {
-                        "role": "user",
-                        "content": "first",
-                        "instructions": "old instructions",
-                    },
-                    {
-                        "role": "assistant",
-                        "content": "one",
-                        "input_tokens": 900,
-                        "output_tokens": 10,
-                    },
-                ],
-            },
+        self.seed(
+            [
+                {
+                    "role": "user",
+                    "content": "first",
+                    "instructions": "old instructions",
+                },
+                {
+                    "role": "assistant",
+                    "content": "one",
+                    "input_tokens": 900,
+                    "output_tokens": 10,
+                },
+            ]
         )
+        client.post("/sensai/chat", json={"chat_id": "t1", "message": "and then?"})
 
-        conversation = self.result(response.text)["conversation"]
+        conversation = self.kept()
         questions = [e for e in conversation if e["role"] == "user"]
         assert "instructions" not in questions[0]
         assert "You are SensAI" in questions[-1]["instructions"]
@@ -2561,23 +2572,20 @@ class TestChatRoute:
         monkeypatch.setattr(
             sensai_router, "build_fallback_model", lambda: self.router_model([look], [])
         )
+        self.seed(
+            [
+                {"role": "user", "content": "first"},
+                {"role": "summary", "content": "what was said before"},
+                {"role": "assistant", "content": "latest"},
+            ]
+        )
         response = client.post(
-            "/sensai/chat",
-            json={
-                "message": "and then?",
-                "message_history": [
-                    {"role": "user", "content": "first"},
-                    {"role": "summary", "content": "what was said before"},
-                    {"role": "assistant", "content": "latest"},
-                ],
-            },
+            "/sensai/chat", json={"chat_id": "t1", "message": "and then?"}
         )
 
         assert response.status_code == 200
         assert seen[0][:2] == ["UserPromptPart", "CompactionPart"]
-        assert {"role": "summary", "content": "what was said before"} in self.result(
-            response.text
-        )["conversation"]
+        assert {"role": "summary", "content": "what was said before"} in self.kept()
 
     @staticmethod
     def summarizer() -> FunctionModel:
@@ -2604,12 +2612,16 @@ class TestChatRoute:
             )
         ]
 
-        response = client.post("/sensai/compact", json={"message_history": history})
+        self.seed(history)
+        response = client.post("/sensai/compact", json={"chat_id": "t1"})
 
         assert response.status_code == 200
         data = response.json()
         assert data["compacted"] is True
-        conversation = data["conversation"]
+        saved = chat_store.get("t1")
+        assert saved is not None
+        assert saved.messages[-1]["content"] == data["note"]
+        conversation = self.kept()
         assert conversation[0] == {"role": "user", "content": "question 0"}
         assert {"role": "summary", "content": "summary"} in conversation
         assert [(e["role"], e["content"]) for e in conversation[-2:]] == [
@@ -2627,10 +2639,12 @@ class TestChatRoute:
             {"role": "assistant", "content": "answer 0"},
         ]
 
-        data = client.post("/sensai/compact", json={"message_history": history}).json()
+        self.seed(history)
+        data = client.post("/sensai/compact", json={"chat_id": "t1"}).json()
 
         assert data["compacted"] is False
-        assert data["conversation"] == history
+        assert data["note"].startswith("Nothing to summarize")
+        assert self.kept() == history
 
     @staticmethod
     async def post_and_hang_up(
@@ -2688,7 +2702,7 @@ class TestChatRoute:
             lambda: FunctionModel(stream_function=stream),
         )
 
-        client.post("/sensai/chat", json={"message": "hi"})
+        client.post("/sensai/chat", json={"chat_id": "t1", "message": "hi"})
 
         assert closed == [True]
 
@@ -2719,13 +2733,21 @@ class TestChatRoute:
                 lambda: FunctionModel(stream_function=stream),
             )
             await self.post_and_hang_up(
-                client.app, "/sensai/chat", {"message": "hi"}, writing
+                client.app, "/sensai/chat", {"chat_id": "t1", "message": "hi"}, writing
             )
             await asyncio.wait_for(ended.wait(), 5)
 
         asyncio.run(scenario())
 
         assert stopped == [True]
+        saved = chat_store.get("t1")
+        assert saved is not None
+        assert [(m["role"], m["content"]) for m in saved.messages] == [
+            ("user", "hi"),
+            ("assistant", "Type "),
+        ]
+        assert saved.messages[-1]["stopped"] is True
+        assert not chat_store.is_busy("t1")
 
     def test_a_summary_the_browser_drops_stops_the_model(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -2761,8 +2783,9 @@ class TestChatRoute:
                     {"role": "assistant", "content": f"answer {number}"},
                 )
             ]
+            self.seed(history)
             await self.post_and_hang_up(
-                client.app, "/sensai/compact", {"message_history": history}, asked
+                client.app, "/sensai/compact", {"chat_id": "t1"}, asked
             )
             await asyncio.wait_for(ended.wait(), 5)
 
@@ -2789,7 +2812,8 @@ class TestChatRoute:
         monkeypatch.setattr(sensai_router, "build_fallback_model", lambda: model)
 
         response = client.post(
-            "/sensai/chat", json={"message": "how did this go?", "trial_num": 12}
+            "/sensai/chat",
+            json={"chat_id": "t1", "message": "how did this go?", "trial_num": 12},
         )
 
         assert response.status_code == 200
@@ -2808,7 +2832,7 @@ class TestChatRoute:
             lambda: _Settings(sensai=SensAISettings(enabled=False)),
         )
 
-        response = client.post("/sensai/compact", json={"message_history": []})
+        response = client.post("/sensai/compact", json={"chat_id": "t1"})
 
         assert response.status_code == 403
 
@@ -3070,6 +3094,7 @@ class TestChatRoute:
         response = client.post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": "rename twice",
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),
@@ -3226,6 +3251,7 @@ class TestChatRoute:
         response = client.post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": "add box2",
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),
@@ -3722,6 +3748,7 @@ class TestChatRoute:
         response = client.post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": message,
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),
@@ -4095,6 +4122,7 @@ class TestTutorialMode:
         response = client.post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": message,
                 "page": "trial_viewer",
                 "controls": self.CONTROLS,
@@ -4358,6 +4386,7 @@ class TestLogging:
         TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": "x",
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),
@@ -4473,6 +4502,7 @@ class TestLogging:
         TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": "rename",
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),
@@ -4502,6 +4532,7 @@ class TestLogging:
         TestClient(app, client=("127.0.0.1", 50000)).post(
             "/sensai/chat",
             json={
+                "chat_id": "t1",
                 "message": "rename",
                 "all_columns": COLUMNS,
                 "current_plot_config_json": make_config().model_dump_json(),

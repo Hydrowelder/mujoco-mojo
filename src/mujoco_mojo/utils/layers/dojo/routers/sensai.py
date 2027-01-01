@@ -10,8 +10,9 @@ import asyncio
 import contextlib
 import json
 import re
-from collections.abc import AsyncIterable, AsyncIterator, Sequence
-from typing import Any, Literal
+from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -19,17 +20,12 @@ from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     AgentStreamEvent,
-    CompactionPart,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
     ModelMessage,
-    ModelRequest,
     ModelResponse,
-    TextPart,
     ToolReturnPart,
-    UserPromptPart,
 )
-from pydantic_ai.usage import RequestUsage
 from pydantic_ai_harness.compaction import compact_now
 from sse_starlette.sse import EventSourceResponse
 
@@ -51,17 +47,24 @@ from mujoco_mojo.utils.sensai.agents.chat import (
 from mujoco_mojo.utils.sensai.agents.tutorial import plan_tour
 from mujoco_mojo.utils.sensai.compaction import (
     KEEP_ON_REQUEST,
-    ContextGauge,
     anchored,
     context_gauge,
     conversation_compaction,
     conversation_only,
     overhead_tokens,
     reanchored,
-    summarized,
 )
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.sensai.deps import SensAIDeps
 from mujoco_mojo.utils.sensai.errors import close_abandoned_streams, error_message
+from mujoco_mojo.utils.sensai.history import (
+    ContextReading,
+    HistoryEntry,
+    dumped,
+    kept_history,
+    to_history,
+    to_model_messages,
+)
 from mujoco_mojo.utils.sensai.model import smallest_context_window
 from mujoco_mojo.utils.sensai.pages import DOJO_PAGES, page_note
 from mujoco_mojo.utils.sensai.stopping import WorkStopped, unless_stopped
@@ -89,35 +92,6 @@ router.include_router(config_router)
 # ---------------------------------------------------------------------------
 # chat endpoint
 # ---------------------------------------------------------------------------
-
-
-class HistoryEntry(BaseModel):
-    """A single prior turn in the conversation, or a summary of earlier ones."""
-
-    role: Literal["user", "assistant", "summary"]
-    """Who the entry is from, or that it is a summary."""
-    content: str
-    """The entry's text."""
-    input_tokens: int | None = None
-    """On the answer that carries it, the provider's count of the context up to it, instructions and tool definitions included (see `anchored`), which is how the context is measured from it."""
-    output_tokens: int | None = None
-    """The tokens of the answer, as the provider counted them."""
-    instructions: str | None = None
-    """On the latest question only, the instructions it was sent with, which that count includes: the estimate of the next request swaps them for the new ones and does not add them on top."""
-
-
-class ContextReading(BaseModel):
-    """How full the context window is with a chat's conversation, for the chat to show."""
-
-    fraction: float
-    """The share of the window the conversation takes up."""
-    estimated: bool
-    """Whether the window is a guess, for a model whose window is not known."""
-
-    @classmethod
-    def of(cls, gauge: ContextGauge) -> ContextReading:
-        """The reading of a context gauge."""
-        return cls(fraction=gauge.fraction, estimated=not gauge.known_window)
 
 
 # the plot agent reads the config itself, so the chat agent only needs to know roughly what is plotted
@@ -178,64 +152,6 @@ def _build_context_block(deps: SensAIDeps) -> str:
     return "\n".join(lines)
 
 
-def _to_model_messages(history: list[HistoryEntry]) -> list[ModelMessage]:
-    """Convert simple role/content pairs to pydantic-ai ModelMessage objects. A summary is a `CompactionPart`, which a model with no compaction of its own is sent as text."""
-    messages: list[ModelMessage] = []
-    for entry in history:
-        if entry.role == "user":
-            messages.append(
-                ModelRequest(
-                    parts=[UserPromptPart(content=entry.content)],
-                    instructions=entry.instructions,
-                )
-            )
-        elif entry.role == "summary":
-            messages.append(ModelRequest(parts=[CompactionPart(content=entry.content)]))
-        elif entry.input_tokens:
-            usage = RequestUsage(
-                input_tokens=entry.input_tokens, output_tokens=entry.output_tokens or 0
-            )
-            messages.append(
-                ModelResponse(parts=[TextPart(content=entry.content)], usage=usage)
-            )
-        else:
-            messages.append(ModelResponse(parts=[TextPart(content=entry.content)]))
-    return messages
-
-
-def _to_history(conversation: Sequence[ModelMessage]) -> list[HistoryEntry]:
-    """A conversation (from `conversation_only`) as the role/content entries the browser keeps and sends back with the next message."""
-    entries: list[HistoryEntry] = []
-    for message in conversation:
-        start = len(entries)
-        for part in message.parts:
-            if isinstance(part, CompactionPart):
-                entries.append(HistoryEntry(role="summary", content=part.content or ""))
-            elif isinstance(part, UserPromptPart):
-                content = (
-                    part.content if isinstance(part.content, str) else str(part.content)
-                )
-                entries.append(HistoryEntry(role="user", content=content))
-            elif isinstance(part, TextPart):
-                entries.append(HistoryEntry(role="assistant", content=part.content))
-        question = next((e for e in entries[start:] if e.role == "user"), None)
-        if isinstance(message, ModelRequest) and message.instructions and question:
-            # only the latest instructions count, so only the latest go to the browser
-            for entry in entries[:start]:
-                entry.instructions = None
-            question.instructions = message.instructions
-        # a provider count goes on the answer it came with, on its last part
-        if (
-            isinstance(message, ModelResponse)
-            and message.usage.input_tokens
-            and entries
-            and entries[-1].role == "assistant"
-        ):
-            entries[-1].input_tokens = message.usage.input_tokens
-            entries[-1].output_tokens = message.usage.output_tokens
-    return entries
-
-
 class OpenLab(BaseModel):
     """A tab of the Signal Lab."""
 
@@ -258,8 +174,11 @@ class ChatRequest(BaseModel):
     message: str
     """The user's message."""
 
-    message_history: list[HistoryEntry] = Field(default_factory=list)
-    """Prior conversation turns, oldest first, used to maintain context across requests."""
+    chat_id: str = Field(pattern=chat_store.ID_PATTERN)
+    """The chat the message is in. Its history is read here, and the message and its reply are added to it."""
+
+    title: str | None = None
+    """The title the user gave a chat nothing was said in yet, or None to title it from the message."""
 
     all_columns: list[str] = Field(default_factory=list)
     """All signal column names currently loaded in the trial viewer."""
@@ -549,6 +468,100 @@ class _ToolResultCapture:
             self.routed_to = route
 
 
+# ---------------------------------------------------------------------------
+# the chat a message belongs to, which is read and written here
+# ---------------------------------------------------------------------------
+
+_BUSY = "This chat is already being answered, perhaps in another browser tab."
+
+
+def _read_chat(chat_id: str) -> chat_store.Chat | None:
+    try:
+        return chat_store.get(chat_id)
+    except chat_store.DamagedChat as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="This chat's file could not be read.",
+        ) from exc
+
+
+@dataclass
+class _Turn:
+    """One message and its reply, and what has come of the reply so far."""
+
+    chat_id: str
+    question: str
+    job: str
+    history: list[HistoryEntry] = field(default_factory=list)
+    kept_context: list[dict[str, Any]] | None = None
+    number: int = 0
+    text: str = ""
+    trace: ToolTrace | None = None
+    changed: dict[str, dict[str, Any]] = field(default_factory=dict)
+    replied: bool = False
+
+    def ask(self, title: str | None) -> None:
+        """Reads the chat and adds the message to it."""
+        chat = _read_chat(self.chat_id)
+        self.history = kept_history(chat)
+        self.kept_context = chat.context if chat else None
+        number = chat_store.append(
+            self.chat_id,
+            self._message("user", self.question),
+            title=title or chat_store.title_of(self.question),
+            auto_titled=not title,
+        )
+        self.number = number or 0
+
+    def _message(self, role: str, content: str, **rest: Any) -> dict[str, Any]:
+        found = {k: v for k, v in rest.items() if v is not None}
+        if self.job:
+            found["job"] = self.job
+        return {"role": role, "content": content, "ts": chat_store.now_ms(), **found}
+
+    def reply(self, content: str, **rest: Any) -> None:
+        """Adds the reply to the chat."""
+        self.replied = True
+        calls = _tool_calls(self.trace) if self.trace else []
+        chat_store.append(
+            self.chat_id,
+            self._message("assistant", content, tool_calls=calls or None, **rest),
+        )
+
+    def go_on_from(
+        self,
+        reply: str,
+        conversation: list[dict[str, Any]] | None,
+        usage: dict[str, Any] | None,
+    ) -> None:
+        """Keeps what the next message carries: the run's conversation, or for a reply with none, the kept one with this exchange added."""
+        if conversation is None:
+            if self.kept_context is None:
+                return
+            chat = _read_chat(self.chat_id)
+            usage = chat.context_usage if chat else None
+            conversation = [
+                *self.kept_context,
+                {"role": "user", "content": self.question},
+                {"role": "assistant", "content": reply},
+            ]
+        chat_store.set_context(self.chat_id, conversation, usage)
+
+    def stop(self) -> None:
+        """Adds the reply of a message the browser dropped, with what had been written of it. It does not await, since the task is being cancelled."""
+        if self.replied:
+            return
+        if self.trace:
+            self.trace.finish()
+        note = "What it had changed so far was kept." if self.changed else ""
+        written = self.text or "Stopped before there was an answer."
+        self.reply(
+            "\n\n".join(part for part in (written, note) if part),
+            stopped=True,
+            lab_update=self.changed.get("lab_update"),
+        )
+
+
 @router.post("/chat", dependencies=[Depends(require_localhost)])
 async def post_chat(body: ChatRequest) -> EventSourceResponse:
     """Runs the SensAI agents and streams the response as SSE."""
@@ -604,17 +617,41 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
     model = build_fallback_model()
     window = smallest_context_window(settings.sensai.models, model)
 
-    message_history = _to_model_messages(body.message_history)
     context_block = _build_context_block(deps)
+    if chat_store.is_busy(body.chat_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_BUSY)
+    # refused here, while there is still a status to refuse it with
+    _read_chat(body.chat_id)
+    turn = _Turn(body.chat_id, body.message, str(shared.current_workdir() or ""))
 
     async def event_stream() -> AsyncIterator[dict[str, Any]]:
+        # claimed and added here, not above, so that a request whose stream never starts leaves nothing behind
+        with chat_store.claimed(body.chat_id) as claimed:
+            if not claimed:
+                yield {"event": "error", "data": json.dumps({"detail": _BUSY})}
+                return
+            turn.ask(body.title)
+            try:
+                yield {"event": "accepted", "data": json.dumps({"number": turn.number})}
+                async with contextlib.aclosing(answer_stream()) as events:
+                    async for event in events:
+                        yield event
+            except (asyncio.CancelledError, GeneratorExit):
+                turn.stop()
+                raise
+
+    async def answer_stream() -> AsyncGenerator[dict[str, Any]]:
+        message_history = to_model_messages(turn.history)
         # undo path: restore previous plot config via client-side history
         if _is_undo_intent(body.message):
+            undone = "Undid the last plot change."
+            turn.reply(undone, routed_to="undo")
+            turn.go_on_from(undone, None, None)
             yield {
                 "event": "result",
                 "data": json.dumps(
                     {
-                        "message": "Undid the last plot change.",
+                        "message": undone,
                         "plot_config_update": None,
                         "routed_to": "undo",
                     }
@@ -633,7 +670,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # what the editing agents have changed, as the browser was last told. each tool
         # call that goes through sends the lab and the plot as they now are, so the page
         # shows every step as it is made, not only when the reply is done
-        sent: dict[str, dict[str, Any]] = {}
+        sent = turn.changed
 
         async def send_changes() -> None:
             for event, update in _changes(body.lab, current_plot_config, deps).items():
@@ -650,6 +687,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
         # sent as it starts and ends, and the whole list goes with the reply
         trace = ToolTrace(emit=emit)
         deps.trace = trace
+        turn.trace = trace
         capture = _ToolResultCapture(queue, trace)
         accumulated = ""
         answering_model: str | None = None
@@ -685,6 +723,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                         delta=True, debounce_by=None
                     ):
                         accumulated += delta
+                        turn.text = accumulated
                         await queue.put(
                             {
                                 "event": "text_delta",
@@ -704,6 +743,7 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                 # the plot or lab agent gave up: its reason is the reply, as it is, with no
                 # model asked to rephrase it (that is what kept re-asking the agent)
                 accumulated = str(exc)
+                turn.text = accumulated
                 capture.routed_to = exc.route
                 await queue.put(
                     {"event": "text_delta", "data": json.dumps({"delta": accumulated})}
@@ -762,6 +802,12 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                 detail += f"\n\nWhat the model had written:\n\n{accumulated}"
             if sent and not over_limit:
                 detail += "\n\nWhat it had changed before then was kept."
+            turn.reply(
+                detail,
+                error=True,
+                limit=over_limit or None,
+                lab_update=sent.get("lab_update"),
+            )
             yield {
                 "event": "error",
                 "data": json.dumps(
@@ -776,11 +822,33 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
 
         changes = _changes(body.lab, current_plot_config, deps)
         versus_update = deps.versus if deps.versus != body.versus else None
+        message = _with_script(accumulated, deps.trendify_script)
+        lab_moves = [move.model_dump() for move in deps.lab_moves]
+        tour = [step.model_dump() for step in deps.tour]
+        reading = (
+            None
+            if conversation is None
+            else ContextReading.of(context_gauge(conversation, window)).model_dump()
+        )
+        turn.reply(
+            message,
+            plot_config_update=changes.get("plot_config_update"),
+            routed_to=capture.routed_to,
+            model=answering_model,
+            lab_update=changes.get("lab_update"),
+            lab_moves=lab_moves or None,
+            tour={"steps": tour} if tour else None,
+        )
+        turn.go_on_from(
+            message,
+            None if conversation is None else dumped(to_history(conversation)),
+            reading,
+        )
         yield {
             "event": "result",
             "data": json.dumps(
                 {
-                    "message": _with_script(accumulated, deps.trendify_script),
+                    "message": message,
                     "plot_config_update": changes.get("plot_config_update"),
                     "versus_update": (
                         versus_update.model_dump(mode="json")
@@ -789,11 +857,11 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
                     ),
                     "routed_to": capture.routed_to,
                     "lab_update": changes.get("lab_update"),
-                    "lab_moves": [move.model_dump() for move in deps.lab_moves],
-                    "tour": [step.model_dump() for step in deps.tour],
+                    "lab_moves": lab_moves,
+                    "tour": tour,
                     "model": answering_model,
                     "tool_calls": _tool_calls(trace),
-                    **_conversation_fields(message_history, conversation, window),
+                    **({} if reading is None else {"context": reading}),
                 }
             ),
         }
@@ -801,39 +869,35 @@ async def post_chat(body: ChatRequest) -> EventSourceResponse:
     return EventSourceResponse(event_stream())
 
 
-def _conversation_fields(
-    before: list[ModelMessage],
-    conversation: list[ModelMessage] | None,
-    window: int | None,
-) -> dict[str, Any]:
-    """What a reply tells the chat about its conversation: what to send with the next message, how full the context window is with it, and whether part of it was summarized on the way. Nothing when the run did not finish."""
-    if conversation is None:
-        return {}
-    return {
-        "conversation": [
-            entry.model_dump(exclude_none=True) for entry in _to_history(conversation)
-        ],
-        "context": ContextReading.of(context_gauge(conversation, window)).model_dump(),
-        "compacted": summarized(before, conversation),
-    }
-
-
 class CompactRequest(BaseModel):
     """Request body for the compact endpoint."""
 
-    message_history: list[HistoryEntry] = Field(default_factory=list)
-    """The chat's conversation, as the chat would send it with its next message."""
+    chat_id: str = Field(pattern=chat_store.ID_PATTERN)
+    """The chat to summarize."""
 
 
 class CompactResponse(BaseModel):
-    """A chat's conversation after a summary asked for by the user."""
+    """What came of a summary asked for by the user."""
 
-    conversation: list[HistoryEntry]
-    """What the chat goes on from: the conversation as it was when there was nothing to summarize."""
+    note: str
+    """The message added to the chat to say what happened."""
     context: ContextReading
     """How full the context is after compacting."""
     compacted: bool
     """Whether anything was summarized."""
+
+
+def _add_note(chat_id: str, note: str, *, error: bool = False) -> None:
+    """Adds what compacting has to say to the chat."""
+    chat_store.append(
+        chat_id,
+        {
+            "role": "assistant",
+            "content": note,
+            "ts": chat_store.now_ms(),
+            **({"error": True} if error else {}),
+        },
+    )
 
 
 @router.post(
@@ -856,38 +920,60 @@ async def post_compact(body: CompactRequest, request: Request) -> CompactRespons
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
     window = smallest_context_window(settings.sensai.models, model)
-    history = _to_model_messages(body.message_history)
-    try:
-        compacted = conversation_only(
-            await unless_stopped(
-                compact_now(
-                    conversation_compaction(
-                        settings.sensai.compact_at,
-                        KEEP_ON_REQUEST,
-                        context_window=window,
-                    ),
-                    history,
-                    model=model,
-                ),
-                request.is_disconnected,
+    with chat_store.claimed(body.chat_id) as claimed:
+        if not claimed:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_BUSY)
+        if (chat := _read_chat(body.chat_id)) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No such chat."
             )
+        history = to_model_messages(kept_history(chat))
+        try:
+            compacted = conversation_only(
+                await unless_stopped(
+                    compact_now(
+                        conversation_compaction(
+                            settings.sensai.compact_at,
+                            KEEP_ON_REQUEST,
+                            context_window=window,
+                        ),
+                        history,
+                        model=model,
+                    ),
+                    request.is_disconnected,
+                )
+            )
+        except WorkStopped as exc:
+            logger.info("SensAI stopped summarizing a chat.")
+            _add_note(
+                body.chat_id, "Stopped summarizing. The conversation is as it was."
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Stopped."
+            ) from exc
+        except Exception as exc:
+            _warn_failed("SensAI could not summarize a chat", exc)
+            detail = f"Could not summarize the conversation.\n\n{error_message(exc)}"
+            _add_note(body.chat_id, detail, error=True)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=detail
+            ) from exc
+        done = len(compacted) < len(history)
+        # the summary leaves no provider count that fits, so what goes with every request is carried over
+        conversation = (
+            reanchored(compacted, overhead_tokens(history)) if done else history
         )
-    except WorkStopped as exc:
-        logger.info("SensAI stopped summarizing a chat.")
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Stopped."
-        ) from exc
-    except Exception as exc:
-        _warn_failed("SensAI could not summarize a chat", exc)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Could not summarize the conversation.\n\n{error_message(exc)}",
-        ) from exc
-    done = len(compacted) < len(history)
-    # the summary leaves no provider count that fits, so what goes with every request is carried over
-    conversation = reanchored(compacted, overhead_tokens(history)) if done else history
-    return CompactResponse(
-        conversation=_to_history(conversation),
-        context=ContextReading.of(context_gauge(conversation, window)),
-        compacted=done,
-    )
+        reading = ContextReading.of(context_gauge(conversation, window))
+        if done:
+            chat_store.set_context(
+                body.chat_id,
+                dumped(to_history(conversation)),
+                reading.model_dump(),
+            )
+            note = (
+                "Summarized the conversation so far. SensAI goes on from the summary."
+            )
+        else:
+            note = "Nothing to summarize yet: the conversation is only its first and latest questions."
+        _add_note(body.chat_id, note)
+    return CompactResponse(note=note, context=reading, compacted=done)

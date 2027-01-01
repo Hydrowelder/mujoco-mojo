@@ -41,12 +41,11 @@ def sensai_installed() -> bool:
 
 @config_router.get("/config")
 async def get_config(request: Request) -> JSONResponse:
-    """Returns the current SensAI settings, whether this caller may use SensAI, and the job that is open, which a chat records."""
+    """Returns the current SensAI settings and whether this caller may use SensAI."""
     return JSONResponse(
         {
             **MujocoMojoSettings().sensai.model_dump(mode="json"),
             "is_localhost": shared.is_localhost(request),
-            "workdir": str(shared.current_workdir() or ""),
         }
     )
 

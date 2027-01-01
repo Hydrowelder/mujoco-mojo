@@ -96,6 +96,7 @@ from .controller import (
     SensAIClearedEvent,
     SensAIContextEvent,
     SensAIEvent,
+    SensAIReadEvent,
     SensAIProgressEvent,
     SensAIStreamEvent,
     ShowPaneEvent,
@@ -106,6 +107,7 @@ from .controller import (
     function_role,
     key_options,
     speed_label,
+    time_ago,
 )
 from .function_paths import check_function, function_candidates, path_candidates
 from .rain import RainScreen
@@ -357,6 +359,9 @@ _FORMATTER = logging.Formatter()
 LOCATION_KEY = "location"
 """The key, in the style of a log line's `file:line`, that holds the text a click copies. That is the full path, while the line shows the shorter one."""
 
+PADDING_KEY = "padding"
+"""The key that marks, in its style, what only pushes a question to the right, which a copy leaves out."""
+
 
 @lru_cache(maxsize=512)
 def _path_for_editor(pathname: str, working_directory: str) -> str:
@@ -404,7 +409,8 @@ def render_markdown(text: str, width: int | None = None) -> Text:
     lines = _MARKDOWN_CONSOLE.render_lines(
         Markdown(text, hyperlinks=False, code_theme="ansi_dark"), options, pad=False
     )
-    out = Text()
+    # as bright as a reply in the Dojo, under the colors markdown gives its parts
+    out = Text(style=str(INK_STRONG))
     for number, line in enumerate(lines):
         row = Text()
         for segment in line:
@@ -417,6 +423,10 @@ def render_markdown(text: str, width: int | None = None) -> Text:
     return out
 
 
+_answer_markdown = lru_cache(maxsize=512)(render_markdown)
+"""`render_markdown`, kept for the answers that drawing a conversation again lays out over and over. What it returns is shared, so it is only to be copied from."""
+
+
 def right_aligned(text: Text, tail: Text, width: int | None) -> Text:
     """`text` followed by `tail` flush with the right edge of a pane `width` cells wide: on the last row `text` takes up once it is wrapped if there is room, and on a row of its own if there is not. With no width to go by, `tail` just follows after two spaces."""
     if not width:
@@ -427,6 +437,43 @@ def right_aligned(text: Text, tail: Text, width: int | None) -> Text:
     if room >= 2:
         return Text(" " * room).append_text(tail)
     return Text("\n" + " " * max(0, width - tail.cell_len)).append_text(tail)
+
+
+def sensai_header(event: SensAIEvent) -> Text:
+    """The line over a question or an answer: who said it, how long ago, and for an answer the model and whether it was stopped."""
+    parts = ["You" if event.question else "SensAI"]
+    if event.sent is not None:
+        parts.append(time_ago(event.sent))
+    if event.model:
+        parts.append(event.model)
+    if event.stopped:
+        parts.append("stopped")
+    # a span and not the text's own style, which would color what is appended too
+    return Text.assemble((" · ".join(parts), str(INK_MUTED)))
+
+
+def question_block(event: SensAIEvent, width: int | None) -> Text:
+    """A question as the Dojo's chat shows one: its header, then the question in a bubble of the accent color, both against the right edge of a pane `width` cells wide. With no width to go by, both start at the left. What pushes them over is left out of a copy."""
+    bubble = Style(color=str(ON_ACCENT), bgcolor=str(ACCENT), bold=True)
+    header = sensai_header(event)
+    if not width:
+        return header.append("\n").append(event.message, style=bubble)
+    padding = Style(meta={PADDING_KEY: True})
+    # a cell of the bubble's color is left on each side of the text
+    rows = Text(event.message).wrap(
+        _WRAP_CONSOLE, max(1, int(width * QUESTION_SHARE) - 2)
+    )
+    for row in rows:
+        row.rstrip()
+    inner = max(row.cell_len for row in rows)
+    block = Text().append(" " * max(0, width - header.cell_len), style=padding)
+    block.append_text(header)
+    for row in rows:
+        block.append("\n")
+        block.append(" " * max(0, width - inner - 2), style=padding)
+        block.append(" ", style=bubble + padding)
+        block.append(row.plain + " " * (inner - row.cell_len + 1), style=bubble)
+    return block
 
 
 def record_full_location(record: logging.LogRecord) -> str:
@@ -504,6 +551,13 @@ SENSAI_LOG = "sensai-log"
 
 SENSAI_LIVE = "sensai-live"
 """Below the conversation, what SensAI is doing and the answer it is writing, until the answer is whole."""
+
+SENSAI_CHAT = "sensai-chat"
+CHAT_AGES_SECONDS = 60
+"""How often what says how long ago a chat or a message was is brought up to date."""
+
+QUESTION_SHARE = 0.85
+"""The most of the pane's width a question's bubble takes, as in the Dojo's chat."""
 
 REVEAL_SECONDS = 1 / 30
 """How often the answer SensAI is writing shows more of what has come of it."""
@@ -589,10 +643,8 @@ def sensai_intro(enabled: bool) -> Text:
         )
     return Text.assemble(
         render_markup(
-            "[dim]Ask SensAI how to use Mojo: type a question and press Enter. It answers from the Mojo docs, not from your code or the run, "
-            "and remembers the conversation, summarizing its earlier part once it grows long "
-            "([bold]sensai compact[/bold] does that now, [bold]sensai clear[/bold] starts over). "
-            "Commands still work here, and [bold]log[/bold], or a click on Log above, goes back.[/dim]\n"
+            "[dim]Ask SensAI how to use Mojo and press Enter. It answers from the docs, not from your code or run. "
+            "[bold]sensai clear[/bold] starts over, [bold]sensai chats[/bold] lists saved chats, and [bold]log[/bold] goes back.[/dim]\n"
         ),
         (SENSAI_DISCLOSURE, str(INK_MUTED)),
     )
@@ -680,7 +732,7 @@ def render_log_item(item: LogItem, width: int | None = None) -> Text:
 def selected_text(strip: Strip, start: int, end: int) -> str:
     """The text of `strip` from character `start` to `end` (to the end of the line if `end` is -1), the way it should be pasted.
 
-    The log pads a record out so its location sits flush right. That padding is for the eye, so a selection that takes in the location gets the message and the location with two spaces between them, and trailing spaces never come along.
+    The log pads a record out so its location sits flush right, and SensAI's pane pads a question over to the right. That padding is for the eye, so a selection that takes in the location gets the message and the location with two spaces between them, a question comes without what pushed it over, and trailing spaces never come along.
 
     Returns:
         The text to paste.
@@ -691,8 +743,12 @@ def selected_text(strip: Strip, start: int, end: int) -> str:
     location_at: int | None = None
     offset = 0
     for segment in strip:
-        if location_at is None and segment.style and LOCATION_KEY in segment.style.meta:
+        meta = segment.style.meta if segment.style else {}
+        if location_at is None and LOCATION_KEY in meta:
             location_at = offset
+        # only what leads the line is marked
+        if PADDING_KEY in meta:
+            start = max(start, offset + len(segment.text))
         offset += len(segment.text)
     if location_at is None:
         return text[start:end].rstrip()
@@ -718,6 +774,30 @@ class SelectableLog(RichLog):
 
     Textual only selects text in widgets that say where each piece of text is, and a plain `RichLog` does not, so dragging across it just scrolled. This one marks every line with its position and highlights the lines a drag touched in full. A line is either selected or not, so what is highlighted is exactly what gets copied. Copying hands over the text cleaned up for pasting.
     """
+
+    class Resized(Message):
+        """The log has a new size."""
+
+    class ReachedTop(Message):
+        """The log was scrolled to its top, or further up while there."""
+
+        def __init__(self, scrolled: "SelectableLog") -> None:
+            super().__init__()
+            self.scrolled = scrolled
+
+    def on_resize(self, event: events.Resize) -> None:
+        # Textual runs `RichLog`'s own handler as well
+        self.post_message(self.Resized())
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        super().watch_scroll_y(old_value, new_value)
+        if new_value < old_value and new_value < 1:
+            self.post_message(self.ReachedTop(self))
+
+    def on_mouse_scroll_up(self, event: events.MouseScrollUp) -> None:
+        # the wheel moves nothing at the top, so the watcher does not see it
+        if self.scroll_y < 1:
+            self.post_message(self.ReachedTop(self))
 
     def render_line(self, y: int) -> Strip:
         strip = super().render_line(y)
@@ -936,6 +1016,133 @@ class KeyField(Horizontal):
         # a `Select` reports the value it is built with too, which is the session's and not a pick
         if not isinstance(event.value, str) or event.value == self.chosen:
             return
+        self.post_message(self.Picked(event.value))
+        self.app.query_one(CommandInput).focus()
+
+
+class ChatPicker(Horizontal):
+    """SensAI's pane's picker of the saved chat to go on with, or of a new one, with a button to rename the chosen one.
+
+    Like `KeyField`, it only reports what was picked or typed.
+    """
+
+    class Picked(Message):
+        """A chat was picked, by its id, which is empty for a new one."""
+
+        def __init__(self, chat_id: str) -> None:
+            super().__init__()
+            self.chat_id = chat_id
+
+    class RenameAsked(Message):
+        """The rename button was pressed, for the chat of this id."""
+
+        def __init__(self, chat_id: str) -> None:
+            super().__init__()
+            self.chat_id = chat_id
+
+    class Renamed(Message):
+        """A new title was typed for a chat."""
+
+        def __init__(self, chat_id: str, title: str) -> None:
+            super().__init__()
+            self.chat_id = chat_id
+            self.title = title
+
+    # rebuilt on each change, for the reason `KeyField` is
+    choices: reactive[tuple[tuple[str, str], ...]] = reactive(
+        (("New chat", ""),), recompose=True
+    )
+    """The picker's choices, as (label, id) pairs."""
+
+    chosen: reactive[str] = reactive("", recompose=True)
+    """The id of the chat the conversation is."""
+
+    locked: reactive[bool] = reactive(False)
+    """Whether the picker is disabled, which it is while SensAI works."""
+
+    def __init__(self) -> None:
+        super().__init__(id=SENSAI_CHAT)
+
+    def watch_locked(self, locked: bool) -> None:
+        try:
+            self.query_one(Select).disabled = locked
+        except NoMatches:
+            pass
+        self._update_button()
+
+    @property
+    def is_open(self) -> bool:
+        """Whether its list is showing, or a new title is being typed."""
+        return self.has_class("-editing") or any(
+            select.expanded for select in self.query(Select)
+        )
+
+    def _update_button(self) -> None:
+        for button in self.query("Button.rename").results(Button):
+            button.disabled = self.locked
+            # there is nothing to rename before a chat has something said in it
+            button.set_class(not self.chosen, "-no-chat")
+
+    def edit(self, title: str) -> None:
+        """Swaps the picker for a box that holds the chosen chat's title, to type another."""
+        editor = self.query_one(FieldEditor)
+        editor.value = title
+        self.add_class("-editing")
+        editor.focus()
+
+    def compose(self) -> ComposeResult:
+        yield Static(Text("chat ", style=INK_SECONDARY), classes="label")
+        yield Select(
+            # a title is shown as typed, not read as markup
+            [(Text(label), chat_id) for label, chat_id in self.choices],
+            value=self.chosen,
+            allow_blank=False,
+            compact=True,
+            disabled=self.locked,
+            tooltip="The saved chat to go on with, the Dojo's included",
+        )
+        yield FieldEditor(compact=True, select_on_focus=True, classes="editor")
+        yield Button(
+            "rename",
+            compact=True,
+            classes="rename" if self.chosen else "rename -no-chat",
+            disabled=self.locked,
+        )
+
+    def show(self, choices: tuple[tuple[str, str], ...], chosen: str) -> None:
+        self.choices = choices
+        self.chosen = chosen
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.post_message(self.RenameAsked(self.chosen))
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        if title := event.value.strip():
+            self.post_message(self.Renamed(self.chosen, title))
+        self._finish_edit()
+
+    def on_field_editor_cancelled(self, event: FieldEditor.Cancelled) -> None:
+        event.stop()
+        self._finish_edit()
+
+    def on_descendant_blur(self, event: events.DescendantBlur) -> None:
+        # clicking anywhere else abandons the edit, and the button's own blur is what starts one
+        if isinstance(event.widget, FieldEditor):
+            self.remove_class("-editing")
+
+    def _finish_edit(self) -> None:
+        self.remove_class("-editing")
+        self.app.query_one(CommandInput).focus()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        event.stop()
+        if not isinstance(event.value, str) or event.value == self.chosen:
+            return
+        # the picker shows it already, so this only records it; `show` puts it right if it could not be opened
+        self.set_reactive(ChatPicker.chosen, event.value)
+        self._update_button()
         self.post_message(self.Picked(event.value))
         self.app.query_one(CommandInput).focus()
 
@@ -2186,6 +2393,10 @@ class ReloadedApp(App[None]):
         self._sensai_written = ""
         self._sensai_shown = 0
         self._sensai_reveal: Timer | None = None
+        # what has gone into SensAI's conversation, to draw it again from, and the
+        # width and ages it was last drawn with
+        self._sensai_said: list[SensAIEvent] = []
+        self._sensai_drawn: tuple[int, list[str]] = (0, [])
         controller.sink = self._deliver
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
@@ -2233,9 +2444,9 @@ class ReloadedApp(App[None]):
             )
             # the log only adds lines, so the answer being written grows below it and joins it once whole
             with Vertical(id=PANE_IDS["sensai"]):
-                yield SelectableLog(
-                    id=SENSAI_LOG, wrap=True, highlight=False, max_lines=10_000
-                )
+                yield ChatPicker()
+                # no line limit, which would drop the earlier messages that scrolling up brings in
+                yield SelectableLog(id=SENSAI_LOG, wrap=True, highlight=False)
                 with VerticalScroll(id=SENSAI_LIVE):
                     yield Static(id=f"{SENSAI_LIVE}-text")
                 with Horizontal(id=SENSAI_INDEX):
@@ -2273,6 +2484,10 @@ class ReloadedApp(App[None]):
         self.query_one(f"#{PANE_IDS['sensai']}").border_subtitle = context_subtitle(
             None
         )
+        self.query_one(ChatPicker).display = self._sensai
+        # how long ago each chat and message was moves on
+        self.set_interval(CHAT_AGES_SECONDS, self._refresh_chat_picker)
+        self.set_interval(CHAT_AGES_SECONDS, self._redraw_sensai)
 
         self._controller.start()
         if self._search_index:
@@ -2507,17 +2722,33 @@ class ReloadedApp(App[None]):
                     self._sensai_reveal = self.set_interval(
                         REVEAL_SECONDS, self._reveal_sensai
                     )
+            case SensAIReadEvent(messages=messages):
+                self._sensai_said = list(messages)
+                # drawn again now if the pane is seen, and when it next is if not
+                self._sensai_drawn = (0, [])
+                self._redraw_sensai()
             case SensAIClearedEvent():
                 sensai = self._find(SelectableLog, f"#{SENSAI_LOG}")
                 if sensai is not None:
                     sensai.clear()
-                    sensai.write(sensai_intro(self._sensai))
+                    sensai.write(
+                        sensai_intro(self._sensai), width=self._pane_width() or None
+                    )
+                self._sensai_said.clear()
+                # a chat was opened, or left
+                self._refresh_chat_picker()
             case SensAIContextEvent(fraction=fraction, estimated=estimated):
                 self._sensai_context = (fraction, estimated)
                 self._refresh_sensai_subtitle()
             case SensAIBusyEvent(busy=busy):
                 self._sensai_working = busy
                 self._refresh_sensai_subtitle()
+                picker = self._find(ChatPicker)
+                if picker is not None:
+                    picker.locked = busy
+                if not busy:
+                    # the answer may have started a chat
+                    self._refresh_chat_picker()
                 # what the typed line would do depends on whether SensAI is free
                 self._refresh_explain()
 
@@ -2584,6 +2815,8 @@ class ReloadedApp(App[None]):
         switcher.current = PANE_IDS[shown]
         if shown == "sensai":
             self._sensai_unread = False
+            self._refresh_chat_picker()
+            self.call_after_refresh(self._redraw_sensai)
         # what typing does changes with the pane, so the box says which it is
         box = self._find(Horizontal, "#command-box")
         if box is not None:
@@ -2595,6 +2828,63 @@ class ReloadedApp(App[None]):
         command = self._find(CommandInput)
         if command is not None:
             command.focus()
+
+    def on_chat_picker_picked(self, message: ChatPicker.Picked) -> None:
+        """Goes on with the picked chat, or starts a new one."""
+        if message.chat_id:
+            self._controller.open_sensai_chat(message.chat_id)
+        else:
+            self._controller.submit("sensai clear")
+        self._refresh_chat_picker()
+
+    def on_chat_picker_rename_asked(self, message: ChatPicker.RenameAsked) -> None:
+        """Starts the rename from the chat's whole title, which its choice cuts short."""
+        if title := self._controller.sensai_chat_title(message.chat_id):
+            self.query_one(ChatPicker).edit(title)
+
+    def on_chat_picker_renamed(self, message: ChatPicker.Renamed) -> None:
+        """Renames the chat."""
+        self._controller.rename_sensai_chat(message.chat_id, message.title)
+        self._refresh_chat_picker()
+
+    def on_app_focus(self, _event: events.AppFocus) -> None:
+        """Reads the saved chats again, since the Dojo may have changed them while this was out of focus."""
+        self._refresh_chat_picker()
+        self._redraw_sensai()
+
+    def on_selectable_log_resized(self, _message: SelectableLog.Resized) -> None:
+        """Draws SensAI's conversation again once its pane has a new width, or is shown again after one."""
+        self._redraw_sensai()
+
+    def on_selectable_log_reached_top(self, message: SelectableLog.ReachedTop) -> None:
+        """Puts the saved chat's earlier messages above those shown once SensAI's conversation is scrolled to its top."""
+        sensai = message.scrolled
+        if (
+            sensai.id != SENSAI_LOG
+            # it may have moved on since, and drawing it again would move a selection
+            or sensai.scroll_y >= 1
+            or sensai.text_selection is not None
+        ):
+            return
+        if older := self._controller.older_sensai_messages():
+            self._sensai_said[:0] = older
+            self._redraw_sensai(prepended=True)
+
+    def _refresh_chat_picker(self) -> None:
+        # read only while it is seen, and left alone while SensAI works
+        picker = self._find(ChatPicker)
+        if (
+            picker is None
+            or not self._sensai
+            or self._sensai_working
+            or self._shown_pane() != "sensai"
+        ):
+            return
+        # the open chat may have been spoken in elsewhere too
+        self._controller.refresh_sensai_chat()
+        # rebuilding it would close its list under the user
+        if not picker.is_open:
+            picker.show(*self._controller.sensai_chat_choices())
 
     def action_toggle_explain(self) -> None:
         """Shows or hides the explanation."""
@@ -2784,13 +3074,14 @@ class ReloadedApp(App[None]):
             )
 
     def _pane_width(self) -> int:
-        """How wide the pane's text is: its log's, inside the border and beside the scrollbar. Both logs share the place, so the one shown has the width and the hidden one has none."""
-        widths = [
-            widget.scrollable_content_region.width
+        """How wide the pane's text is: its log's, inside the border and beside the scrollbar. Both logs share the place, so the shown one is asked first, since a hidden one has no width or the one from before a resize."""
+        widths = {
+            log: widget.scrollable_content_region.width
             for log in (PANE_IDS["log"], SENSAI_LOG)
             if (widget := self._find(SelectableLog, f"#{log}")) is not None
-        ]
-        return max(widths, default=0)
+        }
+        shown = SENSAI_LOG if self._shown_pane() == "sensai" else PANE_IDS["log"]
+        return widths.get(shown) or max(widths.values(), default=0)
 
     def _reveal_sensai(self) -> None:
         backlog = len(self._sensai_written) - self._sensai_shown
@@ -2844,21 +3135,64 @@ class ReloadedApp(App[None]):
         sensai = self._find(SelectableLog, f"#{SENSAI_LOG}")
         if sensai is None:
             return
-        width = self._pane_width()
+        self._sensai_said.append(event)
+        self._draw_sensai_event(sensai, event, self._pane_width())
+        if event.markdown and self._shown_pane() == "log":
+            self._sensai_unread = True
+            self._refresh_pane_titles()
+
+    def _draw_sensai_event(
+        self,
+        sensai: SelectableLog,
+        event: SensAIEvent,
+        width: int,
+        scroll_end: bool | None = None,
+    ) -> None:
+        """Writes a question against the right edge, and an answer or a note against the left."""
+        # a blank line between one message and the next
+        if event.question or event.markdown:
+            sensai.write(Text(""), scroll_end=scroll_end)
         if event.question:
-            # a blank line between one exchange and the next
-            sensai.write(Text(""))
-            text = Text.assemble(
-                ("> ", f"bold {ACCENT}"), (event.message, f"bold {INK_STRONG}")
-            )
+            text = question_block(event, width)
         elif event.markdown:
-            text = render_markdown(event.message, width)
-            if self._shown_pane() == "log":
-                self._sensai_unread = True
-                self._refresh_pane_titles()
+            text = sensai_header(event).append("\n")
+            text.append_text(_answer_markdown(event.message, width))
         else:
             text = render_markup(event.message)
-        sensai.write(text, width=width or None)
+        sensai.write(text, width=width or None, scroll_end=scroll_end)
+
+    def _redraw_sensai(self, prepended: bool = False) -> None:
+        """Draws SensAI's conversation again when the pane's width, or how long ago something was said, has changed, or earlier messages were `prepended`, since a line of a log stays as it was written."""
+        sensai = self._find(SelectableLog, f"#{SENSAI_LOG}")
+        if (
+            sensai is None
+            or self._shown_pane() != "sensai"
+            # drawing it again would move a selection to other text
+            or sensai.text_selection is not None
+        ):
+            return
+        width = self._pane_width()
+        drawn = (
+            width,
+            [time_ago(e.sent) for e in self._sensai_said if e.sent is not None],
+        )
+        if drawn == self._sensai_drawn and not prepended:
+            return
+        self._sensai_drawn = drawn
+        at_end = sensai.is_vertical_scroll_end and not prepended
+        place, below = sensai.scroll_y, len(sensai.lines) - sensai.scroll_y
+        sensai.clear()
+        sensai.write(sensai_intro(self._sensai), width=width or None, scroll_end=False)
+        for event in self._sensai_said:
+            self._draw_sensai_event(sensai, event, width, scroll_end=False)
+        # at once, or the log would seem to be at its top until it was next drawn
+        if at_end:
+            sensai.scroll_end(animate=False, force=True, immediate=True, x_axis=False)
+        else:
+            # what is prepended goes in above, so the place is then counted from the end
+            if prepended:
+                place = len(sensai.lines) - below
+            sensai.scroll_to(y=place, animate=False, force=True, immediate=True)
 
     def _refresh_placeholder(self) -> None:
         # with the hint showing, it already says what Enter does

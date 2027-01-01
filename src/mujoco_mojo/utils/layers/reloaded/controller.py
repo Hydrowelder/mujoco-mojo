@@ -12,11 +12,13 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, assert_never
+from uuid import uuid4
 
 from rich.markup import escape
 
 import mujoco_mojo.runtime as rt
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.arguments import (
     ValueToken,
     smart_parse,
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelMessage
 
     from mujoco_mojo.stochas import NamedValue
+    from mujoco_mojo.utils.sensai.compaction import ContextGauge
     from mujoco_mojo.utils.statusing import MetricResult, RequirementResult
 
 logger = get_logger(__name__)
@@ -66,6 +69,7 @@ __all__ = [
     "SensAIContextEvent",
     "SensAIEvent",
     "SensAIProgressEvent",
+    "SensAIReadEvent",
     "SensAIStreamEvent",
     "ShowPaneEvent",
     "StatusEvent",
@@ -125,6 +129,8 @@ _INVALID_TARGET = (
     "[bold red]Invalid target.[/bold red] Use: run until time <N> or run until step <N>"
 )
 _EXPLAIN_IS_NOT_AI = "[dim][cyan]✦[/cyan] explain only says what a command does. For an answer from AI, ask [bold]sensai <question>[/bold].[/dim]"
+_CHATS_LISTED = 10
+_DAMAGED_CHAT = "[bold red]SensAI:[/bold red] This chat's file could not be read. [bold]sensai clear[/bold] starts a new one."
 _SENSAI_MISSING = '[bold red]SensAI is not installed.[/bold red] Install it with [bold]pip install "mujoco-mojo\\[sensai]"[/bold].'
 _BUSY_HINT = (
     "[dim]A run is in progress - type [bold]stop[/bold] to cancel it, or "
@@ -189,6 +195,23 @@ _ALIASES = {
 _CANONICAL = {
     alias: command for command, aliases in _ALIASES.items() for alias in aliases
 }
+
+
+def _shortened(title: str) -> str:
+    """A chat's title, short enough for a line of a list."""
+    return title if len(title) <= 50 else f"{title[:49].rstrip()}..."
+
+
+def time_ago(ms: int) -> str:
+    """How long ago a time was, in the words of the Dojo's chat."""
+    seconds = max(0, chat_store.now_ms() - ms) // 1000
+    if seconds < 60:
+        return "Just now"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    if seconds < 86400:
+        return f"{seconds // 3600}h ago"
+    return f"{seconds // 86400}d ago"
 
 
 def speed_label(speed: float) -> str:
@@ -635,6 +658,20 @@ class SensAIEvent:
     """Whether `message` is an answer, in markdown."""
     question: bool = False
     """Whether `message` is the question that was asked, as typed (plain text)."""
+    sent: int | None = None
+    """When a question or an answer was said, in milliseconds since the epoch."""
+    model: str = ""
+    """The model an answer came from."""
+    stopped: bool = False
+    """Whether an answer was stopped before it was whole."""
+
+
+@dataclass(frozen=True)
+class SensAIReadEvent:
+    """The open chat was spoken in elsewhere, so its pane shows these messages in place of what it had."""
+
+    messages: tuple[SensAIEvent, ...]
+    """The saved chat from the earliest message the pane showed, oldest first."""
 
 
 @dataclass(frozen=True)
@@ -693,6 +730,7 @@ ControllerEvent = (
     | ExitEvent
     | ShowPaneEvent
     | SensAIEvent
+    | SensAIReadEvent
     | SensAIClearedEvent
     | SensAIContextEvent
     | SensAIStreamEvent
@@ -773,6 +811,21 @@ def _discard(event: ControllerEvent) -> None:
     pass
 
 
+def _said(message: dict[str, Any]) -> SensAIEvent:
+    """A saved chat's message, as SensAI's pane shows it."""
+    content = str(message.get("content", ""))
+    sent = message.get("ts")
+    if message.get("role") == "user":
+        return SensAIEvent(content, question=True, sent=sent)
+    return SensAIEvent(
+        content,
+        markdown=True,
+        sent=sent,
+        model=str(message.get("model") or ""),
+        stopped=bool(message.get("stopped")),
+    )
+
+
 def connection_lines(info: ConnectionInfo) -> list[str]:
     """How to reach a browser viewer, as rich markup lines for the log: where to open it, how to forward its port from another machine, and the standing warning."""
     lines = [
@@ -828,6 +881,16 @@ class ReloadedController:
     _sensai_history: "list[ModelMessage]" = field(
         default_factory=list, init=False, repr=False
     )
+    _sensai_chat: str | None = field(default=None, init=False, repr=False)
+    """The id of the saved chat the conversation is, or None until something is said in a new one."""
+    _sensai_number: int = field(default=0, init=False, repr=False)
+    """The number of the saved chat's last message that the conversation has. Another one means it was spoken in elsewhere."""
+    _sensai_listed: list[str] = field(default_factory=list, init=False, repr=False)
+    """The ids `sensai chats` listed, in its order, which `sensai open` counts by."""
+    _sensai_first: int = field(default=0, init=False, repr=False)
+    """The number of the saved chat's earliest message that SensAI's pane shows, or 0 for none."""
+    _sensai_last: int = field(default=0, init=False, repr=False)
+    """The number of the saved chat's latest message that SensAI's pane shows. The chat going past it means it was spoken in elsewhere."""
 
     def __post_init__(self) -> None:
         """Sets the command an empty line repeats."""
@@ -1045,7 +1108,15 @@ class ReloadedController:
             ),
             ("sensai", "Show the SensAI pane in place of the log"),
             ("sensai compact", "Summarize the conversation with SensAI so far"),
-            ("sensai clear", "Start a new conversation with SensAI"),
+            (
+                "sensai clear",
+                "Start a new conversation with SensAI. The one you leave stays saved",
+            ),
+            (
+                "sensai chats",
+                "List the latest saved chats, those from the Dojo among them",
+            ),
+            ("sensai open <number>", "Go on with one of the listed chats"),
             (
                 "sensai stop",
                 "Stop SensAI while it works. The stop key does too while its pane shows",
@@ -1075,12 +1146,17 @@ class ReloadedController:
                 return "Shows SensAI's pane."
             if question.lower() == "stop":
                 return "Stops SensAI." if self.sensai_busy else "SensAI is not working."
+            words = question.lower().split()
+            if words in (["chats"], ["open"]):
+                return "Lists the saved chats."
             if self.sensai_busy:
                 return "SensAI is still on the last question."
             if question.lower() == "clear":
                 return "Starts a new conversation."
             if question.lower() == "compact":
                 return "Summarizes the conversation so far."
+            if len(words) == 2 and words[0] == "open" and words[1].isdecimal():
+                return "Opens that saved chat."
             return "Asks SensAI. It answers from the docs."
         if raw == "log":
             return "Shows the log."
@@ -1613,6 +1689,7 @@ class ReloadedController:
             self._emit(SensAIBusyEvent(True))
             try:
                 job(stop)
+                self._show_said_elsewhere()
             finally:
                 self._emit(SensAIBusyEvent(False))
 
@@ -1634,35 +1711,272 @@ class ReloadedController:
     def ask_sensai(self, question: str) -> None:
         """Shows SensAI's pane and puts `question` to SensAI on a thread of its own, with the conversation so far. One question is answered at a time, and a run can go on meanwhile.
 
-        No question only shows the pane, `stop` stops what SensAI is working on, `compact` summarizes the conversation so far and `clear` starts a new one.
+        No question only shows the pane, `stop` stops what SensAI is working on, `compact` summarizes the conversation so far, `clear` starts a new one, `chats` lists the saved ones and `open <number>` goes on with one of those.
         """
         self._emit(ShowPaneEvent("sensai"))
-        if not question:
-            return
-        if question.lower() == "stop":
-            self.stop_sensai()
-            return
-        if question.lower() == "clear":
-            self._clear_sensai()
-            return
-        if question.lower() == "compact":
-            self._compact_sensai()
-            return
+        match question.lower().split():
+            case []:
+                return
+            case ["stop"]:
+                self.stop_sensai()
+                return
+            case ["clear"]:
+                self._clear_sensai()
+                return
+            case ["compact"]:
+                self._compact_sensai()
+                return
+            case ["chats"] | ["open"]:
+                self._list_sensai_chats()
+                return
+            case ["open", number] if number.isdecimal():
+                self._open_sensai_number(int(number))
+                return
         with self._lock:
             busy = self.sensai_busy
             if not busy:
-                history = list(self._sensai_history)
-                self._start_sensai(
-                    lambda stop: self._sensai_job(question, history, stop)
-                )
+                self._start_sensai(lambda stop: self._sensai_job(question, stop))
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
+
+    def sensai_chat_choices(self) -> tuple[tuple[tuple[str, str], ...], str]:
+        """What SensAI's chat picker offers, as (label, id) pairs with a new chat first, and the id of the chat the conversation is. A new chat's id is empty.
+
+        Returns:
+            The choices and the chosen id.
+
+        """
+        try:
+            chats = chat_store.page().chats
+        except OSError:
+            chats = []
+        with self._lock:
+            chosen = self._sensai_chat or ""
+        choices: list[tuple[str, str]] = [("New chat", "")]
+        for chat in chats:
+            job = f"  ({Path(chat.job).name})" if chat.job else ""
+            label = f"{time_ago(chat.updated):<8}  {_shortened(chat.title)}{job}"
+            choices.append((label, chat.id))
+        if chosen and all(chat.id != chosen for chat in chats):
+            # older than the ones listed, or deleted since
+            try:
+                found = chat_store.get(chosen)
+            except chat_store.DamagedChat:
+                found = None
+            label = _shortened(found.title) if found else "Current chat"
+            choices.append((label, chosen))
+        return tuple(choices), chosen
+
+    def sensai_chat_title(self, chat_id: str) -> str:
+        """A saved chat's whole title, or an empty one when it cannot be read."""
+        try:
+            chat = chat_store.get(chat_id)
+        except (OSError, chat_store.DamagedChat):
+            return ""
+        return chat.title if chat else ""
+
+    def rename_sensai_chat(self, chat_id: str, title: str) -> None:
+        """Gives a saved chat the user's own title, which the Dojo shows too."""
+        try:
+            found = chat_store.rename(chat_id, title)
+        except OSError as exc:
+            self._say(
+                f"[bold red]Could not rename that chat:[/bold red] {escape(str(exc))}"
+            )
+            return
+        if not found:
+            self._say("[dim]That chat is no longer there.[/dim]")
+
+    def _latest_chats(self) -> chat_store.ChatPage:
+        """The latest saved chats, which become the ones `sensai open` counts by."""
+        page = chat_store.page(limit=_CHATS_LISTED)
+        with self._lock:
+            self._sensai_listed = [chat.id for chat in page.chats]
+        return page
+
+    def _list_sensai_chats(self) -> None:
+        try:
+            page = self._latest_chats()
+        except OSError as exc:
+            self._say(
+                f"[bold red]Could not read the saved chats:[/bold red] {escape(str(exc))}"
+            )
+            return
+        if not page.chats:
+            self._say("[dim]No saved chats yet.[/dim]")
+            return
+        self._say("[bold]Saved chats[/bold]")
+        for number, chat in enumerate(page.chats, 1):
+            here = " [green](open)[/green]" if chat.id == self._sensai_chat else ""
+            job = f" [dim]({escape(Path(chat.job).name)})[/dim]" if chat.job else ""
+            self._say(
+                f"  [bold]{number:>2}[/bold]  [dim]{time_ago(chat.updated):<8}[/dim]  {escape(chat.title)}{job}{here}"
+            )
+        older = " Older ones are in the Dojo's history." if page.older else ""
+        self._say(
+            f"[dim]Type [bold]sensai open <number>[/bold] to go on with one.{older}[/dim]"
+        )
+
+    def _open_sensai_number(self, number: int) -> None:
+        """Opens the chat of that number in what `sensai chats` listed."""
+        try:
+            if not self._sensai_listed:
+                self._latest_chats()
+        except OSError:
+            self._say("[bold red]Could not read the saved chats.[/bold red]")
+            return
+        if not 1 <= number <= len(self._sensai_listed):
+            self._say(
+                f"[dim]There is no chat {number}. [bold]sensai chats[/bold] lists them.[/dim]"
+            )
+            return
+        self.open_sensai_chat(self._sensai_listed[number - 1])
+
+    def open_sensai_chat(self, chat_id: str) -> None:
+        """Shows the latest of a saved chat in SensAI's pane and goes on from it."""
+        if self.sensai_busy:
+            self._say(
+                "[dim]SensAI is still answering. Open a chat once the answer is in.[/dim]"
+            )
+            return
+        try:
+            chat = chat_store.get(chat_id)
+        except (OSError, chat_store.DamagedChat):
+            self._say("[bold red]That chat's file could not be read.[/bold red]")
+            return
+        if chat is None:
+            self._say("[dim]That chat was deleted.[/dim]")
+            return
+        with self._lock:
+            # no number is 0, so the next question reads the conversation
+            self._sensai_chat, self._sensai_number = chat_id, 0
+            self._sensai_history.clear()
+            self._sensai_first = chat.messages[0]["number"] if chat.messages else 0
+            self._sensai_last = chat.messages[-1]["number"] if chat.messages else 0
+        self._emit(SensAIClearedEvent())
+        for message in chat.messages:
+            self._emit(_said(message))
+        self._show_saved_context(chat)
+
+    def _show_saved_context(self, chat: chat_store.Chat) -> None:
+        usage = chat.context_usage or {}
+        fraction = usage.get("fraction")
+        self._emit(SensAIContextEvent(fraction, bool(usage.get("estimated"))))
+
+    def refresh_sensai_chat(self) -> None:
+        """Takes into SensAI's pane what was said elsewhere in the open chat, such as in the Dojo. While SensAI works this is left to the end of its work."""
+        if not self.sensai_busy:
+            self._show_said_elsewhere()
+
+    def _show_said_elsewhere(self) -> None:
+        """Reads the open chat from the earliest message shown, as the Dojo does, and has the pane show that once the chat has gone past what it shows."""
+        with self._lock:
+            chat_id, first, last = (
+                self._sensai_chat,
+                self._sensai_first,
+                self._sensai_last,
+            )
+        if chat_id is None or not first:
+            return
+        try:
+            chat = chat_store.get(chat_id, since=first)
+        except (OSError, chat_store.DamagedChat):
+            return
+        if chat is None or not chat.messages or chat.messages[-1]["number"] == last:
+            return
+        with self._lock:
+            # another chat, or earlier messages, may have come meanwhile
+            if self._sensai_chat != chat_id or self._sensai_first != first:
+                return
+            self._sensai_last = chat.messages[-1]["number"]
+        self._emit(SensAIReadEvent(tuple(_said(m) for m in chat.messages)))
+        self._show_saved_context(chat)
+
+    def older_sensai_messages(self) -> "list[SensAIEvent]":
+        """The page of the open chat's messages before the earliest one shown, for the pane to put above them.
+
+        Returns:
+            The messages, oldest first, and none when there are no more.
+
+        """
+        with self._lock:
+            chat_id, before = self._sensai_chat, self._sensai_first
+        if chat_id is None or before <= 1:
+            return []
+        try:
+            chat = chat_store.get(chat_id, before=before)
+        except (OSError, chat_store.DamagedChat):
+            return []
+        messages = chat.messages if chat else []
+        with self._lock:
+            # another chat may have been opened meanwhile
+            if self._sensai_chat != chat_id or self._sensai_first != before:
+                return []
+            if messages:
+                self._sensai_first = messages[0]["number"]
+        return [_said(message) for message in messages]
+
+    def _sensai_catch_up(self) -> "list[ModelMessage]":
+        """The conversation to go on from, read from the saved chat again when it was spoken in elsewhere, such as in the Dojo.
+
+        Returns:
+            The conversation.
+
+        Raises:
+            DamagedChat: the saved chat cannot be read.
+
+        """
+        from . import sensai
+
+        with self._lock:
+            chat_id, number = self._sensai_chat, self._sensai_number
+            history = list(self._sensai_history)
+        chat = chat_store.get(chat_id) if chat_id else None
+        if chat and chat.messages and chat.messages[-1]["number"] != number:
+            history = sensai.history_of(chat)
+            with self._lock:
+                self._sensai_history = list(history)
+                self._sensai_number = chat.messages[-1]["number"]
+        return history
+
+    def _sensai_save(self, question: str, asked: int, reply: dict[str, Any]) -> None:
+        """Adds a question and its reply to the saved chat, starting one for a new conversation. One that cannot be saved still goes on."""
+        with self._lock:
+            chat_id = self._sensai_chat = self._sensai_chat or uuid4().hex
+        title = chat_store.title_of(question)
+        try:
+            asked_number = chat_store.append(
+                chat_id,
+                {"role": "user", "content": question, "ts": asked},
+                title=title,
+            )
+            number = chat_store.append(
+                chat_id,
+                {"role": "assistant", "ts": chat_store.now_ms(), **reply},
+                title=title,
+            )
+        except (OSError, chat_store.DamagedChat):
+            logger.warning(
+                "SensAI could not save a chat", exc_info=True, extra={"file_only": True}
+            )
+            self._say(
+                "[dim]This could not be saved, so it is only kept until Reloaded closes.[/dim]"
+            )
+            return
+        with self._lock:
+            self._sensai_number = number or 0
+            # left behind when something came between, so that the chat is read again
+            if asked_number == self._sensai_last + 1:
+                self._sensai_first = self._sensai_first or asked_number
+                self._sensai_last = number or 0
 
     def _clear_sensai(self) -> None:
         with self._lock:
             busy = self.sensai_busy
             if not busy:
                 self._sensai_history.clear()
+                self._sensai_chat, self._sensai_number = None, 0
+                self._sensai_first = self._sensai_last = 0
         if busy:
             self._say(
                 "[dim]SensAI is still answering. Start over once the answer is in.[/dim]"
@@ -1674,17 +1988,15 @@ class ReloadedController:
     def _compact_sensai(self) -> None:
         with self._lock:
             busy = self.sensai_busy
-            history = list(self._sensai_history)
-            if not busy and history:
-                self._start_sensai(lambda stop: self._compact_job(history, stop))
+            empty = not self._sensai_history and self._sensai_chat is None
+            if not busy and not empty:
+                self._start_sensai(self._compact_job)
         if busy:
             self._say("[dim]SensAI is still answering the last question.[/dim]")
-        elif not history:
+        elif empty:
             self._say("[dim]Nothing to summarize yet.[/dim]")
 
-    def _compact_job(
-        self, history: "list[ModelMessage]", stop: threading.Event
-    ) -> None:
+    def _compact_job(self, stop: threading.Event) -> None:
         self._say("[dim]Summarizing the conversation...[/dim]")
         try:
             from . import sensai
@@ -1692,12 +2004,16 @@ class ReloadedController:
             self._say(_SENSAI_MISSING)
             return
         try:
+            history = self._sensai_catch_up()
             compacted = sensai.compact(history, stop=stop)
         except sensai.Stopped:
             self._say("[dim]Stopped summarizing. The conversation is as it was.[/dim]")
             return
         except sensai.NoAnswer as exc:
             self._say(f"[bold red]SensAI:[/bold red] {escape(str(exc))}")
+            return
+        except chat_store.DamagedChat:
+            self._say(_DAMAGED_CHAT)
             return
         except Exception as exc:
             # a thread that dies prints its traceback over the terminal UI
@@ -1711,16 +2027,34 @@ class ReloadedController:
             return
         with self._lock:
             self._sensai_history = compacted.history
+        self._sensai_keep(compacted.history, compacted.context)
         self._say(
             "[dim]Summarized the conversation so far. SensAI goes on from the summary.[/dim]"
         )
         context = compacted.context
         self._emit(SensAIContextEvent(context.fraction, not context.known_window))
 
-    def _sensai_job(
-        self, question: str, history: "list[ModelMessage]", stop: threading.Event
+    def _sensai_keep(
+        self, history: "list[ModelMessage]", context: "ContextGauge"
     ) -> None:
-        self._emit(SensAIEvent(question, question=True))
+        """Saves what the saved chat is continued from, for the Dojo as much as for here."""
+        # needs the `sensai` extra, which a conversation to keep means is there
+        from mujoco_mojo.utils.sensai.history import keep
+
+        if self._sensai_chat is None:
+            return
+        try:
+            keep(self._sensai_chat, history, context)
+        except (OSError, chat_store.DamagedChat):
+            logger.warning(
+                "SensAI could not save a chat", exc_info=True, extra={"file_only": True}
+            )
+
+    def _sensai_job(self, question: str, stop: threading.Event) -> None:
+        asked = chat_store.now_ms()
+        # so the question goes under what was said before it
+        self._show_said_elsewhere()
+        self._emit(SensAIEvent(question, question=True, sent=asked))
         self._say("[dim]Asking SensAI...[/dim]")
         try:
             # pydantic-ai is the optional `sensai` extra, and importing it here keeps it out of Reloaded's start
@@ -1731,40 +2065,65 @@ class ReloadedController:
         answer = None
         failure = "[bold red]SensAI failed.[/bold red]"
         written = ""
+        # what the saved chat gets in place of an answer, or None to save nothing
+        reply: dict[str, Any] | None = None
         try:
             answer = sensai.ask(
                 question,
-                history,
+                self._sensai_catch_up(),
                 on_text=lambda text: self._emit(SensAIStreamEvent(text)),
                 on_progress=lambda label: self._emit(SensAIProgressEvent(label)),
                 stop=stop,
             )
         except sensai.Stopped as exc:
             written, failure = exc.written, "[dim]Stopped.[/dim]"
+            reply = {
+                "content": written or "Stopped before there was an answer.",
+                "stopped": True,
+            }
+        except sensai.NotReady as exc:
+            failure = f"[bold red]SensAI:[/bold red] {escape(str(exc))}"
         except sensai.NoAnswer as exc:
             failure = f"[bold red]SensAI:[/bold red] {escape(str(exc))}"
+            reply = {"content": str(exc), "error": True}
+        except chat_store.DamagedChat:
+            failure = _DAMAGED_CHAT
         except Exception as exc:
             # a thread that dies prints its traceback over the terminal UI
             logger.exception(exc)
             failure = f"[bold red]SensAI failed:[/bold red] {escape(str(exc))}"
+            reply = {"content": f"SensAI failed: {exc}", "error": True}
         # what was shown as it came gives way to the answer, or to why there is none
         self._emit(SensAIStreamEvent(None))
         if answer is None:
+            if reply is not None:
+                self._sensai_save(question, asked, reply)
             if written:
                 # part of an answer that was being read stays after it is stopped
-                self._say("[bold]SensAI[/bold]")
-                self._emit(SensAIEvent(written, markdown=True))
+                self._emit(
+                    SensAIEvent(written, markdown=True, sent=chat_store.now_ms())
+                )
             self._say(failure)
             return
         with self._lock:
             self._sensai_history = answer.history
+        reply = {"content": answer.text}
+        if answer.model:
+            reply["model"] = answer.model
+        self._sensai_save(question, asked, reply)
+        self._sensai_keep(answer.history, answer.context)
         if answer.compacted:
             self._say(
                 "[dim]The conversation had grown long, so SensAI summarized its earlier part.[/dim]"
             )
-        model = f" [dim]({escape(answer.model)})[/dim]" if answer.model else ""
-        self._say(f"[bold]SensAI[/bold]{model}")
-        self._emit(SensAIEvent(answer.text, markdown=True))
+        self._emit(
+            SensAIEvent(
+                answer.text,
+                markdown=True,
+                sent=chat_store.now_ms(),
+                model=answer.model or "",
+            )
+        )
         context = answer.context
         self._emit(SensAIContextEvent(context.fraction, not context.known_window))
 

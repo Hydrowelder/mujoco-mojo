@@ -120,7 +120,7 @@ def test_a_dojo_message_leaves_no_stream_open(
 
     # each request has a loop of its own here, which closes what is still open as it shuts down
     response = TestClient(app, client=("127.0.0.1", 50000)).post(
-        "/sensai/chat", json={"message": "hello", "all_columns": []}
+        "/sensai/chat", json={"chat_id": "t1", "message": "hello", "all_columns": []}
     )
 
     assert f"event: {event}" in response.text

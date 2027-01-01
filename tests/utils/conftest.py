@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from mujoco_mojo.typing import SearchModel
 from mujoco_mojo.utils import changelog
 from mujoco_mojo.utils.layers.cli import cli_app
+from mujoco_mojo.utils import chat_store
 from mujoco_mojo.utils.layers.reloaded.backends import studio_available
 from mujoco_mojo.utils.sensai.tools import semantic_search
 
@@ -40,6 +41,16 @@ def isolated_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterato
     root.handlers[:] = handlers
     root.setLevel(level)
     root.propagate = propagate
+
+
+@pytest.fixture(autouse=True)
+def own_chats_folder(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Keeps SensAI's saved chats out of the user's data folder, which a test of the chat routes would otherwise write to. It is not in `tmp_path`, which some tests list."""
+    folder = tmp_path_factory.mktemp("chats") / "sensai"
+    monkeypatch.setattr(chat_store, "SENSAI_DIR", folder)
+    return folder
 
 
 @pytest.fixture(autouse=True)

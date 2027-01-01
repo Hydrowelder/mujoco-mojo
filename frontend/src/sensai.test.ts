@@ -25,7 +25,6 @@ import {
   ACTIVE_TAB_KEY,
   OPEN_KEY,
   PINNED_KEY,
-  STORAGE_KEY,
   TABS_KEY,
   loadSensAITabs,
   saveSensAITabs,
@@ -79,6 +78,7 @@ type SensAI = {
   local: boolean;
   history: Array<{ id: string }>;
   toggleHistory(): Promise<void>;
+  moreHistory(): Promise<void>;
   reopen(id: string): Promise<void>;
   forget(id: string): Promise<void>;
   messages: SensAIMessage[];
@@ -114,6 +114,27 @@ beforeAll(async () => {
   make = (window as unknown as { sensai: () => SensAI }).sensai;
 });
 
+// a chat as the stand-in Dojo keeps it
+interface Kept {
+  title: string;
+  autoTitled: boolean;
+  messages: SensAIMessage[];
+  contextUsage?: object;
+  job?: string;
+}
+
+// the Dojo's chats, which it writes itself: a question as it arrives, and the reply as it ends
+let chats: Map<string, Kept>;
+
+// adds a message to a kept chat, and gives its number
+function keep(id: string, message: SensAIMessage): number {
+  const chat = chats.get(id);
+  if (!chat) return 0;
+  const number = chat.messages.length + 1;
+  chat.messages.push({ ...message, number });
+  return number;
+}
+
 // what a request to the server sees: its body, its abort signal, and the
 // stream the test writes the reply into whenever it chooses, so it decides
 // when each request finishes
@@ -121,30 +142,53 @@ class Reply {
   readonly stream: ReadableStream<Uint8Array>;
   private controller!: ReadableStreamDefaultController<Uint8Array>;
   private readonly encoder = new TextEncoder();
+  private readonly save: (reply: SensAIMessage) => void;
+  private written = "";
+  private saved = false;
   closed = false;
 
-  constructor(signal: AbortSignal | undefined) {
+  constructor(signal: AbortSignal | undefined, question: number, save: (reply: SensAIMessage) => void) {
+    this.save = save;
     this.stream = new ReadableStream<Uint8Array>({
       start: (controller) => {
         this.controller = controller;
       },
     });
+    this.event("accepted", { number: question });
     signal?.addEventListener("abort", () => {
       this.closed = true;
+      this.keepReply(this.written || "Stopped before there was an answer.", { stopped: true });
       this.controller.error(new DOMException("aborted", "AbortError"));
     });
   }
 
+  private keepReply(content: string, extra: Partial<SensAIMessage> = {}): void {
+    if (this.saved) return;
+    this.saved = true;
+    this.save({ role: "assistant", content, ts: 1, ...extra });
+  }
+
   // one event of the server's stream
   event(type: string, payload: object): void {
+    const { delta, detail } = payload as { delta?: string; detail?: string };
+    if (type === "text_delta") this.written += delta ?? "";
+    if (type === "error") this.keepReply(detail ?? "", { error: true });
     this.controller.enqueue(this.encoder.encode(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`));
   }
 
   // the answer, and the end of the stream
   answer(message: string, extra: object = {}): void {
+    const { lab_moves } = extra as Pick<SensAIMessage, "lab_moves">;
+    this.keepReply(message, lab_moves ? { lab_moves: structuredClone(lab_moves) } : {});
     this.event("result", { message, plot_config_update: null, routed_to: "general", model: "test-model", ...extra });
     this.closed = true;
     this.controller.close();
+  }
+
+  // the connection going partway through
+  drop(): void {
+    this.closed = true;
+    this.controller.error(new TypeError("network down"));
   }
 
   // the end of the stream with no result, as after an error event
@@ -156,8 +200,9 @@ class Reply {
 
 interface Call {
   body: {
+    chat_id: string;
+    title: string | null;
     message: string;
-    message_history: Array<{ role: string; content: string }>;
     current_plot_config_json: string | null;
     versus: VersusState | null;
   };
@@ -169,9 +214,60 @@ let calls: Call[];
 let failNextRequest: boolean;
 // what /sensai/compact is asked to summarize, and what it answers; a test that leaves
 // `compactAnswer` unset holds the request until it calls `release`
-let compactCalls: Array<{ message_history: Array<{ role: string; content: string }> }>;
-let compactAnswer: object | undefined;
+let compactCalls: Array<{ chat_id: string }>;
+let compactAnswer: { note: string; compacted: boolean; context: object | null } | undefined;
 let releaseCompact: (() => void) | undefined;
+
+const answered = (body: unknown, status = 200) =>
+  Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
+
+// how many chats the stand-in lists at a time, fewer than the server does
+const HISTORY_PAGE = 3;
+// and how many messages of a chat a read gives
+const MESSAGE_PAGE = 4;
+
+// the messages a read of a chat asks for, and whether there are any before them
+function messagesRead(kept: SensAIMessage[], params: URLSearchParams) {
+  const numbered = kept.map((m, i) => ({ ...m, number: m.number ?? i + 1 }));
+  const before = Number(params.get("before") ?? Infinity);
+  const since = params.get("since");
+  const upTo = numbered.filter((m) => m.number < before);
+  let start = since === null ? Math.max(0, upTo.length - MESSAGE_PAGE) : upTo.filter((m) => m.number < Number(since)).length;
+  while (since === null && start > 0 && upTo[start]?.role !== "user") start--;
+  return { messages: upTo.slice(start), older: start > 0 };
+}
+
+// the Dojo's routes for the chats it keeps (routers/sensai_chats.py)
+function chatRoute(url: string, init?: RequestInit) {
+  const [path, query] = url.split("?");
+  const [, , , id, action] = path!.split("/");
+  const sent = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+  if (!id) {
+    const all = [...chats].map(([key, c]) => ({ id: key, title: c.title, job: c.job ?? "", updated: 1, messages: c.messages.length }));
+    // the server's pages, where "older" is the place to go on from
+    const from = Number(new URLSearchParams(query).get("before") ?? 0);
+    const end = from + HISTORY_PAGE;
+    return answered({ chats: all.slice(from, end), older: end < all.length ? String(end) : null });
+  }
+  if (init?.method === "DELETE") {
+    chats.delete(id);
+    return answered(null, 204);
+  }
+  const chat = chats.get(id);
+  if (!chat) return answered({ detail: "No such chat." }, 404);
+  if (init?.method === "PATCH") {
+    chat.title = sent["title"] as string;
+    chat.autoTitled = false;
+  } else if (action === "marks") {
+    const { number, lab_update, moves_done } = sent as { number: number; lab_update?: never; moves_done?: number[] };
+    const message = chat.messages[number - 1]!;
+    if (lab_update) message.lab_update = lab_update;
+    if (moves_done) message.lab_moves = message.lab_moves?.map((move, i) => (moves_done.includes(i) ? { ...move, done: true } : move));
+  } else {
+    return answered(structuredClone({ ...chat, ...messagesRead(chat.messages, new URLSearchParams(query)) }));
+  }
+  return answered(null, 204);
+}
 
 // the dojo store the component reaches through Alpine, with a copy the tests can watch
 const store = {
@@ -184,6 +280,7 @@ const store = {
 
 beforeEach(() => {
   localStorage.clear();
+  chats = new Map();
   calls = [];
   failNextRequest = false;
   compactCalls = [];
@@ -195,13 +292,18 @@ beforeEach(() => {
     if (url === "/sensai/config") {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ enabled: true }) });
     }
+    if (url.startsWith("/sensai/chats")) return chatRoute(url, init);
+    const body = typeof init?.body === "string" ? init.body : "{}";
     if (url === "/sensai/compact") {
-      compactCalls.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as (typeof compactCalls)[number]);
-      const answered = compactAnswer;
-      if (answered) return Promise.resolve({ ok: true, json: () => Promise.resolve(answered) });
+      const asked = JSON.parse(body) as (typeof compactCalls)[number];
+      compactCalls.push(asked);
+      const done = (reply: NonNullable<typeof compactAnswer>) => {
+        keep(asked.chat_id, { role: "assistant", content: reply.note, ts: 1 });
+        return { ok: true, json: () => Promise.resolve(reply) };
+      };
+      if (compactAnswer) return Promise.resolve(done(compactAnswer));
       return new Promise((resolve) => {
-        releaseCompact = () =>
-          resolve({ ok: true, json: () => Promise.resolve({ compacted: false, conversation: [], context: null }) });
+        releaseCompact = () => resolve(done({ compacted: false, note: "Nothing to summarize yet.", context: null }));
       });
     }
     if (failNextRequest) {
@@ -209,9 +311,16 @@ beforeEach(() => {
       return Promise.reject(new TypeError("network down"));
     }
     const signal = init?.signal ?? undefined;
-    const reply = new Reply(signal);
-    const body = typeof init?.body === "string" ? init.body : "{}";
-    calls.push({ body: JSON.parse(body) as Call["body"], signal, reply });
+    const request = JSON.parse(body) as Call["body"];
+    const id = request.chat_id;
+    if (!chats.has(id)) {
+      const title = request.title ?? titleFromMessage(request.message);
+      chats.set(id, { title, autoTitled: request.title === null, messages: [] });
+    }
+    chats.get(id)!.job = "/job";
+    const question = keep(id, { role: "user", content: request.message, ts: 1 });
+    const reply = new Reply(signal, question, (message) => void keep(id, message));
+    calls.push({ body: request, signal, reply });
     return Promise.resolve({ ok: true, body: reply.stream });
   });
 });
@@ -444,15 +553,6 @@ describe("the chats", () => {
     expect(s.messages).toEqual([]);
   });
 
-  it("take the history from before tabs as the first chat, once", async () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ role: "user", content: "old", ts: 3 }]));
-    const s = await boot();
-
-    expect(first(s).messages).toEqual([{ role: "user", content: "old", ts: 3 }]);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(loadSensAITabs().tabs[0]!.messages).toHaveLength(1);
-  });
-
   it("open a new empty chat and show it", async () => {
     const s = await boot();
     s.newTab();
@@ -573,14 +673,17 @@ describe("the chats", () => {
 
   it("are saved, with which one is open, and come back the same", async () => {
     const s = await boot();
-    first(s).messages = [{ role: "user", content: "kept", ts: 1 }];
+    const sent = ask(s, "kept");
+    await settle();
+    calls[0]!.reply.answer("yes");
+    await sent;
     s.newTab();
     s.renameTab(second(s).id, "Second");
 
     const next = await boot();
 
-    expect(next.tabs.map((t) => t.title)).toEqual(["Chat 1", "Second"]);
-    expect(next.tabs[0]!.messages[0]!.content).toBe("kept");
+    expect(next.tabs.map((t) => t.title)).toEqual(["kept", "Second"]);
+    expect(next.tabs[0]!.messages.map((m) => m.content)).toEqual(["kept", "yes"]);
     expect(next.activeId).toBe(next.tabs[1]!.id);
     expect(localStorage.getItem(ACTIVE_TAB_KEY)).toBe(next.activeId);
     expect(localStorage.getItem(TABS_KEY)).not.toBeNull();
@@ -640,27 +743,61 @@ describe("a request", () => {
     expect(first(s).messages[1]).toMatchObject({ model: "test-model", routed_to: "general" });
   });
 
-  it("carries only its own chat's earlier messages as context", async () => {
+  it("sends the chat's id and the question, and none of what was said before", async () => {
     const s = await boot();
-    first(s).messages = [
-      { role: "user", content: "earlier question", ts: 1 },
-      { role: "assistant", content: "earlier answer", ts: 2 },
-    ];
     s.newTab();
-    second(s).messages = [
-      { role: "user", content: "other chat question", ts: 1 },
-      { role: "assistant", content: "other chat answer", ts: 2 },
-    ];
-    // saved, as the app saves a chat whenever it changes, since a send reads the saved chats first
-    saveSensAITabs(s.tabs, s.activeId);
 
     const sent = ask(s, "new question");
     await settle();
     calls[0]!.reply.answer("ok");
     await sent;
 
-    expect(calls[0]!.body.message).toBe("new question");
-    expect(calls[0]!.body.message_history.map((m) => m.content)).toEqual(["other chat question", "other chat answer"]);
+    expect(calls[0]!.body).toMatchObject({ chat_id: second(s).id, message: "new question", title: null });
+    expect(calls[0]!.body).not.toHaveProperty("message_history");
+    expect(second(s).messages.map((m) => m.number)).toEqual([1, 2]);
+  });
+
+  it("sends a title typed before anything was said, for the Dojo to keep", async () => {
+    const s = await boot();
+    s.renameTab(first(s).id, "My bumper");
+
+    const sent = ask(s, "question");
+    await settle();
+    calls[0]!.reply.answer("ok");
+    await sent;
+
+    expect(calls[0]!.body.title).toBe("My bumper");
+    expect(chats.get(first(s).id)).toMatchObject({ title: "My bumper", autoTitled: false });
+  });
+
+  it("tells the Dojo a new name once it has the chat", async () => {
+    const s = await boot();
+    const sent = ask(s, "question");
+    await settle();
+    calls[0]!.reply.answer("ok");
+    await sent;
+
+    s.renameTab(first(s).id, "Renamed");
+    await settle();
+
+    expect(chats.get(first(s).id)!.title).toBe("Renamed");
+  });
+
+  it("puts the question back in the box when the server does not take it, and says why", async () => {
+    const s = await boot();
+    const dojo = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/sensai/chat" ? answered({ detail: "SensAI is already answering in this chat." }, 409) : dojo(url, init),
+    );
+    store.toast.mockClear();
+
+    await ask(s, "question");
+
+    expect(first(s).messages).toEqual([]);
+    expect(first(s).title).toBe("Chat 1");
+    expect(s.input).toBe("question");
+    expect(store.toast).toHaveBeenCalledWith("SensAI is already answering in this chat.", "error");
+    expect(chats.size).toBe(0);
   });
 
   it("is answered in the chat that sent it even after the user went to another one", async () => {
@@ -714,9 +851,10 @@ describe("a request", () => {
 
   it("is reported in the chat that sent it when the network fails, whichever is open", async () => {
     const s = await boot();
-    failNextRequest = true;
     const sent = ask(s, "question one");
+    await settle();
     s.newTab();
+    calls[0]!.reply.drop();
     await sent;
 
     expect(first(s).messages.map((m) => [m.role, m.content, m.error ?? false])).toEqual([
@@ -724,6 +862,19 @@ describe("a request", () => {
       ["assistant", "Network error. Please try again.", true],
     ]);
     expect(second(s).messages).toEqual([]);
+  });
+
+  it("keeps the question for its own chat's box when it never reached the server", async () => {
+    const s = await boot();
+    failNextRequest = true;
+    const sent = ask(s, "question one");
+    s.newTab();
+    await sent;
+
+    expect(first(s).messages).toEqual([]);
+    expect(first(s).draft).toBe("question one");
+    expect(second(s).messages).toEqual([]);
+    expect(s.input).toBe("");
   });
 
   it("is an error in the chat when the server says so", async () => {
@@ -1049,7 +1200,7 @@ describe("stopping SensAI", () => {
     expect(first(s).messages[1]!.error).toBeUndefined();
     expect(first(s).messages[1]!.tool_calls?.map((c) => c.status)).toEqual(["failed"]);
     expect(s.isBusy(first(s).id)).toBe(false);
-    expect(loadSensAITabs().tabs[0]!.messages).toHaveLength(2);
+    expect(chats.get(first(s).id)!.messages[1]).toMatchObject({ content: "Half an", stopped: true });
   });
 
   it("lets the chat waiting behind it have its turn", async () => {
@@ -1074,16 +1225,34 @@ describe("stopping SensAI", () => {
     const one = ask(s, "first");
     await settle();
     s.newTab();
+    const { title } = second(s);
     const two = ask(s, "second");
 
     s.stop();
     expect(s.isQueued(second(s).id)).toBe(false);
-    expect(second(s).messages[1]).toMatchObject({ stopped: true, content: "Stopped before there was an answer." });
+    // it never reached the Dojo, so it goes back in the box
+    expect(second(s).messages).toEqual([]);
+    expect(second(s).title).toBe(title);
+    expect(s.input).toBe("second");
 
     calls[0]!.reply.answer("one");
     await Promise.all([one, two]);
     expect(calls).toHaveLength(1);
+    expect(chats.size).toBe(1);
     expect(first(s).messages.map((m) => m.content)).toEqual(["first", "one"]);
+  });
+
+  it("keeps a question still waiting its turn with what is unsent, when the page is left", async () => {
+    const s = await boot();
+    void ask(s, "first");
+    await settle();
+    s.newTab();
+    void ask(s, "second");
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(loadSensAITabs().tabs[1]!.draft).toBe("second");
+    expect(s.queue).toEqual([]);
   });
 
   it("does nothing in an idle chat", async () => {
@@ -1096,8 +1265,10 @@ describe("stopping SensAI", () => {
 
   it("drops a summary, and the chat keeps its conversation", async () => {
     const s = await boot();
-    first(s).messages = [{ role: "user", content: "earlier", ts: 1 }];
-    saveSensAITabs(s.tabs, s.activeId);
+    const sent = ask(s, "earlier");
+    await settle();
+    calls[0]!.reply.answer("yes");
+    await sent;
     vi.stubGlobal(
       "fetch",
       (_url: string, init: RequestInit) =>
@@ -1334,7 +1505,8 @@ describe("a lab from a reply", () => {
 
       expect(mover).toHaveBeenCalledTimes(1);
       expect(asked(s)).toEqual([{ ...move, done: true }]);
-      expect(localStorage.getItem("sensai-tabs")).toContain('"done":true');
+      await settle();
+      expect(chats.get(first(s).id)!.messages.at(-1)!.lab_moves).toEqual([{ ...move, done: true }]);
       window.removeEventListener("mojo-sensai-lab-move", mover);
     });
 
@@ -1441,46 +1613,39 @@ describe("the trial a request is made from", () => {
 });
 
 describe("the saved chats", () => {
-  type Saved = { title: string; open: boolean; job?: string; messages: SensAIMessage[] };
-  let files: Map<string, Saved>;
-  let local: boolean;
+  type Chats = SensAI & { retry(): Promise<void>; unready: boolean };
 
-  const said = (content: string): SensAIMessage[] => [{ role: "user", content, ts: 1 }];
-  // a chat this browser has open, with its file
-  const keptOpen = (id: string, saved: Saved): void => {
-    files.set(id, saved);
-    localStorage.setItem("sensai-tabs", JSON.stringify([{ id, ...saved }]));
+  const said = (content: string): SensAIMessage[] => [{ role: "user", content, ts: 1, number: 1 }];
+  // a chat the Dojo keeps
+  const keptOnDojo = (id: string, title: string, messages = said("hello")): void => {
+    chats.set(id, { title, autoTitled: true, messages });
+  };
+  // one this browser has open as well
+  const keptOpen = (id: string, title: string): void => {
+    keptOnDojo(id, title);
+    localStorage.setItem(TABS_KEY, JSON.stringify([{ id, title, saved: true, messages: [] }]));
+  };
+  // the Dojo, but for the requests `fails` picks out
+  const failing = (fails: (url: string, init?: RequestInit) => boolean): void => {
+    const dojo = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      fails(url, init) ? answered({ detail: "broken" }, 500) : dojo(url, init),
+    );
   };
 
-  beforeEach(() => {
-    files = new Map();
-    local = true;
-    const agents = fetch;
-    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
-      const answer = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
-      if (url === "/sensai/config") return answer({ enabled: true, is_localhost: local, workdir: "/job" });
-      if (!url.startsWith("/sensai/chats")) return agents(url, init);
-      const id = url.split("/")[3];
-      if (init?.method === "PUT") files.set(id!, JSON.parse(init.body as string) as Saved);
-      if (init?.method === "DELETE") files.delete(id!);
-      if (id) return answer(files.get(id));
-      const chats = [...files].map(([key, f]) => ({ ...f, id: key, updated: 1, messages: f.messages.length }));
-      return answer({ chats });
-    });
-  });
-
-  it("brings the browser's open chats up to date from their files", async () => {
-    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
-    files.set("t1", { title: "Renamed elsewhere", open: true, messages: said("hello") });
+  it("brings the browser's open chats up to date with the Dojo's", async () => {
+    keptOpen("t1", "Earlier");
+    chats.get("t1")!.title = "Renamed elsewhere";
 
     const s = await boot();
 
     expect(s.tabs.map((t) => t.title)).toEqual(["Renamed elsewhere"]);
+    expect(first(s).messages.map((m) => m.content)).toEqual(["hello"]);
     expect(s.activeId).toBe("t1");
   });
 
   it("starts empty in a cleared browser, with the saved chats in the history", async () => {
-    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    keptOnDojo("t1", "Earlier");
 
     const s = await boot();
     await s.toggleHistory();
@@ -1489,8 +1654,8 @@ describe("the saved chats", () => {
     expect(s.history.map((c) => c.id)).toEqual(["t1"]);
   });
 
-  it("does not write the chats back when the site data was cleared under an open window", async () => {
-    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
+  it("does not write the tabs back when the site data was cleared under an open window", async () => {
+    keptOpen("t1", "Earlier");
     const before = await boot();
     before.open = true;
     before.$refs = { messages: document.createElement("div") };
@@ -1498,106 +1663,273 @@ describe("the saved chats", () => {
     localStorage.clear();
     window.dispatchEvent(new Event("pagehide"));
 
-    expect(localStorage.getItem("sensai-tabs")).toBeNull();
+    expect(localStorage.getItem(TABS_KEY)).toBeNull();
   });
 
-  it("saves a chat once something is said in it", async () => {
+  it("keeps nothing that was said in the browser", async () => {
     const s = await boot();
-    expect(files.size).toBe(0);
 
     const sent = ask(s, "which trials failed?");
     await settle();
-    calls[0]!.reply.answer("none");
+    calls[0]!.reply.answer("none of them");
     await sent;
-    await settle();
 
-    expect(files.get(first(s).id)?.messages.map((m) => m.content)).toEqual(["which trials failed?", "none"]);
-    expect(files.get(first(s).id)?.job).toBe("/job");
+    expect(chats.get(first(s).id)!.messages.map((m) => m.content)).toEqual(["which trials failed?", "none of them"]);
+    expect(loadSensAITabs().tabs[0]).toMatchObject({ saved: true, messages: [] });
+    expect(localStorage.getItem(TABS_KEY)).not.toContain("none of them");
   });
 
-  it("keeps a closed chat's file and opens it again from the history", async () => {
-    keptOpen("t1", { title: "Earlier", open: true, messages: said("hello") });
+  it("writes nothing when a chat is closed, and opens it again from the history", async () => {
+    keptOpen("t1", "Earlier");
     const s = await boot();
+    const dojo = fetch;
+    const wrote = vi.fn();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (init?.method) wrote(url);
+      return dojo(url, init);
+    });
 
     s.closeTab("t1");
     await settle();
-    expect(files.get("t1")?.open).toBe(false);
-
     await s.toggleHistory();
-    expect(s.history.map((c) => c.id)).toEqual(["t1"]);
     await s.reopen("t1");
-    await settle();
 
+    expect(wrote).not.toHaveBeenCalled();
     // it takes the place of the empty chat closing left
     expect(s.tabs.map((t) => t.id)).toEqual(["t1"]);
-    expect(files.get("t1")?.open).toBe(true);
+    expect(first(s).messages.map((m) => m.content)).toEqual(["hello"]);
   });
 
-  it("goes on from the summary after a compacted chat is closed and opened again", async () => {
-    const long = Array.from({ length: 60 }, (_, i): SensAIMessage => ({
-      role: i % 2 ? "assistant" : "user",
-      content: `message ${i} ${"x".repeat(2000)}`,
-      ts: i + 1,
-    }));
-    keptOpen("t1", { title: "Long", open: true, messages: long });
-    const summary = [{ role: "summary", content: "what was said so far" }];
-    compactAnswer = { compacted: true, conversation: summary, context: { fraction: 0.1, estimated: true } };
-    const before = await boot();
-    before.local = true;
-    await before.compact();
-    before.closeTab("t1");
-    await settle();
-
-    // a new page with nothing kept by the browser, so only the file can carry the summary
-    localStorage.clear();
+  it("lists older chats as the history is scrolled to its end, each once", async () => {
+    for (let i = 0; i < 7; i++) keptOnDojo(`t${i}`, `Chat ${i}`);
     const s = await boot();
-    await s.reopen("t1");
-    const sent = ask(s, "and then?");
-    await settle();
 
-    expect(first(s).context).toEqual(summary);
-    // every message is still there to read
-    expect(first(s).messages.slice(0, long.length).map((m) => m.content)).toEqual(long.map((m) => m.content));
-    expect(first(s).contextUsage).toEqual({ fraction: 0.1, estimated: true });
-    expect((calls.at(-1)!.body as unknown as { message_history: unknown }).message_history).toEqual(summary);
-    calls.at(-1)!.reply.answer("this");
-    await sent;
+    await s.toggleHistory();
+    expect(s.history.map((c) => c.id)).toEqual(["t0", "t1", "t2"]);
+
+    // a scroll event can come again before the page it asked for has
+    await Promise.all([s.moreHistory(), s.moreHistory()]);
+    expect(s.history).toHaveLength(6);
+    await s.moreHistory();
+    await s.moreHistory();
+
+    expect(s.history.map((c) => c.id)).toEqual(["t0", "t1", "t2", "t3", "t4", "t5", "t6"]);
   });
 
   it("deletes a chat from the history", async () => {
-    files.set("t1", { title: "Earlier", open: false, messages: said("hello") });
+    keptOnDojo("t1", "Earlier");
     const s = await boot();
 
     await s.toggleHistory();
     await s.forget("t1");
 
-    expect(files.size).toBe(0);
+    expect(chats.size).toBe(0);
     expect(s.history).toEqual([]);
   });
 
-  it("carries a chat about another job over, so it can be continued", async () => {
-    keptOpen("t1", { title: "Earlier", open: true, job: "/other", messages: said("hello") });
+  it("says a chat could not be read, rather than showing it as an empty one", async () => {
+    keptOpen("t1", "Earlier");
+    failing((url, init) => url === "/sensai/chats/t1" && !init?.method);
+
+    const s = (await boot()) as Chats;
+
+    expect(s.tabs.map((t) => t.id)).toEqual(["t1"]);
+    expect([first(s).load, s.unready]).toEqual(["failed", true]);
+  });
+
+  it("closes a tab whose chat was deleted elsewhere", async () => {
+    keptOpen("t1", "Earlier");
     const s = await boot();
-    expect(s.tabs.map((t) => t.title)).toEqual(["Earlier"]);
 
-    const sent = ask(s, "and in this one?");
-    await settle();
-    calls[0]!.reply.answer("yes");
-    await sent;
+    chats.clear();
+    window.dispatchEvent(new Event("focus"));
     await settle();
 
-    expect(files.get("t1")?.job).toBe("/job");
+    expect(s.tabs.map((t) => t.id)).not.toContain("t1");
+    expect(s.tabs).toHaveLength(1);
+  });
+
+  it("reads the chats again when the window comes back", async () => {
+    keptOpen("t1", "Earlier");
+    const s = await boot();
+
+    keep("t1", { role: "assistant", content: "said on another port", ts: 2 });
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+
+    expect(first(s).messages.map((m) => m.content)).toEqual(["hello", "said on another port"]);
+  });
+
+  it("reads a chat again when another browser tab says it changed", async () => {
+    keptOpen("t1", "Earlier");
+    const s = await boot();
+    const other = new BroadcastChannel("sensai-chats");
+
+    keep("t1", { role: "assistant", content: "said in the other tab", ts: 2 });
+    other.postMessage({ id: "t1" });
+
+    await vi.waitFor(() => expect(first(s).messages).toHaveLength(2));
+    other.close();
+  });
+
+  it("downloads what was said from the Dojo", async () => {
+    keptOpen("t1", "Earlier");
+    await boot();
+    let blob: Blob | undefined;
+    const url = vi.spyOn(URL, "createObjectURL").mockImplementation((made) => {
+      blob = made as Blob;
+      return "blob:history";
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    window.downloadSensAIHistory();
+    await vi.waitFor(() => expect(blob).toBeDefined());
+
+    expect(await blob!.text()).toContain("hello");
+    url.mockRestore();
+    click.mockRestore();
+  });
+
+  describe("a long one", () => {
+    type Long = Chats & {
+      hasOlder: boolean;
+      firstNumber: number;
+      loadingOlder: string | null;
+      loadOlder(): Promise<void>;
+    };
+
+    // questions "q1", "q2"... each with its answer "a1", "a2"..., so that a question's number is twice its index less one
+    const exchanges = (count: number): SensAIMessage[] =>
+      Array.from({ length: count }, (_, i) => [
+        { role: "user" as const, content: `q${i + 1}`, ts: 1, number: 2 * i + 1 },
+        { role: "assistant" as const, content: `a${i + 1}`, ts: 1, number: 2 * i + 2 },
+      ]).flat();
+    const shown = (s: SensAI) => first(s).messages.map((m) => m.content);
+    // a chat of `count` exchanges, open in this browser as `record` has it
+    const open = async (count: number, record: object = {}): Promise<Long> => {
+      keptOnDojo("t1", "Long", exchanges(count));
+      localStorage.setItem(TABS_KEY, JSON.stringify([{ id: "t1", title: "Long", saved: true, ...record }]));
+      return (await boot()) as Long;
+    };
+    // a list scrolled to `top`, taller than it can show
+    const list = (top: number) => Object.assign(document.createElement("div"), { scrollTop: top });
+
+    it("opens with only its latest messages", async () => {
+      const s = await open(6);
+
+      expect(shown(s)).toEqual(["q5", "a5", "q6", "a6"]);
+      expect([s.hasOlder, s.firstNumber]).toEqual([true, 9]);
+    });
+
+    it("reads the page before each time it is asked, until there is none", async () => {
+      const s = await open(6);
+      s.open = true;
+
+      await s.loadOlder();
+      expect(shown(s)).toEqual(["q3", "a3", "q4", "a4", "q5", "a5", "q6", "a6"]);
+      await s.loadOlder();
+
+      expect(shown(s)).toHaveLength(12);
+      expect([s.hasOlder, s.firstNumber, s.loadingOlder]).toEqual([false, 1, null]);
+    });
+
+    it("reads a page once however often it is asked while it is on its way", async () => {
+      const s = await open(6);
+      s.open = true;
+
+      await Promise.all([s.loadOlder(), s.loadOlder()]);
+
+      expect(shown(s)).toHaveLength(8);
+    });
+
+    it("reads earlier messages as it is scrolled up to its top, and not as it goes down", async () => {
+      const s = await open(6);
+      s.open = true;
+
+      // from the start of the list downwards, as putting a place back is
+      s.onScroll(list(50));
+      await settle();
+      expect(shown(s)).toHaveLength(4);
+
+      s.onScroll(list(10));
+      await settle();
+      expect(shown(s)).toHaveLength(8);
+    });
+
+    it("takes in what was said in another tab, and keeps the earlier messages it had read", async () => {
+      const s = await open(6);
+      s.open = true;
+      await s.loadOlder();
+      const other = new BroadcastChannel("sensai-chats");
+
+      for (let i = 0; i < 6; i++) keep("t1", { role: i % 2 ? "assistant" : "user", content: `new${i}`, ts: 2 });
+      other.postMessage({ id: "t1" });
+
+      await vi.waitFor(() => expect(shown(s)).toHaveLength(14));
+      expect([shown(s)[0], shown(s)[13], s.firstNumber, s.hasOlder]).toEqual(["q3", "new5", 5, true]);
+      other.close();
+    });
+
+    it("takes in what was done elsewhere to a message it has", async () => {
+      const s = await open(6);
+
+      chats.get("t1")!.messages[9]!.content = "changed elsewhere";
+      window.dispatchEvent(new Event("focus"));
+      await settle();
+
+      expect(shown(s)).toEqual(["q5", "changed elsewhere", "q6", "a6"]);
+    });
+
+    it("reads back as far as it was left at, and only the latest once left at its end", async () => {
+      const s = await open(6, { since: 5, scrollTop: 40 });
+
+      expect(shown(s)[0]).toBe("q3");
+      expect(shown(s)).toHaveLength(8);
+    });
+
+    it("saves how far back it was read only when it is left above its end", async () => {
+      const s = (await open(6)) as Long & { atBottom: boolean; _rememberPlace(): void };
+      s.$refs = { messages: list(40) };
+
+      s.atBottom = false;
+      s._rememberPlace();
+      expect(first(s).since).toBe(9);
+      s.atBottom = true;
+      s._rememberPlace();
+
+      expect(first(s).since).toBeUndefined();
+    });
+
+    it("is downloaded whole", async () => {
+      await open(6);
+      let blob: Blob | undefined;
+      const url = vi.spyOn(URL, "createObjectURL").mockImplementation((made) => {
+        blob = made as Blob;
+        return "blob:history";
+      });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+      window.downloadSensAIHistory();
+      await vi.waitFor(() => expect(blob).toBeDefined());
+
+      expect(await blob!.text()).toContain('"q1"');
+      url.mockRestore();
+      click.mockRestore();
+    });
   });
 
   it("neither reads them nor sends from another machine", async () => {
-    local = false;
-    files.set("t1", { title: "Earlier", open: true, messages: said("hello") });
+    keptOpen("t1", "Earlier");
+    const dojo = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/sensai/config" ? answered({ enabled: true, is_localhost: false }) : dojo(url, init),
+    );
     const s = await boot();
 
     await ask(s, "hi");
 
     expect(s.local).toBe(false);
-    expect(s.tabs.map((t) => t.title)).not.toContain("Earlier");
+    expect(first(s).messages).toEqual([]);
     expect(calls).toHaveLength(0);
   });
 });
@@ -1846,30 +2178,19 @@ describe("requests from different chats", () => {
     expect(s.runningId).toBeNull();
   });
 
-  it("carry the waiting chat's own context, even though another chat is open when its turn comes", async () => {
+  it("go to the waiting chat, even though another chat is open when its turn comes", async () => {
     const s = await boot();
     const sentFirst = ask(s, "first chat question");
     await settle();
     s.newTab();
-    second(s).messages = [
-      { role: "user", content: "second chat earlier question", ts: 1 },
-      { role: "assistant", content: "second chat earlier answer", ts: 2 },
-    ];
-    // saved, as the app saves a chat whenever it changes, since a send reads the saved chats first
-    saveSensAITabs(s.tabs, s.activeId);
-    const sentSecond = ask(s, "second chat new question");
+    const sentSecond = ask(s, "second chat question");
     await settle();
     s.newTab();
-    s.tabs[2]!.messages = [{ role: "user", content: "third chat question", ts: 1 }];
 
     calls[0]!.reply.answer("first answer");
     await settle();
 
-    expect(calls[1]!.body.message).toBe("second chat new question");
-    expect(calls[1]!.body.message_history.map((m) => m.content)).toEqual([
-      "second chat earlier question",
-      "second chat earlier answer",
-    ]);
+    expect(calls[1]!.body).toMatchObject({ chat_id: second(s).id, message: "second chat question" });
     calls[1]!.reply.answer("second answer");
     await Promise.all([sentFirst, sentSecond]);
   });
@@ -2391,10 +2712,12 @@ describe("a chat remembers where its list was", () => {
 
     // a page that comes up with the window left open and `scrollTop` saved for its chat
     async function reload(scrollTop: number | undefined, view = listAt(0)) {
+      chats.set("kept", { title: "Kept", autoTitled: true, messages: [{ role: "user", content: "a question", ts: 1 }] });
       const tab: SensAITab = {
         id: "kept",
         title: "Kept",
-        messages: [{ role: "user", content: "a question", ts: 1 }],
+        saved: true,
+        messages: [],
         ...(scrollTop === undefined ? {} : { scrollTop }),
       };
       saveSensAITabs([tab], tab.id);
@@ -2991,15 +3314,13 @@ describe("a page loaded with the SensAI window open", () => {
   let answer: () => void;
   beforeEach(() => {
     localStorage.setItem("sensai-open", "1");
-    localStorage.setItem(
-      "sensai-tabs",
-      JSON.stringify([{ id: "a", title: "Chat", messages: [{ role: "user", content: "hi", ts: 1 }], scrollTop: 300 }]),
-    );
+    chats.set("a", { title: "Chat", autoTitled: true, messages: [{ role: "user", content: "hi", ts: 1 }] });
+    localStorage.setItem("sensai-tabs", JSON.stringify([{ id: "a", title: "Chat", saved: true, messages: [], scrollTop: 300 }]));
     window.__mojoSensaiEnabled = true;
     const config = new Promise<unknown>((resolve) => {
       answer = () => resolve({ ok: true, json: () => Promise.resolve({ enabled: true }) });
     });
-    vi.stubGlobal("fetch", () => config);
+    vi.stubGlobal("fetch", (url: string) => (url === "/sensai/config" ? config : chatRoute(url)));
   });
 
   afterEach(() => {
@@ -3021,26 +3342,18 @@ describe("a page loaded with the SensAI window open", () => {
     return { s, list, done: Promise.resolve(s.init()) };
   }
 
-  it("puts the list back before the server has answered", async () => {
-    const { list, done } = loading();
+  it("puts the list back once the Dojo has sent the chats", async () => {
+    const { s, list, done } = loading();
+
+    expect([s.open, s.loadingChats]).toEqual([true, true]);
+    expect(list.scrollTo).not.toHaveBeenCalled();
+    answer();
+    await done;
+    await settle();
 
     expect(list.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: "smooth" });
     list.dispatchEvent(new Event("scrollend"));
     expect(list.scrollTop).toBe(300);
-    answer();
-    await done;
-    expect(list.scrollTop).toBe(300);
-  });
-
-  it("does not undo a scroll made while waiting", async () => {
-    const { list, done } = loading();
-
-    list.dispatchEvent(new Event("wheel"));
-    list.scrollTop = 80;
-    answer();
-    await done;
-
-    expect(list.scrollTop).toBe(80);
   });
 
   it("saves the place, not the top, when the page is left while waiting", async () => {
@@ -3880,7 +4193,7 @@ describe("the tool calls in the page", () => {
   });
 });
 
-// what another browser tab does: it saves its chats, and the browser tells this tab with a storage
+// what another browser tab does: it saves its tabs, and the browser tells this tab with a storage
 // event. `announce` is false to leave the event out, as when one has not arrived yet. gives back the
 // text that was saved
 function elsewhere(tabs: SensAITab[], announce = true): string {
@@ -3897,10 +4210,17 @@ const exchange = (question: string, answer: string): SensAIMessage[] => [
 const said = (tab: SensAITab) => tab.messages.map((m) => m.content);
 
 describe("chats shared with another browser tab", () => {
-  it("shows what the other tab saved in the open chat", async () => {
+  // the other tab had an exchange in `id`: the Dojo has what was said, and the tab it saved says there is some
+  const saidElsewhere = (id: string, question: string, answer: string): SensAITab => {
+    chats.set(id, { title: question, autoTitled: true, messages: exchange(question, answer) });
+    return { id, title: question, saved: true, messages: [] };
+  };
+
+  it("shows what the other tab said in the open chat", async () => {
     const s = await boot();
 
-    elsewhere([{ ...first(s), messages: exchange("what failed?", "Trial 3.") }]);
+    elsewhere([saidElsewhere(first(s).id, "what failed?", "Trial 3.")]);
+    await settle();
 
     expect(said(first(s))).toEqual(["what failed?", "Trial 3."]);
     expect(s.messages).toHaveLength(2);
@@ -3909,7 +4229,8 @@ describe("chats shared with another browser tab", () => {
   it("writes nothing back, or the two tabs would answer each other for ever", async () => {
     const s = await boot();
 
-    const saved = elsewhere([{ ...first(s), messages: exchange("q", "a") }]);
+    const saved = elsewhere([saidElsewhere(first(s).id, "q", "a")]);
+    await settle();
 
     expect(localStorage.getItem(TABS_KEY)).toBe(saved);
   });
@@ -3927,9 +4248,11 @@ describe("chats shared with another browser tab", () => {
     const s = await boot();
     const open = s.activeId;
 
-    elsewhere([first(s), { id: "from-the-other-tab", title: "Chat 2", messages: exchange("hi", "yo") }]);
+    elsewhere([first(s), saidElsewhere("from-the-other-tab", "hi", "yo")]);
+    await settle();
 
     expect(s.tabs.map((t) => t.id)).toEqual([open, "from-the-other-tab"]);
+    expect(said(second(s))).toEqual(["hi", "yo"]);
     expect(s.activeId).toBe(open);
   });
 
@@ -3939,7 +4262,8 @@ describe("chats shared with another browser tab", () => {
     first(s).scrollTop = 120;
     s.input = "half a thought";
 
-    elsewhere([{ ...first(s), draft: "theirs", scrollTop: 0, messages: exchange("q", "a") }]);
+    elsewhere([{ ...saidElsewhere(first(s).id, "q", "a"), draft: "theirs", scrollTop: 0 }]);
+    await settle();
 
     expect(first(s).draft).toBe("half a thought");
     expect(first(s).scrollTop).toBe(120);
@@ -3953,7 +4277,7 @@ describe("chats shared with another browser tab", () => {
     await settle();
     const running = first(s);
 
-    elsewhere([{ ...running, messages: exchange("theirs", "their answer") }]);
+    elsewhere([{ ...running, title: "theirs", saved: true, messages: [] }]);
 
     expect(first(s)).toBe(running);
     expect(said(first(s))).toEqual(["my question"]);
@@ -3961,7 +4285,7 @@ describe("chats shared with another browser tab", () => {
     calls[0]!.reply.answer("my answer");
     await done;
     expect(said(first(s))).toEqual(["my question", "my answer"]);
-    expect(said(loadSensAITabs().tabs[0]!)).toEqual(["my question", "my answer"]);
+    expect(loadSensAITabs().tabs[0]!.saved).toBe(true);
   });
 
   it("shows the chat beside it when the other tab closed the open one, with that chat's own text in the box", async () => {
@@ -3975,22 +4299,6 @@ describe("chats shared with another browser tab", () => {
     expect(s.tabs.map((t) => t.id)).toEqual([kept!.id]);
     expect(s.activeId).toBe(kept!.id);
     expect(s.input).toBe("the kept chat's text");
-  });
-
-  it("sends the history the other tab saved, even when the event for it has not arrived", async () => {
-    const s = await boot();
-    elsewhere([{ ...first(s), messages: exchange("earlier question", "earlier answer") }], false);
-
-    const done = ask(s, "next question");
-    await settle();
-
-    expect(calls[0]!.body.message).toBe("next question");
-    expect(calls[0]!.body.message_history).toEqual([
-      { role: "user", content: "earlier question" },
-      { role: "assistant", content: "earlier answer" },
-    ]);
-    calls[0]!.reply.answer("ok");
-    await done;
   });
 
   it("keeps the text for the chat that is open now, when the other tab closed the one it was typed for", async () => {
@@ -4025,7 +4333,8 @@ describe("chats shared with another browser tab", () => {
     const before = s.tabs;
     s.destroy();
 
-    elsewhere([{ ...first(s), messages: exchange("q", "a") }]);
+    elsewhere([saidElsewhere(first(s).id, "q", "a")]);
+    await settle();
 
     expect(s.tabs).toBe(before);
     expect(first(s).messages).toEqual([]);
@@ -4033,11 +4342,7 @@ describe("chats shared with another browser tab", () => {
 });
 
 describe("a chat's conversation", () => {
-  const conversation = [
-    { role: "user", content: "first" },
-    { role: "summary", content: "what was said before" },
-    { role: "assistant", content: "one" },
-  ];
+  const quarter = { context: { fraction: 0.25, estimated: false } };
 
   // asks `text` in the open chat and answers it with `reply`, with `extra` in the result
   async function exchange(s: SensAI, text: string, reply: string, extra: object = {}): Promise<void> {
@@ -4047,65 +4352,42 @@ describe("a chat's conversation", () => {
     await sent;
   }
 
-  it("is what the server sends back, and goes with the next message in place of the chat's messages", async () => {
+  it("fills the context window as the server last said it did", async () => {
     const s = await boot();
-    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
-
-    expect(first(s).context).toEqual(conversation);
+    await exchange(s, "first", "one", quarter);
     expect(s.contextText).toBe("Context 25%");
 
-    const sent = ask(s, "second");
-    await settle();
-    expect(calls[1]!.body.message_history).toEqual(conversation);
-    calls[1]!.reply.answer("two");
-    await sent;
-  });
-
-  it("grows by the exchange when a reply comes without one", async () => {
-    const s = await boot();
-    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
-    await exchange(s, "second", "two");
-
-    expect(first(s).context).toEqual([
-      ...conversation,
-      { role: "user", content: "second" },
-      { role: "assistant", content: "two" },
-    ]);
     // the last reading stays until the server sends another
+    await exchange(s, "second", "two");
     expect(s.contextText).toBe("Context 25%");
   });
 
-  it("is summarized by Compact, and the chat goes on from the summary", async () => {
+  it("is summarized by Compact, which names the chat and shows what the server says", async () => {
     const s = await boot();
-    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
-    const summary = [
-      { role: "user", content: "first" },
-      { role: "summary", content: "shorter" },
-    ];
-    compactAnswer = { compacted: true, conversation: summary, context: { fraction: 0.05, estimated: true } };
+    await exchange(s, "first", "one", quarter);
+    compactAnswer = { compacted: true, note: "Summarized.", context: { fraction: 0.05, estimated: true } };
 
     await s.compact();
 
-    expect(compactCalls[0]!.message_history).toEqual(conversation);
-    expect(first(s).context).toEqual(summary);
+    expect(compactCalls).toEqual([{ chat_id: first(s).id }]);
     expect(s.contextText).toBe("Context ~5.0%");
-    expect(first(s).messages.at(-1)!.content).toContain("Summarized the conversation so far");
+    expect(first(s).messages.at(-1)!.content).toBe("Summarized.");
   });
 
-  it("is left as it was when there was nothing to summarize, which the chat says", async () => {
+  it("keeps its reading when there was nothing to summarize", async () => {
     const s = await boot();
-    await exchange(s, "first", "one", { conversation, context: { fraction: 0.25, estimated: false } });
-    compactAnswer = { compacted: false, conversation, context: { fraction: 0.25, estimated: false } };
+    await exchange(s, "first", "one", quarter);
+    compactAnswer = { compacted: false, note: "Nothing to summarize yet.", context: null };
 
     await s.compact();
 
-    expect(first(s).context).toEqual(conversation);
-    expect(first(s).messages.at(-1)!.content).toContain("Nothing to summarize yet");
+    expect(s.contextText).toBe("Context 25%");
+    expect(first(s).messages.at(-1)!.content).toBe("Nothing to summarize yet.");
   });
 
   it("takes no message while it is being summarized", async () => {
     const s = await boot();
-    await exchange(s, "first", "one", { conversation });
+    await exchange(s, "first", "one");
     const compacting = s.compact();
     await settle();
 
@@ -4116,21 +4398,5 @@ describe("a chat's conversation", () => {
     releaseCompact!();
     await compacting;
     expect(s.isBusy(first(s).id)).toBe(false);
-  });
-
-  it("is the chat's own messages for a chat the server has not sent one for", async () => {
-    const s = await boot();
-    first(s).messages.push(
-      { role: "user", content: "earlier", ts: 1 },
-      { role: "assistant", content: "answer", ts: 2 },
-    );
-    compactAnswer = { compacted: false, conversation: [], context: null };
-
-    await s.compact();
-
-    expect(compactCalls[0]!.message_history).toEqual([
-      { role: "user", content: "earlier" },
-      { role: "assistant", content: "answer" },
-    ]);
   });
 });
