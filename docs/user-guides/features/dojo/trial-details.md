@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Animation
 
-When a trial recorded a video (a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] in the [runtime script](../../workflow/runtime-script.md), saved as `.mp4`, `.webm` or `.gif`), the **Animation** panel plays it beside your plot. If the trial recorded more than one video, pick one from the list beside the title.
+When a trial recorded a video (a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] in the [runtime script](../../workflow/runtime-script.md), saved as `.mp4`, `.webm`, `.webp`, or `.gif`), the **Animation** panel plays it beside your plot. If the trial recorded more than one video, pick one from the list beside the title.
 
 <figure markdown="span">
     ![Animation panel](../../../assets/user-guides/trial-details/light/animation.webp#only-light){ width="85%" height="auto" }
@@ -32,9 +32,9 @@ When a trial recorded a video (a [`VideoRecorder`][mujoco_mojo.runtime.video_rec
 
 The plot line belongs to the video and moves with it. For a line that stays where you put it, such as one that marks a time or a value, add a shape with the [Shapes Editor](mosaic.md#shapes-editor).
 
-!!! note "GIFs and scrubbing"
+!!! note "WebPs, GIFs, and scrubbing"
 
-    A GIF cannot be scrubbed, so the Dojo converts it to a WebM the first time you open it (the panel says _preparing scrub..._), and keeps the converted copy in your system's temporary folder. If the conversion cannot be done, the panel says _scrub unavailable_ and still plays the GIF. An `.mp4` or `.webm` file needs no conversion.
+    An animated WebP or a GIF cannot be scrubbed, so the Dojo converts it to a WebM the first time you open it (the panel says _Loading animation..._), and keeps the converted copy in your system's temporary folder. If the conversion cannot be done, the panel says _scrub unavailable_ and still plays the image. An `.mp4` or `.webm` file needs no conversion. A `.webp` that holds a single picture, such as a snapshot, is not listed.
 
 ---
 

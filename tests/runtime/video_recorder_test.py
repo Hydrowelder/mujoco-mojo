@@ -369,7 +369,7 @@ class TestProjection:
 class TestSaveEncodesRealVideo:
     """Exercises the actual mediapy/ffmpeg/PIL encoding paths: the same code path that broke when numpy 2.5.0 shipped without mediapy support."""
 
-    @pytest.mark.parametrize("suffix", [".mp4", ".webm", ".gif"])
+    @pytest.mark.parametrize("suffix", [".mp4", ".webm", ".webp", ".gif"])
     def test_save_writes_a_readable_video(self, tmp_path, state, suffix) -> None:
         rec = VideoRecorder(
             path=tmp_path / f"out{suffix}",
@@ -396,6 +396,12 @@ class TestSaveEncodesRealVideo:
                     assert getattr(img, "n_frames", 1) == 3
                 # .gif has no incremental encoder, so frames stay buffered until save
                 assert len(rec._frames) == 3
+            elif suffix == ".webp":
+                with Image.open(rec.path) as img:
+                    assert getattr(img, "n_frames", 1) == 3
+                    # loops forever, like a gif
+                    assert img.info["loop"] == 0
+                assert len(rec._frames) == 0
             else:
                 import mediapy as media
 

@@ -67,6 +67,7 @@ SPDX-License-Identifier: Apache-2.0
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
+- `VideoRecorder` records an animated `.webp`, which the Dojo plays and scrubs
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 - Added gravity to Dojo
 - A `dojo.cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from

@@ -9,6 +9,7 @@ import {
   frameInterval,
   frameMarkersPath,
   framesVisible,
+  isAnimatedImage,
   isScrubbable,
   knownDuration,
   loopedTime,
@@ -25,6 +26,16 @@ import {
   type PlaybackState,
 } from "./media";
 
+describe("isAnimatedImage", () => {
+  it("is true for a gif or webp, whatever the case of its name", () => {
+    for (const name of ["a.gif", "A.WEBP"]) expect(isAnimatedImage(name)).toBe(true);
+  });
+
+  it("is false for a video or nothing", () => {
+    for (const name of ["a.mp4", "a.webm", "", null, undefined]) expect(isAnimatedImage(name)).toBe(false);
+  });
+});
+
 describe("isScrubbable", () => {
   it("is true for a video, whatever the case of its name", () => {
     for (const name of ["a.mp4", "A.MP4", "clip.webm", "Clip.WebM"]) {
@@ -33,13 +44,14 @@ describe("isScrubbable", () => {
     }
   });
 
-  it("is true for a gif once it has been converted to a video", () => {
-    expect(isScrubbable("x.gif", "ready")).toBe(true);
-    expect(isScrubbable("X.GIF", "ready")).toBe(true);
+  it("is true for a gif or webp once it has been converted to a video", () => {
+    for (const name of ["x.gif", "X.GIF", "x.webp", "X.WebP"]) expect(isScrubbable(name, "ready")).toBe(true);
   });
 
-  it("is false for a gif that has not been converted", () => {
-    for (const status of ["none", "loading", "failed"]) expect(isScrubbable("x.gif", status)).toBe(false);
+  it("is false for a gif or webp that has not been converted", () => {
+    for (const name of ["x.gif", "x.webp"]) {
+      for (const status of ["none", "loading", "failed"]) expect(isScrubbable(name, status)).toBe(false);
+    }
   });
 
   it("is false for anything else", () => {

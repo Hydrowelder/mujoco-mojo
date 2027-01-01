@@ -47,6 +47,14 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:webm"
     ```
 
+=== "WebP"
+
+    An animated WebP through ffmpeg, which needs an ffmpeg with libwebp support. It loops and shows wherever an image does, such as a README, and it keeps the full color that a GIF cuts to 256. It has no audio, and the Dojo converts it to a WebM so you can scrub it.
+
+    ``` python
+    --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:webp"
+    ```
+
 === "GIF"
 
     Written with PIL, so it needs no ffmpeg. It loops, and the file is large. Every frame is held in memory until the run ends, and `max_frames` caps how many are taken.
@@ -55,7 +63,7 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:gif"
     ```
 
-Only the MP4 records in the example. The WebM and the GIF are there to show their paths, so the example takes them out again with `unregister_from_rm`.
+Only the MP4 records in the example. The other recorders are there to show their paths, so the example takes them out again with `unregister_from_rm`.
 
 - `path` is where the video goes. The trial's folder, `mojo_model.trial_dir`, keeps each trial's video next to its telemetry, and the [Trial Details](../dojo/trial-details.md) page of the Dojo plays it.
 - `show_traces` draws the trail behind the ball, which is covered under [Overlays](#overlays).
@@ -286,7 +294,7 @@ This model makes room for 1280 by 720, so a recorder here can ask for `width=128
 
 ## Size, Speed and Cost
 
-A larger picture (see [Picture Size](#picture-size)) costs more to render and makes a larger file. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4` and `.webm`: a lower `quality` number is a better picture and a larger file, and a higher `encode_speed` is a faster encode and a worse compression. `.mp4` and `.webm` frames are sent to the encoder as they are captured, so a long run does not fill the memory.
+A larger picture (see [Picture Size](#picture-size)) costs more to render and makes a larger file. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4` and `.webm`: a lower `quality` number is a better picture and a larger file, and a higher `encode_speed` is a faster encode and a worse compression. `.mp4`, `.webm`, and `.webp` frames are sent to the encoder as they are captured, so a long run does not fill the memory.
 
 Every frame is rendered on the thread that steps the simulation, so it costs wall time. On this small scene a frame took about 1.4 ms, and starting the encoder took about 50 ms once, while a physics step took about 15 microseconds. A bigger scene costs more per frame. The levers are `frame_rate`, the size, and recording only when you need to, with a trigger or only the nominal trial.
 

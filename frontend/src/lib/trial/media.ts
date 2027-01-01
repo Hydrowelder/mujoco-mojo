@@ -7,14 +7,21 @@
 // moved out of trial-viewer.ts so the decisions and the maths can be tested
 // without a video element; the component still owns the elements and timers.
 
-// a video can be scrubbed against the plot; a gif can once it has been
-// converted to a video
-export function isScrubbable(selected: string | null | undefined, gifStatus: string): boolean {
+// a gif or webp is an animated image, which has to be converted to a video
+// before it can be scrubbed
+export function isAnimatedImage(name: string | null | undefined): boolean {
+  const n = name?.toLowerCase() ?? "";
+  return n.endsWith(".gif") || n.endsWith(".webp");
+}
+
+// a video can be scrubbed against the plot; an animated image can once it has
+// been converted to a video
+export function isScrubbable(selected: string | null | undefined, convertStatus: string): boolean {
   const sel = selected?.toLowerCase() ?? "";
   return (
     sel.endsWith(".mp4") ||
     sel.endsWith(".webm") ||
-    (sel.endsWith(".gif") && gifStatus === "ready")
+    (isAnimatedImage(sel) && convertStatus === "ready")
   );
 }
 
@@ -205,10 +212,10 @@ export function miniResizeSize(
   return { width: newW, height: newH };
 }
 
-// the miniplayer copies from the video, or from the gif image once the gif
+// the miniplayer copies from the video, or from the animated image once it
 // has failed to convert to one, since only then is the image loaded
-export function miniUsesVideo(isGif: boolean, gifStatus: string): boolean {
-  return !isGif || gifStatus !== "failed";
+export function miniUsesVideo(isImage: boolean, convertStatus: string): boolean {
+  return !isImage || convertStatus !== "failed";
 }
 
 // a frame is worth drawing once a video has enough data (an image always is)

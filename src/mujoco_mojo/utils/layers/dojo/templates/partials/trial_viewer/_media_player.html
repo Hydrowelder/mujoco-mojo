@@ -6,8 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 
 <!-- ══════════════════════════════════════════════════════════════════
          MEDIA PLAYER  ·  _media_player.html
-         Plays mp4/webm/gif files. GIFs are converted to WebM on-demand
-         for scrubbing. Canvas miniplayer mirrors the active source.
+         Plays mp4/webm/webp/gif files. WebPs and GIFs are converted to
+         WebM on-demand for scrubbing. Canvas miniplayer mirrors the active source.
          ══════════════════════════════════════════════════════════════════ -->
 
 {% from 'partials/_expander.html' import expander_header %}
@@ -167,8 +167,8 @@ SPDX-License-Identifier: Apache-2.0
                             </button>
                         </div>
 
-                        <!-- gif conversion failure notice -->
-                        <span x-show="selectedMedia && !isVideo(selectedMedia) && _gifConvertStatus === 'failed'"
+                        <!-- image conversion failure notice -->
+                        <span x-show="selectedMedia && !isVideo(selectedMedia) && _convertStatus === 'failed'"
                               class="flex items-center gap-1 text-sm text-warning-500 italic dark:text-warning-400">
                             <svg class="h-3.5 w-3.5 shrink-0"
                                  fill="currentColor"
@@ -269,15 +269,15 @@ SPDX-License-Identifier: Apache-2.0
                     Loading animation...
                 </div>
 
-                <!-- video player: shown for mp4/webm, and for any gif once WebM conversion is ready.
+                <!-- video player: shown for mp4/webm, and for a webp or gif once WebM conversion is ready.
              preload="metadata" ensures the browser loads duration/dimensions even when hidden,
-             which is necessary for the gif-to-webm conversion flow. a source is null, not
+             which is necessary for the conversion flow. a source is null, not
              empty, while it waits: an empty one raises an error, which would fail the conversion. -->
                 <video id="media-video-player"
                        data-tour="Animation player"
                        data-about="Shows the trial's video of the simulation"
                        data-tour-when=""
-                       x-show="!mediaLoading() && (isVideo(selectedMedia) || _gifConvertStatus === 'ready')"
+                       x-show="!mediaLoading() && (isVideo(selectedMedia) || _convertStatus === 'ready')"
                        preload="metadata"
                        :src="mediaCanLoad && selectedMedia
                      ? _mediaFileUrl(selectedMedia, isVideo(selectedMedia) ? '' : '/as-webm')
@@ -291,10 +291,10 @@ SPDX-License-Identifier: Apache-2.0
                        style="max-height: 480px; object-fit: contain;">
                 </video>
 
-                <!-- gif display: only for one that would not convert, since a gif is many times its video's size -->
-                <img id="media-gif-player"
-                     x-show="!mediaLoading() && _gifConvertStatus === 'failed'"
-                     :src="mediaCanLoad && _gifConvertStatus === 'failed' ? _mediaFileUrl(selectedMedia) : null"
+                <!-- image display: only for one that would not convert, since an animated image can be many times its video's size -->
+                <img id="media-image-player"
+                     x-show="!mediaLoading() && _convertStatus === 'failed'"
+                     :src="mediaCanLoad && _convertStatus === 'failed' ? _mediaFileUrl(selectedMedia) : null"
                      @load="_mediaShown = selectedMedia"
                      @error="_mediaShown = selectedMedia"
                      alt=""

@@ -157,6 +157,7 @@ import {
   framesVisible,
   frameInterval,
   frameMarkersPath,
+  isAnimatedImage,
   isScrubbable,
   knownDuration,
   loopedTime,
@@ -1386,7 +1387,8 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     mediaSpeedPresets: [0.2, 0.5, 1.0, 2.0, 4.0] as number[],
     mediaMiniplayerOpen: localStorage.getItem("mojo:media:mini") === "1",
     mediaIsScrubbable: false,
-    _gifConvertStatus: "none" as "none" | "loading" | "ready" | "failed",
+    // turning a gif or webp into a video
+    _convertStatus: "none" as "none" | "loading" | "ready" | "failed",
     // held back until the trial's data is in, so a large animation does not slow the plot's requests
     mediaCanLoad: false,
     // the file the player has something of to show
@@ -2045,7 +2047,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
     _updateIsScrubbable() {
       this.mediaIsScrubbable = isScrubbable(
         this.selectedMedia,
-        this._gifConvertStatus,
+        this._convertStatus,
       );
     },
 
@@ -2211,17 +2213,17 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         "media-video-player",
       ) as HTMLVideoElement | null;
       if (video) video.playbackRate = this.mediaPlaybackRate;
-      if (this.selectedMedia?.toLowerCase().endsWith(".gif")) {
-        this._gifConvertStatus = "ready";
+      if (isAnimatedImage(this.selectedMedia)) {
+        this._convertStatus = "ready";
         // mirror the img's auto-play behaviour now that the video element takes over
         void video?.play();
       }
     },
 
     _onVideoError() {
-      // a gif that would not convert is still loading, as itself
-      if (this.selectedMedia?.toLowerCase().endsWith(".gif")) {
-        this._gifConvertStatus = "failed";
+      // an image that would not convert is still loading, as itself
+      if (isAnimatedImage(this.selectedMedia)) {
+        this._convertStatus = "failed";
       } else {
         this._mediaShown = this.selectedMedia;
       }
@@ -2337,15 +2339,16 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
       }
       wrapper.style.display = "block";
       const paint = () => {
-        const isGif =
-          this.selectedMedia?.toLowerCase().endsWith(".gif") ?? false;
-        const useVideo = miniUsesVideo(isGif, this._gifConvertStatus);
+        const useVideo = miniUsesVideo(
+          isAnimatedImage(this.selectedMedia),
+          this._convertStatus,
+        );
         const srcEl = useVideo
           ? (document.getElementById(
               "media-video-player",
             ) as HTMLVideoElement | null)
           : (document.getElementById(
-              "media-gif-player",
+              "media-image-player",
             ) as HTMLImageElement | null);
         if (srcEl) {
           const ctx = canvas.getContext("2d");
@@ -3213,7 +3216,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
             /* ignore */
           }
         const sel = (file ?? "").toLowerCase();
-        this._gifConvertStatus = sel.endsWith(".gif") ? "loading" : "none";
+        this._convertStatus = isAnimatedImage(sel) ? "loading" : "none";
         this._mediaShown = null;
         this._applySelectedMediaFps();
         this._updateIsScrubbable();
@@ -3224,7 +3227,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
           void this.$nextTick(() => this._startMiniplayer());
         }
         // catch cache-hit: browser may have loaded metadata before @loadedmetadata bound
-        if (sel.endsWith(".gif")) {
+        if (isAnimatedImage(sel)) {
           void this.$nextTick(() => {
             const video = document.getElementById(
               "media-video-player",
@@ -3246,7 +3249,7 @@ function trialViewer(trialId: string, externalUrl: string, showQuickFilters: boo
         else this._stopMiniplayer();
       });
 
-      this.$watch("_gifConvertStatus", () => {
+      this.$watch("_convertStatus", () => {
         this._updateIsScrubbable();
         this._syncOverlayVisibility();
         this._updatePlaybackLine();

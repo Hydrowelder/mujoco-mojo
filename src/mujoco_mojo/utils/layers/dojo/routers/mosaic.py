@@ -1666,7 +1666,37 @@ async def get_trial_data(
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-_MEDIA_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".webm", ".gif"})
+_MEDIA_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".webm", ".webp", ".gif"})
+
+
+def _is_media(path: Path) -> bool:
+    """Whether the Animation panel lists `path`. A `.webp` holding one picture is a snapshot, not a recording."""
+    suffix = path.suffix.lower()
+    if suffix != ".webp":
+        return suffix in _MEDIA_EXTENSIONS
+
+    from PIL import Image
+
+    try:
+        with Image.open(path, formats=["WEBP"]) as image:
+            return bool(getattr(image, "is_animated", False))
+    except OSError:
+        return False
+
+
+def _webp_timing(path: Path) -> tuple[float, list[int]]:
+    """The frame rate of an animated WebP, and how many frames at that rate each of its pictures lasts, since encoders store a repeated picture once and hold it longer."""
+    from PIL import Image
+
+    durations: list[float] = []
+    with Image.open(path, formats=["WEBP"]) as image:
+        for index in range(getattr(image, "n_frames", 1)):
+            image.seek(index)
+            image.load()
+            durations.append(max(float(image.info.get("duration", 100)), 1.0))
+    shortest = min(durations)
+    repeats = [round(duration / shortest) for duration in durations]
+    return 1000.0 * sum(repeats) / sum(durations), repeats
 
 
 @lru_cache(maxsize=1024)
@@ -1678,6 +1708,8 @@ def _read_file_fps(path: Path, mtime_ns: int, size: int) -> float | None:
 
             with media.VideoReader(path) as reader:
                 return float(reader.fps)
+        if path.suffix.lower() == ".webp":
+            return _webp_timing(path)[0]
         if path.suffix.lower() == ".gif":
             from PIL import Image as _Image
 
@@ -1691,20 +1723,36 @@ def _read_file_fps(path: Path, mtime_ns: int, size: int) -> float | None:
 
 @cache
 def _webm_cache_dir() -> Path:
-    """This process's own folder in the system temp directory for converted GIFs, removed as it exits. Only this user can open it, so nobody else can put a video, or a link to another file, where one is about to be written."""
+    """This process's own folder in the system temp directory for converted animations, removed as it exits. Only this user can open it, so nobody else can put a video, or a link to another file, where one is about to be written."""
     folder = Path(tempfile.mkdtemp(prefix="mujoco_mojo_webm_"))
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     return folder
 
 
-def _gif_webm_cache_path(gif_path: Path) -> Path:
-    """Returns where the WebM converted from a GIF is kept, which is the same for as long as this process runs.
+def _webm_cache_path(image_path: Path) -> Path:
+    """Returns where the WebM converted from a GIF or WebP is kept, which is the same for as long as this process runs.
 
-    The cache key is the resolved path plus mtime so a changed GIF produces a new entry, and the temp directory keeps trial directories free of video blobs.
+    The cache key is the resolved path plus mtime so a changed file produces a new entry, and the temp directory keeps trial directories free of video blobs.
     """
-    key = f"{gif_path.resolve()}:{gif_path.stat().st_mtime}"
+    key = f"{image_path.resolve()}:{image_path.stat().st_mtime}"
     digest = hashlib.sha256(key.encode()).hexdigest()[:16]
     return _webm_cache_dir() / f"{digest}.webm"
+
+
+_WEBM_OUTPUT_ARGS: tuple[str, ...] = (
+    # ensure even dimensions (required by most codecs)
+    "-vf",
+    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+    "-c:v",
+    "libvpx-vp9",
+    "-b:v",
+    "0",
+    "-crf",
+    "33",
+    "-an",  # no audio
+    "-pix_fmt",
+    "yuv420p",
+)
 
 
 def _convert_gif_to_webm_sync(gif_path: Path, webm_path: Path) -> None:
@@ -1722,23 +1770,57 @@ def _convert_gif_to_webm_sync(gif_path: Path, webm_path: Path) -> None:
             "file",
             "-i",
             ffmpeg_file(gif_path),
-            # ensure even dimensions (required by most codecs)
-            "-vf",
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-            "-c:v",
-            "libvpx-vp9",
-            "-b:v",
-            "0",
-            "-crf",
-            "33",
-            "-an",  # no audio
-            "-pix_fmt",
-            "yuv420p",
+            *_WEBM_OUTPUT_ARGS,
             ffmpeg_file(webm_path),
         ],
         check=True,
         capture_output=True,
     )
+
+
+def _convert_webp_to_webm_sync(webp_path: Path, webm_path: Path) -> None:
+    """Converts an animated WebP to WebM (VP9). ffmpeg cannot read one, so Pillow decodes it and pipes the frames to ffmpeg. Blocking. Run in executor."""
+    import subprocess
+
+    from PIL import Image
+
+    fps, repeats = _webp_timing(webp_path)
+    try:
+        with Image.open(webp_path, formats=["WEBP"]) as image:
+            width, height = image.size
+            with subprocess.Popen(  # noqa: S603, ffmpeg with local files only
+                [
+                    find_program("ffmpeg"),
+                    "-y",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-s",
+                    f"{width}x{height}",
+                    "-r",
+                    str(fps),
+                    "-i",
+                    "pipe:0",
+                    *_WEBM_OUTPUT_ARGS,
+                    ffmpeg_file(webm_path),
+                ],
+                stdin=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ) as process:
+                if process.stdin is None:
+                    raise RuntimeError("ffmpeg was started without an input pipe")
+                for index, count in enumerate(repeats):
+                    image.seek(index)
+                    frame = image.convert("RGB").tobytes()
+                    for _ in range(count):
+                        process.stdin.write(frame)
+        if process.returncode != 0:
+            raise RuntimeError(f"ffmpeg could not convert {webp_path}")
+    except Exception:
+        # part of a video left behind would be served as the whole one
+        webm_path.unlink(missing_ok=True)
+        raise
 
 
 def _resolve_trial_dir(trial_id: str) -> Path:
@@ -1763,7 +1845,7 @@ async def list_trial_media(trial_id: str) -> dict[str, Any]:
     paths = sorted(
         p
         for p in trial_dir.iterdir()
-        if p.suffix.lower() in _MEDIA_EXTENSIONS and not p.stem.endswith(".mojo_webm")
+        if _is_media(p) and not p.stem.endswith(".mojo_webm")
     )
     stats = [p.stat() for p in paths]
     # a video's fps is read by starting ffmpeg, so the files are read at once
@@ -1782,18 +1864,23 @@ async def list_trial_media(trial_id: str) -> dict[str, Any]:
 
 
 @router.get("/{trial_id}/media/{filename}/as-webm")
-async def get_gif_as_webm(trial_id: str, filename: str) -> FileResponse:
-    """Converts a GIF to WebM on-demand, cached in the system temp directory."""
+async def get_image_as_webm(trial_id: str, filename: str) -> FileResponse:
+    """Converts a GIF or animated WebP to WebM on-demand, cached in the system temp directory."""
     trial_dir = _resolve_trial_dir(trial_id)
-    gif_path = (trial_dir / filename).resolve()
-    if not gif_path.is_relative_to(trial_dir):
+    image_path = (trial_dir / filename).resolve()
+    if not image_path.is_relative_to(trial_dir):
         raise HTTPException(status_code=400, detail="Invalid filename")
-    if not gif_path.is_file() or gif_path.suffix.lower() != ".gif":
-        raise HTTPException(status_code=404, detail="File not found or not a gif")
-    webm_path = _gif_webm_cache_path(gif_path)
+    converters = {
+        ".gif": _convert_gif_to_webm_sync,
+        ".webp": _convert_webp_to_webm_sync,
+    }
+    convert = converters.get(image_path.suffix.lower())
+    if convert is None or not image_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found or not an image")
+    webm_path = _webm_cache_path(image_path)
     if not webm_path.exists():
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, _convert_gif_to_webm_sync, gif_path, webm_path)
+        await loop.run_in_executor(None, convert, image_path, webm_path)
     return FileResponse(webm_path, media_type="video/webm")
 
 
@@ -1809,6 +1896,7 @@ async def get_trial_media_file(trial_id: str, filename: str) -> FileResponse:
     _mime: dict[str, str] = {
         ".mp4": "video/mp4",
         ".webm": "video/webm",
+        ".webp": "image/webp",
         ".gif": "image/gif",
     }
     return FileResponse(

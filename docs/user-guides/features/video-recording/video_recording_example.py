@@ -169,6 +169,22 @@ def runtime(
             )
             # --8<-- [end:webm]
 
+            # --8<-- [start:webp]
+            webp = (
+                rt.VideoRecorder(
+                    path=mojo_model.trial_dir / "ball.webp",
+                    camera_name=scene.camera.name,
+                    frame_rate=60,
+                    playback_speed=0.5,
+                    show_traces=True,
+                    recording_trigger=near_floor,
+                    frame_label=label,
+                )
+                .setup(state)
+                .register_to_rm()
+            )
+            # --8<-- [end:webp]
+
             # --8<-- [start:gif]
             gif = (
                 rt.VideoRecorder(
@@ -188,6 +204,7 @@ def runtime(
             # only the mp4 should record, so the others are unregistered
             print(f"mp4 has renderer: {mp4._renderer is not None}")
             webm.unregister_from_rm()
+            webp.unregister_from_rm()
             gif.unregister_from_rm()
 
         while state.data.time < 2.0:

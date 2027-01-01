@@ -115,7 +115,7 @@ Install `mujoco-mojo` in your project using the following:
 - **Forcing Functions:** A library of typed [`Load`][mujoco_mojo.runtime.load.Load] definitions (spring-dampers, point-to-point forces, friction, and more) that apply themselves including reaction forces.
 - **Proximity Sensing:** Built-in distance and closest-point tracking between sites and bodies, exposed as both telemetry signals and live overlays with no extra instrumentation. Works on concave geometry meshes.
 - **Structured Telemetry:** A single `post`/`track` call records any value into a hierarchical namespace during simulations. This include prebuilt `request` calls for commonly desired values.
-- **Video Recording:** Multi-camera MP4/WebM/GIF capture synced to simulation time, with playback-speed control, force/proximity overlays, on-frame labels, and single-frame snapshots.
+- **Video Recording:** Multi-camera MP4/WebM/WebP/GIF capture synced to simulation time, with playback-speed control, force/proximity overlays, on-frame labels, and single-frame snapshots.
 
 ### Job Utilities
 

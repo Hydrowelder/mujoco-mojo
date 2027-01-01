@@ -46,7 +46,7 @@ logger = get_logger(__name__)
 __all__ = ["LabelAnchor", "LabelConfig", "LabelJustify", "VideoRecorder"]
 
 
-STREAMED_VIDEO_FORMAT = {".mp4", ".webm"}
+STREAMED_VIDEO_FORMAT = {".mp4", ".webm", ".webp"}
 """Formats encoded incrementally by piping frames to ffmpeg as they're captured, instead of buffering them in memory."""
 
 _X264_PRESETS = (
@@ -85,9 +85,10 @@ class VideoRecorder:
 
     - `.mp4`: H.264 via ffmpeg; widest browser and player compatibility.
     - `.webm`: VP9 via ffmpeg; smaller files, fully seekable in the Dojo viewer. Requires ffmpeg with libvpx-vp9 support.
+    - `.webp`: animated WebP via ffmpeg; loops like a GIF, in full color. No audio, and the Dojo converts it to scrub it. Requires ffmpeg with libwebp support.
     - `.gif`: via PIL; no audio, loops automatically; large file size, not seekable.
 
-    `.mp4` and `.webm` frames are piped to ffmpeg as they're captured rather than buffered in memory, so recording length isn't limited by available RAM. `.gif` (and any other extension, which falls back to mediapy) still buffers every frame until `save` is called. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4`/`.webm`; both have no effect on `.gif`.
+    `.mp4`, `.webm`, and `.webp` frames are piped to ffmpeg as they're captured rather than buffered in memory, so recording length isn't limited by available RAM. `.gif` (and any other extension, which falls back to mediapy) still buffers every frame until `save` is called. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4`/`.webm`; both have no effect on `.webp` or `.gif`.
 
     Visual overlays (contact forces, net forces, custom arrows/lines) are controlled by the `show_*` flags and the `show_loads` flag passed to `capture_frame`.
 
@@ -147,13 +148,13 @@ class VideoRecorder:
     """Optional function that draws anything else on each captured frame. It is given the state and the frame as a PIL image, labels already on it, to change in place, e.g. to paste a logo."""
 
     max_frames: int | None = None
-    """Optional cap on the number of frames captured. Once reached, further `capture_frame` calls are ignored. For `.gif` and other buffered formats this also bounds memory use; `.mp4`/`.webm` are streamed to disk as they're captured, so it only bounds recording length for those."""
+    """Optional cap on the number of frames captured. Once reached, further `capture_frame` calls are ignored. For `.gif` and other buffered formats this also bounds memory use; `.mp4`, `.webm`, and `.webp` are encoded as they're captured, so it mostly bounds recording length for those."""
 
     quality: int | None = None
-    """Override for ffmpeg's `-crf` (constant rate factor) on `.mp4`/`.webm`: lower means higher quality and a larger file. Defaults to a codec-specific value (`23` for `.mp4`/libx264, `33` for `.webm`/libvpx-vp9) when unset. Useful range is roughly `18`-`32`; has no effect on `.gif`."""
+    """Override for ffmpeg's `-crf` (constant rate factor) on `.mp4`/`.webm`: lower means higher quality and a larger file. Defaults to a codec-specific value (`23` for `.mp4`/libx264, `33` for `.webm`/libvpx-vp9) when unset. Useful range is roughly `18`-`32`; has no effect on `.webp` or `.gif`."""
 
     encode_speed: int | None = None
-    """Override for the `.mp4`/`.webm` encoder's speed-vs-compression trade-off, on a `0`-`8` scale where `0` is slowest/best compression and `8` is fastest/worst (passed straight through as `-cpu-used` for `.webm`; mapped to an x264 `-preset` name for `.mp4`). Defaults to a codec-specific value (`4` for `.mp4`, `2` for `.webm`) when unset. Has no effect on `.gif`."""
+    """Override for the `.mp4`/`.webm` encoder's speed-vs-compression trade-off, on a `0`-`8` scale where `0` is slowest/best compression and `8` is fastest/worst (passed straight through as `-cpu-used` for `.webm`; mapped to an x264 `-preset` name for `.mp4`). Defaults to a codec-specific value (`4` for `.mp4`, `2` for `.webm`) when unset. Has no effect on `.webp` or `.gif`."""
 
     audio: AudioTrack | list[AudioTrack] | None = None
     """Optional sound for a `.mp4` or `.webm`: an `AudioTrack`, or a list of them mixed together. Added by `save`."""
@@ -451,9 +452,10 @@ class VideoRecorder:
         Supported formats:
         - `.mp4`: H.264 via ffmpeg; universally compatible.
         - `.webm`: VP9 via ffmpeg; smaller files and fully seekable.
+        - `.webp`: animated WebP via ffmpeg; no audio, loops automatically.
         - `.gif`: via PIL; no audio, loops automatically, large file size, not seekable.
 
-        `.mp4` and `.webm` are encoded incrementally: each frame is piped to ffmpeg as it's captured, so `save` only needs to close that pipe and wait for ffmpeg to finish. `.gif` (and any other format) buffers every frame in memory and is only encoded here.
+        `.mp4`, `.webm`, and `.webp` are encoded incrementally: each frame is piped to ffmpeg as it's captured, so `save` only needs to close that pipe and wait for ffmpeg to finish. `.gif` (and any other format) buffers every frame in memory and is only encoded here.
 
         The output format is determined by the extension of `path`.
 
@@ -513,7 +515,11 @@ class VideoRecorder:
         h = self.height - (self.height % 2)
         self._encode_size = (w, h)
 
-        if self.path.suffix.lower() == ".mp4":
+        suffix = self.path.suffix.lower()
+        if suffix == ".webp":
+            # `quality` and `encode_speed` are on the video codecs' scales, so libwebp keeps its defaults. a loop count of 0 is forever
+            codec_args = ["-c:v", "libwebp_anim", "-loop", "0"]
+        elif suffix == ".mp4":
             crf = self.quality if self.quality is not None else 23
             speed = self.encode_speed if self.encode_speed is not None else 4
             codec_args = [
