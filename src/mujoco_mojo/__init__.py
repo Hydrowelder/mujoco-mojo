@@ -418,6 +418,7 @@ from .typing import (
     VecN,
     VecNInt,
 )
+from .utils.utils import required
 
 # the imports above load these submodules, so this only names them for checkers
 if TYPE_CHECKING:
@@ -798,6 +799,7 @@ __all__ = [
     "XYAxes",
     "ZAxis",
     "mjcf",
+    "required",
     "typing",
     "ureg",
     "utils",

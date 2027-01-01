@@ -450,11 +450,10 @@ class Arm(mojo.UserData):
         q = state.data.qpos.copy()
         self._qpos_address = np.array([j.qpos_address(state) for j in self.joints])
         dof_address = np.array([j.dof_address(state) for j in self.joints])
-        assert self.free_effector.tip.name
 
         self._configuration = mink.Configuration(model, q)
         self._frame_task = mink.FrameTask(
-            frame_name=self.free_effector.tip.name,
+            frame_name=mojo.required(self.free_effector.tip.name),
             frame_type="site",
             position_cost=IK_POSITION_COST,
             orientation_cost=IK_ORIENTATION_COST,
@@ -476,8 +475,7 @@ class Arm(mojo.UserData):
 
         speeds: dict[str, float] = {}
         for joint in self.joints:
-            assert joint.name
-            speeds[joint.name] = np.deg2rad(ARM.servo.SLEW_RATE_DEG)
+            speeds[mojo.required(joint.name)] = np.deg2rad(ARM.servo.SLEW_RATE_DEG)
         self._tasks = [self._frame_task, posture]
         self._limits = [
             mink.ConfigurationLimit(model),
@@ -607,11 +605,13 @@ class Arm(mojo.UserData):
             for joint, servo, angle in zip(
                 self.joints, self.servos, pose.angles, strict=True
             ):
-                assert joint.name
-                assert servo.name
-                states.append(mojo.JointState(joint=joint.name, qpos=float(angle)))
                 states.append(
-                    mojo.ActuatorState(actuator=servo.name, ctrl=float(angle))
+                    mojo.JointState(joint=mojo.required(joint.name), qpos=float(angle))
+                )
+                states.append(
+                    mojo.ActuatorState(
+                        actuator=mojo.required(servo.name), ctrl=float(angle)
+                    )
                 )
             keys.append(
                 mojo.Key(
@@ -627,21 +627,14 @@ class Arm(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel, base: GrappleFixture) -> Self:
         """Builds the arm and nests it in the frame of `base`, the station's fixture."""
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(
-                meshes=[
-                    boom_1_mesh := ARM.boom_1.mesh("boom_1_mesh"),
-                    boom_2_mesh := ARM.boom_2.mesh("boom_2_mesh"),
-                ]
-            )
-        )
-        assert boom_1_mesh.name
-        assert boom_2_mesh.name
+        boom_1_mesh = ARM.boom_1.mesh("boom_1_mesh")
+        boom_2_mesh = ARM.boom_2.mesh("boom_2_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[boom_1_mesh, boom_2_mesh]))
 
         # laid down along X and moved out by half their length, so each runs from its joint outward
         boom_1 = mojo.GeomMesh(
             name=mojo.GeomName("boom_1_geom"),
-            mesh=boom_1_mesh.name,
+            mesh=mojo.required(boom_1_mesh.name),
             pose=lying_along("x", center=np.array((ARM.boom_1.LENGTH / 2, 0, 0))),
             mass=ARM.boom_1.MASS,
             rgba=mojo.utils.Color.SLATE_200.rgba,
@@ -650,7 +643,7 @@ class Arm(mojo.UserData):
         )
         boom_2 = mojo.GeomMesh(
             name=mojo.GeomName("boom_2_geom"),
-            mesh=boom_2_mesh.name,
+            mesh=mojo.required(boom_2_mesh.name),
             pose=lying_along("x", center=np.array((ARM.boom_2.LENGTH / 2, 0, 0))),
             mass=ARM.boom_2.MASS,
             rgba=mojo.utils.Color.SLATE_400.rgba,

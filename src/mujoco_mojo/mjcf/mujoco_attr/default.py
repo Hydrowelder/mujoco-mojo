@@ -172,7 +172,7 @@ class DefaultMaterial(_DefaultEntry, Material):
     attributes = _settings(Material.attributes)
 
     # a default entry has none of what an element requires, so each takes an empty value of the field's own type
-    name: MaterialName = MaterialName("")
+    name: MaterialName = Field(default=MaterialName(""), strict=True)
     """Not set in a default class."""
 
 
@@ -226,10 +226,10 @@ class DefaultGeom(_DefaultEntry, GeomBase):
     size: PartialVec3 | float | None = None
     """Geom size parameters, whose number and meaning depend on the geom type."""
 
-    mesh: MeshName | None = None
+    mesh: MeshName | None = Field(default=None, strict=True)
     """The mesh asset of a mesh geom, or the one a primitive is fitted to."""
 
-    hfield: HFieldName | None = None
+    hfield: HFieldName | None = Field(default=None, strict=True)
     """The height field asset of an hfield geom."""
 
 
@@ -257,7 +257,7 @@ class DefaultSite(_DefaultEntry, SiteBase):
     fromto: Vec6 | None = None
     """The two end points of a capsule, cylinder, ellipsoid, or box site."""
 
-    mesh: MeshName | None = None
+    mesh: MeshName | None = Field(default=None, strict=True)
     """Mesh asset name."""
 
 
@@ -290,10 +290,10 @@ class DefaultPair(_DefaultEntry, Pair):
 
     attributes = _settings(Pair.attributes, "geom1", "geom2")
 
-    geom1: GeomName = GeomName("")
+    geom1: GeomName = Field(default=GeomName(""), strict=True)
     """Not set in a default class."""
 
-    geom2: GeomName = GeomName("")
+    geom2: GeomName = Field(default=GeomName(""), strict=True)
     """Not set in a default class."""
 
 
@@ -381,7 +381,7 @@ class DefaultAdhesion(_DefaultEntry, ActuatorAdhesion):
 
     attributes = _settings(ActuatorAdhesion.attributes)
 
-    body: BodyName = BodyName("")
+    body: BodyName = Field(default=BodyName(""), strict=True)
     """Not set in a default class."""
 
 

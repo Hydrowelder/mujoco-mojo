@@ -14,6 +14,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from mujoco_mojo.mj_state import MjState
+from mujoco_mojo.runtime.frame_labels import LabelConfig
 from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 from mujoco_mojo.runtime.video_recorder import VideoRecorder
 from mujoco_mojo.typing import CameraName
@@ -33,8 +34,11 @@ def _frames_visually_equal(a: np.ndarray, b: np.ndarray) -> bool:
     return bool(diff.max() <= 4 and int((diff.max(axis=-1) > 0).sum()) <= 4)
 
 
+type MjSetup = tuple[mujoco.MjModel, mujoco.MjData]
+
+
 @pytest.fixture
-def cam_setup() -> tuple[mujoco.MjModel, mujoco.MjData]:
+def cam_setup() -> MjSetup:
     """A minimal scene with a named camera, for VideoRecorder tests."""
     xml = """
     <mujoco>
@@ -53,13 +57,13 @@ def cam_setup() -> tuple[mujoco.MjModel, mujoco.MjData]:
 
 
 @pytest.fixture
-def state(cam_setup) -> MjState:
+def state(cam_setup: MjSetup) -> MjState:
     model, data = cam_setup
     return MjState(model, data)
 
 
 @pytest.fixture
-def recorder(tmp_path, state) -> Iterator[VideoRecorder]:
+def recorder(tmp_path: Path, state: MjState) -> Iterator[VideoRecorder]:
     # .gif buffers frames instead of streaming to ffmpeg, so these generic
     # logic tests don't need ffmpeg installed; the actual ffmpeg-streaming
     # path is covered separately by TestSaveEncodesRealVideo.
@@ -75,7 +79,7 @@ def recorder(tmp_path, state) -> Iterator[VideoRecorder]:
 
 
 class TestSetupValidation:
-    def test_raises_on_unknown_camera(self, state) -> None:
+    def test_raises_on_unknown_camera(self, state: MjState) -> None:
         rec = VideoRecorder(
             path=Path("unused.mp4"),
             camera_name=CameraName("does_not_exist"),
@@ -85,14 +89,14 @@ class TestSetupValidation:
         with pytest.raises(ValueError, match="does not exist"):
             rec.setup(state)
 
-    def test_raises_on_oversized_render(self, state) -> None:
+    def test_raises_on_oversized_render(self, state: MjState) -> None:
         rec = VideoRecorder(
             path=Path("unused.mp4"), camera_name=CAM1, width=10_000, height=10_000
         )
         with pytest.raises(ValueError, match="exceeds"):
             rec.setup(state)
 
-    def test_raises_on_out_of_range_encode_speed(self, state) -> None:
+    def test_raises_on_out_of_range_encode_speed(self, state: MjState) -> None:
         rec = VideoRecorder(
             path=Path("unused.mp4"),
             camera_name=CAM1,
@@ -103,7 +107,7 @@ class TestSetupValidation:
         with pytest.raises(ValueError, match="encode_speed"):
             rec.setup(state)
 
-    def test_raises_on_negative_quality(self, state) -> None:
+    def test_raises_on_negative_quality(self, state: MjState) -> None:
         rec = VideoRecorder(
             path=Path("unused.mp4"), camera_name=CAM1, width=64, height=48, quality=-1
         )
@@ -111,7 +115,7 @@ class TestSetupValidation:
             rec.setup(state)
 
     def test_raises_when_ffmpeg_missing_for_streamed_format(
-        self, state, monkeypatch
+        self, state: MjState, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr("shutil.which", lambda name: None)
         rec = VideoRecorder(
@@ -121,7 +125,7 @@ class TestSetupValidation:
             rec.setup(state)
 
     def test_does_not_require_ffmpeg_for_gif(
-        self, state, tmp_path, monkeypatch
+        self, state: MjState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr("shutil.which", lambda name: None)
         rec = VideoRecorder(
@@ -131,15 +135,21 @@ class TestSetupValidation:
 
 
 class TestIsDueAndCaptureFrame:
-    def test_is_due_true_immediately(self, recorder, state) -> None:
+    def test_is_due_true_immediately(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         assert recorder.is_due(state) is True
 
-    def test_is_due_respects_fps_decimation(self, recorder, state) -> None:
+    def test_is_due_respects_fps_decimation(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         recorder.capture_frame(state, [], [], [])  # advances _next_record_time to 0.1
         state.data.time = 0.05
         assert recorder.is_due(state) is False
 
-    def test_is_due_respects_recording_trigger(self, state, tmp_path) -> None:
+    def test_is_due_respects_recording_trigger(
+        self, state: MjState, tmp_path: Path
+    ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "out.gif",
             camera_name=CAM1,
@@ -150,7 +160,9 @@ class TestIsDueAndCaptureFrame:
         assert rec.is_due(state) is False
         rec.close()
 
-    def test_is_due_respects_max_frames(self, recorder, state) -> None:
+    def test_is_due_respects_max_frames(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         recorder.max_frames = 1
         recorder.capture_frame(state, [], [], [])
         state.data.time = (
@@ -158,14 +170,16 @@ class TestIsDueAndCaptureFrame:
         )
         assert recorder.is_due(state) is False
 
-    def test_capture_frame_decimates_by_fps(self, recorder, state) -> None:
+    def test_capture_frame_decimates_by_fps(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         for i in range(5):
             state.data.time = i * 0.01  # frame_rate=10 -> only t=0 is due among these
             recorder.capture_frame(state, [], [], [])
         assert recorder._frame_count == 1
 
     def test_trigger_turning_on_late_does_not_burst_frames(
-        self, state, tmp_path
+        self, state: MjState, tmp_path: Path
     ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "out.gif",
@@ -183,7 +197,7 @@ class TestIsDueAndCaptureFrame:
         assert rec._frame_count <= 7
 
     def test_capture_frame_warns_once_at_max_frames(
-        self, recorder, state, caplog
+        self, recorder: VideoRecorder, state: MjState, caplog: pytest.LogCaptureFixture
     ) -> None:
         recorder.max_frames = 1
         recorder.capture_frame(state, [], [], [])
@@ -199,7 +213,7 @@ class TestIsDueAndCaptureFrame:
 
 class TestUnregister:
     def test_unregistered_recorder_captures_and_saves_nothing(
-        self, state, tmp_path
+        self, state: MjState, tmp_path: Path
     ) -> None:
         mgr = RuntimeManager()
         rec = (
@@ -226,7 +240,9 @@ class TestUnregister:
 class TestRenderFrameOverlayGating:
     """Each `show_*` flag should gate its matching `custom_*` overlay independently."""
 
-    def test_arrows_only_drawn_when_show_loads(self, recorder, state) -> None:
+    def test_arrows_only_drawn_when_show_loads(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         arrow = ArrowConfig(
             # MuJoCo scales arrow length by `force_map / meanmass`, so a unit
             # vector here would render at a sub-pixel fraction of a meter
@@ -243,7 +259,9 @@ class TestRenderFrameOverlayGating:
         enabled = recorder._render_frame(state, [arrow], [], [])
         assert not np.array_equal(baseline, enabled)
 
-    def test_lines_only_drawn_when_show_proximities(self, recorder, state) -> None:
+    def test_lines_only_drawn_when_show_proximities(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         line = LineConfig(
             pos1=np.array([-0.5, 0.0, 0.0]),
             pos2=np.array([0.5, 0.0, 0.0]),
@@ -258,7 +276,9 @@ class TestRenderFrameOverlayGating:
         enabled = recorder._render_frame(state, [], [line], [])
         assert not np.array_equal(baseline, enabled)
 
-    def test_traces_only_drawn_when_show_traces(self, recorder, state) -> None:
+    def test_traces_only_drawn_when_show_traces(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         trace = LineConfig(
             pos1=np.array([-0.5, 0.0, 0.0]),
             pos2=np.array([0.5, 0.0, 0.0]),
@@ -275,14 +295,19 @@ class TestRenderFrameOverlayGating:
 
 
 class TestRenderFrameLabels:
-    def test_a_single_label_or_a_list_is_drawn(self, recorder, state) -> None:
+    def test_a_single_label_or_a_list_is_drawn(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         baseline = recorder._render_frame(state, [], [], [])
-        for returned in ({"text": "A"}, [{"text": "A"}]):
+        label = LabelConfig(text="A")
+        for returned in (label, [label]):
             recorder.frame_label = lambda s, returned=returned: returned
             result = recorder._render_frame(state, [], [], [])
             assert not _frames_visually_equal(baseline, result)
 
-    def test_unknown_label_key_warns_once(self, recorder, state, caplog) -> None:
+    def test_unknown_label_key_warns_once(
+        self, recorder: VideoRecorder, state: MjState, caplog: pytest.LogCaptureFixture
+    ) -> None:
         label: Any = {"text": "A", "colour": Color.RED_500.rgba}
         recorder.frame_label = lambda s: label
         with caplog.at_level("WARNING"):
@@ -290,7 +315,9 @@ class TestRenderFrameLabels:
             recorder._render_frame(state, [], [], [])
         assert len([r for r in caplog.records if "colour" in r.message]) == 1
 
-    def test_overlay_draws_on_the_frame(self, recorder, state) -> None:
+    def test_overlay_draws_on_the_frame(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         def overlay(state: MjState, image: Image.Image) -> None:
             ImageDraw.Draw(image).rectangle((0, 0, 3, 3), fill=(1, 2, 3))
 
@@ -298,7 +325,9 @@ class TestRenderFrameLabels:
         result = recorder._render_frame(state, [], [], [])
         assert tuple(result[0, 0]) == (1, 2, 3)
 
-    def test_follows_an_object_with_a_position(self, recorder, state) -> None:
+    def test_follows_an_object_with_a_position(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         @dataclass
         class Target:
             pos: np.ndarray
@@ -333,7 +362,7 @@ class TestProjection:
         ],
         ids=["perspective", "orthographic", "intrinsics"],
     )
-    def test_matches_the_render(self, tmp_path, camera: str) -> None:
+    def test_matches_the_render(self, tmp_path: Path, camera: str) -> None:
         point = np.array((0.35, 0.1, 0.25))
         model = mujoco.MjModel.from_xml_string(f"""
             <mujoco>
@@ -360,7 +389,9 @@ class TestProjection:
         assert pixel[0] == pytest.approx(cols.mean() + 0.5, abs=1.5)
         assert pixel[1] == pytest.approx(rows.mean() + 0.5, abs=1.5)
 
-    def test_a_point_behind_the_camera_has_no_pixel(self, recorder, state) -> None:
+    def test_a_point_behind_the_camera_has_no_pixel(
+        self, recorder: VideoRecorder, state: MjState
+    ) -> None:
         recorder._render_frame(state, [], [], [])
         assert recorder._target_pixel(state, np.array((0.0, -5.0, 0.0))) is None
 
@@ -370,7 +401,9 @@ class TestSaveEncodesRealVideo:
     """Exercises the actual mediapy/ffmpeg/PIL encoding paths: the same code path that broke when numpy 2.5.0 shipped without mediapy support."""
 
     @pytest.mark.parametrize("suffix", [".mp4", ".webm", ".webp", ".gif"])
-    def test_save_writes_a_readable_video(self, tmp_path, state, suffix) -> None:
+    def test_save_writes_a_readable_video(
+        self, tmp_path: Path, state: MjState, suffix: str
+    ) -> None:
         rec = VideoRecorder(
             path=tmp_path / f"out{suffix}",
             camera_name=CAM1,
@@ -412,7 +445,9 @@ class TestSaveEncodesRealVideo:
         finally:
             rec.close()
 
-    def test_save_is_a_no_op_with_no_frames(self, tmp_path, state) -> None:
+    def test_save_is_a_no_op_with_no_frames(
+        self, tmp_path: Path, state: MjState
+    ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "empty.mp4", camera_name=CAM1, width=64, height=48
         ).setup(state)
@@ -420,7 +455,9 @@ class TestSaveEncodesRealVideo:
         assert not rec.path.exists()
         rec.close()
 
-    def test_close_kills_unfinished_encoder(self, tmp_path, state) -> None:
+    def test_close_kills_unfinished_encoder(
+        self, tmp_path: Path, state: MjState
+    ) -> None:
         """If `save` is never called, `close` must not leave a hung ffmpeg process behind."""
         rec = VideoRecorder(
             path=tmp_path / "out.mp4",
@@ -440,9 +477,9 @@ class TestSaveEncodesRealVideo:
 
 class TestEncoderMissingFfmpeg:
     def test_missing_ffmpeg_raises_clear_error(
-        self, tmp_path, state, monkeypatch
+        self, tmp_path: Path, state: MjState, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def raise_not_found(*args, **kwargs) -> Never:
+        def raise_not_found(*args: Any, **kwargs: Any) -> Never:
             raise FileNotFoundError("ffmpeg")
 
         # Pretend ffmpeg is on PATH so setup()'s eager check passes, letting
@@ -464,11 +501,11 @@ class TestEncoderCodecArgs:
     """Verifies `quality`/`encode_speed` reach the ffmpeg command line, without spawning a real process."""
 
     @pytest.fixture
-    def captured_argv(self, monkeypatch) -> list[Any]:
+    def captured_argv(self, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
         calls = []
 
         class FakeStdin:
-            def write(self, data) -> None:
+            def write(self, data: bytes) -> None:
                 pass
 
         class FakeProc:
@@ -478,7 +515,7 @@ class TestEncoderCodecArgs:
             def poll(self) -> int:
                 return 0
 
-        def fake_popen(argv, **kwargs) -> FakeProc:
+        def fake_popen(argv: list[str], **kwargs: Any) -> FakeProc:
             calls.append(argv)
             return FakeProc()
 
@@ -489,7 +526,7 @@ class TestEncoderCodecArgs:
         return calls
 
     def test_mp4_uses_default_crf_and_preset(
-        self, tmp_path, state, captured_argv
+        self, tmp_path: Path, state: MjState, captured_argv: list[Any]
     ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "out.mp4", camera_name=CAM1, width=64, height=48
@@ -501,7 +538,7 @@ class TestEncoderCodecArgs:
         assert "-preset" in argv and argv[argv.index("-preset") + 1] == "fast"
 
     def test_mp4_quality_and_encode_speed_overrides(
-        self, tmp_path, state, captured_argv
+        self, tmp_path: Path, state: MjState, captured_argv: list[Any]
     ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "out.mp4",
@@ -518,7 +555,7 @@ class TestEncoderCodecArgs:
         assert argv[argv.index("-preset") + 1] == "veryslow"
 
     def test_webm_quality_and_encode_speed_overrides(
-        self, tmp_path, state, captured_argv
+        self, tmp_path: Path, state: MjState, captured_argv: list[Any]
     ) -> None:
         rec = VideoRecorder(
             path=tmp_path / "out.webm",
@@ -550,7 +587,12 @@ class TestSnapshot:
         ],
     )
     def test_snapshot_writes_the_format_of_the_extension(
-        self, recorder, state, tmp_path, name: str, written: str
+        self,
+        recorder: VideoRecorder,
+        state: MjState,
+        tmp_path: Path,
+        name: str,
+        written: str,
     ) -> None:
         snap_path = tmp_path / name
         recorder.snapshot(state, snap_path)
@@ -558,7 +600,9 @@ class TestSnapshot:
             assert img.format == written
             assert img.size == (64, 48)
 
-    def test_a_lossless_webp_keeps_every_pixel(self, recorder, state, tmp_path) -> None:
+    def test_a_lossless_webp_keeps_every_pixel(
+        self, recorder: VideoRecorder, state: MjState, tmp_path: Path
+    ) -> None:
         recorder.snapshot(state, tmp_path / "snap.png")
         recorder.snapshot(state, tmp_path / "snap.webp", lossless=True)
 
@@ -570,7 +614,7 @@ class TestSnapshot:
 
     @pytest.mark.parametrize("name", ["snap.jpg", "snap.webp", "snap.avif"])
     def test_a_lower_image_quality_gives_a_smaller_file(
-        self, recorder, state, tmp_path, name: str
+        self, recorder: VideoRecorder, state: MjState, tmp_path: Path, name: str
     ) -> None:
         recorder.snapshot(state, tmp_path / f"low_{name}", image_quality=5)
         recorder.snapshot(state, tmp_path / f"high_{name}", image_quality=100)
@@ -581,7 +625,11 @@ class TestSnapshot:
 
     @pytest.mark.parametrize("image_quality", [-1, 101])
     def test_an_image_quality_out_of_range_is_refused(
-        self, recorder, state, tmp_path, image_quality: int
+        self,
+        recorder: VideoRecorder,
+        state: MjState,
+        tmp_path: Path,
+        image_quality: int,
     ) -> None:
         with pytest.raises(ValueError, match="between 0 and 100"):
             recorder.snapshot(state, tmp_path / "snap.jpg", image_quality=image_quality)

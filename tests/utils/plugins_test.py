@@ -7,6 +7,7 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import pytest
@@ -98,14 +99,18 @@ def test_a_package_that_registers_a_plugin_is_listed_with_its_libraries(
     assert library.sha256 == hashlib.sha256(b"library").hexdigest()
 
 
-def _plugin_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _plugin_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     model = _model_with_plugins()
     mojo_model.mjcf.extensions = model.extensions
     mojo_model.mjcf.assets = model.assets
     return mojo_model
 
 
-def _plain_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _plain_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     return mojo_model
 
 
@@ -260,7 +265,9 @@ class TestPluginLibraries:
     def test_a_trial_keeps_the_listed_libraries(
         self, tmp_path: Path, library: Path
     ) -> None:
-        def generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+        def generator(
+            mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+        ) -> mojo.MojoModel:
             mojo_model.mjcf.plugin_libraries = [library]
             return mojo_model
 

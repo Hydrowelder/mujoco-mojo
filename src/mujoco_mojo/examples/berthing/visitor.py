@@ -64,16 +64,12 @@ class Visitor(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the visiting vehicle to the model."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[hull_mesh := VISITOR.hull.mesh("hull_mesh")])
-        )
-        assert hull_mesh.name
+        hull_mesh = VISITOR.hull.mesh("hull_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[hull_mesh]))
 
         hull = mojo.GeomMesh(
             name=mojo.GeomName("hull_geom"),
-            mesh=hull_mesh.name,
+            mesh=mojo.required(hull_mesh.name),
             pose=lying_along("y"),
             mass=VISITOR.hull.MASS,
             rgba=mojo.utils.Color.CYAN_500.with_alpha(OPACITY),

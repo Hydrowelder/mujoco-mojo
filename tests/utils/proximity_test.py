@@ -231,7 +231,6 @@ def _model_with_geoms(
             )
         )
 
-    assert mujoco_mjcf.worldbody
     mujoco_mjcf.worldbody.sites = bounding_spheres
 
     return ModelWithGeoms(

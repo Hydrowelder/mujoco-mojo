@@ -71,7 +71,7 @@ from mujoco_mojo.mjcf.pose import (
     PoseXYAxes,
     PoseZAxis,
 )
-from mujoco_mojo.typing import Angle, BodyName, EulerSeq, GeomName
+from mujoco_mojo.typing import Angle, BodyName, EulerSeq, GeomName, MeshName
 from mujoco_mojo.utils.utils import to_pretty_xml
 
 DOCS_MODELS = sorted(
@@ -134,7 +134,6 @@ def body_with(attrs: str) -> Any:
     model = Mujoco.from_xml(
         f"<mujoco><worldbody><body {attrs}/></worldbody></mujoco>", strict=True
     )
-    assert model.worldbody is not None
     return model.worldbody.bodies[0]
 
 
@@ -173,7 +172,6 @@ def test_xml_written_by_hand_compiles_to_the_same_model() -> None:
 def test_a_geom_with_no_type_is_a_sphere() -> None:
     model = Mujoco.from_xml(HAND_WRITTEN)
 
-    assert model.worldbody is not None
     forearm = model.worldbody.bodies[0].bodies[0]
     assert [type(geom) for geom in forearm.geoms] == [GeomBox, GeomSphere, GeomMesh]
 
@@ -194,7 +192,6 @@ def test_a_geom_with_no_type_is_a_sphere() -> None:
 def test_each_kind_of_geom_is_read_as_its_class(attrs: str, expected: type) -> None:
     model = Mujoco.from_xml(f"<mujoco><worldbody><geom {attrs}/></worldbody></mujoco>")
 
-    assert model.worldbody is not None
     assert type(model.worldbody.geoms[0]) is expected
 
 
@@ -212,7 +209,6 @@ def test_each_kind_of_geom_is_read_as_its_class(attrs: str, expected: type) -> N
 def test_each_kind_of_site_is_read_as_its_class(attrs: str, expected: type) -> None:
     model = Mujoco.from_xml(f"<mujoco><worldbody><site {attrs}/></worldbody></mujoco>")
 
-    assert model.worldbody is not None
     assert type(model.worldbody.sites[0]) is expected
 
 
@@ -244,7 +240,6 @@ def test_the_compilers_angle_and_euler_sequence_go_to_the_orientations() -> None
         '<worldbody><body euler="0 0 1"/></worldbody></mujoco>'
     )
 
-    assert model.worldbody is not None
     pose = model.worldbody.bodies[0].pose
     assert isinstance(pose, PoseEuler)
     assert pose.angle is Angle.RADIAN
@@ -312,22 +307,23 @@ def test_a_mesh_may_say_builtin_none() -> None:
 
 
 SPACING = np.array((0.1, 0.2, 0.3))
+MESH_NAME = MeshName("m")
 BUILTIN_MESHES: list[AnyMesh] = [
-    MeshSphere(name="m", subdivision=2),
-    MeshHemisphere(name="m", resolution=3),
-    MeshCone(name="m", nvert=5, radius=0.5),
-    MeshSupersphere(name="m", resolution=4, e=1.5, n=2.5),
-    MeshTorus(name="m", resolution=4, radius=0.5, s=1.5, t=2.5),
+    MeshSphere(name=MESH_NAME, subdivision=2),
+    MeshHemisphere(name=MESH_NAME, resolution=3),
+    MeshCone(name=MESH_NAME, nvert=5, radius=0.5),
+    MeshSupersphere(name=MESH_NAME, resolution=4, e=1.5, n=2.5),
+    MeshTorus(name=MESH_NAME, resolution=4, radius=0.5, s=1.5, t=2.5),
     MeshWedge(
-        name="m", res_phi=3, res_theta=4, fov_phi=60.0, fov_theta=40.0, gamma=0.5
+        name=MESH_NAME, res_phi=3, res_theta=4, fov_phi=60.0, fov_theta=40.0, gamma=0.5
     ),
-    MeshPlate(name="m", res_x=3, res_y=4),
-    MeshGrid(name="m", count=(3, 4, 5), spacing=SPACING),
-    MeshBox(name="m", count=(3, 4, 5), spacing=SPACING, dim=3),
-    MeshCylinder(name="m", count=(3, 4, 5), spacing=SPACING, dim=3),
-    MeshEllipsoid(name="m", count=(3, 4, 5), spacing=SPACING, dim=3),
-    MeshSquare(name="m", count=(3, 4, 1), spacing=SPACING),
-    MeshDisc(name="m", count=(3, 4, 1), spacing=SPACING),
+    MeshPlate(name=MESH_NAME, res_x=3, res_y=4),
+    MeshGrid(name=MESH_NAME, count=(3, 4, 5), spacing=SPACING),
+    MeshBox(name=MESH_NAME, count=(3, 4, 5), spacing=SPACING, dim=3),
+    MeshCylinder(name=MESH_NAME, count=(3, 4, 5), spacing=SPACING, dim=3),
+    MeshEllipsoid(name=MESH_NAME, count=(3, 4, 5), spacing=SPACING, dim=3),
+    MeshSquare(name=MESH_NAME, count=(3, 4, 1), spacing=SPACING),
+    MeshDisc(name=MESH_NAME, count=(3, 4, 1), spacing=SPACING),
 ]
 
 
@@ -416,7 +412,6 @@ def test_what_cannot_be_read_is_dropped_when_not_strict(
     with caplog.at_level(logging.WARNING, logger="mujoco_mojo.mjcf.xml_reader"):
         model = Mujoco.from_xml(xml, strict=False)
 
-    assert model.worldbody is not None
     geom = model.worldbody.geoms[0]
     assert isinstance(geom, GeomSphere)
     assert geom.size == 2
@@ -439,7 +434,6 @@ def test_repeated_worldbodies_are_merged() -> None:
         strict=True,
     )
 
-    assert model.worldbody is not None
     assert [geom.size for geom in model.worldbody.geoms] == [1, 2]
 
 
@@ -649,7 +643,6 @@ def test_default_classes_compile_to_the_same_model() -> None:
 def test_an_element_of_a_class_holds_only_what_the_file_sets_on_it() -> None:
     model = Mujoco.from_xml(CLASSES, strict=True)
 
-    assert model.worldbody is not None
     geoms = model.worldbody.bodies[0].geoms
     assert [type(geom) for geom in geoms] == [GeomCapsule, GeomSphere, GeomMesh]
     # its size comes from the childclass, so it has to name that class
@@ -765,7 +758,6 @@ def test_the_includes_of_xml_text_are_found_from_the_working_directory(
         '<mujoco><worldbody><include file="sphere.xml"/></worldbody></mujoco>'
     )
 
-    assert model.worldbody is not None
     assert len(model.worldbody.geoms) == 1
 
 
@@ -887,7 +879,6 @@ def test_a_replicate_is_written_after_the_bodies_beside_it() -> None:
 def test_the_bodies_of_a_replicate_are_not_walked() -> None:
     model = Mujoco.from_xml(REPLICATED, strict=True)
 
-    assert model.worldbody is not None
     assert len(model.worldbody.walk_bodies()) == 1
 
 
@@ -970,7 +961,7 @@ def test_any_texture_may_be_flipped(texture: str) -> None:
 
 def test_a_wedge_may_look_straight_up_and_down() -> None:
     wedge = MeshWedge(
-        name="m", res_phi=3, res_theta=4, fov_phi=60.0, fov_theta=90.0, gamma=0
+        name=MESH_NAME, res_phi=3, res_theta=4, fov_phi=60.0, fov_theta=90.0, gamma=0
     )
 
     assert Mujoco(assets=[Asset(meshes=[wedge])]).to_mj_model().nmesh == 1

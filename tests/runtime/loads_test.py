@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import numpy as np
@@ -13,6 +15,7 @@ from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.motor import ActuatorMotor
 from mujoco_mojo.mjcf.mujoco_attr.body import Body
 from mujoco_mojo.mjcf.mujoco_attr.body_attr import SiteSphere
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.joint import Joint
+from mujoco_mojo.mojo_model import UserData
 from mujoco_mojo.runtime.load import (
     ActuatorControl,
     ActuatorGroupControl,
@@ -634,7 +637,7 @@ def test_ptp_get_visuals_includes_reaction_arrow(
 
 def test_load_request_posts_xyzm_signals(
     basic_mj_setup: tuple[mujoco.MjModel, mujoco.MjData],
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     """request() registers a sampler that posts x/y/z/m for force and torque to signal_manager."""
     model, data = basic_mj_setup
@@ -662,7 +665,7 @@ def test_load_request_posts_xyzm_signals(
 
 def test_load_request_tags_builtin_dimension_metadata(
     basic_mj_setup: tuple[mujoco.MjModel, mujoco.MjData],
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     """request() tags force as force-dimension and torque as torque-dimension."""
     model, data = basic_mj_setup
@@ -692,7 +695,7 @@ def test_load_request_tags_builtin_dimension_metadata(
 
 def test_load_request_metadata_override(
     basic_mj_setup: tuple[mujoco.MjModel, mujoco.MjData],
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     """A caller-supplied metadata dict extends the built-in default for a channel."""
     model, data = basic_mj_setup
@@ -1207,7 +1210,7 @@ def test_joint_friction_inactive_produces_no_force() -> None:
 # telemetry
 
 
-def test_joint_friction_request_registers_sampler(tmp_path) -> None:
+def test_joint_friction_request_registers_sampler(tmp_path: Path) -> None:
     state = _hinge_state(vel=2.0)
     sm = SignalManager(export_path=tmp_path / "tel.parquet")
     fric = JointFriction.coulomb_simple(
@@ -1226,7 +1229,7 @@ def test_joint_friction_request_registers_sampler(tmp_path) -> None:
     assert sm._data_buffer[0, z_idx] == pytest.approx(-7.0)
 
 
-def test_joint_friction_request_tags_hinge_with_torque_metadata(tmp_path) -> None:
+def test_joint_friction_request_tags_hinge_with_torque_metadata(tmp_path: Path) -> None:
     """A hinge joint's friction is tagged as torque."""
     state = _hinge_state(vel=2.0)
     sm = SignalManager(export_path=tmp_path / "tel.parquet")
@@ -1246,7 +1249,7 @@ def test_joint_friction_request_tags_hinge_with_torque_metadata(tmp_path) -> Non
     }
 
 
-def test_joint_friction_request_tags_slide_with_force_metadata(tmp_path) -> None:
+def test_joint_friction_request_tags_slide_with_force_metadata(tmp_path: Path) -> None:
     """A slide joint's friction is tagged as force."""
     state = _slide_state(vel=2.0)
     sm = SignalManager(export_path=tmp_path / "tel.parquet")
@@ -1263,7 +1266,7 @@ def test_joint_friction_request_tags_slide_with_force_metadata(tmp_path) -> None
     }
 
 
-def test_joint_friction_request_metadata_override(tmp_path) -> None:
+def test_joint_friction_request_metadata_override(tmp_path: Path) -> None:
     """A caller-supplied metadata dict extends the built-in default."""
     state = _hinge_state(vel=2.0)
     sm = SignalManager(export_path=tmp_path / "tel.parquet")
@@ -1477,7 +1480,7 @@ def test_actuator_load_custom_control_func_receives_state() -> None:
     """control_func signature is (user_data, state) -> float; state is the live MjState."""
     captured: list[MjState] = []
 
-    def custom_func(ud, state: MjState) -> float:
+    def custom_func(ud: UserData | None, state: MjState) -> float:
         captured.append(state)
         return 0.5
 
@@ -1518,7 +1521,7 @@ def test_actuator_load_runtime_manager_integration() -> None:
     assert state.data.ctrl[0] == pytest.approx(0.75)
 
 
-def test_actuator_load_request_posts_ctrl_signal(tmp_path) -> None:
+def test_actuator_load_request_posts_ctrl_signal(tmp_path: Path) -> None:
     """request() registers a sampler that posts the last applied control value."""
     state = _actuated_slide_state()
     load = ActuatorControl.constant(name="drive", actuator=_motor(), value=0.6)
@@ -1534,7 +1537,7 @@ def test_actuator_load_request_posts_ctrl_signal(tmp_path) -> None:
     assert sm._data_buffer[0, ctrl_idx] == pytest.approx(0.6)
 
 
-def test_actuator_load_request_ctrl_has_no_builtin_default(tmp_path) -> None:
+def test_actuator_load_request_ctrl_has_no_builtin_default(tmp_path: Path) -> None:
     """Ctrl has no built-in unit default (its units depend on gear/dyntype), only the scalar tag."""
     state = _actuated_slide_state()
     load = ActuatorControl.constant(name="drive", actuator=_motor(), value=0.6)
@@ -1551,7 +1554,7 @@ def test_actuator_load_request_ctrl_has_no_builtin_default(tmp_path) -> None:
     }
 
 
-def test_actuator_load_request_metadata_override(tmp_path) -> None:
+def test_actuator_load_request_metadata_override(tmp_path: Path) -> None:
     """A caller-supplied metadata dict supplies metadata for ctrl since there's no built-in default."""
     state = _actuated_slide_state()
     load = ActuatorControl.constant(name="drive", actuator=_motor(), value=0.6)
@@ -1598,7 +1601,10 @@ def _two_actuated_slides_state() -> MjState:
     return MjState(model, data)
 
 
-def _group(control_func, **fields) -> ActuatorGroupControl:
+def _group(
+    control_func: Callable[[UserData | None, MjState], Sequence[float] | np.ndarray],
+    **fields: Any,
+) -> ActuatorGroupControl:
     # the actuators are given in the reverse of the model's order, so the ids are not just 0 and 1
     return ActuatorGroupControl(
         name="both",
@@ -1625,7 +1631,7 @@ def test_actuator_group_writes_each_value_to_its_actuator() -> None:
 def test_actuator_group_calls_the_control_func_once_for_all_actuators() -> None:
     calls: list[MjState] = []
 
-    def control_func(ud, state: MjState) -> np.ndarray:
+    def control_func(ud: UserData | None, state: MjState) -> np.ndarray:
         calls.append(state)
         return np.array([1.0, 2.0])
 
@@ -1675,7 +1681,7 @@ def test_actuator_group_runtime_manager_integration() -> None:
 
 
 def test_actuator_group_logs_a_signal_for_each_actuator_named_by_its_key(
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     """Each actuator has the signal an `ActuatorControl` of that name would have had."""
     state = _two_actuated_slides_state()

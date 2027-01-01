@@ -82,8 +82,12 @@ def generate(
     # the figures only need to hit the ball, so no pair of bars is checked for contact
     excludes = []
     for bar_a, bar_b in itertools.combinations(bars, 2):
-        assert bar_a.body.name and bar_b.body.name
-        excludes.append(mojo.Exclude(body1=bar_a.body.name, body2=bar_b.body.name))
+        excludes.append(
+            mojo.Exclude(
+                body1=mojo.required(bar_a.body.name),
+                body2=mojo.required(bar_b.body.name),
+            )
+        )
     mojo_model.mjcf.contacts.append(mojo.Contact(excludes=excludes))
     # --8<-- [end:exclude]
     mojo_model.mjcf.actuators.append(
@@ -263,7 +267,8 @@ def runtime(
                     )
                 previous_time = state.data.time
 
-                if (scored_on := game.table.goal_against(ball_pos, state)) is not None:
+                scored_on = game.table.goal_against(ball_pos, state)
+                if scored_on is not None:
                     logger.info(
                         f"{scored_on.opponent} scored on {scored_on} at time {state.data.time:.2f}"
                     )

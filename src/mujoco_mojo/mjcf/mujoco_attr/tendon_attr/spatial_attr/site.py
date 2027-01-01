@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import SiteName
 
@@ -21,7 +23,7 @@ class SpatialSite(XMLModel):
 
     attributes = ("site", "capstan")
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """The name of the site that the tendon must pass through."""
 
     capstan: float = 0

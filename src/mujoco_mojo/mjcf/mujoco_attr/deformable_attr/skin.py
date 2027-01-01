@@ -73,7 +73,7 @@ class DeformableSkin(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SKIN
 
-    name: DeformableSkinName | None = None
+    name: DeformableSkinName | None = Field(default=None, strict=True)
     """Name of the skin."""
 
     file: DepPath | None = None
@@ -91,7 +91,7 @@ class DeformableSkin(XMLModel):
     inflate: float = 0
     """If this number is not zero, the position of vertex during updating will be offset along the vertex normal, but the distance specified in this attribute. This is particularly useful for skins representing flexible 2D shapes."""
 
-    material: MaterialName | None = None
+    material: MaterialName | None = Field(default=None, strict=True)
     """If specified, this attribute applies a material to the skin."""
 
     rgba: Vec4 = np.array((0.5, 0.5, 0.5, 1))

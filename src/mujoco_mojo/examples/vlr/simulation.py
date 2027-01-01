@@ -270,8 +270,6 @@ class Rocket(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the rocket to the model."""
-        assert mojo_model.mjcf.worldbody  # For type hinting
-
         # Make the body with the geometry
         # It is defined at STARTING_HEIGHT so that it has distance to the ground
         # and we use a FreeJoint so that it is free to move
@@ -329,37 +327,30 @@ class Ground(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the ground to the model."""
-        assert mojo_model.mjcf.worldbody  # For type hinting
-
         # Configure ground grid and plane
+        grid_tex = mojo.TextureBuiltIn(
+            name=mojo.TextureName("grid_tex"),
+            type=mojo.TextureType.D2,
+            builtin=mojo.TextureBuiltInType.CHECKER,
+            width=1024,
+            height=1024,
+            rgb1=mojo.utils.Color.SLATE_400.rgb,
+            rgb2=mojo.utils.Color.SLATE_600.rgb,
+        )
+        grid_mat = mojo.Material(
+            name=mojo.MaterialName("grid_mat"),
+            texture=mojo.required(grid_tex.name),
+            texrepeat=np.array((1, 1)),
+        )
         mojo_model.mjcf.assets.append(
-            mojo.Asset(
-                textures=[
-                    grid_tex := mojo.TextureBuiltIn(
-                        name=mojo.TextureName("grid_tex"),
-                        type=mojo.TextureType.D2,
-                        builtin=mojo.TextureBuiltInType.CHECKER,
-                        width=1024,
-                        height=1024,
-                        rgb1=mojo.utils.Color.SLATE_400.rgb,
-                        rgb2=mojo.utils.Color.SLATE_600.rgb,
-                    )
-                ],
-                materials=[
-                    grid_mat := mojo.Material(
-                        name=mojo.MaterialName("grid_mat"),
-                        texture=grid_tex.name,
-                        texrepeat=np.array((1, 1)),
-                    )
-                ],
-            )
+            mojo.Asset(textures=[grid_tex], materials=[grid_mat])
         )
         mojo_model.mjcf.worldbody.geoms.append(
             mojo.GeomPlane(
                 name=mojo.GeomName("floor"),
                 size=np.array([0, 0, 0.1]),
                 pose=mojo.PoseQuat(pos=np.array((0.5 * US.m, 0.5 * US.m, 0))),
-                material=grid_mat.name,
+                material=mojo.required(grid_mat.name),
             ),
         )
 

@@ -26,7 +26,7 @@ from mujoco_mojo.mjcf.plugin import Plugin
 from mujoco_mojo.typing import BodyName, InstanceName, MeshName, PluginName
 
 TORUS = PluginName("mujoco.sdf.torus")
-INSTANCE = PluginName("torus")
+INSTANCE = InstanceName("torus")
 MESH = MeshName("torus")
 
 

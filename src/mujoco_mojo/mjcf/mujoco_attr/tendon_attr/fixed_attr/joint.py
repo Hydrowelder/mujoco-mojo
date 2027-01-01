@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import JointName
 
@@ -21,7 +23,7 @@ class TendonJoint(XMLModel):
 
     attributes = ("joint", "coef")
 
-    joint: JointName
+    joint: JointName = Field(strict=True)
     """Name of the joint to be added to the fixed tendon. Only scalar joints (slide and hinge) can be referenced here."""
 
     coef: float

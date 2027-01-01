@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+from typing import Any
+
 import numpy as np
 
 import mujoco_mojo as mojo
@@ -29,7 +31,7 @@ class Handoff(mojo.UserData):
     cup_geom: mojo.GeomMesh
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     ball_mesh = mojo.Mesh(
         name=mojo.MeshName("ball_mesh"),
         file=MESHES_DIR / "ball.stl",
@@ -117,8 +119,8 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
     handoff = mojo_model.get_user_data(Handoff)
 

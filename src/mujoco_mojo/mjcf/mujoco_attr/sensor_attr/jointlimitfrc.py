@@ -6,6 +6,8 @@
 
 """The `<jointlimitfrc>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import JointName
 
@@ -22,5 +24,5 @@ class SensorJointlimitfrc(SensorBase):
         "joint",
     )
 
-    joint: JointName
+    joint: JointName = Field(strict=True)
     """The joint whose limit is sensed. The sensor output is copied from mjData.efc_force. If the joint limit is not violated, the result is 0."""

@@ -30,10 +30,10 @@ class EqualityConnectBody(EqualityBase):
     type: Literal["body"] = "body"
     """Which form of the constraint this is, the one between bodies."""
 
-    body1: BodyName
+    body1: BodyName = Field(strict=True)
     """Name of the first body participating in the constraint."""
 
-    body2: BodyName | None = None
+    body2: BodyName | None = Field(default=None, strict=True)
     """Name of the second body participating in the constraint. If this attribute is omitted, the second body is the world body."""
 
     anchor: Vec3 | None = None
@@ -52,10 +52,10 @@ class EqualityConnectSite(EqualityBase):
     type: Literal["site"] = "site"
     """Which form of the constraint this is, the one between sites."""
 
-    site1: SiteName
+    site1: SiteName = Field(strict=True)
     """Name of a site belonging to the first body participating in the constraint. When specified, site2 must also be specified. The (site1, site2) specification is a more flexible alternative to the body-based specification, and is different in two ways. First, the sites are not required to overlap at the default configuration; if they do not overlap then the sites will "snap together" at the beginning of the simulation. Second, changing the site positions in mjModel.site_pos at runtime will correctly change the position of the constraint (i.e. the content of mjModel.eq_data has no effect when this semantic is used)."""
 
-    site2: SiteName
+    site2: SiteName = Field(strict=True)
     """Name of a site belonging to the second body participating in the constraint. When specified, site1 must also be specified. See the site1 description for more details."""
 
 

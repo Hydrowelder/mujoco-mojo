@@ -6,6 +6,8 @@
 
 """The `<tendonvel>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import TendonName
 
@@ -22,5 +24,5 @@ class SensorTendonvel(SensorBase):
         "tendon",
     )
 
-    tendon: TendonName
+    tendon: TendonName = Field(strict=True)
     """The tendon whose velocity will be sensed. The sensor output is copied from mjData.ten_velocity."""

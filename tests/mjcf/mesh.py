@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -11,7 +12,7 @@ import mujoco_mojo as mojo
 logger = mojo.utils.get_logger(__name__)
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Generates two boxes at varying distances."""
     mojo_model.mjcf.assets = [
         mojo.Asset(

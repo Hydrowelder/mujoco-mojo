@@ -29,89 +29,62 @@ class Handoff(mojo.UserData):
 def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Builds the model and its keyframes."""
     mojo_model.us = mojo.UnitSystem.si()
-    mojo_model.mjcf.assets = [
-        mojo.Asset(
-            textures=[
-                mojo.TextureBuiltIn(
-                    name=mojo.TextureName("sky"),
-                    type=mojo.TextureType.SKYBOX,
-                    builtin=mojo.TextureBuiltInType.GRADIENT,
-                    width=16,
-                    height=16,
-                    rgb1=Color.SLATE_700.rgb,
-                    rgb2=Color.SLATE_950.rgb,
-                ),
-                grid := mojo.TextureBuiltIn(
-                    name=mojo.TextureName("grid"),
-                    type=mojo.TextureType.D2,
-                    builtin=mojo.TextureBuiltInType.CHECKER,
-                    width=512,
-                    height=512,
-                    rgb1=Color.SLATE_600.rgb,
-                    rgb2=Color.SLATE_800.rgb,
-                ),
-            ],
-            materials=[
-                floor := mojo.Material(
-                    name=mojo.MaterialName("floor"),
-                    texture=grid.name,
-                    texrepeat=np.array((1, 1)),
-                )
-            ],
-        )
-    ]
-    mojo_model.mjcf.worldbody = mojo.WorldBody(
+    sky = mojo.TextureBuiltIn(
+        name=mojo.TextureName("sky"),
+        type=mojo.TextureType.SKYBOX,
+        builtin=mojo.TextureBuiltInType.GRADIENT,
+        width=16,
+        height=16,
+        rgb1=Color.SLATE_700.rgb,
+        rgb2=Color.SLATE_950.rgb,
+    )
+    grid = mojo.TextureBuiltIn(
+        name=mojo.TextureName("grid"),
+        type=mojo.TextureType.D2,
+        builtin=mojo.TextureBuiltInType.CHECKER,
+        width=512,
+        height=512,
+        rgb1=Color.SLATE_600.rgb,
+        rgb2=Color.SLATE_800.rgb,
+    )
+    floor = mojo.Material(
+        name=mojo.MaterialName("floor"),
+        texture=mojo.required(grid.name),
+        texrepeat=np.array((1, 1)),
+    )
+    mojo_model.mjcf.assets = [mojo.Asset(textures=[sky, grid], materials=[floor])]
+
+    shoulder = mojo.Joint(name=mojo.JointName("shoulder"), axis=np.array((0, 1, 0)))
+    elbow = mojo.Joint(name=mojo.JointName("elbow"), axis=np.array((0, 1, 0)))
+    base = mojo.Body(
+        name=mojo.BodyName("base"),
+        pose=mojo.PoseQuat(pos=np.array((0, 0, 1.0))),
+        freejoints=[mojo.FreeJoint()],
         geoms=[
-            mojo.GeomPlane(
-                name=mojo.GeomName("floor"),
-                size=np.array((0, 0, 0.1)),
-                material=floor.name,
-            )
+            mojo.GeomBox(size=np.array((0.2, 0.2, 0.1)), rgba=Color.INDIGO_500.rgba)
         ],
         bodies=[
-            base := mojo.Body(
-                name=mojo.BodyName("base"),
-                pose=mojo.PoseQuat(pos=np.array((0, 0, 1.0))),
-                freejoints=[mojo.FreeJoint()],
+            mojo.Body(
+                name=mojo.BodyName("upper_arm"),
+                pose=mojo.PoseQuat(pos=np.array((0, 0, 0.1))),
+                joints=[shoulder],
                 geoms=[
-                    mojo.GeomBox(
-                        size=np.array((0.2, 0.2, 0.1)), rgba=Color.INDIGO_500.rgba
+                    mojo.GeomCapsule(
+                        size=0.04,
+                        fromto=np.array((0, 0, 0, 0, 0, 0.4)),
+                        rgba=Color.CYAN_400.rgba,
                     )
                 ],
                 bodies=[
                     mojo.Body(
-                        name=mojo.BodyName("upper_arm"),
-                        pose=mojo.PoseQuat(pos=np.array((0, 0, 0.1))),
-                        joints=[
-                            shoulder := mojo.Joint(
-                                name=mojo.JointName("shoulder"),
-                                axis=np.array((0, 1, 0)),
-                            )
-                        ],
+                        name=mojo.BodyName("forearm"),
+                        pose=mojo.PoseQuat(pos=np.array((0, 0, 0.4))),
+                        joints=[elbow],
                         geoms=[
                             mojo.GeomCapsule(
-                                size=0.04,
-                                fromto=np.array((0, 0, 0, 0, 0, 0.4)),
-                                rgba=Color.CYAN_400.rgba,
-                            )
-                        ],
-                        bodies=[
-                            mojo.Body(
-                                name=mojo.BodyName("forearm"),
-                                pose=mojo.PoseQuat(pos=np.array((0, 0, 0.4))),
-                                joints=[
-                                    elbow := mojo.Joint(
-                                        name=mojo.JointName("elbow"),
-                                        axis=np.array((0, 1, 0)),
-                                    )
-                                ],
-                                geoms=[
-                                    mojo.GeomCapsule(
-                                        size=0.03,
-                                        fromto=np.array((0, 0, 0, 0, 0, 0.3)),
-                                        rgba=Color.AMBER_400.rgba,
-                                    )
-                                ],
+                                size=0.03,
+                                fromto=np.array((0, 0, 0, 0, 0, 0.3)),
+                                rgba=Color.AMBER_400.rgba,
                             )
                         ],
                     )
@@ -119,20 +92,24 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
             )
         ],
     )
-    mojo_model.mjcf.actuators = [
-        mojo.Actuator(
-            motors=[
-                motor := mojo.ActuatorMotor(
-                    name=mojo.ActuatorName("shoulder_motor"), joint=shoulder.name
-                )
-            ]
-        )
-    ]
+    mojo_model.mjcf.worldbody = mojo.WorldBody(
+        geoms=[
+            mojo.GeomPlane(
+                name=mojo.GeomName("floor"),
+                size=np.array((0, 0, 0.1)),
+                material=mojo.required(floor.name),
+            )
+        ],
+        bodies=[base],
+    )
+
+    motor = mojo.ActuatorMotor(
+        name=mojo.ActuatorName("shoulder_motor"), joint=mojo.required(shoulder.name)
+    )
+    mojo_model.mjcf.actuators = [mojo.Actuator(motors=[motor])]
     # --8<-- [end:model]
 
     # --8<-- [start:key]
-    assert base.name and shoulder.name and elbow.name and motor.name
-
     mojo_model.mjcf.keyframes = [
         mojo.Keyframe(
             keys=[
@@ -142,25 +119,33 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
                     states=[
                         # the arm rides on the base, so its velocity is set once, at the root of the tree
                         mojo.FreeBodyState(
-                            body=base.name,
+                            body=mojo.required(base.name),
                             linear_velocity=np.array((1.0, 0, 3.0)),
                             angular_velocity=np.array((0, 0, 2.0)),
                         ),
-                        mojo.JointState(joint=shoulder.name, qpos=np.deg2rad(30)),
                         mojo.JointState(
-                            joint=elbow.name, qpos=np.deg2rad(-60), qvel=4.0
+                            joint=mojo.required(shoulder.name), qpos=np.deg2rad(30)
                         ),
-                        mojo.ActuatorState(actuator=motor.name, ctrl=0.5),
+                        mojo.JointState(
+                            joint=mojo.required(elbow.name),
+                            qpos=np.deg2rad(-60),
+                            qvel=4.0,
+                        ),
+                        mojo.ActuatorState(
+                            actuator=mojo.required(motor.name), ctrl=0.5
+                        ),
                     ],
                 ),
                 mojo.Key(
                     name=mojo.KeyName("resting"),
                     states=[
                         mojo.FreeBodyState(
-                            body=base.name,
+                            body=mojo.required(base.name),
                             pose=mojo.PoseQuat(pos=np.array((0, 0, 0.1))),
                         ),
-                        mojo.JointState(joint=elbow.name, qpos=np.deg2rad(90)),
+                        mojo.JointState(
+                            joint=mojo.required(elbow.name), qpos=np.deg2rad(90)
+                        ),
                     ],
                 ),
             ]
@@ -183,13 +168,11 @@ def runtime(
     """Steps the model from the keyframe."""
     handoff = mojo_model.get_user_data(Handoff)
     elbow, base = handoff.elbow, handoff.base
-    assert elbow.name
-
     with runtime_manager as rm:
         kicked = relaunched = False
         while state.data.time < 2.5:
             if state.data.time >= 1.0 and not kicked:
-                mojo.JointState(joint=elbow.name, qvel=10.0).write(state)
+                mojo.JointState(joint=mojo.required(elbow.name), qvel=10.0).write(state)
                 kicked = True
             # --8<-- [start:relaunch]
             if state.data.time >= 1.5 and not relaunched:

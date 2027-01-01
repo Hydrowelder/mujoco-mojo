@@ -43,7 +43,9 @@ if TYPE_CHECKING:
     import optuna
 
 
-def _dist_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _dist_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     """Generator that registers two distributions across two categories."""
     mojo_model.sample_dist(
         mojo.NormalDistribution(
@@ -64,7 +66,9 @@ def _dist_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoMod
     return mojo_model
 
 
-def _failing_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _failing_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     raise RuntimeError("intentional failure")
 
 
@@ -93,7 +97,9 @@ def test_stochas_dir_absent_when_all_trials_fail(tmp_path: Path) -> None:
     assert not (tmp_path / "stochas").exists()
 
 
-def _world_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _world_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     mojo_model.mjcf.worldbody = mojo.WorldBody()
     return mojo_model
 
@@ -165,8 +171,8 @@ def test_a_trial_is_not_held_to_real_time(tmp_path: Path) -> None:
         mojo_model: mojo.MojoModel,
         runtime_manager: rt.RuntimeManager,
         state: mojo.MjState,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> mojo.MojoModel:
         speeds.append(runtime_manager.playback_speed)
         return mojo_model
@@ -191,7 +197,7 @@ def test_a_trial_is_not_held_to_real_time(tmp_path: Path) -> None:
 
 
 def _world_dist_generator(
-    mojo_model: mojo.MojoModel, *args, **kwargs
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
 ) -> mojo.MojoModel:
     return _dist_generator(_world_generator(mojo_model))
 
@@ -245,7 +251,9 @@ def test_a_distribution_only_a_later_trial_draws_is_added_to_the_tables(
     assert (tmp_path / "stochas" / "contact" / "uniform.csv").exists()
 
 
-def _design_generator(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def _design_generator(
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+) -> mojo.MojoModel:
     mojo_model.sample_design(
         mojo.DesignFloat(
             name=mojo.ValueName("gain"), stored_value=1.0, low=0.0, high=2.0
@@ -261,7 +269,9 @@ def test_optimization_scores_a_trial_that_succeeded_early_but_not_a_terminated_o
     pytest.importorskip("optuna")
     scores: list[float] = []
 
-    def objective(mojo_model: mojo.MojoModel, telemetry, state, ending: str) -> float:
+    def objective(
+        mojo_model: mojo.MojoModel, telemetry: Path, state: mojo.MjState, ending: str
+    ) -> float:
         assert telemetry.exists()
         scores.append(np.asarray(mojo_model.named.get_value("gain")).item())
         return scores[-1]
@@ -284,7 +294,7 @@ def test_optimization_scores_a_trial_that_succeeded_early_but_not_a_terminated_o
 
 
 def _categorized_design_generator(
-    mojo_model: mojo.MojoModel, *args, **kwargs
+    mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
 ) -> mojo.MojoModel:
     mojo_model.sample_design(
         mojo.DesignFloat(
@@ -306,7 +316,9 @@ def test_an_optimized_value_is_saved_with_the_details_of_its_design_value(
     """The optimizer's override is what the trial saves, and it used to come without a category."""
     pytest.importorskip("optuna")
 
-    def objective(mojo_model: mojo.MojoModel, telemetry, state, ending: str) -> float:
+    def objective(
+        mojo_model: mojo.MojoModel, telemetry: Path, state: mojo.MjState, ending: str
+    ) -> float:
         return float(np.asarray(mojo_model.named.get_value("gain")).item())
 
     MojoRunner(
@@ -336,7 +348,9 @@ def test_an_optimization_is_post_processed_from_the_study_it_saved(
 
     scores: list[float] = []
 
-    def objective(mojo_model: mojo.MojoModel, telemetry, state, ending: str) -> float:
+    def objective(
+        mojo_model: mojo.MojoModel, telemetry: Path, state: mojo.MjState, ending: str
+    ) -> float:
         scores.append(np.asarray(mojo_model.named.get_value("gain")).item())
         return scores[-1]
 
@@ -369,8 +383,8 @@ def _slow_runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
     time.sleep(0.05)
     return mojo_model
@@ -449,7 +463,9 @@ def test_an_optimization_records_the_generation_of_each_trial(
         assert set(found) == {None}
 
 
-def _process_objective(mojo_model: mojo.MojoModel, telemetry, state) -> float:
+def _process_objective(
+    mojo_model: mojo.MojoModel, telemetry: Path, state: mojo.MjState
+) -> float:
     return float(os.getpid())
 
 
@@ -717,7 +733,7 @@ def test_force_remove_dir_skips_locked_dojo_script(tmp_path: Path) -> None:
 
     real_unlink = os.unlink
 
-    def fake_unlink(path, *args, **kwargs) -> None:
+    def fake_unlink(path: str, *args: Any, **kwargs: Any) -> None:
         if Path(path).name == "dojo.sh":
             raise PermissionError(13, "file is in use by another process")
         return real_unlink(path, *args, **kwargs)
@@ -804,7 +820,9 @@ def test_an_optimization_that_records_no_signals_still_has_metrics_requirements_
             rm.step(state)
         return mojo_model
 
-    def objective(mojo_model: mojo.MojoModel, telemetry, state) -> float:
+    def objective(
+        mojo_model: mojo.MojoModel, telemetry: Path, state: mojo.MjState
+    ) -> float:
         scored.append(not telemetry.exists())
         return 1.0
 
@@ -841,7 +859,7 @@ def test_force_remove_dir_reraises_for_unrelated_locked_file(tmp_path: Path) -> 
 
     real_unlink = os.unlink
 
-    def fake_unlink(path, *args, **kwargs) -> None:
+    def fake_unlink(path: str, *args: Any, **kwargs: Any) -> None:
         if Path(path).name == "other.txt":
             raise PermissionError(13, "simulated unrelated lock")
         return real_unlink(path, *args, **kwargs)

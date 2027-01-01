@@ -12,6 +12,8 @@ from typing import ClassVar
 
 import mujoco
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import BodyName, ContactExcludeName
 
@@ -31,11 +33,11 @@ class Exclude(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_EXCLUDE
 
-    name: ContactExcludeName | None = None
+    name: ContactExcludeName | None = Field(default=None, strict=True)
     """Name of this contact pair."""
 
-    body1: BodyName
+    body1: BodyName = Field(strict=True)
     """The name of the first body in the pair."""
 
-    body2: BodyName
+    body2: BodyName = Field(strict=True)
     """The name of the second body in the pair."""

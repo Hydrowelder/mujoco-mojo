@@ -12,6 +12,8 @@ from typing import ClassVar
 
 import mujoco
 
+from pydantic import Field
+
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -27,7 +29,7 @@ class EqualityBase(XMLModel, ABC):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_EQUALITY
 
-    name: EqualityName | None = None
+    name: EqualityName | None = Field(default=None, strict=True)
     """Name of the equality constraint."""
 
     class_: str | None = None

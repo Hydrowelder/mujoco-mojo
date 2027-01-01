@@ -65,7 +65,7 @@ class Light(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_LIGHT
 
-    name: LightName | None = None
+    name: LightName | None = Field(default=None, strict=True)
     """Name of the light."""
 
     class_: str | None = None
@@ -74,7 +74,7 @@ class Light(XMLModel):
     mode: TrackingMode = TrackingMode.FIXED
     """This is identical to the mode attribute of camera. It specifies the how the light position and orientation in world coordinates are computed in forward kinematics (which in turn determine what the light illuminates)."""
 
-    target: BodyName | None = None
+    target: BodyName | None = Field(default=None, strict=True)
     """This is identical to the target attribute of camera above. It specifies which body should be targeted in "targetbody" and "targetbodycom" modes."""
 
     type: LightType = LightType.SPOT
@@ -101,7 +101,7 @@ class Light(XMLModel):
     diffuse: Vec3 = np.array((0.7, 0.7, 0.7))
     """The color of the light. For the Phong (default) lighting model, this defines the diffuse color of the light."""
 
-    texture: TextureName | None = None
+    texture: TextureName | None = Field(default=None, strict=True)
     """The texture to use for image-based lighting. This is unused by the default Phong lighting model."""
 
     intensity: float = 0

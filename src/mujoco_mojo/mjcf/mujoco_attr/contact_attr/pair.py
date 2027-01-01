@@ -13,6 +13,8 @@ from typing import ClassVar
 import mujoco
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import ContactPairName, GeomName, PartialVec2, PartialVec5
@@ -42,16 +44,16 @@ class Pair(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_PAIR
 
-    name: ContactPairName | None = None
+    name: ContactPairName | None = Field(default=None, strict=True)
     """Name of this contact pair."""
 
     class_: str | None = None
     """Defaults class for setting unspecified attributes."""
 
-    geom1: GeomName
+    geom1: GeomName = Field(strict=True)
     """The name of the first geom in the pair."""
 
-    geom2: GeomName
+    geom2: GeomName = Field(strict=True)
     """The name of the second geom in the pair. The contact force vector computed by the solver and stored in mjData.efc_force points from the first towards the second geom by convention. The forces applied to the system are of course equal and opposite, so the order of geoms does not affect the physics."""
 
     condim: int = 3

@@ -6,6 +6,8 @@
 
 """The `<force>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SiteName
 
@@ -25,5 +27,5 @@ class SensorForce(SensorBase):
         "site",
     )
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """Site where the sensor is mounted. The measured interaction force is between the body where the site is defined and its parent body, and points from the child towards the parent. The physical sensor being modeled could of course be attached to the parent body, in which case the sensor data would have the opposite sign. Note that each body has a unique parent but can have multiple children, which is why we define this sensor through the child rather than the parent body in the pair."""

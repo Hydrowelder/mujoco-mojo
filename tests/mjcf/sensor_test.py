@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from pathlib import Path
+from typing import Any
 
 import mujoco
 import numpy as np
@@ -357,7 +358,7 @@ def test_sensor_description_names_the_frame_the_output_is_expressed_in(
     ],
 )
 def test_a_distance_sensor_can_measure_from_a_site(
-    target: dict[str, str], expected: float
+    target: dict[str, Any], expected: float
 ) -> None:
     worldbody = WorldBody()
     worldbody.geoms.append(GeomSphere(name=GeomName("ball"), size=0.1))

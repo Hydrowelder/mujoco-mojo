@@ -6,6 +6,8 @@
 
 """The `<tendonactuatorfrc>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import TendonName
 
@@ -22,5 +24,5 @@ class SensorTendonactuatorfrc(SensorBase):
         "tendon",
     )
 
-    tendon: TendonName
+    tendon: TendonName = Field(strict=True)
     """The tendon where actuator forces will be sensed."""

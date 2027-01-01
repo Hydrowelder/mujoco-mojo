@@ -5,6 +5,7 @@
 import time
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +25,7 @@ def cached_method(x: str = "asdf") -> None:
     return
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     # print(f"generating nothing {trial_num}!")
     # print(f"Args used: {args}!")
     # print(f"Kwargs used: {kwargs}!")
@@ -74,7 +75,7 @@ def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
     return mojo_model
 
 
-def runtime(mojo_model: mojo.MojoModel, *args, **kwargs) -> None:
+def runtime(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> None:
     # print("running nothing!")
     if mojo_model.trial_num == 7:
         raise ValueError("blah blah blah")
@@ -94,11 +95,13 @@ def runtime(mojo_model: mojo.MojoModel, *args, **kwargs) -> None:
 @dataclass
 class Experiment:
     @staticmethod
-    def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+    def generate(
+        mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
+    ) -> mojo.MojoModel:
         return generate(mojo_model, *args, **kwargs)
 
     @staticmethod
-    def runtime(mojo_model: mojo.MojoModel, *args, **kwargs) -> None:
+    def runtime(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> None:
         return runtime(mojo_model, *args, **kwargs)
 
 

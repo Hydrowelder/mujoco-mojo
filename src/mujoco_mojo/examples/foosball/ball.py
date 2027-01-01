@@ -25,8 +25,6 @@ class Ball(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the ball to the table."""
-        assert mojo_model.mjcf.worldbody
-
         starting_height = 2 * US.inch
 
         body = mojo.Body(
@@ -55,19 +53,16 @@ class Ball(mojo.UserData):
         # --8<-- [start:redraw]
         for attempt in mojo_model.transaction(retry_on=ValueError):
             with attempt:
-                angle = float(
-                    attempt.sample_dist(
-                        _angle_dist := mojo.NormalDistribution(
-                            name=mojo.DistName("serve_angle"),
-                            display_name="Serve Angle",
-                            nominal=2.0,
-                            mu=0.0,
-                            sigma=4.0,
-                            unit=US.degree,
-                            category="initial_condition",
-                        )
-                    ).squeeze()
+                _angle_dist = mojo.NormalDistribution(
+                    name=mojo.DistName("serve_angle"),
+                    display_name="Serve Angle",
+                    nominal=2.0,
+                    mu=0.0,
+                    sigma=4.0,
+                    unit=US.degree,
+                    category="initial_condition",
                 )
+                angle = float(attempt.sample_dist(_angle_dist).squeeze())
 
                 assert _angle_dist.unit
                 if abs(angle / _angle_dist.unit) < 1:
@@ -82,21 +77,18 @@ class Ball(mojo.UserData):
         _low = _mu * 0.4
         _high = _mu * 1.6
         _sigma = _mu * 0.2
-        serve_speed = float(
-            mojo_model.sample_dist(
-                _speed_dist := mojo.TruncatedNormalDistribution(
-                    name=mojo.DistName("serve_speed"),
-                    display_name="Serve Speed",
-                    nominal=_mu,
-                    mu=_mu,
-                    sigma=_sigma,
-                    low=_low,
-                    high=_high,
-                    unit=US["inch/s"],
-                    category="initial_condition",
-                )
-            ).squeeze()
+        _speed_dist = mojo.TruncatedNormalDistribution(
+            name=mojo.DistName("serve_speed"),
+            display_name="Serve Speed",
+            nominal=_mu,
+            mu=_mu,
+            sigma=_sigma,
+            low=_low,
+            high=_high,
+            unit=US["inch/s"],
+            category="initial_condition",
         )
+        serve_speed = float(mojo_model.sample_dist(_speed_dist).squeeze())
 
         assert _speed_dist.unit and angle and _angle_dist and _angle_dist.unit
         logger.info(
@@ -122,7 +114,6 @@ class Ball(mojo.UserData):
         )
         logger.info(f"Serving Side={serving}")
 
-        assert body.name
         keys = []
         for server in Side:
             keys.append(
@@ -131,7 +122,7 @@ class Ball(mojo.UserData):
                     initial=server is serving,
                     states=[
                         mojo.FreeBodyState(
-                            body=body.name,
+                            body=mojo.required(body.name),
                             pose=mojo.PoseQuat(
                                 pos=np.array(
                                     (0, server.sign * serve_y, starting_height)

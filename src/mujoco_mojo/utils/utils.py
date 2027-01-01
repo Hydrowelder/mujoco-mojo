@@ -37,6 +37,7 @@ __all__ = [
     "headless_reason",
     "is_empty_list",
     "norm",
+    "required",
     "to_pretty_xml",
     "web_client_available",
     "write_dojo_script",
@@ -48,6 +49,22 @@ logger = get_logger(__name__)
 def norm(vector: np.ndarray) -> float:
     """The length of a 1-D vector, the same value as `np.linalg.norm` gives but about twice as fast on a short one, which matters where it runs every timestep."""
     return math.sqrt(vector.dot(vector))
+
+
+def required[T](value: T | None) -> T:
+    """The value of something optional that has to be set, such as the `name` of an element that another one refers to.
+
+    Returns:
+        The value, typed without `None`.
+
+    Raises:
+        ValueError: If it is `None`.
+
+    """
+    if value is None:
+        msg = "A required value is None."
+        raise ValueError(msg)
+    return value
 
 
 def to_pretty_xml(element: Element) -> str:

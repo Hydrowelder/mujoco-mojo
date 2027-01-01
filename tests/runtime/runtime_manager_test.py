@@ -15,10 +15,12 @@ import pytest
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.geom import GeomMesh
 from mujoco_mojo.mjcf.mujoco_attr.body_attr.joint import Joint
+from mujoco_mojo.mojo_model import MojoModel
 from mujoco_mojo.runtime.load import JointFriction, Load
 from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.typing import GeomName, JointName, MeshName
+from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.proximity import Proximity
 from mujoco_mojo.utils.signal_metadata import TransformType
 from mujoco_mojo.utils.statusing import (
@@ -28,6 +30,8 @@ from mujoco_mojo.utils.statusing import (
     TrialStatus,
 )
 from typing import Any, Never
+
+type MjSetup = tuple[mujoco.MjModel, mujoco.MjData]
 
 
 class MockLoad(Load):
@@ -52,7 +56,7 @@ def test_runtime_manager_lifecycle(rm: SignalManager) -> None:
 
 
 def test_a_step_that_takes_no_sample_skips_the_forward_pass_a_sample_needs(
-    mj_setup, rm: SignalManager
+    mj_setup: MjSetup, rm: SignalManager
 ) -> None:
     """Every step runs one forward pass at its start, and one more only where signals are sampled, so decimating the signals saves the passes between."""
     model, data = mj_setup
@@ -70,7 +74,7 @@ def test_a_step_that_takes_no_sample_skips_the_forward_pass_a_sample_needs(
     assert forward.call_count == 8
 
 
-def test_resolution_on_first_step(mj_setup, rm: SignalManager) -> None:
+def test_resolution_on_first_step(mj_setup: MjSetup, rm: SignalManager) -> None:
     """Verify that resolve() is automatically called during the first step."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -87,7 +91,7 @@ def test_resolution_on_first_step(mj_setup, rm: SignalManager) -> None:
     load.resolve_ids.assert_called_once_with(state)
 
 
-def test_buffer_clearing_hygiene(mj_setup) -> None:
+def test_buffer_clearing_hygiene(mj_setup: MjSetup) -> None:
     """CRITICAL: Verify that step() clears the applied force buffers."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -106,7 +110,7 @@ def test_buffer_clearing_hygiene(mj_setup) -> None:
     assert np.all(data.ctrl == 0), "ctrl was not cleared"
 
 
-def test_buffer_clearing_is_individually_disableable(mj_setup) -> None:
+def test_buffer_clearing_is_individually_disableable(mj_setup: MjSetup) -> None:
     """Each buffer's clearing can be disabled independently via step() arguments."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -128,7 +132,7 @@ def test_buffer_clearing_is_individually_disableable(mj_setup) -> None:
     assert data.ctrl[0] == pytest.approx(1.0), "ctrl was cleared"
 
 
-def test_video_capture_with_arrows(mj_setup) -> None:
+def test_video_capture_with_arrows(mj_setup: MjSetup) -> None:
     """Verify that recorder captures frames and requests visuals from loads."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -169,7 +173,7 @@ def test_remove_video_recorder_raises_when_not_registered() -> None:
         RuntimeManager().remove_video_recorder(MagicMock())
 
 
-def test_video_capture_skipped_when_recording_disabled(mj_setup) -> None:
+def test_video_capture_skipped_when_recording_disabled(mj_setup: MjSetup) -> None:
     """`_skip_recording` must gate video frame capture the same way it gates telemetry."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -183,7 +187,9 @@ def test_video_capture_skipped_when_recording_disabled(mj_setup) -> None:
     assert mgr.recording is False
 
 
-def test_save_recordings_skips_log_when_no_frames_captured(caplog) -> None:
+def test_save_recordings_skips_log_when_no_frames_captured(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """save_recordings still saves/closes every recorder (releasing its GL context) but shouldn't claim video was saved when nothing was captured."""
     mock_recorder = MagicMock(frame_count=0)
     mgr = RuntimeManager(video_recorders=[mock_recorder])
@@ -212,7 +218,7 @@ def test_save_recordings_frees_renderers_on_the_calling_thread() -> None:
 
 
 @patch("mujoco_mojo.runtime.runtime_manager.ThreadPoolExecutor")
-def test_parallel_video_save(mock_executor_cls, rm: SignalManager) -> None:
+def test_parallel_video_save(mock_executor_cls: MagicMock, rm: SignalManager) -> None:
     """Verify that save_recordings uses parallel execution."""
     mock_recorder = MagicMock(frame_count=1)
     mgr = RuntimeManager(video_recorders=[mock_recorder])
@@ -224,7 +230,7 @@ def test_parallel_video_save(mock_executor_cls, rm: SignalManager) -> None:
     assert mock_executor.submit.called
 
 
-def test_add_load_warns_on_duplicate_name(caplog) -> None:
+def test_add_load_warns_on_duplicate_name(caplog: pytest.LogCaptureFixture) -> None:
     """add_load logs a warning when the same load name is registered twice."""
     mgr = RuntimeManager()
     load_a: Load = MagicMock(spec=Load)
@@ -240,7 +246,9 @@ def test_add_load_warns_on_duplicate_name(caplog) -> None:
     assert len(mgr.loads) == 2
 
 
-def test_add_proximity_warns_on_duplicate_pair(caplog) -> None:
+def test_add_proximity_warns_on_duplicate_pair(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """add_proximity logs a warning when the same geom pair is registered twice."""
     mgr = RuntimeManager()
     g1 = GeomMesh(name=GeomName("geom_a"), mesh=MeshName("mesh_a"))
@@ -265,7 +273,7 @@ def test_exit_closes_signal_manager(rm: SignalManager) -> None:
         mock_close.assert_called_once()
 
 
-def test_step_records_via_signal_manager(mj_setup, rm: SignalManager) -> None:
+def test_step_records_via_signal_manager(mj_setup: MjSetup, rm: SignalManager) -> None:
     """step() calls signal_manager.record() when a signal_manager is attached."""
     model, data = mj_setup
     state = MjState(model, data)
@@ -463,7 +471,7 @@ def test_add_requirement_registers_fn() -> None:
     """add_requirement registers fn under its name in _requirements."""
     mgr = RuntimeManager()
 
-    def fn(m, s, df) -> tuple[bool, str]:
+    def fn(m: MojoModel, s: MjState, df: MojoDataFrame | None) -> tuple[bool, str]:
         return True, "ok"
 
     mgr.add_requirement(fn, name="my_check")
@@ -499,7 +507,9 @@ def test_requirement_decorator_registers_and_returns_fn() -> None:
     mgr = RuntimeManager()
 
     @mgr.requirement("decorated")
-    def check(model, state, df) -> tuple[bool, str]:
+    def check(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         return True, "decorated ok"
 
     assert len(mgr._requirements) == 1
@@ -595,7 +605,7 @@ def test_requirement_exception_recorded_as_failure(tmp_path: Path) -> None:
     mgr._mojo_model = MagicMock()
     mgr._last_state = MagicMock()
 
-    def bad_check(model, state, df) -> Never:
+    def bad_check(model: MojoModel, state: MjState, df: MojoDataFrame | None) -> Never:
         raise ValueError("boom")
 
     mgr.add_requirement(bad_check, name="bad")
@@ -670,7 +680,9 @@ def test_live_failure_marks_requirement_failed_at_end_of_trial(tmp_path: Path) -
 
     live_results = iter([True, False, True])
 
-    def flaky(model, state, df) -> tuple[bool, str]:
+    def flaky(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         if df is None:
             return next(live_results), "live check"
         return True, "recovered by end of trial"
@@ -732,7 +744,9 @@ def test_undetermined_live_results_excluded_from_failure_count(tmp_path: Path) -
     # determinate ones (True, False, True) should count as "live checks"
     live_results = iter([None, True, False, None, True])
 
-    def flaky(model, state, df) -> tuple[bool | None, str]:
+    def flaky(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool | None, str]:
         if df is None:
             return next(live_results), "live check"
         return True, "recovered by end of trial"
@@ -766,7 +780,9 @@ def test_last_passed_accepts_function_handle() -> None:
     mgr._mojo_model = MagicMock()
 
     @mgr.requirement(every=1)
-    def upright(model, state, df) -> tuple[bool, str]:
+    def upright(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         return bool(state.data.time > 0.05), "ok"
 
     state = MagicMock()
@@ -781,7 +797,9 @@ def test_last_passed_rejects_unregistered_function() -> None:
     """last_passed raises ValueError for a function that was never registered, rather than silently returning None."""
     mgr = RuntimeManager()
 
-    def never_registered(model, state, df) -> tuple[bool, str]:
+    def never_registered(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         return True, "ok"
 
     with pytest.raises(ValueError, match="never_registered"):
@@ -880,7 +898,9 @@ def test_latch_on_fail_stops_calling_fn_after_first_failure() -> None:
     """latch_on_fail=True stops calling the check function once it fails, at both live and end-of-trial evaluation."""
     calls: list[float] = []
 
-    def flaky(model, state, df) -> tuple[bool, str]:
+    def flaky(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         calls.append(state.data.time)
         return bool(state.data.time < 0.25), "check"
 
@@ -904,7 +924,9 @@ def test_latch_on_fail_defaults_to_true() -> None:
     """latch_on_fail is True by default: a live requirement stops being re-evaluated after its first failure even without passing latch_on_fail explicitly, since this changes nothing about the trial's outcome (a live failure is already sticky) and only saves compute."""
     calls: list[float] = []
 
-    def flaky(model, state, df) -> tuple[bool, str]:
+    def flaky(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         calls.append(state.data.time)
         return bool(state.data.time < 0.25), "check"
 
@@ -925,7 +947,9 @@ def test_latch_on_fail_can_be_disabled_to_keep_observing() -> None:
     """Passing latch_on_fail=False opts back out of the default, so fn keeps being called after a failure."""
     calls: list[float] = []
 
-    def flaky(model, state, df) -> tuple[bool, str]:
+    def flaky(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         calls.append(state.data.time)
         return bool(state.data.time < 0.25), "check"
 
@@ -1020,7 +1044,7 @@ def test_requirement_posts_to_its_result_column() -> None:
     assert call.kwargs["column"].metadata.enumeration_map == {"FAIL": 0, "PASS": 1}
 
 
-def test_latch_logs_once_not_on_every_replay(caplog) -> None:
+def test_latch_logs_once_not_on_every_replay(caplog: pytest.LogCaptureFixture) -> None:
     """The 'latched' debug log fires exactly once, when the latch is first set, not again on every subsequent replayed evaluation tick."""
     import logging
 
@@ -1047,7 +1071,9 @@ def test_latch_on_pass_locks_in_success_despite_later_failure() -> None:
     """latch_on_pass=True freezes the verdict at True: later evaluations that would have failed never run at all, so the requirement stays passed for the trial (unlike the default sticky-failure behavior, where any later False would still doom it)."""
     calls: list[float] = []
 
-    def would_fail_after_first_pass(model, state, df) -> tuple[bool, str]:
+    def would_fail_after_first_pass(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         calls.append(state.data.time)
         # passes on the very first evaluation; would fail every time after
         # that if it were ever called again
@@ -1085,7 +1111,9 @@ def test_latched_verdict_reported_at_end_of_trial_without_calling_fn(
 
     call_count = 0
 
-    def once_only(model, state, df) -> tuple[bool, str]:
+    def once_only(
+        model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         nonlocal call_count
         call_count += 1
         if df is not None:
@@ -1152,7 +1180,9 @@ def test_requirement_result_decided_at_reflects_when_the_verdict_was_set(
     assert by_name["plain_check"].decided_at == 2.5
 
 
-def test_registering_latch_without_every_warns(caplog) -> None:
+def test_registering_latch_without_every_warns(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """latch_on_fail/latch_on_pass without `every` set is a no-op (only one evaluation ever happens) and logs a warning."""
     mgr = RuntimeManager()
 
@@ -1184,7 +1214,9 @@ def test_a_requirements_comment_is_given_or_its_functions_docstring(
 ) -> None:
     """A comment that is given wins over the docstring, and `use_docstring` turns the docstring off."""
 
-    def documented(mojo_model, state, df) -> tuple[bool, str]:
+    def documented(
+        mojo_model: MojoModel, state: MjState, df: MojoDataFrame | None
+    ) -> tuple[bool, str]:
         """Stays **upright** the whole run."""
         return True, "ok"
 
@@ -1248,7 +1280,7 @@ def test_a_run_with_no_signals_and_no_folder_keeps_its_results_in_memory(
     [(False, False, False), (True, False, True), (False, True, True)],
 )
 def test_telemetry_is_captured_while_not_recording_only_when_something_reads_it(
-    mj_setup,
+    mj_setup: MjSetup,
     tmp_path: Path,
     needs_telemetry: bool,
     with_requirement: bool,

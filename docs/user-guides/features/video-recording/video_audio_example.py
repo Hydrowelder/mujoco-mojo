@@ -26,8 +26,7 @@ class Scene(mojo.UserData):
 
 def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """An arm that a motor swings around, with a camera facing it."""
-    assert mojo_model.mjcf.worldbody is None
-    worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+    worldbody = mojo_model.mjcf.worldbody
 
     hinge = mojo.Joint(
         name=mojo.JointName("hinge"),
@@ -101,8 +100,6 @@ def runtime(
     """Steps the model while recording video with audio."""
     with runtime_manager as rm:
         scene = mojo_model.get_user_data(Scene)
-        assert scene.camera.name
-
         # spin up at 0.5 s and stop at 3.5 s
         rt.ActuatorControl(
             name="spin",
@@ -113,7 +110,7 @@ def runtime(
         recorder = (
             rt.VideoRecorder(
                 path=mojo_model.trial_dir / "arm.mp4",
-                camera_name=scene.camera.name,
+                camera_name=mojo.required(scene.camera.name),
             )
             .setup(state)
             .register_to_rm()

@@ -39,13 +39,13 @@ class Plugin(XMLModel):
     children = ("configs",)
     """The fields written as child elements."""
 
-    plugin: PluginName | None = None
+    plugin: PluginName | None = Field(default=None, strict=True)
     """Plugin identifier, used for implicit plugin instantiation.
 
     A plugin is a collection of functions and static attributes that implement its capabilities, bundled into an mjpPlugin struct. Plugin functions are stateless: they depend only on the arguments passed to them. When a plugin requires an internal state, it declares this state and allows MuJoCo to manage it and pass it in. This enables (de)serialization of the full simulation state. A plugin can therefore be regarded as the "pure logic" part of the functionality and is often bundled as a C library. A plugin is neither a model element nor is it associated with specific model elements.
     """
 
-    instance: InstanceName | None = None
+    instance: InstanceName | None = Field(default=None, strict=True)
     """Instance name, used for explicit plugin instantiation.
 
     A plugin instance represents the self-contained runtime state that is operated on by the plugin: when the plugin logic is executed, the instance state is passed in by the engine. A plugin instance is itself a model element of type mjOBJ_PLUGIN. There are mjModel.nplugin instances with id's in [0 nplugin-1]. Like other elements, instances can have names, with mj_name2id and mj_id2name mapping between id's and names. Unlike the plugin code which is loaded once into a global table, multiple instances of the same plugin can be defined and have a one-to-many relationship with other model elements.

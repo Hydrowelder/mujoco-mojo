@@ -10,7 +10,12 @@ from typing import Any
 
 import pytest
 from pydantic import BaseModel, Field, HttpUrl, SecretStr, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict, TomlConfigSettingsSource
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
 
 from mujoco_mojo.settings import (
     CdnSettings,
@@ -312,12 +317,12 @@ def test_defaults_pattern_covers_any_field_without_hand_listing_them(
         @classmethod
         def settings_customise_sources(
             cls,
-            settings_cls,
-            init_settings,
-            env_settings,
-            dotenv_settings,
-            file_secret_settings,
-        ):
+            settings_cls: type[BaseSettings],
+            init_settings: PydanticBaseSettingsSource,
+            env_settings: PydanticBaseSettingsSource,
+            dotenv_settings: PydanticBaseSettingsSource,
+            file_secret_settings: PydanticBaseSettingsSource,
+        ) -> tuple[PydanticBaseSettingsSource, ...]:
             return (init_settings, env_settings, TomlConfigSettingsSource(settings_cls))
 
     (tmp_path / "local.toml").write_text("[sub]\nvolume = 999\n", encoding="utf-8")

@@ -6,6 +6,8 @@
 
 """The `<jointvel>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import JointName
 
@@ -22,5 +24,5 @@ class SensorJointvel(SensorBase):
         "joint",
     )
 
-    joint: JointName
+    joint: JointName = Field(strict=True)
     """The joint whose velocity will be sensed. Only scalar joints can be referenced here. The sensor output is copied from mjData.qvel."""

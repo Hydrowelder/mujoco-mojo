@@ -6,6 +6,8 @@
 
 """The `<tactile>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import GeomName, MeshName
 
@@ -23,8 +25,8 @@ class SensorTactile(SensorBase):
         "geom",
     )
 
-    mesh: MeshName
+    mesh: MeshName = Field(strict=True)
     """Name of the mesh to associate the tactile sensor with."""
 
-    geom: GeomName
+    geom: GeomName = Field(strict=True)
     """Name of the geom to associate the tactile sensor with."""

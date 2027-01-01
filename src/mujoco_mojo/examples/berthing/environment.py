@@ -26,8 +26,6 @@ class Environment(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the sky, lights and surroundings to the model."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-
         # the viewer finds a skybox on its own, so nothing refers to it by name
         sky = mojo.TextureBuiltIn(
             name=mojo.TextureName("sky"),

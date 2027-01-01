@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import BodyName, ModelName
 
@@ -22,10 +24,10 @@ class Attach(XMLModel):
 
     __exclusive_groups__ = (("body", "frame"),)
 
-    model: ModelName | None = None
+    model: ModelName | None = Field(default=None, strict=True)
     """The sub-model from which to attach a subtree."""
 
-    body: BodyName | None = None
+    body: BodyName | None = Field(default=None, strict=True)
     """Name of the body in the sub-model to attach here. The body and its subtree will be attached. If this attribute is not specified, the contents of the world body will be attached in a new frame."""
 
     frame: str | None = None

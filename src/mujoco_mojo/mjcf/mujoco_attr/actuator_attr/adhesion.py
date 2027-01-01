@@ -12,6 +12,8 @@ from typing import Literal
 
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import BiasType, BodyName, DynType, GainType, Vec3
 
@@ -78,7 +80,7 @@ class ActuatorAdhesion(ActuatorBase):
     )
     """The fields that are not written to the XML."""
 
-    body: BodyName
+    body: BodyName = Field(strict=True)
     """The actuator acts on all contacts involving this body's geoms."""
 
     gain: float = 1

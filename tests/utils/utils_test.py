@@ -7,7 +7,20 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import mujoco_mojo as mojo
 from mujoco_mojo.utils.utils import get_checksum, get_local_ip, norm
+
+
+@pytest.mark.parametrize("value", ["box", 0, "", []])
+def test_required_returns_anything_but_none(value: object) -> None:
+    """required() hands back the value it was given, falsy ones included."""
+    assert mojo.required(value) is value
+
+
+def test_required_raises_for_none() -> None:
+    """required() raises for None."""
+    with pytest.raises(ValueError, match="required value"):
+        mojo.required(None)
 
 
 def test_get_checksum_returns_md5_hex(tmp_path: Path) -> None:

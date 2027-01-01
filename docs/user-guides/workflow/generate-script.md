@@ -61,11 +61,9 @@ Assets like textures and materials are defined in the `mojo_model.mjcf.assets` l
 
 Notice in the following code how enumerations such as [`mojo.TextureType.D2`][mujoco_mojo.typing.TextureType.D2] and [`mojo.TextureBuiltInType.CHECKER`][mujoco_mojo.typing.TextureBuiltInType.CHECKER] are used instead of strings.
 
-???+ tip "Tip: Walrus Operator (`:=`)"
+???+ tip "Tip: Using a Name Later (`mojo.required`)"
 
-    Notice the use of the walrus operator, this allows you to define an object and immediately keep a reference to it for later use in the script.
-
-    We will be using the `grid_mat` Material in the next section!
+    Parts of a model often point to each other by name, such as a shape that uses a mesh. Save what you make in a variable, like `mesh`, and write `mojo.required(mesh.name)` wherever its name is needed. You then type the name only once, and you get a clear error if you forgot to give it one.
 
 ???+ tip "Tip: Color Utilities"
 
@@ -87,7 +85,7 @@ The skybox here is six images in `textures/stars`, under the folder the job runs
 
 ## Building the Worldbody
 
-The `worldbody` contains your static environment and the kinematic tree of your bodies. Mojo's API mirrors the XML hierarchy exactly.
+The `worldbody` contains your static environment and the kinematic tree of your bodies. Mojo's API mirrors the XML hierarchy exactly. Every model starts with an empty one, so you add to it without creating it first.
 
 ???+ note "Note: Pose"
 

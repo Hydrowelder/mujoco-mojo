@@ -39,7 +39,7 @@ class CustomNumeric(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_NUMERIC
 
-    name: NumericName
+    name: NumericName = Field(strict=True)
     """The name of the array. This attribute is required because the only way to find a custom element of interest at runtime is through its name."""
 
     size: PositiveInt | None = None
@@ -75,7 +75,7 @@ class CustomText(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_TEXT
 
-    name: TextName
+    name: TextName = Field(strict=True)
     """Name of the custom text field."""
 
     data: str = Field(min_length=1)
@@ -120,7 +120,7 @@ class CustomTuple(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_TUPLE
 
-    name: TupleName
+    name: TupleName = Field(strict=True)
     """Name of the custom tuple."""
 
     elements: list[CustomTupleElement] = Field(

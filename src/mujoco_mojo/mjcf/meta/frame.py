@@ -80,7 +80,7 @@ class Frame(KinematicContainer):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_FRAME
 
-    name: FrameName | None = None
+    name: FrameName | None = Field(default=None, strict=True)
     """Name of the frame."""
 
     childclass: str | None = None

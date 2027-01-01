@@ -6,6 +6,8 @@
 
 """The `<ballquat>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import JointName
 
@@ -22,5 +24,5 @@ class SensorBallquat(SensorBase):
         "joint",
     )
 
-    joint: JointName
+    joint: JointName = Field(strict=True)
     """The ball joint whose quaternion is sensed. The sensor output is copied from mjData.qpos."""

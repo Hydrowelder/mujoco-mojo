@@ -151,7 +151,7 @@ class Body(KinematicContainer):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_BODY
 
-    name: BodyName | None = None
+    name: BodyName | None = Field(default=None, strict=True)
     """Name of the body."""
 
     childclass: str | None = None

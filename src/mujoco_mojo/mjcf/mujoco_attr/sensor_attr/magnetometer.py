@@ -6,6 +6,8 @@
 
 """The `<magnetometer>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SiteName
 
@@ -22,5 +24,5 @@ class SensorMagnetometer(SensorBase):
         "site",
     )
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """The site where the sensor is attached."""

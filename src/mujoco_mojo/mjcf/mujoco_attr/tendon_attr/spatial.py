@@ -67,7 +67,7 @@ class Spatial(TendonBase):
     width: float = 0.003
     """Radius of the cross-section area of the spatial tendon, used for rendering. Parts of the tendon that wrap around geom obstacles are rendered with reduced width."""
 
-    material: MaterialName | None = None
+    material: MaterialName | None = Field(default=None, strict=True)
     """Material used to set the appearance of the tendon."""
 
     rgba: Vec4 = np.array((0.5, 0.5, 0.5, 1))

@@ -11,7 +11,7 @@ from __future__ import annotations
 from abc import ABC
 from typing import Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import (
@@ -51,32 +51,32 @@ class SensorCollisionBase(SensorBase, ABC):
         As explained in Collision Detection, distances are inaccurate when using the legacy CCD pipeline, and its use is discouraged.
     """
 
-    geom1: GeomName | None = None
+    geom1: GeomName | None = Field(default=None, strict=True)
     """Name of the first geom. Exactly one of (`geom1`, `body1`, `site1`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""
 
-    geom2: GeomName | None = None
+    geom2: GeomName | None = Field(default=None, strict=True)
     """Name of the second geom. Exactly one of (`geom2`, `body2`, `site2`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""
 
-    body1: BodyName | None = None
+    body1: BodyName | None = Field(default=None, strict=True)
     """Name of the first body. Exactly one of (`geom1`, `body1`, `site1`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""
 
-    body2: BodyName | None = None
+    body2: BodyName | None = Field(default=None, strict=True)
     """Name of the second body. Exactly one of (`geom2`, `body2`, `site2`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""
 
-    site1: SiteName | None = None
+    site1: SiteName | None = Field(default=None, strict=True)
     """Name of the first site. Exactly one of (`geom1`, `body1`, `site1`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""
 
-    site2: SiteName | None = None
+    site2: SiteName | None = Field(default=None, strict=True)
     """Name of the second site. Exactly one of (`geom2`, `body2`, `site2`) must be specified.
 
     For all 3 collision sensor types, each colliding shape can be specified explicitly using `geom1`/`geom2` or `site1`/`site2`, or implicitly using `body1`/`body2`. In the body case the sensor iterates over all geoms of the specified body or bodies (mixed specifications like `geom1`, `site2` or `body1`, `site2` are allowed), and selects the pair with the smallest signed distance. Sites must be compact convex shapes (sphere, capsule, ellipsoid, cylinder, box, or mesh) and cannot be paired with hfield or SDF geoms. Pairs involving a site always use native CCD, even when `nativeccd` is disabled."""

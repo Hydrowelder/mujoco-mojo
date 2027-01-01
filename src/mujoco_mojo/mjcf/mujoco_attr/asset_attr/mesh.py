@@ -133,7 +133,7 @@ class MeshBase(XMLModel, ABC):
     """The compiler setting naming the folder the file is looked for in."""
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_MESH
 
-    name: MeshName | None = None
+    name: MeshName | None = Field(default=None, strict=True)
     """Name of the mesh, used for referencing. If omitted, the mesh name equals the file name without the path and extension."""
 
     class_: str | None = None
@@ -184,7 +184,7 @@ class MeshBase(XMLModel, ABC):
     refquat: Vec4 = np.array((1, 0, 0, 0))
     """Reference orientation relative to which the 3D vertex coordinates and normals are defined. The conjugate of this quaternion is used to rotate the positions and normals. The model compiler normalizes the quaternion automatically."""
 
-    material: MaterialName | None = None
+    material: MaterialName | None = Field(default=None, strict=True)
     """Fallback material for mesh geoms that do not specify their own material."""
 
     @model_validator(mode="after")

@@ -212,10 +212,12 @@ def test_mujoco_local_pose_matches_graph() -> None:
     assert np.allclose(via_method.as_matrix(), via_graph.as_matrix(), atol=1e-7)
 
 
-def test_mujoco_pose_graph_raises_without_worldbody() -> None:
+def test_mujoco_pose_graph_of_an_empty_model() -> None:
+    """A model that nothing was added to still has a world body to start the graph from."""
     model = Mujoco()
-    with pytest.raises(ValueError, match="worldbody"):
-        model.pose_context
+    graph = model.pose_context
+
+    assert np.allclose(graph.local_pose(model.worldbody, model.worldbody).pos, 0)
 
 
 # ── error cases ───────────────────────────────────────────────────────────────

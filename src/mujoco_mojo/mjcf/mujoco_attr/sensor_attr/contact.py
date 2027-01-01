@@ -8,7 +8,7 @@
 
 from typing import Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import BodyName, ContactData, ContactReduce, GeomName, SiteName
@@ -54,25 +54,25 @@ class SensorContact(SensorBase):
         "reduce",
     )
 
-    geom1: GeomName | None = None
+    geom1: GeomName | None = Field(default=None, strict=True)
     """Name of a geom participating in a contact. See matching above."""
 
-    geom2: GeomName | None = None
+    geom2: GeomName | None = Field(default=None, strict=True)
     """Name of a geom participating in a contact. See matching above."""
 
-    body1: BodyName | None = None
+    body1: BodyName | None = Field(default=None, strict=True)
     """Name of a body participating in a contact. See matching above."""
 
-    body2: BodyName | None = None
+    body2: BodyName | None = Field(default=None, strict=True)
     """Name of a body participating in a contact. See matching above."""
 
-    subtree1: BodyName | None = None
+    subtree1: BodyName | None = Field(default=None, strict=True)
     """Name of a body whose subtree is participating in a contact. See matching above."""
 
-    subtree2: BodyName | None = None
+    subtree2: BodyName | None = Field(default=None, strict=True)
     """Name of a body whose subtree is participating in a contact. See matching above."""
 
-    site: SiteName | None = None
+    site: SiteName | None = Field(default=None, strict=True)
     """Name of a site within whose volume the contact position must be found in order to match. See matching above."""
 
     num: int = 1

@@ -51,12 +51,10 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
     )
 
     # --8<-- [start:weld]
-    assert ball_site.name
-    assert hook_site.name
     weld = mojo.EqualityWeldSite(
         name=mojo.EqualityName("catch"),
-        site1=ball_site.name,
-        site2=hook_site.name,
+        site1=mojo.required(ball_site.name),
+        site2=mojo.required(hook_site.name),
         # off, so the ball falls freely until the runtime switches it on
         active=False,
     )
@@ -120,7 +118,6 @@ def record_clip(path: Path) -> None:
         mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any
     ) -> mojo.MojoModel:
         mojo_model = generate(mojo_model, *args, **kwargs)
-        assert mojo_model.mjcf.worldbody
 
         # look_at leaves the picture turned a quarter turn, so the roll turns it back upright
         mojo_model.mjcf.worldbody.cameras.append(

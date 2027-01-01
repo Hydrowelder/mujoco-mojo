@@ -13,6 +13,8 @@ from typing import ClassVar
 import mujoco
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.pose import AnyPose, PoseQuat
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
@@ -55,7 +57,7 @@ class Camera(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_CAMERA
 
-    name: CameraName | None = None
+    name: CameraName | None = Field(default=None, strict=True)
     """Name of the camera."""
 
     class_: str | None = None
@@ -70,7 +72,7 @@ class Camera(XMLModel):
     - `targetbody` means that the camera position is fixed in the body frame, while the camera orientation is adjusted so that it always points towards the targeted body (which is specified with the target attribute below). This can be used for example to model an eye that fixates a moving object; the object will be the target, and the camera/eye will be defined in the body corresponding to the head.
     - `targetbodycom` is the same as "targetbody" but the camera is oriented towards the center of mass of the subtree starting at the target body."""
 
-    target: BodyName | None = None
+    target: BodyName | None = Field(default=None, strict=True)
     """When the camera mode is "targetbody" or "targetbodycom", this attribute becomes required. It specifies which body should be targeted by the camera. In all other modes this attribute is ignored."""
 
     projection: CameraProjection = CameraProjection.PERSPECTIVE

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import CameraName, RangefinderData, SiteName
@@ -47,10 +47,10 @@ class SensorRangefinder(SensorBase):
     - normal real(3): The geom surface normal at the point where the ray intersects it, in the global frame, or (0, 0, 0) if no surface was hit. Note that normals always point towards the outside of the geom surface, regardless of the ray origin. If this data type is included along with either dist or point, normals will be visualized as arrows at the intersection points.
     - depth real(1): The distance of the hit point from the camera plane, -1 if no surface was hit. Note that this depth semantic corresponds to depth images in the computer graphics sense."""
 
-    site: SiteName | None = None
+    site: SiteName | None = Field(default=None, strict=True)
     """The site where the sensor is attached."""
 
-    camera: CameraName | None = None
+    camera: CameraName | None = Field(default=None, strict=True)
     """The camera where the sensor is attached."""
 
     @model_validator(mode="after")

@@ -316,7 +316,7 @@ def test_invalid_names() -> None:
         SubModel(name="bad/name")
 
 
-def test_rgba_warning(caplog) -> None:
+def test_rgba_warning(caplog: pytest.LogCaptureFixture) -> None:
     """Verify that warn_rgba triggers a logger warning for values > 1."""
     # MuJoCo uses 0-1 range. 255 should trigger the warning validator.
     rgba_255 = np.asarray([255, 0, 0, 255])
@@ -328,7 +328,7 @@ def test_rgba_warning(caplog) -> None:
     assert "You entered rgba=array([255,   0,   0, 255])" in caplog.text
 
 
-def test_rgba_warning_skips_a_model_of_colors(caplog) -> None:
+def test_rgba_warning_skips_a_model_of_colors(caplog: pytest.LogCaptureFixture) -> None:
     """`Visual.rgba` holds a `VisualRGBA` of several colors rather than one array, which `warn_rgba` once failed on with a `TypeError`."""
     visual = Visual(rgba=VisualRGBA(haze=np.array([0, 0, 0, 0])))
 
@@ -380,7 +380,10 @@ def test_bundle_assets_threads_symlink_setting_to_copy_asset(
     calls: list[bool] = []
 
     def _fake_copy_asset(
-        source, dest_file: Path, known_checksum=None, prefer_symlinks=False
+        source: Path,
+        dest_file: Path,
+        known_checksum: str | None = None,
+        prefer_symlinks: bool = False,
     ) -> Path:
         calls.append(prefer_symlinks)
         return dest_file

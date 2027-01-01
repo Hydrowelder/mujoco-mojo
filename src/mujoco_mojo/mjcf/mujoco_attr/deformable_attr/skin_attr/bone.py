@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import BodyName, Vec3, Vec4, VecN, VecNInt
 
@@ -27,7 +29,7 @@ class Bone(XMLModel):
         "vertweight",
     )
 
-    body: BodyName
+    body: BodyName = Field(strict=True)
     """Name of the body corresponding to this bone."""
 
     bindpos: Vec3

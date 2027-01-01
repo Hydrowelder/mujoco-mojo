@@ -40,14 +40,11 @@ class Overview(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel, target: mojo.Body) -> Self:
         """Makes the camera and puts it in the world, aimed at `target`."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-        assert target.name
-
         # in this mode MuJoCo works out the orientation, so only the position is given
         camera = mojo.Camera(
             name=mojo.CameraName("overview"),
             mode=mojo.TrackingMode.TARGETBODYCOM,
-            target=target.name,
+            target=mojo.required(target.name),
             fovy=OVERVIEW.FOVY,
             pose=mojo.PoseQuat(pos=np.array(OVERVIEW.POSITION)),
         )

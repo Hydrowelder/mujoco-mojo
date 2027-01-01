@@ -201,7 +201,7 @@ class FlexComp(XMLModel):
     file: DepPath | None = None
     """The name of the file from which a surface (triangular) or volumetric (tetrahedral) mesh is loaded. For surface meshes, the file extension is used to determine the file format. Supported formats are GMSH and the formats specified in mesh assets, excluding the legacy .msh format. Volumetric meshes are supported only in GMSH format. See here for more information on GMSH files."""
 
-    mesh: MeshName | None = None
+    mesh: MeshName | None = Field(default=None, strict=True)
     """The name of a mesh asset from which a surface (triangular) or volumetric (tetrahedral) mesh is referenced. Can be used in place of `file`, but not together with it. If specified without an explicit `type`, the flexcomp type is `mesh`; any type other than `mesh` or `gmsh` is an error. The asset's `scale`, `refpos` and `refquat` are applied to the vertices and volumetric nodes, which are otherwise expressed in the frame of the asset, so that the flex coincides with a geom using the same mesh at the same position. In contrast, `file` uses the raw file coordinates. For `dim` 3, `origin` is expressed in the same frame. The mesh asset is read when the flexcomp is expanded, so later changes to the mesh asset do not affect the flex."""
 
     rigid: bool = False

@@ -12,7 +12,7 @@ import pytest
 SCRIPTS = Path(__file__).parents[2] / "scripts"
 
 
-def test_the_generated_model_is_current(monkeypatch: pytest.MonkeyPatch):
+def test_the_generated_model_is_current(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.syspath_prepend(str(SCRIPTS))
     generator = importlib.import_module("gen_lander_model")
 

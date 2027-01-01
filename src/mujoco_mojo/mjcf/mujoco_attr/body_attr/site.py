@@ -114,7 +114,7 @@ class SiteBase(XMLModel, ABC):
     xml_class_supplied = ("size", "fromto", "mesh")
     """What a default class may give that a site needs."""
 
-    name: SiteName | None = None
+    name: SiteName | None = Field(default=None, strict=True)
     """Name of the site."""
 
     class_: str | None = None
@@ -123,7 +123,7 @@ class SiteBase(XMLModel, ABC):
     group: int = 0
     """Integer group to which the site belongs. This attribute can be used for custom tags. It is also used by the visualizer to enable and disable the rendering of entire groups of sites."""
 
-    material: MaterialName | None = None
+    material: MaterialName | None = Field(default=None, strict=True)
     """Material used to specify the visual properties of the site."""
 
     rgba: Vec4 = np.array((0.5, 0.5, 0.5, 1))
@@ -809,7 +809,7 @@ class SiteMesh(SiteBase, ProximityMixin):
     type: Literal[GeomType.MESH] = GeomType.MESH
     """Type of geometric shape. This is used for rendering, and also determines the active sensor zone for touch sensors."""
 
-    mesh: MeshName | None = None
+    mesh: MeshName | None = Field(default=None, strict=True)
     """Mesh asset name.
     """
 

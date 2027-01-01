@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+from pathlib import Path
+
 import pytest
 
 from mujoco_mojo.mojo_model import MojoModel, UserData
@@ -24,7 +26,7 @@ def test_trial_dir_raises_before_set() -> None:
         _ = model.trial_dir
 
 
-def test_trial_dir_returns_path_when_set(tmp_path) -> None:
+def test_trial_dir_returns_path_when_set(tmp_path: Path) -> None:
     """trial_dir returns the path once set."""
     model = MojoModel()
     model._trial_dir = tmp_path

@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, ClassVar
 
 import mujoco
-from pydantic import PrivateAttr
+from pydantic import Field, PrivateAttr
 
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.mujoco_attr.transmission_units import (
@@ -159,7 +159,7 @@ class SensorBase(XMLModel, ABC):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SENSOR
 
-    name: SensorName | None = None
+    name: SensorName | None = Field(default=None, strict=True)
     """Name of the sensor."""
 
     noise: float = 0

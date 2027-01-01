@@ -12,7 +12,7 @@ from typing import ClassVar
 
 import mujoco
 import numpy as np
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.xml_model import XMLModel
@@ -62,7 +62,7 @@ class HField(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_HFIELD
 
-    name: HFieldName | None = None
+    name: HFieldName | None = Field(default=None, strict=True)
     """Name of the height field, used for referencing. If the name is omitted and a file name is specified, the height field name equals the file name without the path and extension."""
 
     content_type: str | None = None

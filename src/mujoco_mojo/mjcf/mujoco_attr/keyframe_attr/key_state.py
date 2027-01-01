@@ -98,7 +98,7 @@ class JointState(KeyStateBase):
     writes = ("qpos", "qvel")
     """The state vectors it writes into."""
 
-    joint: JointName
+    joint: JointName = Field(strict=True)
     """Name of the joint, passed as the joint's own `.name`."""
 
     qpos: float | VecN | None = None
@@ -156,7 +156,7 @@ class FreeBodyState(KeyStateBase):
     writes = ("qpos", "qvel")
     """The state vectors it writes into."""
 
-    body: BodyName
+    body: BodyName = Field(strict=True)
     """Name of the body, passed as the body's own `.name`."""
 
     pose: AnyPose | None = None
@@ -241,7 +241,7 @@ class ActuatorState(KeyStateBase):
     writes = ("ctrl", "act")
     """The state vectors it writes into."""
 
-    actuator: ActuatorName
+    actuator: ActuatorName = Field(strict=True)
     """Name of the actuator, passed as the actuator's own `.name`."""
 
     ctrl: float | None = None
@@ -284,7 +284,7 @@ class MocapState(KeyStateBase):
     writes = ("mpos", "mquat")
     """The state vectors it writes into."""
 
-    body: BodyName
+    body: BodyName = Field(strict=True)
     """Name of the mocap body, passed as the body's own `.name`."""
 
     pose: AnyPose

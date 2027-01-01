@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import optuna
@@ -107,7 +107,7 @@ class Handoff(mojo.UserData):
         spring_force.request(rm.signal_manager)
 
 
-def generate(mojo_model: mojo.MojoModel, *args, **kwargs) -> mojo.MojoModel:
+def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """Generates two boxes at varying distances."""
     # Download this skybox from here: https://www.david-gable.com/work/photography/Space/Star-Skybox/p1/
     skybox_folder = (mojo.DepPath() / "textures" / "stars").resolve()
@@ -277,14 +277,12 @@ def runtime(
     mojo_model: mojo.MojoModel,
     runtime_manager: rt.RuntimeManager,
     state: mojo.MjState,
-    *args,
-    **kwargs,
+    *args: Any,
+    **kwargs: Any,
 ) -> mojo.MojoModel:
     """Executes the spring repulsion simulation."""
     # Identify our sites from the generated model
     # Note: We can find them by name in the worldbody
-    assert mojo_model.mjcf.worldbody is not None
-
     handoff = mojo_model.get_user_data(Handoff)
 
     with runtime_manager as rm:

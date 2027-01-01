@@ -351,8 +351,6 @@ class Table(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Builds the table and adds it to the model."""
-        assert mojo_model.mjcf.worldbody
-
         body = mojo.Body(
             name=mojo.BodyName("table"),
             geoms=[

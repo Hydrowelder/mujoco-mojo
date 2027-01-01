@@ -100,11 +100,10 @@ class Cameras(mojo.UserData):
         )
         table.body.cameras.append(top_down)
 
-        assert ball.body.name
         ball_camera = mojo.Camera(
             name=mojo.CameraName("ball_camera"),
             mode=mojo.TrackingMode.TARGETBODY,
-            target=ball.body.name,
+            target=mojo.required(ball.body.name),
             pose=mojo.PoseQuat(
                 pos=np.array((0, -TableDimension.WIDTH / 2, 2 * US.foot))
             ),
@@ -124,7 +123,6 @@ class Cameras(mojo.UserData):
         bars: list[Bar],
     ) -> MotorSounds:
         """Films the table from above. The video's sound is the motors of `bars`, which the returned `MotorSounds` listens for and adds."""
-        assert self.top_down.name
 
         # --8<-- [start:recorder]
         def label(state: mojo.MjState) -> list[rt.LabelConfig]:
@@ -146,7 +144,8 @@ class Cameras(mojo.UserData):
                         "bold": True,
                     }
                 )
-            if (scored_on := result.scored_on) is not None:
+            scored_on = result.scored_on
+            if scored_on is not None:
                 # beside the goal that was scored on, on the side of it that faces the field
                 labels.append(
                     {
@@ -163,7 +162,7 @@ class Cameras(mojo.UserData):
         recorder = (
             rt.VideoRecorder(
                 path=mojo_model.trial_dir / "top_down.mp4",
-                camera_name=self.top_down.name,
+                camera_name=mojo.required(self.top_down.name),
                 frame_rate=30,
                 frame_label=label,
             )

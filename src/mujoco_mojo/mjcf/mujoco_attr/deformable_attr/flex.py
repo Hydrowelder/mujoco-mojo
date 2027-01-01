@@ -13,6 +13,8 @@ from typing import ClassVar, Literal
 import mujoco
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.contact import FlexContact
 from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.edge import FlexEdge
 from mujoco_mojo.mjcf.mujoco_attr.deformable_attr.flex_attr.elasticity import (
@@ -52,7 +54,7 @@ class Flex(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_SITE
 
-    name: FlexName | None = None
+    name: FlexName | None = Field(default=None, strict=True)
     """Name of the flex."""
 
     dim: int = 2

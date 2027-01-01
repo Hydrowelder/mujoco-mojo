@@ -6,6 +6,8 @@
 
 """The `<gyro>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SiteName
 
@@ -22,5 +24,5 @@ class SensorGyro(SensorBase):
         "site",
     )
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """Site where the sensor is mounted. The velocimeter is centered and aligned with the site local frame."""

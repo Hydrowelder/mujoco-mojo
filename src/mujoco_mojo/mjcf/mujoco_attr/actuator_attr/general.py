@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Self
 
 import numpy as np
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from mujoco_mojo.mjcf.mujoco_attr.actuator_attr.base import ActuatorBase
 from mujoco_mojo.typing import (
@@ -85,7 +85,7 @@ class ActuatorGeneral(ActuatorBase):
 
     Setting this attribute without specifying actlimited is an error if autolimits is "false" in compiler."""
 
-    body: BodyName | None = None
+    body: BodyName | None = Field(default=None, strict=True)
     """This transmission can apply linear forces at contact points in the direction of the contact normal. The set of contacts is all those belonging to the specified body. This can be used to model natural active adhesion mechanisms like the feet of geckos and insects. The actuator length is again defined as zero. For more information, see the adhesion shortcut below."""
 
     actdim: int = -1

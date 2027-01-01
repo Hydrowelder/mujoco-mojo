@@ -25,6 +25,7 @@ from mujoco_mojo.runtime.runtime_manager import RuntimeManager
 from mujoco_mojo.runtime.signal_manager import SignalManager
 from mujoco_mojo.stochas import UnitDescriptor, UnitSystem
 from mujoco_mojo.typing import Direction
+from mujoco_mojo.utils.dataframe import MojoDataFrame
 from mujoco_mojo.utils.statusing import METRICS_FNAME, REQUIREMENTS_FNAME, TrialStatus
 
 PEAK = 0.25
@@ -49,7 +50,9 @@ def manager(tmp_path: Path) -> RuntimeManager:
     return manager
 
 
-def peak_height(mojo_model, state, df) -> float | None:
+def peak_height(
+    mojo_model: mojo.MojoModel, state: mojo.MjState, df: MojoDataFrame | None
+) -> float | None:
     assert df is not None
     peak = df["height"].max()
     assert isinstance(peak, float)
@@ -88,7 +91,9 @@ def test_a_metrics_direction_is_recorded_and_changes_no_verdict(
 def test_a_metrics_comment_is_its_functions_docstring_unless_given_or_turned_off(
     manager: RuntimeManager,
 ) -> None:
-    def described(mojo_model, state, df) -> float:
+    def described(
+        mojo_model: mojo.MojoModel, state: mojo.MjState, df: MojoDataFrame | None
+    ) -> float:
         """The `highest` the body got, in **metres**."""
         return PEAK
 
@@ -195,7 +200,9 @@ def test_a_unit_with_an_offset_is_undone(manager: RuntimeManager) -> None:
     assert manager.metric_results[0].value == pytest.approx(80.33)
 
 
-def _raises(mojo_model, state, df) -> float:
+def _raises(
+    mojo_model: mojo.MojoModel, state: mojo.MjState, df: MojoDataFrame | None
+) -> float:
     raise ValueError("boom")
 
 
@@ -410,7 +417,9 @@ def test_a_latched_metric_that_posts_nothing_is_still_measured(
 def test_last_value_is_the_latest_number_in_the_metrics_unit(
     manager: RuntimeManager,
 ) -> None:
-    def load(m, s, df) -> float | None:
+    def load(
+        m: mojo.MojoModel, s: mojo.MjState, df: MojoDataFrame | None
+    ) -> float | None:
         return numbers.pop(0)
 
     numbers = [None, 0.0254, None]
@@ -511,7 +520,7 @@ def test_a_metric_can_end_the_trial(
 
 
 def test_last_passed_reads_a_metrics_live_verdict(manager: RuntimeManager) -> None:
-    def load(m, s, df) -> float:
+    def load(m: mojo.MojoModel, s: mojo.MjState, df: MojoDataFrame | None) -> float:
         return 9.0
 
     manager.add_metric(load, every=1, upper=5.0)

@@ -46,22 +46,20 @@ class Handoff(mojo.UserData):
         """Adds a spring's attachment sites to the boxes and records the spring."""
         mult = 1 if loc == "pz" else -1
 
-        box1.sites.append(
-            base := mojo.SiteSphere(
-                name=mojo.SiteName(f"{loc}_spring_base_site"),
-                size=0.1,
-                pose=mojo.PoseQuat(pos=np.asarray([0.4, 0, mult * 0.5])),
-                rgba=mojo.utils.Color.RED_500.rgba,
-            )
+        base = mojo.SiteSphere(
+            name=mojo.SiteName(f"{loc}_spring_base_site"),
+            size=0.1,
+            pose=mojo.PoseQuat(pos=np.asarray([0.4, 0, mult * 0.5])),
+            rgba=mojo.utils.Color.RED_500.rgba,
         )
-        box2.sites.append(
-            tip := mojo.SiteSphere(
-                name=mojo.SiteName(f"{loc}_spring_tip_site"),
-                size=0.1,
-                pose=mojo.PoseQuat(pos=np.asarray([-0.4, 0, mult * 0.5])),
-                rgba=mojo.utils.Color.BLUE_500.rgba,
-            )
+        box1.sites.append(base)
+        tip = mojo.SiteSphere(
+            name=mojo.SiteName(f"{loc}_spring_tip_site"),
+            size=0.1,
+            pose=mojo.PoseQuat(pos=np.asarray([-0.4, 0, mult * 0.5])),
+            rgba=mojo.utils.Color.BLUE_500.rgba,
         )
+        box2.sites.append(tip)
 
         # --8<-- [start:sampling]
         # Perform random draws tied to the model seed
@@ -75,10 +73,11 @@ class Handoff(mojo.UserData):
             )
         ).squeeze()
 
+        nom = 1
         stroke = mojo_model.sample_dist(
             mojo.TruncatedNormalDistribution(
                 name=mojo.DistName(f"{loc}_stroke"),
-                nominal=(nom := 1),
+                nominal=nom,
                 mu=nom,
                 sigma=nom * 0.1,
                 low=nom * 0.8,
@@ -122,28 +121,21 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
 
     # --8<-- [start:assets]
     # Configure simulation assets
-    mojo_model.mjcf.assets = [
-        mojo.Asset(
-            textures=[
-                grid_tex := mojo.TextureBuiltIn(
-                    name=mojo.TextureName("grid_tex"),
-                    type=mojo.TextureType.D2,
-                    builtin=mojo.TextureBuiltInType.CHECKER,
-                    width=512,
-                    height=512,
-                    rgb1=mojo.utils.Color.SLATE_600.rgb,
-                    rgb2=mojo.utils.Color.SLATE_800.rgb,
-                )
-            ],
-            materials=[
-                grid_mat := mojo.Material(
-                    name=mojo.MaterialName("grid_mat"),
-                    texture=grid_tex.name,
-                    texrepeat=np.asarray((1, 1)),
-                )
-            ],
-        ),
-    ]
+    grid_tex = mojo.TextureBuiltIn(
+        name=mojo.TextureName("grid_tex"),
+        type=mojo.TextureType.D2,
+        builtin=mojo.TextureBuiltInType.CHECKER,
+        width=512,
+        height=512,
+        rgb1=mojo.utils.Color.SLATE_600.rgb,
+        rgb2=mojo.utils.Color.SLATE_800.rgb,
+    )
+    grid_mat = mojo.Material(
+        name=mojo.MaterialName("grid_mat"),
+        texture=mojo.required(grid_tex.name),
+        texrepeat=np.asarray((1, 1)),
+    )
+    mojo_model.mjcf.assets = [mojo.Asset(textures=[grid_tex], materials=[grid_mat])]
 
     # Handle skybox if in nominal mode and its image files are there
     if mojo_model.is_nominal and skybox_folder.is_dir():
@@ -174,7 +166,7 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
                 name=mojo.GeomName("floor"),
                 size=np.asarray([0, 0, 0.1]),
                 pose=mojo.PoseQuat(pos=np.asarray((0, 0, -5))),
-                material=grid_mat.name,
+                material=mojo.required(grid_mat.name),
                 contype=0,
                 conaffinity=0,
             ),
@@ -204,45 +196,41 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
     ]
 
     # --8<-- [start:bodies]
-    # Create two boxes using the walrus operator for immediate referencing
-    mojo_model.mjcf.worldbody.bodies.extend(
-        [
-            box1 := mojo.Body(
-                name=mojo.BodyName("box1"),
-                pose=mojo.PoseQuat(pos=np.asarray([-0.5, 0, 0])),
-                freejoints=[mojo.FreeJoint()],
-                geoms=[
-                    mojo.GeomBox(
-                        name=mojo.GeomName("g1"),
-                        size=np.asarray([0.5, 0.5, 0.5]),
-                        rgba=mojo.utils.Color.ROSE_500.with_alpha(0.5),
-                    )
-                ],
-            ),
-            box2 := mojo.Body(
-                name=mojo.BodyName("box2"),
-                pose=mojo.PoseQuat(pos=np.asarray([0.5, 0, 0])),
-                freejoints=[mojo.FreeJoint()],
-                geoms=[
-                    mojo.GeomBox(
-                        name=mojo.GeomName("g2"),
-                        size=np.asarray([0.5, 0.5, 0.5]),
-                        rgba=mojo.utils.Color.CYAN_500.with_alpha(0.5),
-                    )
-                ],
-            ),
-        ]
+    # create two boxes, each kept in a variable so it can be used again below
+    box1 = mojo.Body(
+        name=mojo.BodyName("box1"),
+        pose=mojo.PoseQuat(pos=np.asarray([-0.5, 0, 0])),
+        freejoints=[mojo.FreeJoint()],
+        geoms=[
+            mojo.GeomBox(
+                name=mojo.GeomName("g1"),
+                size=np.asarray([0.5, 0.5, 0.5]),
+                rgba=mojo.utils.Color.ROSE_500.with_alpha(0.5),
+            )
+        ],
     )
+    box2 = mojo.Body(
+        name=mojo.BodyName("box2"),
+        pose=mojo.PoseQuat(pos=np.asarray([0.5, 0, 0])),
+        freejoints=[mojo.FreeJoint()],
+        geoms=[
+            mojo.GeomBox(
+                name=mojo.GeomName("g2"),
+                size=np.asarray([0.5, 0.5, 0.5]),
+                rgba=mojo.utils.Color.CYAN_500.with_alpha(0.5),
+            )
+        ],
+    )
+    mojo_model.mjcf.worldbody.bodies.extend([box1, box2])
     # --8<-- [end:bodies]
 
-    box1.sites.append(
-        box1_rot_site := mojo.SiteSphere(
-            name=mojo.SiteName("box1_rot_site"),
-            size=0.2,
-            pose=mojo.PoseEuler(euler=np.asarray((45, 45, 45))),
-            rgba=mojo.utils.Color.FUCHSIA_500.rgba,
-        )
+    box1_rot_site = mojo.SiteSphere(
+        name=mojo.SiteName("box1_rot_site"),
+        size=0.2,
+        pose=mojo.PoseEuler(euler=np.asarray((45, 45, 45))),
+        rgba=mojo.utils.Color.FUCHSIA_500.rgba,
     )
+    box1.sites.append(box1_rot_site)
 
     # --8<-- [start:generate-finalizing]
     # Pack and execute handoff
@@ -273,8 +261,6 @@ def runtime(
 
     with runtime_manager as rm:
         handoff = mojo_model.get_user_data(Handoff)
-        assert mojo_model.mjcf.worldbody
-
         # --8<-- [start:video]
         if mojo_model.is_nominal:  # Only record the first trial
             rt.VideoRecorder(

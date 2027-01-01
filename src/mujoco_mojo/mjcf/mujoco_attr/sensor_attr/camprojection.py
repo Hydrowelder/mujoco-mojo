@@ -6,6 +6,8 @@
 
 """The `<camprojection>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import CameraName, SiteName
 
@@ -19,8 +21,8 @@ class SensorCamprojection(SensorBase):
 
     attributes = (*SensorBase.attributes, "site", "camera")
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """The site where the sensor is attached."""
 
-    camera: CameraName
+    camera: CameraName = Field(strict=True)
     """The camera used for the projection, its resolution attribute must be positive."""

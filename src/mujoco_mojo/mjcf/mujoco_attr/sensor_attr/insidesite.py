@@ -6,6 +6,8 @@
 
 """The `<insidesite>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mj_state import MjState
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import SensorAttachableName, SensorObjectType, SiteName
@@ -35,7 +37,7 @@ class SensorInsidesite(SensorBase):
     objname: SensorAttachableName
     """The name of the object to be queried. See framepos."""
 
-    site: SiteName
+    site: SiteName = Field(strict=True)
     """The site defining the volume used for the inside check."""
 
     enclosed: bool = False

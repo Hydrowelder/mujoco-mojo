@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase
 from mujoco_mojo.typing import JointName, PartialVec5
 
@@ -22,10 +24,10 @@ class EqualityJoint(EqualityBase):
     tag = "joint"
     attributes = (*EqualityBase.attributes, "joint1", "joint2", "polycoef")
 
-    joint1: JointName
+    joint1: JointName = Field(strict=True)
     """Name of the first joint."""
 
-    joint2: JointName | None = None
+    joint2: JointName | None = Field(default=None, strict=True)
     """Name of the second joint. If this attribute is omitted, the first joint is fixed to a constant."""
 
     polycoef: PartialVec5 = np.array((0, 1, 0, 0, 0))

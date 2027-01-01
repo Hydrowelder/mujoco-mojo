@@ -72,7 +72,7 @@ class Key(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_KEY
 
-    name: KeyName | None = None
+    name: KeyName | None = Field(default=None, strict=True)
     """Name of this keyframe."""
 
     time: float = 0

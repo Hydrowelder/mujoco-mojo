@@ -65,6 +65,7 @@ from mujoco_mojo.typing import (
     MaterialName,
     Passthrough,
     SiteName,
+    TendonName,
     TendonRef,
     TextureEmbed,
     TextureName,
@@ -455,7 +456,7 @@ def test_a_tendon_with_capstan_friction_compiles(tensionref: TendonRef) -> None:
     worldbody.sites.extend([start, bend])
     worldbody.bodies.append(weight)
     tendon = Spatial(
-        name="rope",
+        name=TendonName("rope"),
         tensionref=tensionref,
         stiffness=np.array((10, 0, 0)),
         path=[

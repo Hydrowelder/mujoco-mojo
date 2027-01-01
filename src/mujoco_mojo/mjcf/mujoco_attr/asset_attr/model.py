@@ -12,6 +12,8 @@ from typing import ClassVar
 
 import mujoco
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.dependency_path import DepPath
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import ModelName
@@ -26,7 +28,7 @@ class Model(XMLModel):
 
     attributes = ("name", "file", "content_type")
 
-    name: ModelName | None = None
+    name: ModelName | None = Field(default=None, strict=True)
     """Name of the sub-model, used for referencing in attach. If unspecified, the model name is used."""
 
     file: DepPath

@@ -9,6 +9,7 @@ import pytest
 from mujoco_mojo.mjcf.mujoco import Mujoco
 from mujoco_mojo.mjcf.mujoco_attr.body import Body
 from mujoco_mojo.mjcf.mujoco_attr.compiler import Compiler
+from mujoco_mojo.mjcf.mujoco_attr.option import Option
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import Angle, BodyName, EulerSeq
 
@@ -32,7 +33,6 @@ def _kept_id(node: XMLModel) -> int:
 def test_compiling_keeps_the_id_of_every_named_object() -> None:
     """The IDs are found when the model is compiled, so the first runtime read needs no lookup."""
     mojo = Mujoco.from_xml(_TWO_BODIES)
-    assert mojo.worldbody is not None
     bodies = mojo.worldbody.bodies
     assert [_kept_id(b) for b in bodies] == [-1, -1]
 
@@ -48,7 +48,6 @@ def test_compiling_keeps_the_id_of_every_named_object() -> None:
 def test_compiling_again_replaces_the_id_kept_for_another_model() -> None:
     """The same objects compiled into a model that numbers them differently hold the new IDs."""
     mojo = Mujoco.from_xml(_TWO_BODIES)
-    assert mojo.worldbody is not None
     first, second = mojo.worldbody.bodies
     mojo.to_mj_model()
     assert (_kept_id(first), _kept_id(second)) == (1, 2)
@@ -70,6 +69,27 @@ def test_an_object_the_model_does_not_have_is_left_unresolved() -> None:
     assert _kept_id(stranger) == -1
     with pytest.raises(ValueError, match="stranger"):
         stranger.get_id(model)
+
+
+@pytest.mark.parametrize("xml", ["<mujoco/>", "<mujoco><worldbody/></mujoco>"])
+def test_an_empty_world_body_is_there_but_not_written(xml: str, tmp_path: Path) -> None:
+    """A model always has a world body, which is left out of the XML while it holds nothing."""
+    model = Mujoco.from_xml(xml)
+
+    assert model.worldbody.bodies == []
+    assert "worldbody" not in model.write_xml(tmp_path / "model.xml")
+    assert model.to_mj_model().nbody == 1
+
+
+def test_the_default_world_body_can_be_filled_in_place(tmp_path: Path) -> None:
+    """A body added to the world body a model starts with is written, saved, and not shared with other models."""
+    # two option sections make the model layered, which saves only what was set
+    model = Mujoco(options=[Option(), Option()])
+    model.worldbody.bodies.append(Body(name=BodyName("added")))
+
+    assert "added" in model.write_xml(tmp_path / "model.xml")
+    assert Mujoco.model_validate_json(model.model_dump_json()).worldbody.bodies
+    assert Mujoco().worldbody.bodies == []
 
 
 def test_compiler_degree_settings_returns_default(simple_mujoco: Mujoco) -> None:

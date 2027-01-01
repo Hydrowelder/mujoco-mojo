@@ -339,7 +339,9 @@ class TestEquations:
         wrapped = _extent(_draw({"text": "$a + b + c + d$", "max_width": 20}))
         assert wrapped == whole
 
-    def test_a_bad_equation_is_shown_as_written(self, caplog) -> None:
+    def test_a_bad_equation_is_shown_as_written(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         with caplog.at_level("WARNING"):
             result = _draw({"text": r"$\notacommand$"})
         np.testing.assert_array_equal(result, _draw({"text": r"\$\notacommand\$"}))

@@ -54,14 +54,12 @@ class EndEffector(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel, name: str, mount: mojo.AnyPose) -> Self:
         """Makes an end effector with its root at `mount`, a pose whose X axis is the direction it points. `name` prefixes the names of everything it makes."""
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := END_EFFECTOR.mesh(f"{name}_effector_mesh")])
-        )
-        assert mesh.name
+        mesh = END_EFFECTOR.mesh(f"{name}_effector_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         geom = mojo.GeomMesh(
             name=mojo.GeomName(f"{name}_effector_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("x", center=np.array((END_EFFECTOR.LENGTH / 2, 0, 0))),
             mass=END_EFFECTOR.MASS,
             rgba=mojo.utils.Color.SLATE_300.rgba,

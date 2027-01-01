@@ -172,11 +172,11 @@ class Mujoco(XMLModel):
     non_xml_fields = ("plugin_libraries",)
     """The fields that are not written to the XML."""
 
-    model: ModelName | None = None
+    model: ModelName | None = Field(default=None, strict=True)
     """The name of the model. This name is shown in the title bar of simulate.cc."""
 
-    worldbody: WorldBody | None = None
-    """World body of the model. There can be only one."""
+    worldbody: WorldBody = Field(default_factory=WorldBody)
+    """World body of the model. There can be only one. An empty one is not written to the XML."""
 
     options: list[Option] = Field(
         default_factory=list,
@@ -308,12 +308,17 @@ class Mujoco(XMLModel):
         keep_set: bool = False,
     ) -> Element:
         """The model as an XML element."""
-        return super().to_xml(
+        element = super().to_xml(
             compiler_degrees=compiler_degrees,
             compiler_eulerseq=compiler_eulerseq,
             exclude_default=exclude_default,
             keep_set=keep_set or self._layered,
         )
+        # every model has a world body, so an empty one says nothing
+        for world in element.findall("worldbody"):
+            if not len(world):
+                element.remove(world)
+        return element
 
     def load_plugin_libraries(self) -> None:
         """Loads the libraries in `plugin_libraries` into MuJoCo, so the model can be compiled with the plugins they provide.
@@ -585,14 +590,7 @@ class Mujoco(XMLModel):
 
     @property
     def pose_context(self) -> PoseContext:
-        """Builds a PoseContext from the current worldbody tree.
-
-        Raises:
-            ValueError: If worldbody is not set.
-
-        """
-        if self.worldbody is None:
-            raise ValueError("Cannot build pose graph: worldbody is not set.")
+        """Builds a PoseContext from the current worldbody tree."""
         return PoseContext(self.worldbody)
 
     def local_pose(
@@ -609,7 +607,7 @@ class Mujoco(XMLModel):
 
     def _warn_open_cad_meshes(self, state: MjState) -> None:
         """Warns about each CAD mesh with gaps that MuJoCo takes the mass or inertia of a body from, which an `inertial` on the body replaces."""
-        if self.worldbody is None or not state.cad_meshes:
+        if not state.cad_meshes:
             return
         import trimesh
 

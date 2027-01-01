@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import GeomName
 
@@ -24,7 +26,7 @@ class SpatialGeom(XMLModel):
 
     attributes = ("geom", "sidesite", "turns", "capstan")
 
-    geom: GeomName
+    geom: GeomName = Field(strict=True)
     """The name of a geom that acts as an obstacle for the tendon path. Only sphere and cylinder geoms can be referenced here."""
 
     sidesite: str | None = None

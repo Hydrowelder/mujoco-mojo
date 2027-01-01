@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import LayerRole, TextureName
 
@@ -24,7 +26,7 @@ class Layer(XMLModel):
         "role",
     )
 
-    texture: TextureName
+    texture: TextureName = Field(strict=True)
     """Name of the texture, like the texture attribute."""
 
     role: LayerRole

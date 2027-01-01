@@ -14,7 +14,7 @@ import mujoco
 from pydantic import Field
 
 from mujoco_mojo.mjcf.xml_model import XMLModel
-from mujoco_mojo.typing import PluginName
+from mujoco_mojo.typing import InstanceName, PluginName
 from mujoco_mojo.utils.utils import is_empty_list
 
 __all__ = [
@@ -48,7 +48,7 @@ class ExtensionPluginInstance(XMLModel):
     children = ("configs",)
     """The fields written as child elements."""
 
-    name: PluginName
+    name: InstanceName = Field(strict=True)
     """Name of the plugin instance."""
 
     configs: list[ExtensionPluginInstanceConfig] = Field(
@@ -69,7 +69,7 @@ class ExtensionPlugin(XMLModel):
     children = ("instances",)
     """The fields written as child elements."""
 
-    plugin: PluginName
+    plugin: PluginName = Field(strict=True)
     """Identifier of the plugin."""
 
     instances: list[ExtensionPluginInstance] = Field(

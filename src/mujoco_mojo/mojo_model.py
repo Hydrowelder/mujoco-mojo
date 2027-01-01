@@ -81,9 +81,6 @@ class MojoModel(MojoBaseModel, StochasBase):
         """
         from mujoco_mojo.utils.proximity_mixin import ProximityMixin
 
-        if self.mjcf.worldbody is None:
-            return
-
         bodies = self.mjcf.worldbody.walk_bodies(include_self=True)
         for body in bodies:
             for geom in body.geoms:

@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+from pathlib import Path
+
 import mujoco
 import pytest
 
@@ -32,7 +34,7 @@ def mj_setup() -> tuple[mujoco.MjModel, mujoco.MjData]:
 
 
 @pytest.fixture
-def rm(tmp_path) -> SignalManager:
+def rm(tmp_path: Path) -> SignalManager:
     """Isolated SignalManager for testing."""
     db_path = tmp_path / "test_telemetry.parquet"
     return SignalManager(export_path=db_path)

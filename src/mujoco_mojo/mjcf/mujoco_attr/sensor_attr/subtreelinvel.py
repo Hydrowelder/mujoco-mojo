@@ -6,6 +6,8 @@
 
 """The `<subtreelinvel>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import BodyName
 
@@ -25,5 +27,5 @@ class SensorSubtreelinvel(SensorBase):
         "body",
     )
 
-    body: BodyName
+    body: BodyName = Field(strict=True)
     """Name of the body where the kinematic subtree is rooted."""

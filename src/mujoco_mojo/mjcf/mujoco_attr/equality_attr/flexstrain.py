@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase
 from mujoco_mojo.typing import FlexName
 
@@ -21,7 +23,7 @@ class EqualityFlexStrain(EqualityBase):
 
     attributes = (*EqualityBase.attributes, "flex", "cell")
 
-    flex: FlexName
+    flex: FlexName = Field(strict=True)
     """Name of the flex whose strain is being constrained."""
 
     cell: tuple[int, int, int] | None = None

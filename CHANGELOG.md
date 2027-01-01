@@ -25,6 +25,7 @@ SPDX-License-Identifier: Apache-2.0
     - `Replicate` repeats what it holds with a growing offset and rotation
     - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
     - A body, frame, or replicate takes `child_order`, the order to write its children in
+    - `mojo.required()` returns an optional value, such as an element's `name`, and raises if it is `None`
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -75,6 +76,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ### Changed
 
+- **Breaking:** `Mujoco.worldbody` is always a `WorldBody`, empty until you add to it, so it can no longer be `None`
 - Proximity
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`

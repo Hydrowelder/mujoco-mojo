@@ -36,7 +36,9 @@ from mujoco_mojo.typing import (
     Integrator,
     JointName,
     JointType,
+    KeyName,
     SiteName,
+    TendonName,
 )
 
 
@@ -71,7 +73,9 @@ def test_a_joint_spring_with_a_yield_creates_plastic_state() -> None:
 
 def _fixed_tendon_model() -> Mujoco:
     joint = TendonJoint(joint=JointName("arm_joint"), coef=1.0)
-    tendon = Tendon(fixeds=[Fixed(name="t", springyield=0.5, joints=[joint])])
+    tendon = Tendon(
+        fixeds=[Fixed(name=TendonName("t"), springyield=0.5, joints=[joint])]
+    )
     return Mujoco(worldbody=_world(_hinge_body("arm")), tendons=[tendon])
 
 
@@ -82,7 +86,9 @@ def _spatial_tendon_model() -> Mujoco:
         body.sites.append(SiteSphere(name=SiteName(f"site_{name}"), size=0.01))
         bodies.append(body)
     sites = [SpatialSite(site=SiteName(f"site_{name}")) for name in ("a", "b")]
-    tendon = Tendon(spatials=[Spatial(name="t", springyield=0.5, path=[*sites])])
+    tendon = Tendon(
+        spatials=[Spatial(name=TendonName("t"), springyield=0.5, path=[*sites])]
+    )
     return Mujoco(worldbody=_world(*bodies), tendons=[tendon])
 
 
@@ -97,7 +103,7 @@ def test_a_tendon_spring_with_a_yield_creates_plastic_state(
 
 
 def test_a_keyframe_carries_plastic_state() -> None:
-    keyframe = Keyframe(keys=[Key(name="k", plastic=np.array((0.25,)))])
+    keyframe = Keyframe(keys=[Key(name=KeyName("k"), plastic=np.array((0.25,)))])
     worldbody = _world(_hinge_body("arm", springyield=0.5))
 
     model = Mujoco(worldbody=worldbody, keyframes=[keyframe]).to_mj_model()

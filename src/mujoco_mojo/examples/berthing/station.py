@@ -65,16 +65,12 @@ class Station(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the station to the model."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := STATION.mesh("station_mesh")])
-        )
-        assert mesh.name
+        mesh = STATION.mesh("station_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         cylinder = mojo.GeomMesh(
             name=mojo.GeomName("station_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("y"),
             mass=STATION.MASS,
             rgba=mojo.utils.Color.SLATE_500.with_alpha(OPACITY),

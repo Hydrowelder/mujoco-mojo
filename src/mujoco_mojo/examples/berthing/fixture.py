@@ -64,15 +64,13 @@ class GrappleFixture(mojo.UserData):
         """Makes a fixture at `mount`, a pose whose X axis points into the structure. `name` prefixes the names of everything it makes."""
         # longer than the part that shows, by the seat
         post = FIXTURE.model_copy(update={"LENGTH": FIXTURE.LENGTH + SEAT})
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := post.mesh(f"{name}_fixture_mesh")])
-        )
-        assert mesh.name
+        mesh = post.mesh(f"{name}_fixture_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         # in the mount's frame the structure is on the +X side, so the post runs along -X from the seat to the tip
         geom = mojo.GeomMesh(
             name=mojo.GeomName(f"{name}_fixture_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("x", center=np.array(((SEAT - FIXTURE.LENGTH) / 2, 0, 0))),
             mass=FIXTURE.MASS,
             rgba=mojo.utils.Color.ORANGE_500.rgba,

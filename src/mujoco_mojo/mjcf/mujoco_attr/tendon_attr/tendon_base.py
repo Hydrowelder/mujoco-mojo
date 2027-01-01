@@ -14,6 +14,8 @@ from typing import ClassVar
 import mujoco
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.defaults import SOLIMP_DEFAULT, SOLREF_DEFAULT
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import (
@@ -55,7 +57,7 @@ class TendonBase(XMLModel, ABC):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_TENDON
 
-    name: TendonName | None = None
+    name: TendonName | None = Field(default=None, strict=True)
     """Name of the tendon."""
 
     class_: str | None = None

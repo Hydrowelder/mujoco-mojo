@@ -38,10 +38,10 @@ class EqualityWeldBody(EqualityBase):
     type: Literal["body"] = "body"
     """Which form of the constraint this is, the one between bodies."""
 
-    body1: BodyName
+    body1: BodyName = Field(strict=True)
     """Name of the first body participating in the constraint."""
 
-    body2: BodyName | None = None
+    body2: BodyName | None = Field(default=None, strict=True)
     """Name of the second body. If this attribute is omitted, the second body is the world body. Welding a body to the world and changing the corresponding component of mjData.eq_active at runtime can be used to fix the body temporarily."""
 
     relpose: Vec7 = np.array((0, 1, 0, 0, 0, 0, 0))
@@ -66,10 +66,10 @@ class EqualityWeldSite(EqualityBase):
     type: Literal["site"] = "site"
     """Which form of the constraint this is, the one between sites."""
 
-    site1: SiteName
+    site1: SiteName = Field(strict=True)
     """Name of a site belonging to the first body participating in the constraint. When specified, site2 must also be specified. The (site1, site2) specification is a more flexible alternative to the body-based specification, and is different in two ways. First, the sites are not required to overlap at the default configuration; if they do not overlap then the sites will "snap together" at the beginning of the simulation. Second, changing the site position and orientation in mjModel.site_pos and mjModel.site_quat at runtime will correctly change the position and orientation of the constraint (i.e. the content of mjModel.eq_data has no effect when this semantic is used, with the exception of torquescale)."""
 
-    site2: SiteName
+    site2: SiteName = Field(strict=True)
     """Name of a site belonging to the second body participating in the constraint. When specified, site1 must also be specified. See the site1 description for more details."""
 
     torquescale: float = 1

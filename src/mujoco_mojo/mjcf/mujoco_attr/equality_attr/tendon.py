@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase
 from mujoco_mojo.typing import PartialVec5, TendonName
 
@@ -22,10 +24,10 @@ class EqualityTendon(EqualityBase):
     tag = "tendon"
     attributes = (*EqualityBase.attributes, "tendon1", "tendon2", "polycoef")
 
-    tendon1: TendonName
+    tendon1: TendonName = Field(strict=True)
     """Name of the first tendon."""
 
-    tendon2: TendonName | None = None
+    tendon2: TendonName | None = Field(default=None, strict=True)
     """Name of the second tendon. If this attribute is omitted, the first tendon is fixed to a constant."""
 
     polycoef: PartialVec5 = np.array((0, 1, 0, 0, 0))

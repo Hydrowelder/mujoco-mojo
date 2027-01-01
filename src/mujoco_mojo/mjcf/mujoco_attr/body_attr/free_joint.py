@@ -12,6 +12,8 @@ from typing import ClassVar
 
 import mujoco
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.xml_model import XMLModel
 from mujoco_mojo.typing import Align, JointName, JointType
 
@@ -39,7 +41,7 @@ class FreeJoint(XMLModel):
 
     _mjt_obj: ClassVar[mujoco.mjtObj | None] = mujoco.mjtObj.mjOBJ_JOINT
 
-    name: JointName | None = None
+    name: JointName | None = Field(default=None, strict=True)
     """Name of the joint."""
 
     group: int = 0

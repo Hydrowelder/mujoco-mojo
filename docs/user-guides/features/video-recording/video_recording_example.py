@@ -27,8 +27,7 @@ class Scene(mojo.UserData):
 # --8<-- [start:model]
 def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
-    assert mojo_model.mjcf.worldbody is None
-    worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+    worldbody = mojo_model.mjcf.worldbody
 
     # springy contacts, so the ball bounces
     springy = np.array((0.02, 0.1))
@@ -105,7 +104,7 @@ def runtime(
     """Steps the model while recording video."""
     with runtime_manager as rm:
         scene = mojo_model.get_user_data(Scene)
-        assert scene.camera.name
+        camera_name = mojo.required(scene.camera.name)
 
         def height(state: mojo.MjState) -> float:
             return float(scene.ball.rt_pos(state)[2])
@@ -141,7 +140,7 @@ def runtime(
             mp4 = (
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.mp4",
-                    camera_name=scene.camera.name,
+                    camera_name=camera_name,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -152,7 +151,7 @@ def runtime(
             webm = (
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.webm",
-                    camera_name=scene.camera.name,
+                    camera_name=camera_name,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -163,7 +162,7 @@ def runtime(
             webp = (
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.webp",
-                    camera_name=scene.camera.name,
+                    camera_name=camera_name,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -174,7 +173,7 @@ def runtime(
             gif = (
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.gif",
-                    camera_name=scene.camera.name,
+                    camera_name=camera_name,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -184,7 +183,7 @@ def runtime(
             # --8<-- [start:settings]
             rt.VideoRecorder(
                 path=mojo_model.trial_dir / "ball.mp4",
-                camera_name=scene.camera.name,
+                camera_name=camera_name,
                 frame_rate=60,
                 playback_speed=0.5,
                 show_traces=True,

@@ -199,7 +199,6 @@ ignore = [
 # asserts are the intended form in tests, the guides' examples and the shipped examples
 # tests also run generated code and programs, and use made-up secrets, addresses and temp paths
 "tests/**" = [
-    "ANN",
     "D1",   # no docstrings required, but the ones there are follow the style
     "DOC",
     "S101",

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.equality_attr.equality_base import EqualityBase
 from mujoco_mojo.typing import FlexName
 
@@ -23,5 +25,5 @@ class EqualityFlex(EqualityBase):
         "flex",
     )
 
-    flex: FlexName
+    flex: FlexName = Field(strict=True)
     """Name of the flex whose edges are being constrained."""

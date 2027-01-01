@@ -280,7 +280,6 @@ def test_states_refuse_what_the_model_cannot_take(
 
 def test_joint_state_refuses_a_free_joint() -> None:
     mjcf = _free_box()
-    assert mjcf.worldbody is not None
     mjcf.worldbody.bodies[0].freejoints = [mojo.FreeJoint(name=mojo.JointName("free"))]
     key = mojo.Key(
         name=mojo.KeyName("k"),
@@ -455,7 +454,6 @@ def test_set_initial_velocity_spins_a_rotated_body_about_the_world_axis() -> Non
     """The angular velocity is converted into the body's frame, where MuJoCo keeps it."""
     quat = np.array((np.cos(np.pi / 4), np.sin(np.pi / 4), 0, 0))
     mjcf = _free_box(quat)
-    assert mjcf.worldbody is not None
     box = mjcf.worldbody.bodies[0]
     state = mjcf.prep_for_sim()
     box.set_initial_velocity(state, angular_velocity=np.array((0, 0, 1.0)))
@@ -467,7 +465,6 @@ def test_set_initial_velocity_spins_a_rotated_body_about_the_world_axis() -> Non
 def test_set_initial_velocity_refuses_a_hinged_body() -> None:
     """A body on a hinge moves with its parent, and used to crash with a numpy broadcast error."""
     mjcf = _free_box()
-    assert mjcf.worldbody is not None
     flap = mjcf.worldbody.bodies[0].bodies[0]
     state = mjcf.prep_for_sim()
     with pytest.raises(ValueError, match="has no free joint"):
@@ -476,7 +473,6 @@ def test_set_initial_velocity_refuses_a_hinged_body() -> None:
 
 def test_set_initial_velocity_takes_degrees_when_asked() -> None:
     mjcf = _free_box()
-    assert mjcf.worldbody is not None
     box = mjcf.worldbody.bodies[0]
     state = mjcf.prep_for_sim()
     box.set_initial_velocity(
@@ -490,7 +486,6 @@ def test_set_initial_velocity_takes_degrees_when_asked() -> None:
 def test_set_initial_velocity_spins_about_the_world_origin_by_default() -> None:
     """The default reference is the world origin, so a spin also carries a body away from it around the origin, and a reference at the body spins it in place."""
     mjcf = _free_box()
-    assert mjcf.worldbody is not None
     box = mjcf.worldbody.bodies[0]
     state = mjcf.prep_for_sim()
 
@@ -518,7 +513,6 @@ def test_set_initial_velocity_needs_a_named_body() -> None:
             ]
         )
     )
-    assert mjcf.worldbody is not None
     state = mjcf.prep_for_sim()
     with pytest.raises(ValueError, match="needs a named body"):
         mjcf.worldbody.bodies[0].set_initial_velocity(

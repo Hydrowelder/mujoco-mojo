@@ -6,6 +6,8 @@
 
 """The `<actuatorvel>` sensor."""
 
+from pydantic import Field
+
 from mujoco_mojo.mjcf.mujoco_attr.sensor_attr.base import SensorBase
 from mujoco_mojo.typing import ActuatorName
 
@@ -22,5 +24,5 @@ class SensorActuatorvel(SensorBase):
         "actuator",
     )
 
-    actuator: ActuatorName
+    actuator: ActuatorName = Field(strict=True)
     """The actuator whose transmission's velocity will be sensed. The sensor output is copied from mjData.actuator_velocity."""

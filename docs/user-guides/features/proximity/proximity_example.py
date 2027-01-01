@@ -182,8 +182,6 @@ def generate(
     mojo_model.mjcf.assets.append(
         mojo.Asset(meshes=[ring_mesh, ball_mesh, *piece_meshes])
     )
-    assert ball_mesh.name
-
     rings: list[list[mojo.GeomMesh]] = []
     ring_bodies: list[mojo.Body] = []
     balls: list[mojo.GeomMesh] = []
@@ -193,14 +191,14 @@ def generate(
         split = tag == "coacd"
         ring: list[mojo.GeomMesh] = []
         for number, mesh in enumerate(piece_meshes if split else [ring_mesh]):
-            assert mesh.name
+            mesh_name = mojo.required(mesh.name)
             # each piece gets a shade of its own, to show where they meet
             color = (
                 mojo.utils.Color.random_between(
                     mojo.utils.Color.ROSE_200,
                     mojo.utils.Color.ROSE_800,
                     mid=mojo.utils.Color.ROSE_500,
-                    seed=mesh.name,
+                    seed=mesh_name,
                 )
                 if split
                 else mojo.utils.Color.ROSE_500.rgba
@@ -208,7 +206,7 @@ def generate(
             ring.append(
                 mojo.GeomMesh(
                     name=mojo.GeomName(f"ring_{tag}_{number}"),
-                    mesh=mesh.name,
+                    mesh=mesh_name,
                     mass=1,
                     rgba=color,
                 )
@@ -216,7 +214,7 @@ def generate(
         # MuJoCo collides a mesh as its convex hull, which fills the hole, so a ball with contacts would land on a ring in one piece and never get through. Turning its contacts off lets it fall through. The split ring keeps its hole, so its ball keeps its contacts
         ball = mojo.GeomMesh(
             name=mojo.GeomName(f"ball_{tag}"),
-            mesh=ball_mesh.name,
+            mesh=mojo.required(ball_mesh.name),
             mass=1,
             contype=int(split),
             conaffinity=int(split),
