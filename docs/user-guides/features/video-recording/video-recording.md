@@ -29,7 +29,7 @@ A recorder films a camera that is named in the model. The camera can be fixed in
 --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:model"
 ```
 
-To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] inside the runtime function, call `setup` with the state, and `register_to_rm` so the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager] captures a frame as the run goes and saves the file when it finishes. It needs a `path`, a `camera_name` and a `frame_rate`, and the extension of the path picks the format:
+To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] inside the runtime function, call `setup` with the state, and `register_to_rm` so the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager] captures a frame as the run goes and saves the file when it finishes. It needs a `path` and a `camera_name`, and the extension of the path picks the format:
 
 === "MP4"
 
@@ -63,13 +63,19 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:gif"
     ```
 
-Only the MP4 records in the example. The other recorders are there to show their paths, so the example takes them out again with `unregister_from_rm`.
+Everything else has a default. The video at the top was filmed with some of the other settings:
+
+``` python
+--8<-- "docs/user-guides/features/video-recording/video_recording_example.py:settings"
+```
+
+The example makes the recorders in the tabs too, then takes them out again with `unregister_from_rm`, so only this one records.
 
 - `path` is where the video goes. The trial's folder, `mojo_model.trial_dir`, keeps each trial's video next to its telemetry, and the [Trial Details](../dojo/trial-details.md) page of the Dojo plays it.
 - `show_traces` draws the trail behind the ball, which is covered under [Overlays](#overlays).
 - `frame_rate` is frames per unit of **simulation** time (seconds, unless your model uses another unit), so the same stretch of simulation is always the same number of frames however fast the run goes. `playback_speed` changes only how fast the saved video plays: 0.5 is slow motion, and 2 is double speed.
 
-The recorders in the example also take a `recording_trigger` and a `frame_label`. Both are functions of the state, defined in the runtime function just above the recorders:
+It also takes a `recording_trigger` and a `frame_label`. Both are functions of the state, defined in the runtime function above the recorders:
 
 ``` python
 --8<-- "docs/user-guides/features/video-recording/video_recording_example.py:functions"

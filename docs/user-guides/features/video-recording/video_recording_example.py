@@ -142,11 +142,6 @@ def runtime(
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.mp4",
                     camera_name=scene.camera.name,
-                    frame_rate=60,
-                    playback_speed=0.5,
-                    show_traces=True,
-                    recording_trigger=near_floor,
-                    frame_label=label,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -158,11 +153,6 @@ def runtime(
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.webm",
                     camera_name=scene.camera.name,
-                    frame_rate=60,
-                    playback_speed=0.5,
-                    show_traces=True,
-                    recording_trigger=near_floor,
-                    frame_label=label,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -174,11 +164,6 @@ def runtime(
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.webp",
                     camera_name=scene.camera.name,
-                    frame_rate=60,
-                    playback_speed=0.5,
-                    show_traces=True,
-                    recording_trigger=near_floor,
-                    frame_label=label,
                 )
                 .setup(state)
                 .register_to_rm()
@@ -190,19 +175,26 @@ def runtime(
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "ball.gif",
                     camera_name=scene.camera.name,
-                    frame_rate=60,
-                    playback_speed=0.5,
-                    show_traces=True,
-                    recording_trigger=near_floor,
-                    frame_label=label,
                 )
                 .setup(state)
                 .register_to_rm()
             )
             # --8<-- [end:gif]
 
-            # only the mp4 should record, so the others are unregistered
-            print(f"mp4 has renderer: {mp4._renderer is not None}")
+            # --8<-- [start:settings]
+            rt.VideoRecorder(
+                path=mojo_model.trial_dir / "ball.mp4",
+                camera_name=scene.camera.name,
+                frame_rate=60,
+                playback_speed=0.5,
+                show_traces=True,
+                recording_trigger=near_floor,
+                frame_label=label,
+            ).setup(state).register_to_rm()
+            # --8<-- [end:settings]
+
+            # only that one should record. those above it show each format's path
+            mp4.unregister_from_rm()
             webm.unregister_from_rm()
             webp.unregister_from_rm()
             gif.unregister_from_rm()
