@@ -79,22 +79,20 @@ We use a `Handoff` dataclass or Pydantic BaseModel to encapsulate these referenc
             """Adds a spring's attachment sites to the boxes and records the spring."""
             mult = 1 if loc == "pz" else -1
 
-            box1.sites.append(
-                base := mojo.SiteSphere(
-                    name=mojo.SiteName(f"{loc}_spring_base_site"),
-                    size=0.1,
-                    pose=mojo.PoseQuat(pos=np.asarray([0.4, 0, mult * 0.5])),
-                    rgba=mojo.utils.Color.RED_500.rgba,
-                )
+            base = mojo.SiteSphere(
+                name=mojo.SiteName(f"{loc}_spring_base_site"),
+                size=0.1,
+                pose=mojo.PoseQuat(pos=np.asarray([0.4, 0, mult * 0.5])),
+                rgba=mojo.utils.Color.RED_500.rgba,
             )
-            box2.sites.append(
-                tip := mojo.SiteSphere(
-                    name=mojo.SiteName(f"{loc}_spring_tip_site"),
-                    size=0.1,
-                    pose=mojo.PoseQuat(pos=np.asarray([-0.4, 0, mult * 0.5])),
-                    rgba=mojo.utils.Color.BLUE_500.rgba,
-                )
+            box1.sites.append(base)
+            tip = mojo.SiteSphere(
+                name=mojo.SiteName(f"{loc}_spring_tip_site"),
+                size=0.1,
+                pose=mojo.PoseQuat(pos=np.asarray([-0.4, 0, mult * 0.5])),
+                rgba=mojo.utils.Color.BLUE_500.rgba,
             )
+            box2.sites.append(tip)
 
             # Perform random draws tied to the model seed
             stiffness = mojo_model.sample_dist(
@@ -107,10 +105,11 @@ We use a `Handoff` dataclass or Pydantic BaseModel to encapsulate these referenc
                 )
             ).squeeze()
 
+            nom = 1
             stroke = mojo_model.sample_dist(
                 mojo.TruncatedNormalDistribution(
                     name=mojo.DistName(f"{loc}_stroke"),
-                    nominal=(nom := 1),
+                    nominal=nom,
                     mu=nom,
                     sigma=nom * 0.1,
                     low=nom * 0.8,
@@ -148,11 +147,9 @@ Assets like textures and materials are defined in the `mojo_model.mjcf.assets` l
 
 Notice in the following code how enumerations such as [`mojo.TextureType.D2`][mujoco_mojo.typing.TextureType.D2] and [`mojo.TextureBuiltInType.CHECKER`][mujoco_mojo.typing.TextureBuiltInType.CHECKER] are used instead of strings.
 
-???+ tip "Tip: Walrus Operator (`:=`)"
+???+ tip "Tip: Using a Name Later (`mojo.required`)"
 
-    Notice the use of the walrus operator, this allows you to define an object and immediately keep a reference to it for later use in the script.
-
-    We will be using the `grid_mat` Material in the next section!
+    Parts of a model often point to each other by name, such as a shape that uses a mesh. Save what you make in a variable, like `mesh`, and write `mojo.required(mesh.name)` wherever its name is needed. You then type the name only once, and you get a clear error if you forgot to give it one.
 
 ???+ tip "Tip: Color Utilities"
 
@@ -162,28 +159,21 @@ Notice in the following code how enumerations such as [`mojo.TextureType.D2`][mu
 
     ``` python
     # Configure simulation assets
-    mojo_model.mjcf.assets = [
-        mojo.Asset(
-            textures=[
-                grid_tex := mojo.TextureBuiltIn(
-                    name=mojo.TextureName("grid_tex"),
-                    type=mojo.TextureType.D2,
-                    builtin=mojo.TextureBuiltInType.CHECKER,
-                    width=512,
-                    height=512,
-                    rgb1=mojo.utils.Color.SLATE_600.rgb,
-                    rgb2=mojo.utils.Color.SLATE_800.rgb,
-                )
-            ],
-            materials=[
-                grid_mat := mojo.Material(
-                    name=mojo.MaterialName("grid_mat"),
-                    texture=grid_tex.name,
-                    texrepeat=np.asarray((1, 1)),
-                )
-            ],
-        ),
-    ]
+    grid_tex = mojo.TextureBuiltIn(
+        name=mojo.TextureName("grid_tex"),
+        type=mojo.TextureType.D2,
+        builtin=mojo.TextureBuiltInType.CHECKER,
+        width=512,
+        height=512,
+        rgb1=mojo.utils.Color.SLATE_600.rgb,
+        rgb2=mojo.utils.Color.SLATE_800.rgb,
+    )
+    grid_mat = mojo.Material(
+        name=mojo.MaterialName("grid_mat"),
+        texture=mojo.required(grid_tex.name),
+        texrepeat=np.asarray((1, 1)),
+    )
+    mojo_model.mjcf.assets = [mojo.Asset(textures=[grid_tex], materials=[grid_mat])]
 
     # Handle skybox if in nominal mode and its image files are there
     if mojo_model.is_nominal and skybox_folder.is_dir():
@@ -215,7 +205,7 @@ The skybox here is six images in `textures/stars`, under the folder the job runs
 
 ## Building the Worldbody
 
-The `worldbody` contains your static environment and the kinematic tree of your bodies. Mojo's API mirrors the XML hierarchy exactly.
+The `worldbody` contains your static environment and the kinematic tree of your bodies. Mojo's API mirrors the XML hierarchy exactly. Every model starts with an empty one, so you add to it without creating it first.
 
 ???+ note "Note: Pose"
 
@@ -232,7 +222,7 @@ The `worldbody` contains your static environment and the kinematic tree of your 
                 name=mojo.GeomName("floor"),
                 size=np.asarray([0, 0, 0.1]),
                 pose=mojo.PoseQuat(pos=np.asarray((0, 0, -5))),
-                material=grid_mat.name,
+                material=mojo.required(grid_mat.name),
                 contype=0,
                 conaffinity=0,
             ),
@@ -274,10 +264,11 @@ Instead of using `random.uniform()`, use `mojo_model.sample_dist()`. This ensure
         )
     ).squeeze()
 
+    nom = 1
     stroke = mojo_model.sample_dist(
         mojo.TruncatedNormalDistribution(
             name=mojo.DistName(f"{loc}_stroke"),
-            nominal=(nom := 1),
+            nominal=nom,
             mu=nom,
             sigma=nom * 0.1,
             low=nom * 0.8,
@@ -327,28 +318,21 @@ Lets tie things up! At the end of your `generate` function, you attach your `Han
         skybox_folder = (mojo.DepPath() / "textures" / "stars").resolve()
 
         # Configure simulation assets
-        mojo_model.mjcf.assets = [
-            mojo.Asset(
-                textures=[
-                    grid_tex := mojo.TextureBuiltIn(
-                        name=mojo.TextureName("grid_tex"),
-                        type=mojo.TextureType.D2,
-                        builtin=mojo.TextureBuiltInType.CHECKER,
-                        width=512,
-                        height=512,
-                        rgb1=mojo.utils.Color.SLATE_600.rgb,
-                        rgb2=mojo.utils.Color.SLATE_800.rgb,
-                    )
-                ],
-                materials=[
-                    grid_mat := mojo.Material(
-                        name=mojo.MaterialName("grid_mat"),
-                        texture=grid_tex.name,
-                        texrepeat=np.asarray((1, 1)),
-                    )
-                ],
-            ),
-        ]
+        grid_tex = mojo.TextureBuiltIn(
+            name=mojo.TextureName("grid_tex"),
+            type=mojo.TextureType.D2,
+            builtin=mojo.TextureBuiltInType.CHECKER,
+            width=512,
+            height=512,
+            rgb1=mojo.utils.Color.SLATE_600.rgb,
+            rgb2=mojo.utils.Color.SLATE_800.rgb,
+        )
+        grid_mat = mojo.Material(
+            name=mojo.MaterialName("grid_mat"),
+            texture=mojo.required(grid_tex.name),
+            texrepeat=np.asarray((1, 1)),
+        )
+        mojo_model.mjcf.assets = [mojo.Asset(textures=[grid_tex], materials=[grid_mat])]
 
         # Handle skybox if in nominal mode and its image files are there
         if mojo_model.is_nominal and skybox_folder.is_dir():
@@ -377,7 +361,7 @@ Lets tie things up! At the end of your `generate` function, you attach your `Han
                     name=mojo.GeomName("floor"),
                     size=np.asarray([0, 0, 0.1]),
                     pose=mojo.PoseQuat(pos=np.asarray((0, 0, -5))),
-                    material=grid_mat.name,
+                    material=mojo.required(grid_mat.name),
                     contype=0,
                     conaffinity=0,
                 ),
@@ -405,44 +389,40 @@ Lets tie things up! At the end of your `generate` function, you attach your `Han
             ),
         ]
 
-        # Create two boxes using the walrus operator for immediate referencing
-        mojo_model.mjcf.worldbody.bodies.extend(
-            [
-                box1 := mojo.Body(
-                    name=mojo.BodyName("box1"),
-                    pose=mojo.PoseQuat(pos=np.asarray([-0.5, 0, 0])),
-                    freejoints=[mojo.FreeJoint()],
-                    geoms=[
-                        mojo.GeomBox(
-                            name=mojo.GeomName("g1"),
-                            size=np.asarray([0.5, 0.5, 0.5]),
-                            rgba=mojo.utils.Color.ROSE_500.with_alpha(0.5),
-                        )
-                    ],
-                ),
-                box2 := mojo.Body(
-                    name=mojo.BodyName("box2"),
-                    pose=mojo.PoseQuat(pos=np.asarray([0.5, 0, 0])),
-                    freejoints=[mojo.FreeJoint()],
-                    geoms=[
-                        mojo.GeomBox(
-                            name=mojo.GeomName("g2"),
-                            size=np.asarray([0.5, 0.5, 0.5]),
-                            rgba=mojo.utils.Color.CYAN_500.with_alpha(0.5),
-                        )
-                    ],
-                ),
-            ]
+        # create two boxes, each kept in a variable so it can be used again below
+        box1 = mojo.Body(
+            name=mojo.BodyName("box1"),
+            pose=mojo.PoseQuat(pos=np.asarray([-0.5, 0, 0])),
+            freejoints=[mojo.FreeJoint()],
+            geoms=[
+                mojo.GeomBox(
+                    name=mojo.GeomName("g1"),
+                    size=np.asarray([0.5, 0.5, 0.5]),
+                    rgba=mojo.utils.Color.ROSE_500.with_alpha(0.5),
+                )
+            ],
         )
+        box2 = mojo.Body(
+            name=mojo.BodyName("box2"),
+            pose=mojo.PoseQuat(pos=np.asarray([0.5, 0, 0])),
+            freejoints=[mojo.FreeJoint()],
+            geoms=[
+                mojo.GeomBox(
+                    name=mojo.GeomName("g2"),
+                    size=np.asarray([0.5, 0.5, 0.5]),
+                    rgba=mojo.utils.Color.CYAN_500.with_alpha(0.5),
+                )
+            ],
+        )
+        mojo_model.mjcf.worldbody.bodies.extend([box1, box2])
 
-        box1.sites.append(
-            box1_rot_site := mojo.SiteSphere(
-                name=mojo.SiteName("box1_rot_site"),
-                size=0.2,
-                pose=mojo.PoseEuler(euler=np.asarray((45, 45, 45))),
-                rgba=mojo.utils.Color.FUCHSIA_500.rgba,
-            )
+        box1_rot_site = mojo.SiteSphere(
+            name=mojo.SiteName("box1_rot_site"),
+            size=0.2,
+            pose=mojo.PoseEuler(euler=np.asarray((45, 45, 45))),
+            rgba=mojo.utils.Color.FUCHSIA_500.rgba,
         )
+        box1.sites.append(box1_rot_site)
 
         # Pack and execute handoff
         handoff = Handoff(box1_rot=box1_rot_site)

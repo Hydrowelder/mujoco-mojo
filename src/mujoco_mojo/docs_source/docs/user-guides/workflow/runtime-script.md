@@ -250,8 +250,6 @@ When the context manager for `rm` is over, all your requested telemetry and vide
 
         with runtime_manager as rm:
             handoff = mojo_model.get_user_data(Handoff)
-            assert mojo_model.mjcf.worldbody
-
             if mojo_model.is_nominal:  # Only record the first trial
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "runtime-anim.gif",

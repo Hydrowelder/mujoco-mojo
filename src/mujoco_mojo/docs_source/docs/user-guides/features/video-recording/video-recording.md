@@ -28,8 +28,7 @@ A recorder films a camera that is named in the model. The camera can be fixed in
 ``` python
 def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
     """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
-    assert mojo_model.mjcf.worldbody is None
-    worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+    worldbody = mojo_model.mjcf.worldbody
 
     # springy contacts, so the ball bounces
     springy = np.array((0.02, 0.1))
@@ -93,7 +92,7 @@ def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.Mojo
 
 ```
 
-To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] inside the runtime function, call `setup` with the state, and `register_to_rm` so the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager] captures a frame as the run goes and saves the file when it finishes. It needs a `path`, a `camera_name` and a `frame_rate`, and the extension of the path picks the format:
+To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRecorder] inside the runtime function, call `setup` with the state, and `register_to_rm` so the [`RuntimeManager`][mujoco_mojo.runtime.runtime_manager.RuntimeManager] captures a frame as the run goes and saves the file when it finishes. It needs a `path` and a `camera_name`, and the extension of the path picks the format:
 
 === "MP4"
 
@@ -103,12 +102,7 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     mp4 = (
         rt.VideoRecorder(
             path=mojo_model.trial_dir / "ball.mp4",
-            camera_name=scene.camera.name,
-            frame_rate=60,
-            playback_speed=0.5,
-            show_traces=True,
-            recording_trigger=near_floor,
-            frame_label=label,
+            camera_name=camera_name,
         )
         .setup(state)
         .register_to_rm()
@@ -123,12 +117,22 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     webm = (
         rt.VideoRecorder(
             path=mojo_model.trial_dir / "ball.webm",
-            camera_name=scene.camera.name,
-            frame_rate=60,
-            playback_speed=0.5,
-            show_traces=True,
-            recording_trigger=near_floor,
-            frame_label=label,
+            camera_name=camera_name,
+        )
+        .setup(state)
+        .register_to_rm()
+    )
+    ```
+
+=== "WebP"
+
+    An animated WebP through ffmpeg, which needs an ffmpeg with libwebp support. It loops and shows wherever an image does, such as a README, and it keeps the full color that a GIF cuts to 256. It has no audio, and the Dojo converts it to a WebM so you can scrub it.
+
+    ``` python
+    webp = (
+        rt.VideoRecorder(
+            path=mojo_model.trial_dir / "ball.webp",
+            camera_name=camera_name,
         )
         .setup(state)
         .register_to_rm()
@@ -143,25 +147,34 @@ To film it, make a [`VideoRecorder`][mujoco_mojo.runtime.video_recorder.VideoRec
     gif = (
         rt.VideoRecorder(
             path=mojo_model.trial_dir / "ball.gif",
-            camera_name=scene.camera.name,
-            frame_rate=60,
-            playback_speed=0.5,
-            show_traces=True,
-            recording_trigger=near_floor,
-            frame_label=label,
+            camera_name=camera_name,
         )
         .setup(state)
         .register_to_rm()
     )
     ```
 
-Only the MP4 records in the example. The WebM and the GIF are there to show their paths, so the example takes them out again with `unregister_from_rm`.
+Everything else has a default. The video at the top was filmed with some of the other settings:
+
+``` python
+rt.VideoRecorder(
+    path=mojo_model.trial_dir / "ball.mp4",
+    camera_name=camera_name,
+    frame_rate=60,
+    playback_speed=0.5,
+    show_traces=True,
+    recording_trigger=near_floor,
+    frame_label=label,
+).setup(state).register_to_rm()
+```
+
+The example makes the recorders in the tabs too, then takes them out again with `unregister_from_rm`, so only this one records.
 
 - `path` is where the video goes. The trial's folder, `mojo_model.trial_dir`, keeps each trial's video next to its telemetry, and the [Trial Details](../dojo/trial-details.md) page of the Dojo plays it.
 - `show_traces` draws the trail behind the ball, which is covered under [Overlays](#overlays).
 - `frame_rate` is frames per unit of **simulation** time (seconds, unless your model uses another unit), so the same stretch of simulation is always the same number of frames however fast the run goes. `playback_speed` changes only how fast the saved video plays: 0.5 is slow motion, and 2 is double speed.
 
-The recorders in the example also take a `recording_trigger` and a `frame_label`. Both are functions of the state, defined in the runtime function just above the recorders:
+It also takes a `recording_trigger` and a `frame_label`. Both are functions of the state, defined in the runtime function above the recorders:
 
 ``` python
 # latched, since a trigger that followed the height would skip the top of each bounce
@@ -422,8 +435,7 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
 
     def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """An arm that a motor swings around, with a camera facing it."""
-        assert mojo_model.mjcf.worldbody is None
-        worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+        worldbody = mojo_model.mjcf.worldbody
 
         hinge = mojo.Joint(
             name=mojo.JointName("hinge"),
@@ -493,8 +505,6 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
         """Steps the model while recording video with audio."""
         with runtime_manager as rm:
             scene = mojo_model.get_user_data(Scene)
-            assert scene.camera.name
-
             # spin up at 0.5 s and stop at 3.5 s
             rt.ActuatorControl(
                 name="spin",
@@ -505,7 +515,7 @@ The tone is highest at the fastest speed of the run. To compare motors or trials
             recorder = (
                 rt.VideoRecorder(
                     path=mojo_model.trial_dir / "arm.mp4",
-                    camera_name=scene.camera.name,
+                    camera_name=mojo.required(scene.camera.name),
                 )
                 .setup(state)
                 .register_to_rm()
@@ -544,7 +554,7 @@ This model makes room for 1280 by 720, so a recorder here can ask for `width=128
 
 ## Size, Speed and Cost
 
-A larger picture (see [Picture Size](#picture-size)) costs more to render and makes a larger file. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4` and `.webm`: a lower `quality` number is a better picture and a larger file, and a higher `encode_speed` is a faster encode and a worse compression. `.mp4` and `.webm` frames are sent to the encoder as they are captured, so a long run does not fill the memory.
+A larger picture (see [Picture Size](#picture-size)) costs more to render and makes a larger file. `quality` and `encode_speed` tune the ffmpeg encoder for `.mp4` and `.webm`: a lower `quality` number is a better picture and a larger file, and a higher `encode_speed` is a faster encode and a worse compression. `.mp4`, `.webm`, and `.webp` frames are sent to the encoder as they are captured, so a long run does not fill the memory.
 
 Every frame is rendered on the thread that steps the simulation, so it costs wall time. On this small scene a frame took about 1.4 ms, and starting the encoder took about 50 ms once, while a physics step took about 15 microseconds. A bigger scene costs more per frame. The levers are `frame_rate`, the size, and recording only when you need to, with a trigger or only the nominal trial.
 
@@ -570,8 +580,7 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
 
     def generate(mojo_model: mojo.MojoModel, *args: Any, **kwargs: Any) -> mojo.MojoModel:
         """A ball above a wedge, with a camera beside its path and a spotlight overhead."""
-        assert mojo_model.mjcf.worldbody is None
-        worldbody = mojo_model.mjcf.worldbody = mojo.WorldBody()
+        worldbody = mojo_model.mjcf.worldbody
 
         # springy contacts, so the ball bounces
         springy = np.array((0.02, 0.1))
@@ -645,7 +654,7 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
         """Steps the model while recording video."""
         with runtime_manager as rm:
             scene = mojo_model.get_user_data(Scene)
-            assert scene.camera.name
+            camera_name = mojo.required(scene.camera.name)
 
             def height(state: mojo.MjState) -> float:
                 return float(scene.ball.rt_pos(state)[2])
@@ -676,12 +685,7 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
                 mp4 = (
                     rt.VideoRecorder(
                         path=mojo_model.trial_dir / "ball.mp4",
-                        camera_name=scene.camera.name,
-                        frame_rate=60,
-                        playback_speed=0.5,
-                        show_traces=True,
-                        recording_trigger=near_floor,
-                        frame_label=label,
+                        camera_name=camera_name,
                     )
                     .setup(state)
                     .register_to_rm()
@@ -690,12 +694,16 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
                 webm = (
                     rt.VideoRecorder(
                         path=mojo_model.trial_dir / "ball.webm",
-                        camera_name=scene.camera.name,
-                        frame_rate=60,
-                        playback_speed=0.5,
-                        show_traces=True,
-                        recording_trigger=near_floor,
-                        frame_label=label,
+                        camera_name=camera_name,
+                    )
+                    .setup(state)
+                    .register_to_rm()
+                )
+
+                webp = (
+                    rt.VideoRecorder(
+                        path=mojo_model.trial_dir / "ball.webp",
+                        camera_name=camera_name,
                     )
                     .setup(state)
                     .register_to_rm()
@@ -704,20 +712,26 @@ Every frame is rendered on the thread that steps the simulation, so it costs wal
                 gif = (
                     rt.VideoRecorder(
                         path=mojo_model.trial_dir / "ball.gif",
-                        camera_name=scene.camera.name,
-                        frame_rate=60,
-                        playback_speed=0.5,
-                        show_traces=True,
-                        recording_trigger=near_floor,
-                        frame_label=label,
+                        camera_name=camera_name,
                     )
                     .setup(state)
                     .register_to_rm()
                 )
 
-                # only the mp4 should record, so the others are unregistered
-                print(f"mp4 has renderer: {mp4._renderer is not None}")
+                rt.VideoRecorder(
+                    path=mojo_model.trial_dir / "ball.mp4",
+                    camera_name=camera_name,
+                    frame_rate=60,
+                    playback_speed=0.5,
+                    show_traces=True,
+                    recording_trigger=near_floor,
+                    frame_label=label,
+                ).setup(state).register_to_rm()
+
+                # only that one should record. those above it show each format's path
+                mp4.unregister_from_rm()
                 webm.unregister_from_rm()
+                webp.unregister_from_rm()
                 gif.unregister_from_rm()
 
             while state.data.time < 2.0:

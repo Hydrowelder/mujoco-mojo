@@ -26,12 +26,10 @@ SPDX-License-Identifier: Apache-2.0
 This model has a ball above a hook, which is a site fixed in the world. The weld joins a site on the ball, `ball_site`, to the hook, `hook_site`:
 
 ``` python
-assert ball_site.name
-assert hook_site.name
 weld = mojo.EqualityWeldSite(
     name=mojo.EqualityName("catch"),
-    site1=ball_site.name,
-    site2=hook_site.name,
+    site1=mojo.required(ball_site.name),
+    site2=mojo.required(hook_site.name),
     # off, so the ball falls freely until the runtime switches it on
     active=False,
 )
@@ -187,12 +185,10 @@ Each kind goes in the matching list of an `Equality`: `connects`, `welds`, `join
             )
         )
 
-        assert ball_site.name
-        assert hook_site.name
         weld = mojo.EqualityWeldSite(
             name=mojo.EqualityName("catch"),
-            site1=ball_site.name,
-            site2=hook_site.name,
+            site1=mojo.required(ball_site.name),
+            site2=mojo.required(hook_site.name),
             # off, so the ball falls freely until the runtime switches it on
             active=False,
         )

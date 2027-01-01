@@ -44,19 +44,16 @@ The ball is served at a random angle. Too small of an angle and figures on both 
 ``` python
 for attempt in mojo_model.transaction(retry_on=ValueError):
     with attempt:
-        angle = float(
-            attempt.sample_dist(
-                _angle_dist := mojo.NormalDistribution(
-                    name=mojo.DistName("serve_angle"),
-                    display_name="Serve Angle",
-                    nominal=2.0,
-                    mu=0.0,
-                    sigma=4.0,
-                    unit=US.degree,
-                    category="initial_condition",
-                )
-            ).squeeze()
+        _angle_dist = mojo.NormalDistribution(
+            name=mojo.DistName("serve_angle"),
+            display_name="Serve Angle",
+            nominal=2.0,
+            mu=0.0,
+            sigma=4.0,
+            unit=US.degree,
+            category="initial_condition",
         )
+        angle = float(attempt.sample_dist(_angle_dist).squeeze())
 
         assert _angle_dist.unit
         if abs(angle / _angle_dist.unit) < 1:
@@ -80,8 +77,12 @@ The figures only need to hit the ball, so there is no reason to check them again
 # the figures only need to hit the ball, so no pair of bars is checked for contact
 excludes = []
 for bar_a, bar_b in itertools.combinations(bars, 2):
-    assert bar_a.body.name and bar_b.body.name
-    excludes.append(mojo.Exclude(body1=bar_a.body.name, body2=bar_b.body.name))
+    excludes.append(
+        mojo.Exclude(
+            body1=mojo.required(bar_a.body.name),
+            body2=mojo.required(bar_b.body.name),
+        )
+    )
 mojo_model.mjcf.contacts.append(mojo.Contact(excludes=excludes))
 ```
 
@@ -113,7 +114,8 @@ def label(state: mojo.MjState) -> list[rt.LabelConfig]:
                 "bold": True,
             }
         )
-    if (scored_on := result.scored_on) is not None:
+    scored_on = result.scored_on
+    if scored_on is not None:
         # beside the goal that was scored on, on the side of it that faces the field
         labels.append(
             {
@@ -130,7 +132,7 @@ def label(state: mojo.MjState) -> list[rt.LabelConfig]:
 recorder = (
     rt.VideoRecorder(
         path=mojo_model.trial_dir / "top_down.mp4",
-        camera_name=self.top_down.name,
+        camera_name=mojo.required(self.top_down.name),
         frame_rate=30,
         frame_label=label,
     )

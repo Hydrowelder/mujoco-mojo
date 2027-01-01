@@ -117,54 +117,48 @@ I_major = 2400.0  # Swing axis (Z)
         I_inter = 2000.0  # Flip axis (Y)
         I_major = 2400.0  # Swing axis (Z)
 
-        mojo_model.mjcf.worldbody.bodies = [
-            # Define the racket
-            racket := mojo.Body(
-                name=mojo.BodyName("racket"),
-                freejoints=[mojo.FreeJoint()],
-                # Distinct moments of inertia
-                inertial=mojo.Inertial(
-                    pos=mojo.Pos(pos=np.array((0, 0, 0))),
-                    mass=1,
-                    diaginertia=np.array([I_minor, I_inter, I_major]),
+        # Define the racket
+        racket = mojo.Body(
+            name=mojo.BodyName("racket"),
+            freejoints=[mojo.FreeJoint()],
+            # Distinct moments of inertia
+            inertial=mojo.Inertial(
+                pos=mojo.Pos(pos=np.array((0, 0, 0))),
+                mass=1,
+                diaginertia=np.array([I_minor, I_inter, I_major]),
+            ),
+            # Add a graphic for the racket
+            geoms=[
+                mojo.GeomCylinder(
+                    name=mojo.GeomName("handle"),
+                    size=np.array([handle_radius, handle_half_length]),
+                    pose=mojo.PoseEuler(
+                        pos=np.array([-handle_half_length, 0, 0]),
+                        euler=np.array([0, 90, 0]),
+                    ),
+                    rgba=mojo.utils.Color.WHITE.rgba,
                 ),
-                # Add a graphic for the racket
-                geoms=[
-                    mojo.GeomCylinder(
-                        name=mojo.GeomName("handle"),
-                        size=np.array([handle_radius, handle_half_length]),
-                        pose=mojo.PoseEuler(
-                            pos=np.array([-handle_half_length, 0, 0]),
-                            euler=np.array([0, 90, 0]),
-                        ),
-                        rgba=mojo.utils.Color.WHITE.rgba,
+                mojo.GeomEllipsoid(
+                    name=mojo.GeomName("red_half"),
+                    size=np.array([head_half_length, head_half_width, head_half_thickness]),
+                    pose=mojo.PoseQuat(
+                        pos=np.array([head_half_length, 0, head_half_thickness])
                     ),
-                    mojo.GeomEllipsoid(
-                        name=mojo.GeomName("red_half"),
-                        size=np.array(
-                            [head_half_length, head_half_width, head_half_thickness]
-                        ),
-                        pose=mojo.PoseQuat(
-                            pos=np.array([head_half_length, 0, head_half_thickness])
-                        ),
-                        rgba=mojo.utils.Color.RED_500.rgba,
+                    rgba=mojo.utils.Color.RED_500.rgba,
+                ),
+                mojo.GeomEllipsoid(
+                    name=mojo.GeomName("blue_half"),
+                    size=np.array([head_half_length, head_half_width, head_half_thickness]),
+                    pose=mojo.PoseQuat(
+                        pos=np.array([head_half_length, 0, -head_half_thickness])
                     ),
-                    mojo.GeomEllipsoid(
-                        name=mojo.GeomName("blue_half"),
-                        size=np.array(
-                            [head_half_length, head_half_width, head_half_thickness]
-                        ),
-                        pose=mojo.PoseQuat(
-                            pos=np.array([head_half_length, 0, -head_half_thickness])
-                        ),
-                        rgba=mojo.utils.Color.BLUE_500.rgba,
-                    ),
-                ],
-            )
-        ]
+                    rgba=mojo.utils.Color.BLUE_500.rgba,
+                ),
+            ],
+        )
+        mojo_model.mjcf.worldbody.bodies = [racket]
 
         # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
-        assert racket.name
         mojo_model.mjcf.keyframes = [
             mojo.Keyframe(
                 keys=[
@@ -173,7 +167,7 @@ I_major = 2400.0  # Swing axis (Z)
                         initial=True,
                         states=[
                             mojo.FreeBodyState(
-                                body=racket.name,
+                                body=mojo.required(racket.name),
                                 angular_velocity=np.asarray([0.1, 4.0, 0.0]),
                             )
                         ],
@@ -196,7 +190,6 @@ A [key](../../features/keyframes/keyframes.md) starts the racket spinning at 4 r
 
 ``` python
 # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
-assert racket.name
 mojo_model.mjcf.keyframes = [
     mojo.Keyframe(
         keys=[
@@ -205,7 +198,7 @@ mojo_model.mjcf.keyframes = [
                 initial=True,
                 states=[
                     mojo.FreeBodyState(
-                        body=racket.name,
+                        body=mojo.required(racket.name),
                         angular_velocity=np.asarray([0.1, 4.0, 0.0]),
                     )
                 ],
@@ -386,54 +379,48 @@ if __name__ == "__main__":
         I_inter = 2000.0  # Flip axis (Y)
         I_major = 2400.0  # Swing axis (Z)
 
-        mojo_model.mjcf.worldbody.bodies = [
-            # Define the racket
-            racket := mojo.Body(
-                name=mojo.BodyName("racket"),
-                freejoints=[mojo.FreeJoint()],
-                # Distinct moments of inertia
-                inertial=mojo.Inertial(
-                    pos=mojo.Pos(pos=np.array((0, 0, 0))),
-                    mass=1,
-                    diaginertia=np.array([I_minor, I_inter, I_major]),
+        # Define the racket
+        racket = mojo.Body(
+            name=mojo.BodyName("racket"),
+            freejoints=[mojo.FreeJoint()],
+            # Distinct moments of inertia
+            inertial=mojo.Inertial(
+                pos=mojo.Pos(pos=np.array((0, 0, 0))),
+                mass=1,
+                diaginertia=np.array([I_minor, I_inter, I_major]),
+            ),
+            # Add a graphic for the racket
+            geoms=[
+                mojo.GeomCylinder(
+                    name=mojo.GeomName("handle"),
+                    size=np.array([handle_radius, handle_half_length]),
+                    pose=mojo.PoseEuler(
+                        pos=np.array([-handle_half_length, 0, 0]),
+                        euler=np.array([0, 90, 0]),
+                    ),
+                    rgba=mojo.utils.Color.WHITE.rgba,
                 ),
-                # Add a graphic for the racket
-                geoms=[
-                    mojo.GeomCylinder(
-                        name=mojo.GeomName("handle"),
-                        size=np.array([handle_radius, handle_half_length]),
-                        pose=mojo.PoseEuler(
-                            pos=np.array([-handle_half_length, 0, 0]),
-                            euler=np.array([0, 90, 0]),
-                        ),
-                        rgba=mojo.utils.Color.WHITE.rgba,
+                mojo.GeomEllipsoid(
+                    name=mojo.GeomName("red_half"),
+                    size=np.array([head_half_length, head_half_width, head_half_thickness]),
+                    pose=mojo.PoseQuat(
+                        pos=np.array([head_half_length, 0, head_half_thickness])
                     ),
-                    mojo.GeomEllipsoid(
-                        name=mojo.GeomName("red_half"),
-                        size=np.array(
-                            [head_half_length, head_half_width, head_half_thickness]
-                        ),
-                        pose=mojo.PoseQuat(
-                            pos=np.array([head_half_length, 0, head_half_thickness])
-                        ),
-                        rgba=mojo.utils.Color.RED_500.rgba,
+                    rgba=mojo.utils.Color.RED_500.rgba,
+                ),
+                mojo.GeomEllipsoid(
+                    name=mojo.GeomName("blue_half"),
+                    size=np.array([head_half_length, head_half_width, head_half_thickness]),
+                    pose=mojo.PoseQuat(
+                        pos=np.array([head_half_length, 0, -head_half_thickness])
                     ),
-                    mojo.GeomEllipsoid(
-                        name=mojo.GeomName("blue_half"),
-                        size=np.array(
-                            [head_half_length, head_half_width, head_half_thickness]
-                        ),
-                        pose=mojo.PoseQuat(
-                            pos=np.array([head_half_length, 0, -head_half_thickness])
-                        ),
-                        rgba=mojo.utils.Color.BLUE_500.rgba,
-                    ),
-                ],
-            )
-        ]
+                    rgba=mojo.utils.Color.BLUE_500.rgba,
+                ),
+            ],
+        )
+        mojo_model.mjcf.worldbody.bodies = [racket]
 
         # spun about its middle axis (Y), with a nudge about the handle (X). a key holds the spin, so the model file carries it and every run starts from it
-        assert racket.name
         mojo_model.mjcf.keyframes = [
             mojo.Keyframe(
                 keys=[
@@ -442,7 +429,7 @@ if __name__ == "__main__":
                         initial=True,
                         states=[
                             mojo.FreeBodyState(
-                                body=racket.name,
+                                body=mojo.required(racket.name),
                                 angular_velocity=np.asarray([0.1, 4.0, 0.0]),
                             )
                         ],
@@ -465,7 +452,6 @@ if __name__ == "__main__":
         **kwargs: Any,
     ) -> mojo.MojoModel:
         """Records the racket's nutation as it flips. It starts spinning from the model's initial key, `spin`."""
-        assert mojo_model.mjcf.worldbody
         handoff = mojo_model.get_user_data(Handoff)
 
         # It will be logged to "Bodies/racket:nutation_deg" ("category/subgroup:attr")

@@ -54,14 +54,12 @@ class EndEffector(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel, name: str, mount: mojo.AnyPose) -> Self:
         """Makes an end effector with its root at `mount`, a pose whose X axis is the direction it points. `name` prefixes the names of everything it makes."""
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := END_EFFECTOR.mesh(f"{name}_effector_mesh")])
-        )
-        assert mesh.name
+        mesh = END_EFFECTOR.mesh(f"{name}_effector_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         geom = mojo.GeomMesh(
             name=mojo.GeomName(f"{name}_effector_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("x", center=np.array((END_EFFECTOR.LENGTH / 2, 0, 0))),
             mass=END_EFFECTOR.MASS,
             rgba=mojo.utils.Color.SLATE_300.rgba,
@@ -316,11 +314,13 @@ def home_keys(self) -> list[mojo.Key]:
         for joint, servo, angle in zip(
             self.joints, self.servos, pose.angles, strict=True
         ):
-            assert joint.name
-            assert servo.name
-            states.append(mojo.JointState(joint=joint.name, qpos=float(angle)))
             states.append(
-                mojo.ActuatorState(actuator=servo.name, ctrl=float(angle))
+                mojo.JointState(joint=mojo.required(joint.name), qpos=float(angle))
+            )
+            states.append(
+                mojo.ActuatorState(
+                    actuator=mojo.required(servo.name), ctrl=float(angle)
+                )
             )
         keys.append(
             mojo.Key(
@@ -549,11 +549,10 @@ def _start_ik(self, state: mojo.MjState) -> None:
     q = state.data.qpos.copy()
     self._qpos_address = np.array([j.qpos_address(state) for j in self.joints])
     dof_address = np.array([j.dof_address(state) for j in self.joints])
-    assert self.free_effector.tip.name
 
     self._configuration = mink.Configuration(model, q)
     self._frame_task = mink.FrameTask(
-        frame_name=self.free_effector.tip.name,
+        frame_name=mojo.required(self.free_effector.tip.name),
         frame_type="site",
         position_cost=IK_POSITION_COST,
         orientation_cost=IK_ORIENTATION_COST,
@@ -575,8 +574,7 @@ def _start_ik(self, state: mojo.MjState) -> None:
 
     speeds: dict[str, float] = {}
     for joint in self.joints:
-        assert joint.name
-        speeds[joint.name] = np.deg2rad(ARM.servo.SLEW_RATE_DEG)
+        speeds[mojo.required(joint.name)] = np.deg2rad(ARM.servo.SLEW_RATE_DEG)
     self._tasks = [self._frame_task, posture]
     self._limits = [
         mink.ConfigurationLimit(model),

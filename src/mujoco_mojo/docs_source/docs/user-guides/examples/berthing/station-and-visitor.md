@@ -120,15 +120,13 @@ class GrappleFixture(mojo.UserData):
         """Makes a fixture at `mount`, a pose whose X axis points into the structure. `name` prefixes the names of everything it makes."""
         # longer than the part that shows, by the seat
         post = FIXTURE.model_copy(update={"LENGTH": FIXTURE.LENGTH + SEAT})
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := post.mesh(f"{name}_fixture_mesh")])
-        )
-        assert mesh.name
+        mesh = post.mesh(f"{name}_fixture_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         # in the mount's frame the structure is on the +X side, so the post runs along -X from the seat to the tip
         geom = mojo.GeomMesh(
             name=mojo.GeomName(f"{name}_fixture_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("x", center=np.array(((SEAT - FIXTURE.LENGTH) / 2, 0, 0))),
             mass=FIXTURE.MASS,
             rgba=mojo.utils.Color.ORANGE_500.rgba,
@@ -202,16 +200,12 @@ class Station(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the station to the model."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[mesh := STATION.mesh("station_mesh")])
-        )
-        assert mesh.name
+        mesh = STATION.mesh("station_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[mesh]))
 
         cylinder = mojo.GeomMesh(
             name=mojo.GeomName("station_geom"),
-            mesh=mesh.name,
+            mesh=mojo.required(mesh.name),
             pose=lying_along("y"),
             mass=STATION.MASS,
             rgba=mojo.utils.Color.SLATE_500.with_alpha(OPACITY),
@@ -297,16 +291,12 @@ class Visitor(mojo.UserData):
     @classmethod
     def new(cls, mojo_model: mojo.MojoModel) -> Self:
         """Adds the visiting vehicle to the model."""
-        assert mojo_model.mjcf.worldbody  # for type hinting
-
-        mojo_model.mjcf.assets.append(
-            mojo.Asset(meshes=[hull_mesh := VISITOR.hull.mesh("hull_mesh")])
-        )
-        assert hull_mesh.name
+        hull_mesh = VISITOR.hull.mesh("hull_mesh")
+        mojo_model.mjcf.assets.append(mojo.Asset(meshes=[hull_mesh]))
 
         hull = mojo.GeomMesh(
             name=mojo.GeomName("hull_geom"),
-            mesh=hull_mesh.name,
+            mesh=mojo.required(hull_mesh.name),
             pose=lying_along("y"),
             mass=VISITOR.hull.MASS,
             rgba=mojo.utils.Color.CYAN_500.with_alpha(OPACITY),
@@ -369,8 +359,6 @@ Two small parts finish the scene. `Environment` is a dark gradient sky and the s
         @classmethod
         def new(cls, mojo_model: mojo.MojoModel) -> Self:
             """Adds the sky, lights and surroundings to the model."""
-            assert mojo_model.mjcf.worldbody  # for type hinting
-
             # the viewer finds a skybox on its own, so nothing refers to it by name
             sky = mojo.TextureBuiltIn(
                 name=mojo.TextureName("sky"),
@@ -405,14 +393,11 @@ Two small parts finish the scene. `Environment` is a dark gradient sky and the s
         @classmethod
         def new(cls, mojo_model: mojo.MojoModel, target: mojo.Body) -> Self:
             """Makes the camera and puts it in the world, aimed at `target`."""
-            assert mojo_model.mjcf.worldbody  # for type hinting
-            assert target.name
-
             # in this mode MuJoCo works out the orientation, so only the position is given
             camera = mojo.Camera(
                 name=mojo.CameraName("overview"),
                 mode=mojo.TrackingMode.TARGETBODYCOM,
-                target=target.name,
+                target=mojo.required(target.name),
                 fovy=OVERVIEW.FOVY,
                 pose=mojo.PoseQuat(pos=np.array(OVERVIEW.POSITION)),
             )

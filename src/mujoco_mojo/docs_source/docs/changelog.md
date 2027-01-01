@@ -31,6 +31,7 @@ SPDX-License-Identifier: Apache-2.0
     - `Replicate` repeats what it holds with a growing offset and rotation
     - `Custom` holds numbers, texts, and tuples in `Mujoco.customs`, and `Mujoco.from_xml` reads them
     - A body, frame, or replicate takes `child_order`, the order to write its children in
+    - `mojo.required()` returns an optional value, such as an element's `name`, and raises if it is `None`
 - Plugins
     - `Mesh` takes an engine `plugin`, `GeomSDF` takes the `mesh` it needs, and a `Plugin` takes `configs`, so a signed distance field geom can be built and configured
     - A trial whose model names an engine plugin saves `plugins.json`, with the plugin names, the MuJoCo version, and the plugin libraries and packages that were loaded
@@ -73,6 +74,7 @@ SPDX-License-Identifier: Apache-2.0
     - A Trim filter and Signal Lab node keep a signal only over a time range or while a condition holds
 - Post-processing
     - `mojo.utils.post_processing.TrialData` reads everything a trial saved at once and makes its input histogram and output statistics records, and the `post_process.py` that `init` writes and a plot's Trendify script take it
+- `VideoRecorder` records an animated `.webp`, which the Dojo plays and scrubs
 - `VideoRecorder.snapshot` takes `image_quality` for `.jpg`, `.webp` and `.avif` files, and `lossless` for `.webp`
 - Added gravity to Dojo
 - A `dojo.cdn` settings group sets where mermaid, MathJax, and MuJoCo's WebAssembly are fetched from
@@ -80,6 +82,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ### Changed
 
+- **Breaking:** `Mujoco.worldbody` is always a `WorldBody`, empty until you add to it, so it can no longer be `None`
 - Proximity
     - **Breaking:** `Proximity`'s `algorithm` is renamed `fine_method`
     - **Breaking:** `Proximity`'s `pair_name` is replaced by `name`
@@ -93,12 +96,14 @@ SPDX-License-Identifier: Apache-2.0
     - The Arrange button is now Format (Shift+Alt+F) and Refresh is now Revalidate, the shortcuts are in a tooltip, the Clear button is gone, deleted labs can be restored for 7 days, and the new `dojo.format_lab_on_save` setting formats on each save
     - The canvas, nodes, and menus follow the light theme
     - It has the theme selector
+    - Reloaded saves its conversations, and a picker in SensAI's pane goes on with one, the Dojo's included
 - Dojo
     - The whole page changes theme at one speed
     - Page loading should be snappier
     - Pages are smaller, as the comments in their templates are no longer sent
     - The table of contents starts open in fullscreen too, and SensAI starts open and pinned except on small screens
     - The sidebars' contents drop into place as a page loads, and SensAI's chats slide across when you switch tabs
+    - SensAI's chats are saved as they go, so leaving the page keeps what there was of a reply
     - A danger confirmation is confirmed by holding its button or Enter, and the button fills as you hold
     - The library that draws `$...$` math is fetched from a CDN, or taken from your own copy in the folder named by `dojo.library_folder`
     - Notifications are centered over the page or the Signal Lab's canvas, clear of the sidebars
