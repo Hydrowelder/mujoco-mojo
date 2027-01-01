@@ -3,12 +3,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from pathlib import Path
+from xml.etree.ElementTree import Element
 
 import numpy as np
 import pytest
+from defusedxml.ElementTree import fromstring
 
 import mujoco_mojo as mojo
-from mujoco_mojo.utils.utils import get_checksum, get_local_ip, norm
+from mujoco_mojo.utils.utils import get_checksum, get_local_ip, norm, to_pretty_xml
+
+
+def test_pretty_xml_keeps_the_whitespace_of_an_attribute() -> None:
+    """A tab, newline, or carriage return in an attribute reads back as itself, not as a space."""
+    text = "one\ttwo\nthree\rfour"
+    assert fromstring(to_pretty_xml(Element("text", data=text))).get("data") == text
 
 
 @pytest.mark.parametrize("value", ["box", 0, "", []])

@@ -67,12 +67,28 @@ def required[T](value: T | None) -> T:
     return value
 
 
+# whitespace a parser reads back as a space unless an attribute holds it as a reference, each with a stand-in that no parsed XML can contain
+_KEPT_SPACES = (
+    ("\t", "\x01", "&#9;"),
+    ("\n", "\x02", "&#10;"),
+    ("\r", "\x03", "&#13;"),
+)
+_HELD_SPACES = str.maketrans({space: held for space, held, _ in _KEPT_SPACES})
+
+
 def to_pretty_xml(element: Element) -> str:
     """The element as indented XML text."""
     rough = tostring(element, "utf-8")
     reparsed = minidom.parseString(rough)
+    # `minidom` writes that whitespace raw before Python 3.13, so it is held aside and written here
+    for node in reparsed.getElementsByTagName("*"):
+        for attribute in node.attributes.values():
+            attribute.value = attribute.value.translate(_HELD_SPACES)
     # defusedxml has no types, so what its document writes is unknown to the checker
-    return str(reparsed.toprettyxml(indent="  "))
+    pretty = str(reparsed.toprettyxml(indent="  "))
+    for _, held, reference in _KEPT_SPACES:
+        pretty = pretty.replace(held, reference)
+    return pretty
 
 
 def is_empty_list(v: Any) -> bool:

@@ -1624,58 +1624,67 @@ def signal_lab_lineage(page: Page, save: Save) -> None:
     save(page)
 
 
+SHOT_CHAT: dict[str, object] = {
+    "title": "Which trials failed?",
+    "autoTitled": True,
+    "older": False,
+    "messages": [
+        {
+            "number": 1,
+            "role": "user",
+            "content": "Which trials failed a requirement, and why?",
+            "ts": JUST_NOW,
+        },
+        {
+            "number": 2,
+            "role": "assistant",
+            "content": "Nine trials failed a requirement. Trials **3** and **8** failed `peak_force_in_limits` (peak force over the limit), and **8** trials failed `spin_rate` by spinning faster than 0.5 rad/s: 3, 22, 38, 54, 68, 75, 79 and 95. Another 90 passed everything, and trial 6 errored.",
+            "routed_to": "job_status",
+            "model": "gemini-3.5-flash-lite",
+            "tool_calls": [
+                {
+                    "id": 1,
+                    "name": "ask_job_status_agent",
+                    "agent": "chat",
+                    "args": "request='which trials failed a requirement'",
+                    "status": "ok",
+                    "result": "9 trials failed a requirement",
+                },
+                {
+                    "id": 2,
+                    "name": "get_requirement_results",
+                    "agent": "job_status",
+                    "args": "",
+                    "status": "ok",
+                    "result": "spin_rate: failed in 8 of 99 trials; peak_force_in_limits: failed in 2 of 99 trials",
+                },
+            ],
+            "ts": JUST_NOW,
+        },
+    ],
+}
+"""The saved chat of the `sensai/chat` shot, as the Dojo's server sends one."""
+
+SHOT_TABS = [
+    {"id": "tshots", "title": SHOT_CHAT["title"], "autoTitled": True, "saved": True}
+]
+"""The browser's record of the chat open in that shot, which holds none of its messages."""
+
+
 @shot(
     "sensai/chat",
     after="trial",
-    storage={
-        "sensai-open": "1",
-        "sensai-pinned": "1",
-        "sensai-tabs": json.dumps(
-            [
-                {
-                    "id": "tshots",
-                    "title": "Which trials failed?",
-                    "autoTitled": True,
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": "Which trials failed a requirement, and why?",
-                            "ts": JUST_NOW,
-                        },
-                        {
-                            "role": "assistant",
-                            "content": "Nine trials failed a requirement. Trials **3** and **8** failed `peak_force_in_limits` (peak force over the limit), and **8** trials failed `spin_rate` by spinning faster than 0.5 rad/s: 3, 22, 38, 54, 68, 75, 79 and 95. Another 90 passed everything, and trial 6 errored.",
-                            "routed_to": "job_status",
-                            "model": "gemini-3.5-flash-lite",
-                            "tool_calls": [
-                                {
-                                    "id": 1,
-                                    "name": "ask_job_status_agent",
-                                    "agent": "chat",
-                                    "args": "request='which trials failed a requirement'",
-                                    "status": "ok",
-                                    "result": "9 trials failed a requirement",
-                                },
-                                {
-                                    "id": 2,
-                                    "name": "get_requirement_results",
-                                    "agent": "job_status",
-                                    "args": "",
-                                    "status": "ok",
-                                    "result": "spin_rate: failed in 8 of 99 trials; peak_force_in_limits: failed in 2 of 99 trials",
-                                },
-                            ],
-                            "ts": JUST_NOW,
-                        },
-                    ],
-                }
-            ]
-        ),
-        "sensai-active-tab": "tshots",
-    },
+    storage={"sensai-open": "1", "sensai-pinned": "1"},
 )
 def sensai_chat(page: Page, save: Save) -> None:
     """The SensAI chat window open and pinned, with an answer and the tool calls behind it."""
+    # only a model's answer writes a chat on the server, so the shot answers the request for one itself
+    page.route("**/sensai/chats/tshots*", lambda route: route.fulfill(json=SHOT_CHAT))
+    # opened for the reload: a tab the server has no chat for is closed
+    page.add_init_script(
+        f"localStorage.setItem('sensai-tabs', {json.dumps(json.dumps(SHOT_TABS))});"
+        "localStorage.setItem('sensai-active-tab', 'tshots');"
+    )
     # the placeholder types one example after another, unless the browser asks for less motion as the page loads
     page.emulate_media(reduced_motion="reduce")
     page.reload(wait_until="commit")

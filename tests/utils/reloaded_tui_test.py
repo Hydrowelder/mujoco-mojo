@@ -1735,6 +1735,25 @@ class TestTheSensAIPane:
 
         run(scenario())
 
+    def test_the_picker_keeps_its_widget_as_its_list_changes(
+        self, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            app, _ = make_app(tmp_path, sensai=True)
+            async with app.run_test(size=(140, 30)) as pilot:
+                await app.run_action("show_pane('sensai')")
+                await pilot.pause()
+                picker = app.query_one(ChatPicker)
+                select = picker.query_one(Select)
+                for age in ("1m ago", "2m ago"):
+                    picker.show((("New chat", ""), (f"{age}    why?", "a")), "a")
+                    await pilot.pause()
+                    # a `Select` taken down while it mounts brings the app down, so there is only ever the one
+                    assert picker.query_one(Select) is select
+                    assert age in str(select.query_one("#label", Static).content)
+
+        run(scenario())
+
     def test_the_chosen_chat_can_be_renamed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

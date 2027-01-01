@@ -1048,20 +1048,15 @@ class ChatPicker(Horizontal):
             self.chat_id = chat_id
             self.title = title
 
-    # rebuilt on each change, for the reason `KeyField` is
-    choices: reactive[tuple[tuple[str, str], ...]] = reactive(
-        (("New chat", ""),), recompose=True
-    )
-    """The picker's choices, as (label, id) pairs."""
-
-    chosen: reactive[str] = reactive("", recompose=True)
-    """The id of the chat the conversation is."""
-
     locked: reactive[bool] = reactive(False)
     """Whether the picker is disabled, which it is while SensAI works."""
 
     def __init__(self) -> None:
         super().__init__(id=SENSAI_CHAT)
+        self.choices: tuple[tuple[str, str], ...] = (("New chat", ""),)
+        """The picker's choices, as (label, id) pairs."""
+        self.chosen = ""
+        """The id of the chat the conversation is."""
 
     def watch_locked(self, locked: bool) -> None:
         try:
@@ -1093,8 +1088,7 @@ class ChatPicker(Horizontal):
     def compose(self) -> ComposeResult:
         yield Static(Text("chat ", style=INK_SECONDARY), classes="label")
         yield Select(
-            # a title is shown as typed, not read as markup
-            [(Text(label), chat_id) for label, chat_id in self.choices],
+            self._options(),
             value=self.chosen,
             allow_blank=False,
             compact=True,
@@ -1109,9 +1103,31 @@ class ChatPicker(Horizontal):
             disabled=self.locked,
         )
 
+    def _options(self) -> list[tuple[Text, str]]:
+        # a title is shown as typed, not read as markup
+        return [(Text(label), chat_id) for label, chat_id in self.choices]
+
+    def _fill(self) -> None:
+        """Puts the choices and the chosen one in the `Select`."""
+        select = self.query_one(Select)
+        # filling it is not a pick
+        with self.prevent(Select.Changed):
+            select.set_options(self._options())
+            select.value = self.chosen
+        self._update_button()
+
+    def on_mount(self) -> None:
+        # `show` may have been called before the `Select` was there to fill
+        self._fill()
+
     def show(self, choices: tuple[tuple[str, str], ...], chosen: str) -> None:
+        if (choices, chosen) == (self.choices, self.chosen):
+            return
         self.choices = choices
         self.chosen = chosen
+        # the `Select` is filled, never rebuilt: one taken down while it mounts, as quitting just then would, brings the app down
+        if self.is_mounted:
+            self._fill()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
@@ -1141,7 +1157,7 @@ class ChatPicker(Horizontal):
         if not isinstance(event.value, str) or event.value == self.chosen:
             return
         # the picker shows it already, so this only records it; `show` puts it right if it could not be opened
-        self.set_reactive(ChatPicker.chosen, event.value)
+        self.chosen = event.value
         self._update_button()
         self.post_message(self.Picked(event.value))
         self.app.query_one(CommandInput).focus()
